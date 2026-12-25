@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { DEMO, DEMO_COMPUTERS, DEMO_MACHINE, DEMO_SERVER, makeDemo } from "../src/demo.ts"
 import { Fleet, hostOf, mergedState, type SeenComputer } from "../src/fleet.ts"
-import { CONNECTING, TOKEN_REFUSED } from "../src/live.ts"
+import { CONNECTING } from "../src/live.ts"
 
 const until = async (ready: () => boolean) => {
   while (!ready()) await new Promise((resolve) => setTimeout(resolve, 5))
@@ -65,6 +65,7 @@ describe("fleet", () => {
 
     const seen = (computer: typeof mini, note: string, peers: readonly string[] = []): SeenComputer => ({
       computer: computer!,
+      problem: null,
       state: {
         ...emptyState(note),
         localEnvironmentId: computer!.id,
@@ -81,6 +82,9 @@ describe("fleet", () => {
 
     expect(hostOf(throughMini, DEMO_SERVER)?.computer.id).toBe(DEMO_MACHINE)
     expect(hostOf([seen(mini, "", [DEMO_SERVER]), seen(server, "")], DEMO_SERVER)?.computer.id).toBe(DEMO_SERVER)
-    expect(mergedState([seen(mini, TOKEN_REFUSED)]).environments[0]?.status).toBe("needs_login")
+
+    const signedOut = { ...seen(mini, "Signed out"), problem: { type: "signed_out" as const, message: "Signed out" } }
+
+    expect(mergedState([signedOut]).environments[0]?.status).toBe("needs_login")
   })
 })

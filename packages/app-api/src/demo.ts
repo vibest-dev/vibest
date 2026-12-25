@@ -333,7 +333,7 @@ export const makeDemo = () => {
           ]),
         ),
         Layer.succeed(LiveEvents, {
-          subscribe: DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("asleep")) : eventsOf(computerId),
+          subscribe: DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("timed out")) : eventsOf(computerId),
         }),
       )
 

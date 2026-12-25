@@ -6,8 +6,8 @@ import { Fleet } from "@vibest/app-api/fleet"
 import type { Computer } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
-import { AppState } from "react-native"
 
+import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
@@ -41,6 +41,7 @@ function Connected({
   children: ReactNode
 }) {
   const toast = useToast()
+  const open = useAppOpen()
   const demo = isDemo(computers)
 
   const { fleet, queryClient } = useMemo(() => {
@@ -53,22 +54,26 @@ function Connected({
   }, [computers])
 
   useEffect(() => {
-    const save = () => {
-      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
-    }
-
-    const watching = AppState.addEventListener("change", (state) => {
-      if (state === "background") save()
-    })
-
     fleet.start()
 
     return () => {
-      watching.remove()
-      save()
+      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
       void fleet.stop()
     }
   }, [demo, fleet, queryClient])
+
+  useEffect(() => {
+    if (open) {
+      fleet.resume()
+
+      return
+    }
+
+    if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
+    fleet.pause()
+  }, [demo, fleet, open, queryClient])
 
   const services = useMemo(() => {
     const notify: Notify = {

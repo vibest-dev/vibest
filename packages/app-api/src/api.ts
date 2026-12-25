@@ -13,7 +13,7 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { Chat } from "@vibest/schema/chat"
-import type { EventStream } from "@vibest/schema/event-stream"
+import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Request } from "@vibest/schema/request"
@@ -25,6 +25,7 @@ import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/st
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
 import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Sse } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 
@@ -115,10 +116,23 @@ export const readyClientLayer = Layer.effect(
 
 export const clientLayer = readyClientLayer.pipe(Layer.provideMerge(readyHttpLayer))
 
+const CONNECT: Duration.Input = "10 seconds"
+
+const SILENCE: Duration.Input = "40 seconds"
+
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
-    subscribe: knownEvents(Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} }))),
+    subscribe: client["server.event"]["event.subscribe"]({ query: {}, responseMode: "response-only" }).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.timeout(CONNECT),
+      Effect.map((response) => response.stream.pipe(Stream.timeout(SILENCE))),
+      Stream.unwrap,
+      Stream.decodeText,
+      Stream.pipeThroughChannel(Sse.decodeDataSchema(EventStream.Unread)),
+      Stream.map((event) => event.data),
+      knownEvents,
+    ),
   })),
 )
 

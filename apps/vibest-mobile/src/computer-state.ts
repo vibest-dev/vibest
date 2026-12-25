@@ -13,7 +13,7 @@ const LOOKS: Readonly<Record<VibestEnvironment["status"], ComputerLook>> = {
   connecting: { text: "Connecting", tone: "idle" },
   needs_login: { text: "Signed out", tone: "needs-you" },
   needs_upgrade: { text: "Other version", tone: "needs-you" },
-  unreachable: { text: "Asleep", tone: "idle" },
+  unreachable: { text: "Offline", tone: "idle" },
 }
 
 export const computerLook = (status: VibestEnvironment["status"]): ComputerLook => LOOKS[status]
