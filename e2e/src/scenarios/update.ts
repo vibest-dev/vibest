@@ -299,8 +299,7 @@ const installThisOver = async (w: World, root: string, older: Awaited<ReturnType
   )
 }
 
-const olderAgents = async (w: World, tag: string, link: string, given: Record<string, string>, modelUrl: string) => {
-  const env = { ...given, VIBEST_UPDATE_CHECK: "0" }
+const olderAgents = async (w: World, tag: string, link: string, env: Record<string, string>, modelUrl: string) => {
   const session = `${w.herdrSession}-${tag}`
   const repo = await project(w, tag)
   const agentDir = await piDir(w, `pi-${tag}`, modelUrl)

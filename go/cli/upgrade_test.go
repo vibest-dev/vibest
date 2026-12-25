@@ -3,6 +3,7 @@ package cli
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -152,11 +153,7 @@ func releaseArchiveBinary(t testing.TB, dir, name, vibest string) (string, []byt
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, err := update.SHA256File(archivePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return target.ArchiveName(), data, digest
+	return target.ArchiveName(), data, fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 func releaseSource(latest string, files map[string][]byte) map[string][]byte {

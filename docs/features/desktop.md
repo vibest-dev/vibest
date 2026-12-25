@@ -95,11 +95,21 @@ it. A change shows its lines with colours, hidden ones open with a click, and a 
 is staged is committed with a message. Comments on lines go in one message to the agent whose changes are open. When git
 refuses something, the page says what git said.
 
+A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
+"Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the
+pull request when that has everything. What it says goes into the agent's conversation as your message. Without an agent
+there, the page of a new one opens with it. A repository without a remote has no such button.
+
 ## Pull requests
 
 The project's pull requests on GitHub in groups, with their checks and review, read with the person's own `gh`; without
 it, or without a sign-in, the page says what to run. One opens in a tab of its own with its description, changes,
 commits, checks and reviews.
+
+Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
+conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Merge" asks
+once, and merges as the repository allows: as one commit if it may, else with a merge commit, else by rebase. While it
+has to wait, for its checks or a review, the page says so. When GitHub refuses, the page says what GitHub said.
 
 ## Attention and Automation
 
