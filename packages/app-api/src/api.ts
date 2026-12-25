@@ -14,6 +14,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
+import type { Request } from "@vibest/schema/request"
 import type { Delivery, Session } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
@@ -178,6 +179,11 @@ export interface SendRequest extends SessionRequest {
   readonly delivery: Delivery
 }
 
+export interface ReplyRequest extends SessionRequest {
+  readonly requestId: string
+  readonly answer: Request.Answer
+}
+
 export interface AutomationRequest {
   readonly automationId: string
   readonly environmentId: string
@@ -316,6 +322,43 @@ export const promiseApi = (
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.stop"]({ params: { sessionId } }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    interrupt: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.interrupt"]({ params: { sessionId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    screen: ({ sessionId, environmentId }: SessionRequest, lines: number): Promise<string> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.read"]({ params: { sessionId }, query: { lines } }),
+        ).pipe(
+          Effect.map(({ text }) => text),
+          on(target(environmentId)),
+        ),
+      ),
+    requests: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Request.Info[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.requestList"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.map((page) => page.data),
+          on(target(environmentId)),
+        ),
+      ),
+    replyTo: ({ sessionId, environmentId, requestId, answer }: ReplyRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.requestReply"]({
+            params: { sessionId, requestId },
+            payload: answer,
+          }),
+        ).pipe(
+          Effect.catchTag("RequestNotOpen", () => Effect.void),
+          Effect.asVoid,
+          on(target(environmentId)),
+        ),
       ),
     markSeen: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
       run(

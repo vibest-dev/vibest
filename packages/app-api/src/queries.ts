@@ -17,6 +17,8 @@ export const sessionKey = (environmentId: string, sessionId: string) => ["sessio
 
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
+export const requestsKey = (environmentId: string, sessionId: string) => ["requests", environmentId, sessionId] as const
+
 const withAttention = (list: readonly VibestAttention[], next: VibestAttention): readonly VibestAttention[] => {
   const others = list.filter((each) => each.attentionId !== next.attentionId)
 
@@ -39,6 +41,7 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["requests", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
@@ -78,6 +81,10 @@ export const invalidateFor =
         return
       case "session.removed":
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.sessionId) })
+
+        return
+      case "session.request.changed":
+        void client.invalidateQueries({ queryKey: requestsKey(item.environmentId, item.data.sessionId) })
 
         return
       default:

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { unsupportedOf, useTranscript } from "@vibest/app-api/transcript"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -505,8 +505,10 @@ function MessageView({
   delegation: Delegation
 }) {
   const groups: Part[][] = []
+  const edits = new Set(message.parts.flatMap((p) => (p.type === "data-vibest-edit" ? [p.data.toolCallId] : [])))
 
   for (const part of message.parts) {
+    if (part.type === "dynamic-tool" && edits.has(part.toolCallId)) continue
     const last = groups.at(-1)
 
     if (part.type === "data-vibest-session" || last === undefined || last[0]!.type === "data-vibest-session")
@@ -529,13 +531,6 @@ function MessageView({
   })
 }
 
-const noReader = (loaded: Loaded | null) =>
-  loaded !== null &&
-  loaded.before === null &&
-  loaded.after === null &&
-  loaded.messages.length === 1 &&
-  loaded.messages[0]?.id === "unsupported"
-
 function useConversation(
   where: Where,
   title: string,
@@ -545,22 +540,25 @@ function useConversation(
 ) {
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
-  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+  const chat = useTranscript(where.sessionId, where.environmentId)
+  const { transcript, failed: unread, loadOlder } = chat
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
-  const unsupported = noReader(transcript)
+  const unsupported = transcript !== null && unsupportedOf(transcript) !== null
 
   const send = useMutation({
     mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
     onMutate: (message) => {
-      if (!unsupported) echo(message)
       setText("")
+
+      return chat.sending(message, { rests: true })
     },
-    onError: (error, message) => {
-      unecho(message)
+    onSuccess: (_, __, id) => chat.sent(id),
+    onError: (error, message, id) => {
+      if (id !== undefined) chat.unsent(id)
       setText(message)
       failed("Couldn't send the message")(error)
     },
@@ -623,16 +621,16 @@ function useConversation(
           unread ? null : (
             <Text tone="muted">Loading…</Text>
           )
-        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
+        ) : transcript.messages.length + transcript.sent.length === 0 ? (
           <Text tone="muted">No messages yet.</Text>
         ) : null}
         {transcript?.messages.map((message) => (
           <MessageView delegation={delegation} key={message.id} message={message} where={where} />
         ))}
-        {transcript?.echoes.map((message, i) => (
-          <ChatTurn key={i} role="user">
+        {transcript?.sent.map((message) => (
+          <ChatTurn key={message.id} role="user">
             <Message from="me" meta="Sent">
-              {message}
+              {message.text}
             </Message>
           </ChatTurn>
         ))}
