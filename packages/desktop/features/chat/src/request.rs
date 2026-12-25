@@ -75,6 +75,19 @@ pub fn key(pane: &str) -> String {
     format!("chat-request-{pane}")
 }
 
+/// The key of what Tab goes to from the field: the first choice of a question, else the card, where Enter is a yes.
+pub fn entry(app: &App, pane: &str) -> String {
+    let card = app[&CARDS].open.get(pane);
+    let question = card.and_then(|card| match &card.request.asked {
+        Asked::QuestionRequest(asked) => asked.questions.get(card.at),
+        _ => None,
+    });
+    match question.is_some_and(|question| !question.options.is_empty()) {
+        true => format!("chat-choice-0-{pane}"),
+        false => key(pane),
+    }
+}
+
 /// Keeps the card of the oldest request; what was written for one that is gone goes with it.
 pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     let Some(requests) = app[&STORE].chat(pane).map(|chat| &chat.requests) else {

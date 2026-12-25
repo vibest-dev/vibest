@@ -263,7 +263,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
                 Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.requests.is_empty()) => {
-                    tx.focus(request::key(&hears), true);
+                    tx.focus(request::entry(app, &hears), true);
                     true
                 }
                 Key::Escape if store.is_busy(&hears) => {
