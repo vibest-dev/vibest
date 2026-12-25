@@ -103,6 +103,7 @@ fn fixture(args: &[String]) -> Result<Option<&Path>, String> {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
+    eprintln!("BUILD");
     look::wear(app, cx, |cx| {
         let mut over = vec![];
         let page = match stories::shown(app) {

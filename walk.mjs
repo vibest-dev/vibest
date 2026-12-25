@@ -35,7 +35,7 @@ const until = async (test, seconds, what) => {
 const has = (all, pattern) => all.some((n) => pattern.test(n.key ?? ""))
 const hasWords = (pattern) => (all) => all.some((n) => pattern.test((n.name ?? "") + " " + (n.value ?? "")))
 
-const { data } = JSON.parse(fs.readFileSync(OUT + "/sessions.json", "utf8"))
+const { data } = JSON.parse(fs.readFileSync(process.env.SESSIONS, "utf8"))
 fs.writeFileSync(OUT + "/tree.json", rune("tree", "--compact"))
 say(nodes(), /^(project|tab|pane)-/)
 const project = nodes().find((n) => /^project-/.test(n.key ?? "") && /shop/.test(n.key + n.name))
@@ -60,19 +60,29 @@ const openTab = async (sessionId, terminal) => {
   return pane
 }
 
-const pi = data.find((s) => s.harness === "pi")
+const pi = data.filter((s) => s.harness === "pi")[Number(process.env.NTH)]
 const pid = execFileSync("pgrep", ["-x", "vibest-desktop"], { encoding: "utf8" }).trim().split("\n")[0]
-// Seconds of all its threads, and of the window's own.
-const spent = () => ["/proc/" + pid + "/stat", "/proc/" + pid + "/task/" + pid + "/stat"].map((file) => {
-  const fields = fs.readFileSync(file, "utf8").split(") ")[1].split(" ")
-  return (Number(fields[11]) + Number(fields[12])) / 100
-})
+// Seconds of its threads by name. Without a graphics card "llvmpipe" draws the pixels; on a Mac the card does that.
+const spent = () => {
+  const by = {}
+  for (const task of fs.readdirSync("/proc/" + pid + "/task")) {
+    try {
+      const [head, tail] = fs.readFileSync("/proc/" + pid + "/task/" + task + "/stat", "utf8").split(/\) (?=[A-Z] )/)
+      const name = task === pid ? "window" : head.split("(")[1].replace(/[-:]?\d+$/, "")
+      const fields = tail.split(" ")
+      by[name] = (by[name] ?? 0) + (Number(fields[11]) + Number(fields[12])) / 100
+    } catch {}
+  }
+  return by
+}
 const measure = async (what, times, seconds) => {
   for (let i = 0; i < times; i++) {
     const [before, began] = [spent(), Date.now()]
     await sleep(seconds * 1000)
     const [took, after] = [(Date.now() - began) / 1000, spent()]
-    console.log("MEASURE " + what + ": " + after.map((s, at) => ((100 * (s - before[at])) / took).toFixed(1) + " %").join(", its window alone ") + " of one core")
+    const parts = Object.entries(after).map(([name, s]) => [name, (100 * (s - (before[name] ?? 0))) / took]).sort((a, b) => b[1] - a[1])
+    const without = parts.filter(([name]) => !name.startsWith("llvmpipe")).reduce((sum, [, share]) => sum + share, 0)
+    console.log("MEASURE " + what + ": " + without.toFixed(1) + " % of one core without the pixels; " + parts.slice(0, 6).map(([name, share]) => name + " " + share.toFixed(1)).join(", "))
   }
 }
 

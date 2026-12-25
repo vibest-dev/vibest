@@ -361,7 +361,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: 
     pane.beside.replace(Some(beside(&now)));
 
     // With a screen reader the grid itself has the keyboard, so that its text is read.
-    let screen = if cx.a11y_active() {
+    let screen = if cx.a11y_active() || std::env::var_os("WALK_READER").is_some() {
         let focused = cx.window_focused() && terminals.keyboard.as_deref() == Some(id);
         let wrap = |grid| keyboard(grid, id, &pane.title, (0.0, 0.0));
         screen::screen(pane, settings, &layout, &colors, focused, wrap)
