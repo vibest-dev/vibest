@@ -34,6 +34,7 @@ export const TITLE_KEYS = [
 const NAMES = new Map([
   ["AskUserQuestion", "Question"],
   ["AskQuestion", "Question"],
+  ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
   ["CreatePlan", "Plan"],
@@ -41,6 +42,7 @@ const NAMES = new Map([
   ["UpdateTodos", "To-dos"],
   ["ReadTodos", "To-dos"],
   ["todowrite", "To-dos"],
+  ["update_steps", "To-dos"],
 ])
 
 const MCP = /^mcp__(.+?)__(.+)$/
