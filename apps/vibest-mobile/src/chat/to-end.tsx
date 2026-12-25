@@ -16,7 +16,7 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
       style={styles.place}
     >
       <Pressable
-        accessibilityLabel={fresh ? "New, to the end" : "To the end"}
+        accessibilityLabel={fresh ? "Jump to new messages" : "Jump to the end"}
         accessibilityRole="button"
         hitSlop={8}
         onPress={() => {

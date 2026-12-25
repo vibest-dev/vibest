@@ -63,7 +63,7 @@ appId: dev.vibest.mobile
     env:
       CHAT: ses_000000000029DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "This conversation cannot be shown"
+    visible: "Can't show this chat"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000

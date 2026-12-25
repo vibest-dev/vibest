@@ -58,7 +58,7 @@ appId: dev.vibest.mobile
     env:
       CHAT: ses_000000000025DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "Grok Build waits.*"
+    visible: "Grok Build is waiting.*"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000

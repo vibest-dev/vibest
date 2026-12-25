@@ -203,7 +203,7 @@ export const attachedOf = ({
 }: Extract<Schema.Part, { readonly type: "file" }>): Attached => ({
   ref: providerMetadata.vibest.ref,
   mediaType,
-  name: filename ?? (mediaType.startsWith("image/") ? "Picture" : "File"),
+  name: filename ?? (mediaType.startsWith("image/") ? "Image" : "File"),
   url: null,
 })
 

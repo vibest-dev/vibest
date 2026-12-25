@@ -227,7 +227,7 @@ export const useChat = ({
       if (now) send.mutate({ ...taken, delivery: "steer" })
       else putBack(taken)
     },
-    onError: () => setProblem("Couldn't take the message back."),
+    onError: () => setProblem("Couldn't take the message back. The agent may have it already."),
     onSettled: conversation.readNewer,
   })
 
@@ -238,7 +238,7 @@ export const useChat = ({
       setDraft((now) => ({ ...now, typed: [...now.typed, { controlId, text, waited: false }] })),
     onError: (_error, asked) => {
       putBack({ text: asked.text, files: [] })
-      setProblem("Couldn't change the agent.")
+      setProblem(asked.text === "" ? "Couldn't change this. Try again." : "Couldn't run the command. It is still here.")
     },
   })
 

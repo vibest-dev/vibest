@@ -102,9 +102,7 @@ export function SettingsSheet({
       )}
       {becomesDefault || fixed ? (
         <Txt color={theme.mutedForeground} kind="footnote">
-          {fixed
-            ? `Change these in the terminal of ${name}.`
-            : `What you choose also becomes the default for new sessions of ${name}.`}
+          {fixed ? `Change these in the terminal of ${name}.` : `Also applies to new ${name} agents.`}
         </Txt>
       ) : null}
     </Sheet>
