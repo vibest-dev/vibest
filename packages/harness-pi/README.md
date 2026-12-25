@@ -25,4 +25,10 @@ extensions keep their prompt sections and tools. A user prompt is Pi's
 `--model`, so a login chosen without a model is dropped and Pi starts on its own default (a known ceiling: pick that
 provider's default model when quota routing on Pi matters).
 
+A dialog that an extension opens with `ctx.ui.select`, `confirm` or `input` is also a request of the session: at
+`session_start` the extension puts its own three functions into the `ui` object all extensions share, and takes them out
+when its scope closes. Each shows Pi's dialog and waits at `hook.request` beside it. A client's answer closes the dialog
+through its `signal`; an answer in the terminal ends the waiting call, and vibestd drops the request. `editor` and
+`custom` stay in the terminal.
+
 The extension registers Pi's message renderer for the custom type `vibest`, which draws those lines. It does not change how Pi draws its own tool calls or user messages.

@@ -1,0 +1,20 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Write a long answer
+# Grok Build and Antigravity show their text only when it is whole.
+- extendedWaitUntil:
+    visible: ".*asks for plant [0-9]+ .*"
+    timeout: 20000
+    optional: true
+- takeScreenshot: ${WHO}-writes
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "Stopped after.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-stopped

@@ -1,5 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
-import { Children, type ReactNode, useState } from "react"
+import { ago } from "@vibest/state/automations"
+import { useRouter } from "expo-router"
+import { Children, isValidElement, type ReactNode, useEffect, useState } from "react"
 import {
   ActivityIndicator,
   type ColorValue,
@@ -11,15 +13,16 @@ import {
   type TextProps,
   TextInput,
   View,
-  type ViewStyle,
 } from "react-native"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
+import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
 import { Icon, type IconName, ICONS } from "./icon.tsx"
 import { StatusDot } from "./marks.tsx"
 import { IOS } from "./platform.ts"
+import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
 import { radius, READABLE_WIDTH, space, type Theme, type ToneName, type, useTheme } from "./theme.ts"
 
@@ -63,28 +66,47 @@ export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind
   )
 }
 
+export function Coded({ children }: { children: string }) {
+  const theme = useTheme()
+
+  return children.split("`").map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <Text key={i} style={[styles.code, { backgroundColor: theme.fill }]}>
+        {part}
+      </Text>
+    ),
+  )
+}
+
 export function Screen({
   children,
   form = false,
+  footer,
+  fab,
   onRefresh,
 }: {
   children: ReactNode
   form?: boolean
+  footer?: ReactNode
+  fab?: FabProps
   onRefresh?: () => Promise<void>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const Scroll = form ? KeyboardAwareScrollView : ScrollView
+  const below = fab === undefined ? space.xxl : UNDER_THE_FAB
 
   const refresh = () => {
     setRefreshing(true)
     void onRefresh?.().finally(() => setRefreshing(false))
   }
 
-  return (
+  const scroll = (
     <Scroll
-      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + space.xxl }]}
+      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + below }]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
@@ -102,6 +124,61 @@ export function Screen({
     >
       {children}
     </Scroll>
+  )
+
+  if (footer === undefined) {
+    return (
+      <>
+        {scroll}
+        {fab === undefined || IOS ? null : <Fab {...fab} />}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {scroll}
+      <KeyboardStickyView
+        offset={{ opened: insets.bottom }}
+        style={[styles.footer, { backgroundColor: theme.background, paddingBottom: insets.bottom + space.sm }]}
+      >
+        {footer}
+      </KeyboardStickyView>
+    </>
+  )
+}
+
+interface FabProps {
+  readonly icon: IconName
+  readonly label: string
+  readonly onPress: () => void
+}
+
+const UNDER_THE_FAB = 96
+
+function Fab({ icon, label, onPress }: FabProps) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+
+  return (
+    <View style={[styles.fab, { backgroundColor: theme.tint, bottom: insets.bottom + space.lg }]}>
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        android_ripple={{ color: theme.pressed }}
+        onPress={() => {
+          tap()
+          onPress()
+        }}
+        style={styles.fabInner}
+        testID="fab"
+      >
+        <Icon color={theme.onTint} name={icon} size={24} />
+        <Txt color={theme.onTint} kind="subhead" style={styles.strong}>
+          {label}
+        </Txt>
+      </Pressable>
+    </View>
   )
 }
 
@@ -148,10 +225,54 @@ export function Status({ children, tone }: { children: ReactNode; tone?: string 
   )
 }
 
-export function StaleBanner() {
-  const note = useLive((s) => s.note)
+const BRIEF = 800
 
-  return note === "" ? null : <Callout icon={ICONS.offline} text="Showing what was last seen." title={note} />
+function AfterAWhile({ children }: { children: ReactNode }) {
+  const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), BRIEF)
+
+    return () => clearTimeout(timer)
+  }, [])
+
+  return over ? children : null
+}
+
+export function StaleBanner({ environmentId }: { environmentId?: string }) {
+  const router = useRouter()
+  const { lastAnswer } = useComputers()
+
+  const down = useLive((state) => {
+    if (environmentId !== undefined)
+      return state.environments.find((each) => each.environmentId === environmentId && each.status !== "connected")
+
+    return state.note === "" ? undefined : state.environments[0]
+  })
+
+  if (down === undefined) return null
+
+  const seen = lastAnswer(down.environmentId)
+  const old = seen === null ? "" : `Showing what was last seen ${ago(seen, Date.now())}.`
+
+  if (down.status === "connecting")
+    return (
+      <AfterAWhile>
+        <Callout icon={ICONS.retry} text={old} title={`Connecting to ${down.name}`} tone="idle" />
+      </AfterAWhile>
+    )
+
+  if (down.status === "needs_login")
+    return (
+      <Callout
+        action={{ label: "Sign in", onPress: () => router.push(CONNECT) }}
+        icon={ICONS.signedOut}
+        text={old}
+        title={`Signed out of ${down.name}`}
+      />
+    )
+
+  return <Callout icon={ICONS.asleep} text={old} title={down.why ?? `${down.name} is offline`} tone="idle" />
 }
 
 export function Callout({
@@ -175,11 +296,11 @@ export function Callout({
       <Icon color={colors.text} name={icon} size={20} />
       <View style={styles.fill}>
         <Txt kind="subhead" style={styles.strong}>
-          {title}
+          <Coded>{title}</Coded>
         </Txt>
-        {text === undefined ? null : (
+        {text === undefined || text === "" ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
-            {text}
+            <Coded>{text}</Coded>
           </Txt>
         )}
       </View>
@@ -215,7 +336,7 @@ export function EmptyState({
       </Txt>
       {text === undefined ? null : (
         <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-          {text}
+          <Coded>{text}</Coded>
         </Txt>
       )}
       {children}
@@ -233,33 +354,23 @@ export function Loading({ label = "Loading" }: { label?: string }) {
   )
 }
 
-const cornersOf = (index: number, count: number): ViewStyle => {
-  const top = index === 0 ? radius.group : radius.inner
-  const bottom = index === count - 1 ? radius.group : radius.inner
-
-  return {
-    borderTopLeftRadius: top,
-    borderTopRightRadius: top,
-    borderBottomLeftRadius: bottom,
-    borderBottomRightRadius: bottom,
-  }
-}
-
 export function Section({
   title,
   footer,
   accessory,
   inset = space.lg,
+  bare = false,
   children,
 }: {
   title?: string
   footer?: ReactNode
   accessory?: ReactNode
   inset?: number
+  bare?: boolean
   children: ReactNode
 }) {
   const theme = useTheme()
-  const rows = Children.toArray(children)
+  const rows = bare ? [] : Children.toArray(children)
 
   return (
     <View style={styles.section}>
@@ -267,23 +378,21 @@ export function Section({
         <View style={styles.sectionHead}>
           <Txt
             accessibilityRole="header"
-            color={IOS ? theme.mutedForeground : theme.tint}
+            color={theme.mutedForeground}
             kind="subhead"
-            style={[styles.fill, styles.strong]}
+            style={[styles.fill, styles.medium]}
           >
             {title}
           </Txt>
           {accessory}
         </View>
       )}
+      {bare ? children : null}
       {rows.length === 0 ? null : (
-        <View style={IOS ? [styles.group, { backgroundColor: theme.card }] : styles.stack}>
+        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.separator }]}>
           {rows.map((row, i) => (
-            <View
-              key={i}
-              style={IOS ? null : [styles.item, cornersOf(i, rows.length), { backgroundColor: theme.card }]}
-            >
-              {IOS && i > 0 ? (
+            <View key={isValidElement(row) ? row.key : i}>
+              {i > 0 ? (
                 <View style={[styles.separator, { backgroundColor: theme.separator, marginLeft: inset }]} />
               ) : null}
               {row}
@@ -311,6 +420,46 @@ export function RowIcon({ name, color }: { name: IconName; color?: ColorValue })
     <View style={styles.rowIcon}>
       <Icon color={color ?? theme.mutedForeground} name={name} size={22} />
     </View>
+  )
+}
+
+export function RowPress({
+  children,
+  onPress,
+  onLongPress,
+  label,
+  checked,
+  disabled,
+  testID,
+}: {
+  children: ReactNode
+  onPress: () => void
+  onLongPress?: () => void
+  label: string
+  checked?: boolean
+  disabled?: boolean
+  testID?: string
+}) {
+  const theme = useTheme()
+
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled === true, selected: checked === true }}
+      android_ripple={{ color: theme.pressed }}
+      disabled={disabled}
+      onLongPress={onLongPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        disabled ? styles.disabled : null,
+        pressed && IOS ? { backgroundColor: theme.pressed } : null,
+      ]}
+      testID={testID}
+    >
+      {children}
+    </Pressable>
   )
 }
 
@@ -385,23 +534,16 @@ export function ListRow({
   }
 
   return (
-    <Pressable
-      accessibilityLabel={label ?? title}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: disabled === true, selected: checked === true }}
-      android_ripple={{ color: theme.pressed }}
+    <RowPress
+      checked={checked}
       disabled={disabled}
+      label={label ?? title}
       onLongPress={onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        disabled ? styles.disabled : null,
-        pressed && IOS ? { backgroundColor: theme.pressed } : null,
-      ]}
       testID={testID}
     >
       {content}
-    </Pressable>
+    </RowPress>
   )
 }
 
@@ -444,18 +586,21 @@ export function Button({
   testID?: string
 }) {
   const theme = useTheme()
-  const colors = buttonColors(theme, kind)
+
+  const colors = disabled
+    ? { back: kind === "plain" ? "transparent" : theme.fill, text: theme.mutedForeground }
+    : buttonColors(theme, kind)
+
   const off = disabled === true || busy === true
 
   return (
-    <View style={[styles.button, { backgroundColor: colors.back, opacity: disabled ? 0.38 : 1 }]}>
+    <View style={[styles.button, { backgroundColor: colors.back }]}>
       <Pressable
         accessibilityLabel={label ?? children}
         accessibilityRole="button"
         accessibilityState={{ disabled: off, busy: busy === true }}
         android_ripple={{ color: theme.pressed }}
         disabled={off}
-        hitSlop={small ? 8 : undefined}
         onPress={() => {
           tap()
           onPress()
@@ -491,6 +636,7 @@ export function IconButton({
   onPress,
   color,
   disabled,
+  size = 22,
   testID,
 }: {
   name: IconName
@@ -498,6 +644,7 @@ export function IconButton({
   onPress: () => void
   color?: ColorValue
   disabled?: boolean
+  size?: number
   testID?: string
 }) {
   const theme = useTheme()
@@ -518,7 +665,7 @@ export function IconButton({
       ]}
       testID={testID}
     >
-      <Icon color={color ?? theme.foreground} name={name} size={22} />
+      <Icon color={color ?? theme.foreground} name={name} size={size} />
     </Pressable>
   )
 }
@@ -528,12 +675,18 @@ export function Chip({
   selected,
   onPress,
   leading,
+  trailing,
+  label,
+  disabled,
   testID,
 }: {
   children: string
   selected?: boolean
   onPress: () => void
   leading?: ReactNode
+  trailing?: ReactNode
+  label?: string
+  disabled?: boolean
   testID?: string
 }) {
   const theme = useTheme()
@@ -548,15 +701,20 @@ export function Chip({
       ]}
     >
       <Pressable
-        accessibilityLabel={children}
+        accessibilityLabel={label ?? children}
         accessibilityRole="button"
-        accessibilityState={{ selected: selected === true }}
+        accessibilityState={{ disabled: disabled === true, selected: selected === true }}
         android_ripple={{ color: theme.pressed }}
+        disabled={disabled}
         onPress={() => {
           tap()
           onPress()
         }}
-        style={({ pressed }) => [styles.chipInner, pressed && IOS ? styles.pressed : null]}
+        style={({ pressed }) => [
+          styles.chipInner,
+          disabled ? styles.disabled : null,
+          pressed && IOS ? styles.pressed : null,
+        ]}
         testID={testID}
       >
         {leading}
@@ -564,6 +722,7 @@ export function Chip({
         <Txt color={selected ? theme.onTintFill : theme.foreground} kind="subhead" numberOfLines={1}>
           {children}
         </Txt>
+        {trailing}
       </Pressable>
     </View>
   )
@@ -579,6 +738,7 @@ export function Field({
   url,
   prose,
   autoFocus,
+  onFocus,
   testID,
 }: {
   label: string
@@ -590,6 +750,7 @@ export function Field({
   url?: boolean
   prose?: boolean
   autoFocus?: boolean
+  onFocus?: () => void
   testID?: string
 }) {
   const theme = useTheme()
@@ -605,6 +766,7 @@ export function Field({
       keyboardType={url ? "url" : "default"}
       multiline={multiline}
       onChangeText={onChange}
+      onFocus={onFocus}
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
       secureTextEntry={secret}
@@ -617,6 +779,18 @@ export function Field({
   )
 }
 
+const MORE = 50
+
+export const useSome = <T,>(items: readonly T[], few: number): readonly [readonly T[], ReactNode] => {
+  const [shown, setShown] = useState(few)
+  const left = items.length - shown
+
+  return [
+    items.slice(0, shown),
+    left <= 0 ? null : <ListRow onPress={() => setShown(shown + MORE)} title={`Show ${Math.min(left, MORE)} more`} />,
+  ]
+}
+
 export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.inline}>{children}</View>
 }
@@ -624,8 +798,10 @@ export function Row({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
   centered: { textAlign: "center" },
-  disabled: { opacity: 0.38 },
+  code: { fontFamily: type.mono.fontFamily },
+  disabled: { opacity: 0.55 },
   pressed: { opacity: 0.55 },
   screen: {
     width: "100%",
@@ -634,6 +810,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
     gap: space.xl,
+  },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    width: "100%",
+    maxWidth: READABLE_WIDTH,
+    alignSelf: "center",
+  },
+  fab: { position: "absolute", right: space.lg, borderRadius: 16, overflow: "hidden" },
+  fabInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: 56,
+    paddingLeft: space.lg,
+    paddingRight: 20,
   },
   note: { textAlign: "center", paddingHorizontal: space.lg, paddingVertical: space.xl },
   status: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -659,9 +851,12 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg },
   sectionFooter: { paddingHorizontal: space.lg },
-  group: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
-  stack: { gap: 2 },
-  item: { overflow: "hidden" },
+  group: {
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
   separator: { height: StyleSheet.hairlineWidth },
   row: {
     flexDirection: "row",
@@ -684,12 +879,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
   },
-  buttonSmall: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 6 },
+  buttonSmall: { minHeight: 44, paddingHorizontal: space.lg },
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600" },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   chip: {
     borderRadius: IOS ? radius.pill : 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: IOS ? StyleSheet.hairlineWidth : 1,
     overflow: "hidden",
     alignSelf: "flex-start",
   },
@@ -697,12 +892,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
   input: { minHeight: IOS ? 48 : 56, paddingHorizontal: space.lg, paddingVertical: space.md },
-  inputTall: { minHeight: 120, textAlignVertical: "top" },
+  inputTall: { minHeight: 96, textAlignVertical: "top" },
   inline: {
     flexDirection: "row",
     alignItems: "center",

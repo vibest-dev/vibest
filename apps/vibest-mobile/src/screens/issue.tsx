@@ -1,14 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { cardOf, useDisconnected, useGroup } from "@vibest/app-api/project-data"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
-import { shownStatus, statusLabel } from "@vibest/state/vibest-model"
+import { sameSession } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import { StyleSheet, View } from "react-native"
 
-import { agentHref } from "../routes.ts"
-import { ListRow, Note, Screen, Section, StaleBanner, Status, tap, Title } from "../ui.tsx"
+import { AgentRow } from "../agent-row.tsx"
+import { ICONS } from "../icon.tsx"
+import { StatusDot } from "../marks.tsx"
+import { useNow } from "../now.ts"
+import { useRefresh } from "../refresh.ts"
+import { newAgentHref } from "../routes.ts"
+import { Sheet } from "../sheet.tsx"
+import {
+  EmptyState,
+  ICON_ROW_INSET,
+  ListRow,
+  Loading,
+  MARK_ROW_INSET,
+  RowIcon,
+  Screen,
+  Section,
+  StaleBanner,
+  tap,
+  Title,
+} from "../ui.tsx"
+import { useLineText } from "../use-home.ts"
+import { ISSUE_TONE } from "./project.tsx"
+
+function StatusMark({ status }: { status: VibestIssueStatus }) {
+  return (
+    <View style={styles.dot}>
+      <StatusDot size={10} tone={ISSUE_TONE[status]} />
+    </View>
+  )
+}
 
 export function IssueScreen({
   projectId,
@@ -19,29 +48,33 @@ export function IssueScreen({
   environmentId: string
   issueId: string
 }) {
-  const { api } = useApp()
-  const router = useRouter()
+  const { api, notify } = useApp()
   const navigation = useNavigation()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const found = useGroup(projectId, environmentId)
   const local = useLive((s) => s.localEnvironmentId)
-  const { cards } = useProjectData(found)
+  const away = useDisconnected(environmentId)
+  const refresh = useRefresh("attention", "issues", "issue")
+  const now = useNow()
+  const textOf = useLineText()
+  const [choosing, setChoosing] = useState(false)
   const updated = useLive((s) => s.issues.find((i) => i.environmentId === environmentId && i.issueId === issueId))
 
   const detail = useQuery({
     queryKey: issueKey(environmentId, issueId),
     queryFn: () => api.issue(issueId, projectId, environmentId),
-    enabled: found !== null,
-    staleTime: 0,
     refetchOnMount: "always",
   })
 
-  const status = useMutation({
+  const change = useMutation({
     mutationFn: (next: VibestIssueStatus) => api.setIssueStatus({ issueId, projectId, environmentId, status: next }),
-    onSuccess: () => {
+    onSuccess: (_, next) => {
+      notify.done(`Moved to ${issueLabel(next)}`)
       void queryClient.invalidateQueries({ queryKey: issueKey(environmentId, issueId) })
       void queryClient.invalidateQueries({ queryKey: issuesKey(environmentId, projectId) })
     },
+    onError: (error) => notify.failed("Couldn't change the issue", error),
   })
 
   const number = detail.data?.issue.number
@@ -50,27 +83,19 @@ export function IssueScreen({
     if (number !== undefined) navigation.setOptions({ title: `I-${number}` })
   }, [navigation, number])
 
-  if (!found) {
+  if (detail.data === undefined) {
     return (
       <Screen>
-        <StaleBanner />
-        <Note>Not found</Note>
-      </Screen>
-    )
-  }
-
-  if (detail.isPending) {
-    return (
-      <Screen>
-        <Note>Loading…</Note>
-      </Screen>
-    )
-  }
-
-  if (detail.isError || detail.data === undefined) {
-    return (
-      <Screen>
-        <Note>This issue doesn't exist on this machine.</Note>
+        <StaleBanner environmentId={environmentId} />
+        {detail.isPending && !away ? (
+          <Loading />
+        ) : (
+          <EmptyState
+            icon={ICONS.issue}
+            text="It isn't on this computer, or it can't be read now."
+            title="No issue here"
+          />
+        )}
       </Screen>
     )
   }
@@ -78,63 +103,78 @@ export function IssueScreen({
   const listed = detail.data.issue
   const issue = updated && updated.updatedAt > listed.updatedAt ? updated : listed
 
-  const listedCards = [...cards.active, ...cards.finished].filter((card) =>
-    card.issues.some((i) => i.issueId === issueId),
+  const agents = detail.data.sessions.map(
+    (session) =>
+      found?.group.sessions.find((each) => sameSession(each.session, session)) ??
+      cardOf(session, session.environmentId === local, [issue]).session,
   )
 
-  const stopped = detail.data.sessions
-    .filter(
-      (s) =>
-        !listedCards.some(
-          (c) => c.session.session.sessionId === s.sessionId && c.session.session.environmentId === s.environmentId,
-        ),
-    )
-    .map((s) => cardOf(s, s.environmentId === local, [issue]))
-
-  const linked = [...listedCards, ...stopped]
-
   return (
-    <Screen>
-      <StaleBanner />
+    <Screen onRefresh={refresh}>
+      <StaleBanner environmentId={environmentId} />
       <Title>{issue.title}</Title>
-      <Section title="Status">
-        {ISSUE_ORDER.map((each) => (
-          <ListRow
-            checked={each === issue.status}
-            disabled={status.isPending || each === issue.status}
-            key={each}
-            onPress={() => {
-              tap()
-              status.mutate(each)
-            }}
-            title={issueLabel(each)}
+      <Section>
+        <ListRow
+          detail={issueLabel(issue.status)}
+          disabled={away || change.isPending}
+          label={`Status: ${issueLabel(issue.status)}`}
+          onPress={() => setChoosing(true)}
+          testID="issue-status"
+          title="Status"
+          trailing={<StatusMark status={issue.status} />}
+        />
+      </Section>
+      <Section
+        footer={agents.length === 0 ? "No agent works on this issue." : undefined}
+        inset={MARK_ROW_INSET}
+        title="Agents"
+      >
+        {agents.map((session) => (
+          <AgentRow
+            key={session.session.sessionId}
+            line={{ session, text: textOf(session), place: "", helpers: 0 }}
+            now={now}
+            place={false}
           />
         ))}
-      </Section>
-      <Section footer={linked.length === 0 ? "No agent works on this issue." : undefined} title="Agents">
-        {linked.map((card) => (
+        {issue.status === "done" || issue.status === "canceled" ? null : (
           <ListRow
-            chevron
-            key={card.session.session.sessionId}
-            onPress={() =>
-              router.push(
-                agentHref(
-                  card.session.session.environmentId,
-                  card.session.session.projectId,
-                  card.session.session.sessionId,
-                ),
-              )
-            }
-            title={card.session.session.title}
-            trailing={<Status tone={shownStatus(card.session)}>{statusLabel(shownStatus(card.session))}</Status>}
+            disabled={away}
+            leading={<RowIcon name={ICONS.add} />}
+            onPress={() => router.push(newAgentHref({ environmentId, projectId }, issueId))}
+            testID="start-on-issue"
+            title="Start an agent"
           />
-        ))}
+        )}
       </Section>
-      <Section footer={issue.artifacts.length === 0 ? "No artifacts yet." : undefined} title="Artifacts">
-        {issue.artifacts.map((artifact) => (
-          <ListRow key={artifact} title={artifact} />
-        ))}
-      </Section>
+      {issue.artifacts.length === 0 ? null : (
+        <Section inset={ICON_ROW_INSET} title="Files">
+          {issue.artifacts.map((artifact) => (
+            <ListRow key={artifact} leading={<RowIcon name={ICONS.file} />} title={artifact} />
+          ))}
+        </Section>
+      )}
+      <Sheet onClose={() => setChoosing(false)} open={choosing} title="Status">
+        <Section inset={ICON_ROW_INSET}>
+          {ISSUE_ORDER.map((each) => (
+            <ListRow
+              checked={each === issue.status}
+              key={each}
+              leading={<StatusMark status={each} />}
+              onPress={() => {
+                tap()
+                setChoosing(false)
+
+                if (each !== issue.status) change.mutate(each)
+              }}
+              testID={`status-${each}`}
+              title={issueLabel(each)}
+            />
+          ))}
+        </Section>
+      </Sheet>
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({ dot: { width: 28, alignItems: "center" } })

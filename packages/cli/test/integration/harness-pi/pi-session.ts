@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent"
 import { testLayer } from "@vibest/cli/fakes/fakes"
 import { test as rpcTest } from "@vibest/cli/fakes/rpc-helpers"
 import { type TestServices } from "@vibest/cli/fakes/session"
@@ -7,6 +7,7 @@ import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Project } from "@vibest/core/project"
 import { extension, services } from "@vibest/harness-pi/src/extension.ts"
 import { Pi, type PiApi } from "@vibest/harness-pi/src/pi.ts"
+import { piRequest } from "@vibest/plugin-harnesses/pi-request"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, FileSystem, Layer, type Schema, Scope } from "effect"
 
@@ -19,7 +20,9 @@ export type FakeContext = {
   readonly isIdle?: () => boolean
   readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
-  readonly ui?: { readonly notify: (message: string) => void }
+  readonly ui?: { readonly notify: (message: string) => void } & Partial<
+    Pick<ExtensionUIContext, "select" | "confirm" | "input">
+  >
   readonly getContextUsage?: () => { readonly tokens: number | null; readonly contextWindow: number } | undefined
 }
 
@@ -30,7 +33,7 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
 export const pulled = {
-  harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const }, CLAUDE, AGY],
+  harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const, request: piRequest }, CLAUDE, AGY],
   models: ["glm-5.4-air", "locked", "broken"],
 }
 

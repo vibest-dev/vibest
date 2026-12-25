@@ -27,6 +27,7 @@ import { Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
+import { ProjectRefresh } from "@vibest/core/project/refresh"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Credential } from "@vibest/core/provider/credential"
@@ -53,6 +54,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Vcs } from "@vibest/core/vcs"
 import { Workflow, WorkflowEngine, WorkflowStore } from "@vibest/core/workflow"
@@ -85,6 +87,7 @@ export const services = LayerNode.group([
   SessionMessages.node,
   SessionChat.node,
   Transcript.node,
+  SessionWriting.node,
   SessionRequests.node,
   Inbox.node,
   Subscriptions.node,
@@ -104,6 +107,7 @@ export const services = LayerNode.group([
   Secret.node,
   Generate.node,
   ProjectArchive.node,
+  ProjectRefresh.node,
   IssueStore.node,
   AttentionStore.node,
   AttentionUi.node,
