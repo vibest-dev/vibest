@@ -192,7 +192,9 @@ export const transcriptBuilder = (dialect: Dialect) => {
         data: { toolCallId, path: edit.path, ...countsOf(edit) },
       })),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
-      ...files.map((file, n) => T.file(`${ref}.file${n}`, file)),
+      ...files.map((file, n) =>
+        T.file(`${ref}.file${n}`, { ...file, filename: (file.filename ?? T.pathIn(input))?.split("/").at(-1) }),
+      ),
     )
   }
 
