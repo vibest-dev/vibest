@@ -357,7 +357,7 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
         chat.afterTurn(command, async () => {
           await model.next("on the new model")
 
-          if (harness === "opencode") await model.next("what was said, shorter")
+          if (harness === "opencode") await model.next("## Objective\n- Go on")
         }),
       )
 
