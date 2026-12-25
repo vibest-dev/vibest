@@ -85,9 +85,11 @@ export const undeliveredTo = Effect.fnUntraced(function* (
   const lastDelivered = sql`coalesce((SELECT max(id) FROM inbox
     WHERE recipient_session_id = ${sessionId} AND status = 'delivered'), 0)`
 
+  const own = (yield* recallable(sql, sessionId)).map(({ id }) => id)
+
   const rows = yield* inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending'
+    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending' OR ${sql.in("m.id", own)}
       OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
       OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
       OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND ended_at IS NULL))`,
@@ -96,12 +98,10 @@ export const undeliveredTo = Effect.fnUntraced(function* (
   const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
   const failed = new Map(failures.map(({ data }) => [data.messageId, data.reason]))
 
-  const own = new Set((yield* recallable(sql, sessionId)).map(({ id }) => id))
-
   return rows.flatMap((row) => {
     const reason = failed.get(row.id) ?? null
 
-    return reason === TAKEN_BACK ? [] : [{ ...row, failed: reason, recallable: own.has(row.id) }]
+    return reason === TAKEN_BACK ? [] : [{ ...row, failed: reason, recallable: own.includes(row.id) }]
   })
 })
 
