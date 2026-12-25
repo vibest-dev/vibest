@@ -135,12 +135,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             app[&STORE].arrange_projects(|layout| layout.place_divider(&moved.path, moved.after, to, along));
         })
     }));
-    // They reach half a gap over its edges, where no gap is.
+    // They reach half a gap over its edges, where nothing is to be seen of them.
     let parts = el()
         .absolute(-GAP / 2.0, -GAP / 2.0)
         .size(width + GAP, height + GAP)
         .children(parts);
-    room.child(parts)
+    room.clip_soft(0.0).child(parts)
 }
 
 /// What a project shows under its tabs.
