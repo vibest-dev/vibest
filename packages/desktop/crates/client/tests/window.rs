@@ -31,6 +31,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
+use vibest_state::split_layout::Side as Way;
 use vibest_state::worktrees::{Place, Repository};
 
 use playing::{store_running, until, work};
@@ -260,6 +261,88 @@ async fn the_window_comes_back_as_it_was() {
 }
 
 #[tokio::test]
+async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were() {
+    let mut store = store().await;
+    let shown = |store: &Store| {
+        let projects = store.shown_projects().unwrap();
+        let places = projects.shown().into_iter().map(|(project, _)| project.to_string());
+        (places.collect::<Vec<_>>(), store.group().unwrap().key.clone())
+    };
+    let of = |projects: &[&str], used: &str| {
+        (
+            projects.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            used.to_string(),
+        )
+    };
+    store.open(Page::Project("h/cards".into()));
+    assert_eq!(store.main_share(), (0.5, 0.));
+    store.put_project("h/focus", "h/cards", Some(Way::Right));
+    store.put_project("h/idle", "h/focus", Some(Way::Down));
+    let all = ["h/cards", "h/focus", "h/idle"];
+    assert_eq!(shown(&store), of(&all, "h/idle"));
+    // The panel follows the one in use, and its edge belongs to all of them.
+    store.use_project("h/cards");
+    assert_eq!(shown(&store), of(&all, "h/cards"));
+    assert_eq!(
+        store.project().unwrap().member.project.id(),
+        "prj_00000000000bFixtureFixture"
+    );
+    assert_eq!(store.main_share(), (0.5, 800.));
+    store.set_main_share(0.7);
+    store.open(Page::Project("h/quiet".into()));
+    assert_eq!(shown(&store), of(&["h/quiet"], "h/quiet"));
+    assert_eq!(store.main_share(), (0.5, 0.));
+    let mut after = self::store().await;
+    after.restore(store.saved());
+    after.open(Page::Project("h/focus".into()));
+    assert_eq!(shown(&after), of(&all, "h/focus"));
+    assert_eq!(after.main_share(), (0.7, 0.));
+    after.take_out_project("h/focus");
+    assert_eq!(shown(&after), of(&["h/cards", "h/idle"], "h/cards"));
+}
+
+#[tokio::test]
+async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_session() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/focus".into()));
+    store.put_project("h/cards", "h/focus", Some(Way::Left));
+    store.open_start("h/cards", None);
+    let on = store.start().unwrap().environment_id.clone();
+    // The new session is one that is listed already.
+    let started = store.group().unwrap().tops[1].id().to_string();
+    let launched = json!({
+        "sessionId": started,
+        "projectId": "prj_00000000000bFixtureFixture",
+        "runtime": "hc",
+        "terminal": { "address": "t99" },
+        "location": "t99",
+        "attach": null,
+    });
+    vibestd
+        .data()
+        .answers
+        .insert("POST /api/session/launch".into(), launched);
+    let _job = store.launch("h/cards", &on, "pi", "Work on it", None);
+    store.use_project("h/focus");
+    assert_eq!(store.starting_in("h/cards"), Some("pi"));
+    until(&woken, || {
+        store.poll();
+        store.start_in("h/cards").is_none()
+    })
+    .await;
+    assert_eq!(store.group().unwrap().key, "h/focus");
+    let tab = store.tab_in("h/cards").map(TabEntry::key).unwrap();
+    assert!(tab.ends_with(&started), "{tab}");
+    // Opened by its tab, a project shows that and not its start page.
+    store.open_start("h/focus", None);
+    store.use_project("h/cards");
+    assert!(store.start_in("h/focus").is_some());
+    store.open(Page::Project("h/focus".into()));
+    assert!(store.start().is_none());
+}
+
+#[tokio::test]
 async fn a_hidden_window_reads_nothing() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let asked = Arc::new(AtomicUsize::new(0));
@@ -323,6 +406,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
     let first = store.groups()[0].key.clone();
     let file = json!({
         "page": { "project": first },
+        "arrangements": store.saved()["arrangements"],
         "tabs": store.saved()["tabs"],
         "splits": store.saved()["splits"],
         "terminalNumbers": store.saved()["terminalNumbers"],
@@ -344,11 +428,11 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
 #[tokio::test]
 async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
     let mut store = store().await;
-    assert_eq!(store.main_share(), 0.5);
+    assert_eq!(store.main_share().0, 0.5);
     let mut restored = |share: f32| {
         let saved = json!({ "mainShare": share });
         store.restore(saved.as_object().unwrap().clone());
-        store.main_share()
+        store.main_share().0
     };
     assert_eq!(restored(0.6), 0.6);
     // Nobody dragged it in a version that began with another width.

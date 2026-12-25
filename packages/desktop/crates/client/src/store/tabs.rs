@@ -28,8 +28,13 @@ impl Store {
 
     /// The tab on screen; None while the start page is, and in a project without tabs.
     pub fn tab(&self) -> Option<&TabEntry> {
-        let group = self.group().filter(|_| self.start().is_none())?;
-        self.tabs.last_active(&group.key)
+        self.tab_in(&self.group()?.key)
+    }
+
+    /// The tab that this project shows; None while its start page is there, and without tabs.
+    pub fn tab_in(&self, project: &str) -> Option<&TabEntry> {
+        let tab = self.tabs.last_active(project);
+        tab.filter(|_| self.start_in(project).is_none())
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
@@ -93,11 +98,17 @@ impl Store {
 
     /// Shows a session and gives it the keyboard, in its tab, which opens when there is none, or in its pane of another.
     pub fn open_session(&mut self, environment_id: &str, session_id: &str) {
-        let found = self.groups.iter().find_map(|group| {
+        if let Some((project, entry)) = self.reveal_session(environment_id, session_id) {
+            self.activate(project, entry);
+        }
+    }
+
+    /// The project of a session and its tab there, which may be a new one. In a tab with others it gets the keyboard.
+    pub(super) fn reveal_session(&mut self, environment_id: &str, session_id: &str) -> Option<(String, TabEntry)> {
+        let (group, session) = self.groups.iter().find_map(|group| {
             let session = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
             Some((group, session))
-        });
-        let Some((group, session)) = found else { return };
+        })?;
         let entry = TabEntry::Session {
             environment_id: environment_id.into(),
             session_id: session_id.into(),
@@ -107,10 +118,13 @@ impl Store {
             running: true,
         };
         let (project, key) = (group.key.clone(), entry.key());
-        match self.splits.reveal(&key).filter(|tab| *tab != key).map(String::from) {
-            Some(tab) => self.select_tab(&project, &tab),
-            None => self.activate(project, entry),
-        }
+        let tab = self.splits.reveal(&key).filter(|tab| *tab != key);
+        let open = |tab| self.tabs.by_project.get(&project)?.entry(tab).cloned();
+        let entry = match tab {
+            Some(tab) => open(tab)?,
+            None => entry,
+        };
+        Some((project, entry))
     }
 
     /// Shows a terminal and gives it the keyboard, in its tab or in its pane of another.
@@ -152,7 +166,7 @@ impl Store {
         }
     }
 
-    fn activate(&mut self, project: String, entry: TabEntry) {
+    pub(super) fn activate(&mut self, project: String, entry: TabEntry) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
         self.open(Page::Project(project));

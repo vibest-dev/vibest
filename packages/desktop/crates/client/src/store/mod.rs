@@ -17,6 +17,7 @@ mod needs;
 mod panel;
 mod project;
 mod project_colors;
+mod projects;
 mod seen;
 mod tabs;
 mod terminals;
@@ -34,6 +35,7 @@ use vibest_api::Client;
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
+use vibest_state::arrangements::Arrangements;
 use vibest_state::chat::Views;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
@@ -134,6 +136,8 @@ pub struct Store {
     groups: Vec<ProjectGroup>,
     /// The project that was opened last.
     last_project: Option<String>,
+    /// The projects that show beside each other.
+    arrangements: Arrangements,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     attention: usize,
@@ -156,7 +160,8 @@ pub struct Store {
     numbers: Numbers,
     /// What brings a tab back that was put away.
     statuses: Statuses,
-    start: Option<launch::Start>,
+    /// The start pages of the projects on screen.
+    starts: Vec<launch::Start>,
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
     /// The person closed what was still to come. Until they ask for the next one.
@@ -223,6 +228,7 @@ impl Store {
             page: Page::Home,
             groups: vec![],
             last_project: None,
+            arrangements: Arrangements::default(),
             project: None,
             attention: 0,
             automations: 0,
@@ -236,7 +242,7 @@ impl Store {
             titles: HashMap::new(),
             numbers: Numbers::default(),
             statuses: Statuses::default(),
-            start: None,
+            starts: vec![],
             opening: false,
             given_up: false,
             seats: vec![],
@@ -345,6 +351,7 @@ impl Store {
         if let Page::Project(key) = &self.page {
             self.last_project = Some(key.clone());
         }
+        read(&mut saved, "arrangements", &mut self.arrangements);
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
@@ -361,7 +368,7 @@ impl Store {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
         self.kept = saved;
-        self.start = None;
+        self.starts.clear();
         self.derive();
     }
 
@@ -370,6 +377,7 @@ impl Store {
         let mut saved = self.kept.clone();
         let own = json!({
             "page": self.page,
+            "arrangements": self.arrangements,
             "tabs": self.tabs,
             "splits": self.splits,
             "terminalNumbers": self.numbers,
@@ -463,6 +471,7 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
+                self.arrangements.rename(&from, to);
                 if self.last_project.as_ref() == Some(&from) {
                     self.last_project = Some(to.clone());
                 }
@@ -623,9 +632,11 @@ impl Store {
     pub fn open(&mut self, page: Page) {
         if let Page::Project(key) = &page {
             self.last_project = Some(key.clone());
+            self.arrangements.reveal(key);
+            self.starts.retain(|start| start.request.key != *key);
         }
         self.page = page;
-        self.start = None;
+        self.leave_starts();
         self.opening = false;
         self.in_panel = false;
         self.offer_start();
