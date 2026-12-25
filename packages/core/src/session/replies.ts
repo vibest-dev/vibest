@@ -120,6 +120,7 @@ export type ObservedEnd = {
   readonly conversation: string | undefined
   readonly needsReady: boolean
   readonly execution?: number | undefined
+  readonly own?: boolean | undefined
   readonly limits?: ReadonlyArray<SubscriptionLimit> | undefined
 }
 
@@ -147,6 +148,7 @@ export const executionEndFrom = (
     readonly interrupted?: boolean
     readonly harnessSessionId?: string
     readonly executionId?: number
+    readonly own?: boolean
     readonly limits?: ReadonlyArray<SubscriptionLimit>
   },
   at: number,
@@ -164,6 +166,7 @@ export const executionEndFrom = (
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),
+    ...(observed.own && { own: true }),
     ...(observed.limits !== undefined && { limits: observed.limits }),
   }
 }
