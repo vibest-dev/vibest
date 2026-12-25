@@ -125,10 +125,10 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 	query := sock.NewObject().Set("a", "x y").Set("n", 1).Set("b", true).Set("z", nil).Set("arr", []any{1, "a"})
 	ignore(func() error { return client.GetJSONQuery("/api/q", query, &out) })
 	ignore(func() error { return client.PostJSON("/api/p", sock.NewObject().Set("k", Float(1)), &out) })
-	_, _ = client.Answer("POST", "/api/pe", nil, nil)
-	_, _ = client.Answer("PUT", "/api/put", nil, sock.NewObject())
-	_, _ = client.Answer("PATCH", "/api/patch", nil, []any{})
-	_, _ = client.Answer("DELETE", "/api/del", nil, nil)
+	ignore(func() error { return client.PostEmptyJSON("/api/pe", &out) })
+	ignore(func() error { return client.PutJSON("/api/put", sock.NewObject(), &out) })
+	ignore(func() error { return client.PatchJSON("/api/patch", []any{}, &out) })
+	ignore(func() error { return client.DeleteJSON("/api/del", &out) })
 	ignore(func() error {
 		_, err := client.Answer("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
 		return err
@@ -146,7 +146,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := stream.NextData(); err != nil {
+		if _, err := stream.Next(&out); err != nil {
 			t.Fatal(err)
 		}
 		stream.Close()
@@ -172,7 +172,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
-			if err := Decode(request.body, &parsed); err != nil {
+			if err := decodeInto(request.body, &parsed); err != nil {
 				panic(err)
 			}
 			io.WriteString(conn, jsonResponse("200 OK", sock.JSON(ServerStopResponse{Instance: parsed.Instance})))
@@ -277,33 +277,25 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := func() StoredEvent {
-		t.Helper()
-		data, err := stream.NextData()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var event StoredEvent
-		if err := Decode(data, &event); err != nil {
-			t.Fatal(err)
-		}
-		return event
+	var first StoredEvent
+	if more, err := stream.Next(&first); !more || err != nil {
+		t.Fatalf("first: %v %v", more, err)
 	}
-	first := next()
 	if first.EventId != "evt_1" || first.Type != "project.added" || first.CreatedAt != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
 		t.Fatalf("first %+v", first)
 	}
-	second := next()
-	if second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
-		t.Fatalf("second %+v", second)
+	var second StoredEvent
+	if more, err := stream.Next(&second); !more || err != nil || second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
+		t.Fatalf("second %+v %v %v", second, more, err)
 	}
-	_, err = stream.NextData()
+	var third StoredEvent
+	more, err := stream.Next(&third)
 	apiErr, ok := err.(*ApiError)
-	if !ok || apiErr.Kind != ErrSseFailure || apiErr.Tagged == nil || apiErr.Error() != "WatchLagged: consumer fell behind" {
-		t.Fatalf("third %v", err)
+	if !more || !ok || apiErr.Kind != ErrSseFailure || apiErr.Tagged == nil || apiErr.Error() != "WatchLagged: consumer fell behind" {
+		t.Fatalf("third %v %v", more, err)
 	}
-	if data, err := stream.NextData(); data != nil || err != nil {
-		t.Fatalf("end %s %v", data, err)
+	if more, err := stream.Next(&third); more || err != nil {
+		t.Fatalf("end %v %v", more, err)
 	}
 	request := (<-done)[0]
 	if request.target != "/api/event" || request.headers["accept"] != "text/event-stream" {
@@ -356,14 +348,16 @@ func TestTransportErrorsReadLikeReqwest(t *testing.T) {
 	}
 }
 
-func TestDecodeErrorsIdentifyTheResponse(t *testing.T) {
-	for _, body := range []string{"hello", "", "{} {}"} {
+func TestDecodeErrorsReadLikeSerde(t *testing.T) {
+	cases := map[string]string{
+		"hello": "InvalidResponse: Failed to decode JSON response for /api/x: expected value at line 1 column 1",
+		"":      "InvalidResponse: Failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
+		"{} {}": "InvalidResponse: Failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
+	}
+	for body, want := range cases {
 		var out any
-		err := Decode([]byte(body), &out)
-		if err == nil {
-			t.Fatalf("accepted %q", body)
-		}
-		if got := decodeError("JSON response for /api/x", err).Error(); !strings.HasPrefix(got, "InvalidResponse: Failed to decode JSON response for /api/x: ") {
+		err := decodeInto([]byte(body), &out)
+		if got := decodeError("JSON response for /api/x", []byte(body), err).Error(); got != want {
 			t.Errorf("%q: %s", body, got)
 		}
 	}

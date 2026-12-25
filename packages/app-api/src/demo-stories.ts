@@ -189,20 +189,7 @@ What I would change:
 1. Read all pictures of a product with one question
 2. Keep the sizes with the picture, so that nothing`
 
-const TERMINAL = `  > Bring the build tools up to date.
-
-  ● pnpm outdated
-
-    Package       Current   Latest
-    vite          8.1.0     8.2.0
-    typescript    6.0.2     6.1.0
-
-  Two tools are behind. I update them one after
-  the other.
-
-  ──────────────────────────────────────────────
-
-  Grok Build 0.9.4
+const TERMINAL = `  Grok Build 0.9.4
 
   An update is ready: 0.9.4 → 0.10.1
 

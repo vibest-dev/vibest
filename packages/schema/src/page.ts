@@ -62,11 +62,12 @@ export const pageRequest = (query: { readonly limit?: number | undefined; readon
     const limit = query.limit ?? DEFAULT_LIMIT
 
     if (query.cursor === undefined) return { limit } satisfies PageRequest
-    const after = decodeCursor(query.cursor)
+    const text = Base64Url.decodeString(query.cursor)
+    const after = Result.isSuccess(text) ? decodeAnchor(text.success) : undefined
 
-    if (after === undefined) return yield* new InvalidCursor({ cursor: query.cursor })
+    if (after === undefined || Option.isNone(after)) return yield* new InvalidCursor({ cursor: query.cursor })
 
-    return { limit, after } satisfies PageRequest
+    return { limit, after: after.value } satisfies PageRequest
   })
 
 export const pageOf = <A>(rows: ReadonlyArray<A>, limit: number, anchorOf: (row: A) => Anchor): Paged<A> =>

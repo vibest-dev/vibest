@@ -13,11 +13,11 @@
   },
   "dependencies": {
     "@vibest/plugin": "workspace:*",
+    "@vibest/schema": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@vibest/schema": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
     "vitest": "catalog:"

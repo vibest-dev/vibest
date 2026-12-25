@@ -1,5 +1,4 @@
 import { VibestApi } from "@vibest/protocol/api"
-import { isJsonObject } from "@vibest/schema/json"
 import { Predicate, Schema } from "effect"
 
 import type { HttpRequestCount, ToolCallTrace, TranscriptMetrics, TurnTrace } from "./types.ts"
@@ -15,6 +14,8 @@ const endpoints = new Map(
 
 export const endpointOf = (row: Pick<HttpRequestCount, "method" | "route">) =>
   endpoints.get(`${row.method} ${row.route}`)
+
+const isJsonObject = Schema.is(Schema.JsonObject)
 
 export const redactSecrets = (input: string): string =>
   input

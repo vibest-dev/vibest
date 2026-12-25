@@ -32,21 +32,6 @@ const memoryConfig = Effect.gen(function* () {
 })
 
 describe("Config", () => {
-  it("accepts a positive whole message limit and names invalid values while restoring the default", () => {
-    const valid = Config.merge(Config.empty, { kind: "text", text: '{"maxMessagesPerTurn":1}' })
-    assert.strictEqual(valid.maxMessagesPerTurn, 1)
-    assert.isEmpty(valid.problems)
-    assert.strictEqual(Config.merge(valid, { kind: "text", text: "{}" }).maxMessagesPerTurn, 3)
-
-    for (const value of [0, -1, 1.5, "2", null, true]) {
-      const text = JSON.stringify({ maxMessagesPerTurn: value, defaultVibestAgent: "general" })
-      const loaded = Config.merge(valid, { kind: "text", text })
-      assert.strictEqual(loaded.maxMessagesPerTurn, 3)
-      assert.strictEqual(loaded.defaultVibestAgent, "general")
-      assert.match(loaded.problems.join(), /maxMessagesPerTurn: expected a positive integer/)
-    }
-  })
-
   it("a broken key or an unreadable file keeps the last valid value of each key", () => {
     const valid = Config.merge(Config.empty, {
       kind: "text",

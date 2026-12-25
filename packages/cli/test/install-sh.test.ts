@@ -177,7 +177,7 @@ it("install.sh ends a first install with how to start, after the PATH line, and 
   try {
     const install = releasesOn(root, "0.2.0", ["0.2.0"])
     const pathLine = `Add ${path.join(root, "install", "bin")} to your PATH to run vibest.\n`
-    assert.isTrue(install([]).stdout.endsWith(`${pathLine}Run vibest in the folder you want to work in.\n`))
+    assert.isTrue(install([]).stdout.endsWith(`${pathLine}Run vibest in a Git repository to start.\n`))
     assert.isTrue(install([]).stdout.endsWith(pathLine))
   } finally {
     fs.rmSync(root, { recursive: true, force: true })

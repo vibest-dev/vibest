@@ -14,7 +14,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { handoffOf } from "./system-prompt.ts"
-import { deliveredIn, inTurns, isRootFirstInput, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -203,10 +203,7 @@ export const layer = Layer.effect(
       const messages = deliveredIn(placed, new Map(handed))
 
       return {
-        messages: messages
-          .slice(start, end)
-          .filter((message) => !isRootFirstInput(message))
-          .map(summarized),
+        messages: messages.slice(start, end).map(summarized),
         turns: turns.map((turn) => turnOf(placed, turn)),
         ...(latest && {
           waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),

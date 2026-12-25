@@ -70,7 +70,7 @@ export { f } from "@vibest/server/server"
 
   it("holds a package's fakes/ to the packages its src may import", () => {
     const server = `import { serve } from "@vibest/server/serve"\nexport const v = serve\n`
-    const utilFake = `import { interruptOnceReady } from "@vibest/util/fakes/interrupt-at"\nexport const v = interruptOnceReady\n`
+    const utilFake = `import { fakeHandle } from "@vibest/util/fakes/fake-handle"\nexport const v = fakeHandle\n`
     const cliFake = `import { testLayer } from "@vibest/cli/fakes/fakes"\nexport const v = testLayer\n`
 
     expect(

@@ -11,6 +11,15 @@ import (
 
 const noHarnessHelp = "no coding agent can start on this machine: install Claude Code (claude), Pi (pi), Antigravity (agy), Grok Build (grok) or OpenCode (opencode), or finish its setup (vibest doctor says what is missing), then run vibest again"
 
+func indexOf(ids []string, id string) int {
+	for i, entry := range ids {
+		if entry == id {
+			return i
+		}
+	}
+	return -1
+}
+
 func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	saved, _ := setting(savedDefaults(env.Home).DefaultVibestRuntime)
 	interactive := ui.IsInteractive()
@@ -24,7 +33,7 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if slices.Contains(found, saved) {
+	if indexOf(found, saved) >= 0 {
 		if err := ensureRuntime(client, saved, env); err != nil {
 			return "", err
 		}
@@ -178,7 +187,7 @@ func chooseAgent(client *api.Client, ui Ui, prompt string) (api.AgentPageDataIte
 	width := 0
 	for _, id := range order {
 		for _, row := range page.Data {
-			if row.AgentId == id && !slices.Contains(ids, id) {
+			if row.AgentId == id && indexOf(ids, id) < 0 {
 				ids = append(ids, id)
 				rows = append(rows, row)
 				width = max(width, utf8.RuneCountInString(id))

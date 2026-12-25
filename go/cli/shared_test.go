@@ -1,10 +1,6 @@
 package cli
 
-import (
-	"testing"
-
-	"github.com/vibest-dev/vibest/go/sock"
-)
+import "testing"
 
 func TestResolvePathMatchesNodePathResolve(t *testing.T) {
 	cwd := "/Users/dinq/work/repo"
@@ -49,7 +45,7 @@ func TestLossyStringReplacesEachMaximalInvalidSubpart(t *testing.T) {
 		"\xed\xa0\x80": r + r + r,
 		"\xc0\xaf":     r + r,
 	} {
-		if got := sock.LossyUTF8([]byte(raw)); got != want {
+		if got := lossyString([]byte(raw)); got != want {
 			t.Errorf("%q: got %q want %q", raw, got, want)
 		}
 	}

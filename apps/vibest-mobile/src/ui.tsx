@@ -123,7 +123,7 @@ export function Screen({
         )
       }
       style={{ backgroundColor: theme.background }}
-      {...(form ? { bottomOffset: Math.max(0, footerHeight - insets.bottom) + space.xxl } : null)}
+      {...(form ? { bottomOffset: Math.max(0, footerHeight - insets.bottom) + space.lg } : null)}
     >
       {children}
     </Scroll>

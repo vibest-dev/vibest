@@ -256,18 +256,35 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("chat shows only the delivered texts for old file notices and inline batches with a waiting count", () =>
+  it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
     Effect.gen(function* () {
-      const { transcript, send, deliver } = yield* start
-      const old = yield* send("Old message", { type: "vibest" })
-      const next = yield* send("Current message", { type: "vibest" })
-      yield* deliver([old.id, next.id])
-      say("user", 100_500, text("3 queued messages were written to /scratchpad/inbox.md so you can review them"))
-      say("user", 101_000, text(next.text + "\n\n3 more messages wait."))
-      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [
-        [[old.id, "vibest", "Old message"]],
-        [[next.id, "vibest", "Current message"]],
-      ])
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      const steer = (yield* inbox.sendOnce(S, "Then push", { type: "user" }, undefined, "steer"))!.row!
+
+      say("user", 100_500, text("Fix the test"))
+      yield* deliver([steer.id])
+      yield* TestClock.setTime(200_000)
+      say("assistant", 199_000, text("Done."))
+      yield* store.closeExecution(S, execution, "completed")
+      yield* TestClock.setTime(200_100)
+      const { execution: next } = yield* store.startExecution(S, 200_100)
+
+      for (const written of [199_990, 200_200]) {
+        record.length = 2
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        say("assistant", 201_000, text("Pushed."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, next, next],
+        )
+
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Then push"]])
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: page.messages[2]!.id }))[0], [
+          [steer.id, undefined, "Then push"],
+        ])
+      }
     }).pipe(Effect.provide(layer)),
   )
 

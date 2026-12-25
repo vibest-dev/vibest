@@ -19,7 +19,17 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
-import { alive, busy, type Runtime, Runtimes, RuntimeError, stateOf, type Terminal } from "../runtime/registry.ts"
+import { fromUser } from "../runtime/batch.ts"
+import {
+  alive,
+  agentState,
+  busy,
+  type Runtime,
+  Runtimes,
+  RuntimeError,
+  stateOf,
+  type Terminal,
+} from "../runtime/registry.ts"
 import { Executions, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
@@ -59,15 +69,14 @@ export const make = Effect.gen(function* () {
     terminal: Terminal | undefined,
     hand?: Into<E>,
   ) {
-    const task = yield* inboxStore.untakenTask(session.id)
-
-    if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
-
-    const into: Into<E | RuntimeError> =
+    const into: Into<E | Effect.Error<ReturnType<typeof typed.prompt>>> =
       hand ??
-      (yield* terminal === undefined
-        ? Effect.die("deliverQueued called without a terminal")
-        : typed.prepare(h, session, terminal))
+      ((text, onHandover) =>
+        terminal === undefined
+          ? Effect.die("deliverQueued called without a terminal")
+          : typed.prompt(h, session, terminal, text, onHandover))
+
+    const task = yield* inboxStore.untakenTask(session.id)
 
     if (task !== undefined) {
       const first = yield* taskInput(session, task.text)
@@ -76,6 +85,7 @@ export const make = Effect.gen(function* () {
       return
     }
 
+    if (hand === undefined && inbox.pulls(harnessIdOf(session))) return
     yield* typed.hand(session, into)
   })
 
@@ -98,7 +108,7 @@ export const make = Effect.gen(function* () {
       return
     const h = yield* runtimes.route(runtimeOf(session))
     const terminal = terminalOf(session)?.target
-    const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
+    const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
     if (blocked && state === "blocked" && terminal !== undefined)

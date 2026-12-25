@@ -119,13 +119,15 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
 
 const STOPPED = /^\s*⎿\s+Interrupted ·/
 
-const PROMPT = /^\s*>(\s|$)/
+const RULE = /^\s*─{4,}\s*$/
+
+const BOX_RULES = 2
 
 export const agyStopped = (screen: string) => {
   const lines = screen.split("\n")
   const at = lines.findLastIndex((line) => STOPPED.test(line))
 
-  return at >= 0 && lines.slice(at).filter((line) => PROMPT.test(line)).length <= 1
+  return at >= 0 && lines.slice(at).filter((line) => RULE.test(line)).length <= BOX_RULES
 }
 
 export const agyPlanWaits = (screen: string) =>

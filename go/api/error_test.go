@@ -39,17 +39,18 @@ func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
 	}
 }
 
-func TestBuildTargetPercentEncodesPathAndQuery(t *testing.T) {
+func TestBuildURLPercentEncodesPathAndQuery(t *testing.T) {
+	client := Unix("/nowhere")
 	cases := map[string]string{
 		"/api/a b\"<>{}|^`é?q=a b\"<>'é#frag": "http://vibest/api/a%20b%22%3C%3E%7B%7D|%5E%60%C3%A9?q=a%20b%22%3C%3E%27%C3%A9",
 		"/api/call2?pre=1":                    "http://vibest/api/call2?pre=1",
 	}
 	for path, want := range cases {
-		if got := unixBaseURL + buildTarget(path, nil); got != want {
+		if got := client.BuildURL(path, nil); got != want {
 			t.Errorf("%s: %s", path, got)
 		}
 	}
-	if got := unixBaseURL + buildTarget("/api/call", [][2]string{{"x", "a&b=c/é ~*"}}); got != "http://vibest/api/call?x=a%26b%3Dc%2F%C3%A9+%7E*" {
+	if got := client.BuildURL("/api/call", [][2]string{{"x", "a&b=c/é ~*"}}); got != "http://vibest/api/call?x=a%26b%3Dc%2F%C3%A9+%7E*" {
 		t.Errorf("query: %s", got)
 	}
 }

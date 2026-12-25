@@ -36,7 +36,7 @@ export const endpointLines = (
   "",
   "func (r Route[T]) Decode(data []byte) error {",
   "\tvar decoded T",
-  "\treturn Decode(data, &decoded)",
+  "\treturn json.Unmarshal(data, &decoded)",
   "}",
   "",
   "func DecodeAnswer(id string, data []byte) (bool, error) {",

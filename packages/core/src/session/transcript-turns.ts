@@ -3,7 +3,6 @@ import { Transcript as T } from "@vibest/schema/transcript"
 
 import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { detailOf } from "./replies.ts"
-import { ROOT_FIRST_INPUT, withTask } from "./system-prompt.ts"
 
 type Execution = Omit<T.Turn, "files" | "commands">
 
@@ -81,9 +80,6 @@ const messageOf = (row: Row): T.InboxMessage => ({
 const textOf = (message: T.Read) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
 
-export const isRootFirstInput = (message: T.Message) =>
-  message.role === "user" && textOf(message).endsWith(withTask("", ROOT_FIRST_INPUT))
-
 type Recognise = (message: T.Read, rows: ReadonlyArray<Row>) => ReadonlyArray<Row>
 
 const byText =
@@ -147,7 +143,7 @@ export const waitingIn = (
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
 
   return undelivered.flatMap((row) =>
-    shown.has(row.id) || row.text === ROOT_FIRST_INPUT
+    shown.has(row.id)
       ? []
       : [
           {

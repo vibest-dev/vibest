@@ -23,6 +23,10 @@ func (r *Response) IsSuccess() bool {
 	return r.Status >= 200 && r.Status < 300
 }
 
+func (r *Response) Header(name string) (string, bool) {
+	return r.Headers.Get(name)
+}
+
 type ErrorKind int
 
 const (

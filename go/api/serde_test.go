@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestResponseDecoding(t *testing.T) {
+func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 	targets := map[string]func() any{
 		"ServerPingResponse":               func() any { return new(ServerPingResponse) },
 		"EnvironmentAddResponse":           func() any { return new(EnvironmentAddResponse) },
@@ -30,7 +30,7 @@ func TestResponseDecoding(t *testing.T) {
 		"ServerStopRequest":                func() any { return new(ServerStopRequest) },
 		"Value":                            func() any { return new(any) },
 	}
-	file, err := os.Open("testdata/decode_cases.jsonl")
+	file, err := os.Open("testdata/serde_cases.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,13 +43,17 @@ func TestResponseDecoding(t *testing.T) {
 		var c struct {
 			Type  string `json:"type"`
 			Input string `json:"input"`
-			Valid bool   `json:"valid"`
+			Want  string `json:"want"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &c); err != nil {
 			t.Fatal(err)
 		}
-		if err := Decode([]byte(c.Input), targets[c.Type]()); (err == nil) != c.Valid {
-			t.Errorf("%s %q: valid=%t, got %v", c.Type, c.Input, c.Valid, err)
+		got := "OK"
+		if err := decodeInto([]byte(c.Input), targets[c.Type]()); err != nil {
+			got = "ERR " + err.Error()
+		}
+		if got != c.Want {
+			t.Errorf("%s %q:\n got %s\nwant %s", c.Type, c.Input, got, c.Want)
 		}
 	}
 	if err := scanner.Err(); err != nil || cases == 0 {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,7 +144,7 @@ const (
 
 func TestAnEnvironmentNameIsMatchedExactlyAndAskedWhenSeveralHaveIt(t *testing.T) {
 	var page api.EnvironmentListResponse
-	if err := api.Decode([]byte(namedPage), &page); err != nil {
+	if err := json.Unmarshal([]byte(namedPage), &page); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -211,7 +212,7 @@ func TestControlPathIsTheOneVibestdUses(t *testing.T) {
 func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 	answer := func(status, runtimes string) api.EnvironmentInfo {
 		var listed api.EnvironmentInfo
-		if err := api.Decode([]byte(`{"name":"mb","environmentId":"`+peerEnvironmentID+`","target":{"type":"ssh","destination":"u@b"},"status":"`+status+`","runtimes":[`+runtimes+`]}`), &listed); err != nil {
+		if err := json.Unmarshal([]byte(`{"name":"mb","environmentId":"`+peerEnvironmentID+`","target":{"type":"ssh","destination":"u@b"},"status":"`+status+`","runtimes":[`+runtimes+`]}`), &listed); err != nil {
 			t.Fatal(err)
 		}
 		return listed

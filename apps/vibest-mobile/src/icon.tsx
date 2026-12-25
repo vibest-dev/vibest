@@ -1,7 +1,6 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols"
-import { type ColorValue, useWindowDimensions } from "react-native"
+import type { ColorValue } from "react-native"
 
-import { IOS } from "./platform.ts"
 import { useTheme } from "./theme.ts"
 
 export type IconName = SymbolViewProps["name"]
@@ -71,14 +70,6 @@ export const ICONS = {
 
 export function Icon({ name, size = 18, color }: { name: IconName; size?: number; color?: ColorValue }) {
   const theme = useTheme()
-  const { fontScale } = useWindowDimensions()
 
-  return (
-    <SymbolView
-      name={name}
-      size={IOS ? size : size / fontScale}
-      style={{ width: size, height: size }}
-      tintColor={color ?? theme.mutedForeground}
-    />
-  )
+  return <SymbolView name={name} size={size} tintColor={color ?? theme.mutedForeground} />
 }

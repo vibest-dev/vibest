@@ -15,7 +15,6 @@ export * as Config from "./config.ts"
 export interface Loaded {
   readonly plugins: ReadonlyArray<ConfigPlugin.Entry>
   readonly concurrency: Schema.Json | undefined
-  readonly maxMessagesPerTurn: number
   readonly defaultVibestHarness: string | undefined
   readonly defaultVibestRuntime: string | undefined
   readonly defaultVibestAgent: string | undefined
@@ -32,7 +31,6 @@ export interface Loaded {
 export const empty: Loaded = {
   plugins: [],
   concurrency: undefined,
-  maxMessagesPerTurn: ConfigFile.DEFAULT_MAX_MESSAGES_PER_TURN,
   defaultVibestHarness: undefined,
   defaultVibestRuntime: undefined,
   defaultVibestAgent: undefined,
@@ -76,7 +74,6 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
   return {
     plugins: found.pluginsInvalid ? previous.plugins : found.plugins,
     concurrency: found.concurrencyInvalid ? previous.concurrency : found.concurrency,
-    maxMessagesPerTurn: found.maxMessagesPerTurn,
     defaultVibestHarness: found.defaultVibestHarnessInvalid
       ? previous.defaultVibestHarness
       : found.defaultVibestHarness,

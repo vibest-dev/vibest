@@ -88,23 +88,17 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a failed resume fails the handed and waiting messages together, with one start and one notice to the creator who sent them",
+    "a resume whose harness never becomes ready is a failed start: the message fails, and its sender, who also started the session, gets one notice for both",
     Effect.gen(function* () {
       const { id, herdr, entryId, sendFrom } = yield* exitedSession
       yield* Ref.set(herdr.onStarted, () => Effect.void)
       const before = (yield* sqlNotices(id)).length
-      const opening = yield* herdr.hold("open")
-      const messages = Array.from({ length: 12 }, (_, i) => `RESUME-ME-${i + 1}`)
-      yield* sendFrom(entryId, messages[0]!)
-      yield* opening.reached
-
-      for (const message of messages.slice(1)) yield* sendFrom(entryId, message)
-      yield* opening.release()
+      yield* sendFrom(entryId, "RESUME-ME")
       yield* untilVirtual(processEnds(id), (ends) => ends.length === 2, "5 seconds")
       assert.deepStrictEqual(yield* processEnds(id), ["exited", "launch_failed"])
       assert.deepStrictEqual(
         (yield* inboxWithStatus(id, "failed")).map((row) => unwrapped(row.text)),
-        messages,
+        ["RESUME-ME"],
       )
       const told = yield* noticesWith("RESUME-ME")
       assert.deepStrictEqual(
@@ -112,8 +106,6 @@ describe.concurrent("Session", () => {
         [entryId],
       )
       assert.include(told[0]!.text, "did not become ready")
-
-      for (const message of messages) assert.include(told[0]!.text, message)
       assert.lengthOf(yield* sqlNotices(id), before + 1)
     }),
     { harnesses: [PI, PULLING_PI] },

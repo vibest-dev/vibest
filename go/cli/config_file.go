@@ -107,13 +107,8 @@ func stripJSONC(input string) (string, bool) {
 	return string(out), true
 }
 
-type fileDefaults struct {
-	api.ConfigDefaults
-	hasMessageLimit bool
-}
-
-func savedDefaults(home string) fileDefaults {
-	var defaults fileDefaults
+func savedDefaults(home string) api.ConfigDefaults {
+	var defaults api.ConfigDefaults
 	data, err := os.ReadFile(pathJoin(home, "vibest.json"))
 	if err != nil || !utf8.Valid(data) {
 		return defaults
@@ -130,14 +125,10 @@ func savedDefaults(home string) fileDefaults {
 	if !ok {
 		return defaults
 	}
-	_, defaults.hasMessageLimit = settings.Get("maxMessagesPerTurn")
 	for _, key := range settings.Keys() {
 		value, _ := settings.Get(key)
-		if number, ok := value.(json.Number); ok {
-			value, _ = number.Float64()
-		}
 		if one, err := json.Marshal(sock.NewObject().Set(key, value)); err == nil {
-			_ = api.Decode(one, &defaults.ConfigDefaults)
+			_ = json.Unmarshal(one, &defaults)
 		}
 	}
 	return defaults

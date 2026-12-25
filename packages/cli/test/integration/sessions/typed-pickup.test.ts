@@ -4,7 +4,6 @@ import { executionStateOf } from "@vibest/core/database/rows"
 import { replyOf, settled, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
-import { noticeEnvelope } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
@@ -23,8 +22,6 @@ const idleGrok = Effect.gen(function* () {
   const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
 
   return {
-    checking: rt.hold("state", id),
-    queue: (text: string) => sessions.send(id, text, { type: "vibest" }),
     held: rt.hold("send", id),
     send: (text: string) => sessions.send(id, text),
     take: Effect.fnUntraced(function* (text: string) {
@@ -56,36 +53,6 @@ const idleGrok = Effect.gen(function* () {
 })
 
 describe.concurrent("a message typed into a harness", () => {
-  test(
-    "Grok gets three at a time and the waiting count includes a message sent during the ready wait",
-    Effect.gen(function* () {
-      const rt = yield* FakeRuntime
-      const grok = yield* idleGrok
-      const state = yield* grok.checking
-      yield* grok.queue("one")
-      yield* state.reached
-
-      for (const text of ["two", "three", "four"]) yield* grok.queue(text)
-      const ready = yield* grok.checking
-      yield* state.release()
-      yield* ready.reached
-      yield* grok.queue("five")
-      yield* ready.release()
-      const first = ["one", "two", "three"].map(noticeEnvelope).join("\n\n") + "\n\n2 more messages wait."
-      const second = ["four", "five"].map(noticeEnvelope).join("\n\n")
-
-      for (const prompt of [first, second]) {
-        yield* untilVirtual(rt.callsTo("send"), (calls) => calls.at(-1)?.text === prompt)
-        yield* grok.typed
-        yield* grok.reports(prompt)
-        yield* grok.ends("done")
-      }
-
-      assert.deepStrictEqual(yield* grok.waiting, [])
-    }),
-    { hooked: ["grok"] },
-  )
-
   test(
     "a report that comes while the runtime still types the message is that message's: it runs past the confirm timeout, and the next message arrives after its end",
     Effect.gen(function* () {

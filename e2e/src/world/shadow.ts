@@ -2,8 +2,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { isJsonObject } from "@vibest/schema/json"
-import { Predicate, type Schema } from "effect"
+import { Predicate, Schema } from "effect"
 
 import { keptForAModel } from "./user-env.ts"
 
@@ -49,6 +48,8 @@ export const userFilesRead: ReadonlyArray<{ readonly file: string; readonly keys
   { file: user.piSettings, keys: PI_SETTINGS },
   { file: user.piTrust },
 ]
+
+const isJsonObject = Schema.is(Schema.JsonObject)
 
 const readJson = async (file: string): Promise<Schema.JsonObject> => {
   const text = await fs.readFile(file, "utf8").catch(() => undefined)

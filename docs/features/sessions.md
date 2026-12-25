@@ -428,8 +428,6 @@ the lines vibest puts around it, and its `sender` when it is not the person. An 
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
 began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The files the person sent with a message are its `files` (S95).
-The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
-first prompt, is left out, read or waiting; the answer to it stays.
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other
 until a later message is delivered. Older pages have no `waiting`.

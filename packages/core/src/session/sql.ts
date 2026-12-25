@@ -268,6 +268,8 @@ export const allocateExecution = (
 export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND ended_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
 
+export const observable = isLiveSession
+
 export const markSeen = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND needs_look = 1`.pipe(
     Effect.flatMap((rows) => (rows.length === 0 ? Effect.void : publish(SessionEvent.Seen, { sessionId: id }))),
@@ -858,6 +860,8 @@ export const sessionSql = (
     latestReply,
   }
 }
+
+export type SessionSql = ReturnType<typeof sessionSql>
 
 export const requireSession = <A, E, R>(
   store: { readonly getSession: (id: Session.Id) => Effect.Effect<A | undefined, E, R> },

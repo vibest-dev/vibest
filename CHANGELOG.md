@@ -3,49 +3,6 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
-## 0.0.7
-
-You can start Vibest in a folder that is not a Git repository. And your agent can hand many similar jobs to other agents with a small script and get all the results in one message.
-
-### New
-
-- **Projects outside Git:** Run `vibest` in a project folder, not your home folder or `/`. You and the agents share the files. Give each writer different files: Vibest cannot undo an overwrite. The Herdr app hides **Changes** and the worktree commands. If you later run `git init` and make a commit, new helpers get separate worktrees. You keep your sessions and project memory.
-- **Attention:** In 0.0.6, sending an agent a plain message or typing in its terminal closed all its open items. Marking an issue done or canceled closed the items on that issue. Neither does so now. An item stays open until someone answers or dismisses it, the agent withdraws it, or its session is archived. Answering one question leaves the others open.
-- **Workflows (experimental):** Ask your agent, “Write a workflow to review my eight open branches in parallel, one reviewer per branch. Give me one line per branch.” The agent writes a JavaScript file in its CodeMode folder and runs `vibest workflow run <file>`. Vibest waits for all eight reviews and sends the agent one message with the results. Follow the reviews with `vibest workflow get <run>`. The command and the script syntax may change in any release.
-- **Messages in the terminal:** In Claude Code, Pi and OpenCode, a message from another agent takes one line showing who sent it. The receiving agent still reads the whole message. In OpenCode these messages no longer count as your prompts, so Undo skips them.
-- **Web and Herdr app:** Both show how long until an automation runs, for example `in 2h 59m` instead of `in 2h`. In the Herdr app, Attention no longer shows the agent’s last reply, and a form appears without the agent’s task above it.
-
-### Fixed
-
-- **Claude Code:** Pressing Esc with a prompt queued could leave later messages waiting indefinitely. When a background helper finishes, `vibest result <id>` now shows Claude’s follow-up reply instead of the earlier one. Vibest now answers yes to Claude’s “Trust this repository?” prompt automatically.
-- **Antigravity:** Your first message waits while you answer the startup questions. After `vibest interrupt` or `vibest send --steer`, queued messages reach the agent without you having to type in its terminal.
-- **Grok Build:** A message Grok had already taken could appear as “not started” and hold up every later message.
-- **OpenCode:** On the start screen, `vibest send` now starts a conversation, even before you type anything or just after `/new`.
-- **Pi and OpenCode:** An agent that finished during a Vibest restart could still appear busy and never get its next message.
-- **Web and Herdr app:** A new branch appears at the agent’s next tool call instead of at the end of its turn. `vibest web` also finds Claude conversations when your login shell sets `CLAUDE_CONFIG_DIR`.
-- **Herdr app:** Project cards count only agents working now. **Changes** compares a branch with the default branch on `origin`, then `origin/main` if needed, and uses local `main` last.
-
-### Upgrade
-
-- **From 0.0.6 and older:** Run `vibest upgrade` in your own terminal. When asked, restart agents to pick up the new integrations. On first start Vibest adds two tables to the database for workflow runs and their steps. You cannot go back: 0.0.6 and older cannot open the updated database. If you have a version older than 0.0.2-beta.17, first install and start 0.0.2-beta.17 once, then run `vibest upgrade --stable`.
-- **Coding agents:** The minimum versions are unchanged from 0.0.6: Claude Code 2.1.333, Pi 0.84.3, Antigravity 1.5.20 and OpenCode 2.4.5. Vibest sets no minimum for Grok Build.
-- **Connected environments:** 0.0.6 and 0.0.7 connect to each other. Upgrade them one at a time with `vibest environment upgrade <name>`.
-- **Herdr app layout:** After upgrading Vibest, click **Update layout** at the bottom of the sidebar. If your layout has no update button, run:
-
-  ```sh
-  curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.7/vibest-herdr-app-layout-0.0.7.tar.gz | tar -xz -C ~/.config/herdr-app layouts mods themes
-  ```
-
-- **Scripts and HTTP clients:** The new workflow operations are `experimental.workflow.run`, `experimental.workflow.get`, `experimental.workflow.stop` and `experimental.workflow.submit`. Only users can list and answer Claude Code’s requests with `experimental.session.requestList` and `experimental.session.requestReply`.
-
-### Breaking changes
-
-- To answer an Attention item from a script, use `vibest attention resolve <id> -- '<answer>'` instead of `vibest send`. Leave out the answer to close the item without replying.
-- In a plain folder registered as a project, `vibest ls` lists that project’s sessions. Use `vibest ls --all` for every project. Allow `repositories: []` on a project and `git: null` in `session.status`.
-- `vibest doctor` no longer exits 1 for an outdated coding agent if another is ready and the old one is not your default. To find every old version, check `harnesses[].state` for `outdated` in `vibest doctor --json`.
-- `experimental.session.transcript` can repeat the last turn, not just the last message, when you pass `after`. Replace messages with matching IDs instead of appending them again.
-- CodeMode ignores `bindings` that use built-in names such as `Number`. Rename those inputs in the request and the script.
-
 ## 0.0.6
 
 The web UI and the herdr-app layout now show which agents need you, which finished while you were away, and why one stopped. A new worktree can start at any branch and run a setup command before its agent starts. If you use Pi, check its version before you upgrade.

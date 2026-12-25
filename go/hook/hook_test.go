@@ -313,7 +313,7 @@ func TestMissingRouteAndHelpExit2(t *testing.T) {
 }
 
 func TestLossyUTF8ReplacesMaximalInvalidPrefixes(t *testing.T) {
-	got := sock.LossyUTF8([]byte{'a', 0xE2, 0x82, 'b', 0xFF, 0xF0, 0x90, 0x80, 'c', 0xE2, 0x82, 0xAC})
+	got := lossyUTF8([]byte{'a', 0xE2, 0x82, 'b', 0xFF, 0xF0, 0x90, 0x80, 'c', 0xE2, 0x82, 0xAC})
 	want := "a" + string(utf8RuneError) + "b" + string(utf8RuneError) + string(utf8RuneError) + "c" + string(rune(0x20AC))
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)

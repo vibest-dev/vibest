@@ -21,6 +21,7 @@ export const UserUid = Context.Reference<number | undefined>("@vibest/schema/Use
 
 export interface EmbeddedAssetPaths {
   readonly harnesses: string
+  readonly skills: string
 }
 
 export const EmbeddedAssets = Context.Reference<(home: string) => EmbeddedAssetPaths | undefined>(
