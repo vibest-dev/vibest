@@ -36,7 +36,9 @@ export const wordsOf = ({ kind, title }: Step): StepWords => {
   }
 }
 
-export const tookOf = ({ startedAt, endedAt }: Step, now: number): string | null => {
+export const tookOf = ({ startedAt, endedAt, state }: Step, now: number): string | null => {
+  if (endedAt === null && state !== "running") return null
+
   const took = startedAt === null ? 0 : (endedAt ?? now) - startedAt
 
   return took < WORTH_SAYING ? null : duration(took)
