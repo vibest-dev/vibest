@@ -25,7 +25,8 @@ use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
 use pane_head::Branches;
-pub use peek::{close as close_look, look};
+use peek::Looked;
+pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
@@ -82,8 +83,7 @@ pub(crate) struct Panes {
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
     dragged: Option<Dragged>,
-    /// The session that is looked into, as it was when that began.
-    peek: Option<Session>,
+    peek: Option<Looked>,
     /// The pane that the keyboard was last meant for.
     typed_into: Option<String>,
 }
@@ -163,7 +163,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
         .child(choose.build(k).key("add-first-project"))
 }
 
-/// Gives the keyboard to the conversation on screen, which the person chose, or to the session that is looked into.
+/// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
@@ -202,6 +202,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tab_menu::poll(app, tx),
         tabs::poll(app, tx),
         pane_head::poll(app, now, tx),
+        peek::poll(app),
     ];
     // Another terminal takes the keyboard when nothing else on the page has it, also from one that is waited for and
     // closed before it was there, and one that is looked into always.
