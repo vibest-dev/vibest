@@ -42364,16 +42364,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "type": "string",
-                        "enum": [
-                          "command",
-                          "edit",
-                          "read",
-                          "search",
-                          "web",
-                          "agent",
-                          "other"
-                        ]
+                        "$ref": "#/components/schemas/SessionStepKind"
                       },
                       "startedAt": {
                         "type": "integer",
@@ -42455,16 +42446,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "type": "string",
-                        "enum": [
-                          "command",
-                          "edit",
-                          "read",
-                          "search",
-                          "web",
-                          "agent",
-                          "other"
-                        ]
+                        "$ref": "#/components/schemas/SessionStepKind"
                       },
                       "startedAt": {
                         "type": "integer",
@@ -42548,16 +42530,7 @@
                         "type": "string"
                       },
                       "kind": {
-                        "type": "string",
-                        "enum": [
-                          "command",
-                          "edit",
-                          "read",
-                          "search",
-                          "web",
-                          "agent",
-                          "other"
-                        ]
+                        "$ref": "#/components/schemas/SessionStepKind"
                       },
                       "startedAt": {
                         "type": "integer",
@@ -42742,6 +42715,18 @@
           }
         ]
       },
+      "SessionStepKind": {
+        "type": "string",
+        "enum": [
+          "command",
+          "edit",
+          "read",
+          "search",
+          "web",
+          "agent",
+          "other"
+        ]
+      },
       "SessionTranscript": {
         "type": "object",
         "properties": {
@@ -42819,133 +42804,7 @@
             "type": "string"
           },
           "sender": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "session"
-                    ]
-                  },
-                  "environmentId": {
-                    "$ref": "#/components/schemas/EnvironmentId"
-                  },
-                  "sessionId": {
-                    "type": "string",
-                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "agent": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "type",
-                  "environmentId",
-                  "sessionId"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "plugin"
-                    ]
-                  },
-                  "plugin": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "type",
-                  "plugin"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "vibest"
-                    ]
-                  }
-                },
-                "required": [
-                  "type"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "user"
-                    ]
-                  },
-                  "harness": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "harnessSessionId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "app": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "appSessionId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "type"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "unresolved"
-                    ]
-                  },
-                  "sessionId": {
-                    "type": "string"
-                  },
-                  "environmentName": {
-                    "type": "string"
-                  },
-                  "agent": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "type",
-                  "sessionId"
-                ],
-                "additionalProperties": false
-              }
-            ],
-            "description": "Who sent it; absent for the person"
+            "$ref": "#/components/schemas/SessionTranscriptActor"
           },
           "failed": {
             "type": "string",
@@ -42957,6 +42816,135 @@
           "text"
         ],
         "additionalProperties": false
+      },
+      "SessionTranscriptActor": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "environmentId": {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              "sessionId": {
+                "type": "string",
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+              },
+              "agent": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "environmentId",
+              "sessionId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "plugin"
+                ]
+              },
+              "plugin": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "plugin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "vibest"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user"
+                ]
+              },
+              "harness": {
+                "type": "string",
+                "minLength": 1
+              },
+              "harnessSessionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "app": {
+                "type": "string",
+                "minLength": 1
+              },
+              "appSessionId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unresolved"
+                ]
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "environmentName": {
+                "type": "string"
+              },
+              "agent": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "sessionId"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Who sent it; absent for the person"
       },
       "SessionTranscriptTurn": {
         "type": "object",
@@ -43417,16 +43405,7 @@
             "type": "string"
           },
           "kind": {
-            "type": "string",
-            "enum": [
-              "command",
-              "edit",
-              "read",
-              "search",
-              "web",
-              "agent",
-              "other"
-            ]
+            "$ref": "#/components/schemas/SessionStepKind"
           },
           "title": {
             "type": "string",
