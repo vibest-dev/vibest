@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { mount } from "./harness.tsx"
+import { previewed } from "./picked.ts"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -75,6 +76,12 @@ describe("the conversation of an agent", () => {
       `/agent/${DEMO_MACHINE}/${DEMO.shop}/${DEMO.chats.markdown}`,
       `/agent/${DEMO_MACHINE}/${DEMO.shop}/${DEMO.chats.helper}`,
     ])
+  })
+
+  it("opens a file that is no picture in the phone's own viewer", async () => {
+    open(DEMO.chats.retry)
+    await userEvent.setup().click(await button("File upload.log"))
+    await waitFor(() => expect(previewed).toEqual(["upload 1 of 240"]))
   })
 
   it("takes a waiting message back into the field, and sends another one at once", async () => {
