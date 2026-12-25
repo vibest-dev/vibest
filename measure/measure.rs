@@ -30,7 +30,7 @@ fn window(app: &mut Builder) {
 }
 
 thread_local! {
-    /// How long the last poll and the last building of the page took.
+    /// How long the polls and the building of the page took in this frame.
     static PARTS: std::cell::Cell<[Duration; 2]> = const { std::cell::Cell::new([Duration::ZERO; 2]) };
 }
 
@@ -38,7 +38,7 @@ fn timed<T>(at: usize, run: impl FnOnce() -> T) -> T {
     let began = Instant::now();
     let done = run();
     let mut parts = PARTS.get();
-    parts[at] = began.elapsed();
+    parts[at] += began.elapsed();
     PARTS.set(parts);
     done
 }
