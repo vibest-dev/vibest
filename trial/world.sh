@@ -40,11 +40,13 @@ export default (pi) =>
     }),
   })
 EOF
+# Enough models that the menu gets its search.
+more=$(printf ',"plant-%s":{"name":"Plant %s"}' 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9)
 cat > "$HOME/.config/opencode/opencode.json" <<EOF
-{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
+{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}$more}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
-{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"defaultMode":"default","disableAutoMode":"disable"}}
+{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"ask":["Bash(mkdir *)"],"defaultMode":"default","disableAutoMode":"disable"}}
 EOF
 cat > "$HOME/.claude.json" <<EOF
 {"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["${key: -20}"],"rejected":[]},"projects":{"$HOME":{"hasTrustDialogAccepted":true},"$PROJECT":{"hasTrustDialogAccepted":true}}}
@@ -88,7 +90,7 @@ printf '# Shop\n\nPlants, a cart and a checkout.\n' > README.md
 printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
-printf 'setTimeout(() => console.log("The warehouse answered."), 90000)\n' > wait.mjs
+printf 'setTimeout(() => console.log("The warehouse answered."), 150000)\n' > wait.mjs
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A
 git -c user.name=Shop -c user.email=shop@example.com commit -qm "The shop"
@@ -121,6 +123,14 @@ for harness in "${who[@]}"; do
   sleep 3
 done
 sleep 25
+for harness in "${who[@]}"; do
+  if vibest ls | jq -e --arg harness "$harness" 'any(.data[]; .harness == $harness)' > /dev/null; then continue; fi
+  echo "$harness ended right after its start"
+  vibest ls --all > "$OUT/ended-$harness.json" 2>&1 || true
+  if [ "$harness" = opencode ]; then find "$HOME/.local/share/opencode" -name '*.log' -exec tail -n 80 {} + > "$OUT/ended-opencode.txt" 2>&1 || true; fi
+  vibest api session.launch --harness "$harness" --runtime hc --prompt "Read the project" > "$OUT/launch-$harness.json" 2>&1 || true
+  sleep 25
+done
 vibest ls > "$OUT/sessions.json"
 jq '{port: .http.port}' "$HOME/.vibest/vibestd.json" > "$OUT/server.json" || jq 'keys' "$HOME/.vibest/vibestd.json"
 hc ls --all || true

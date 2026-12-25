@@ -6,21 +6,12 @@
         {
           "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd",
           "name": "My iPhone",
-          "via": "tailscale",
           "createdAt": 1766000000000,
           "usedAt": 1766600000000
         },
         {
           "deviceId": "dev_2ab7c0315002Qm4RtY8uIoPaSd",
-          "name": "Safari on iPad",
-          "via": "tailscale",
-          "createdAt": 1766000000000,
-          "usedAt": 1766000000000
-        },
-        {
-          "deviceId": "dev_2ab7c0315003Qm4RtY8uIoPaSd",
-          "name": "Chrome on Mac",
-          "via": "local",
+          "name": "iPad",
           "createdAt": 1766000000000,
           "usedAt": 1766000000000
         }
@@ -44,7 +35,6 @@
     "any(.elements[]; .text == \"Pair a phone\")",
     "any(.elements[]; .text == \"My iPhone\")",
     "any(.elements[]; .key == \"remove-dev_2ab7c0315002Qm4RtY8uIoPaSd\")",
-    "any(.elements[]; .key == \"show-code\")",
-    "all(.elements[]; .text != \"Chrome on Mac\")"
+    "any(.elements[]; .key == \"show-code\")"
   ]
 }

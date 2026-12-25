@@ -50,6 +50,7 @@ const observed = (fields: Partial<Extract<Input, { type: "observed" }>> = {}): I
   needsReady: false,
   at: 100_000,
   confirmWithin: 8_000,
+  blockedAt: 0,
   ...fields,
 })
 
@@ -213,11 +214,25 @@ const cases: ReadonlyArray<Case> = [
     verdict: { kind: "unmatched" },
   },
   {
+    name: "an unkeyed end after an execution that never started ends the later one whose start was reported",
+    rows: [row(1, { outcome: "not_started" }), row(2, { open: true, started: true })],
+    input: ended(),
+    facts: [["session.execution.completed", { sessionId: S, executionId: 2, reply: "done" }, 50]],
+    verdict: { kind: "ended", execution: 2, current: true },
+  },
+  {
     name: "an unkeyed end is unmatched while an earlier execution of the process is unresolved",
     rows: [row(1, { outcome: "lost" }), row(2, { open: true, started: true })],
     input: ended(),
     facts: [],
     verdict: { kind: "unmatched" },
+  },
+  {
+    name: "an unkeyed end belongs to the prompt the harness reported last, also after an earlier execution it never reported",
+    rows: [row(1, { outcome: "not_started" }), row(2, { open: true, typed: "hi" })],
+    input: ended(),
+    facts: [["session.execution.completed", { sessionId: S, executionId: 2, reply: "done" }, 50]],
+    verdict: { kind: "ended", execution: 2, current: true },
   },
   {
     name: "an unkeyed end only looks at the current process's executions",
@@ -346,6 +361,13 @@ const cases: ReadonlyArray<Case> = [
     input: observed(),
     facts: [],
     verdict: { kind: "watching", due: { after: 4_000 } },
+  },
+  {
+    name: "the confirm deadline counts from the last moment the program waited for the person in a dialog",
+    rows: [row(3, { open: true, allocatedAt: 20_000 })],
+    input: observed({ blockedAt: 97_000 }),
+    facts: [],
+    verdict: { kind: "watching", due: { after: 5_000 } },
   },
   {
     name: "an unstarted execution on a harness that reports readiness does not expire before its process is ready",

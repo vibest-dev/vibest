@@ -89,7 +89,7 @@ for (const { sessionId, harness } of data) {
     } else console.log("  no Send now")
   } else console.log("  no Take back")
   const yes = (all) => all.find((n) => n.role === "button" && n.name === "Yes")
-  all = await until((all) => yes(all) || hasWords(/I wrote notes.md/)(all), 60, "the changed file")
+  all = await until((all) => yes(all) || hasWords(/I wrote notes.md/)(all), 150, "the changed file")
   if (yes(all)) {
     await pic(harness + "-asks")
     await tap(yes(all).key)
@@ -124,11 +124,34 @@ for (const { sessionId, harness } of data) {
     await tap("chat-field-" + pane)
     await type("Read the project")
     await enter()
-    await sleep(12000)
+    await sleep(15000)
     await pic(harness + "-with-the-new-model")
     say(nodes(), /^chat-(runs|context)-/)
     console.log("  model now:", JSON.parse(fs.readFileSync(OUT + "/model.log", "utf8").trim().split("\n").at(-1)).model)
   } else console.log("  no model button")
+
+  try { console.log("  commands:", JSON.parse(execFileSync("vibest", ["api", "experimental.session.chat", "--session-id", sessionId, "--full"], { encoding: "utf8" })).commands.map((c) => c.name).join(" ").slice(0, 1500)) } catch (error) { console.log("  commands refused:", String(error.message).slice(0, 200)) }
+  const options = () => nodes().filter((n) => (n.key ?? "").startsWith("chat-commands-option-"))
+  await tap("chat-field-" + pane)
+  await type("/")
+  await pic(harness + "-commands")
+  console.log("  offered for /:", options().length)
+  await type("comp")
+  const offered = options()
+  console.log("  offered for /comp:", offered.map((n) => n.name).join(" / ").slice(0, 300))
+  if (offered.length > 0) {
+    await pic(harness + "-commands-comp")
+    await enter()
+    say(nodes(), /^chat-(field|commands)/)
+    await enter()
+    await sleep(1500)
+    await pic(harness + "-command-given")
+    say(nodes(), /^chat-(said|waiting|message)/)
+    await sleep(15000)
+    await pic(harness + "-command-done")
+    say(nodes(), /^chat-(said|waiting|message)/)
+    try { console.log("  controls:", JSON.stringify(JSON.parse(execFileSync("vibest", ["api", "experimental.session.chat", "--session-id", sessionId, "--full"], { encoding: "utf8" })).controls).slice(0, 700)) } catch (error) { console.log("  refused:", String(error.message).slice(0, 200)) }
+  } else for (let i = 0; i < 5; i++) await input({ type: "key", name: "Backspace" })
 }
 
 await tap("settings")

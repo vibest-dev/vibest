@@ -74,7 +74,7 @@ const make = Effect.gen(function* () {
     const done = yield* capture(args)
 
     if (done?.exitCode === 0) return done.stdout
-    yield* Effect.logWarning(`tailscale ${args[0]} ${done === undefined ? "did not end" : "failed"}`, {
+    yield* Effect.logDebug(`tailscale ${args[0]} ${done === undefined ? "did not end" : "failed"}`, {
       exitCode: done?.exitCode,
     })
 
@@ -116,6 +116,8 @@ const make = Effect.gen(function* () {
     serve: Effect.fn("Tailscale.serve")((httpsPort: number, target: string) =>
       Effect.asVoid(run("serve", "--bg", `--https=${httpsPort}`, target)),
     ),
+
+    off: Effect.fn("Tailscale.off")((httpsPort: number) => Effect.asVoid(run("serve", `--https=${httpsPort}`, "off"))),
   }
 })
 

@@ -5,6 +5,14 @@ appId: dev.vibest.mobile
     id: settings
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-models
+- runFlow:
+    when:
+      visible: Search models
+    commands:
+      - tapOn: Search models
+      - inputText: large
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-models-found
 - tapOn:
     text: ${MODEL}
     index: 0

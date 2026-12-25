@@ -1,6 +1,6 @@
 // A model without an account, for walking through Vibest with the real programs: it does what the last message of the
 // person says, in the words of ASKS. It speaks the protocol of Claude Code, the one of Pi, OpenCode and Grok Build, and
-// the one of Antigravity. GET /link answers a new link to sign a phone in with.
+// the one of Antigravity. GET /link answers the link to sign a phone in with.
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import http from "node:http"
@@ -40,11 +40,16 @@ const QUESTION = {
 }
 
 const FORM = `<a2ui>
-text = Text("The sign-in page is ready. How many days should somebody stay signed in?")
-words = TextField(label="Your own words", variant="longText", value=path("words"))
-one = Button(Text("One day"), action=Event("reply", userMessage="Keep people signed in for one day"), variant="primary")
-month = Button(Text("30 days"), action=Event("reply", userMessage="Keep people signed in for 30 days"))
-root = Column([text, words, Row([one, month])])
+surface("main")
+$/words = ""
+root = Column([
+  Text("The sign-in page is ready. How many days should somebody stay signed in?"),
+  TextField("Your own words", $/words, variant="longText"),
+  Row([
+    Button(Text("One day"), "primary", action=Event("reply", userMessage="Keep people signed in for one day")),
+    Button(Text("30 days"), action=Event("reply", userMessage="Keep people signed in for 30 days"))
+  ])
+])
 </a2ui>`
 
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
@@ -76,6 +81,10 @@ const isResult = (b) => b.type === "tool_result"
 const pictures = (m) => blocks(m).filter((b) => b.type === "image" || b.type === "image_url")
 
 const next = (all) => {
+  // Claude Code hands on a message that was sent while it worked with the next result, not as a message of its own.
+  const midway = /Steer: arrived while you worked\.\s+([\s\S]+)$/.exec(text(all.at(-1)))
+
+  if (midway) return { say: `Understood: "${midway[1].trim().slice(0, 80)}"` }
   let at = all.length - 1
   while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
   const later = all.slice(at + 1)
@@ -89,7 +98,7 @@ const next = (all) => {
     const file = /<attachment>(.+?)<\/attachment>/.exec(text(all[at]))?.[1]
 
     if (file && done === 0) return { read: file }
-    return { say: /"(image|image_url|inlineData)"/.test(JSON.stringify(all.slice(at))) ? "A picture came with your message, and I can see it." : "No picture came with your message." }
+    return { say: /"(image|image_url|inlineData)"|Read image file/.test(JSON.stringify(all.slice(at))) ? "A picture came with your message, and I can see it." : "No picture came with your message." }
   }
 
   return steps[Math.min(done, steps.length - 1)]
@@ -133,8 +142,8 @@ const callOf = (step, tools) => {
   if (step.shell !== undefined) {
     const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
 
-    // Grok Build puts a command that takes longer than this in the background.
-    const patience = tool?.fields.block_until_ms && { block_until_ms: 120000 }
+    // A command that takes longer than this goes to the background, in Grok Build, or is ended.
+    const patience = Object.fromEntries(Object.keys(tool?.fields ?? {}).filter((name) => /^(block_until_ms|timeout|WaitMsBeforeAsync)$/.test(name)).map((name) => [name, 240000]))
 
     return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }) }
   }
@@ -273,9 +282,11 @@ http
     }
 
     if (url.pathname === "/link") {
-      const { stdout, stderr } = childProcess.spawnSync("vibest", ["web", "--no-open"], { encoding: "utf8" })
+      // The app signs in on this computer with the bearer that vibestd wrote down for it.
+      const { http } = JSON.parse(fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.json`, "utf8"))
+      const { data } = JSON.parse(childProcess.execFileSync("vibest", ["ls"], { encoding: "utf8" }))
 
-      return json({ link: stdout.trim(), problem: stderr.trim() })
+      return json({ link: `${http.url}/auth/enter?token=${http.token}&id=${data[0].environmentId}` })
     }
     if (request.method !== "POST") return json({ object: "list", data: ["local", "local-large"].map((id) => ({ id, object: "model" })) })
     if (url.pathname.endsWith("/count_tokens")) return json({ input_tokens: usage.input })

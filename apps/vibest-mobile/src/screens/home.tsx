@@ -1,22 +1,21 @@
-import { useLive } from "@vibest/app-api/context"
 import { CONNECTING } from "@vibest/app-api/live"
-import { useGroups, useOpenAttention } from "@vibest/app-api/project-data"
 import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { AgentRow } from "../agent-row.tsx"
 import { computerLook } from "../computer-state.ts"
 import { ComputerStrip } from "../computer-strip.tsx"
 import { useComputers } from "../computers.ts"
 import { HeaderActions } from "../header-actions"
-import { type AgentLine, homeOf } from "../home.ts"
+import type { AgentLine } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
 import { Button, Callout, EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 import { AskRow } from "./attention.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
 
@@ -24,14 +23,11 @@ const FEW = 5
 
 export function HomeScreen() {
   const router = useRouter()
-  const state = useLive((each) => each)
-  const groups = useGroups()
-  const { open } = useOpenAttention()
+  const { state, home } = useHome()
   const { lastAnswer } = useComputers()
   const refresh = useRefresh()
   const now = useNow()
   const [all, setAll] = useState(false)
-  const home = useMemo(() => homeOf(state, groups, open), [state, groups, open])
   const start = () => router.push(newAgentHref())
 
   const rows = (lines: readonly AgentLine[], old = false) =>

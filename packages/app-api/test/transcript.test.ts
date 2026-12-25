@@ -8,6 +8,7 @@ import {
   type Transcript,
   unsupportedOf,
   waitingOf,
+  waitsFor,
   withNewer,
   withOlder,
 } from "../src/transcript.ts"
@@ -45,6 +46,14 @@ const withSent = (t: Transcript, text: string, rests: boolean, way: Sent["way"] 
 })
 
 describe("the pages of a conversation", () => {
+  it("says what a waiting message waits for", () => {
+    expect(waitsFor({ messageId: -1, text: "Go" })).toBe("Waiting")
+    expect(waitsFor({ messageId: 1, text: "Go", delivery: "queue" })).toBe("Waiting")
+    expect(waitsFor({ messageId: 1, text: "Go", delivery: "steer" })).toBe("Waiting for the next step")
+    expect(waitsFor({ messageId: 1, text: "Go" })).toBe("Waiting for the next step")
+    expect(waitsFor({ messageId: 1, text: "Go", failed: "the agent ended" })).toBe("Not delivered: the agent ended")
+  })
+
   it("puts older messages before, and lets a newer page take the place of all from its first message on", () => {
     const first = firstPage(page(["c", "d"], { turns: [turn(2)], cursor: { before: "c", after: "d" } }))
     const older = withOlder(first, page(["a", "b"], { turns: [turn(1), turn(2)] }))

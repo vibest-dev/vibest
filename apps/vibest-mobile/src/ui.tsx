@@ -300,7 +300,7 @@ export function Callout({
         </Txt>
         {text === undefined || text === "" ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
-            {text}
+            <Coded>{text}</Coded>
           </Txt>
         )}
       </View>
@@ -751,6 +751,7 @@ export function Field({
   url,
   prose,
   autoFocus,
+  onFocus,
   testID,
 }: {
   label: string
@@ -762,6 +763,7 @@ export function Field({
   url?: boolean
   prose?: boolean
   autoFocus?: boolean
+  onFocus?: () => void
   testID?: string
 }) {
   const theme = useTheme()
@@ -777,6 +779,7 @@ export function Field({
       keyboardType={url ? "url" : "default"}
       multiline={multiline}
       onChangeText={onChange}
+      onFocus={onFocus}
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
       secureTextEntry={secret}

@@ -44,9 +44,13 @@ The phone and the computer must be on the same network for Metro.
 
 Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. Computer and phone must both be in the same Tailscale network ([docs/features/device.md](../../docs/features/device.md)). `vibest://connect?link=<link, percent-encoded>` opens the app with a link.
 
-For a trial in a simulator no Tailscale is needed. `vibest web --no-open` prints a link to `127.0.0.1` that is good for one sign-in within 60 seconds:
+For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
 
-- iPhone simulator, which shares the Mac's `127.0.0.1`: `xcrun simctl openurl booted "vibest://connect?link=$(vibest web --no-open | jq -sRr '@uri "\(rtrimstr("\n"))"')"`, or paste the link.
+```bash
+link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\(.token)&id=\($id)"' "$VIBEST_HOME/vibestd.json")
+```
+
+- iPhone simulator, which shares the Mac's `127.0.0.1`: `xcrun simctl openurl booted "vibest://connect?link=$(jq -rn --arg link "$link" '$link | @uri')"`, or paste the link.
 - Android emulator: `adb reverse tcp:<port> tcp:<port>` with the port of the link first, then the link as it is. Use a debug build: a release build refuses plain HTTP.
 
 The app takes such a link for `127.0.0.1` only, which on a real phone is the phone itself.

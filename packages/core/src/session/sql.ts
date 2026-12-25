@@ -720,7 +720,7 @@ export const sessionSql = (
             random,
             id,
             fact.data.executionId,
-            fact.event === SessionEvent.ExecutionCompleted && (yield* sessionLive.isPrompting(id)),
+            fact.event === SessionEvent.ExecutionCompleted && (yield* sessionLive.isTyping(id)),
           )
 
       return result

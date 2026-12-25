@@ -9,7 +9,6 @@ import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
-import { lineOf } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
@@ -28,6 +27,7 @@ import {
   tap,
   Title,
 } from "../ui.tsx"
+import { useLineText } from "../use-home.ts"
 import { ISSUE_TONE } from "./project.tsx"
 
 function StatusMark({ status }: { status: VibestIssueStatus }) {
@@ -55,6 +55,7 @@ export function IssueScreen({
   const away = useDisconnected(environmentId)
   const refresh = useRefresh()
   const now = useNow()
+  const textOf = useLineText()
   const [choosing, setChoosing] = useState(false)
   const updated = useLive((s) => s.issues.find((i) => i.environmentId === environmentId && i.issueId === issueId))
 
@@ -129,7 +130,7 @@ export function IssueScreen({
         {agents.map((session) => (
           <AgentRow
             key={session.session.sessionId}
-            line={{ session, text: lineOf(session), place: "", helpers: 0 }}
+            line={{ session, text: textOf(session), place: "", helpers: 0 }}
             now={now}
             place={false}
           />

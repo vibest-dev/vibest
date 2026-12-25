@@ -380,6 +380,7 @@ export const make = Effect.gen(function* () {
           readonly sessionId?: Session.Id | undefined
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
+          readonly title?: string | undefined
           readonly firstInput?: string | undefined
           readonly message?: string | undefined
         },
@@ -419,7 +420,7 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: entryLabel(start.projectDirectory ?? ""),
+                    title: start.title ?? entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
                     harness,

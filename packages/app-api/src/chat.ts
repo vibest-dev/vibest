@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
@@ -20,7 +20,7 @@ export interface Draft {
 
 export interface Setting {
   readonly label: string
-  readonly value: string
+  readonly value: string | null
   readonly options: ReadonlyArray<{
     readonly label: string
     readonly current: boolean
@@ -51,7 +51,7 @@ export const settingsOf = (
   if (efforts.length > 0)
     settings.push({
       label: "Effort",
-      value: effort ?? "Effort",
+      value: effort,
       options: (changes === null ? [] : efforts).map((each) => ({
         label: each,
         current: each === effort,
@@ -101,6 +101,24 @@ export const saidOf = ({ control, status, text }: Chat.Asked, models: readonly H
   if (status === "failed") return `${asked} failed${text === null ? "" : `: ${text}`}`
 
   return text === null ? null : `${asked}: ${text}`
+}
+
+interface Typed {
+  readonly controlId: string
+  readonly text: string
+}
+
+export const endedOf = (typed: readonly Typed[], controls: readonly Chat.Asked[], waited: ReadonlySet<string>) => {
+  const all = typed.map((each) => {
+    const status = controls.find(({ controlId }) => controlId === each.controlId)?.status
+
+    return { each, status: status ?? (waited.has(each.controlId) ? "lost" : "waiting") }
+  })
+
+  return {
+    ended: all.flatMap(({ each, status }) => (status === "waiting" ? [] : [each])),
+    back: all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : [])),
+  }
 }
 
 export interface Fill {
@@ -165,7 +183,8 @@ export const useChat = ({
   const { api } = useApp()
   const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? EMPTY)
   const [problem, setProblem] = useState<string | null>(null)
-  const [typed, setTyped] = useState<ReadonlyArray<{ readonly controlId: string; readonly text: string }>>([])
+  const [typed, setTyped] = useState<readonly Typed[]>([])
+  const waited = useRef<ReadonlySet<string>>(new Set())
   const [read, setRead] = useState<readonly string[]>([])
 
   useEffect(() => {
@@ -232,13 +251,14 @@ export const useChat = ({
   })
 
   useEffect(() => {
-    const failed = typed.filter(({ controlId }) =>
-      chat.controls.some((asked) => asked.controlId === controlId && asked.status === "failed"),
-    )
+    const { ended, back } = endedOf(typed, chat.controls, waited.current)
+    const waiting = chat.controls.flatMap(({ controlId, status }) => (status === "waiting" ? [controlId] : []))
 
-    if (failed.length === 0) return
-    setTyped((before) => before.filter((each) => !failed.includes(each)))
-    putBack({ text: failed.map((each) => each.text).join("\n\n"), files: [] })
+    waited.current = new Set([...waited.current, ...waiting])
+
+    if (ended.length === 0) return
+    setTyped((before) => before.filter((each) => !ended.includes(each)))
+    putBack({ text: back.join("\n\n"), files: [] })
   }, [chat.controls, typed])
 
   const clear = () => {

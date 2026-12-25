@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod attach;
+mod commands;
 mod conversation;
 mod field;
 mod file;

@@ -2,49 +2,25 @@ import { DeviceStore } from "@vibest/core/device/store"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
+import { Host } from "@vibest/plugin/host"
 import { Device, DeviceNotFound, InvalidDeviceCode, TailscalePortTaken } from "@vibest/schema/device"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Deferred, Duration, Effect, Layer, type Scope } from "effect"
+import { Clock, Context, Deferred, Duration, Effect, Layer, Semaphore } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
-import { UrlParams } from "effect/http"
 
 import { Tailscale } from "./tailscale.ts"
 
 export * as Devices from "./devices.ts"
 
-export const LOCAL_LINK = Duration.seconds(60)
-export const TAILSCALE_LINK = Duration.minutes(5)
+export const LINK = Duration.minutes(5)
 export const IDLE = Duration.days(30)
 const RENEW = Duration.days(1)
+export const GRACE = Duration.minutes(1)
+const STOP = Duration.seconds(5)
+const RETRY = Host.reconnectSchedule({ first: Duration.seconds(1), max: Duration.minutes(1) })
 
 const textEncoder = new TextEncoder()
-
-export const sameToken = (expected: string, candidate: string | undefined): boolean => {
-  if (candidate === undefined) return false
-  const want = textEncoder.encode(expected)
-  const got = textEncoder.encode(candidate)
-
-  if (got.length !== want.length) return false
-  let diff = 0
-
-  for (let i = 0; i < want.length; i++) {
-    diff |= (want[i] ?? 0) ^ (got[i] ?? 0)
-  }
-
-  return diff === 0
-}
-
-export const CurrentDoor = Context.Reference<Device.Via | undefined>("@vibest/server/Devices/CurrentDoor", {
-  defaultValue: () => undefined,
-})
-
-export interface Admitted {
-  readonly deviceId: Device.ID
-  readonly renewed: boolean
-}
-
-export const httpsPortOf = (host: string) => Number(host.split(":")[1] ?? 443)
 
 const make = Effect.gen(function* () {
   const store = yield* DeviceStore.Service
@@ -53,10 +29,12 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom
   const digest = yield* Digest.Digest
   const nextId = yield* identifierSequence("descending")
-  const local = yield* Deferred.make<number>()
-  const codes = new Map<string, { readonly via: Device.Via; readonly expiresAt: number }>()
+  const scope = yield* Effect.scope
+  const lock = yield* Semaphore.make(1)
+  const local = yield* Deferred.make<string>()
+  const codes = new Map<string, number>()
   const signedOut = new Map<string, Deferred.Deferred<void>>()
-  let tailnet = yield* store.setting("tailscale_host")
+  let tailnet: string | undefined
 
   const gone = (deviceId: string) => {
     const known = signedOut.get(deviceId) ?? Deferred.makeUnsafe<void>()
@@ -67,132 +45,122 @@ const make = Effect.gen(function* () {
 
   const secret = (bytes: number) => Effect.map(random.randomBytes(bytes), Hex.encode)
   const hash = (text: string) => digest.digestHex(Digest.sha256, textEncoder.encode(text)).pipe(Effect.orDie)
-
-  const link = Effect.fnUntraced(function* (origin: string, via: Device.Via, next: string) {
-    const now = yield* Clock.currentTimeMillis
-
-    for (const [key, code] of codes) if (code.expiresAt <= now) codes.delete(key)
-    const code = yield* secret(16)
-    const expiresAt = now + Duration.toMillis(via === "local" ? LOCAL_LINK : TAILSCALE_LINK)
-    codes.set(yield* hash(code), { via, expiresAt })
-
-    return {
-      url: `${origin}/auth/enter?${UrlParams.toString(UrlParams.fromInput({ code, ...(next !== "/" && { next }) }))}`,
-      expiresAt,
-    }
-  })
-
-  const spend = Effect.fnUntraced(function* (code: string, via: Device.Via | undefined) {
-    const key = yield* hash(code)
-    const found = codes.get(key)
-
-    if (found === undefined || found.via !== via) return undefined
-    codes.delete(key)
-
-    return found.expiresAt > (yield* Clock.currentTimeMillis) ? found.via : undefined
-  })
-
-  const redeem = Effect.fnUntraced(function* (code: string, name: string, door: Device.Via | undefined) {
-    const via = yield* spend(code, door)
-
-    if (via === undefined) return undefined
-    const token = yield* secret(32)
-    const deviceId = Device.ID.make(`dev_${yield* nextId(yield* Clock.currentTimeMillis)}`)
-    yield* store.insert({ deviceId, name, via, tokenHash: yield* hash(token) })
-
-    return { deviceId, token }
-  })
-
   const forget = Effect.flatMap(Clock.currentTimeMillis, (now) => store.removeUnused(now - Duration.toMillis(IDLE)))
+  const list = Effect.andThen(forget, store.list)
+  const lastPort = Effect.map(store.setting("tailscale_https_port"), (port) => Number(port ?? 443))
 
-  const point = Effect.fnUntraced(function* (host: string, port: number) {
-    const httpsPort = httpsPortOf(host)
-    const target = `http://127.0.0.1:${port}`
+  const takeDown = Effect.gen(function* () {
+    const target = yield* store.setting("tailscale_target")
+
+    if (target === undefined) return
+    const httpsPort = yield* lastPort
+
+    if ((yield* tailscale.served(httpsPort)) === target) yield* tailscale.off(httpsPort)
+    yield* store.unset("tailscale_target")
+    tailnet = undefined
+  })
+
+  const putUp = Effect.fnUntraced(function* (httpsPort: number) {
+    const name = yield* tailscale.name
+    const target = yield* Deferred.await(local)
     const served = yield* tailscale.served(httpsPort)
-    const before = yield* store.setting("tailscale_port")
+    const samePort = httpsPort === (yield* lastPort)
+    const own = samePort ? yield* store.setting("tailscale_target") : undefined
 
-    if (served !== undefined && served !== target && served !== `http://127.0.0.1:${before}`)
-      return yield* new TailscalePortTaken({ httpsPort })
+    if (served !== undefined && served !== target && served !== own) return yield* new TailscalePortTaken({ httpsPort })
+
+    if (!samePort || served !== target) yield* takeDown
+    yield* store.set("tailscale_https_port", String(httpsPort))
+    yield* store.set("tailscale_target", target)
 
     if (served !== target) yield* tailscale.serve(httpsPort, target)
-    yield* store.set("tailscale_port", String(port))
+    tailnet = httpsPort === 443 ? name : `${name}:${httpsPort}`
+
+    return tailnet
   })
 
-  const pointAgain = Effect.fnUntraced(function* (host: string, port: number) {
-    if ((yield* store.setting("tailscale_port")) === String(port)) return
-    const served = yield* tailscale.served(httpsPortOf(host))
+  const takeDownUnused = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis
 
-    if (served !== undefined) yield* point(host, port)
-  })
+    for (const [code, expiresAt] of codes) if (expiresAt <= now) codes.delete(code)
 
-  yield* forget
+    if (codes.size === 0 && (yield* list).length === 0) yield* takeDown
+  }).pipe(
+    lock.withPermit,
+    Effect.catch((error) => Effect.logWarning(`the Tailscale address stays on: ${error.message}`)),
+  )
+
+  const start = Effect.gen(function* () {
+    if ((yield* list).length > 0) yield* putUp(yield* lastPort)
+    else yield* takeDown
+  }).pipe(lock.withPermit)
+
+  yield* Effect.addFinalizer(() =>
+    takeDown.pipe(
+      Effect.timeout(STOP),
+      Effect.interruptible,
+      Effect.catch((error) => Effect.logWarning(`the Tailscale address stays on: ${error.message}`)),
+    ),
+  )
 
   return {
-    port: Effect.map(store.setting("web_port"), (port) => Number(port ?? 0)),
-
-    listen: Effect.fn("Devices.listen")(function* (port: number): Effect.fn.Return<void, never, Scope.Scope> {
-      yield* store.set("web_port", String(port))
-      yield* Deferred.succeed(local, port)
-
-      if (tailnet !== undefined)
-        yield* pointAgain(tailnet, port).pipe(
-          Effect.catch((error) => Effect.logWarning(`the Tailscale address does not lead here: ${error.message}`)),
-          Effect.forkScoped,
-        )
+    listen: Effect.fn("Devices.listen")(function* (url: string) {
+      yield* Deferred.succeed(local, url)
+      yield* start.pipe(
+        Effect.tapError((error) => Effect.logWarning(`phones cannot reach this computer: ${error.message}`)),
+        Effect.catchTag("TailscaleUnavailable", () => Effect.retry(start, RETRY)),
+        Effect.ignore,
+        Effect.forkIn(scope),
+      )
     }),
 
     tailnet: () => tailnet,
 
-    openLocal: Effect.fn("Devices.openLocal")(function* (next: string) {
-      return (yield* link(`http://127.0.0.1:${yield* Deferred.await(local)}`, "local", next)).url
-    }),
-
     add: Effect.fn("Devices.add")(function* (httpsPort: number | undefined) {
-      const name = yield* tailscale.name
-      const port = httpsPort ?? (tailnet === undefined ? 443 : httpsPortOf(tailnet))
-      const host = port === 443 ? name : `${name}:${port}`
-      yield* point(host, yield* Deferred.await(local))
-      yield* store.set("tailscale_host", host)
-      tailnet = host
+      const host = yield* lock.withPermit(putUp(httpsPort ?? (yield* lastPort)))
+      const code = yield* secret(16)
+      const expiresAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(LINK)
+      codes.set(yield* hash(code), expiresAt)
+      yield* takeDownUnused.pipe(Effect.delay(LINK), Effect.forkIn(scope))
 
-      return yield* link(`https://${host}`, "tailscale", "/")
-    }),
-
-    spend: Effect.fn("Devices.spend")(function* (code: string, via: Device.Via) {
-      yield* spend(code, via)
-    }),
-
-    enter: Effect.fn("Devices.enter")(function* (code: string, name: string, via: Device.Via | undefined) {
-      return (yield* redeem(code, name, via))?.token
+      return { url: `https://${host}/auth/enter?code=${code}`, expiresAt }
     }),
 
     signIn: Effect.fn("Devices.signIn")(function* (code: string, name: string) {
-      const device = yield* redeem(code, name, yield* CurrentDoor)
+      const key = yield* hash(code)
+      const expiresAt = codes.get(key) ?? 0
+      codes.delete(key)
+      const now = yield* Clock.currentTimeMillis
 
-      if (device === undefined) return yield* new InvalidDeviceCode({})
+      if (expiresAt <= now) return yield* new InvalidDeviceCode({})
+      const token = yield* secret(32)
+      const deviceId = Device.ID.make(`dev_${yield* nextId(now)}`)
+      yield* store.insert({ deviceId, name, tokenHash: yield* hash(token) })
 
-      return { ...device, environmentId: self.id, name: self.name }
+      return { deviceId, token, environmentId: self.id, name: self.name }
     }),
 
-    admit: Effect.fnUntraced(function* (token: string, via: Device.Via) {
+    admit: Effect.fnUntraced(function* (token: string) {
       const device = yield* store.byTokenHash(yield* hash(token))
-      const idle = device === undefined ? 0 : (yield* Clock.currentTimeMillis) - device.usedAt
 
-      if (device?.via !== via || idle >= Duration.toMillis(IDLE)) return undefined
-      const renewed = idle >= Duration.toMillis(RENEW)
+      if (device === undefined) return undefined
+      const idle = (yield* Clock.currentTimeMillis) - device.usedAt
 
-      if (renewed) yield* store.used(device.deviceId)
+      if (idle >= Duration.toMillis(IDLE)) return undefined
 
-      return { deviceId: device.deviceId, renewed } satisfies Admitted
+      if (idle >= Duration.toMillis(RENEW)) yield* store.used(device.deviceId)
+
+      return device.deviceId
     }),
 
     signedOut: (deviceId: Device.ID) => Effect.suspend(() => Deferred.await(gone(deviceId))),
 
-    list: Effect.andThen(forget, store.list),
+    list,
 
     remove: Effect.fn("Devices.remove")(function* (deviceId: string) {
       if (!(yield* store.remove(deviceId))) return yield* new DeviceNotFound({ deviceId })
       yield* Deferred.succeed(gone(deviceId), undefined)
+      yield* takeDownUnused.pipe(Effect.delay(GRACE), Effect.forkIn(scope))
     }),
   }
 })

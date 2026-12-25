@@ -77,6 +77,7 @@ const groupTitle = (steps: readonly Step[]) => {
 
 const WENT: Readonly<Record<Turn["outcome"], readonly [string, string]>> = {
   done: ["Worked", "for"],
+  continued: ["Worked", "for"],
   failed: ["Failed", "after"],
   stopped: ["Stopped", "after"],
 }
@@ -172,8 +173,9 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
   if (turn.failure !== null)
     rows.push({ key: `${turn.id}/failed`, inside: false, line: { type: "failed", why: turn.failure } })
 
-  const alone = outcome === "done" ? took : wentOf(turn, took)
-  const says = folds || (outcome === "done" && answer === undefined) ? null : alone
+  const well = outcome === "done" || outcome === "continued"
+  const alone = well ? took : wentOf(turn, took)
+  const says = folds || (well && answer === undefined) ? null : alone
 
   if (over && (says !== null || answer !== undefined || result.files > 0))
     rows.push({

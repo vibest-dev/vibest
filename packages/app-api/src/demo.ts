@@ -1,7 +1,7 @@
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
-import type { AgentStatus, Session } from "@vibest/schema/session"
+import { type AgentStatus, NoRuntime, type Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import { applyLists, emptyState } from "@vibest/state/watch-state"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
@@ -17,6 +17,7 @@ import {
   DEMO_MACHINE,
   DEMO_PLACES,
   DEMO_ROLES,
+  type DemoAsk,
   demoAsks,
   demoAskUi,
   demoAutomations,
@@ -43,6 +44,7 @@ const Body = Schema.Struct({
   prompt: Schema.optionalKey(Schema.String),
   harness: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
+  runtime: Schema.optionalKey(Schema.String),
 })
 
 type Body = typeof Body.Type
@@ -52,10 +54,13 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
+  | { readonly type: "attention.updated"; readonly data: { readonly attention: DemoAsk } }
   | {
       readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
       readonly data: { readonly sessionId: string }
     }
+
+const NO_RUNTIME = Schema.encodeSync(NoRuntime)(new NoRuntime({ message: "no terminal runtime was chosen" }))
 
 const LAST_SEEN_AGO = 3 * 60 * 60_000
 
@@ -137,6 +142,8 @@ export const makeDemo = () => {
     const place = DEMO_PLACES.find((each) => each.projectId === projectId)
 
     if (place === undefined) return [404, { message: "no such project" }]
+
+    if (body.runtime === undefined) return [503, NO_RUNTIME]
 
     const sessionId = demoId("ses", 100 + stories.length)
     const prompt = body.prompt ?? ""
