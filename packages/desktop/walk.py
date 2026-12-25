@@ -11,18 +11,19 @@ env = '00000000-0000-4000-8000-000000000001'
 agent = 'ses_000000000015FixtureFixture'
 refused = case('panes', 'handoff-refused')
 tab = case('panes', 'handoff')
+move = case('panes', 'handoff-root')
 limit = case('project', 'agent-failed')
 
 def walk(name):
     dest = out / name
     dest.mkdir(parents=True, exist_ok=True)
-    spec = {'tab':tab, 'agent':refused, 'limit':limit, 'overview':limit}[name]
+    spec = {'tab':tab, 'agent':refused, 'limit':limit, 'overview':limit, 'root':move}[name]
     fixture = read(spec['fixture'])
     for key in ['answers','after','settings','terminals']:
         fixture[key] = {**(fixture.get(key) or {}), **(spec.get(key) or {})}
     if name in ['limit','overview']:
         fixture['answers'].update(refused['answers'])
-        fixture['answers'][f'POST /api/session/{agent}/handoff {env}'] = {'sessionId':agent, 'environmentId':env}
+        fixture['answers'][f'POST /api/session/{agent}/handoff {env}'] = {'sessionId':agent, 'environmentId':env, 'message':'The next turn will use Fast.'}
     fixture['settings']['colorMode'] = 'light' if name in ['limit', 'agent'] else 'dark'
     path = run / f'{name}.json'
     path.write_text(json.dumps(fixture))
@@ -46,16 +47,31 @@ def walk(name):
         time.sleep(.35)
     def tap(key):do({'type':'tap','key':key})
     try:
-        time.sleep(2)
+        for _ in range(80):
+            if sock.exists() or p.poll() is not None: break
+            time.sleep(.25)
+        time.sleep(1)
         print(name, inspect('hello')[:90],flush=True)
+        if name=='root':
+            for e in move['events'][:-1]: do(e)
+            tree=shot('01-confirm-root')
+            assert 'question-yes' in tree and 'cut off the current turn' in tree
+            tap('question-yes')
+            tree=shot('02-moved')
+            assert 'Handed off entry to other' in tree and 'The project chose the fast model.' in tree
+            return
         if name=='tab':
-            for e in tab['events'][:-1]: do(e)
+            for e in tab['events'][:2]: do(e)
             assert 'Hand off…' in shot('01-menu')
             tap('tab-menu-handoff')
             tree=shot('02-programs')
             assert 'Not signed in' in tree and 'Not installed' in tree
+            tap('handoff-broken')
+            tree=shot('03-could-not-list')
+            assert "Couldn't load models" in tree and "Couldn't check account" in tree and 'Usage limit reached' in tree
+            assert '2027-01-01T' not in tree
             do({'type':'key','name':'Escape'})
-            assert 'handoff-cancel' not in shot('03-cancel')
+            assert 'handoff-cancel' not in shot('04-cancel')
             return
         if name=='agent':
             for e in refused['events'][:4]: do(e)
@@ -66,14 +82,25 @@ def walk(name):
             if name=='limit': do(limit['events'][1])
             assert 'Usage limit · Resets' in shot('01-failed')
             tap('recover-'+env+':'+agent)
-        assert 'handoff-other' in shot('02-programs')
+        tree=shot('02-programs')
+        assert 'handoff-other' in tree and 'peek-back' not in tree
         tap('handoff-other')
         assert 'Fast' in shot('03-models')
+        if name=='agent':
+            tap('choices-option-back')
+            assert 'handoff-other' in shot('03a-back')
+            tap('handoff-other')
+            assert 'Fast' in shot('03b-models-again')
         do({'type':'key','name':'Enter'})
         assert 'question-yes' in shot('04-confirm')
         tap('question-yes')
         result = shot('05-result')
-        assert ('The new program did not become ready.' if name=='agent' else 'Handed off') in result
+        assert 'peek-back' not in result
+        if name=='agent':
+            assert "Couldn't hand off Reviewer" in result and 'The new program did not become ready.' in result
+        else:
+            assert 'Handed off' in result and 'The next turn will use Fast.' in result
+            assert ('agent-'+env+':'+agent if name=='limit' else 'Helper A stopped with an error') in result
     except Exception:
         try: shot('failed')
         except Exception: pass
@@ -83,7 +110,7 @@ def walk(name):
         p.wait(timeout=10)
 
 failed=False
-for name in ['tab','agent','limit','overview']:
+for name in ['tab','agent','root','limit','overview']:
     try: walk(name)
     except Exception:
         traceback.print_exc()

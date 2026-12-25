@@ -46,7 +46,7 @@ jobs:
       - run: cargo build --locked --manifest-path "$HOME"/.cargo/git/checkouts/rune-*/591bc51/Cargo.toml --target-dir "$HOME/i663-cli" -p rune-cli
       - run: python3 walk.py
       - if: always()
-        run: bash scripts/play.sh features/panes/scripts/{handoff,handoff-refused,agent-menu,tab-menu}.json features/project/scripts/{agent,overview}-failed.json
+        run: bash scripts/play.sh features/panes/scripts/{handoff,handoff-refused,handoff-root,agent-menu,tab-menu}.json features/project/scripts/{agent,overview}-failed.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
