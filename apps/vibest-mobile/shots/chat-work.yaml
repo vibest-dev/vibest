@@ -15,6 +15,7 @@ appId: dev.vibest.mobile
     element: "File upload.log"
     direction: UP
     visibilityPercentage: 50
+    centerElement: true
     timeout: 60000
 - tapOn: "File upload.log"
 - waitForAnimationToEnd:
