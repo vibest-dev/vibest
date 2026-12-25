@@ -11,6 +11,7 @@ import {
   Deferred,
   Effect,
   Exit,
+  FiberMap,
   FiberSet,
   Layer,
   Option,
@@ -23,13 +24,15 @@ import {
   Stream,
 } from "effect"
 
-import type { Context, ExecutionEvent, Message, ModelRef, PromptEvent, ToolEvent } from "./opencode.ts"
+import type { Context, ExecutionEvent, FormEvent, Message, ModelRef, PromptEvent, ToolEvent } from "./opencode.ts"
 import { appendSystem } from "./system.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
+
+const FORMS = ["form.created", "form.replied", "form.cancelled"]
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -38,6 +41,10 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
+
+const decodeAnswer = Schema.decodeUnknownOption(
+  Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+)
 
 type Report =
   | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
@@ -59,6 +66,8 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
 
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
+
+const isForm = (event: ExecutionEvent | FormEvent): event is FormEvent => event.type.startsWith("form.")
 
 const failureOf = (event: ExecutionEvent) =>
   event.data.error === undefined ? "error" : `${event.data.error.type}: ${event.data.error.message}`
@@ -114,6 +123,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const asked = yield* Ref.make<number | undefined>(undefined)
       const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
+      const forms = yield* FiberMap.make<string>()
 
       const claim = Effect.gen(function* () {
         const session = yield* Ref.get(current)
@@ -258,6 +268,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
+            yield* FiberMap.clear(forms)
             yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
@@ -311,6 +322,48 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* takeNext
         })
 
+      const askedBy = (session: string) =>
+        Effect.gen(function* () {
+          const conversation = yield* Ref.get(current)
+
+          if (session === conversation) return {}
+          const { parentID, agent } = yield* Effect.tryPromise(() => ctx.session.get({ sessionID: session }))
+
+          return parentID !== undefined && parentID === conversation ? { subagent: agent ?? "subagent" } : undefined
+        })
+
+      const questioned = (event: FormEvent) =>
+        Effect.gen(function* () {
+          if (event.type !== "form.created") return yield* FiberMap.remove(forms, event.data.id)
+          const { id, sessionID, title, fields } = event.data.form
+          const by = yield* askedBy(sessionID)
+
+          if (by === undefined) return
+          const payload = encodeJson({ id, title, fields, ...by })
+
+          const answered = withVibest(yield* claim, (client) =>
+            client["server.hook"]["hook.request"]({ params: { harness: HARNESS }, payload }),
+          ).pipe(
+            Effect.map(decodeAnswer),
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.void,
+                onSome: (answer) => Effect.tryPromise(() => ctx.session.form.reply({ sessionID, formID: id, answer })),
+              }),
+            ),
+            Effect.retry({
+              while: (e) =>
+                ["ServerUnavailable", "ServerStopping", "HttpClientError", "UnknownError"].some((tag) =>
+                  Predicate.isTagged(e, tag),
+                ),
+              schedule: Schedule.spaced("1 second"),
+            }),
+            Effect.ignore,
+          )
+
+          yield* FiberMap.run(forms, id, answered)
+        })
+
       const guarded = (event: ToolEvent) =>
         Effect.gen(function* () {
           const headers = yield* claimHeaders(yield* claim)
@@ -349,10 +402,13 @@ const integration = (ctx: Context, sessionId: string) =>
       const aborted = new AbortController()
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
-        ctx.event.subscribe({ types: ["session.execution.started", ...EXECUTION_ENDS], signal: aborted.signal }),
+        ctx.event.subscribe({
+          types: ["session.execution.started", ...EXECUTION_ENDS, ...FORMS],
+          signal: aborted.signal,
+        }),
         (cause) => cause,
       ).pipe(
-        Stream.runForEach((event) => ended(event).pipe(Effect.ignore)),
+        Stream.runForEach((event) => (isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore)),
         Effect.ignore,
         Effect.forkIn(scope),
       )

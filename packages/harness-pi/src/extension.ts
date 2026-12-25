@@ -1,7 +1,13 @@
 import path from "node:path"
 import url from "node:url"
+import util from "node:util"
 
-import type { AgentEndEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
+import type {
+  AgentEndEvent,
+  ExtensionAPI,
+  ExtensionContext,
+  ExtensionUIDialogOptions,
+} from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
@@ -29,6 +35,7 @@ import {
   Deferred,
   Effect,
   Exit,
+  FiberSet,
   FileSystem,
   Layer,
   Option,
@@ -37,6 +44,7 @@ import {
   Ref,
   Schedule,
   Schema,
+  Scope,
   Stream,
 } from "effect"
 
@@ -53,6 +61,8 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
+
+const decodeAnswer = Schema.decodeUnknownOption(Schema.Struct({ chosen: Schema.NullOr(Schema.String) }))
 
 const vibestMessageOf = (taken: Taken) => ({
   customType: "vibest",
@@ -351,6 +361,95 @@ const terminal = (sessionId: string): Role =>
     }),
   )
 
+interface Dialog {
+  readonly title: string
+  readonly message?: string
+  readonly options: ReadonlyArray<string>
+}
+
+const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const pi = yield* Pi
+      const scope = yield* Effect.scope
+      const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
+      const plain = util.stripVTControlCharacters
+
+      const answered = (ctx: ExtensionContext, { title, message, options }: Dialog) =>
+        Effect.gen(function* () {
+          const who = claimOf(sessionId, ctx, yield* Ref.get(processId))
+
+          const payload = encodeJson({
+            title: plain(title),
+            ...(message !== undefined && { message: plain(message) }),
+            options: options.map(plain),
+          })
+
+          const answer = yield* withVibest(who, (client) =>
+            client["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload }),
+          )
+
+          return yield* Option.match(decodeAnswer(answer), {
+            onNone: () => Effect.never,
+            onSome: ({ chosen }) => Effect.succeed(chosen ?? undefined),
+          })
+        }).pipe(
+          Effect.retry({
+            while: (e) =>
+              Predicate.isTagged(e, "ServerUnavailable") ||
+              Predicate.isTagged(e, "ServerStopping") ||
+              Predicate.isTagged(e, "HttpClientError"),
+            schedule: Schedule.spaced("1 second"),
+          }),
+          Effect.catch(() => Effect.never),
+        )
+
+      const firstOf = <A>(
+        opts: ExtensionUIDialogOptions | undefined,
+        shown: (opts: ExtensionUIDialogOptions) => Promise<A>,
+        outside: Effect.Effect<A, never, ClientServices>,
+      ) =>
+        run(
+          Effect.raceFirst(
+            Effect.promise((signal) =>
+              shown({ ...opts, signal: opts?.signal ? AbortSignal.any([opts.signal, signal]) : signal }),
+            ),
+            outside,
+          ),
+        )
+
+      yield* pi.handle("session_start", (_e, ctx) => {
+        if (ctx.mode !== "tui") return Effect.void
+        const ui = ctx.ui
+        const { select, confirm, input } = ui
+
+        const both: Pick<typeof ui, "select" | "confirm" | "input"> = {
+          select: (title, options, opts) =>
+            firstOf(
+              opts,
+              (own) => select(title, options, own),
+              Effect.map(answered(ctx, { title, options }), (chosen) =>
+                options.find((option) => plain(option) === chosen),
+              ),
+            ),
+          confirm: (title, message, opts) =>
+            firstOf(
+              opts,
+              (own) => confirm(title, message, own),
+              Effect.map(answered(ctx, { title, message, options: ["Yes", "No"] }), (chosen) => chosen === "Yes"),
+            ),
+          input: (title, placeholder, opts) =>
+            firstOf(opts, (own) => input(title, placeholder, own), answered(ctx, { title, options: [] })),
+        }
+
+        return Effect.acquireRelease(
+          Effect.sync(() => void Object.assign(ui, both)),
+          () => Effect.sync(() => void Object.assign(ui, { select, confirm, input })),
+        ).pipe(Scope.provide(scope))
+      })
+    }),
+  )
+
 const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -466,9 +565,11 @@ export const extension = Layer.unwrap(
 
     return terminal(sessionId).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(session(sessionId, processId, interrupts), inbox(sessionId, processId, interrupts)).pipe(
-          Layer.provideMerge(guard),
-        ),
+        Layer.mergeAll(
+          session(sessionId, processId, interrupts),
+          inbox(sessionId, processId, interrupts),
+          asking(sessionId, processId),
+        ).pipe(Layer.provideMerge(guard)),
       ),
     )
   }),

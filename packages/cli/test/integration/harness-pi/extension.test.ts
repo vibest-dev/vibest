@@ -1,6 +1,7 @@
 import net from "node:net"
 
 import { assert, describe, it } from "@effect/vitest"
+import { asCli, client } from "@vibest/cli/fakes/rpc-helpers"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
@@ -305,6 +306,71 @@ describe("pi-vibest", () => {
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     30_000,
+  )
+
+  test(
+    "a dialog of an extension is answered by a client or in the terminal, whichever is first, and closes in the other place",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_fafafafafafa0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const shown: Array<string> = []
+      let inTerminal: (answer: string | undefined) => void = () => {}
+
+      const dialog = (title: string, opts?: { readonly signal?: AbortSignal }) =>
+        new Promise<string | undefined>((resolve) => {
+          shown.push(title)
+          inTerminal = resolve
+          opts?.signal?.addEventListener("abort", () => {
+            shown.push("closed")
+            resolve(undefined)
+          })
+        })
+
+      const ui = {
+        notify: () => {},
+        select: (title: string, _options: Array<string>, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts),
+        confirm: (title: string, _message: string, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts).then((answer) => answer === "Yes"),
+        input: (title: string, _placeholder?: string, opts?: { readonly signal?: AbortSignal }) => dialog(title, opts),
+      }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      yield* s.emit("session_start", { reason: "startup" }, { ...tuiStart, ui })
+
+      const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
+        Effect.map(({ data }) => data),
+      )
+
+      const answered = <A>(asked: Promise<A>, choice: string) =>
+        Effect.gen(function* () {
+          const [request] = yield* until(listed, (open) => open.length === 1)
+          yield* user["experimental.session.requestReply"]({
+            params: { sessionId: id, requestId: request!.requestId },
+            payload: { type: "choices", choices: [[choice]] },
+          })
+
+          return yield* Effect.promise(() => asked)
+        })
+
+      assert.strictEqual(yield* answered(ui.select("Which color?", ["Red", "Blue"]), "Blue"), "Blue")
+      assert.isTrue(yield* answered(ui.confirm("Delete?", "The file goes."), "Yes"))
+      assert.strictEqual(yield* answered(ui.input("Which name?"), "Ada"), "Ada")
+      assert.deepStrictEqual(shown, ["Which color?", "closed", "Delete?", "closed", "Which name?", "closed"])
+
+      const last = ui.select("Which color?", ["Red", "Blue"])
+      yield* until(listed, (open) => open.length === 1)
+      inTerminal("Red")
+      assert.strictEqual(yield* Effect.promise(() => last), "Red")
+      yield* until(listed, (open) => open.length === 0)
+    }),
   )
 
   test(
