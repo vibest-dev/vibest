@@ -1,0 +1,274 @@
+import type { Harness } from "@vibest/plugin/builtin"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { Effect, Option, Schema } from "effect"
+import { Base64 } from "effect/encoding"
+import { SqlClient } from "effect/sql"
+
+import { openCodeSession } from "./opencode.ts"
+import { type FileChange, hunksOf, replacing } from "./patch.ts"
+import { SqliteFile } from "./sqlite-file.ts"
+import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
+
+const Failure = Schema.Struct({ type: Schema.optional(Schema.String), message: Schema.String })
+
+const Time = Schema.Struct({ created: Schema.Number, completed: Schema.optional(Schema.Number) })
+
+const Stored = Schema.Struct({
+  data: Schema.optional(Schema.String),
+  uri: Schema.optional(Schema.String),
+  mime: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+})
+
+type Stored = typeof Stored.Type
+
+const Output = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String), ...Stored.fields })
+
+const State = Schema.Struct({
+  status: Schema.String,
+  input: Schema.optional(Schema.Json),
+  content: Schema.optional(Schema.Array(Output)),
+  metadata: Schema.optional(Schema.Json),
+  error: Schema.optional(Failure),
+})
+
+const Block = Schema.Struct({
+  type: Schema.String,
+  text: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  state: Schema.optional(State),
+  time: Schema.optional(Time),
+})
+
+type Block = typeof Block.Type
+
+const Data = Schema.Struct({
+  text: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  metadata: Schema.optional(Schema.Struct({ vibest: Schema.optional(Schema.Json) })),
+  files: Schema.optional(Schema.Array(Stored)),
+  time: Schema.optional(Time),
+  name: Schema.optional(Schema.String),
+  command: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+  exit: Schema.optional(Schema.NullOr(Schema.Number)),
+  output: Schema.optional(Schema.Struct({ output: Schema.String })),
+  content: Schema.optional(Schema.Array(Block)),
+  error: Schema.optional(Failure),
+})
+
+type Data = typeof Data.Type
+
+interface MessageRow {
+  readonly id: string
+  readonly type: string
+  readonly seq: number
+  readonly time: number
+  readonly data: string
+}
+
+const decodeData = Schema.decodeUnknownOption(Schema.fromJsonString(Data))
+
+const decodeBlock = Schema.decodeUnknownOption(Schema.fromJsonString(Block))
+
+const UNREADABLE: Block = { type: "unreadable" }
+
+const KINDS = {
+  shell: "command",
+  edit: "edit",
+  write: "edit",
+  patch: "edit",
+  read: "read",
+  grep: "search",
+  glob: "search",
+  webfetch: "web",
+  websearch: "web",
+  subagent: "agent",
+} as const
+
+const decodeChanges = Schema.decodeUnknownOption(
+  Schema.Struct({
+    files: Schema.Array(
+      Schema.Struct({ file: Schema.String, patch: Schema.String, status: Schema.optional(Schema.String) }),
+    ),
+  }),
+)
+
+const opencodeEdits = ({ toolName, input, detail, output = "" }: Step): ReadonlyArray<FileChange> => {
+  const changes = Option.getOrUndefined(decodeChanges(detail))
+
+  if (changes !== undefined)
+    return changes.files.map(({ file, patch, status }) => ({
+      path: file,
+      hunks: hunksOf(patch),
+      created: status === "added",
+    }))
+
+  const path = T.field(input, ["path"])
+
+  if (toolName !== "write" || path === undefined) return []
+
+  return [{ path, hunks: [replacing("", T.field(input, ["content"]) ?? "")], created: output.startsWith("Created ") }]
+}
+
+const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m
+
+const inputOf = (input: Schema.Json): Schema.Json => {
+  const patchText = T.field(input, ["patchText"]) ?? ""
+  const path = PATCHED.exec(patchText)?.[1]
+
+  return path === undefined ? input : { path, patchText }
+}
+
+const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
+
+const outputOf = (state: typeof State.Type) => (state.content ?? []).flatMap((block) => block.text ?? []).join("\n")
+
+const MEDIA = "media:"
+
+const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
+  const sql = yield* SqlClient.SqlClient
+  const session = openCodeSession(conversation)
+
+  const rows = yield* sql<MessageRow>`
+    SELECT id, type, seq, time_created AS time, data FROM session_message
+    WHERE session_id = ${session} AND seq >= ${from} ORDER BY seq`
+
+  const parts = yield* sql<{ readonly message: string; readonly data: string }>`
+    SELECT part.message_id AS message, json_set(part.data, '$.type', part.type) AS data
+    FROM session_part part JOIN session_message message ON message.id = part.message_id
+    WHERE message.session_id = ${session} AND message.seq >= ${from} ORDER BY part.ordinal`
+
+  const media = [...rows, ...parts].some(({ data }) => data.includes(MEDIA))
+    ? yield* sql<{ readonly hash: string; readonly data: Uint8Array }>`
+        SELECT blob.hash, blob.data FROM blob JOIN blob_ref ON blob_ref.hash = blob.hash
+        WHERE blob_ref.session_id = ${session}`
+    : []
+
+  const bytes = new Map(media.map(({ hash, data }) => [`${MEDIA}${hash}`, data]))
+  const partsOf = Map.groupBy(parts, (part) => part.message)
+
+  const attachedOf = ({ data, uri = "", mime, name }: Stored): ReadonlyArray<T.Attached> => {
+    if (mime === undefined) return []
+    const stored = bytes.get(uri)
+    const base64 = data ?? (stored && Base64.encode(stored))
+    const url = base64 === undefined ? uri : `data:${mime};base64,${base64}`
+
+    return url.startsWith("data:") ? [{ mediaType: mime, url, filename: name }] : []
+  }
+
+  const transcript = transcriptBuilder({
+    harness: "opencode",
+    kinds: KINDS,
+    titleKeys: TITLE_KEYS,
+    editsOf: opencodeEdits,
+  })
+
+  const add = (ref: string, time: number, block: Block, n: number) => {
+    const part = `${ref}.${n}`
+
+    if (block.type === "text")
+      return block.text ? transcript.add(ref, time, { type: "text", text: block.text }) : undefined
+
+    if (block.type === "reasoning")
+      return block.text ? transcript.add(ref, time, T.reasoning(part, block.text)) : undefined
+
+    if (block.type !== "tool" || block.name === undefined || block.state === undefined)
+      return transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${block.type} block`))
+
+    const { id: toolCallId = part, name: toolName, state } = block
+    const end = { at: block.time?.completed, detail: state.metadata }
+
+    transcript.call(ref, block.time?.created ?? time, {
+      ref: part,
+      toolCallId,
+      toolName,
+      input: inputOf(state.input ?? {}),
+    })
+
+    if (state.status === "completed")
+      transcript.resolve(
+        toolCallId,
+        { output: outputOf(state) },
+        {
+          ...end,
+          exitCode: Option.getOrUndefined(decodeExit(state.metadata))?.exit,
+          files: (state.content ?? []).flatMap(attachedOf),
+        },
+      )
+
+    if (state.status === "error") transcript.resolve(toolCallId, { error: state.error?.message ?? "" }, end)
+  }
+
+  const synthetic = (ref: string, time: number, { text = "", description, metadata }: Data) => {
+    if (metadata?.vibest !== undefined) {
+      transcript.user(ref, time, [{ type: "text", text: description ?? text }])
+      transcript.given(text)
+    } else if (description !== undefined) transcript.reported(ref, time, description, text)
+  }
+
+  const shell = (ref: string, time: number, data: Data) => {
+    const output = data.output?.output ?? ""
+    const exitCode = data.exit ?? undefined
+    transcript.ran(ref, time, "shell", data.command ?? "")
+
+    if (data.status !== "running")
+      transcript.resolve(ref, exitCode === undefined ? { error: output } : { output }, {
+        at: data.time?.completed,
+        exitCode,
+      })
+  }
+
+  const assistant = (row: MessageRow, ref: string, data: Data) => {
+    const stored = (partsOf.get(row.id) ?? []).map((part) => Option.getOrElse(decodeBlock(part.data), () => UNREADABLE))
+
+    ;[...stored, ...(data.content ?? [])].forEach((block, n) => add(ref, row.time, block, n))
+
+    if (data.error !== undefined && data.error.type !== "aborted")
+      transcript.add(ref, row.time, { type: "text", text: data.error.message })
+  }
+
+  for (const row of rows) {
+    const { time } = row
+    const ref = T.refAt(conversation, row.seq)
+    const data = Option.getOrUndefined(decodeData(row.data))
+
+    if (data === undefined) {
+      transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${row.type} entry vibest cannot read`))
+      continue
+    }
+
+    switch (row.type) {
+      case "user":
+        transcript.user(ref, time, [
+          { type: "text", text: data.text ?? "" },
+          ...(data.files ?? []).flatMap(attachedOf).map((file, n) => T.file(`${ref}.${n}`, file)),
+        ])
+        break
+      case "synthetic":
+        synthetic(ref, time, data)
+        break
+      case "skill":
+        transcript.user(ref, time, [{ type: "text", text: `/${data.name ?? ""}` }])
+        break
+      case "shell":
+        shell(ref, time, data)
+        break
+      case "assistant":
+        assistant(row, ref, data)
+        break
+      case "compaction":
+        if (data.status === "completed")
+          transcript.add(ref, time, T.notice("compacted", "The conversation was compacted"))
+    }
+  }
+
+  return transcript.messages
+})
+
+export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
+  configDirEnv: "XDG_DATA_HOME",
+  file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
+  read: SqliteFile.readStore(sqlite, "opencode", read),
+})
