@@ -225,6 +225,9 @@ importers:
       bumpp:
         specifier: 12.3.0
         version: 12.3.0
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
