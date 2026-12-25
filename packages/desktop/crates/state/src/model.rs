@@ -1,7 +1,9 @@
 //! vibest-model.ts and project-status.ts.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
     EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionExecutionOutcome,
@@ -29,6 +31,12 @@ pub const HERE_WITHIN: &str = if cfg!(target_os = "macos") {
 } else {
     "this computer"
 };
+
+pub(crate) fn local_time(at: Timestamp) -> String {
+    at.to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
 
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
@@ -65,6 +73,7 @@ impl Project {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub session: SessionInfo,
+    pub limit: Option<crate::handoff::UsageLimit>,
     pub local: bool,
     pub parent: Option<String>,
     pub address: Option<String>,
@@ -87,6 +96,20 @@ impl Session {
 
     pub fn is(&self, environment_id: &str, session_id: &str) -> bool {
         self.environment_id() == environment_id && self.id() == session_id
+    }
+
+    pub fn is_live(&self) -> bool {
+        let s = &self.session;
+        // A session setting up its folder for a first task has no terminal yet.
+        let works = s
+            .execution
+            .as_ref()
+            .map_or(s.task.is_some(), |last| last.outcome.is_none());
+        match s.state {
+            SessionState::Stopped | SessionState::Archived => false,
+            SessionState::Open => s.terminal.is_some() || works,
+            _ => true,
+        }
     }
 
     pub fn active_at(&self) -> f64 {
@@ -163,6 +186,7 @@ pub struct IssueUpdate {
 pub struct Watched {
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
+    pub earlier: HashMap<String, Arc<Session>>,
     pub local_environment_id: Option<String>,
     pub environments: Vec<EnvironmentInfo>,
     pub local_kind: Option<EnvironmentInfoKind>,
@@ -176,6 +200,11 @@ pub struct Watched {
 }
 
 impl Watched {
+    pub(crate) fn keep_sessions(&mut self, keep: impl Fn(&Session) -> bool) {
+        self.sessions.retain(&keep);
+        self.earlier.retain(|_, s| keep(s));
+    }
+
     /// The session that started this one; None once it is archived.
     pub fn starter(&self, session: &Session) -> Option<&Session> {
         self.sessions.iter().find(|each| each.started(session))

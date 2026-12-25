@@ -175,7 +175,7 @@ fn place(app: &App, head: &Head, p: &Palette) -> El {
 }
 
 /// "Terminal | Chat" as one button, which shows the other of the two; None where there is no session.
-fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+pub(super) fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {

@@ -6,13 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus, IssueInfo};
+use vibest_state::agents::session_in;
 use vibest_state::focus::{
     AgentCard, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention, open_issue_count,
 };
 use vibest_state::groups::{ProjectGroup, ProjectMember, group_agents};
 use vibest_state::model::Session;
 use vibest_state::panel_data::{ISSUES_NOT_LOADED, steady_agents};
-use vibest_state::project_tabs::session_tab_key;
 use vibest_state::watch::{List, why_unread};
 
 use crate::live::Snapshot;
@@ -26,8 +26,7 @@ pub fn ask_key(environment_id: &str, info: &AttentionInfo) -> AskKey {
 
 /// The session of a pane; None for a terminal, and until the machine of the pane was read.
 pub fn session_of<'g>(group: &'g ProjectGroup, pane: &str) -> Option<&'g Session> {
-    let mut sessions = group.sessions.iter();
-    sessions.find(|s| session_tab_key(s.environment_id(), s.id()) == pane)
+    session_in(group.listed(), pane)
 }
 
 /// What the panel of an open project shows. It owns its data, so the window keeps it from one change to the next.
