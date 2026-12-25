@@ -177,7 +177,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   const router = useRouter()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("lists", "attention", "issues")
   const [tab, setTab] = useState("agents")
 
   if (found === null) {
@@ -196,7 +196,10 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   return (
     <>
       {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
-      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+      <Screen
+        fab={tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start } : undefined}
+        onRefresh={refresh}
+      >
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}

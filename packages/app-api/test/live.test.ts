@@ -85,6 +85,33 @@ describe("the live connection", () => {
     vi.useRealTimers()
   })
 
+  it("reads the lists again when the person pulls the page down", async () => {
+    let read = 0
+
+    const live = new LiveStore(
+      {
+        ...apiOf((each, signal) => {
+          each(connected)
+
+          return untilAborted(signal)
+        }),
+        lists: async () => {
+          read += 1
+
+          return { projects: [], sessions: [], statuses: [], harnesses: [] }
+        },
+      },
+      () => undefined,
+    )
+
+    void live.start()
+    await settle()
+    expect(read).toBe(1)
+    await live.refresh()
+    expect(read).toBe(2)
+    live.stop()
+  })
+
   it("names the problem while it cannot connect, and drops it once it can", async () => {
     let reachable = false
 

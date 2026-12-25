@@ -53,7 +53,7 @@ export function IssueScreen({
   const found = useGroup(projectId, environmentId)
   const local = useLive((s) => s.localEnvironmentId)
   const away = useDisconnected(environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("attention", "issues", "issue")
   const now = useNow()
   const textOf = useLineText()
   const [choosing, setChoosing] = useState(false)

@@ -253,6 +253,11 @@ export const demoHarnesses = (environmentId: string): readonly (typeof HarnessIn
 
 export const DEMO_ROLES: readonly (typeof AgentEntry.Encoded)[] = [
   { agentId: "general", description: "Does one task from start to end", plugin: "vibest" },
-  { agentId: "review", description: "Reads a change and says what is wrong with it", plugin: "vibest" },
+  {
+    agentId: "review",
+    description: "Reads a change and says what is wrong with it",
+    plugin: "vibest",
+    harness: "opencode",
+  },
   { agentId: "research", description: "Answers a question about the code; changes nothing", plugin: "vibest" },
 ]
