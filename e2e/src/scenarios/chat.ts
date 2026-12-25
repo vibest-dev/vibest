@@ -110,7 +110,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const keep = async (name: string, value: Schema.Json) => {
         known[name] = value
-        await w.writeEvidence(path.join(evidence, `${id}.json`), JSON.stringify(known, null, 2))
+        await w.writeEvidence(path.join(evidence, `${id}-files.json`), JSON.stringify(known, null, 2))
       }
 
       const send = async (input: Schema.JsonObject) => {
