@@ -1,6 +1,7 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000001": { "data": [], "cursor": {} },
     "GET /api/session 00000000-0000-4000-8000-000000000001": {
       "data": [
         {
@@ -89,9 +90,12 @@
       "t": 0.6,
       "type": "tap",
       "key": "tab-agents"
-    }
+    },
+    { "t": 1.1, "type": "tap", "key": "recover-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture" },
+    { "t": 1.6, "type": "tap", "key": "handoff-cancel" }
   ],
   "expect": [
+    "all(.elements[]; .key != \"peek-back\" and .key != \"handoff-cancel\")",
     "any(.elements[]; .text // \"\" | startswith(\"Usage limit · Resets \"))",
     "any(.elements[]; .key == \"recover-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",

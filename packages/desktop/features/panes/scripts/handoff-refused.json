@@ -32,10 +32,13 @@
     },
     { "t": 2.1, "type": "tap", "key": "tab-menu-handoff" },
     { "t": 2.6, "type": "tap", "key": "handoff-other" },
-    { "t": 3.1, "type": "key", "name": "Enter" },
-    { "t": 3.6, "type": "tap", "key": "question-yes" }
+    { "t": 3.1, "type": "tap", "key": "choices-option-back" },
+    { "t": 3.6, "type": "tap", "key": "handoff-other" },
+    { "t": 4.1, "type": "key", "name": "Enter" },
+    { "t": 4.6, "type": "tap", "key": "question-yes" }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Couldn't hand off Reviewer\")",
     "any(.elements[]; .text == \"The new program did not become ready.\")",
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")"
   ]

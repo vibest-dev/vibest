@@ -1,13 +1,17 @@
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use rune::{Cx, El, Tx, col, el, row, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Button, Kit, KitCx as _, popover};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
-use vibest_client::store::STORE;
+use vibest_client::live::now;
+use vibest_client::store::{STORE, pane_of};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::confirm_text::confirm_title;
-use vibest_state::handoff::Destination;
+use vibest_state::handoff::{Destination, Handoff, handoff_reply, interrupts_turn};
 use vibest_state::harness::harness_view;
 use vibest_state::model::Session;
 use vibest_ui::apps::{harness_label, row_of, tile};
@@ -20,19 +24,24 @@ use vibest_ui::style::{BODY, CHROME_ICON, HEADING, INLINE_GAP, META, RADIUS};
 use vibest_ui::theme::Palette;
 
 enum Page {
-    Checking(Job<Result<UsagePage, Error>>),
-    Programs(UsagePage),
-    Models(Destination, Job<Result<HarnessModelPage, Error>>),
+    Checking(Rc<Session>, Job<Result<UsagePage, Error>>),
+    Programs(Picker),
+    Models(Picker, Destination, Job<Result<HarnessModelPage, Error>>),
 }
 
 struct Picker {
-    session: Session,
-    page: Page,
+    session: Rc<Session>,
+    usage: UsagePage,
+    models: HashMap<String, Result<HarnessModelPage, &'static str>>,
 }
 
-static PICKER: Slot<Option<Picker>> = Slot::new();
-static SENDING: Slot<Vec<Job<(String, MessageResult)>>> = Slot::new();
-type MessageResult = Result<String, String>;
+static PICKER: Slot<Option<Page>> = Slot::new();
+static SENDING: Slot<HashMap<String, Job<Reply>>> = Slot::new();
+
+struct Reply {
+    title: String,
+    result: Result<String, Error>,
+}
 
 pub fn register(app: &mut Builder) {
     app.slot(&PICKER)
@@ -46,10 +55,7 @@ pub fn open(app: &mut App, session: &Session) {
     let client = store.client().clone();
     let to = Target::environment(session.environment_id());
     let job = store.work().start(async move { client.usage_list(&to).await });
-    app[&PICKER] = Some(Picker {
-        session: session.clone(),
-        page: Page::Checking(job),
-    });
+    app[&PICKER] = Some(Page::Checking(Rc::new(session.clone()), job));
 }
 
 fn close(app: &mut App) {
@@ -57,7 +63,12 @@ fn close(app: &mut App) {
 }
 
 fn list(app: &mut App, destination: Destination) {
-    let Some(picker) = &app[&PICKER] else { return };
+    let Some(Page::Programs(picker)) = app[&PICKER].take() else {
+        return;
+    };
+    if picker.models.contains_key(&destination.harness) {
+        return models(app, picker, destination);
+    }
     let to = Target::environment(picker.session.environment_id());
     let store = &app[&STORE];
     let client = store.client().clone();
@@ -65,86 +76,96 @@ fn list(app: &mut App, destination: Destination) {
     let job = store
         .work()
         .start(async move { client.harness_models(&to, &harness).await });
-    if let Some(picker) = &mut app[&PICKER] {
-        picker.page = Page::Models(destination, job);
-    }
+    app[&PICKER] = Some(Page::Models(picker, destination, job));
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    if let Some(at) = app[&SENDING].iter().position(Job::is_ready) {
-        if let Some((key, result)) = app[&SENDING].remove(at).take() {
-            let message = match result {
-                Ok(title) => Message::new(Kind::Done, title),
-                Err(why) => Message::new(Kind::Failed, "Couldn't hand off the session").text(why),
-            };
-            messages::show(app, message.key(key), tx);
-        }
+    let ready = app[&SENDING]
+        .iter_mut()
+        .find_map(|(key, job)| job.take().map(|reply| (key.clone(), reply)));
+    if let Some((key, reply)) = ready {
+        app[&SENDING].remove(&key);
+        let message = match reply.result {
+            Ok(words) if words.is_empty() => Message::new(Kind::Done, reply.title),
+            Ok(words) => Message::new(Kind::Done, reply.title).text(words),
+            Err(error) => Message::new(Kind::Failed, reply.title).text(error.message()),
+        };
+        messages::show(app, message.key(key), tx);
         return true;
     }
-    let Some(picker) = &app[&PICKER] else { return false };
-    let ready = match &picker.page {
-        Page::Checking(job) => job.is_ready(),
-        Page::Models(_, job) => job.is_ready(),
-        Page::Programs(_) => false,
-    };
-    if !ready {
-        return false;
+    match &app[&PICKER] {
+        Some(Page::Checking(_, job)) if job.is_ready() => {}
+        Some(Page::Models(_, _, job)) if job.is_ready() => {}
+        _ => return false,
     }
-    let Some(Picker { session, page }) = app[&PICKER].take() else {
-        return false;
-    };
-    match page {
-        Page::Checking(mut job) => match job.take() {
+    match app[&PICKER].take() {
+        Some(Page::Checking(session, mut job)) => match job.take() {
             Some(Ok(usage)) => {
-                app[&PICKER] = Some(Picker {
+                app[&PICKER] = Some(Page::Programs(Picker {
                     session,
-                    page: Page::Programs(usage),
-                })
+                    usage,
+                    models: HashMap::new(),
+                }));
             }
             Some(Err(error)) => messages::failed(app, "Couldn't check accounts", error.message(), tx),
             None => {}
         },
-        Page::Models(destination, mut job) => match job.take() {
-            Some(Ok(page)) => models(app, session, destination, page, tx),
-            Some(Err(error)) => messages::failed(app, "Couldn't list models", error.message(), tx),
-            None => {}
-        },
-        Page::Programs(_) => {}
+        Some(Page::Models(mut picker, destination, mut job)) => {
+            let page = job.take().and_then(Result::ok).ok_or("Couldn't load models");
+            picker.models.insert(destination.harness.clone(), page);
+            models(app, picker, destination);
+        }
+        _ => return false,
     }
     true
 }
 
-fn models(app: &mut App, session: Session, destination: Destination, page: HarnessModelPage, tx: &mut Tx) {
+fn models(app: &mut App, mut picker: Picker, destination: Destination) {
+    let Some(Ok(page)) = picker.models.get(&destination.harness) else {
+        app[&PICKER] = Some(Page::Programs(picker));
+        return;
+    };
     let name = harness_label(&destination.harness);
+    let session = &picker.session;
     if page.data.is_empty()
         && let Some(input) = destination.choice(None)
     {
-        return ask(app, &session, name, input);
+        return ask(app, session, name, input);
     }
-    let rows: Vec<_> = page
+    let models: Vec<_> = page
         .data
         .iter()
+        .filter_map(|model| Some((model, destination.choice(Some(model))?)))
+        .collect();
+    let selected = models.iter().position(|(model, _)| model.default).unwrap_or(0);
+    let mut rows: Vec<_> = models
+        .into_iter()
         .enumerate()
-        .filter_map(|(at, model)| {
-            let input = destination.choice(Some(model))?;
+        .map(|(at, (model, input))| {
             let label = match &model.provider {
                 Some(provider) => format!("{provider} / {}", model.name),
                 None => model.name.clone(),
             };
             let to = format!("{name} · {label}");
-            let session = session.clone();
-            Some(
-                Choice::new(format!("model-{at}"), label, move |app, _| {
-                    ask(app, &session, &to, input)
-                })
-                .words(&model.model_id)
-                .here(model.default),
-            )
+            let session = Rc::clone(session);
+            Choice::new(format!("model-{at}"), label, move |app, _| {
+                ask(app, &session, &to, input)
+            })
+            .words(&model.model_id)
+            .here(at == selected)
         })
         .collect();
     if rows.is_empty() {
-        return messages::failed(app, "No models available", "Sign in to a provider first.", tx);
+        picker
+            .models
+            .insert(destination.harness, Err("No models available for this account"));
+        app[&PICKER] = Some(Page::Programs(picker));
+        return;
     }
+    let back = Choice::new("back", "Back to programs", move |app, _| {
+        app[&PICKER] = Some(Page::Programs(picker));
+    });
+    rows.insert(0, back);
     choose(
         app,
         Choices {
@@ -156,26 +177,42 @@ fn models(app: &mut App, session: Session, destination: Destination, page: Harne
 }
 
 fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput) {
+    let session = app[&STORE].session_at(&pane_of(session)).unwrap_or(session);
     let title = match session.session.title.as_str() {
         "" => session.id(),
         title => title,
     };
     let question = confirm_title("Hand off", title);
-    let words = format!("{name} will continue in the same folder with this session’s messages.");
-    let to = Target::environment(session.environment_id());
-    let id = session.id().to_owned();
+    let mut words = format!("{name} will continue in the same folder with this session’s messages.");
+    if interrupts_turn(session) {
+        words.push_str(" This will cut off the current turn.");
+    }
+    let request = Handoff::new(session, input);
     let key = format!("handoff-{}", session.key());
     let progress = format!("Handing off {title} to {name}…");
     let done = format!("Handed off {title} to {name}");
+    let failed = format!("Couldn't hand off {title}");
     confirm(app, question, words, "Hand off", move |app, tx| {
+        if app[&SENDING].contains_key(&key) {
+            return messages::failed(app, failed, "A handoff is already in progress.", tx);
+        }
         messages::show(app, Message::new(Kind::Info, progress).key(&key).stays(), tx);
         let store = &app[&STORE];
         let client = store.client().clone();
         let job = store.work().start(async move {
-            let result = client.session_handoff(&to, &id, &input).await;
-            (key, result.map(|_| done).map_err(|error| error.message()))
+            let result = match request {
+                Handoff::Move(to, input) => client
+                    .session_launch(&to, &input)
+                    .await
+                    .map(|ack| ack.routing_summary.unwrap_or_default()),
+                Handoff::Helper(to, id, input) => client.session_handoff(&to, &id, &input).await.map(handoff_reply),
+            };
+            Reply {
+                title: if result.is_ok() { done } else { failed },
+                result,
+            }
         });
-        app[&SENDING].push(job);
+        app[&SENDING].insert(key, job);
     });
 }
 
@@ -195,10 +232,10 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let note = |words: &str| text(words).font(BODY).color(p.muted).wrap().w_full();
-    let content = match &picker.page {
-        Page::Checking(_) => note("Checking accounts…"),
-        Page::Models(_, _) => note("Loading models…"),
-        Page::Programs(usage) => {
+    let content = match picker {
+        Page::Checking(_, _) => note("Checking accounts…"),
+        Page::Models(_, _, _) => note("Loading models…"),
+        Page::Programs(picker) => {
             let view = harness_view(&app[&STORE].snapshot().state, picker.session.environment_id());
             if view.loading {
                 note("Checking harnesses…")
@@ -207,12 +244,19 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             } else if view.harnesses.is_empty() {
                 note("No harnesses found")
             } else {
-                col().w_full().gap(INLINE_GAP).children(view.harnesses.iter().map(
-                    |harness| match Destination::checked(harness, usage) {
-                        Ok(to) => program(&harness.id, None, move |app| list(app, to.clone()), &k),
-                        Err(why) => program(&harness.id, Some(why), |_| {}, &k),
-                    },
-                ))
+                let now = now();
+                col()
+                    .w_full()
+                    .gap(INLINE_GAP)
+                    .children(view.harnesses.iter().map(|harness| {
+                        if let Some(Err(why)) = picker.models.get(&harness.id) {
+                            return program(&harness.id, Some(why), |_| {}, &k);
+                        }
+                        match Destination::checked(harness, &picker.usage, now) {
+                            Ok(to) => program(&harness.id, None, move |app| list(app, to.clone()), &k),
+                            Err(why) => program(&harness.id, Some(why), |_| {}, &k),
+                        }
+                    }))
             }
         }
     };
