@@ -264,7 +264,10 @@ fn shown(made: Result<DeviceInvite, Error>, devices: &[DeviceInfo]) -> Shown {
         Err(error) => {
             let what = error.message();
             let (advice, is_port_taken) = match error {
-                Error::Api { action, tag, .. } => (action.unwrap_or_default(), tag == "TailscalePortTaken"),
+                Error::Api { action, tag, .. } => {
+                    let advice = action.map(|action| format!("{action} Then show the code."));
+                    (advice.unwrap_or_default(), tag == "TailscalePortTaken")
+                }
                 _ => (String::new(), false),
             };
             Shown::Missing {
