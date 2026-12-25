@@ -636,7 +636,7 @@ export function Button({
       >
         {busy ? <ActivityIndicator color={colors.text} size="small" /> : null}
         {icon === undefined || busy ? null : <Icon color={colors.text} name={icon} size={small ? 16 : 19} />}
-        <Txt color={colors.text} kind={small ? "subhead" : "headline"} numberOfLines={2} style={styles.buttonText}>
+        <Txt color={colors.text} kind={small ? "subhead" : "headline"} style={styles.buttonText}>
           {children}
         </Txt>
       </Pressable>
@@ -891,7 +891,7 @@ const styles = StyleSheet.create({
   rowIcon: { width: 28, alignItems: "center" },
   rowText: { flex: 1, gap: 2 },
   detail: { flexShrink: 0, maxWidth: "45%" },
-  button: { borderRadius: radius.pill, overflow: "hidden" },
+  button: { borderRadius: 26, overflow: "hidden" },
   buttonInner: {
     flexDirection: "row",
     alignItems: "center",
