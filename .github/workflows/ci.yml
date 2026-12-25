@@ -85,10 +85,9 @@ jobs:
             --from "$RUNNER_TEMP/libraries" --libraries
 
   # Whether the desktop job has anything to check. The paths are what that job reads: its workspace (a new Ghostty commit
-  # is a change of apps/vibest-desktop/vendor/ghostty), .gitmodules, the API document and the layout's themes, sizes and
-  # icons its build scripts generate Rust from, the oldest herdr-core it accepts, the fixtures its tests replay, the
-  # layout's keys they compare with, and this workflow, which defines it and its Zig version. A file outside
-  # apps/vibest-desktop that the Rust side starts to read is added here. A pull request is compared with the main it
+  # is a change of packages/desktop/vendor/ghostty), .gitmodules, the API document its types are generated from, the oldest
+  # herdr-core it accepts, the fixtures its tests replay, and this workflow, which defines it and its Zig version. A file
+  # outside packages/desktop that the Rust side starts to read is added here. A pull request is compared with the branch it
   # merges into. A push to main is compared with the last main commit whose CI passed, not with the push before it: a
   # newer push cancels the running one, and its desktop changes would then never be checked on main.
   changes:
@@ -122,83 +121,88 @@ jobs:
               --json headSha --jq '.[0].headSha')
           fi
           files=$(git diff --name-only "$base" HEAD -- \
-            apps/vibest-desktop \
+            packages/desktop \
             .gitmodules \
             packages/protocol/openapi.json \
             packages/herdr-core-sdk/schema/hc-version.json \
             packages/state/fixtures \
-            apps/vibest-herdr-app-layout/src/themes \
-            apps/vibest-herdr-app-layout/src/keys.json \
-            apps/vibest-herdr-app-layout/src/layouts/vibest.json \
-            apps/vibest-herdr-app-layout/src/shared/{metrics,text-size,tokens,icon-button,sidebar-toggle}.ts \
-            'apps/vibest-herdr-app-layout/src/mods/*.svg' \
             .github/workflows/ci.yml)
           echo "Desktop files changed since $(git rev-parse "$base"):"
           echo "${files:-none}"
           echo "desktop=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  # The desktop client (apps/vibest-desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. Its API
-  # types are generated from packages/protocol/openapi.json at build time: a contract change that breaks the Rust side
-  # fails here, and so does a client state change that packages/state/fixtures records and the Rust port (crates/state)
-  # does not follow. It runs only when changes finds one of its files changed, or when started by hand: GitHub often has
-  # no macOS runner to give, and cancels a job that waited for one. The toolchain is rust-toolchain.toml's. Only this job
-  # checks out the Ghostty submodule, which crates/ghostty-sys builds with Zig, at the version Ghostty's build.zig.zon
-  # asks for. Only main saves the cache of the registry and target, Zig's cache in it; a pull request restores it. The
-  # checked out files are newer than any cached build, so ghostty-sys always asks Zig again, and a cache of another Zig or
-  # Ghostty is safe to start from. The release build is left out of a pull request. A pull request into feat/desktop-app
-  # runs on Apple silicon, which builds from nothing faster than Intel builds from the cache; it goes with that branch.
+  # The desktop client (packages/desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. A contract
+  # change that breaks the Rust side fails here, and so does a client state change that packages/state/fixtures records and
+  # the Rust port (crates/state) does not follow. Rune draws without a screen here, with Mesa's Vulkan driver for the
+  # processor, so it needs no Mac; desktop-app.yml builds the app on one. Only this job and that one check out the Ghostty
+  # submodule, which crates/ghostty-sys builds with Zig, at the version Ghostty's build.zig.zon asks for. Only main saves
+  # the cache of the registry, Rune's repository and target, Zig's cache in it; a pull request restores it.
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop != 'false'
-    runs-on: ${{ github.base_ref == 'feat/desktop-app' && 'macos-26' || 'macos-26-intel' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       ZIG_VERSION: 0.16.0
     defaults:
       run:
-        working-directory: apps/vibest-desktop
+        working-directory: packages/desktop
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           submodules: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
       - run: rustup toolchain install
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
-      - id: ghostty
-        run: |
-          echo "rev=$(git rev-parse HEAD:./vendor/ghostty)" >> "$GITHUB_OUTPUT"
-          echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
+          path: &cached |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            apps/vibest-desktop/target
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-zig${{ env.ZIG_VERSION }}-${{ steps.ghostty.outputs.rev }}-${{ hashFiles('apps/vibest-desktop/Cargo.lock', 'apps/vibest-desktop/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.22.3
+      - run: bash scripts/rune.sh
       - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets --keep-going -- -D warnings
+      - name: No file of Rust has more than 800 lines
+        run: |
+          long=$(git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 > 800')
+          test -z "$long" || { echo "$long"; exit 1; }
       - run: cargo deny --locked check
+      # Without --no-deps it would check the code of Rune in vendor/rune too.
+      - id: clippy
+        run: cargo clippy --locked --all-targets --keep-going --no-deps -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      # Also when a test failed: one run tells everything that is wrong.
+      - if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
+        run: bash scripts/play.sh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: packages/desktop/captures
+          if-no-files-found: ignore
+          retention-days: 7
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         timeout-minutes: 10
         continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            apps/vibest-desktop/target
+          path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.event_name != 'pull_request'
-        run: cargo build --locked --release
 
   # The one status the "CI required on main" ruleset requires: every part passed, and the desktop job passed or
   # was skipped because changes found nothing for it. Skipped, as they are, for a pull request from someone not trusted.

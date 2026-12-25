@@ -190,8 +190,8 @@ rune inspect --socket /tmp/desktop.sock snap window.png
 ## Before a pull request
 
 - `cargo fmt` here, and `pnpm exec oxfmt` for the other files. A file of Rust has at most 800 lines.
-- `.github/workflows/desktop-rune.yml` checks the rest on Linux: clippy without warnings, tests, licences and the scripts.
-  On `desktop/rune` it also builds on a Mac.
+- The job `desktop` of `.github/workflows/ci.yml` checks the rest on Linux: clippy without warnings, tests, licences and the
+  scripts. A file outside this folder that the code starts to read goes on its list of paths, in the job `changes`.
 - `bash scripts/rune.sh` comes before the first `cargo`: it makes `vendor/rune`, the one crate of Rune that
   `vendor/rune.patch` changes, and cargo stops without it. The scripts here and the workflow run it by themselves. Rune is
   changed only there, only for a fault that a person sees and our code cannot reach, and only until Rune has the repair:
