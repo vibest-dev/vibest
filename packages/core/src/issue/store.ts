@@ -10,7 +10,6 @@ import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
-import { endUnanswered } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
@@ -131,9 +130,6 @@ export const make = Effect.gen(function* () {
 
           if (Object.keys(changes).length === 0) return current
           yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.issueId, ...changes, actor })
-
-          if (changes.status !== undefined && Issue.CLOSED.has(changes.status))
-            yield* endUnanswered(sql, publish, sql`issue_id = ${current.issueId}`, "issue_closed", actor)
 
           return yield* issues.byId(current.issueId)
         }),

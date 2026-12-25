@@ -283,8 +283,6 @@ export const queueSend = (
 
     if (answers !== undefined)
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
-    else if (sender.type === "user")
-      yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
 
     if (sender.type === "user") yield* markSeen(sql, publish, recipient)
 
@@ -303,28 +301,26 @@ const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], r
     return true
   })
 
-const ENDED = {
-  dismissed: (id: string, summary: string, actor: Actor) =>
-    `${actor.type === "session" ? `Session ${actor.sessionId}` : "The user"} dismissed your attention item ${id} ("${summary}") without an answer.`,
-  issue_closed: (id: string, summary: string) =>
-    `Your attention item ${id} ("${summary}") ended without an answer: its issue was closed.`,
-}
-
-export const endUnanswered = (
+export const dismissAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
   where: Statement.Fragment,
-  reason: keyof typeof ENDED,
   actor: Actor,
 ) =>
   Effect.gen(function* () {
-    const ended = yield* resolveOpenAttention(sql, publish, where, reason, actor)
+    const ended = yield* resolveOpenAttention(sql, publish, where, "dismissed", actor)
 
     const own = localSessionOf(actor, yield* pinnedOwner(sql))
+    const by = actor.type === "session" ? `Session ${actor.sessionId}` : "The user"
 
     for (const item of ended)
       if (item.sessionId !== null && item.sessionId !== own)
-        yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary, actor))
+        yield* noticeTo(
+          sql,
+          publish,
+          item.sessionId,
+          `${by} dismissed your attention item ${item.id} ("${item.summary}") without an answer.`,
+        )
 
     return ended
   })
