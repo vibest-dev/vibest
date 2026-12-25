@@ -38,7 +38,7 @@ const needs = (id: Session.Id) =>
     Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row))),
   )
 
-const finish = (id: Session.Id, at: number, reply: string) =>
+const finish = (id: Session.Id, at: number, reply: string, own = false) =>
   Effect.flatMap(SessionStore.Service, (sessions) =>
     sessions.endObserved(id, {
       harness: "pi",
@@ -49,6 +49,7 @@ const finish = (id: Session.Id, at: number, reply: string) =>
       limited: false,
       conversation: undefined,
       needsReady: false,
+      own,
     }),
   )
 
@@ -116,6 +117,32 @@ describe("what a session needs from the user", () => {
       assert.strictEqual(yield* needs(HELPER), "look")
       yield* replays
     }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect(
+    "a turn an agent starts by itself does not count as seen, and one of a subagent is its starter's to read",
+    () =>
+      Effect.gen(function* () {
+        const { sessions } = yield* setup
+        yield* typed(LEAD, 10)
+        yield* finish(LEAD, 20, "waiting for the helper")
+        yield* sessions.startOwnTurn(LEAD, 30)
+        assert.strictEqual(yield* needs(LEAD), "look")
+        yield* sessions.markSeen(LEAD)
+        yield* finish(LEAD, 40, "the last word", true)
+        assert.strictEqual(yield* needs(LEAD), "look")
+
+        yield* sessions.startOwnTurn(HELPER, 50)
+        yield* finish(HELPER, 60, "the last word", true)
+        assert.isNull(yield* needs(HELPER))
+
+        yield* typed(HELPER, 70)
+        yield* finish(HELPER, 80, "for you")
+        yield* sessions.startOwnTurn(HELPER, 90)
+        yield* finish(HELPER, 100, "more", true)
+        assert.strictEqual(yield* needs(HELPER), "look")
+        yield* replays
+      }).pipe(Effect.provide(memory())),
   )
 
   it.effect("an open attention item needs an answer, until it is resolved", () =>
