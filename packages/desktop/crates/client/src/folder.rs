@@ -32,16 +32,15 @@ const LIST: &str = r#"n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do
   n=$((n+1)); [ "$n" -gt 500 ] && break
 done; test -d "$1""#;
 
-/// Lists the files below each folder of its arguments, without what tools fill.
-const FIND: &str = r#"for root do
-  [ -e "$root" ] || continue
-  find "$root" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f -print
-done | sed "s|^\./||" | head -n 4001"#;
+/// Files below the given roots, without the folders tools fill.
+pub(crate) const WALK: &str = r#"find "$@" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f"#;
 
 /// What comes while the folder is followed and read.
 enum Found {
     /// The folder should be read again.
-    Due,
+    Due {
+        changed: bool,
+    },
     Listed(String, Result<Vec<FolderEntry>, String>),
 }
 
@@ -76,6 +75,7 @@ pub struct Folder {
     files: Option<RepoFiles>,
     /// A search is on: the names are read with the folder.
     searched: bool,
+    pub(crate) changed: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
     /// Reads all of it: the marks, and the names when a search asked for them.
@@ -107,6 +107,7 @@ impl Folder {
             marks: Marks::default(),
             files: None,
             searched: false,
+            changed: false,
             problem: None,
             reading: None,
             took: Arc::default(),
@@ -124,10 +125,15 @@ impl Folder {
 
     /// Takes what was found, and tells whether all of the folder was read again.
     pub fn poll(&mut self) -> bool {
+        self.changed = false;
         while let Ok(found) = self.found.try_recv() {
             match found {
-                Found::Due if self.reading.is_none() => self.refresh(),
-                Found::Due => {}
+                Found::Due { changed } => {
+                    self.changed |= changed;
+                    if self.reading.is_none() {
+                        self.refresh();
+                    }
+                }
                 Found::Listed(folder, listed) => self.listed(folder, listed),
             }
         }
@@ -209,10 +215,11 @@ impl Folder {
         let (finds, took) = (self.finds.clone(), self.took.clone());
         self.following = Some(self.work.start(async move {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
+            finds.send(Found::Due { changed: false });
             loop {
-                finds.send(Found::Due);
                 let took = Duration::from_millis(took.load(Ordering::Relaxed));
-                due(watch.as_ref(), took).await;
+                let changed = due(watch.as_ref(), took).await;
+                finds.send(Found::Due { changed });
             }
         }));
     }
@@ -359,7 +366,8 @@ async fn find(exec: &Exec, root: &TreeRoot) -> RepoFiles {
             return tracked_files(&listing);
         }
     }
-    let mut argv = vec!["sh", "-c", FIND, "files"];
+    let script = format!(r#"{WALK} -print | sed "s|^\./||" | head -n 4001"#);
+    let mut argv = vec!["sh", "-c", &script, "files"];
     match root.project {
         Some(_) => argv.extend(PROJECT_FILES),
         None => argv.push("."),

@@ -6,7 +6,9 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
-use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, toggle_fold};
+use rune_kit::code_editor::{
+    CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
+};
 use rune_kit::{Kit, Markdown};
 use vibest_client::files_page::{FilesPage, on_screen};
 use vibest_client::preview::Content;
@@ -117,15 +119,10 @@ pub fn editor_line(app: &App, cx: &Cx<App>) -> Option<usize> {
         .read_anchor_at(shown.layout.scroll_offset()[1] + height)?
         .line;
     let code = &shown.code;
-    let line = |byte| byte_to_line_col(&code.text, byte).0;
-    let caret = (code.focus != code.text.len()).then(|| line(code.focus));
-    let found = shown.find.found().get(shown.find.at()).map(|hit| line(hit.start));
-    let marked = shown.marked.as_ref().map(|lines| lines.start().saturating_sub(1));
-    let visible = [caret, found, marked]
-        .into_iter()
-        .flatten()
-        .find(|row| (top..=bottom).contains(row));
-    Some(visible.unwrap_or(top) + 1)
+    let caret = (code.focus != code.text.len() || code.anchor != code.focus)
+        .then(|| byte_to_line_col(&code.text, code.focus).0)
+        .filter(|line| (top..=bottom).contains(line));
+    Some(caret.unwrap_or(top) + 1)
 }
 
 /// Whether the file is shown as code.
@@ -147,6 +144,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     }
     let place = SourceAnchor::at_line_col(line, 0, ABOVE);
     if shown.layout.scroll_to_anchor(tx, CODE_SCROLL, place).is_some() {
+        shown.code.set_caret(line_col_to_byte(&shown.code.text, line, 0));
         shown.place = None;
     }
     true

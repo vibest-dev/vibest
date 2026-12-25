@@ -159,15 +159,18 @@ fn searched(app: &mut App) {
     let tree = &mut app[&PAGE].tree;
     tree.chosen = 0;
     let names = tree.is_filtering() && !tree.contents;
-    let words = if tree.contents {
-        tree.query.text.trim().to_string()
+    let words = if tree.contents && tree.is_filtering() {
+        tree.query.text.clone()
     } else {
         String::new()
     };
-    with_page(app, |page, store| {
-        page.change_folder(|folder| folder.search(names));
-        page.search_contents(store, words);
-    });
+    let mut page = std::mem::take(&mut app[&PAGE].page);
+    page.change_folder(|folder| folder.search(names));
+    page.search_contents(&app[&STORE], words);
+    if let Some(folder) = page.folder() {
+        app[&PAGE].tree.look(folder);
+    }
+    app[&PAGE].page = page;
 }
 
 /// The arrows go through the found files while the search has the keyboard.

@@ -68,6 +68,14 @@ fn list(found: &Matches, chosen: usize, k: &Kit, p: &Palette) -> El {
         .min_h(0.0)
         .padding(INLINE_GAP_TIGHT)
         .scroll(ScrollSpec { stick_bottom: false });
+    if found.more {
+        let message = if found.hits.len() == vibest_state::content_search::LIMIT {
+            "Showing the first 100 matches"
+        } else {
+            "Some matches aren’t shown"
+        };
+        list = list.child(note(message, p));
+    }
     let mut previous = None;
     for (at, hit) in found.hits.iter().enumerate() {
         let path = hit.path.as_str();
