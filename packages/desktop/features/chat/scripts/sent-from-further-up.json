@@ -55,6 +55,32 @@
       },
       "replaced": false
     },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?after=c41%3A612": {
+      "messages": [
+        {
+          "id": "c41:1200",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999990000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "On Windows too."
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": "c41:612"
+      },
+      "replaced": false
+    },
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
       "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
