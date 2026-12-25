@@ -15,7 +15,6 @@ import {
   type HarnessId,
 } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
@@ -45,6 +44,7 @@ import type { RemoteStart } from "../remote/sql.ts"
 import { Drain } from "../runtime/drain.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
+import { type Attachment, Attachments } from "../session/attachments.ts"
 import { Delivery } from "../session/delivery.ts"
 import { Executions } from "../session/executions.ts"
 import { Launcher, type StartNow } from "../session/launcher.ts"
@@ -59,15 +59,12 @@ import { WorktreeSetup } from "../worktree/setup.ts"
 import { Admission } from "./admission.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
-import type { Attachment } from "./start.ts"
 
 export * as Dispatch from "./dispatch.ts"
 
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
 const isSessionId = Schema.is(Session.Id)
-
-export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40, "") || "task"
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
   Effect.gen(function* () {
@@ -164,7 +161,7 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.endUnstarted(id, text, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
-        const rows = handed.length > 0 ? handed : yield* inboxStore.pendingInbox(id)
+        const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))]
         yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
       }
 
@@ -212,9 +209,11 @@ export const make = Effect.gen(function* () {
         )
       })
 
+      const failed = (cause: Cause.Cause<unknown>) => failStart(id, process, cause)
+
       return setUp(id).pipe(
-        Effect.andThen(locks.withLock(id)(start)),
-        Effect.onError((cause) => failStart(id, process, cause)),
+        Effect.onError(failed),
+        Effect.andThen(locks.withLock(id)(start.pipe(Effect.onError(failed)))),
         Effect.ensuring(endUnplaced(id, process)),
         Effect.ensuring(leave),
         Reactor.logFailure(`start ${id}`),
@@ -628,6 +627,7 @@ export const node = LayerNode.make({
   deps: [
     Bus.node,
     Admission.node,
+    Attachments.node,
     Secret.node,
     SessionStore.node,
     InboxStore.node,

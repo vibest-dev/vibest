@@ -19,7 +19,7 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
-use vibest_ui::{look, stories};
+use vibest_ui::{look, stories, tile};
 
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
@@ -53,10 +53,13 @@ pub fn run() {
             stories::STORIES,
             shell::STORIES,
             finder::STORIES,
+            vibest_feature_project::STORIES,
             hub::STORIES,
             settings::STORIES,
             terminal::stories::STORIES,
             vibest_feature_chat::STORIES,
+            vibest_feature_panes::STORIES,
+            vibest_feature_files::STORIES,
         ]
         .concat()
         .leak(),
@@ -87,7 +90,9 @@ pub fn run() {
         .tab_visits_controls(true)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
-        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
+        .settle_ready(Duration::from_secs(5), |app| {
+            terminal::panes::ready(app) && tile::ready(app)
+        })
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

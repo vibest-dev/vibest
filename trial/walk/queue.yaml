@@ -1,0 +1,24 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Wait a while
+- extendedWaitUntil:
+    visible: Working
+    timeout: 30000
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: And then this
+- extendedWaitUntil:
+    visible: "Waiting"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-queued
+- extendedWaitUntil:
+    visible: "Understood: .And then this.*"
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-queued-done

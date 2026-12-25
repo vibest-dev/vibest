@@ -21,7 +21,7 @@ pnpm install
 ## 3. Unit tests (optional, fast)
 
 ```bash
-pnpm --filter @vibest/mobile test        # 8 screen tests with react-native-web
+pnpm --filter @vibest/mobile test        # the pages with react-native-web
 pnpm --filter @vibest/mobile typecheck
 ```
 
@@ -68,24 +68,23 @@ Start before the walkthrough, stop with SIGINT (Ctrl-C) so the file is finalized
 xcrun simctl io vibest-demo recordVideo --codec h264 -f mobile-expo-demo.mp4
 ```
 
-Screenshots: `xcrun simctl io vibest-demo screenshot 01-projects.png`.
+Screenshots: `xcrun simctl io vibest-demo screenshot 01-agents.png`.
 
 ## 7. Walk through the screens
 
-Labels below are the accessibility labels, so they also work for UI automation.
+Labels below are the accessibility labels, so they also work for UI automation. The same way through is written as Maestro flows in `shots/`.
 
-1. **Connect**: large title _Connect_, a filled button _Scan the code_, a section _Or paste the link_ with the field _Link_, and a plain _Try the demo_ button. With text in the field a _Connect_ button appears. Tap **Try the demo**. To connect to a vibestd on the same Mac instead, see _Connect to a computer_ in [README.md](README.md).
-2. **Projects tab**: large title _Projects_. Pull down to show the search field. The section _THIS COMPUTER_ lists _vibest_ (orange dot, _Needs you_) above _website_ (_Idle_), as inset grouped rows with chevrons. The native tab bar (liquid glass on iOS 26) has _Projects_, _Attention_ with badge _1_, and _Automation_. Type "web" in search: only _website_ stays. Cancel the search.
-3. Tap **vibest**: a native segmented control _Overview / Agents / Issues_. Overview shows the section _1 WAITING FOR YOU_ with the row _Approve the web UI spec?_ and _TO REVIEW_ with _I-2 Web UI spec_.
-4. Tap **I-2 Web UI spec**: title _Web UI spec_, a _STATUS_ checklist (checkmark on _In review_), agent _Spec writer_, artifact _artifacts/web-ui.md_. Go **Back**.
-5. Select **Agents** in the segmented control: _Spec writer_ (Needs you), _Reviewer_ (Done, "Approved with two nits"), _Live state_ (Working), in that order.
-6. Tap **Live state**: the transcript, scrolled to the end, with the user prompt as a blue bubble. The bottom composer has a _Queue / Steer_ segmented control, a rounded field _Message Live state_ and a round arrow button _Send_. Tap a **Reasoning** row to expand it.
-7. Type a message and tap **Send**. The message appears at once as a bubble; about 1.5 s later the live reply _Done: <your text>_ arrives.
-   Typing note: synthetic key events into the simulator can come out as repeated "a". Put the text on the simulator pasteboard with `printf %s 'Also run the Android build' | xcrun simctl pbcopy vibest-demo`, tap the field, then press Cmd+V.
-8. **Back**, **Back**, then the **Attention** tab: a section _VIBEST · SPEC WRITER_ with the request _Approve the web UI spec?_ and the choices _Approve_, _Ask for changes_ and _Delete the draft_. Every choice needs a hold: a tap on **Approve** only shows _Hold to send_. Press and hold **Approve** for about a second: the request disappears and the tab badge clears.
-9. **Automation** tab: _PR gate_ (active) and _Morning digest_ (paused) in one grouped list. Tap **PR gate**: a grouped list of _Status_, _Trigger_, _Target_, _Runs_, _Last run_, _Next run_, then the action rows _Run now_ and _Pause_. Tap **Pause** (_Status_ becomes _paused_, the row reads _Resume_) and **Run now** (_Runs_ goes from 12 to 13, _Last run_ "just now, fired").
-10. **Back**. _Disconnect_ (red row) at the bottom of the Projects tab returns to Connect.
-11. Optional: switch the simulator to dark mode (`xcrun simctl ui vibest-demo appearance dark`) and check Projects and the Agent screen again; colours follow the system.
+1. **Connect**: the title _Connect_, a filled button _Scan the code_, a section _Or paste the link_ with the field _Link_, and a plain _Try the demo_ button. With text in the field a _Connect_ button appears. Tap **Try the demo**. To connect to a vibestd on the same Mac instead, see _Connect to a computer_ in [README.md](README.md).
+2. **Agents**: a row of three computers, _MacBook Pro_ offline. The sections _Needs you_ (_Spec writer_, _Nightly backups_ and the agents of _shop_ that ask something), _Working_, _Finished_, _Earlier_, and _MacBook Pro_ with what was last seen there.
+3. Tap **Spec writer**: its conversation. Above the message field stands _Answer: Approve the web UI spec?_; tap it.
+4. **The request**: a text, a field, two buttons. Tap **Ask for changes**: _Write what should change_. Type something and tap it again: the page closes and the conversation goes on with your words.
+5. **Attention** tab: _Where should the nightly backups go?_ is left. It has choices, chips, a switch and a field. **Set it up** answers it and the badge clears.
+6. **Projects** tab: pull down for the search. _vibest_ stands on two computers. Tap it: _Agents_ shows helpers under the agent that started them, _Issues_ the issues by state. Open _I-2_, tap **Status**, choose another one.
+7. **Automation** tab: open _PR gate_, tap **Pause**, then **Run now**.
+8. **New agent** (_+_, on Android the button at the bottom right): write a task, choose the agent, the role and the project, tap **Start agent**: its conversation opens.
+9. **Settings** (the gear): each computer with its state, _Appearance_, the demo, the version. Set _Dark_ and look at the pages again.
+
+Typing note: synthetic key events into the simulator can come out as repeated "a". Put the text on the simulator pasteboard with `printf %s 'Also run the Android build' | xcrun simctl pbcopy vibest-demo`, tap the field, then press Cmd+V.
 
 The demo data is in memory and resets when the app restarts.
 

@@ -9,20 +9,24 @@
 
 mod agents;
 mod chat;
+mod chat_controls;
+mod chat_live;
+mod errands;
 mod issues;
 mod launch;
 mod links;
 mod machine_kinds;
+mod mentions;
 mod needs;
 mod panel;
 mod project;
 mod project_colors;
 mod seen;
+mod start_page;
 mod tabs;
 mod terminals;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,20 +35,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
+use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::chat::Views;
+use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
+use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{News, pending_environments};
 
@@ -54,7 +61,8 @@ use crate::live::Snapshot;
 use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
-pub use launch::{Beside, Task};
+pub use launch::Beside;
+use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
@@ -157,6 +165,16 @@ pub struct Store {
     /// What brings a tab back that was put away.
     statuses: Statuses,
     start: Option<launch::Start>,
+    /// What the agents that the person starts run with, as they chose it last.
+    chosen: Chosen,
+    /// The issue, the pull request or the branch that the field of a start page was begun for, by project.
+    begun: HashMap<String, Task>,
+    /// The roles that agents can have, by machine.
+    roles: HashMap<String, Vec<AgentPageDataItem>>,
+    /// The machine and the harness whose choices the start page on screen has asked for.
+    choices_read: Option<(String, Option<String>)>,
+    /// The files beside the agent of a pane, by its key: of the one where a message named a file last.
+    files_beside: (String, Vec<String>),
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
     /// The person closed what was still to come. Until they ask for the next one.
@@ -165,7 +183,7 @@ pub struct Store {
     seats: Vec<(String, Beside)>,
     panels: Panels,
     /// The lines to show of a file that was just opened.
-    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     /// The folder of a session whose changes were asked for, by project.
@@ -193,10 +211,17 @@ pub struct Store {
     issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
+    /// The models that the harness of a conversation or of a start page has.
+    models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
+    /// The messages that came back and are not in their fields yet, each with its pane.
+    returned: Vec<(String, Letter)>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
     views: Views,
+    /// What agents were asked for on a page of the panel, and how much of that is over.
+    errands: Vec<errands::Under>,
+    errands_over: usize,
 }
 
 impl Store {
@@ -237,6 +262,11 @@ impl Store {
             numbers: Numbers::default(),
             statuses: Statuses::default(),
             start: None,
+            chosen: Chosen::default(),
+            begun: HashMap::new(),
+            roles: HashMap::new(),
+            choices_read: None,
+            files_beside: (String::new(), vec![]),
             opening: false,
             given_up: false,
             seats: vec![],
@@ -257,8 +287,12 @@ impl Store {
             kept: Saved::new(),
             issue: None,
             chats: vec![],
+            models: HashMap::new(),
+            returned: vec![],
             news: broadcast::Sender::new(1),
             views: Views::default(),
+            errands: vec![],
+            errands_over: 0,
         };
         store.derive();
         store.follow_snapshots();
@@ -405,6 +439,7 @@ impl Store {
         self.follow();
         self.take_seats();
         self.follow_chats();
+        self.follow_errands();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -496,7 +531,7 @@ impl Store {
         chosen.or_else(|| active_project_member(group, self.followed()))
     }
 
-    /// What the tabs follow. Every listed session runs until its agent was left.
+    /// What the tabs follow.
     fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
@@ -504,8 +539,7 @@ impl Store {
             let is_top = |s: &Session| group.tops.iter().any(|top| top.key() == s.key());
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
-            let runs = |s: &&Session| !self.has_ended(&pane_of(s));
-            for session in group.tops.iter().chain(others).filter(runs) {
+            for session in group.tops.iter().chain(others) {
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),

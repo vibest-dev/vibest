@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: "connect-link"
+- inputText: ${LINK}
+- waitForAnimationToEnd
+- takeScreenshot: 15-pasted
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: 16-signed-in-again

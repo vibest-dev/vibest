@@ -1,0 +1,33 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /settings
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: settings
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: settings-end
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /computer/00000000-0000-4000-8000-000000000003
+- extendedWaitUntil:
+    visible: "MacBook Pro"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: computer-offline
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /computer/00000000-0000-4000-8000-000000000001
+- extendedWaitUntil:
+    visible: "Mac mini"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: computer

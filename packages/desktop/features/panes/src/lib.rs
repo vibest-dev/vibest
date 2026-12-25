@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod commands;
+mod handoff;
 mod new_menu;
 mod pane_head;
 mod peek;
@@ -24,11 +25,11 @@ use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
+pub use handoff::{STORIES, open as handoff};
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
-use start::Start;
 use tab_menu::Stopping;
 
 /// The control "Terminal | Chat".
@@ -56,6 +57,10 @@ pub struct Chats {
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to its field, as soon as that is drawn.
     pub choose: fn(&str, &mut Tx),
+    /// The same field for the task of an agent that is still to start, by the key of the start page.
+    pub task: fn(&App, &mut Cx<App>, &str) -> El,
+    /// Takes the files that are dropped on a page into its field.
+    pub drops: fn(El, &str) -> El,
 }
 
 /// What the open menu is of.
@@ -79,6 +84,7 @@ pub(crate) enum MenuOf {
     Agent(String, f32, f32),
     /// The start page's choices.
     Harness,
+    Role,
     Machine,
 }
 
@@ -88,7 +94,8 @@ pub(crate) struct Panes {
     menu_of: Option<MenuOf>,
     /// The project and the tab that were last brought into view.
     shown: Option<(String, String)>,
-    start: Start,
+    /// The project whose start page is on screen.
+    start: Option<String>,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
     chats: Option<Chats>,
@@ -114,6 +121,7 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, menus)
         .on_poll(poll);
     commands::register(app);
+    handoff::register(app);
 }
 
 /// Hands over what panes show and the way to an item of Attention, before the window opens.
@@ -198,8 +206,10 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
-    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
-        tx.focus_when_shown(start::TASK, false);
+    } else if let Some(start) = app[&STORE].start_key().filter(|_| app[&PANES].peek.is_none()) {
+        if let Some(chats) = app[&PANES].chats {
+            (chats.choose)(&start, tx);
+        }
     } else if let Some(pane) = typed_into(app) {
         match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
             Some(chats) => (chats.choose)(&pane, tx),
@@ -254,7 +264,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     store.has_chat(pane).then(|| control.build(&k))
 }
 
-/// Has the store follow the conversations on screen, and no others.
+/// Has the store follow the conversations on screen, and no others: none while nobody sees the window.
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
     let layout = store.shown_layout();
@@ -264,7 +274,7 @@ fn follow_chats(app: &mut App) -> bool {
         .map(|(pane, _)| pane.to_string());
     let mut shown: Vec<String> = panes
         .chain(peek::pane(app))
-        .filter(|pane| store.is_chat(pane))
+        .filter(|pane| store.visible() && store.is_chat(pane))
         .collect();
     shown.sort();
     shown.dedup();
@@ -336,6 +346,7 @@ fn menu(of: &MenuOf) -> Menu {
         }),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => Menu::new("start-harness-menu"),
+        MenuOf::Role => Menu::new("start-role-menu"),
         MenuOf::Machine => Menu::new("start-place-menu"),
     }
 }
@@ -366,6 +377,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),
+        MenuOf::Role => start::roles(app),
         MenuOf::Machine => start::machines(app),
     };
     let menu = entries.into_iter().fold(menu(of), |menu, entry| match entry {

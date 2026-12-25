@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { spillFile, spillNotice } from "@vibest/core/inbox/spill"
-import { detailOf, envelopeOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
+import { content, headed, spillFile, spillNotice, spills } from "@vibest/core/inbox/spill"
+import {
+  detailOf,
+  envelopeOf,
+  noticeEnvelope,
+  sessionEnvelope,
+  splitAttachments,
+  withAttachments,
+} from "@vibest/core/session/replies"
 import { Environment } from "@vibest/schema/environment"
 import type { Actor, SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
@@ -18,7 +25,47 @@ const alpha: SessionActor = {
 
 const row = (text: string, sender: Actor) => ({ sender, text })
 
+describe("the person's files", () => {
+  it("follow the text by path, and come apart from it again", () => {
+    const files = ["/p/a & b.png", "/p/c.pdf"]
+
+    assert.strictEqual(
+      withAttachments("Look\n\nat this", files),
+      "Look\n\nat this\n\n<attachment>/p/a &amp; b.png</attachment>\n<attachment>/p/c.pdf</attachment>",
+    )
+
+    for (const text of ["Look\n\nat this", ""])
+      assert.deepStrictEqual(splitAttachments(withAttachments(text, files), "/p"), { text, files })
+
+    const quoted = withAttachments("Not mine:", files)
+    assert.deepStrictEqual(splitAttachments(quoted, "/p/8"), { text: quoted, files: [] })
+    assert.deepStrictEqual(splitAttachments(withAttachments(quoted, ["/p/8/d.png"]), "/p/8"), {
+      text: quoted,
+      files: ["/p/8/d.png"],
+    })
+  })
+})
+
 describe("delivery detail", () => {
+  it("keeps the whole batch through 16 KiB and adds the waiting count only to the prompt", () => {
+    const batch = ["first", "second", "x".repeat(16369)].map((text, id) => ({
+      id,
+      text,
+      sender: alpha,
+      recipient: null,
+      status: "pending" as const,
+      delivery: "queue" as const,
+    }))
+
+    const whole = content(batch)
+    assert.strictEqual(whole.length, 16384)
+    assert.isFalse(spills(batch))
+    assert.isTrue(spills([...batch, { ...batch[0]!, text: "é" }]))
+    assert.strictEqual(headed("plain", whole, 0), whole)
+    assert.strictEqual(headed("plain", whole, 1), whole + "\n\n1 more message waits.")
+    assert.strictEqual(headed("plain", whole, 3), whole + "\n\n3 more messages wait.")
+  })
+
   it("an agent message keeps the sender and the unwrapped text", () => {
     assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)]), [
       { sender: alpha, text: "hello\nrest" },

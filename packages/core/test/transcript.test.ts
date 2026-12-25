@@ -4,19 +4,16 @@ import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
 
 const files = new Map<string, string>()
 const reads: Array<number> = []
-const noop = FileSystem.makeNoop({})
-
-const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
-  options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
 
 const state = { conversation: "c1" as string | null, harness: "fake", configDir: undefined as string | undefined }
 
@@ -41,32 +38,45 @@ const decode: T.Decode = (lines) =>
               },
             ],
           }
-        : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
+        : line.text.startsWith("picture ")
+          ? {
+              id: line.ref,
+              role: "user",
+              metadata: { harness: "fake" },
+              parts: [T.file(line.ref, { mediaType: "image/png", url: line.text.slice(8), size: 2 })],
+            }
+          : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
+
+const linesFrom = (text: string, key: string, from: number) => {
+  const lines = text.slice(from).split("\n").slice(0, -1)
+
+  return lines.map((line, n) => ({
+    ref: T.refAt(key, from + lines.slice(0, n).reduce((size, each) => size + each.length + 1, 0)),
+    text: line,
+  }))
+}
 
 const definition: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("fake"),
   transcript: {
     configDirEnv: "FAKE_CONFIG_DIR",
-    path: (s) => `${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`,
-    decode,
+    file: (s) => Effect.succeed(`${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`),
+    read: (path, key, from) =>
+      Effect.sync(() => {
+        reads.push(from)
+
+        return decode(linesFrom(files.get(path) ?? "", key, from))
+      }),
+    attachment: (_file, url) => Effect.succeed(url === "/leaf.png" ? new TextEncoder().encode("hi") : undefined),
   },
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({
-        exists: (path) => Effect.succeed(files.has(path)),
-        stream: (path, options) => {
-          const text = files.get(path)
-          const offset = startOf(options)
-          reads.push(offset)
-
-          return text === undefined ? noop.stream(path) : Stream.make(new TextEncoder().encode(text).subarray(offset))
-        },
-      }),
+      FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)) }),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
@@ -85,6 +95,7 @@ const transcript = Transcript.layer.pipe(
           ) as never,
       }),
       Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
+      Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       Layer.mock(HarnessHost.Service, {
         loginEnv: (name) => Effect.succeed(name === "FAKE_CONFIG_DIR" ? state.configDir : undefined),
@@ -104,7 +115,7 @@ const texts = (p: T.Page) =>
 
 describe("Transcript", () => {
   it.effect(
-    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over), a partial last line is left out",
+    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over)",
     () =>
       Effect.gen(function* () {
         files.set(FILE, "one\nthink why\nthree\npart")
@@ -189,6 +200,20 @@ describe("Transcript", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("a page says a picture's size, and only its part reads the picture; one that is gone is no part", () =>
+    Effect.gen(function* () {
+      files.set(FILE, "picture /leaf.png\npicture /gone.png\n")
+      state.conversation = "c1"
+      state.harness = "fake"
+      const service = yield* Transcript.Service
+      const leaf = (url: string) => T.file("c1:0", { mediaType: "image/png", url, size: 2 })
+
+      assert.deepStrictEqual((yield* page()).messages[0]!.parts, [leaf("")])
+      assert.deepStrictEqual((yield* service.part("ses_a", "c1:0")).part, leaf("data:image/png;base64,aGk="))
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:18")))._tag, "TranscriptPartNotFound")
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect("no transcript yet is an empty page; a harness without a reader says so in a notice", () =>
     Effect.gen(function* () {
       files.clear()
@@ -205,7 +230,7 @@ describe("Transcript", () => {
       state.harness = "other"
       const unsupported = yield* page()
       assert.deepStrictEqual(unsupported.messages[0]!.parts, [
-        T.notice("unsupported", "vibest cannot read other transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read other transcripts yet"),
       ])
     }).pipe(Effect.provide(transcript)),
   )

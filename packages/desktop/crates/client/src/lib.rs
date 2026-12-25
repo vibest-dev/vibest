@@ -16,7 +16,8 @@
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
 //!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
 //!   - Conversations: `show_chat` reads the one of a session, `shown_chats`, `chat` is what was read, `read_older_chat`,
-//!     `read_chat_part` for `chat_part`, and `reply` to what the agent asks.
+//!     `read_chat_part` for `chat_part`, and `reply` to what the agent asks. `runs`, `used` and `control` are for the model,
+//!     the effort and the context; `take_back` and `send_now` for a message that waits.
 //!   - The panel: `panel`, `update_panel`, `change_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`,
 //!     `shows`, `work_place`, `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
 //!   - Issues: `set_issue_status`, `set_issue_title`, `open_artifact`.
@@ -31,6 +32,7 @@
 //!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
+//! - [`attached::read`] reads the files that go with a message.
 //! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
 #![allow(
     clippy::disallowed_methods,
@@ -40,10 +42,13 @@
 
 pub mod a2ui;
 pub mod alerts;
+pub mod attached;
 pub mod changes;
 pub mod changes_page;
 pub mod checkout;
+pub mod content_search;
 pub mod cores;
+pub mod editors;
 pub mod exec;
 pub mod fake;
 pub mod files_page;

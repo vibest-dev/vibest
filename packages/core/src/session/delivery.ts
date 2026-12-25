@@ -14,20 +14,12 @@ import {
   executionStateOf,
   archived,
 } from "../database/rows.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
-import {
-  alive,
-  agentState,
-  busy,
-  type Runtime,
-  Runtimes,
-  RuntimeError,
-  stateOf,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { alive, busy, type Runtime, Runtimes, RuntimeError, stateOf, type Terminal } from "../runtime/registry.ts"
 import { Executions, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
@@ -49,6 +41,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
+  const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
@@ -66,14 +59,15 @@ export const make = Effect.gen(function* () {
     terminal: Terminal | undefined,
     hand?: Into<E>,
   ) {
-    const into: Into<E | Effect.Error<ReturnType<typeof typed.prompt>>> =
-      hand ??
-      ((text, onHandover) =>
-        terminal === undefined
-          ? Effect.die("deliverQueued called without a terminal")
-          : typed.prompt(h, session, terminal, text, onHandover))
-
     const task = yield* inboxStore.untakenTask(session.id)
+
+    if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
+
+    const into: Into<E | RuntimeError> =
+      hand ??
+      (yield* terminal === undefined
+        ? Effect.die("deliverQueued called without a terminal")
+        : typed.prepare(h, session, terminal))
 
     if (task !== undefined) {
       const first = yield* taskInput(session, task.text)
@@ -82,7 +76,6 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    if (hand === undefined && inbox.pulls(harnessIdOf(session))) return
     yield* typed.hand(session, into)
   })
 
@@ -92,10 +85,12 @@ export const make = Effect.gen(function* () {
     if (archived(session))
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
+    const blocked = session.status === "blocked"
+
     if (
       ((yield* sessionStore.isRoot(id)) && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
-      session.status === "blocked" ||
+      (blocked && harnesses.find(harnessIdOf(session))?.planWaits === undefined) ||
       session.process === null ||
       session.process.placedAt === null ||
       exitedAt(session) !== null
@@ -103,10 +98,12 @@ export const make = Effect.gen(function* () {
       return
     const h = yield* runtimes.route(runtimeOf(session))
     const terminal = terminalOf(session)?.target
-    const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
+    const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
-    if (state !== undefined && busy(state)) return
+    if (blocked && state === "blocked" && terminal !== undefined) return yield* typed.answerPlan(h, session, terminal)
+
+    if (blocked || (state !== undefined && busy(state))) return
 
     if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal))))
       return yield* exits.settle(h, id, session.process.id)
@@ -255,6 +252,7 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Exits.node,
+    Harnesses.node,
     Inbox.node,
     Launcher.node,
     Runtimes.node,

@@ -1,0 +1,38 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/experimental/device": {
+      "data": [],
+      "cursor": {}
+    },
+    "POST /api/experimental/device": {
+      "_tag": "TailscaleUnavailable",
+      "message": "Tailscale is not installed on this computer",
+      "action": "Install it from https://tailscale.com/download and sign in, here and on the phone.",
+      "reason": "not_installed"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-phones"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "show-code"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Tailscale is not installed on this computer\")",
+    "any(.elements[]; .text == \"Install it from https://tailscale.com/download and sign in, here and on the phone. Then show the code.\")",
+    "any(.elements[]; .key == \"phone-help\")",
+    "all(.elements[]; .key != \"qr-code\")"
+  ]
+}

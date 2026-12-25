@@ -1,0 +1,11 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible:
+      id: "banner"
+    timeout: 150000
+- takeScreenshot: 17-banner
+- tapOn:
+    id: "banner"
+- waitForAnimationToEnd
+- takeScreenshot: 18-asked-agent

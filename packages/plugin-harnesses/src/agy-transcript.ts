@@ -1,10 +1,13 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, replacing } from "./patch.ts"
+import { type FileChange, type Hunk, replacing } from "./patch.ts"
+import { readFile } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
+  step_index: Schema.optional(Schema.Int),
   type: Schema.String,
   status: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
@@ -12,6 +15,7 @@ const Step = Schema.Struct({
   error: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
   exit_code: Schema.optional(Schema.Int),
+  media: Schema.optional(Schema.Array(Schema.Struct({ mime_type: Schema.String, uri: Schema.String }))),
   tool_calls: Schema.optional(
     Schema.Array(
       Schema.Struct({ name: Schema.String, args: Schema.optional(Schema.Record(Schema.String, Schema.Json)) }),
@@ -54,6 +58,8 @@ const TITLE_KEYS = [
 
 const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
 
+const EDIT_LISTS = ["ReplacementChunks", "Edits"]
+
 const replaced = (input: Schema.Json) =>
   replacing(
     T.field(input, ["TargetContent", "Target"]) ?? "",
@@ -61,60 +67,91 @@ const replaced = (input: Schema.Json) =>
   )
 
 const chunksIn = (input: Schema.Json) =>
-  Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
-    ? input.ReplacementChunks
+  Predicate.isObject(input)
+    ? Object.entries(input).flatMap(([name, value]) => (EDIT_LISTS.includes(name) && Array.isArray(value) ? value : []))
     : []
 
-const agyEdit = ({ toolName, input }: Done): FileChange | undefined => {
-  const path = T.field(input, PATH_KEYS)
-
-  if (path === undefined) return undefined
-
+const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => {
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return { path, hunks: [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")] }
+      return [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
-      return { path, hunks: [replaced(input)] }
-    case "multi_replace_file_content":
-      return { path, hunks: chunksIn(input).map(replaced) }
+    case "multi_replace_file_content": {
+      const chunks = chunksIn(input)
+
+      return (chunks.length === 0 ? [input] : chunks).map(replaced)
+    }
   }
 
   return undefined
 }
 
-const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
+const agyEdits = (step: Done): ReadonlyArray<FileChange> => {
+  const path = T.field(step.input, PATH_KEYS)
+  const hunks = hunksIn(step)
 
-const inputOf = (args: Schema.JsonObject): Schema.Json => {
-  const command = T.field(args, ["CommandLine"])
-
-  return command === undefined ? args : { command, ...args }
+  return path === undefined || hunks === undefined ? [] : [{ path, hunks }]
 }
 
-const SKIPPED = new Set(["SYSTEM_MESSAGE"])
+const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
+
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+const inputOf = (args: Schema.JsonObject): Schema.Json => {
+  const input = Object.fromEntries(
+    Object.entries(args).map(([name, value]) => [name, Option.getOrElse(decodeJson(value), () => value)]),
+  )
+
+  const command = T.field(input, ["CommandLine"])
+
+  return command === undefined ? input : { command, ...input }
+}
+
+const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?(?:Command exited with code \d+\.\s+Command output:\n)?/
+
+const outputOf = (content = "") => content.replace(HEADER, "").replaceAll("\r\n", "\n")
+
+const FINISHED =
+  /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.\s+)?(?:Command output:\n)?([\s\S]*?)\s*Log: /
+
+const SECOND = 1000
 
 export const agyTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: agyEdit })
+  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
+  const background = new Map<number, string>()
+  let latest: number | undefined
+
+  const timeOf = ({ type, created_at }: typeof Step.Type) => {
+    const time = Date.parse(created_at ?? "") + (type === "USER_INPUT" ? SECOND - 1 : 0)
+
+    if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time)
+
+    return latest
+  }
 
   for (const line of lines) {
     if (line.text.trim() === "") continue
     const step = Option.getOrUndefined(decodeStep(line.text))
-    const at = step?.created_at
 
     if (step === undefined) {
-      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line vibest cannot read"))
+      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
       continue
     }
 
+    const at = timeOf(step)
+
     switch (step.type) {
-      case "USER_INPUT":
+      case "USER_INPUT": {
         pending.length = 0
-        transcript.user(line.ref, at, [
-          { type: "text", text: REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? "" },
-        ])
+        const text = REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? ""
+
+        if (text !== "/compact") transcript.user(line.ref, at, [{ type: "text", text }])
         break
+      }
+
       case "PLANNER_RESPONSE":
         if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`, step.thinking))
 
@@ -133,21 +170,43 @@ export const agyTranscript: T.Decode = (lines) => {
       case "GENERIC": {
         const toolCallId = pending.shift()
 
-        if (toolCallId !== undefined && step.status !== "RUNNING")
+        if (toolCallId === undefined) break
+
+        if (step.status === "RUNNING") background.set(step.step_index ?? -1, toolCallId)
+        else
           transcript.resolve(
             toolCallId,
-            step.status === "ERROR" ? { error: step.error ?? step.content ?? "" } : { output: step.content ?? "" },
-            { at, exitCode: step.exit_code },
+            step.status === "ERROR" || step.status === "CANCELED"
+              ? { error: step.error ?? outputOf(step.content) }
+              : { output: outputOf(step.content) },
+            {
+              at,
+              exitCode: step.exit_code,
+              files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
+            },
           )
 
         break
       }
 
+      case "SYSTEM_MESSAGE": {
+        const [, ended, task, exit, output = ""] = FINISHED.exec(step.content ?? "") ?? []
+        const toolCallId = background.get(Number(task))
+
+        if (toolCallId !== undefined)
+          transcript.resolve(toolCallId, { output: outputOf(output) }, { at: ended, exitCode: Number(exit ?? 0) })
+        break
+      }
+
+      case "CHECKPOINT":
+        transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
+        break
+
       case "ERROR_MESSAGE":
         transcript.add(line.ref, at, { type: "text", text: step.error ?? step.content ?? "" })
         break
       default:
-        if (!SKIPPED.has(step.type)) transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
+        transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
     }
   }
 
@@ -156,3 +215,22 @@ export const agyTranscript: T.Decode = (lines) => {
 
 export const agyTranscriptPath = (source: { readonly userHome: string; readonly harnessSessionId: string }) =>
   `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs/transcript.jsonl`
+
+const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
+  Effect.forEach(message.parts, (part) =>
+    part.type === "file"
+      ? fs.stat(part.url).pipe(
+          Effect.map(({ size }) => [T.file(part.providerMetadata.vibest.ref, { ...part, size: Number(size) })]),
+          Effect.orElseSucceed((): Array<T.Part> => []),
+        )
+      : Effect.succeed([part]),
+  ).pipe(Effect.map((parts) => ({ ...message, parts: parts.flat() })))
+
+export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
+  file: (source) => Effect.succeed(agyTranscriptPath(source)),
+  read: (file, conversation, from) =>
+    Effect.flatMap(readFile(fs, agyTranscript)(file, conversation, from), (messages) =>
+      Effect.forEach(messages, withPictures(fs)),
+    ),
+  attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
+})

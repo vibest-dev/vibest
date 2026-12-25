@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "Offline"
+    timeout: 150000
+- extendedWaitUntil:
+    visible: ${SAYS}
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: ${NAME}

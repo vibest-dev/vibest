@@ -1,0 +1,9 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- tapOn:
+    id: message
+- inputText: /
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-commands
+- eraseText

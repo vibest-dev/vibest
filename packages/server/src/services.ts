@@ -39,6 +39,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
+import { SessionChat } from "@vibest/core/session/chat"
 import { Delivery } from "@vibest/core/session/delivery"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Executions } from "@vibest/core/session/executions"
@@ -46,12 +47,14 @@ import { Exits } from "@vibest/core/session/exits"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
+import { SessionMessages } from "@vibest/core/session/messages"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Vcs } from "@vibest/core/vcs"
 import { Workflow, WorkflowEngine, WorkflowStore } from "@vibest/core/workflow"
@@ -81,7 +84,10 @@ export const services = LayerNode.group([
   Location.node,
   Files.node,
   Vcs.node,
+  SessionMessages.node,
+  SessionChat.node,
   Transcript.node,
+  SessionWriting.node,
   SessionRequests.node,
   Inbox.node,
   Subscriptions.node,

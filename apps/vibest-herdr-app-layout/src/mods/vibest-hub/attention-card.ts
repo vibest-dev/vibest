@@ -1,11 +1,3 @@
-import type { VibestAttention } from "@vibest/state/project-focus"
-import { h_flex, Input, InputState, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
-import { type Context, div, type Element } from "gpui-kit"
-
-import { actionPill } from "../../shared/card.ts"
-import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import {
   type Choice,
   chosen,
@@ -16,7 +8,15 @@ import {
   layout,
   setAt,
   type Surface,
-} from "./attention-ui.ts"
+} from "@vibest/a2ui/surface"
+import type { VibestAttention } from "@vibest/state/project-focus"
+import { h_flex, Input, InputState, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
+import { type Context, div, type Element } from "gpui-kit"
+
+import { actionPill } from "../../shared/card.ts"
+import { BODY, META } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 
 export type UiField = { readonly input: InputState } | { readonly area: TextareaState }
 

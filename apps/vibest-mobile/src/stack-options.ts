@@ -17,7 +17,14 @@ export const tabStack = (theme: Theme) => ({
   headerLargeTitleShadowVisible: false,
 })
 
-export const detailStack = (theme: Theme) => ({ ...bar(theme), headerBackButtonDisplayMode: "minimal" as const })
+export const chatStack = (theme: Theme) => ({ ...bar(theme), headerBackButtonDisplayMode: "minimal" as const })
+
+export const detailStack = (theme: Theme) => ({
+  ...chatStack(theme),
+  headerTransparent: false,
+  headerBlurEffect: undefined,
+  headerStyle: { backgroundColor: theme.background },
+})
 
 export const sheetStack = (theme: Theme) => ({
   ...bar(theme),

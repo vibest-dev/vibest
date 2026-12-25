@@ -1,0 +1,39 @@
+appId: dev.vibest.mobile
+# iPhone only, a page for apps/vibest-mobile/shots: words typed key by key, sent while the keyboard still suggests, leave
+# nothing in the field, and the next message holds only its own words. The places are H, i, O and K of the keyboard.
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: ".*overloaded.*"
+    timeout: 60000
+- tapOn:
+    id: message
+- waitForAnimationToEnd
+- tapOn:
+    point: 60%,79%
+- tapOn:
+    point: 75%,71%
+- takeScreenshot: keys-typed
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: keys-sent
+- tapOn:
+    point: 85%,71%
+- tapOn:
+    point: 80%,79%
+- takeScreenshot: keys-next
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: keys-next-sent
+- extendedWaitUntil:
+    visible: "(?i)ok"
+    timeout: 20000
+- assertNotVisible: "(?i)hiok|hook"
