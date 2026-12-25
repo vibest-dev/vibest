@@ -482,7 +482,7 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
             let count = (label.count > 0).then(|| text(label.count.to_string()).font(META).color(p.dim));
             let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
             let (count, end) = match size.width {
-                ..ROOMY => (None, Some(close_slot(count, close))),
+                ..ROOMY if count.is_some() || close.is_some() => (None, Some(close_slot(count, close))),
                 _ => (count, close),
             };
             let words = if let Some(count) = count {

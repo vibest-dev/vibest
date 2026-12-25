@@ -3,6 +3,8 @@
 //!
 //! The row above the conversation: the tabs of the project's sessions and terminals, and the buttons beside them.
 
+use std::iter::once;
+
 use rune::{Cx, El, PointerPress, Tx, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store, session_of};
@@ -26,6 +28,10 @@ use crate::split::Moved;
 use crate::{MenuOf, PANES, close, opens, switch};
 
 const USUAL_WIDTH: f32 = 152.0;
+/// A narrower tab has room for its tile alone.
+const TILE_ONLY: f32 = 56.0;
+/// A narrower pane has no room for its project's name, nor to move the window by.
+pub(crate) const SHORT_BAR: f32 = 300.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
@@ -78,8 +84,8 @@ pub(crate) fn keep_in_view(app: &mut App) {
     app[&PANES].shown.retain(|(project, _)| Some(project) != used.as_ref());
 }
 
-/// Puts the tabs of a project and the buttons beside them into a bar, which has these at its `ends`.
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Vec<El>) -> El {
+/// Puts the tabs of a project and the buttons beside them into a bar this wide, which has these at its `ends`.
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, wide: f32, ends: Vec<El>) -> El {
     let store = &app[&STORE];
     let project = group.key.as_str();
     let (name, free) = (strip_of(project), format!("session-tabs-free-{project}"));
@@ -93,7 +99,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
     let all = count + usize::from(has_start);
     // What is free beside the row is there for its tabs too.
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
-    let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - DRAG_MIN_W;
+    let is_short = wide < SHORT_BAR;
+    let least = if is_short { 0.0 } else { DRAG_MIN_W };
+    let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
     let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
     let start = has_start.then(|| start_tab(width, &k, &p));
@@ -104,7 +112,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
         .no_focus_follows()
         .w(wide)
         .shrink()
-        .min_w(0.0)
+        .min_w(if is_short { TAB_HEIGHT } else { 0.0 })
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
         // Tabs of another width have their mark in place at once.
@@ -116,9 +124,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
         .children(start)
         .children(unseen(app, &name).line(step, wide, &p));
     let strip = scrolls(strip, &name, count, step, chosen);
-    let [before, after] = unseen(app, &name).buttons("tabs", &k);
+    let [before, after] = match is_short {
+        true => [None, unseen(app, &name).combined_button("tabs-hidden", &k)],
+        false => unseen(app, &name).buttons("tabs", &k),
+    };
+    let which = if is_short { MenuOf::Hidden } else { MenuOf::After };
     let before = before.map(|button| opens(app, project, MenuOf::Before, button, &k));
-    let after = after.map(|button| opens(app, project, MenuOf::After, button, &k));
+    let after = after.map(|button| opens(app, project, which, button, &k));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
     let add = opens(app, project, MenuOf::New, add.key("new-session"), &k);
     let away = store.away(project).len();
@@ -152,7 +164,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
         .children(after)
         .child(add)
         .children(away)
-        .child(spacer().key(free).min_w(DRAG_MIN_W))
+        .child(spacer().key(free).min_w(least))
         .children(back)
         .children(switch)
         .children(ends)
@@ -218,12 +230,15 @@ fn card(name: &str, about: &str, width: f32, is_on: bool, p: &Palette) -> El {
         .preserve_focus_on_press(true)
         .w(width)
         .h(TAB_HEIGHT)
-        .pl(8.0)
-        .pr(4.0)
         .gap(6.0)
         .center_y()
         .radius(RADIUS)
         .hover_group();
+    let card = if width < TILE_ONLY {
+        card.center()
+    } else {
+        card.pl(8.0).pr(4.0)
+    };
     if is_on { card } else { card.hover_fill(p.hover) }
 }
 
@@ -246,8 +261,8 @@ fn close_button(name: &str, press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
 fn start_tab(width: f32, k: &Kit, p: &Palette) -> El {
     card(START, "New session", width, true, p)
         .child(icon(&icons::PLUS, INLINE_ICON).color(p.foreground))
-        .child(words("New session", true, p))
-        .child(close_button(START, |app| app[&STORE].close_start(), k))
+        .children((width >= TILE_ONLY).then(|| words("New session", true, p)))
+        .children((width >= TILE_ONLY).then(|| close_button(START, |app| app[&STORE].close_start(), k)))
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
             app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y));
         })
@@ -298,6 +313,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
         .center()
         .children(machine)
         .children(close);
+    let beside = (width >= TILE_ONLY).then(|| once(title).chain(marks).chain(once(end)));
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
     let clicked = key.clone();
@@ -309,9 +325,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
     let card = card(&name, &about(store, group, tab), width, is_on, &p)
         .opacity(if is_down { 0.6 } else { 1.0 })
         .child(apps::stack(&cards(store, group, tab), PROGRAM_TILE, badge, k))
-        .child(title)
-        .children(marks)
-        .child(end)
+        .children(beside.into_iter().flatten())
         .on_press(move |app: &mut App| app[&STORE].select_tab(&chosen.0, &chosen.1))
         .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
@@ -357,12 +371,14 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(group) = store.group() else { return vec![] };
     let tabs = store.tabs(&group.key);
+    let unseen = unseen(app, &strip_of(&group.key));
     let tabs = match of {
-        MenuOf::Before => unseen(app, &strip_of(&group.key)).before(tabs),
-        MenuOf::After => unseen(app, &strip_of(&group.key)).after(tabs),
-        _ => store.away(&group.key),
+        MenuOf::Before => [unseen.before(tabs), &[]],
+        MenuOf::After => [&[], unseen.after(tabs)],
+        MenuOf::Hidden => [unseen.before(tabs), unseen.after(tabs)],
+        _ => [store.away(&group.key), &[]],
     };
-    let rows = tabs.iter().map(|tab| {
+    let rows = tabs.into_iter().flatten().map(|tab| {
         let (project, key) = (group.key.clone(), tab.key());
         let app = app_of(store, group, store.splits().of(&key).focused());
         let row = MenuItem::new(tab.label())

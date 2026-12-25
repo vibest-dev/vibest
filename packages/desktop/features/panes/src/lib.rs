@@ -67,6 +67,8 @@ pub(crate) enum MenuOf {
     /// The tabs out of sight at the start and at the end of the row.
     Before,
     After,
+    /// Both, where one button stands for them.
+    Hidden,
     /// The tabs that were put away.
     Away,
     /// A right-click on the tab with this key.
@@ -300,6 +302,7 @@ fn menu(project: &str, of: &MenuOf) -> Menu {
         MenuOf::New => named("new-session"),
         MenuOf::Before => named("tabs-before"),
         MenuOf::After => named("tabs-after"),
+        MenuOf::Hidden => named("tabs-hidden"),
         MenuOf::Away => named("tabs-away"),
         MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
         MenuOf::Pane(_, x, y) => Menu::new("pane-menu").at(*x, *y),
@@ -333,7 +336,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
     let entries = match of {
         MenuOf::New => new_menu::entries(app, project, None, &k),
-        MenuOf::Before | MenuOf::After | MenuOf::Away => tabs::listed(app, of, &k),
+        MenuOf::Before | MenuOf::After | MenuOf::Hidden | MenuOf::Away => tabs::listed(app, of, &k),
         MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab, &k),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),
