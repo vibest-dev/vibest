@@ -1,10 +1,10 @@
-name: Pictures
+name: Large type
 
 # Pictures of the phone app (apps/vibest-mobile) of any commit of this repository, on the iPhone simulator and on an
 # Android emulator. One new file in requests/ is one request; README.md says what stands in it.
 on:
   push:
-    branches: [trial/pictures]
+    branches: [walk/phone-large]
     paths: [requests/**]
 
 permissions:
@@ -40,11 +40,10 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           jq 'del(.flows)' "$request" >> "$GITHUB_STEP_SUMMARY"
 
-  iphone:
+  bundle:
     needs: plan
-    if: needs.plan.outputs.iphone == 'true'
-    runs-on: macos-26 # when none is free for 15 minutes the job is cancelled: run it again. An Intel machine is no way out, a simulator takes 10 minutes to start there.
-    timeout-minutes: 75
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       REQUEST: .kit/${{ needs.plan.outputs.request }}
     steps:
@@ -56,7 +55,6 @@ jobs:
         with:
           path: .kit
           persist-credentials: false
-      - run: bash .kit/prepare.sh
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
@@ -70,33 +68,15 @@ jobs:
           key: mobile-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: mobile-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline --filter '@vibest/mobile...'
-      - id: native
-        run: echo "key=$(bash .kit/native-key.sh iphone)" >> "$GITHUB_OUTPUT"
-      - id: app
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - run: |
+          mkdir -p "$PWD/bundle"
+          out=$PWD/bundle
+          cd apps/vibest-mobile
+          CI=1 pnpm exec expo export:embed --platform ios --dev false --eager --bytecode --bundle-output "$out/main.jsbundle" --assets-dest "$out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: app
-          key: iphone-app-1-${{ runner.arch }}-${{ steps.native.outputs.key }}
-      - run: bash .kit/iphone.sh
-      - if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: app
-          key: ${{ steps.app.outputs.cache-primary-key }}
-      - run: bash .kit/shots.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: iphone
-          path: pictures
-          if-no-files-found: ignore
-          retention-days: 14
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: iphone-logs
-          path: maestro
-          if-no-files-found: ignore
+          name: bundle
+          path: bundle
           retention-days: 3
 
   android:

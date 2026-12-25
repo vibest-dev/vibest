@@ -42,6 +42,7 @@ if [ "$1" = iphone ]; then
 else
   adb install -r app/vibest.apk
   adb shell settings put global sysui_demo_allowed 1
+  adb shell settings put system font_scale "$(jq -r '.font // 1' "$REQUEST")"
   for device in $(list devices | grep '^android'); do
     case "$device" in
       android-small) adb shell wm size 720x1280; adb shell wm density 320 ;;
