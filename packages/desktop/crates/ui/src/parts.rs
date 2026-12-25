@@ -6,9 +6,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
-};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
