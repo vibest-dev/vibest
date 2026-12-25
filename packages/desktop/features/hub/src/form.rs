@@ -19,7 +19,7 @@ use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, META, RADIUS, reading_look};
+use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, META, RADIUS, reading_look};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, floating, resolve, sending};
@@ -28,6 +28,8 @@ use crate::{PART_GAP, written};
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
 const MAX_LINES: usize = 12;
+
+const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
 
 pub(crate) enum Form {
     Reading(Job<Result<AttentionUiMessages, Error>>),
@@ -49,6 +51,8 @@ pub(crate) struct Filled {
 
 struct Written {
     path: Option<String>,
+    /// What stood in it before the person wrote.
+    first: String,
     text: TextEdit,
 }
 
@@ -66,6 +70,13 @@ impl Form {
     /// Whether it is drawn, or still read.
     pub fn is_there(&self) -> bool {
         matches!(self, Self::Reading(_) | Self::Filled(_))
+    }
+
+    /// Whether the person has chosen or written something in it.
+    pub fn is_filled_in(&self) -> bool {
+        let Self::Filled(filled) = self else { return false };
+        let is_written = |field: &Written| field.text.text != field.first;
+        filled.data != filled.surface.data || filled.fields.values().any(is_written)
     }
 
     pub fn take(&mut self) {
@@ -93,8 +104,9 @@ impl Filled {
         let data = surface.data.clone();
         let drawn = layout(&surface, &data)?;
         let written = |field: &TextField| {
-            let (path, text) = (field.path.clone(), TextEdit::new(field.value.as_str()));
-            (field.id.clone(), Written { path, text })
+            let (path, first) = (field.path.clone(), field.value.clone());
+            let text = TextEdit::new(first.as_str());
+            (field.id.clone(), Written { path, first, text })
         };
         let fields = fields_of(&drawn).into_iter().map(written).collect();
         Some(Self {
@@ -108,7 +120,7 @@ impl Filled {
     /// The form as it stands, with the text of its fields.
     pub fn drawn(&self) -> Option<Drawn> {
         let mut data = self.data.clone();
-        for Written { path, text } in self.fields.values() {
+        for Written { path, text, .. } in self.fields.values() {
             if let Some(path) = path {
                 set_at(&mut data, path, Value::String(text.text.clone()));
             }
@@ -118,24 +130,31 @@ impl Filled {
 }
 
 /// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
-/// stands alone.
-pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, k: &Kit) -> Option<(El, Option<El>)> {
+/// stands alone. One of an item that is open no more says so, and sends nothing.
+pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: &Kit) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
         None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(META).color(p.dim), None)),
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
+            let is_sending = sending(app, ask);
             let ui = Ui {
                 ask,
                 project_id,
                 fields: &filled.fields,
-                missed: filled.missed.as_deref(),
-                is_sending: sending(app, ask),
+                missed: filled.missed.as_deref().filter(|_| !is_kept),
+                is_sending,
+                is_closed: is_kept && !is_sending,
                 k,
             };
             let (form, dock) = split(filled.drawn()?);
-            Some((ui.node(&form), dock.map(|dock| ui.dock(&dock))))
+            let dock = dock.map(|dock| ui.dock(&dock));
+            let closed = ui.is_closed.then(|| {
+                let words = ui.reason(CLOSED).w_full().padding(CONTROL_INSET_X);
+                floating(Some(words), vec![], false, k)
+            });
+            Some((ui.node(&form), dock.or(closed)))
         }
     }
 }
@@ -195,6 +214,8 @@ struct Ui<'a> {
     fields: &'a HashMap<String, Written>,
     missed: Option<&'a str>,
     is_sending: bool,
+    /// It was closed elsewhere: what is in it can be read and copied.
+    is_closed: bool,
     k: &'a Kit,
 }
 
@@ -213,11 +234,12 @@ impl Ui<'_> {
     fn dock(&self, Dock { field, buttons }: &Dock) -> El {
         let missed = buttons.iter().find_map(|button| self.missed(button));
         let wrong = field.as_ref().and_then(|field| field.error.as_deref());
-        let wrong = wrong.filter(|wrong| !wrong.is_empty());
+        let wrong = wrong.filter(|wrong| !wrong.is_empty() && !self.is_closed);
         // The reason can be about a choice in the text; the field has no fault then.
         let about = missed.and_then(|blocked| blocked.about.as_ref());
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
+        let why = if self.is_closed { Some(CLOSED) } else { why };
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -242,7 +264,7 @@ impl Ui<'_> {
         let blocked = blocked.map(|blocked| blocked.about.as_deref().map(|about| self.name(about)));
         pill(&button.label, button.primary)
             .control_size(size)
-            .disabled(reply.is_none() || self.is_sending)
+            .disabled(reply.is_none() || self.is_sending || self.is_closed)
             .on_press(move |app: &mut App, tx: &mut Tx| match &blocked {
                 Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
                 None => resolve(app, &ask, &project_id, reply.clone()),
@@ -266,6 +288,7 @@ impl Ui<'_> {
         let (ask, of) = (self.ask.clone(), field.id.clone());
         let area = TextArea::new(&self.fields.get(&field.id)?.text)
             .label(name_of(field))
+            .read_only(self.is_closed)
             .return_inserts_newline(true)
             .indent_with_tab(false)
             .width(None)
@@ -337,6 +360,7 @@ impl Ui<'_> {
                         TextInput::new(&written.text)
                             .label(name_of(field))
                             .placeholder(placeholder)
+                            .read_only(self.is_closed)
                             .invalid(error.is_some())
                             .width(None)
                             .on_edit_opt(move |app: &mut App| app[&ATTENTION].forms.get_mut(&ask)?.text(&of))
