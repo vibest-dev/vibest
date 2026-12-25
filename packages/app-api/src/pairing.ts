@@ -1,4 +1,4 @@
-import { DEVICE_SIGN_IN_PATH } from "@vibest/protocol/groups/device"
+import { DEVICE_PATH, DEVICE_SIGN_IN_PATH } from "@vibest/protocol/groups/device"
 import { Device } from "@vibest/schema/device"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -54,6 +54,15 @@ export class SignInFailed extends Error {
 }
 
 const refusal = (type: Problem["type"], message: string) => new SignInFailed({ type, message })
+
+export const signOut = (computer: Computer, fetch: typeof globalThis.fetch = globalThis.fetch): Promise<boolean> =>
+  fetch(`${computer.url}${DEVICE_PATH}/${computer.deviceId}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${computer.token}`, [PROTOCOL_HEADER]: String(PROTOCOL) },
+  }).then(
+    ({ ok }) => ok,
+    () => false,
+  )
 
 const signedIn = Schema.decodeUnknownPromise(Device.SignedIn)
 

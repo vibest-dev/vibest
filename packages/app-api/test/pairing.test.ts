@@ -1,7 +1,7 @@
 import { PROTOCOL } from "@vibest/schema/version"
 import { describe, expect, it } from "vitest"
 
-import { inviteOf, signIn } from "../src/pairing.ts"
+import { type Computer, inviteOf, signIn, signOut } from "../src/pairing.ts"
 
 const LINK = "https://mini.tail1.ts.net/auth/enter?code=c0de"
 
@@ -71,6 +71,30 @@ describe("pairing", () => {
     expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/sign-in")
     expect(seen[0]?.init?.body).toBe(JSON.stringify({ code: "c0de", name: "Phone" }))
     expect(new Headers(seen[0]?.init?.headers).get("vibest-protocol")).toBe(String(PROTOCOL))
+  })
+
+  it("signs this phone out on the computer, and never fails when it is not there", async () => {
+    const computer: Computer = {
+      id: "env",
+      name: "mini",
+      url: "https://mini.tail1.ts.net",
+      token: "t0ken",
+      deviceId: "dev_1",
+    }
+
+    const seen: Array<{ url: string; init: RequestInit | undefined }> = []
+
+    const there = await signOut(computer, async (input, init) => {
+      seen.push({ url: String(input), init })
+
+      return new Response(null, { status: 204 })
+    })
+
+    expect(there).toBe(true)
+    expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/dev_1")
+    expect(seen[0]?.init?.method).toBe("DELETE")
+    expect(new Headers(seen[0]?.init?.headers).get("authorization")).toBe("Bearer t0ken")
+    expect(await signOut(computer, fails("The request timed out."))).toBe(false)
   })
 
   it("says what is wrong", async () => {

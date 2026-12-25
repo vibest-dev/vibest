@@ -34,6 +34,8 @@ until the next `vibest device add`.
 and the day it was last used. `vibest device remove <id>` signs one out: its token is refused from then on and its open
 streams end at once. `tailscale serve` stays on; `tailscale serve --https=443 off` ends it.
 
+The phone app signs itself out this way when the person removes the computer on the phone or scans a new code of it.
+
 Only the person may add, list or remove devices: an agent's session gets `Forbidden`.
 
 ## DEV4. What gets in

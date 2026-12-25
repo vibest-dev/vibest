@@ -1,4 +1,4 @@
-import type { Computer } from "@vibest/app-api/pairing"
+import { type Computer, signOut } from "@vibest/app-api/pairing"
 import { Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
 
@@ -30,15 +30,19 @@ export interface ComputerStore {
 const ids = async (): Promise<readonly string[]> =>
   Schema.decodeUnknownSync(Ids)((await SecureStore.getItemAsync(LIST)) ?? "[]")
 
+const saved = async (id: string): Promise<readonly Computer[]> => {
+  const text = await SecureStore.getItemAsync(keyOf(id))
+
+  return text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]
+}
+
 export const deviceStore: ComputerStore = {
   demoOnly: false,
-  read: async () => {
-    const saved = await Promise.all((await ids()).map((id) => SecureStore.getItemAsync(keyOf(id))))
-
-    return saved.flatMap((text) => (text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]))
-  },
+  read: async () => (await Promise.all((await ids()).map(saved))).flat(),
   add: async (computer) => {
     const known = await ids()
+
+    for (const before of await saved(computer.id)) void signOut(before)
 
     await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
 
@@ -46,6 +50,8 @@ export const deviceStore: ComputerStore = {
       await SecureStore.setItemAsync(LIST, JSON.stringify([...known, computer.id]), options)
   },
   remove: async (id) => {
+    for (const computer of await saved(id)) void signOut(computer)
+
     await SecureStore.setItemAsync(LIST, JSON.stringify((await ids()).filter((each) => each !== id)), options)
     await SecureStore.deleteItemAsync(keyOf(id))
   },
