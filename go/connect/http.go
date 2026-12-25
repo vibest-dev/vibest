@@ -41,16 +41,7 @@ func parseUint(text string, base int) (uint64, error) {
 }
 
 func parseContentLength(value string) (uint64, bool) {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return 0, false
-	}
-	for i := 0; i < len(trimmed); i++ {
-		if !isDigit(trimmed[i]) {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseUint(trimmed, 10, 64)
+	parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
 	return parsed, err == nil
 }
 
