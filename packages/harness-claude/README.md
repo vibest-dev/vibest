@@ -9,6 +9,9 @@ the clients for the person's answer, and the module runs the same command for a 
   report failures. Claude subagent loops (`agentId` set) do not report execution ends.
 - The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
+- A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
+  background helper has ended. The plugin reports it as `{ type: "started" }` and its end with `own: true`, so vibestd
+  records its reply and sends nobody a message.
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
   refuses it. It tries for 2 s, then again after 100, 300 and 900 ms; when nothing answers, the call is refused.
 - **Requests to the person.** `PermissionRequest` in `hooks/hooks.json` runs beside Claude's open dialog, for a permission,

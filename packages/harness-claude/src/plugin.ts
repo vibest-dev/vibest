@@ -150,6 +150,7 @@ export function register(on: On) {
   let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
+  let begun: "prompted" | "own" | undefined
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
@@ -175,6 +176,7 @@ export function register(on: On) {
     if (!launchOpen || execution === undefined || bound !== undefined) return
     launchOpen = false
     bound = execution
+    begun = "prompted"
     initialPending = execution
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
@@ -395,7 +397,6 @@ export function register(on: On) {
 
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
-      const typed = origin === "composer" || origin === "bridge"
       launchOpen = false
 
       if (origin === "composer" && initialPending !== undefined) {
@@ -405,10 +406,17 @@ export function register(on: On) {
       }
 
       bound = undefined
+      begun = "prompted"
 
-      return typed
-        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
-        : Promise.resolve()
+      return report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
+    })
+
+  const reportOwnTurn = (host: Host) =>
+    inOrder(() => {
+      if (begun !== undefined) return Promise.resolve()
+      begun = "own"
+
+      return report(host, hookRoute("claude", "prompt"), { type: "started" }, bind(host))
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
@@ -417,6 +425,7 @@ export function register(on: On) {
 
     return inOrder(() => {
       bound = undefined
+      begun = "prompted"
 
       return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.messageIds }, bind(host))
     })
@@ -475,26 +484,28 @@ export function register(on: On) {
 
   on("turn.start", async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
+    const host = nativeHost($)
     turnSeen = true
     running = e.turnId
-    void abortInterrupted(nativeHost($))
+    void abortInterrupted(host)
 
     if (woke) {
       woke = false
-      void ask(nativeHost($))
+      void ask(host)
     }
 
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {
-      const host = nativeHost($)
       queued.splice(0, queued.length, ...queued.filter((q) => !started.includes(q)))
       initialPending = undefined
-
-      if (await identity(host).catch(() => undefined))
-        for (const q of started)
-          void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
     }
+
+    if (!(await identity(host).catch(() => undefined))) return next(e)
+
+    for (const q of started)
+      void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
+    void reportOwnTurn(host)
 
     return next(e)
   })
@@ -554,7 +565,9 @@ export function register(on: On) {
       if (who) {
         void inOrder(async () => {
           const executionId = bound
+          const own = begun === "own"
           bound = undefined
+          begun = undefined
           initialPending = undefined
           launchOpen = false
           const rateLimits = await host.rateLimits().catch(() => undefined)
@@ -570,6 +583,7 @@ export function register(on: On) {
                 : "error: the execution ended on an API error",
             }),
             ...(executionId !== undefined && { executionId }),
+            ...(own && { own }),
             ...(rateLimits !== undefined && { rateLimits }),
           })
         })
@@ -631,11 +645,11 @@ export function register(on: On) {
         return next(event)
       }
 
-      if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
+      if (event.origin.kind !== "composer" && event.origin.kind !== "bridge") return next(event)
+      initialPending = undefined
 
       if (!(await identity(host).catch(() => undefined))) return next(event)
-      const typed = event.origin.kind === "composer" || event.origin.kind === "bridge"
-      const wake = typed ? WAKE.exec(event.text.trim())?.[1] : undefined
+      const wake = WAKE.exec(event.text.trim())?.[1]
 
       const woken =
         wake === undefined ? undefined : await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
