@@ -98,9 +98,15 @@ export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
     WHERE i.recipient_session_id = ${id} AND i.status = 'pending' AND i.recipient_execution_id IS NULL
     LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
 
-export const unhandedTaskWhere = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql`recipient_session_id = ${sessionId} AND id = (SELECT message_id FROM session WHERE id = ${sessionId})
+const unhanded = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`recipient_session_id = ${sessionId}
     AND (status = 'pending' OR (status = 'delivering' AND recipient_execution_id IS NULL))`
+
+export const unhandedTaskWhere = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`${unhanded(sql, sessionId)} AND id = (SELECT message_id FROM session WHERE id = ${sessionId})`
+
+export const unhandedRequestWhere = (sql: SqlClient.SqlClient, sessionId: string, request: string) =>
+  sql`${unhanded(sql, sessionId)} AND request_id = ${request}`
 
 export const moveInbox = (
   sql: SqlClient.SqlClient,
@@ -258,6 +264,8 @@ export type Answered = Pick<Attention.Info, "attentionId" | "summary">
 
 const answer = (item: Answered, text: string) =>
   `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
+
+export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
 
 export const queueSend = (
   sql: SqlClient.SqlClient,

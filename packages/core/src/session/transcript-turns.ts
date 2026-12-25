@@ -2,6 +2,7 @@ import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
 import { SPILLED, WAKE_LINE } from "../inbox/spill.ts"
+import { withoutItemId } from "../inbox/sql.ts"
 import { detailOf } from "./replies.ts"
 import { handoffOf } from "./system-prompt.ts"
 
@@ -56,7 +57,7 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
 
 const messageOf = (row: Row, failed?: string | null): T.InboxMessage => ({
   messageId: row.id,
-  text: detailOf([{ ...row, text: row.handoff ? handoffOf(row.text) : row.text }])[0]!.text,
+  text: withoutItemId(detailOf([{ ...row, text: row.handoff ? handoffOf(row.text) : row.text }])[0]!.text),
   ...(row.sender.type !== "user" && { sender: row.sender }),
   ...(failed && { failed }),
 })

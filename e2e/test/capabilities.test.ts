@@ -136,6 +136,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
   ],
   ["WF8", "packages/cli/test/integration/sessions/workflow.test.ts"],
+  ["WF9", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
   [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",

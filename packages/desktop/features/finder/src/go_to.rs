@@ -14,14 +14,13 @@ use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
-use vibest_ui::dialog::confirm;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
 use vibest_ui::style::{CHROME_ICON, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{GO_TO, LISTS};
+use crate::GO_TO;
 
 const TILE: f32 = 18.0;
 
@@ -63,11 +62,7 @@ pub fn choices(app: &App) -> Choices {
     ];
     Choices {
         own: GO_TO,
-        heard: LISTS,
-        asks: match cfg!(target_os = "macos") {
-            true => "Go to a project, a session or a terminal; ⌃D closes its tab",
-            false => "Go to a project, a session or a terminal; Ctrl+D closes its tab",
-        },
+        asks: "Go to a project, a session or a terminal",
         sections,
     }
 }
@@ -107,7 +102,7 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
     let tab = session_tab_key(&at, &on);
     let harness = row_of(&of.session.harness);
     let words = format!("{project} {}", status_label_of(status).unwrap_or_default());
-    let choice = Choice::new(&tab, &of.session.title, move |app, _| {
+    Choice::new(&tab, &of.session.title, move |app, _| {
         app[&STORE].open_session(&at, &on)
     })
     .words(words)
@@ -125,11 +120,7 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
         let p = k.ext::<Palette>();
         let end = row().center_y().gap(INLINE_GAP);
         end.children(status_word(status, &p)).child(place(&project, &p))
-    });
-    match store.tabs(&group.key).iter().find(|entry| entry.key() == tab) {
-        Some(entry) => closes(choice, group, entry),
-        None => choice,
-    }
+    })
 }
 
 /// The terminals in the panes of a tab. The first pane has the tab's name.
@@ -155,24 +146,7 @@ fn in_tab(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Choice> {
             .here(is_shown && layout.focused() == pane)
             .lead(move |_, k| apps::tile(runs, TILE, None, k))
             .end(move |_, k| place(&name, &k.ext::<Palette>()));
-        Some(match opens_tab {
-            true => closes(choice, group, tab),
-            false => choice,
-        })
+        Some(choice)
     });
     panes.collect()
-}
-
-/// Lets Ctrl-D close the tab of a row, once the person said yes when there is something to ask first.
-fn closes(choice: Choice, group: &ProjectGroup, tab: &TabEntry) -> Choice {
-    if !tab.closable() {
-        return choice;
-    }
-    let (project, tab) = (group.key.clone(), tab.key());
-    choice.on_close(move |app, _| {
-        if let Some(closing) = app[&STORE].close_tabs(&project, &[tab]) {
-            let (title, words) = (closing.title.clone(), closing.text.clone());
-            confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
-        }
-    })
 }

@@ -1,0 +1,45 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    }
+  },
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Fix the retry test\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))"
+  ]
+}

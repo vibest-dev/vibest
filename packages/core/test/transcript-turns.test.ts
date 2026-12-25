@@ -11,6 +11,7 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Attention } from "@vibest/schema/attention"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
@@ -239,6 +240,26 @@ describe("Transcript turns", () => {
           [[late.id, "vibest", "A note"]],
         ])
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, deliver } = yield* start
+
+      const item = {
+        attentionId: Attention.ID.make("att_2ad8a2c4f001AAAAAAAAAAAAAA"),
+        summary: "Which wait should the shop use?",
+      }
+
+      const answered = (yield* inbox.sendOnce(S, "25 s", { type: "user" }, undefined, undefined, item))!.row!
+      const told = `Re: "${item.summary}"\n25 s`
+      assert.strictEqual(answered.text, `Re: ${item.attentionId} "${item.summary}"\n25 s`)
+      assert.strictEqual((yield* transcript.page(S, { limit: 50 })).waiting?.at(-1)?.text, told)
+
+      yield* deliver([answered.id])
+      say("user", 101_000, text(answered.text))
+      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [[[answered.id, undefined, told]]])
+    }).pipe(Effect.provide(layer)),
   )
 
   it.effect("a message waits on the page until the conversation has it; one that failed says why until the next", () =>

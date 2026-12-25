@@ -23,6 +23,9 @@ use vibest_ui::theme::Palette;
 use crate::list::ROW;
 use crate::{CHANGES, comments, unreadable, with_page};
 
+/// The lines of the open file.
+pub const LINES: &str = "diff-lines";
+
 /// The diff on screen.
 #[derive(Default)]
 pub struct Shown {
@@ -90,7 +93,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(text(state).font(META).color(status_color(file.status, p)))
-        .child(path.truncate().grow(1.0).shrink().min_w(0.0))
+        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
     let diff = DiffView::new(
@@ -110,7 +113,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let diff = comments::on_lines(diff, shown, k).build(app, k);
     part()
         .child(header)
-        .child(part().key("diff-lines").child(diff))
+        .child(part().key(LINES).child(diff))
         .children(words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note")))
 }
 

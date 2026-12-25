@@ -7,6 +7,7 @@ import { Clock, Context, Deferred, Effect, Layer, type Schema } from "effect"
 import { Bus } from "../bus.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
+import { SessionLive } from "./live.ts"
 import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionRequests from "./requests.ts"
@@ -43,11 +44,17 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const sessionLive = yield* SessionLive.Service
     const sessionStore = yield* SessionStore.Service
     const nextId = yield* identifierSequence("ascending")
     const open = new Map<string, Open>()
 
-    const changed = (sessionId: Session.Id) => bus.publish(Session.Event.RequestChanged, { sessionId })
+    const changed = (sessionId: Session.Id) =>
+      Effect.gen(function* () {
+        const asking = [...open.values()].some((request) => request.sessionId === sessionId)
+        yield* sessionLive.setAsking(sessionId, asking)
+        yield* bus.publish(Session.Event.RequestChanged, { sessionId })
+      })
 
     const settle = (sessionId: Session.Id, call: string) => {
       const settled = [...open.values()].find((request) => request.sessionId === sessionId && request.call === call)
@@ -100,5 +107,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, SessionStore.node, PlatformNode.secureRandom],
+  deps: [Bus.node, SessionLive.node, SessionStore.node, PlatformNode.secureRandom],
 })

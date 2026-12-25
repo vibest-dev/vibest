@@ -3,7 +3,7 @@
 //!
 //! A list to choose from by typing.
 
-use rune::{Chord, ChordKey, ChordMod, Cx, El, KeyEvent, TextEdit, Transition, Tx, col, el};
+use rune::{Cx, El, KeyEvent, TextEdit, Transition, Tx, col, el};
 use rune_kit::headless::Dialog;
 use rune_kit::list_nav::{NavAction, NavPolicy, page_size};
 use rune_kit::{Kit, KitCx as _, PopupItem, PopupList, TextInput, popover};
@@ -21,8 +21,6 @@ const TOP: f32 = 70.0;
 const HEIGHT: f32 = 400.0;
 const FIELD: f32 = 40.0;
 const LIST: &str = "choices";
-/// Closes what a row stands for.
-const CLOSE: Chord = Chord::new(ChordKey::Char('d')).with(ChordMod::Ctrl);
 
 type Does = Box<dyn FnOnce(&mut App, &mut Tx)>;
 type Draw = Box<dyn Fn(&App, &Kit) -> El>;
@@ -37,7 +35,6 @@ pub struct Choice {
     end: Option<Draw>,
     is_here: bool,
     pick: Does,
-    close: Option<Does>,
 }
 
 impl Choice {
@@ -51,7 +48,6 @@ impl Choice {
             end: None,
             is_here: false,
             pick: Box::new(pick),
-            close: None,
         }
     }
 
@@ -79,12 +75,6 @@ impl Choice {
         self
     }
 
-    /// What Ctrl-D does, once the list is gone.
-    pub fn on_close(mut self, close: impl FnOnce(&mut App, &mut Tx) + 'static) -> Self {
-        self.close = Some(Box::new(close));
-        self
-    }
-
     fn item(&self, app: &App, k: &Kit) -> PopupItem {
         let item = PopupItem::new(&self.id, &self.name);
         let item = match &self.lead {
@@ -105,8 +95,6 @@ pub type Section = (String, Vec<Choice>);
 pub struct Choices {
     /// The command that opens it, and closes it again.
     pub own: &'static str,
-    /// The commands whose keys are heard while it is open, its own too.
-    pub heard: &'static [&'static str],
     /// What the field says while it is empty.
     pub asks: &'static str,
     pub sections: Vec<Section>,
@@ -136,7 +124,7 @@ pub fn choose(app: &mut App, choices: Choices) {
     });
 }
 
-pub fn close(app: &mut App) {
+fn close(app: &mut App) {
     app[&CHOOSING] = None;
 }
 
@@ -210,32 +198,12 @@ impl Choosing {
 
 pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(open) = &app[&CHOOSING] else { return };
-    let (k, choices) = (cx.kit(), &open.choices);
-    dialog(choices.own, choices.asks, choices.heard, open.view(app, &k), close, &k).build(over);
-}
-
-/// Puts a list over the page, open while it is drawn. The key that closes a tab closes it, and the keys of `heard` do
-/// what they do.
-pub fn dialog(
-    own: &'static str,
-    label: &'static str,
-    heard: &'static [&'static str],
-    list: El,
-    close: fn(&mut App),
-    k: &Kit,
-) -> Dialog {
-    let list = list.on_action_id("tab.close", move |app: &mut App, _: &mut Tx| {
-        close(app);
-        true
-    });
-    let list = heard.iter().copied().fold(list, |list, command| {
-        list.on_action_id(command, move |app: &mut App, tx: &mut Tx| app.run(command, tx))
-    });
+    let k = cx.kit();
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(k, list, RADIUS).transition(Transition::none());
-    Dialog::new(own)
+    let list = popover::raised(&k, open.view(app, &k), RADIUS).transition(Transition::none());
+    Dialog::new(open.choices.own)
         .open(true)
-        .label(label)
+        .label(open.choices.asks)
         .scrim(el().fill(k.c.scrim).transition(Transition::none()))
         .layer_box(
             col()
@@ -246,6 +214,7 @@ pub fn dialog(
         )
         .on_close(close)
         .content(list)
+        .build(over);
 }
 
 fn mark(app: &mut App, at: usize) {
@@ -266,15 +235,7 @@ fn point(app: &mut App, line: usize) {
 fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(open) = &app[&CHOOSING] else { return false };
     let rows = open.rows();
-    let chosen = rows.get(open.at).map(|(_, row)| (row.id.clone(), row.close.is_some()));
-    if CLOSE.matches_tx(event, tx) {
-        if let Some((id, true)) = chosen
-            && let Some(close) = take(app, &id).and_then(|row| row.close)
-        {
-            close(app, tx);
-        }
-        return true;
-    }
+    let chosen = rows.get(open.at).map(|(_, row)| row.id.clone());
     let keys = NavPolicy::search_list(open.field.text.is_empty());
     match keys.decode(event, page_size(HEIGHT, MENU_ROW)) {
         Some(NavAction::Move { step, .. }) => {
@@ -283,7 +244,7 @@ fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Some(NavAction::Activate) => {
-            if let Some((id, _)) = chosen {
+            if let Some(id) = chosen {
                 pick(app, &id, tx);
             }
         }
@@ -292,15 +253,11 @@ fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Closes the list for one of its rows.
-fn take(app: &mut App, id: &str) -> Option<Choice> {
-    let sections = app[&CHOOSING].take()?.choices.sections;
-    let mut rows = sections.into_iter().flat_map(|(_, rows)| rows);
-    rows.find(|row| row.id == id)
-}
-
+/// Closes the list and does what a row of it says.
 fn pick(app: &mut App, id: &str, tx: &mut Tx) {
-    if let Some(row) = take(app, id) {
+    let sections = app[&CHOOSING].take().map(|open| open.choices.sections);
+    let mut rows = sections.into_iter().flatten().flat_map(|(_, rows)| rows);
+    if let Some(row) = rows.find(|row| row.id == id) {
         (row.pick)(app, tx);
     }
 }

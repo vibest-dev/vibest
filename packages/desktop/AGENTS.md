@@ -30,15 +30,17 @@ pub static TABS: Slot<Tabs> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&TABS)
-        .command(Command::new("tab.rename", "Rename tab", rename).keys(&["f2"]).when(|app| app[&TABS].is_any()))
+        .command(Command::new("tab.rename", "Rename tab", rename).when(|app| app[&TABS].is_any()))
         .layer(Layer::Dialog, rename_dialog);
 }
 ```
 
 - Every view is `fn(&App, &mut Cx<App>) -> El` and every handler gets `&mut App`. Both reach state by its slot, as
   `app[&TABS]`. Changing a slot draws again what was drawn from it.
-- What a person can have done is a command, once: the palette, the menu bar, the list of shortcuts and the keys all read
-  that table. A key whose command cannot run now goes on to the program in the terminal.
+- What a person can have done is a command, once: the palette, the menu bar and the keys all read that table. One without
+  a button is an item of the menu bar.
+- The keys are fixed: `.keys(&["cmd+m"])` is for what every Mac app has and for what writes in a terminal, and nothing else
+  gets one. Every other key goes to the program in the terminal, and so does one whose command cannot run now.
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
@@ -46,7 +48,7 @@ pub fn register(app: &mut Builder) {
   else. When nothing has it, the pane in front gets it: nobody has to give it back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 - What the window shows is `app[&STORE]` of `crates/client`, and the person's settings and themes are `app[&FILES]`.
-  `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the keys, the menu bar and `state.json`
+  `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the menu bar and `state.json`
   follow them. A feature only reads them and calls their methods.
 - The first bar of a page (`shell/view.rs`) is made by the shell, which knows about the traffic lights and the hidden
   sidebar. It hands it to the feature that draws the page, which puts its own buttons in it.
@@ -147,7 +149,8 @@ shortest.
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
   ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying
-  from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. When more than one
+  from a field. `{ "t": 0.1, "menu": "panel.toggle" }` clicks the item of the menu bar with that command, and fails when it
+  is grey. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. When more than one
   has it, such as the `plus` on each line of a diff, the first is taken; `df0.n2/gutter/plus` names the line too. A key
   with a name is written `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has

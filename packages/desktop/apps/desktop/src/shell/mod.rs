@@ -17,7 +17,7 @@ use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
 use vibest_client::store::{Event, STORE, Store};
-use vibest_feature_panes::Terminals;
+use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
 use vibest_ui::look::{self, Look};
@@ -54,41 +54,44 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         Some(place) => window.window_placement(place::restored(place)),
         None => window.centered(),
     };
+    let mut app = App::new(crate::PARTS);
+    vibest_feature_project::join(
+        &mut app,
+        vibest_feature_project::Agents {
+            look: vibest_feature_panes::look,
+            menu: vibest_feature_panes::open_agent_menu,
+        },
+    );
+    app.put(&STORE, started.store);
+    app.put(&FILES, started.files);
+    app.put(
+        &FRAME,
+        Frame {
+            start_vibest: started.start_vibest,
+            keeper: started.keeper,
+            is_first: place.is_none(),
+            place: place.unwrap_or_else(place::first),
+            has_moved: false,
+            store: app.version(&STORE),
+            files: None,
+        },
+    );
+    let terminals = Terminals {
+        view: panes::pane,
+        choose: panes::choose,
+        wait: panes::wait,
+        is_waiting: panes::is_waiting,
+    };
+    let chats = Chats {
+        view: vibest_feature_chat::view,
+        choose: vibest_feature_chat::choose,
+    };
+    vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
+    panes::join(&mut app, vibest_feature_panes::look_into);
+    vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
     window
-        .init(move || {
-            let mut app = App::new(crate::PARTS);
-            vibest_feature_project::join(
-                &mut app,
-                vibest_feature_project::Agents {
-                    look: vibest_feature_panes::look,
-                    menu: vibest_feature_panes::open_agent_menu,
-                },
-            );
-            app.put(&STORE, started.store);
-            app.put(&FILES, started.files);
-            app.put(
-                &FRAME,
-                Frame {
-                    start_vibest: started.start_vibest,
-                    keeper: started.keeper,
-                    is_first: place.is_none(),
-                    place: place.unwrap_or_else(place::first),
-                    has_moved: false,
-                    store: app.version(&STORE),
-                    files: None,
-                },
-            );
-            let terminals = Terminals {
-                view: panes::pane,
-                choose: panes::choose,
-                wait: panes::wait,
-                is_waiting: panes::is_waiting,
-            };
-            vibest_feature_panes::join(&mut app, terminals, vibest_feature_hub::show_ask);
-            panes::join(&mut app, vibest_feature_panes::look_into);
-            vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
-            app
-        })
+        .keymap(app.keymap())
+        .init(move || app)
         .transparent(true)
         .on_placement(place::moved)
         .on_visibility(|app, is_visible, _| app[&STORE].set_visible(is_visible))
@@ -108,7 +111,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
-    crate::menu_bar::on_window_focus(app, on);
 }
 
 /// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.
@@ -147,7 +149,7 @@ fn hear(app: &mut App, tx: &mut Tx) {
     }
 }
 
-/// Gives the window the person's colours, fonts, zoom and keys, at the start and when they are different.
+/// Gives the window the person's colours, fonts and zoom, at the start and when they are different.
 fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
     if app[&FRAME].files == Some(app.version(&FILES)) {
         return false;
@@ -166,11 +168,7 @@ fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
         light: files.light().clone(),
         dark: files.dark().clone(),
     };
-    let keys = files.keys().clone();
     look::set(app, look, tx);
-    let wrong = app.bind(&keys);
-    tx.set_keymap(app.keymap());
-    app[&FILES].set_wrong_keys(wrong);
     let version = app.version(&FILES);
     app[&FRAME].files = Some(version);
     true
