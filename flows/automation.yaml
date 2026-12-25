@@ -1,0 +1,13 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- tapOn: Automation
+- extendedWaitUntil:
+    visible: PR gate
+    timeout: 15000
+- takeScreenshot: automation
+- tapOn: PR gate
+- extendedWaitUntil:
+    visible: Run now
+    timeout: 15000
+- takeScreenshot: automation-detail

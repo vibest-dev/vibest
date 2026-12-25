@@ -1,0 +1,4 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- takeScreenshot: projects

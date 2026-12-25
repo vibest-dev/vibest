@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- tapOn: vibest
+- tapOn: Agents
+- tapOn: Live state
+- extendedWaitUntil:
+    visible: Message Live state
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: agent
+- tapOn: Message Live state
+- inputText: Also run the Android build
+- takeScreenshot: agent-typing
+- tapOn: Send
+- extendedWaitUntil:
+    visible: "Done: .*"
+    timeout: 15000
+- takeScreenshot: agent-answered

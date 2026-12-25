@@ -1,0 +1,16 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- tapOn: vibest
+- extendedWaitUntil:
+    visible: To review
+    timeout: 15000
+- takeScreenshot: project-overview
+- tapOn: Agents
+- extendedWaitUntil:
+    visible: Reviewer
+    timeout: 15000
+- takeScreenshot: project-agents
+- tapOn: Issues
+- waitForAnimationToEnd
+- takeScreenshot: project-issues
