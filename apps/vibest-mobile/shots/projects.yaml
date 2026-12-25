@@ -29,7 +29,7 @@ appId: dev.vibest.mobile
 - tapOn:
     id: issue-2
 - extendedWaitUntil:
-    visible: "Status"
+    visible: "Status.*"
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: issue
@@ -52,7 +52,7 @@ appId: dev.vibest.mobile
       - hideKeyboard
       - back
 - extendedWaitUntil:
-    visible: "Status"
+    visible: "Status.*"
     timeout: 20000
 - waitForAnimationToEnd
 - tapOn:

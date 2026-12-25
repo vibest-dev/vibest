@@ -1,3 +1,5 @@
+import { useGroups } from "@vibest/app-api/project-data"
+
 import { AgentRow } from "./agent-row.tsx"
 import { useEnded } from "./ended.ts"
 import type { AgentLine } from "./home.ts"
@@ -8,8 +10,8 @@ import { useHome } from "./use-home.ts"
 const FEW = 20
 
 export function AgentSearch({ query, now }: { query: string; now: number }) {
-  const { state, home } = useHome()
-  const ended = useEnded(state.environments.map(({ environmentId }) => ({ environmentId })))
+  const { home } = useHome()
+  const ended = useEnded(useGroups())
   const away = new Set(home.away.map(({ environment }) => environment.environmentId))
   const wanted = query.toLowerCase()
   const isNamed = ({ session }: AgentLine) => session.session.title.toLowerCase().includes(wanted)
@@ -22,17 +24,19 @@ export function AgentSearch({ query, now }: { query: string; now: number }) {
 
   return (
     <>
-      <Section inset={MARK_ROW_INSET}>
-        {found.map((line) => (
-          <AgentRow
-            key={line.session.session.sessionId}
-            line={line}
-            now={now}
-            old={away.has(line.session.session.environmentId)}
-          />
-        ))}
-        {moreFound}
-      </Section>
+      {found.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET}>
+          {found.map((line) => (
+            <AgentRow
+              key={line.session.session.sessionId}
+              line={line}
+              now={now}
+              old={away.has(line.session.session.environmentId)}
+            />
+          ))}
+          {moreFound}
+        </Section>
+      )}
       {earlier.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (
@@ -41,6 +45,7 @@ export function AgentSearch({ query, now }: { query: string; now: number }) {
           {moreEarlier}
         </Section>
       )}
+      {ended.loading ? <Loading label="Looking for earlier agents" /> : null}
     </>
   )
 }
