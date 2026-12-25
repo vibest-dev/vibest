@@ -6,7 +6,7 @@ import { SEND_FILES_LIMIT } from "@vibest/schema/session"
 import { Effect } from "effect"
 
 test(
-  "the person sees what waits for a session and takes their own message back with its files, not with those a text quotes",
+  "the person sees what waits for a session and takes their own message back with its files, also one that failed, not with those a text quotes",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id, inboxStore } = yield* runWorking(repo)
@@ -64,6 +64,9 @@ test(
       user["experimental.session.takeBack"]({ params: { sessionId: id, messageId } })
 
     assert.deepStrictEqual(yield* remove(quote.id), { text: mine!.text, files: [] })
+    yield* inboxStore.setInboxStatus(id, [mine!.id], "failed", "pending", undefined, "the terminal closed")
+    const failed = (yield* waiting)?.find(({ messageId }) => messageId === mine!.id)
+    assert.deepInclude(failed, { delivery: "queue", failed: "the terminal closed" })
     assert.deepStrictEqual(yield* remove(mine!.id), {
       text: "What is wrong here?",
       files: [picture, { ...picture, name: "shot-2.png" }],

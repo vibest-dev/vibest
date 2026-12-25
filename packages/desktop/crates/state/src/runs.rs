@@ -6,8 +6,6 @@ use vibest_api::types::{
     SessionChatControlEffort, SessionChatControlEffortType, SessionChatControlModel, SessionChatControlModelType,
 };
 
-use crate::model::millis;
-
 /// A model or an effort to choose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
@@ -120,11 +118,10 @@ pub struct Used {
 
 /// None as long as the agent did not say it.
 pub fn used(chat: &SessionChat) -> Option<Used> {
-    let context = chat.context.as_ref()?;
-    let window = Some(millis(&context.window) as i64).filter(|window| *window > 0)?;
-    let tokens = (millis(context.tokens.as_ref()?) as i64).clamp(0, window);
-    let share = tokens as f32 / window as f32;
-    let (percent, of) = ((share * 100.0).round(), thousands(window));
+    let context = chat.context.as_ref().filter(|context| context.window > 0)?;
+    let tokens = context.tokens?.clamp(0, context.window);
+    let share = tokens as f32 / context.window as f32;
+    let (percent, of) = ((share * 100.0).round(), thousands(context.window));
     Some(Used {
         share,
         words: format!("{percent}% of the context used · {} of {of}", thousands(tokens)),

@@ -34,8 +34,7 @@ export const layer = Layer.effect(
 
         return yield* locks.withLock(id)(
           Effect.gen(function* () {
-            const waiting = yield* inboxStore.pendingInbox(id)
-            const row = waiting.find((r) => r.id === messageId && r.sender.type === "user")
+            const row = (yield* inboxStore.recallable(id)).find((r) => r.id === messageId)
 
             if (row === undefined) return yield* notWaiting
             const { text, files } = yield* attachments.shown(session, row)
@@ -48,7 +47,7 @@ export const layer = Layer.effect(
               id,
               [messageId],
               "dropped",
-              "pending",
+              row.status,
               undefined,
               TAKEN_BACK,
             )

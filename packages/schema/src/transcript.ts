@@ -104,7 +104,7 @@ export const InboxMessage = Schema.Struct({
   }),
   delivery: Schema.optionalKey(Delivery).annotate({
     description:
-      "Only while the person can take it back (experimental.session.takeBack): queue waits for the end of the turn, steer for the next step",
+      "Only while the person can take it back (experimental.session.takeBack), also when it failed: queue waits for the end of the turn, steer for the next step",
   }),
   failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
 }).annotate({ identifier: "SessionInboxMessage" })
