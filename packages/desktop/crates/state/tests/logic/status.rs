@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use vibest_api::types::{SessionNeeds, SessionRef};
-use vibest_state::handoff::usage_limit;
+use vibest_state::handoff::{Handoff, handoff_reply, interrupts_turn, usage_limit};
 use vibest_state::model::{AgentStatus, failure, shown_status};
 use vibest_state::watch::apply_event;
 
@@ -43,6 +43,47 @@ fn an_agent_that_failed_reads_error_until_somebody_has_looked() {
     session.session.needs = Some(None);
     assert_eq!(shown_status(&session), AgentStatus::Idle);
     assert_eq!(failure(&session), None);
+}
+
+#[test]
+fn a_root_moves_in_its_project_and_a_helper_hands_off_in_place() {
+    let mut session = watched(&json!({ "scenario": "machines" })).sessions.remove(0);
+    session.session.parent_session_id = None;
+    let choice = json!({"harness":"pi","provider":"demo","model":"small"});
+    let request = |s: &vibest_state::model::Session| Handoff::new(s, serde_json::from_value(choice.clone()).unwrap());
+    let Handoff::Move(to, input) = request(&session) else {
+        panic!()
+    };
+    assert_eq!(
+        to,
+        vibest_api::Target::project(session.environment_id(), &session.session.project_id)
+    );
+    assert_eq!(
+        json!(input),
+        json!({
+            "sessionId":session.id(), "harnessSession":"move", "runtime":"hc", "focus":false,
+            "harness":"pi", "provider":"demo", "model":"small"
+        })
+    );
+    session.session.parent_session_id = Some("ses_000000000016FixtureFixture".try_into().unwrap());
+    let Handoff::Helper(to, id, input) = request(&session) else {
+        panic!()
+    };
+    assert_eq!(to, vibest_api::Target::environment(session.environment_id()));
+    assert_eq!(id, session.id());
+    assert_eq!(json!(input), choice);
+    let ack =
+        json!({"sessionId":session.id(),"message":"Switched", "notes":[{"message":"Set up here", "fix":"Try this"}]});
+    assert_eq!(
+        handoff_reply(serde_json::from_value(ack).unwrap()),
+        "Switched\nSet up here\nTry this"
+    );
+    session.session.execution =
+        serde_json::from_value(json!({"executionId":1,"outcome":null,"summary":"","endedAt":null})).unwrap();
+    assert!(interrupts_turn(&session));
+    session.session.execution =
+        serde_json::from_value(json!({"executionId":1,"outcome":"failed","summary":"","endedAt":1})).unwrap();
+    assert!(!interrupts_turn(&session));
 }
 
 #[test]

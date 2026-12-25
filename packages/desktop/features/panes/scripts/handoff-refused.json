@@ -36,6 +36,7 @@
     { "t": 3.6, "type": "tap", "key": "question-yes" }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Couldn't hand off Reviewer\")",
     "any(.elements[]; .text == \"The new program did not become ready.\")",
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")"
   ]

@@ -1,13 +1,15 @@
+use std::collections::HashMap;
+
 use rune::{Cx, El, Tx, col, el, row, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Button, Kit, KitCx as _, popover};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, pane_of};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::confirm_text::confirm_title;
-use vibest_state::handoff::Destination;
+use vibest_state::handoff::{Destination, Handoff, handoff_reply, interrupts_turn};
 use vibest_state::harness::harness_view;
 use vibest_state::model::Session;
 use vibest_ui::apps::{harness_label, row_of, tile};
@@ -31,8 +33,12 @@ struct Picker {
 }
 
 static PICKER: Slot<Option<Picker>> = Slot::new();
-static SENDING: Slot<Vec<Job<(String, MessageResult)>>> = Slot::new();
-type MessageResult = Result<String, String>;
+static SENDING: Slot<HashMap<String, Job<Reply>>> = Slot::new();
+
+struct Reply {
+    title: String,
+    result: Result<String, Error>,
+}
 
 pub fn register(app: &mut Builder) {
     app.slot(&PICKER)
@@ -71,14 +77,17 @@ fn list(app: &mut App, destination: Destination) {
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    if let Some(at) = app[&SENDING].iter().position(Job::is_ready) {
-        if let Some((key, result)) = app[&SENDING].remove(at).take() {
-            let message = match result {
-                Ok(title) => Message::new(Kind::Done, title),
-                Err(why) => Message::new(Kind::Failed, "Couldn't hand off the session").text(why),
-            };
-            messages::show(app, message.key(key), tx);
-        }
+    let ready = app[&SENDING]
+        .iter_mut()
+        .find_map(|(key, job)| Some((key.clone(), job.take()?)));
+    if let Some((key, reply)) = ready {
+        app[&SENDING].remove(&key);
+        let message = match reply.result {
+            Ok(words) if words.is_empty() => Message::new(Kind::Done, reply.title),
+            Ok(words) => Message::new(Kind::Done, reply.title).text(words),
+            Err(error) => Message::new(Kind::Failed, reply.title).text(error.message()),
+        };
+        messages::show(app, message.key(key), tx);
         return true;
     }
     let Some(picker) = &app[&PICKER] else { return false };
@@ -156,26 +165,42 @@ fn models(app: &mut App, session: Session, destination: Destination, page: Harne
 }
 
 fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput) {
+    let session = app[&STORE].session_at(&pane_of(session)).unwrap_or(session);
     let title = match session.session.title.as_str() {
         "" => session.id(),
         title => title,
     };
     let question = confirm_title("Hand off", title);
-    let words = format!("{name} will continue in the same folder with this session’s messages.");
-    let to = Target::environment(session.environment_id());
-    let id = session.id().to_owned();
+    let mut words = format!("{name} will continue in the same folder with this session’s messages.");
+    if interrupts_turn(session) {
+        words.push_str(" This will cut off the current turn.");
+    }
+    let request = Handoff::new(session, input);
     let key = format!("handoff-{}", session.key());
     let progress = format!("Handing off {title} to {name}…");
     let done = format!("Handed off {title} to {name}");
+    let failed = format!("Couldn't hand off {title}");
     confirm(app, question, words, "Hand off", move |app, tx| {
+        if app[&SENDING].contains_key(&key) {
+            return messages::failed(app, failed, "A handoff is already in progress.", tx);
+        }
         messages::show(app, Message::new(Kind::Info, progress).key(&key).stays(), tx);
         let store = &app[&STORE];
         let client = store.client().clone();
         let job = store.work().start(async move {
-            let result = client.session_handoff(&to, &id, &input).await;
-            (key, result.map(|_| done).map_err(|error| error.message()))
+            let result = match request {
+                Handoff::Move(to, input) => client
+                    .session_launch(&to, &input)
+                    .await
+                    .map(|ack| ack.routing_summary.unwrap_or_default()),
+                Handoff::Helper(to, id, input) => client.session_handoff(&to, &id, &input).await.map(handoff_reply),
+            };
+            Reply {
+                title: if result.is_ok() { done } else { failed },
+                result,
+            }
         });
-        app[&SENDING].push(job);
+        app[&SENDING].insert(key, job);
     });
 }
 

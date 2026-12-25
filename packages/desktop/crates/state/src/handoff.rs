@@ -1,11 +1,61 @@
 use jiff::Timestamp;
+use vibest_api::Target;
 use vibest_api::types::{
-    Event, EventSessionExecutionFailedDataFailureKind, EventSessionExecutionUnresolvedDataFailureKind, HarnessModel,
-    SessionExecutionExecutionId, SessionHandoffInput, UsagePage, UsagePageDataItemAccountType,
+    EntryHarnessSession, EntryLaunchInput, Event, EventSessionExecutionFailedDataFailureKind,
+    EventSessionExecutionUnresolvedDataFailureKind, HarnessModel, SessionAck, SessionExecutionExecutionId,
+    SessionHandoffInput, UsagePage, UsagePageDataItemAccountType,
 };
 
 use crate::harness::Harness;
-use crate::model::{Session, has_failed, local_time, millis};
+use crate::model::{Session, has_failed, is_busy, local_time, millis, shown_status};
+
+pub enum Handoff {
+    Move(Target, EntryLaunchInput),
+    Helper(Target, String, SessionHandoffInput),
+}
+
+impl Handoff {
+    pub fn new(session: &Session, choice: SessionHandoffInput) -> Self {
+        if session.session.parent_session_id.is_some() {
+            return Self::Helper(
+                Target::environment(session.environment_id()),
+                session.id().into(),
+                choice,
+            );
+        }
+        // A root moves through launch, which also stops the old process under the project lock.
+        let to = Target::project(session.environment_id(), &session.session.project_id);
+        Self::Move(
+            to,
+            EntryLaunchInput {
+                session_id: Some(session.id().into()),
+                harness_session: Some(EntryHarnessSession::Move),
+                harness: choice.harness,
+                provider: choice.provider,
+                model: choice.model,
+                runtime: Some("hc".into()),
+                focus: Some(false),
+                ..EntryLaunchInput::default()
+            },
+        )
+    }
+}
+
+pub fn interrupts_turn(session: &Session) -> bool {
+    match &session.session.execution {
+        Some(turn) => turn.outcome.is_none(),
+        None => is_busy(shown_status(session)),
+    }
+}
+
+pub fn handoff_reply(ack: SessionAck) -> String {
+    let notes = ack
+        .notes
+        .into_iter()
+        .flatten()
+        .flat_map(|note| std::iter::once(note.message).chain(note.fix));
+    ack.message.into_iter().chain(notes).collect::<Vec<_>>().join("\n")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
