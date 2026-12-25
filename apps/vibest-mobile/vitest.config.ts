@@ -16,6 +16,10 @@ export default defineConfig({
       "expo-symbols": path.join(import.meta.dirname, "test/native.tsx"),
       "expo-haptics": path.join(import.meta.dirname, "test/native.tsx"),
       "react-native-safe-area-context": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-keyboard-controller": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-svg": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-reanimated": path.join(import.meta.dirname, "test/reanimated.tsx"),
+      "@expo/ui/community/bottom-sheet": path.join(import.meta.dirname, "test/bottom-sheet.tsx"),
     },
   },
   test: {
