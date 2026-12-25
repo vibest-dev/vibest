@@ -256,6 +256,7 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
   const given = answers[at] ?? NONE
   const last = at === questions.length - 1
   const answered = (choices[at]?.length ?? 0) > 0
+  const ownWords = question?.options.length === 0 ? "Your answer" : "Or in your own words"
 
   const go = () => {
     if (!last) return setAt(at + 1)
@@ -307,10 +308,10 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
       {open && question.ownWords !== false ? (
         <MessageField
           canSend={answered}
-          label="Or in your own words"
+          label={ownWords}
           onChange={(own) => write(at, own)}
           onSend={go}
-          placeholder="Or in your own words"
+          placeholder={ownWords}
           value={given.own}
         />
       ) : null}
