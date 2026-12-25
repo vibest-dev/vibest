@@ -601,9 +601,6 @@ const goRune = (ch: string): string =>
 const GO_OUTPUTS = new Map([
   ["terminal", "OutputTerminal"],
   ["none", "OutputNone"],
-  ["array", "OutputArray"],
-  ["object", "OutputObject"],
-  ["page", "OutputPage"],
 ])
 
 interface CliField {
