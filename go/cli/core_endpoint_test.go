@@ -134,6 +134,15 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 	}
 }
 
+func TestWorkflowSubmitPassesAnEmptyOutputOn(t *testing.T) {
+	for _, output := range []string{"", "-"} {
+		sent := callEndpoint(t, []string{"workflow", "submit", output}, []byte(""), reply("204 No Content", ""))
+		if sent.out.Code != 0 || len(sent.requests) != 1 || sent.requests[0].Body != `{"output":""}` {
+			t.Errorf("%q: %+v", output, sent)
+		}
+	}
+}
+
 const (
 	protocolRejected     = `{"_tag":"ProtocolRejected","protocol":999,"version":"9.0.0","message":"mismatch","action":"Upgrade it.","method":"session.send","callerProtocol":"20"}`
 	protocolRejectedText = "ProtocolRejected: mismatch\nNext: Upgrade it.\n"
@@ -280,6 +289,8 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.resolve","message":"user only"}`, "Forbidden: user only\n")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "ServerStopping")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
+	checkContractErr(t, h, []string{"workflow", "submit", "{}"}, "InvalidWorkflowOutput")
+	checkContractErr(t, h, []string{"workflow", "submit", "{}"}, "NoOpenWorkflowStep")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HttpError: HTTP 400: plain bad request\n")
 
 	_ = os.Remove(h.sock)

@@ -122,6 +122,8 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["U13", "packages/cli/test/install-sh.test.ts"],
   ["U18", "the npm leg of pnpm verify"],
   ["U20", "the npm leg of pnpm verify"],
+  ["WF1", "packages/core/test/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl"],
+  ["WF2", "packages/core/test/workflow.test.ts and packages/plugin-report-reminder/test/reminder.test.ts"],
   [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",

@@ -38,6 +38,7 @@
 {"status":409,"body":{"_tag":"EnvironmentIncompatible","message":"<message>","action":"Update the side the message names (`vibest upgrade` here, `vibest environment upgrade 00000000-0000-4000-8000-000000000001` there).","actionBy":"caller","environmentId":"00000000-0000-4000-8000-000000000001","targetType":"ssh"}}
 {"status":409,"body":{"_tag":"EnvironmentUpgradeFailed","message":"<message>","action":"Fix what the message names, then run `vibest environment upgrade` again.","actionBy":"caller"}}
 {"status":409,"body":{"_tag":"HeapSnapshotExists","message":"<message>","action":"Give a path that does not exist yet; the existing file was kept.","actionBy":"caller","path":"<path>"}}
+{"status":409,"body":{"_tag":"NoOpenWorkflowStep","message":"No step of a workflow is open in this session","action":"An output that was accepted is stored and cannot be changed; end your turn.","actionBy":"caller"}}
 {"status":409,"body":{"_tag":"ProjectArchiveRefused","message":"<message>","action":"Stop or archive the sessions the message lists, then archive the project again; the project was not archived.","actionBy":"caller"}}
 {"status":409,"body":{"_tag":"ProtocolRejected","message":"<message>","action":"Run `vibest upgrade`, which restarts vibestd and the agents on one version; <method> was not run.","actionBy":"caller","protocol":1,"version":"<version>","method":"<method>","callerProtocol":"<callerProtocol>","generation":1,"callerGeneration":"<callerGeneration>"}}
 {"status":409,"body":{"_tag":"RequestConflict","message":"<message>","action":"Check the original request and its sender before submitting another request.","actionBy":"caller"}}
@@ -53,6 +54,7 @@
 {"status":422,"body":{"_tag":"HeapSnapshotUnwritable","message":"<message>","action":"Give a path in a folder vibestd can write to.","actionBy":"caller","path":"<path>","cause":"<cause>"}}
 {"status":422,"body":{"_tag":"InvalidAttention","message":"<message>","action":"Fix the input as the message says and retry; nothing was recorded.","actionBy":"caller"}}
 {"status":422,"body":{"_tag":"InvalidIssue","message":"<message>","action":"Fix the input as the message says and retry; nothing was recorded.","actionBy":"caller"}}
+{"status":422,"body":{"_tag":"InvalidWorkflowOutput","message":"<message>","action":"Correct it and submit it again; nothing was stored.","actionBy":"caller"}}
 {"status":422,"body":{"_tag":"ModelUnsupported","message":"<message>","action":"Choose a model that supports <capability> (`vibest harness models <harness>`).","actionBy":"caller","providerId":"<providerId>","modelId":"<modelId>","capability":"<capability>"}}
 {"status":422,"body":{"_tag":"NoCallingSession","message":"vibest run is run by an agent in a session, and this caller is not one","action":"To start working, run `vibest` in a terminal.","actionBy":"user"}}
 {"status":422,"body":{"_tag":"NoCommit","message":"<message>","action":"Commit in the repository the message names, then run again; no session was started.","actionBy":"caller"}}

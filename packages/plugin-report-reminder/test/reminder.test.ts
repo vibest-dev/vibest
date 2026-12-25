@@ -4,6 +4,7 @@ import type { PublicEventOf, PublicEventType } from "@vibest/schema"
 import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
+import type { Workflow } from "@vibest/schema/workflow"
 import { Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"
@@ -34,68 +35,80 @@ const subscribe = <T extends PublicEventType>(input?: { readonly types?: Readonl
     ),
   )
 
+const remindersWith = (workflow?: Workflow.Status) =>
+  Effect.gen(function* () {
+    const requests: Array<readonly [string, string]> = []
+
+    const stored = new Map([
+      [4, 1],
+      [6, 0],
+      [8, 0],
+    ])
+
+    const registration = { dispose: Effect.void }
+
+    const ctx: Context = {
+      options: {},
+      failed: () => undefined,
+      agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+      tool: { hook: () => Effect.succeed(registration) },
+      environment: { hook: () => Effect.succeed(registration) },
+      runtime: { transform: () => Effect.succeed(registration) },
+      harness: { transform: () => Effect.succeed(registration) },
+      subscription: { report: () => Effect.void },
+      event: { subscribe },
+      session: {
+        hook: () => Effect.succeed(registration),
+        list: () => Effect.succeed([]),
+        get: (id) =>
+          id !== S
+            ? Effect.succeed(undefined)
+            : Effect.succeed({
+                environmentId,
+                sessionId: S,
+                projectId: PROJECT,
+                parentSessionId: E,
+                title: "sub",
+                agent: "general",
+                harness: "pi",
+                provider: null,
+                model: null,
+                runtime: "herdr",
+                directory: "/r",
+                terminal: null,
+                to: [{ environmentId, sessionId: E }],
+                task: null,
+                execution: { executionId: 8, outcome: "failed", summary: "", endedAt: 0 },
+                state: "open",
+                createdAt: 0,
+                activeAt: 0,
+              } satisfies Session.Info),
+        status: () => Effect.succeed(undefined),
+        sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
+        workflowStatus: () => Effect.succeed(workflow),
+        send: (id, input) => Effect.sync(() => void requests.push([id, input.requestId ?? ""])),
+        stop: () => Effect.succeed(false),
+      },
+    }
+
+    yield* reminder.effect(ctx)
+    yield* Effect.sleep("50 millis")
+
+    return requests
+  }).pipe(Effect.scoped)
+
 describe("vibest.report-reminder", () => {
   it.live(
     "activated while execution 4 runs after it sent, then given the ends of 4, 6 and 8 with the session already at 8: reminds only for 6, which completed and sent nothing",
     () =>
       Effect.gen(function* () {
-        const requests: Array<readonly [string, string]> = []
+        assert.deepStrictEqual(yield* remindersWith(), [[E, `vibest.report-reminder:${S}:6`]])
+      }),
+  )
 
-        const stored = new Map([
-          [4, 1],
-          [6, 0],
-          [8, 0],
-        ])
-
-        const registration = { dispose: Effect.void }
-
-        const ctx: Context = {
-          options: {},
-          failed: () => undefined,
-          agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
-          tool: { hook: () => Effect.succeed(registration) },
-          environment: { hook: () => Effect.succeed(registration) },
-          runtime: { transform: () => Effect.succeed(registration) },
-          harness: { transform: () => Effect.succeed(registration) },
-          subscription: { report: () => Effect.void },
-          event: { subscribe },
-          session: {
-            hook: () => Effect.succeed(registration),
-            list: () => Effect.succeed([]),
-            get: (id) =>
-              id !== S
-                ? Effect.succeed(undefined)
-                : Effect.succeed({
-                    environmentId,
-                    sessionId: S,
-                    projectId: PROJECT,
-                    parentSessionId: E,
-                    title: "sub",
-                    agent: "general",
-                    harness: "pi",
-                    provider: null,
-                    model: null,
-                    runtime: "herdr",
-                    directory: "/r",
-                    terminal: null,
-                    to: [{ environmentId, sessionId: E }],
-                    task: null,
-                    execution: { executionId: 8, outcome: "failed", summary: "", endedAt: 0 },
-                    state: "open",
-                    createdAt: 0,
-                    activeAt: 0,
-                  } satisfies Session.Info),
-            status: () => Effect.succeed(undefined),
-            sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
-            send: (id, input) => Effect.sync(() => void requests.push([id, input.requestId ?? ""])),
-            stop: () => Effect.succeed(false),
-          },
-        }
-
-        yield* reminder.effect(ctx)
-        yield* Effect.sleep("50 millis")
-
-        assert.deepStrictEqual(requests, [[E, `vibest.report-reminder:${S}:6`]])
-      }).pipe(Effect.scoped),
+  it.live("an agent of a workflow is not reminded about", () =>
+    Effect.gen(function* () {
+      assert.isEmpty(yield* remindersWith("completed"))
+    }),
   )
 })

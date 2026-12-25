@@ -25,6 +25,8 @@
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","pause","aut_1"],"code":0,"stdout":"{\"automationId\":\"aut_1\",\"name\":\"nightly\",\"projectId\":\"prj_1\",\"actor\":{\"type\":\"session\",\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_1\"},\"trigger\":{\"type\":\"every\",\"every\":\"1h\"},\"timeZone\":\"UTC\",\"action\":{\"type\":\"prompt\",\"prompt\":\"p\"},\"status\":\"active\",\"runCount\":0,\"failures\":0,\"createdAt\":1,\"updatedAt\":2}\n","stderr":"","requests":[["POST","/api/automation/aut_1/pause",""]]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","resume","aut_1"],"code":0,"stdout":"{\"automationId\":\"aut_1\",\"name\":\"nightly\",\"projectId\":\"prj_1\",\"actor\":{\"type\":\"session\",\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_1\"},\"trigger\":{\"type\":\"every\",\"every\":\"1h\"},\"timeZone\":\"UTC\",\"action\":{\"type\":\"prompt\",\"prompt\":\"p\"},\"status\":\"active\",\"runCount\":0,\"failures\":0,\"createdAt\":1,\"updatedAt\":2}\n","stderr":"","requests":[["POST","/api/automation/aut_1/resume",""]]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","remove","aut_1"],"code":0,"stdout":"","stderr":"","requests":[["DELETE","/api/automation/aut_1",""]]}
+{"test":"parse_workflow_submit","argv":["workflow","submit","{\"verdict\":\"merge\"}"],"agent":true,"code":0,"stdout":"","stderr":"","requests":[["POST","/api/experimental/workflow/submit","{\"output\":\"{\\\"verdict\\\":\\\"merge\\\"}\"}"]]}
+{"test":"parse_workflow_submit","argv":["workflow","submit"],"code":2,"stdout":{"usage":"vibest workflow submit"},"stderr":true,"requests":[]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","rm","aut_1"],"code":0,"stdout":"","stderr":"","requests":[["DELETE","/api/automation/aut_1",""]]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","pause",""],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","get",""],"code":2,"stdout":"","stderr":true,"requests":[]}
@@ -485,6 +487,10 @@
 {"test":"builtin_help_and_version_on_every_command","argv":["automation","remove","-h"],"code":0,"stdout":{"usage":"vibest automation remove"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["automation","rm","--help"],"code":0,"stdout":{"usage":"vibest automation remove"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["automation","rm","-h"],"code":0,"stdout":{"usage":"vibest automation remove"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["workflow","--help"],"code":0,"stdout":{"usage":"vibest workflow"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["workflow","-h"],"code":0,"stdout":{"usage":"vibest workflow"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["workflow","submit","--help"],"code":0,"stdout":{"usage":"vibest workflow submit"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["workflow","submit","-h"],"code":0,"stdout":{"usage":"vibest workflow submit"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["mcp","remove","--help"],"code":0,"stdout":{"usage":"vibest mcp remove"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["mcp","remove","-h"],"code":0,"stdout":{"usage":"vibest mcp remove"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["mcp","rm","-h"],"code":0,"stdout":{"usage":"vibest mcp remove"},"stderr":"","requests":[]}

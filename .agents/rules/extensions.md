@@ -1,7 +1,8 @@
 # Extensions
 
 A provider transforms a harness or runtime definition (built-ins only). A decider answers a hook that core waits on.
-A reaction subscribes to events, reads sessions and sends messages. Only built-ins have `session.sentIn`.
+A reaction subscribes to events, reads sessions and sends messages. Only built-ins have `session.sentIn`
+and `session.workflowStatus`.
 [architecture §7](../../docs/design/architecture.md#7-plugin-architecture).
 
 1. Only core writes the event log, through its commands. A plugin's send is recorded with the plugin as its sender, filled
