@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# A fresh rented machine becomes the computer of somebody who uses Vibest: Claude Code, Pi, OpenCode and Grok Build
-# without an account, all answered by model.mjs, herdr-core, vibestd of the archive in $1, a project "shop" and one agent
-# of each program. Writes the address and the token of vibestd into $OUT/server.json. Only for a machine that is thrown
-# away: it writes the settings of these programs in the home folder.
+# A fresh rented machine becomes the computer of somebody who uses Vibest: the programs in $WHO (Claude Code, Pi, OpenCode,
+# Grok Build and Antigravity, which programs.sh installs) without an account, all answered by model.mjs, herdr-core, vibestd
+# of the archive in $1, a project "shop" and one agent of each program. Writes the port of vibestd into
+# $OUT/server.json. Only for a machine that is thrown away: it writes the settings of these programs in the home folder.
 set -euo pipefail
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 here=$(cd "$(dirname "$0")" && pwd)
 export OUT=${OUT:-$PWD/walk}
 export PROJECT="$HOME/shop"
+read -ra who <<< "${WHO:-claude pi opencode grok agy}"
 [ "${CI:-}" = true ] || { echo "Only on a machine that is thrown away (CI=true)." >&2; exit 1; }
 [ ! -e "$HOME/.vibest" ] || { echo "There is a ~/.vibest already." >&2; exit 1; }
 
-mkdir -p "$OUT" "$HOME/vibest-app" "$HOME/.local/bin" "$PROJECT/src" "$PROJECT/test" "$HOME/.pi/agent" "$HOME/.config/opencode" "$HOME/.claude" "$HOME/.grok"
+mkdir -p "$OUT" "$HOME/vibest-app" "$HOME/.local/bin" "$PROJECT/src" "$PROJECT/test" "$HOME/.pi/agent" "$HOME/.config/opencode" "$HOME/.claude" "$HOME/.grok" "$HOME/.pi/agent/extensions" "$HOME/.gemini/antigravity-cli"
 tar -xzf "$archive" -C "$HOME/vibest-app"
 ln -sf "$HOME/vibest-app/bin/vibest" "$HOME/.local/bin/vibest"
 export PATH="$HOME/.local/bin:$PATH"
@@ -24,11 +25,26 @@ cat > "$HOME/.pi/agent/models.json" <<EOF
 {"id":"local-large","name":"Local Large","contextWindow":400000,"maxTokens":8000,"reasoning":true,"input":["text","image"]}]}}}
 EOF
 echo '{"defaultProvider":"local","defaultModel":"local","quietStartup":true}' > "$HOME/.pi/agent/settings.json"
+cat > "$HOME/.pi/agent/extensions/ask.ts" <<'EOF'
+import { Type } from "typebox"
+
+export default (pi) =>
+  pi.registerTool({
+    name: "ask_person",
+    label: "Ask",
+    description: "Asks the person",
+    parameters: Type.Object({}),
+    execute: async (_id, _params, _signal, _onUpdate, ctx) => ({
+      content: [{ type: "text", text: String(await ctx.ui.select("Where should the delivery day show?", ["In the cart", "At the checkout"])) }],
+      details: {},
+    }),
+  })
+EOF
 cat > "$HOME/.config/opencode/opencode.json" <<EOF
 {"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local"}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
-{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"defaultMode":"default","disableAutoMode":"disable"}}
+{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"defaultMode":"default","disableAutoMode":"disable"}}
 EOF
 cat > "$HOME/.claude.json" <<EOF
 {"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["${key: -20}"],"rejected":[]},"projects":{"$HOME":{"hasTrustDialogAccepted":true},"$PROJECT":{"hasTrustDialogAccepted":true}}}
@@ -42,19 +58,30 @@ name = "Local"
 base_url = "$url/v1"
 api_key = "none"
 api_backend = "chat_completions"
+[model.local-large]
+model = "local-large"
+name = "Local Large"
+base_url = "$url/v1"
+api_key = "none"
+api_backend = "chat_completions"
 EOF
-for name in PI_SKIP_VERSION_CHECK PI_OFFLINE GROK_DISABLE_AUTOUPDATER DISABLE_AUTOUPDATER; do
-  export "$name=1"
-  for file in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.zshenv"; do
-    if [ -e "$file" ] || [ "$file" = "$HOME/.zshenv" ]; then echo "export $name=1" >> "$file"; fi
-  done
-done
+echo '{"modelProvider":"gemini"}' > "$HOME/.gemini/antigravity-cli/settings.json"
+cat > "$HOME/.agents-env" <<EOF
+export PATH="$HOME/.local/bin:\$PATH"
+export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 GROK_DISABLE_AUTOUPDATER=1 DISABLE_AUTOUPDATER=1 OPENCODE_DISABLE_AUTOUPDATE=1
+export GEMINI_API_KEY=none GOOGLE_GEMINI_BASE_URL=$url NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+EOF
+for file in .profile .bash_profile .bashrc .zshenv; do echo ". \"$HOME/.agents-env\"" >> "$HOME/$file"; done
+# shellcheck source=/dev/null
+. "$HOME/.agents-env"
+unset CI GITHUB_ACTIONS GITHUB_TOKEN
 
 cd "$PROJECT"
 printf '# Shop\n\nPlants, a cart and a checkout.\n' > README.md
 printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
+printf 'setTimeout(() => console.log("The warehouse answered."), 40000)\n' > wait.mjs
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A
 git -c user.name=Shop -c user.email=shop@example.com commit -qm "The shop"
@@ -63,14 +90,28 @@ MODEL_LOG="$OUT/model.log" nohup node "$here/model.mjs" > "$OUT/model.txt" 2>&1 
 hc server start
 vibest server start
 vibest project add || true
+if [[ " ${who[*]} " == *" agy "* ]]; then
+  # A person sets Antigravity up once: vibest puts its hooks in, and the first start asks for looks and trust.
+  if [ "$(uname -s)" = Darwin ]; then yes | script -q /dev/null vibest harness setup agy | tail -5 || true
+  else script -qec "vibest harness setup agy" /dev/null <<< y | tail -5 || true; fi
+  hc run --bg --keep --name agy0 || true
+  hc send agy0 "cd $PROJECT && agy" || true
+  for _ in $(seq 14); do
+    sleep 3.5
+    hc read agy0 > "$OUT/agy-first.txt" 2>&1 || true
+    if grep -qi '? for shortcuts' "$OUT/agy-first.txt"; then break; fi
+    hc keys agy0 enter || true
+  done
+  hc send --force agy0 /exit || true
+fi
 vibest harness ls > "$OUT/harnesses.txt" 2>&1 || true
 
-for harness in claude pi opencode grok; do
+for harness in "${who[@]}"; do
   vibest api session.launch --harness "$harness" --runtime hc --prompt "Read the project" > "$OUT/launch-$harness.json" 2>&1 \
     || echo "$harness did not start: $(cat "$OUT/launch-$harness.json")"
   sleep 3
 done
 sleep 25
 vibest ls > "$OUT/sessions.json"
-jq '{port: .http.port, url: "http://127.0.0.1:\(.http.port)", token: .http.token}' "$HOME/.vibest/vibestd.json" > "$OUT/server.json" || jq 'keys' "$HOME/.vibest/vibestd.json"
+jq '{port: .http.port}' "$HOME/.vibest/vibestd.json" > "$OUT/server.json" || jq 'keys' "$HOME/.vibest/vibestd.json"
 hc ls --all || true
