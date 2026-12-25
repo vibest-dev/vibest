@@ -134,11 +134,11 @@ Two consecutive sends from the same session waiting together reach the root sess
 
 Each turn takes up to three waiting messages from sessions, plugins and Vibest, oldest first. Change
 `maxMessagesPerTurn` in [vibest.json](config.md#cfg1-keys) to set another limit from the next turn on.
-If more wait, the prompt ends with a line such as `3 more messages wait for your next turn.` The next turn starts
+If more wait, the prompt ends with a line such as `3 more messages wait.` The next turn starts
 by itself. Twelve short messages reach a busy session once each, in order and in full, in four turns of three.
 
-Messages from the user and steers neither count toward the limit nor appear in the waiting count. Consecutive user
-messages go together, never mixed with other senders. A handoff goes alone.
+After a handoff (always alone) and steers, waiting messages from the user go together before any other queued messages.
+User messages never mix with other senders. Neither user messages nor steers count toward the limit or the waiting count.
 
 A batch of two or more messages goes into one file in the project scratchpad only if the joined text exceeds 16 KiB.
 The session gets one notice naming the file and previewing up to 20 entries. The file holds every message in full.

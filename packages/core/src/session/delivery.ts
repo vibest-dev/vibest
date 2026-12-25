@@ -69,6 +69,7 @@ export const make = Effect.gen(function* () {
     const task = yield* inboxStore.untakenTask(session.id)
 
     if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
+
     const into: Into<E | RuntimeError> =
       hand ??
       (yield* terminal === undefined

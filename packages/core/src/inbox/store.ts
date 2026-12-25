@@ -88,8 +88,10 @@ export const make = Effect.gen(function* () {
         const execution = yield* openExecution(sql, sessionId)
 
         if (mode === "turn") return yield* steerable(sessionId, execution)
+
         if (execution !== undefined || (yield* claimedIds(sql, sessionId)).length > 0) return undefined
       }
+
       const pending = yield* findSend(sql, sessionId, "pending")
 
       return pending.length === 0 ? undefined : pending

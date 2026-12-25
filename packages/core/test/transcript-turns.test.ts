@@ -249,7 +249,7 @@ describe("Transcript turns", () => {
       const next = yield* send("Current message", { type: "vibest" })
       yield* deliver([old.id, next.id])
       say("user", 100_500, text("3 queued messages were written to /scratchpad/inbox.md so you can review them"))
-      say("user", 101_000, text(next.text + "\n\n3 more messages wait for your next turn."))
+      say("user", 101_000, text(next.text + "\n\n3 more messages wait."))
       assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [
         [[old.id, "vibest", "Old message"]],
         [[next.id, "vibest", "Current message"]],
