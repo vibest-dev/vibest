@@ -82,11 +82,6 @@ export const toPublic = (event: ReadEvent): PublicDurableEvent | undefined =>
       })
     : undefined
 
-export const isDurableEventOf = <T extends DurableEventType>(
-  type: T,
-  event: DurableEvent,
-): event is DurableEventOf<T> => event.type === type
-
 export interface StoredRow {
   readonly id: string
   readonly aggregateId: string
