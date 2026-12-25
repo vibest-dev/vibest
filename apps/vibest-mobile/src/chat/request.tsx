@@ -295,7 +295,7 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
           ))}
         </View>
       </DockCard>
-      {open ? (
+      {open && question.ownWords !== false ? (
         <MessageField
           canSend={answered}
           label="Or in your own words"

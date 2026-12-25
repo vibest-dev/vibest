@@ -645,15 +645,11 @@ export const tellStories = (
     { writing: [{ type: "text", text: SLOW_PAGE }] },
   )
 
-  tellTurn(
-    writing,
-    { startedAt: now - 23_000, said: [said(1, "Why is the page of a product so slow?")], runs: true },
-    [
-      tell.think("Measure before guessing."),
-      tell.run("pnpm bench product", "product 2140 ms, 1804 ms of it in 62 queries", 9),
-      tell.read("src/products/page.ts", "export const page = async (id) => {"),
-    ],
-  )
+  tellTurn(writing, { startedAt: now - 23_000, said: [said(1, "Why is the page of a product so slow?")], runs: true }, [
+    tell.think("Measure before guessing."),
+    tell.run("pnpm bench product", "product 2140 ms, 1804 ms of it in 62 queries", 9),
+    tell.read("src/products/page.ts", "export const page = async (id) => {"),
+  ])
 
   return [writing, retry, permission, questions, plan, terminal, failed, markdown, long, empty, unsupported, helper]
 }

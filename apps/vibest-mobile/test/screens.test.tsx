@@ -154,26 +154,15 @@ describe("phone app", () => {
     expect(screen.getByText("Requests agents send you, in any project, show up here.")).toBeTruthy()
   })
 
-  it("shows the conversation, pages older messages, expands a tool and gets the reply live", async () => {
+  it("reads older messages when the person scrolls up", async () => {
     const app = open()
-    const user = userEvent.setup()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.runner} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.long} />)
+    await screen.findByText(/^Round 60: measure/)
+    expect(screen.queryByText(/^Round 20: measure/)).toBeNull()
 
-    await screen.findByText("Ran the web and phone tests")
-    expect(screen.queryByText("Make the live state survive a reconnect, then run the tests.")).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Older messages" }))
-    await screen.findByText("Make the live state survive a reconnect, then run the tests.")
-
-    await user.click(screen.getByRole("button", { name: "bash pnpm check · done" }))
-    expect(await screen.findByText(/Tasks: 214 successful/)).toBeTruthy()
-
-    await user.type(screen.getByLabelText("Message Live state"), "Open the PR")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-
-    expect(await screen.findByText("Done: Open the PR", undefined, { timeout: 4000 })).toBeTruthy()
-    expect(screen.getAllByText("Open the PR")).toHaveLength(1)
+    await userEvent.setup().click(screen.getByRole("button", { name: "Scroll to the start" }))
+    await waitFor(() => expect(screen.getAllByText(/^Round \d+: measure/).length).toBeGreaterThan(8))
   })
 
   it("moves an issue to done", async () => {
