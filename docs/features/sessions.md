@@ -390,19 +390,24 @@ a client shows the model the session started on, and the rest stays in the termi
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
-typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the transcript
-file on the machine that runs the session; a call for a session on another environment is forwarded there. Claude and agy
-are read; another harness answers one `unsupported` notice, and what waits for it.
+typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
+record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
+OpenCode, Grok and agy are read; another harness answers one `unsupported` notice, and what waits for it. A record whose
+form vibest does not know answers one `unsupported` notice too, and the terminal goes on working.
 
 A message has these parts:
 
 - text, and collapsed reasoning.
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
-  `other`), a title, when it started and ended, and a failed command's exit code. An edit's output is its patch. A command
-  the person ran themselves (`!git status`) is their message, with the command and its output as a step; a background task
-  that ended is a step of its own.
+  `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
+  client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
+  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
+  its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started.
+- a picture or a document the person added or a tool returned: its type, name and size in bytes. A page carries an empty
+  `url`; `part=<ref>` answers the content as a data URL.
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
@@ -432,7 +437,13 @@ or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it a
 its active branch (a rewound branch is left out; a compaction continues from the record before it), with every call of a
 parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
-so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.
+so each pairs with the next tool step after it, in order.
+
+Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
+read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
+(`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
+definition's `transcript` finds the record and reads it.
 
 ## S96. Answering what Claude asks
 
