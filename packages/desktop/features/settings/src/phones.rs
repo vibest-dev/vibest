@@ -5,7 +5,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Shape, Tx, WakeKey, el, row};
 use rune_kit::Kit;
 use vibest_api::Error;
-use vibest_api::types::{DeviceInfo, DeviceInvite};
+use vibest_api::types::{DeviceInfo, DeviceInvite, DeviceVia};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
@@ -220,7 +220,12 @@ pub(crate) fn poll(app: &mut App, at: f64, tx: &mut Tx) -> bool {
     if app[&PHONES].reading.as_ref().is_some_and(Job::is_ready) {
         let phones = &mut app[&PHONES];
         let read = phones.reading.take().and_then(|mut job| job.take());
-        phones.devices = read.map(|read| read.map_err(|error| error.message()));
+        // The browsers of this computer are not what the page is about.
+        let paired = |mut devices: Vec<DeviceInfo>| {
+            devices.retain(|device| device.via == DeviceVia::Tailscale);
+            devices
+        };
+        phones.devices = read.map(|read| read.map(paired).map_err(|error| error.message()));
         if let Some(name) = phones.used_by() {
             phones.shown = None;
             messages::done(app, format!("{name} is paired"), tx);

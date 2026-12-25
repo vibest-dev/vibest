@@ -16,6 +16,13 @@
           "via": "tailscale",
           "createdAt": 1766000000000,
           "usedAt": 1766000000000
+        },
+        {
+          "deviceId": "dev_2ab7c0315003Qm4RtY8uIoPaSd",
+          "name": "Chrome on Mac",
+          "via": "local",
+          "createdAt": 1766000000000,
+          "usedAt": 1766000000000
         }
       ],
       "cursor": {}
@@ -37,6 +44,7 @@
     "any(.elements[]; .text == \"Pair a phone\")",
     "any(.elements[]; .text == \"My iPhone\")",
     "any(.elements[]; .key == \"remove-dev_2ab7c0315002Qm4RtY8uIoPaSd\")",
-    "any(.elements[]; .key == \"show-code\")"
+    "any(.elements[]; .key == \"show-code\")",
+    "all(.elements[]; .text != \"Chrome on Mac\")"
   ]
 }

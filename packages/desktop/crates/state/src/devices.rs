@@ -1,7 +1,7 @@
 //! The phones and browsers that are signed in to this computer, as the Phones page of the settings says them, and what
 //! helps when none can be added.
 
-use vibest_api::types::{DeviceInfo, DeviceVia};
+use vibest_api::types::DeviceInfo;
 
 use crate::automations::ago;
 use crate::model::millis;
@@ -16,9 +16,7 @@ pub fn about(device: &DeviceInfo, now: i64) -> String {
         1 => "Used yesterday".into(),
         days => format!("Used {days} days ago"),
     };
-    let here = (device.via == DeviceVia::Local).then(|| "On this computer".into());
-    let facts: Vec<String> = here.into_iter().chain([paired, used]).collect();
-    facts.join(" · ")
+    format!("{paired} · {used}")
 }
 
 /// What the advice of vibestd leads to.
@@ -45,17 +43,14 @@ mod tests {
     #[test]
     fn a_device_says_when_it_was_paired_and_used() {
         let now = 1_800_000_000_000;
-        let device = |via: &str, paired: i64, used: i64| {
-            let device = json!({ "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd", "name": "iPhone", "via": via,
+        let device = |paired: i64, used: i64| {
+            let device = json!({ "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd", "name": "iPhone", "via": "tailscale",
                 "createdAt": now - paired * DAY, "usedAt": now - used * DAY });
             about(&serde_json::from_value(device).unwrap(), now)
         };
-        assert_eq!(device("tailscale", 3, 0), "Paired 3d ago · Used today");
-        assert_eq!(device("tailscale", 3, 1), "Paired 3d ago · Used yesterday");
-        assert_eq!(
-            device("local", 9, 4),
-            "On this computer · Paired 9d ago · Used 4 days ago"
-        );
+        assert_eq!(device(3, 0), "Paired 3d ago · Used today");
+        assert_eq!(device(3, 1), "Paired 3d ago · Used yesterday");
+        assert_eq!(device(9, 4), "Paired 9d ago · Used 4 days ago");
     }
 
     #[test]
