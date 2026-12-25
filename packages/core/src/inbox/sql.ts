@@ -72,6 +72,11 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
 
 export const TAKEN_BACK = "taken back"
 
+export const recallable = (sql: SqlClient.SqlClient, sessionId: string) =>
+  Effect.forEach(["pending", "failed"] as const, (status) => findSend(sql, sessionId, status)).pipe(
+    Effect.map((rows) => rows.flat().filter(({ sender }) => sender.type === "user")),
+  )
+
 export const undeliveredTo = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -91,14 +96,12 @@ export const undeliveredTo = Effect.fnUntraced(function* (
   const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
   const failed = new Map(failures.map(({ data }) => [data.messageId, data.reason]))
 
-  const left = new Set((yield* findSend(sql, sessionId, "pending")).map(({ id }) => id))
+  const own = new Set((yield* recallable(sql, sessionId)).map(({ id }) => id))
 
   return rows.flatMap((row) => {
     const reason = failed.get(row.id) ?? null
 
-    return reason === TAKEN_BACK
-      ? []
-      : [{ ...row, failed: reason, takeable: row.sender.type === "user" && left.has(row.id) }]
+    return reason === TAKEN_BACK ? [] : [{ ...row, failed: reason, recallable: own.has(row.id) }]
   })
 })
 

@@ -27,6 +27,7 @@ import {
   pendingBefore,
   queuedFrom,
   queueSend,
+  recallable,
   type Sent,
   tellSenders,
   undeliveredTo,
@@ -169,6 +170,10 @@ export const make = Effect.gen(function* () {
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
+    ),
+
+    recallable: Effect.fn("InboxStore.recallable")((sessionId: string) =>
+      recallable(sql, sessionId).pipe(Effect.orDie),
     ),
 
     pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>
