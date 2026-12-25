@@ -6,7 +6,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::{Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
-use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
@@ -41,6 +41,12 @@ pub fn bar() -> El {
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .window_drag()
+}
+
+/// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
+/// without one the arrows and Enter are dead, also once its rows are there.
+pub fn menu_note(words: &str) -> MenuItem {
+    MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
 }
 
 /// The room between two panes, which a drag moves. There is no line in it.

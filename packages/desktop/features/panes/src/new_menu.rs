@@ -15,7 +15,7 @@ use vibest_state::start::harness_rows;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::icons;
-use vibest_ui::parts::machine_icon;
+use vibest_ui::parts::{machine_icon, menu_note};
 use vibest_ui::style::{CHROME_ICON, META};
 use vibest_ui::theme::Palette;
 
@@ -46,7 +46,7 @@ pub fn harnesses(
             (_, true) => "Couldn't load harnesses",
             _ => "No harnesses found",
         };
-        return vec![MenuEntry::Label(words.into())];
+        return vec![MenuEntry::item(menu_note(words))];
     }
     let rows = view.harnesses.iter().zip(harness_rows(&view.harnesses));
     let rows = rows.map(|(harness, row)| {

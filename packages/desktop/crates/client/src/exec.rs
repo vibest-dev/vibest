@@ -100,10 +100,10 @@ impl Exec {
 
     /// Plays the programs of a fixture, `{ "words": ["git", "branch"], "in": "/work", "stdout": "main\n" }`: the first
     /// one answers whose words all stand in the command, in their order, and whose folder, if it has one, is where the
-    /// command runs. `code` is 0 and `stderr` empty unless it says so.
+    /// command runs. `code` is 0 and `stderr` empty unless it says so; with `afterMs` it answers that much later.
     pub fn played(programs: &Value) -> Exec {
         let programs = programs.as_array().cloned().unwrap_or_default();
-        Exec::fake(move |command| {
+        Exec(Arc::new(move |command: Command| -> Running {
             let known = programs.iter().find(|program| {
                 let mut argv = command.argv.iter();
                 let mut words = program["words"].as_array().into_iter().flatten();
@@ -111,7 +111,8 @@ impl Exec {
                     && (program["in"].is_null() || program["in"].as_str() == command.cwd.as_deref())
             });
             let text = |program: &Value, field: &str| program[field].as_str().unwrap_or_default().to_string();
-            match known {
+            let after = known.and_then(|program| program["afterMs"].as_u64());
+            let output = match known {
                 Some(program) => Output {
                     code: Some(program["code"].as_i64().map_or(0, |code| code as i32)),
                     stdout: text(program, "stdout").into_bytes(),
@@ -122,8 +123,14 @@ impl Exec {
                     stderr: format!("The fixture has no answer to this: {}", command.argv.join(" ")),
                     ..Output::default()
                 },
-            }
-        })
+            };
+            Box::pin(async move {
+                if let Some(after) = after {
+                    tokio::time::sleep(Duration::from_millis(after)).await;
+                }
+                Ok(output)
+            })
+        }))
     }
 
     /// What the program wrote, also when it failed; an error when it could not be run or took too long.

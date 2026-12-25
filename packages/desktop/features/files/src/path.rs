@@ -10,11 +10,11 @@ use vibest_kernel::App;
 use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
-use vibest_ui::parts::file_glyph;
+use vibest_ui::parts::{file_glyph, menu_note};
 use vibest_ui::style::{BODY, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
-use crate::{PAGE, note, open_file, with_page};
+use crate::{PAGE, open_file, with_page};
 
 const WIDTH: f32 = 300.0;
 
@@ -120,7 +120,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         Some(Ok(_)) => "",
     };
     if !message.is_empty() {
-        menu = menu.custom(note(message, &p));
+        menu = menu.item(menu_note(message));
     }
     for entry in listed.shown() {
         let (path, is_folder) = (listed.path(entry), entry.dir);
