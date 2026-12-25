@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus, equalToReplay } from "@vibest/core/bus"
+import { Config } from "@vibest/core/config"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
@@ -28,6 +29,7 @@ const memory = () =>
     Layer.provideMerge(Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer)),
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
+    Layer.provide(Config.testLayer()),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
     Layer.provide(testIdentityLayer),

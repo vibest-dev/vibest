@@ -22,7 +22,9 @@ terminals too. An item that does nothing where you are is grey. A question that 
 
 Two lists open over the window from the menu bar, and Escape closes them. Command palette, in the menu View, finds a
 command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
-project, a session or an open terminal by its name, those that need you first.
+project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
+agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
+agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -95,10 +97,16 @@ The open project's pages, each in a tab. The plus button opens one that is close
 its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
 that leads back to the conversation.
 
-Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
-open conversation, those that wait for you first, then the pinned ones. Issues shows the board or the list, finds an
-issue by its words, makes a new one from a title, and changes its status and title; the chips on a card lead to its
-sessions, files, pull requests and links. Notes shows the project's `notes.md`.
+Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
+item in Attention.
+
+Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Expand
+Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
+the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
+earlier messages or says why it cannot read them. Sending a message resumes the same session.
+
+Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
+and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 
@@ -110,9 +118,9 @@ vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. What
-is staged is committed with a message. Comments on lines go in one message to the agent whose changes are open. When git
-refuses something, the page says what git said.
+it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. A picture
+shows as it is now. What is staged is committed with a message. Comments on lines go in one message to the agent whose
+changes are open. When git refuses something, the page says what git said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
 "Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the

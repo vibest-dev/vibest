@@ -245,6 +245,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             let typed = app[&OPEN].numbers.get(&key).unwrap_or(&fresh);
             let of = key.clone();
             NumberField::new(typed)
+                .width(Some(LIST_WIDTH))
                 .label(title)
                 .description(about)
                 .range(range.min..=range.max)

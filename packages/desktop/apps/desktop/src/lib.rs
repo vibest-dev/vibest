@@ -53,6 +53,7 @@ pub fn run() {
             stories::STORIES,
             shell::STORIES,
             finder::STORIES,
+            vibest_feature_project::STORIES,
             hub::STORIES,
             settings::STORIES,
             terminal::stories::STORIES,

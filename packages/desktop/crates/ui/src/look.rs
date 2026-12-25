@@ -211,12 +211,13 @@ fn kit(p: &Palette, cover: f32) -> Kit {
         true => PopupBackdrop::frosted(BLUR, cover),
         false => PopupBackdrop::NONE,
     });
+    let outline = if k.dark { p.border.mix(p.dim, 0.5) } else { p.border };
     let checkbox = CheckboxColors {
         fill: p.solid,
         border: p.solid,
         mark: p.solid_foreground,
         unchecked_fill: Some(p.background),
-        unchecked_border: Some(p.border),
+        unchecked_border: Some(outline),
         radius: RADIUS_SMALL,
         ..CheckboxColors::kit(&k)
     };
@@ -243,7 +244,12 @@ fn kit(p: &Palette, cover: f32) -> Kit {
         radius: RADIUS_SMALL,
         border_width: 0.0,
     };
-    let (switch, radio) = (SwitchLook::flat(&k), RadioLook::flat(&k));
+    let switch = SwitchLook::flat(&k);
+    let mut radio = RadioLook::flat(&k);
+    if k.dark {
+        radio.unchecked_border = checkbox.unchecked_border;
+        radio.border_width = checkbox.border_width;
+    }
     let m = &mut k.metrics;
     (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
     (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
@@ -304,6 +310,29 @@ mod tests {
         let mixed = hex(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap();
         let (a, b) = (text.luminance(), mixed.luminance());
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn secondary_text_and_unchecked_controls_stand_out() {
+        for p in [&*LIGHT, &*DARK] {
+            let modified = crate::changed::status_color(vibest_state::changes::FileStatus::Modified, p);
+            for text in [p.dim, p.muted, p.blocked, modified] {
+                for surface in [p.background, p.surface, p.selected, p.canvas] {
+                    assert!(
+                        contrast(text, surface, 1.0, surface) >= 4.5,
+                        "{} on {}",
+                        text.hex(),
+                        surface.hex()
+                    );
+                }
+            }
+        }
+        let kit = kit(&DARK, 1.0);
+        let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
+        let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
+        for stroke in [check, radio] {
+            assert!(contrast(stroke, DARK.selected, 1.0, DARK.selected) >= 3.0);
+        }
     }
 
     #[test]
