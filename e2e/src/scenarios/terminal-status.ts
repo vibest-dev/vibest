@@ -603,11 +603,11 @@ const checks: ReadonlyArray<Check> = [
 
           held.finish()
           await until("the model asked again", () => model.waiting.length > 0, 30_000)
-          await live.only("")
+          await live.recorded("WRITTEN-one")
 
           await model.next(["WRITTEN", "-t", "wo"])
           await live.only("WRITTEN-two")
-          await live.only("")
+          await live.recorded("WRITTEN-one", "WRITTEN-two")
           await live.grew("WRITTEN-one", "", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
           await until("the turn ended", () => executions() !== "open", 30_000)
           expect(executions() === "completed", `the executions: ${executions()}`)
