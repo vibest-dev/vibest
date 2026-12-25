@@ -51,7 +51,7 @@ func configLines(home string) []string {
 func configSet(m *Matches) int {
 	key, _ := m.Value("key")
 	value, _ := m.Value("value")
-	return runUserCommand("config set", func(client *api.Client, ping api.PingResult, _ string) error {
+	return runUserCommand(func(client *api.Client, ping api.PingResult, _ string) error {
 		return setDefault(client, ping, TerminalUI{}, homes.Vibest, key, value)
 	})
 }
