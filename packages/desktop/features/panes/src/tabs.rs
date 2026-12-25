@@ -5,13 +5,13 @@
 
 use rune::{Cx, Drag, El, Phase, PointerPress, Tx, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
-use vibest_client::store::{PanelMode, STORE, Store, session_of};
+use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::TabEntry;
-use vibest_state::split_layout::terminal_of;
+use vibest_state::split_layout::{SplitLayout, terminal_of};
 use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
@@ -29,8 +29,6 @@ const MARK: f32 = 12.0;
 /// What stays free of the row to move the window by.
 const DRAG_MIN_W: f32 = 24.0;
 const BACK_WIDTH: f32 = 180.0;
-const STRIP: &str = "session-tabs";
-const FREE: &str = "session-tabs-free";
 /// The start page's tab, which stands after the others.
 const START: &str = "tab-start";
 
@@ -38,27 +36,34 @@ fn name_of(tab: &str) -> String {
     format!("tab-{tab}")
 }
 
-/// The tab on screen and its place in the row.
-pub(crate) fn selected(store: &Store) -> Option<(String, usize)> {
-    let tabs = store.tabs(&store.group()?.key);
-    if store.start().is_some() {
+fn strip_of(project: &str) -> String {
+    format!("session-tabs-{project}")
+}
+
+/// The tab that a project shows and its place in the row.
+pub(crate) fn selected(store: &Store, project: &str) -> Option<(String, usize)> {
+    let tabs = store.tabs(project);
+    if store.start_in(project).is_some() {
         return Some((START.into(), tabs.len()));
     }
-    let key = store.tab()?.key();
+    let key = store.tab_in(project)?.key();
     let at = tabs.iter().position(|tab| tab.key() == key)?;
     Some((name_of(&key), at))
 }
 
-/// Brings the tab that the person chose into view.
+/// Brings the tabs that the person chose into view.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let shown = store.group().map(|group| group.key.clone()).zip(selected(store));
-    let shown = shown.map(|(project, (tab, _))| (project, tab));
-    if app[&PANES].shown == shown {
+    let projects = store.shown_projects();
+    let projects = projects.iter().flat_map(SplitLayout::shown);
+    let shown = projects.filter_map(|(project, _)| Some((project.to_string(), selected(store, project)?.0)));
+    let shown: Vec<(String, String)> = shown.collect();
+    let before = &app[&PANES].shown;
+    if *before == shown {
         return false;
     }
-    if let Some((_, tab)) = &shown {
-        tx.scroll_into_view_in(STRIP, tab.as_str());
+    for (project, tab) in shown.iter().filter(|each| !before.contains(each)) {
+        tx.scroll_into_view_in(strip_of(project), tab.as_str());
     }
     app[&PANES].shown = shown;
     true
@@ -66,25 +71,28 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 
 /// Brings the tab on screen into view again: it was moved, or chosen after the person had scrolled it away.
 pub(crate) fn keep_in_view(app: &mut App) {
-    app[&PANES].shown = None;
+    let used = app[&STORE].group().map(|group| group.key.clone());
+    app[&PANES].shown.retain(|(project, _)| Some(project) != used.as_ref());
 }
 
-/// Puts the tabs of the project on screen and the buttons beside them into a bar.
-pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
+/// Puts the tabs of a project and the buttons beside them into a bar, which has these at its `ends`.
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Vec<El>) -> El {
     let store = &app[&STORE];
-    let Some(group) = store.group() else { return bar };
+    let project = group.key.as_str();
+    let (name, free) = (strip_of(project), format!("session-tabs-free-{project}"));
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let tabs = store.tabs(&group.key);
-    let (chosen, on) = selected(store).unzip();
+    let (chosen, on) = selected(store, project).unzip();
     let count = tabs.len();
-    let all = count + usize::from(store.start().is_some());
+    let has_start = store.start_in(project).is_some();
+    let all = count + usize::from(has_start);
     // What is free beside the row is there for its tabs too.
-    let laid_out = |part, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
-    let room = laid_out(STRIP, f32::INFINITY) + laid_out(FREE, 0.0) - DRAG_MIN_W;
+    let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
+    let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - DRAG_MIN_W;
     let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
-    let start = store.start().map(|_| start_tab(width, &k, &p));
+    let start = has_start.then(|| start_tab(width, &k, &p));
     let strip = row()
         .role("tablist")
         .label("Tabs")
@@ -102,19 +110,19 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             tab(app, group, each, (at, width), is_on, &k)
         }))
         .children(start);
-    let strip = scrolls(strip, STRIP, count, step, chosen);
-    let [before, after] = unseen(app, STRIP).buttons("tabs", &k);
-    let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
-    let after = after.map(|button| opens(app, MenuOf::After, button, &k));
+    let strip = scrolls(strip, &name, count, step, chosen);
+    let [before, after] = unseen(app, &name).buttons("tabs", &k);
+    let before = before.map(|button| opens(app, project, MenuOf::Before, button, &k));
+    let after = after.map(|button| opens(app, project, MenuOf::After, button, &k));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
-    let add = opens(app, MenuOf::New, add.key("new-session"), &k);
-    let away = store.away(&group.key).len();
+    let add = opens(app, project, MenuOf::New, add.key("new-session"), &k);
+    let away = store.away(project).len();
     let button = Button::new(away.to_string()).icon(&icons::ARCHIVE);
     let away = lists(button, "tabs-away", "put away", away, &k);
-    let away = away.map(|button| opens(app, MenuOf::Away, button, &k));
-    // The button that shows the panel stands there, in the window.
-    let room = (store.panel_mode() == PanelMode::Hidden).then(|| el().size(HIT_BOX, HIT_BOX));
-    let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
+    let away = away.map(|button| opens(app, project, MenuOf::Away, button, &k));
+    let tab = store.tab_in(project);
+    let session = tab.and_then(|tab| store.session_in(group, tab));
+    let starter = session.and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
         let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
         let back = back_button(store, starter, &k, move |app| {
@@ -123,17 +131,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         back.key("back-to-starter")
     });
     // In a split tab each pane has its own, in the line over it.
-    let alone = store.shown_layout().filter(|layout| !layout.is_split());
+    let alone = tab.map(|tab| store.splits().of(&tab.key()));
+    let alone = alone.filter(|layout| !layout.is_split());
     let switch = alone.and_then(|layout| switch(app, layout.focused(), &k));
     bar.children(before)
         .child(strip)
         .children(after)
         .child(add)
         .children(away)
-        .child(spacer().key(FREE).min_w(DRAG_MIN_W))
+        .child(spacer().key(free).min_w(DRAG_MIN_W))
         .children(back)
         .children(switch)
-        .children(room)
+        .children(ends)
 }
 
 /// The way from a helper back to the session that started it, which is called as its tab is.
@@ -338,8 +347,8 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let Some(group) = store.group() else { return vec![] };
     let tabs = store.tabs(&group.key);
     let tabs = match of {
-        MenuOf::Before => unseen(app, STRIP).before(tabs),
-        MenuOf::After => unseen(app, STRIP).after(tabs),
+        MenuOf::Before => unseen(app, &strip_of(&group.key)).before(tabs),
+        MenuOf::After => unseen(app, &strip_of(&group.key)).after(tabs),
         _ => store.away(&group.key),
     };
     let rows = tabs.iter().map(|tab| {

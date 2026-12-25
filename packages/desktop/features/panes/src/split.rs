@@ -9,13 +9,15 @@ use rune_kit::KitCx as _;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::groups::ProjectGroup;
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::{divider, movable, place, takes};
 use vibest_ui::style::{EDGE, GAP, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::pane_head::{self, Head};
-use crate::{PANES, close, contents, focus, peek};
+use crate::{close, contents, focus, peek, projects};
 
 const ROOM: &str = "panes";
 
@@ -52,7 +54,9 @@ pub fn go(app: &mut App, side: Side, swap: bool, tx: &mut Tx) {
 /// Moves the divider nearest the pane with the keyboard to that side.
 pub fn resize(app: &mut App, side: Side, by: f32) {
     let Some(layout) = layout(app) else { return };
-    let (width, height) = app[&PANES].room;
+    let Some((width, height)) = projects::room(app) else {
+        return;
+    };
     let along = match side {
         Side::Left | Side::Right => width,
         Side::Up | Side::Down => height,
@@ -80,22 +84,10 @@ pub fn close_pane(app: &mut App, pane: Option<&str>) {
     close(app, closing);
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let room = el().key(ROOM).w_full().grow(1.0).shrink().min_h(0.0);
-    // Half of the gap between two panes stands at every side of each.
-    let page = |room: El| col().padding(EDGE - GAP / 2.0).child(room);
+/// The panes of the tab that a project shows, in a room of this size.
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, room: (f32, f32)) -> El {
     let store = &app[&STORE];
-    let Some((group, tab)) = store.group().zip(store.tab()) else {
-        return page(room);
-    };
-    let Some([width, height]) = cx.layout_size(ROOM) else {
-        return page(room);
-    };
-    let room = room.on_layout(|app: &mut App, [_, _, width, height]| {
-        if app[&PANES].room != (width, height) {
-            app[&PANES].room = (width, height);
-        }
-    });
+    let is_used = store.group().is_some_and(|used| used.key == group.key);
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let layout = store.splits().of(&tab.key());
@@ -105,13 +97,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let fade = app[&FILES].settings().pane_fade as f32;
     let mut parts = vec![];
     for (pane, area) in layout.shown() {
-        let (x, y, wide, tall) = place(area, (width, height));
+        let (x, y, wide, tall) = place(area, room);
         let head = is_split.then(|| {
             let head = Head {
                 group,
                 tab,
                 layout: &layout,
                 pane,
+                width: wide,
             };
             let (chosen, renamed) = (pane.to_string(), pane.to_string());
             let line = pane_head::view(app, &head, &k)
@@ -126,7 +119,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
         let size = (wide, if is_split { tall - ROW_HEIGHT } else { tall });
         // The pointer goes through it.
-        let faded = (fade > 0.0 && layout.focused() != pane).then(|| {
+        let faded = (fade > 0.0 && !(is_used && layout.focused() == pane)).then(|| {
             let cover = el().absolute(0.0, 0.0).size(size.0, size.1);
             let cover = cover.fill(p.background.alpha(fade)).a11y_hidden();
             cover.key(format!("pane-faded-{pane}"))
@@ -163,11 +156,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
     parts.extend(dividers.map(|each| {
-        divider("pane-edge", each, (width, height), |app, moved, to, along| {
+        divider("pane-edge", each, room, |app, moved, to, along| {
             app[&STORE].arrange_panes(|layout| layout.place_divider(&moved.path, moved.after, to, along));
         })
     }));
-    page(room.children(parts))
+    // Half of the gap between two panes stands at every side of each.
+    let panes = el().key(ROOM).size(room.0, room.1).children(parts);
+    col().padding(EDGE - GAP / 2.0).child(panes)
 }
 
 /// What a drop on this side of a pane does, or in its middle.

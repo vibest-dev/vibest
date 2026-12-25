@@ -100,10 +100,23 @@ fn toggle(cx: &Cx<App>, key: &'static str, glyph: &'static Icon, label: &str, ru
     place.child(button.build(&cx.kit()).key(key))
 }
 
-/// The conversation's part of its room beside the panel; None for a page of one pane.
-fn share(store: &Store) -> Option<f32> {
+/// The conversation's part of its room beside the panel, and its least width; None for a page of one pane.
+fn share(store: &Store) -> Option<(f32, f32)> {
     let is_split = store.project().is_some() && store.panel_mode() == PanelMode::Split;
     is_split.then(|| store.main_share())
+}
+
+/// The name of a page. The projects beside each other are one, whichever of them is in use.
+fn page_key(store: &Store) -> String {
+    let shown = store.shown_projects();
+    let first = shown.as_ref().and_then(|shown| {
+        let projects = shown.panes().into_iter().map(|(project, _)| project);
+        projects.min()
+    });
+    match first {
+        Some(project) => format!("page-of-{project}"),
+        None => format!("page-{:?}", store.page()),
+    }
 }
 
 fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
@@ -118,23 +131,30 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         false => first,
     };
     let first = first.key("main-bar");
-    let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
+    let projects = |cx: &mut Cx<App>, bar: El| {
+        let projects = vibest_feature_panes::view(app, cx, bar);
+        col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
+    };
     let main = pane(&p).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
         (_, Some(PanelMode::Panel)) => hears_clicks(main.child(first).children(panel_page(app, cx))),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(conversation(cx, bar())),
-        _ => main.child(conversation(cx, first)),
+        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(projects(cx, bar())),
+        // Each project has a pane of its own.
+        _ => {
+            let main = col().key("main").grow(1.0).shrink().min_w(0.0).h_full();
+            main.child(projects(cx, first))
+        }
     };
     let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
     // Another page or project is there at once.
-    let page = page.key(format!("page-{:?}", store.page()));
-    let page = page.mount_whole().transition(Transition::none());
-    if store.project().is_none() {
+    let at_once = |el: El| el.mount_whole().transition(Transition::none());
+    let page = at_once(page.key(page_key(store)));
+    let Some(project) = store.project().and(store.group()) else {
         return page;
-    }
+    };
     let page = page.child(panel_toggle(cx, mode));
     if is_full {
         return page;
@@ -147,17 +167,18 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         .child(
             divider("panel-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 if let Some(wanted) = dragged(drag, main) {
-                    let shown = share_out(window, sidebar, Some(widths.share(wanted)));
+                    let shown = share_out(window, sidebar, Some((widths.share(wanted), 0.0)));
                     app[&STORE].set_main_share(shown.share(shown.main));
                 }
             }),
         )
-        .child(hears_clicks(
+        .child(at_once(hears_clicks(
             pane(&p)
+                .key(format!("panel-of-{}", project.key))
                 .w(wide)
                 .child(vibest_feature_project::tabs(app, cx, bar()))
                 .children(panel_page(app, cx)),
-        ));
+        )));
     page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
 }
 

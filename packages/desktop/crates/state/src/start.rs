@@ -1,7 +1,5 @@
 //! start.ts: the start page's harness list, drafts and folder names.
 
-use std::collections::HashMap;
-
 use serde::Serialize;
 use vibest_api::types::IssueInfo;
 
@@ -24,14 +22,6 @@ pub fn short_path(directory: &str, home: &str) -> String {
         Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
         _ => directory.into(),
     }
-}
-
-/// Keeps the draft of the project that was shown and gives the draft of the one that is shown now.
-pub fn switch_draft(drafts: &mut HashMap<String, String>, from: Option<&str>, current: &str, to: &str) -> String {
-    if let Some(from) = from {
-        drafts.insert(from.into(), current.into());
-    }
-    drafts.get(to).cloned().unwrap_or_default()
 }
 
 pub fn first_prompt(text: &str) -> &str {

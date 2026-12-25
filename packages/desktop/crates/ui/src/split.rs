@@ -32,6 +32,9 @@ pub(crate) struct Over {
 
 pub(crate) static OVER: Slot<Option<Over>> = Slot::new();
 
+/// A project that is dragged to a side of another one, by its name or from the sidebar.
+pub struct MovedProject(pub String);
+
 /// Lets the person drag this to another place, with these words beside the pointer. A click stays a click, and Escape ends
 /// the drag without a change.
 pub fn movable<T: Any + Send + Sync>(source: El, moved: T, words: &str) -> El {
