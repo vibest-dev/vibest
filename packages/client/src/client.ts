@@ -126,6 +126,27 @@ export const hookCall = <A = void>(
   })
 }
 
+const REPORT_PAUSES = ["1 second", "2 seconds", "4 seconds", "8 seconds", "15 seconds", "30 seconds"] as const
+
+const UNANSWERED = ["ServerStopping", "HttpClientError", "TimeoutError"]
+
+const unanswered = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) &&
+  Option.exists(Cause.findErrorOption(exit.cause), (cause) => UNANSWERED.some((tag) => Predicate.isTagged(cause, tag)))
+
+export const hookReport = (...call: Parameters<typeof hookCall>) =>
+  Effect.gen(function* () {
+    const again = Effect.gen(function* () {
+      for (const pause of REPORT_PAUSES) {
+        yield* Effect.sleep(pause)
+
+        if (!unanswered(yield* hookCall(...call))) return
+      }
+    })
+
+    if (unanswered(yield* hookCall(...call))) yield* Effect.forkScoped(again)
+  })
+
 const pinged = (socket: string) =>
   connect(socket).pipe(
     Effect.flatMap((client) => Effect.map(client["server.server"]["server.ping"](), (ping) => ({ client, ping }))),
