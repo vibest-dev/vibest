@@ -18,6 +18,7 @@ import { needs, replyOf, binary, expect, row, runId, until, vibestd } from "../w
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memory: string; artifacts: string }
+
 type Added = { projectId: string; repositories: Array<unknown> }
 
 const filesExecution =
