@@ -65,7 +65,8 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     let exec = Exec::fake(move |command| {
         let has_changes = !opened.load(Ordering::Relaxed);
         if asks(command, "pullRequests(headRefName: \"fix/retry\"") {
-            let pull = json!({ "number": 14, "url": PULL, "state": "OPEN", "isDraft": false, "headRefOid": "bbb" });
+            let pull = json!({ "number": 14, "url": PULL, "state": "OPEN", "isDraft": false, "headRefOid": "bbb",
+                "isCrossRepository": false });
             let nodes = if has_changes { json!([]) } else { json!([pull]) };
             replied(&json!({ "pullRequests": { "nodes": nodes } }))
         } else if is(command, "worktree") {
@@ -141,7 +142,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
             replied(&json!({
                 "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true,
                 "rebaseMergeAllowed": true, "pullRequest": { "id": "PR_14", "headRefOid": "aaa",
-                    "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
+                    "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
             }))
         } else if is(command, "graphql") {
             let state = if merged.load(Ordering::Relaxed) {
@@ -170,9 +171,10 @@ async fn a_pull_request_is_merged_or_says_why_not() {
         matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
     })
     .await;
-    assert_eq!(pulls.worker(&store).map(|session| session.id()), Some(ID));
-
-    pulls.act(&store);
+    let Some(PullNext::Do(merge)) = pulls.page().and_then(|page| page.next.clone()) else {
+        panic!("it is not merged");
+    };
+    pulls.act(&store, merge.clone());
     until(&woken, || {
         pulls.poll(&store);
         !pulls.page().unwrap().is_acting()
@@ -184,7 +186,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     );
 
     *refusal.lock().unwrap() = "";
-    pulls.act(&store);
+    pulls.act(&store, merge);
     until(&woken, || {
         // The tab shows it at once.
         pulls.poll(&store).get(PULL) == Some(&PullState::Merged)

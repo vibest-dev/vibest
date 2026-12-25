@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use vibest_state::finish::{LOOKS, PullNext};
+use vibest_state::finish::{Act, LOOKS, PullNext};
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FilePull, PanelTab};
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
@@ -302,7 +302,11 @@ impl PullsPage {
             };
             page.acting = None;
             match done {
-                Ok(now) => states.extend(self.take_page(url, now)),
+                Ok(now) => {
+                    states.extend(self.take_page(url, now));
+                    // It is in another group now.
+                    self.lists.values_mut().for_each(|pulls| pulls.list.at = None);
+                }
                 Err(why) => page.refused = Some(why),
             }
         }
@@ -466,29 +470,30 @@ impl PullsPage {
         self.read_patch(store);
     }
 
-    /// Has GitHub do what is next for the open pull request.
-    pub fn act(&mut self, store: &Store) {
+    /// Has GitHub do what the person chose for the open pull request.
+    pub fn act(&mut self, store: &Store, act: Act) {
         let (Some((_, github)), Some(pull)) = (&self.shown.project, &self.shown.pull) else {
             return;
         };
         let Some(page) = self.pages.get_mut(&pull.url).filter(|page| !page.is_acting()) else {
             return;
         };
-        let Some(PullNext::Do(act)) = &page.next else { return };
-        let (github, exec, pull, mutation) = (github.clone(), store.exec().clone(), pull.clone(), act.mutation.clone());
+        let (github, exec, pull) = (github.clone(), store.exec().clone(), pull.clone());
         page.refused = None;
         page.acting = Some(store.work().start(async move {
-            github.act(&exec, &mutation).await?;
+            github.act(&exec, &act.mutation).await?;
             Ok(github.pull(&exec, &pull.repository, pull.tab.number).await)
         }));
     }
 
-    /// The session that works on the branch of the open pull request.
+    /// The session that works on the branch of the open pull request; None for one from a fork.
     pub fn worker<'a>(&self, store: &'a Store) -> Option<&'a Session> {
         let page = self.page()?;
-        let head = page.detail.value.as_ref()?.head.as_str();
+        let Some(PullNext::Ask(errand)) = &page.next else {
+            return None;
+        };
         let mut trees = page.worktrees.iter();
-        let tree = trees.find(|tree| tree.branch.as_deref() == Some(head))?;
+        let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
         let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
         store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
     }

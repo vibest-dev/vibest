@@ -367,7 +367,9 @@ impl ChangesPage {
         };
         let has = |is: fn(GroupKind) -> bool| read.groups.iter().any(|group| is(group.kind));
         changes_next(&Changed {
+            machine: &target.place.environment_id,
             folder: &tree.path,
+            has_others: read.lists.len() > 1,
             branch: tree.branch.as_deref(),
             tip: &tree.head,
             base: read.base.as_deref(),

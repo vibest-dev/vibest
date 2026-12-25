@@ -4,7 +4,7 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(headRefName: \"fix/retry\", first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid } } } }"
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(headRefName: \"fix/retry\", first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid isCrossRepository } } } }"
       ],
       "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"nodes\":[]}}}}"
     },
