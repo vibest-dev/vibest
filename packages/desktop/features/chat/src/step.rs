@@ -188,8 +188,11 @@ impl Drawing<'_> {
             opens: true,
         };
         self.opening(strip, || {
-            let files = self.files(&step.files).map(|files| self.below(files));
-            col().w_full().child(self.shown(&step.part)).children(files)
+            // Next to a picture its output says nothing: "Read image file".
+            match self.files(&step.files) {
+                Some(files) => self.below(files.pt(INLINE_GAP_TIGHT)),
+                None => self.shown(&step.part),
+            }
         })
     }
 
