@@ -16,7 +16,7 @@ import (
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
 	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
-	"workflow":  {"Scripts that give tasks to agents", "Workflows: a script gives tasks to agents, and each agent submits the output of its step"},
+	"workflow":  {"Scripts that give tasks to agents", "Workflows: a script you write gives tasks to agents. Vibest runs it, waits for the agents and sends you one message with the result. Each agent submits the output of its step"},
 }
 
 const maxSafeInteger = 9007199254740991.0

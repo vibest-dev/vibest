@@ -4,7 +4,7 @@ import { Effect, JsonSchema, Result, Schema, SchemaIssue, SchemaRepresentation }
 
 const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1()
 
-const compile = (schema: JsonSchema.JsonSchema) =>
+export const compile = (schema: JsonSchema.JsonSchema) =>
   Schema.make<Schema.Codec<unknown>>(
     SchemaRepresentation.fromJsonSchemaDocument(JsonSchema.fromSchemaDraft2020_12(schema), { patterns: "ignore" }).ast,
   )

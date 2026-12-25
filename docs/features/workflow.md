@@ -27,3 +27,44 @@ whose own message did not reach the agent still hears about that.
 
 The plugins `vibest.report-reminder` ([G18](plugins.md)) and `vibest.idle-stop` ([G20](plugins.md)) say nothing about such an
 agent either, and `vibest.idle-stop` does not stop it while its step is open.
+
+## WF3. An agent runs a script that gives tasks to agents
+
+`vibest workflow run <file>` runs a script from the codemode folder of the calling session and prints the run at once.
+`agent(prompt, options)` in the script starts an agent as `vibest run` does and gives its output. The options are `title`,
+`agent`, `harness`, `provider`, `model`, `worktreeBase` and `schema`; the command's help has an example. When the script has
+returned and no agent works any more, the session receives one message with the returned value and the number of steps,
+or with the error that ended the script and its line.
+
+A comment on the first line of the script is the title of the run. A script that cannot be parsed is refused with
+`InvalidWorkflow` and starts nothing. A session of a run, and every session below it, starts no workflow.
+
+## WF4. An agent without an output fails its call
+
+A call throws in the script when its agent cannot start, exits, is archived, ends a turn with an error, or for 24 hours
+neither works nor waits for the user. The message names the agent and the reason. A script that catches it goes on without
+that output; otherwise the run fails, and the agents that still work finish their steps first.
+
+## WF5. A run goes on after a restart of vibestd
+
+The script runs again from its start. A call it made before gets the stored output, or waits for the agent that has the
+task already; no agent starts twice. So that it makes the same calls again, `Date.now()`, `new Date()` without a value and
+`Math.random()` are not available. Changing the file changes nothing: the run keeps the script it was started with.
+
+## WF6. A run has limits
+
+8 agents of a run work at once, and a call for a ninth waits. A run has at most 50 agents. A script that computes for 30
+seconds without waiting for an agent fails.
+
+## WF7. A run can be read and stopped
+
+`vibest workflow get <run>` prints the run with its steps, their outputs and errors, for the user and for a session of the
+same project. `vibest workflow stop <run>` ends the script and stops the agents that still work; their sessions stay, and a
+second stop changes nothing. The user may stop any run, a session only its own. The session that started the run hears of
+a stop by the user, and archiving it stops its runs.
+
+## WF8. An agent with nothing more to do is stopped
+
+Five seconds after the turn in which an agent submitted its output, its program is stopped, as `vibest stop` does
+([S66](sessions.md)), so that it holds no slot. Its session stays, and a message starts it again. An agent that was given
+other work after its step is not stopped.

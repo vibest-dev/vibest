@@ -41,6 +41,7 @@ Start with one agent, since a team costs several times as much and is usually on
 - Finding where something is → one `explorer`.
 - Reading a pull request → one `reviewer`.
 - A large question with facts to find and check → `deep-research`.
+- Many equal tasks, or fixed rounds → a workflow: a script that starts the agents, waits for them and brings you one result (`vibest workflow run --help`).
 - Several reasonable ways to do something → `brainstorm`.
 - A bug whose cause nobody has found → `bug-hunt`.
 - Work that is too much for one agent, in parts that must fit together → `swarm`.
