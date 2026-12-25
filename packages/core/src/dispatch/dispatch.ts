@@ -212,9 +212,11 @@ export const make = Effect.gen(function* () {
         )
       })
 
+      const failed = (cause: Cause.Cause<unknown>) => failStart(id, process, cause)
+
       return setUp(id).pipe(
-        Effect.andThen(locks.withLock(id)(start)),
-        Effect.onError((cause) => failStart(id, process, cause)),
+        Effect.onError(failed),
+        Effect.andThen(locks.withLock(id)(start.pipe(Effect.onError(failed)))),
         Effect.ensuring(endUnplaced(id, process)),
         Effect.ensuring(leave),
         Reactor.logFailure(`start ${id}`),
