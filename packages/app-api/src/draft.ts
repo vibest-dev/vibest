@@ -11,6 +11,16 @@ export interface Draft {
   readonly files: readonly Attachment[]
 }
 
+export interface Typed {
+  readonly controlId: string
+  readonly text: string
+  readonly waited: boolean
+}
+
+export interface Kept extends Draft {
+  readonly typed: readonly Typed[]
+}
+
 export interface StoredWords {
   readonly read: (sessionId: string) => string
   readonly write: (sessionId: string, text: string) => void
@@ -23,7 +33,7 @@ export const joined = (first: Draft, then: Draft): Draft => ({
   files: [...first.files, ...then.files],
 })
 
-const drafts = new Map<string, Draft>()
+const drafts = new Map<string, Kept>()
 
 const listeners = new Set<() => void>()
 
@@ -35,7 +45,7 @@ const subscribe = (listener: () => void) => {
 
 export const useDraft = (sessionId: string, stored: StoredWords) => {
   const read = useCallback(() => {
-    const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [] }
+    const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [], typed: [] }
 
     drafts.set(sessionId, known)
 
@@ -43,10 +53,11 @@ export const useDraft = (sessionId: string, stored: StoredWords) => {
   }, [sessionId, stored])
 
   const change = useCallback(
-    (update: (now: Draft) => Draft) => {
+    (update: (now: Kept) => Kept) => {
       const before = read()
       const next = update(before)
 
+      if (next === before) return
       drafts.set(sessionId, next)
 
       if (next.text !== before.text) stored.write(sessionId, next.text)
