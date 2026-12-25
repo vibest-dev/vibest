@@ -6,7 +6,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import type { SessionRequest } from "./api.ts"
 import { useRequests } from "./requests.ts"
 import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
-import { saidNow, unsupportedOf, useTranscript, waitingOf, writingRows } from "./transcript.ts"
+import { notRecorded, saidNow, unsupportedOf, useTranscript, waitingOf, writingRows } from "./transcript.ts"
 import { turnsOf } from "./turns.ts"
 
 const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
@@ -83,7 +83,12 @@ export const useConversation = (
   const publishes = unpublished && changed && rests
 
   const rows = useMemo(
-    () => [...said, ...(transcript === null ? [] : writingRows(writing)), ...(publishes ? PUBLISH : []), ...now],
+    () => [
+      ...said,
+      ...(transcript === null ? [] : writingRows(notRecorded(writing, transcript))),
+      ...(publishes ? PUBLISH : []),
+      ...now,
+    ],
     [now, publishes, said, transcript, writing],
   )
 

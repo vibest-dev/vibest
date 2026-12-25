@@ -257,6 +257,8 @@ export type AppServices = VibestClient | LiveEvents | ReadyHttp
 
 export const READ_TIMEOUT: Duration.Input = "10 seconds"
 
+const FILE_TIMEOUT: Duration.Input = "1 minute"
+
 export const promiseApi = (
   runtime: ManagedRuntime.ManagedRuntime<AppServices, never>,
   readTimeout: Duration.Input = READ_TIMEOUT,
@@ -514,7 +516,7 @@ export const promiseApi = (
         ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
       ),
     transcript: (sessionId: string, environmentId: string, query: TranscriptQuery = {}): Promise<Transcript.Page> =>
-      run(
+      read(
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["experimental.session.transcript"]({
             params: { sessionId },
@@ -535,6 +537,7 @@ export const promiseApi = (
           Effect.flatMap((answer) =>
             "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
           ),
+          Effect.timeout(FILE_TIMEOUT),
           on(target(environmentId)),
         ),
       ),

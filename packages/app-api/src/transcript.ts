@@ -75,8 +75,9 @@ export const withOlder = (t: Transcript, page: Schema.Page): Transcript => ({
 })
 
 export const withNewer = (t: Transcript, page: Schema.Page): Transcript => {
-  if (page.replaced) return firstPage(page, t)
   const from = t.messages.findIndex(({ id }) => id === page.messages[0]?.id)
+
+  if (page.replaced && from === -1) return firstPage(page, t)
 
   return {
     messages: [...(from === -1 ? t.messages : t.messages.slice(0, from)), ...page.messages],
@@ -157,6 +158,17 @@ export const writingRows = (writing: Writing): readonly Row[] =>
 
 const NOTHING: Writing = []
 
+export const notRecorded = (writing: Writing, { messages }: Pick<Transcript, "messages">): Writing => {
+  const live = writing.at(-1)
+  const message = messages.at(-1)
+  const recorded = message?.role === "assistant" ? message.parts.at(-1) : undefined
+
+  if (live?.type === "text" && recorded?.type === "text" && recorded.text.trim().startsWith(live.text.trim()))
+    return NOTHING
+
+  return writing
+}
+
 const AGAIN = 2000
 
 interface Reader {
@@ -178,7 +190,7 @@ export const useTranscript = (
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
   const count = useRef(0)
-  const written = useRef(false)
+  const written = useRef<"nothing" | "goes on" | "ended">("nothing")
 
   const commit = (given: Transcript) => {
     const next = replaceEqualDeep(current.current, given)
@@ -200,6 +212,8 @@ export const useTranscript = (
 
     waiting.current.newer = true
     enqueue(async () => {
+      const ended = written.current === "ended"
+
       waiting.current.newer = false
       changeSent((sent) => sent.map((each) => (each.way === "there" ? { ...each, way: "asked" } : each)))
       const after = current.current?.after ?? null
@@ -210,6 +224,12 @@ export const useTranscript = (
           ? firstPage(page, current.current ?? EMPTY)
           : withNewer(current.current, page),
       )
+
+      if (ended && written.current === "ended") {
+        written.current = "nothing"
+        setWriting(NOTHING)
+      }
+
       setFailed(false)
     })
   }, [api, changeSent, enqueue, environmentId, sessionId])
@@ -251,17 +271,14 @@ export const useTranscript = (
 
     const write = ({ parts }: Schema.Live) => {
       if (parts.length > 0) {
-        written.current = true
+        written.current = "goes on"
 
         return setWriting(parts)
       }
 
-      if (!written.current) return
-      written.current = false
+      if (written.current === "nothing") return
+      written.current = "ended"
       readNewer()
-      enqueue(async () => {
-        if (!written.current) setWriting(NOTHING)
-      })
     }
 
     const follow = () => {
@@ -293,7 +310,7 @@ export const useTranscript = (
       clearTimeout(again)
       following.abort()
     }
-  }, [api, enqueue, environmentId, follows, live, readNewer, sessionId, watched])
+  }, [api, environmentId, follows, live, readNewer, sessionId, watched])
 
   useEffect(() => {
     if (!works || !watched) return
