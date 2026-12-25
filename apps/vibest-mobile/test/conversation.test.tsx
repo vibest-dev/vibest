@@ -300,6 +300,23 @@ describe("the conversation of an agent", () => {
     await waitFor(() => expect(screen.getAllByText("Done: Write a short poem")).toHaveLength(1), SOON)
   })
 
+  it("leaves an answer where it was written when it is done", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.empty)
+
+    for (const [many, text] of ["Write a poem", "Write one more"].entries()) {
+      await user.type(await screen.findByLabelText("Message New agent"), text)
+      await user.click(await button("Send"))
+      await waitFor(() => expect(screen.getAllByText(/^Done:/)).toHaveLength(many + 1), SOON)
+      const writes = screen.getAllByText(/^Done:/)[many]!
+
+      await waitFor(() => expect(screen.getAllByText("1 command")).toHaveLength(many + 1), SOON)
+      expect(writes.isConnected).toBe(true)
+      expect(writes.textContent).toBe(`Done: ${text}`)
+    }
+  })
+
   it("follows the text again when its line broke", async () => {
     const lines = ["The page asks", "The page asks the database"]
 

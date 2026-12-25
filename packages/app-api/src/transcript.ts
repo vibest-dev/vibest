@@ -148,13 +148,19 @@ export const waitsFor = ({ messageId, sender, delivery, failed }: Schema.InboxMe
 
 export type Writing = Schema.Live["parts"]
 
-export const writingRows = (writing: Writing): readonly Row[] =>
-  writing.map(({ type, text }, n) => {
-    const id = `writing/${n}`
+const WRITING = "writing/"
+
+export const writingRows = (writing: Writing, said: readonly Row[]): readonly Row[] => {
+  const last = said.findLast(({ key }) => key.startsWith(WRITING))
+  const first = last === undefined ? 0 : Number(last.key.slice(WRITING.length)) + 1
+
+  return writing.map(({ type, text }, n) => {
+    const id = `${WRITING}${first + n}`
     const item = type === "text" ? { type, id, text } : { type: "thought" as const, id, ref: null }
 
     return { key: id, inside: false, line: { type: "item", item, latest: n === writing.length - 1 } }
   })
+}
 
 const NOTHING: Writing = []
 
