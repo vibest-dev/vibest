@@ -73,6 +73,7 @@ export class DeviceNotFound extends GuidedError<DeviceNotFound>()(
   (e) => ({
     message: `Device not found: ${e.deviceId}`,
     action: "Use an id that `vibest device ls` lists.",
+    actionBy: "user",
   }),
 ) {}
 

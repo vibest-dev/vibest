@@ -127,6 +127,7 @@ var parityRoutes = []route{
 	answers(api.RouteExperimentalWorkflowRun, workflowRun()),
 	answers(api.RouteExperimentalWorkflowGet, workflowRun()),
 	answers(api.RouteExperimentalWorkflowStop, workflowRun()),
+	answers(api.RouteExperimentalDeviceList, api.DevicePage{Data: []api.DeviceInfo{{DeviceId: "dev_1", Name: "Phone", Via: "tailscale", CreatedAt: 1, UsedAt: 2}}}),
 	answers(api.RouteProjectList, api.ProjectPage{Data: []api.ProjectInfo{{ProjectId: "prj_1", Directory: "/tmp/shop", Repositories: []api.ProjectRepository{}}}}),
 	answers(api.RouteHarnessList, api.HarnessPage{Data: []api.HarnessInfo{{HarnessId: "pi", Binary: "/bin/pi", Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}}}}),
 	answersAt(api.RouteHarnessGet, "/api/harness/current", api.HarnessInfo{HarnessId: "current", Binary: "current", Version: new("1.0.0"), Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}, Upgrade: &api.HarnessUpgradePlan{Run: &api.HarnessUpgradePlanRun{Method: api.HarnessUpgradeMethodNpm, Path: "/usr/lib/node_modules/current/cli.js", Argv: []string{"/usr/bin/true"}, Env: []api.HarnessUpgradePlanRunEnvItem{}, Directory: "/"}}}),

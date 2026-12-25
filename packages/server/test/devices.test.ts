@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { DeviceStore } from "@vibest/core/device/store"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
+import { until, yieldToIo } from "@vibest/core/fakes/observe"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import * as Spawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
@@ -10,7 +11,7 @@ import { TailscalePortTaken } from "@vibest/schema/device"
 import { Devices } from "@vibest/server/devices"
 import { Tailscale } from "@vibest/server/tailscale"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Duration, Effect, Fiber, Layer } from "effect"
+import { Duration, Effect, Fiber, Layer, type Scope } from "effect"
 import { Digest } from "effect/crypto"
 import { TestClock } from "effect/testing"
 
@@ -72,7 +73,10 @@ const signIn = (devices: Devices.Interface, url: string, via: "local" | "tailsca
 
 const run = <A, E>(
   host: Host,
-  test: (devices: Devices.Interface, calls: Spawner.FakeSpawner["calls"]) => Effect.Effect<A, E, DeviceStore.Service>,
+  test: (
+    devices: Devices.Interface,
+    calls: Spawner.FakeSpawner["calls"],
+  ) => Effect.Effect<A, E, DeviceStore.Service | Scope.Scope>,
 ) => {
   const spawner = tailscaleOf(host)
 
@@ -179,14 +183,22 @@ describe("signed-in devices", () => {
   it.effect("the address follows vibestd to a new port, and is not made again once the person took it away", () => {
     const host: Host = {}
 
-    return run(host, (devices) =>
+    return run(host, (devices, calls) =>
       Effect.gen(function* () {
         yield* devices.add(undefined)
-        yield* Effect.scoped(Effect.andThen(devices.listen(4200), TestClock.adjust("1 second")))
-        assert.deepStrictEqual(host.serving, { "443": "http://127.0.0.1:4200" })
-
+        yield* devices.listen(4200)
+        yield* until(
+          Effect.sync(() => host.serving?.["443"]),
+          (target) => target === "http://127.0.0.1:4200",
+        )
         delete host.serving!["443"]
-        yield* Effect.scoped(Effect.andThen(devices.listen(4300), TestClock.adjust("1 second")))
+        const before = calls.length
+        yield* devices.listen(4300)
+        yield* until(
+          Effect.sync(() => calls.length),
+          (count) => count > before,
+        )
+        yield* yieldToIo
         assert.deepStrictEqual(host.serving, {})
       }),
     )
