@@ -2,7 +2,7 @@
 
 Expo app for iOS and Android, built with expo-router. Connection, live state, queries and the API client come from `@vibest/app-api`, the same package the web app uses. The screens are React Native and do not use `@vibest/ui`.
 
-It talks to the existing vibest HTTP API with a server URL and bearer token. The token is stored with expo-secure-store. Pairing by QR is a later seam (`credentialsFromPairing`).
+It talks to the vibest HTTP API of one or several computers, each with a token of its own that expo-secure-store keeps on this phone only.
 
 ## Demo mode
 
@@ -20,9 +20,16 @@ pnpm --filter @vibest/mobile dev
 
 The phone and the computer must be on the same network for Metro.
 
-## Connect to a real vibestd
+## Connect to a computer
 
-Remote access is not in this change: vibestd still listens on `127.0.0.1` only, so a real phone cannot reach it yet. Once a reachable URL exists, enter it on Connect with the token from that host's `~/.vibest/vibestd.json` (`http.token`). `http://127.0.0.1` on a phone is the phone itself, not the computer.
+Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. Computer and phone must both be in the same Tailscale network ([docs/features/device.md](../../docs/features/device.md)). `vibest://connect?link=<link, percent-encoded>` opens the app with a link.
+
+For a trial in a simulator no Tailscale is needed. `vibest web --no-open` prints a link to `127.0.0.1` that is good for one sign-in within 60 seconds:
+
+- iPhone simulator, which shares the Mac's `127.0.0.1`: `xcrun simctl openurl booted "vibest://connect?link=$(vibest web --no-open | jq -sRr '@uri "\(rtrimstr("\n"))"')"`, or paste the link.
+- Android emulator: `adb reverse tcp:<port> tcp:<port>` with the port of the link first, then the link as it is. Use a debug build: a release build refuses plain HTTP.
+
+The app takes such a link for `127.0.0.1` only, which on a real phone is the phone itself.
 
 ## Tests
 

@@ -1,0 +1,83 @@
+import type { EventStream } from "@vibest/schema/event-stream"
+import { describe, expect, it } from "vitest"
+
+import type { Api } from "../src/api.ts"
+import { problemOf } from "../src/connection-problem.ts"
+import { LiveStore } from "../src/live.ts"
+
+const ID = "00000000-0000-4000-8000-000000000001"
+
+const connected = { type: "server.connected", environmentId: ID, data: { stream: "s1" } } as EventStream.Item
+
+const apiOf = (follow: Api["follow"]): Api => ({
+  ...({} as Api),
+  follow,
+  inventory: async () => ({ environmentId: ID, data: [] }),
+  lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
+})
+
+const untilAborted = (signal: AbortSignal) =>
+  new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))))
+
+const place = { name: "mini", url: "https://mini.tail1.ts.net" }
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+describe("the live connection", () => {
+  it("closes its stream while the app is away and opens a new one at once when it is back", async () => {
+    let opened = 0
+
+    const live = new LiveStore(
+      apiOf((each, signal) => {
+        opened += 1
+        each(connected)
+
+        return untilAborted(signal)
+      }),
+      () => undefined,
+      60_000,
+    )
+
+    void live.start()
+    await settle()
+    expect([opened, live.getSnapshot().localEnvironmentId]).toEqual([1, ID])
+
+    live.pause()
+    await settle()
+    expect(opened).toBe(1)
+
+    live.resume()
+    await settle()
+    expect(opened).toBe(2)
+    live.stop()
+  })
+
+  it("names the problem while it cannot connect, and drops it once it can", async () => {
+    let reachable = false
+
+    const live = new LiveStore(
+      apiOf((each, signal) => {
+        if (!reachable) return Promise.reject(new Error("The request timed out."))
+        each(connected)
+
+        return untilAborted(signal)
+      }),
+      () => undefined,
+      1,
+      undefined,
+      (failure) => problemOf(failure, place),
+    )
+
+    void live.start()
+    await settle()
+    expect(live.problem?.type).toBe("asleep")
+
+    reachable = true
+    await settle()
+    expect(live.problem).toBeNull()
+
+    live.signedOut()
+    expect(live.problem?.type).toBe("signed_out")
+    expect(live.abort.signal.aborted).toBe(true)
+  })
+})
