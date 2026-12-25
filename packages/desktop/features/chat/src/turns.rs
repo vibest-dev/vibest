@@ -222,9 +222,14 @@ fn parts(turn: Turn) -> Vec<Turn> {
         }) = &item
             && did(&part)
         {
+            // Some harnesses say when it was sent, not that the agent took it only after its step.
+            let steps = part.items.iter().filter_map(|item| match item {
+                Item::Step(step) => step.ended_at,
+                _ => None,
+            });
             let next = Turn {
                 id: format!("{}/{id}", turn.id),
-                started_at: sent_at.unwrap_or(part.started_at),
+                started_at: steps.max().max(*sent_at).unwrap_or(part.started_at),
                 ended_at: turn.ended_at,
                 ..Turn::default()
             };
