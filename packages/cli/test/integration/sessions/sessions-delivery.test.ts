@@ -222,9 +222,12 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.include(yield* replyOf(id), "landed")
-      const notStarted = (yield* sqlNotices(id)).filter((message) => message.includes("did not start"))
+      const notStarted = (yield* sqlNotices(id)).filter((message) => message.includes("reported nothing to vibest"))
       assert.strictEqual(notStarted.length, 1)
-      assert.include(notStarted[0], "(pi may be signed out: sign in with pi)")
+      assert.include(
+        notStarted[0],
+        "within 60 s: pi may be signed out, or its hooks did not run; then vibest does not see its turns end and does not check its tool calls",
+      )
       assert.deepStrictEqual(
         yield* sql<{
           status: string
@@ -258,10 +261,10 @@ describe.concurrent("Session", () => {
       )
       const reply = (yield* sessionStore.latestReply(id))!
       assert.strictEqual(reply.outcome, "not_started")
-      assert.include(reply.failure, "did not start working on its first message")
+      assert.include(reply.failure, "reported nothing to vibest within 60 s")
       assert.include(reply.failure, `lines read are saved to `)
       assert.include(reply.failure, `):\n\n${shownTail(longScreen)}`)
-      const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
+      const notice = (yield* sqlNotices(id)).find((message) => message.includes("reported nothing to vibest"))
       assert.include(notice, `):\n\n${shownTail(longScreen)}`)
       const own = terminalOf((yield* sessionStore.getSession(id))!)?.target.id
       const reads = (yield* (yield* FakeRuntime).callsTo("read")).filter((r) => r.terminal === own)
@@ -286,7 +289,7 @@ describe.concurrent("Session", () => {
         all.some((message) => message.includes("exited before it started working")),
       )
 
-      assert.isUndefined(notices.find((message) => message.includes("did not start working")))
+      assert.isUndefined(notices.find((message) => message.includes("reported nothing to vibest")))
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
     }),
     { promptsIgnored: true, hooked: ["pi"] },
