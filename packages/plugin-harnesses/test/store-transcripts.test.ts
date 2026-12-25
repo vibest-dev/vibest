@@ -48,12 +48,18 @@ const linearRoot = (header: Schema.JsonObject) => {
 
 describe("conversations read from a harness's database", () => {
   it.effect(
-    "OpenCode: messages with their parts, a tool's result, a patch as the files it changed, a command the person ran, a compaction, and only what came since a place",
+    "OpenCode: messages with their parts, a tool's result, a patch as the files it changed, a command the person ran, a compaction, only what came since a place, and nothing the person took back",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* sql`CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)`
         yield* sql`CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)`
+        yield* sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, revert TEXT)`
+        yield* sql`CREATE TABLE blob (hash TEXT PRIMARY KEY, data BLOB)`
+        yield* sql`CREATE TABLE blob_ref (hash TEXT, session_id TEXT)`
+        yield* sql`INSERT INTO session_v2 VALUES ('ses_c1', NULL)`
+        yield* sql`INSERT INTO blob VALUES ('h1', ${new TextEncoder().encode("leaf")})`
+        yield* sql`INSERT INTO blob_ref VALUES ('h1', 'ses_c1')`
 
         const message = (seq: number, type: string, data: Schema.Json, session = "ses_c1") =>
           sql`INSERT INTO session_message VALUES (${`msg_${session}_${seq}`}, ${session}, ${type}, ${seq}, ${TIME}, ${JSON.stringify(data)})`
@@ -63,7 +69,10 @@ describe("conversations read from a harness's database", () => {
 
         yield* message(1, "user", {
           text: "Fix the failing test",
-          files: [{ data: "aGk=", mime: "image/png", source: { type: "inline" } }],
+          files: [
+            { data: "aGk=", mime: "image/png", source: { type: "inline" } },
+            { uri: "media:h1", mime: "image/png", name: "leaf.png" },
+          ],
         })
         yield* message(2, "user", { text: "Another conversation" }, "ses_c2")
         yield* message(3, "assistant", { content: [] })
@@ -126,7 +135,10 @@ describe("conversations read from a harness's database", () => {
         const messages = yield* reader.read("", "c1", 0)
 
         assert.deepStrictEqual(conversation(messages), [
-          ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],
+          [
+            "user",
+            ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk=", "file:image/png:media:h1"],
+          ],
           [
             "assistant",
             [
@@ -148,6 +160,12 @@ describe("conversations read from a harness's database", () => {
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
         assert.deepStrictEqual(yield* reader.read("", "c1", 3), messages.slice(1))
+        assert.deepInclude(messages[0]!.parts[2], { providerMetadata: { vibest: { ref: "c1:1.1", size: 4 } } })
+        assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", "media:h1")), "leaf")
+
+        yield* sql`UPDATE session_v2 SET revert = ${JSON.stringify({ messageID: "msg_ses_c1_3" })}`
+        assert.deepStrictEqual(yield* reader.read("", "c1", 0), messages.slice(0, 1))
+        assert.deepStrictEqual(yield* reader.read("", "c1", 3), [])
       }).pipe(Effect.provide(memorySqlOnly)),
   )
 
@@ -378,7 +396,7 @@ describe("conversations read from a harness's database", () => {
               `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:not found:/work/repo/missing.ts",
-              "tool:UpdateTodos:output-available:Fix the sum\nRun the tests:To-dos",
+              "tool:UpdateTodos:output-available:✓ Fix the sum\n▸ Run the tests:To-dos",
               "notice:compacted:The conversation was compacted",
             ],
           ],

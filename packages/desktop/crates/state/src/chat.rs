@@ -2,6 +2,8 @@
 //! goes into what is there. What a message, a step and a turn are, vibestd says. What is decided here: where a message
 //! shows that was sent just now, what the line of work says, and which sessions show their conversation.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use vibest_api::TranscriptQuery;
 use vibest_api::types::{
@@ -88,7 +90,7 @@ struct Sent {
 }
 
 /// Names a file of a message that was sent from here, for who draws it.
-pub fn file_ref(message_id: i64, at: usize) -> String {
+fn file_ref(message_id: i64, at: usize) -> String {
     format!("{SENT}{}:{at}", -message_id)
 }
 
@@ -183,6 +185,8 @@ pub struct Chat {
     pub requests: Vec<SessionRequest>,
     /// Why the conversation cannot be read.
     pub unread: Option<String>,
+    /// Goes up when the messages and turns may be other ones.
+    version: u64,
     /// Where the older messages end; None when there are none.
     before: Option<String>,
     /// Where the newer messages begin; None before the first page.
@@ -199,6 +203,11 @@ pub struct Chat {
 }
 
 impl Chat {
+    /// Stays the same as long as the messages and turns do.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     pub fn has_older(&self) -> bool {
         self.before.is_some()
     }
@@ -220,6 +229,14 @@ impl Chat {
     pub fn step(&self, part: &str) -> Option<&Part> {
         let mut parts = self.messages.iter().rev().flat_map(|message| &message.parts);
         parts.find(|each| step_ref(each) == Some(part))
+    }
+
+    /// A file of a message that was sent from here and that vibestd does not show yet, by its `ref`.
+    pub fn sent_file(&self, part: &str) -> Option<&Arc<[u8]>> {
+        self.sent.iter().find_map(|sent| {
+            let mut files = sent.letter.files.iter().enumerate();
+            files.find_map(|(at, file)| (file_ref(sent.id, at) == part).then_some(&file.bytes))
+        })
     }
 
     /// What the agent does, for the line at the end.
@@ -353,6 +370,7 @@ impl Chat {
 
     /// Shows what was sent from here at the end of the conversation, or with what waits.
     fn arrange(&mut self) {
+        self.version += 1;
         self.messages.retain(|message| !message.id.starts_with(SENT));
         let mut waiting = self.queued.clone().unwrap_or_default();
         waiting.retain(|each| !self.taken_back.contains(&each.message_id));
@@ -369,6 +387,7 @@ impl Chat {
 
     /// Nothing is told of what waits: that is said with the newest messages only.
     fn add_older(&mut self, page: SessionTranscript) {
+        self.version += 1;
         self.messages.splice(0..0, page.messages);
         let known = |turn: &SessionTranscriptTurn| self.turns.iter().any(|t| t.execution_id == turn.execution_id);
         let turns: Vec<_> = page.turns.into_iter().filter(|turn| !known(turn)).collect();
@@ -427,8 +446,6 @@ fn unsupported(page: &SessionTranscript) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use serde_json::{Value, json};
 
     use super::*;
@@ -625,13 +642,14 @@ mod tests {
         };
         let id = chat.send(with_picture.clone(), 9, true);
         assert_eq!(chat.messages[0].parts.len(), 2);
+        assert!(chat.sent_file("sent:1:0").is_some());
         chat.sent(id, Err("The session has ended".into()));
         read(&mut chat, pages(&["a"], &[], None, Some("a")));
         assert_eq!(ids(&chat), ["a"]);
         assert_eq!(chat.waiting[0].failed.as_deref(), Some("The session has ended"));
         assert_eq!(chat.waiting[0].files[0].filename.as_deref(), Some("a.png"));
         assert_eq!(chat.take_back(id), Some(with_picture));
-        assert!(chat.waiting.is_empty());
+        assert!(chat.waiting.is_empty() && chat.sent_file("sent:1:0").is_none());
 
         let mut failed = with_waiting(pages(&["a"], &[], None, Some("a")), &["Lost"]);
         failed.waiting.as_mut().unwrap()[0].failed = Some("Its terminal is gone".into());

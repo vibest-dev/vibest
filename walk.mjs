@@ -66,7 +66,7 @@ for (const { sessionId, harness } of data) {
   await type("Write a long answer")
   await enter()
   await until(hasWords(/asks for plant 3 /), 30, "the long answer")
-  await type("Then change a file")
+  await type("And the stock too")
   await enter()
   await sleep(1500)
   await pic(harness + "-waiting")
@@ -88,6 +88,11 @@ for (const { sessionId, harness } of data) {
       say(nodes(), /^chat-(waiting|message|now|back|edit)-/)
     } else console.log("  no Send now")
   } else console.log("  no Take back")
+  await until(hasWords(/Understood: .And the stock too/), 150, "the answer to the second message")
+  await pic(harness + "-both-answered")
+  say(nodes(), /^chat-(waiting|message)-/)
+  await type("Change a file")
+  await enter()
   const yes = (all) => all.find((n) => n.role === "button" && n.name === "Yes")
   all = await until((all) => yes(all) || hasWords(/I wrote notes.md/)(all), 150, "the changed file")
   if (yes(all)) {
@@ -149,7 +154,7 @@ for (const { sessionId, harness } of data) {
     say(nodes(), /^chat-(said|waiting|message)/)
     await sleep(15000)
     await pic(harness + "-command-done")
-    say(nodes(), /^chat-(said|waiting|message)/)
+    say(nodes(), /^chat-(said|waiting|message|field)/)
     try { console.log("  controls:", JSON.stringify(JSON.parse(execFileSync("vibest", ["api", "experimental.session.chat", "--session-id", sessionId, "--full"], { encoding: "utf8" })).controls).slice(0, 700)) } catch (error) { console.log("  refused:", String(error.message).slice(0, 200)) }
   } else for (let i = 0; i < 5; i++) await input({ type: "key", name: "Backspace" })
 }

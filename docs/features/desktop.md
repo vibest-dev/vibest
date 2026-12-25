@@ -60,21 +60,23 @@ terminal over the page. From there it is stopped, or kept as a tab or beside the
 
 ## Conversation
 
-The switch in the line over an agent's pane shows its conversation instead of its terminal, for every harness; the pane
-keeps to it after a restart. A turn that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click
-opens the steps, and a step opens to its output or its changed lines. The last pictures of a turn stay with the answer,
-those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears while Claude
-Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
+"Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
+every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
+that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click opens the steps, and a step opens
+to its output or its changed lines. An answer and its code can be copied. The last pictures of a turn stay with the
+answer, those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears
+while Claude Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
 
-What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. A
-question that only its terminal can take says "Grok waits for you in its terminal".
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers and
+room for words to a no. It goes away when it was answered in the terminal first. A question that only its terminal can
+take says "Grok waits for you in its terminal".
 
-The field takes words, and files and pictures from its button, a drop anywhere on the
-conversation or a paste, 25 MB for one message. A message the agent has not taken yet stands over the field: it is sent
-now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next step
-of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the model
-and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is.
-What a harness does not say or cannot change is not there for it.
+The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
+one message. Its button and Escape stop the agent. A message the agent has not taken yet stands over the field: it is
+sent now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next
+step of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the
+model and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the
+context is. What a harness does not say or cannot change is not there for it.
 
 A slash at the start of the field lists the commands and skills of the harness that can be finished in the chat, by the
 letters after it: the arrows choose one, Enter or Tab writes it into the field, and Enter gives it to the harness. What
@@ -129,9 +131,9 @@ conversation, the buttons under the changes. A helper's news goes to the agent t
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that pairs a phone over
-Tailscale, once and within five minutes; what is missing for it, with what helps; and the paired phones, each with when
-it was last used and a button that removes it.
+invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that signs a phone in over
+Tailscale, once and within five minutes; what is missing for it, with what helps; and the phones that are signed in,
+each with when it was last used and a button that removes it.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.

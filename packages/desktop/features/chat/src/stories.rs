@@ -1,6 +1,7 @@
 //! Conversations with made-up messages, for `--scene`. Their times are so long ago as they are when somebody looks.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rune::{Cx, El, col, el};
 use rune_kit::KitCx as _;
@@ -123,6 +124,7 @@ fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, 
     page.open.extend(open.iter().map(|key| key.to_string()));
     page.lay(chat, live, chat.doing(status));
     let parts: HashMap<String, SessionTranscriptPart> = sent(parts);
+    let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();
     page.take_parts(|part| parts.get(part));
     app[&CHATS].pages.insert(pane(), page);

@@ -32,7 +32,7 @@ fn key(pane: &str) -> String {
 /// Says the model and the effort, and opens the menu where they can be changed.
 pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let runs = app[&STORE].runs(pane)?;
-    if runs.model.is_none() && !runs.can_change() {
+    if runs.model.is_none() && !runs.can_change {
         return None;
     }
     let name = runs.model.as_deref().unwrap_or("Model");
@@ -51,7 +51,7 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .radius(BUTTON / 2.0)
         .child(name)
         .children(effort);
-    if !runs.can_change() {
+    if !runs.can_change {
         return Some(words);
     }
     let trigger = words
@@ -83,12 +83,15 @@ fn is_open(app: &App, pane: &str) -> bool {
 
 fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some((pane, state)) = &app[&MENU] else { return };
-    let Some(runs) = app[&STORE].runs(pane) else { return };
+    let store = &app[&STORE];
+    let (Some(runs), Some(offers)) = (store.runs(pane), store.run_offers(pane)) else {
+        return;
+    };
     let mut menu = Menu::new(key(pane)).min_width(WIDTH);
-    if !runs.models.is_empty() {
+    if !offers.models.is_empty() {
         menu = menu.group_label("Model");
-        let is_long = runs.models.len() > FEW;
-        for offer in runs.models.iter().filter(|offer| !is_long || offer.is_now) {
+        let is_long = offers.models.len() > FEW;
+        for offer in offers.models.iter().filter(|offer| !is_long || offer.is_now) {
             menu = menu.item(item(pane, offer));
         }
         if is_long {
@@ -97,9 +100,9 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             menu = menu.item(more.on_select(move |app: &mut App| choose_model(app, &of)));
         }
     }
-    if !runs.efforts.is_empty() {
+    if !offers.efforts.is_empty() {
         menu = menu.group_label("Effort");
-        for offer in &runs.efforts {
+        for offer in &offers.efforts {
             menu = menu.item(item(pane, offer));
         }
     }
@@ -128,9 +131,11 @@ fn item(pane: &str, offer: &Offer) -> MenuItem {
 
 /// Lets the person choose a model by typing, under the names of the providers.
 fn choose_model(app: &mut App, pane: &str) {
-    let Some(runs) = app[&STORE].runs(pane) else { return };
+    let Some(offers) = app[&STORE].run_offers(pane) else {
+        return;
+    };
     let mut sections: Vec<choose::Section> = vec![];
-    for offer in runs.models {
+    for offer in offers.models {
         let provider = offer.provider.unwrap_or_else(|| "Models".into());
         let of = pane.to_string();
         let choice = Choice::new(format!("{provider}/{}", offer.name), offer.name, move |app, tx| {

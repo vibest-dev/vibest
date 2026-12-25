@@ -2,7 +2,7 @@ name: Trial builds
 
 # Only on trial/chat-everywhere, which is never merged: everything a person needs to try the chat on every agent and on
 # the phone. No secret is used and nothing is signed with a real identity. Macs are scarce: what needs one is built only
-# when the same commit is pushed to trial/handover, and desktop-app.yml builds Vibest.app there too.
+# when the same commit is pushed to trial/handover.
 on:
   push:
     branches: [trial/chat-everywhere, trial/handover]
@@ -45,6 +45,10 @@ jobs:
           path: packages/cli/dist/github
           if-no-files-found: error
           retention-days: 14
+
+  desktop:
+    if: github.ref_name == 'trial/handover'
+    uses: ./.github/workflows/desktop-app.yml
 
   # vibest-simulator.zip starts in any iPhone simulator, without Metro. vibest-unsigned.ipa is for a real iPhone: it is
   # not signed, so somebody with an Apple ID has to sign it before the phone takes it.

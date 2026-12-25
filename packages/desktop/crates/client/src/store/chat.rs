@@ -14,7 +14,7 @@ use vibest_api::types::{
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::agents::agent_status;
-use vibest_state::chat::{Chat, Doing, file_ref};
+use vibest_state::chat::{Chat, Doing};
 use vibest_state::composer::Letter;
 use vibest_state::live::Live;
 use vibest_state::model::AgentStatus;
@@ -41,7 +41,7 @@ pub(super) struct Reading {
     pub(super) chat: Option<Chat>,
     pub(super) running: Running,
     /// The whole steps that were opened, by the `ref` of the step.
-    parts: HashMap<String, SessionTranscriptPart>,
+    parts: HashMap<String, Arc<SessionTranscriptPart>>,
     /// The pictures that were read, by the `ref` of their part.
     files: HashMap<String, Arc<[u8]>>,
     /// What the agent is writing.
@@ -95,13 +95,15 @@ impl Store {
     }
 
     /// A whole step that was read, by its `ref`.
-    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&SessionTranscriptPart> {
+    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&Arc<SessionTranscriptPart>> {
         self.reading(pane)?.parts.get(part)
     }
 
-    /// The bytes of a picture that was read, by the `ref` of its part.
+    /// The bytes of a picture that was read or is in a message that is sent now, by the `ref` of its part.
     pub fn chat_file(&self, pane: &str, part: &str) -> Option<&Arc<[u8]>> {
-        self.reading(pane)?.files.get(part)
+        let reading = self.reading(pane)?;
+        let sent = || reading.chat.as_ref()?.sent_file(part);
+        reading.files.get(part).or_else(sent)
     }
 
     /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
@@ -146,7 +148,7 @@ impl Store {
         if let Some(reading) = self.reading_mut(pane) {
             reading.hears = None;
             reading.writes = None;
-            reading.live = Live::default();
+            reading.live.stop();
         }
         let hidden = self.chats.iter().filter(|reading| reading.hears.is_none()).count();
         let oldest = self.chats.iter().position(|reading| reading.hears.is_none());
@@ -179,7 +181,7 @@ impl Store {
                 if let SessionTranscriptPart::File(file) = &content.part {
                     reading.files.extend(bytes_of(&file.url).map(|bytes| (part, bytes)));
                 } else {
-                    reading.parts.insert(part, content.part);
+                    reading.parts.insert(part, Arc::new(content.part));
                 }
             }
             Ok(SessionTranscriptAnswer::Variant0(_)) => {}
@@ -203,9 +205,6 @@ impl Store {
             return Err(letter);
         };
         let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
-        let files = letter.files.iter().enumerate();
-        let files = files.map(|(at, file)| (file_ref(id, at), file.bytes.clone()));
-        reading.files.extend(files);
         reading.sending += 1;
         let answer = async move {
             let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {
