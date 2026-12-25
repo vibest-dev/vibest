@@ -12,6 +12,7 @@ use vibest_api::types::{
     SessionStepKind, SessionTranscriptPart as Part, SessionTranscriptSender, SessionTranscriptTurn,
     SessionTranscriptTurnOutcome, VibestUiMessage, VibestUiMessageRole as Role,
 };
+use vibest_state::chat::SENT;
 
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,6 +72,8 @@ pub struct Message {
     pub from: Sender,
     pub text: String,
     pub sent_at: Option<i64>,
+    /// It was sent from here, and the agent has not taken it yet.
+    pub is_on_its_way: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,8 +129,8 @@ impl Item {
 }
 
 /// The turns of a conversation, the first one first. A turn holds the messages of one execution; one that Vibest did not
-/// start begins with a message of the person.
-pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn]) -> Vec<Turn> {
+/// start begins with a message of the person. `works` says whether the agent is at it now.
+pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], works: bool) -> Vec<Turn> {
     let facts: HashMap<i64, &SessionTranscriptTurn> = facts.iter().map(|turn| (turn.execution_id, turn)).collect();
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
@@ -149,6 +152,18 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn]) -> V
         };
         execution = id;
         turns.push(with(last, message, time));
+    }
+    // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
+    let is_known = execution.is_some_and(|id| facts.contains_key(&id));
+    if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {
+        last.ended_at = None;
+        for item in &mut last.items {
+            if let Item::Step(Step { state, .. }) = item
+                && *state == StepState::Stopped
+            {
+                *state = StepState::Running;
+            }
+        }
     }
     turns
 }
@@ -195,6 +210,7 @@ fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
     });
     turn.items.extend(own.into_iter().chain(given).map(|(id, from, text)| {
         Item::Message(Message {
+            is_on_its_way: id.starts_with(SENT),
             id,
             from,
             text,

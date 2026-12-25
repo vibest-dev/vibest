@@ -4,6 +4,7 @@
 //! The lines of the page: what of a turn folds into one, and what a turn came to.
 
 use vibest_api::types::SessionStepKind as Kind;
+use vibest_state::chat::{Doing, duration};
 
 use crate::turns::{Item, Outcome, Step, StepState, Turn, TurnResult};
 
@@ -25,10 +26,7 @@ pub enum Line {
     /// Whether the agent is still at it, for what it thinks.
     Item(Item, bool),
     /// Steps that only look at something, in one line.
-    Group {
-        title: String,
-        is_running: bool,
-    },
+    Group { title: String, is_running: bool },
     /// What the agent did before its answer.
     Worked(String),
     /// Why the turn failed.
@@ -40,18 +38,8 @@ pub enum Line {
         /// The agent's last words, to copy.
         answer: Option<String>,
     },
-    Now(Now),
-}
-
-/// What the agent does now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Now {
-    /// Since when, if vibestd has said it.
-    Works(Option<i64>),
-    /// It asks something the page can answer.
-    Asks,
-    /// It waits, and only its terminal can answer.
-    WaitsInTerminal,
+    /// What the agent does now.
+    Now(Doing),
 }
 
 /// The key of the line a turn that is over folds into.
@@ -117,21 +105,21 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             .clone()
             .map(|why| row(format!("{}/failed", turn.id), Line::Failed(why))),
     );
-    rows.extend(took.map(|milliseconds| {
+    rows.extend(took.and_then(|milliseconds| {
         let took = duration(milliseconds);
-        let line = Line::Ended {
-            took: match turn.outcome {
-                Outcome::Failed => Some(format!("Failed after {took}")),
-                Outcome::Stopped => Some(format!("Stopped after {took}")),
-                Outcome::Done => (steps == 0).then_some(took),
-            },
-            result: turn.result,
-            answer: answer.and_then(|at| match &items[at] {
-                Item::Text { text, .. } => Some(text.clone()),
-                _ => None,
-            }),
+        let answer = answer.and_then(|at| match &items[at] {
+            Item::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        let took = match turn.outcome {
+            Outcome::Failed => Some(format!("Failed after {took}")),
+            Outcome::Stopped => Some(format!("Stopped after {took}")),
+            Outcome::Done => Some(took).filter(|_| steps == 0 && answer.is_some()),
         };
-        row(format!("{}/end", turn.id), line)
+        let result = turn.result;
+        let is_empty = took.is_none() && answer.is_none() && result == TurnResult::default();
+        let line = Line::Ended { took, result, answer };
+        (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
     rows
 }
@@ -190,16 +178,6 @@ pub fn count(many: usize, one: &str, more: &str) -> String {
     format!("{many} {}", if many == 1 { one } else { more })
 }
 
-/// "12s", "4m 12s", "1h 3m".
-pub fn duration(milliseconds: i64) -> String {
-    let seconds = milliseconds.max(0) / 1000;
-    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
-        (0, 0, seconds) => format!("{seconds}s"),
-        (0, minutes, seconds) => format!("{minutes}m {seconds}s"),
-        (hours, minutes, _) => format!("{hours}h {minutes}m"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -216,7 +194,7 @@ mod tests {
 
     fn read(page: Value) -> Vec<Turn> {
         let page: SessionTranscript = serde_json::from_value(page).unwrap();
-        turns(&page.messages, &page.turns)
+        turns(&page.messages, &page.turns, false)
     }
 
     fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
@@ -323,9 +301,17 @@ mod tests {
     }
 
     #[test]
-    fn times_are_said_short() {
-        assert_eq!(duration(48_900), "48s");
-        assert_eq!(duration(252_000), "4m 12s");
-        assert_eq!(duration(3_780_000), "1h 3m");
+    fn a_message_alone_has_no_end_and_a_turn_vibest_does_not_know_goes_on_while_the_agent_works() {
+        let message = |id: &str, role: &str, part: Value| json!({ "id": id, "role": role, "metadata": { "harness": "claude", "time": 5 }, "parts": [part] });
+        let messages = [
+            message("a", "user", json!({ "type": "text", "text": "One" })),
+            message("b", "assistant", tool("s", "command", "ls", "input-available")),
+        ];
+        let page = |many: usize| json!({ "messages": messages[..many], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+        assert_eq!(keys(&turn_rows(&read(page(1))[0], |_| false)), ["a"]);
+        let page: SessionTranscript = serde_json::from_value(page(2)).unwrap();
+        let of = |works| turn_rows(&turns(&page.messages, &page.turns, works)[0], |_| false);
+        assert_eq!(keys(&of(false)), ["a", "a/worked"]);
+        assert_eq!(keys(&of(true)), ["a", "s"]);
     }
 }

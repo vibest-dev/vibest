@@ -10,12 +10,13 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, MarkdownStyle}
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::chat::Doing;
 use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::{copies, copy_button, last_copied};
 use vibest_ui::icons;
-use vibest_ui::parts::{card, chevron, raised, working_mark};
+use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
     RADIUS, ROW_HEIGHT,
@@ -23,7 +24,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{Page, head_key, toggle};
-use crate::rows::{Line, Now, Row, count, duration};
+use crate::rows::{Line, Row, count};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
 /// The words of a conversation, which stand further apart than those of the interface.
@@ -39,6 +40,8 @@ const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
 const OWN_LINES: usize = 12;
 const OTHER_LINES: usize = 6;
+/// How much there is to see of a message that the agent has not taken yet.
+const ON_ITS_WAY: f32 = 0.6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
 const HARNESS_TILE: f32 = 18.0;
@@ -203,6 +206,7 @@ impl Drawing<'_> {
                 self.k,
             ));
         let card = raised(col(), p)
+            .opacity(if message.is_on_its_way { ON_ITS_WAY } else { 1.0 })
             .max_w(self.width * OWN_WIDTH)
             .px(CARD_INSET_X)
             .py(INLINE_GAP)
@@ -219,7 +223,7 @@ impl Drawing<'_> {
 
     /// When a message came: "2 minutes ago".
     fn time(&self, message: &Message) -> Option<El> {
-        let time = relative_time(Some(message.sent_at? as f64), now());
+        let time = relative_time(Some(message.sent_at?), now());
         Some(text(time).font(META).color(self.p.dim))
     }
 
@@ -351,36 +355,32 @@ impl Drawing<'_> {
             .children(copy)
     }
 
-    /// What the agent does now.
-    fn now(&self, does: Now) -> El {
+    /// What the agent does now. Where only its terminal can answer, a button leads there.
+    fn now(&self, does: Doing) -> El {
         let p = self.p;
-        let line = |mark: El, words: String, tone| {
-            row()
-                .key(format!("chat-now-{}", self.pane))
-                .label(words.as_str())
-                .w_full()
-                .h(STRIP)
-                .px(CONTROL_INSET_X)
-                .gap(INLINE_GAP)
-                .center_y()
-                .child(row().w(INLINE_ICON).center().child(mark))
-                .child(text(words).font(BODY).color(tone))
+        let session = self.app[&STORE].session_at(self.pane);
+        let agent = session.map_or("", |session| session.session.harness.as_str());
+        let words = does.words(harness_label(agent), now());
+        let (mark, tone) = match does {
+            Doing::Works { .. } => (working_mark(p), p.muted),
+            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, INLINE_ICON).color(p.blocked), p.blocked),
         };
-        let waits = || icon(&icons::LOCK, INLINE_ICON).color(p.blocked);
-        match does {
-            Now::Works(None) => line(working_mark(p), "Working".into(), p.muted),
-            Now::Works(Some(since)) => {
-                let words = format!("Working · {}", duration(now() - since));
-                line(working_mark(p), words, p.muted)
-            }
-            Now::Asks => line(waits(), "Waits for your answer".into(), p.blocked),
-            Now::WaitsInTerminal => {
-                let session = self.app[&STORE].session_at(self.pane);
-                let agent = session.map_or("", |session| session.session.harness.as_str());
-                let words = format!("{} waits for you in its terminal", harness_label(agent));
-                line(waits(), words, p.blocked)
-            }
-        }
+        let to_terminal = (does == Doing::WaitsInTerminal).then(|| {
+            let pane = self.pane.to_owned();
+            let to_terminal = pill("Open terminal", false);
+            let to_terminal = to_terminal.on_press(move |app: &mut App| app[&STORE].switch_chat(&pane, false));
+            to_terminal.build(self.k).key(format!("chat-to-terminal-{}", self.pane))
+        });
+        row()
+            .key(format!("chat-now-{}", self.pane))
+            .w_full()
+            .min_h(STRIP)
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(row().w(INLINE_ICON).center().child(mark))
+            .child(text(words).font(BODY).color(tone))
+            .children(to_terminal)
     }
 }
 

@@ -11,8 +11,8 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 use vibest_api::types::SessionTranscriptPart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::chat::Chat;
-use vibest_state::model::{AgentStatus, HERE, environment_place};
+use vibest_state::chat::{Chat, Doing};
+use vibest_state::model::{HERE, environment_place};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::icons;
@@ -23,9 +23,9 @@ use vibest_ui::theme::Palette;
 
 use crate::line::Drawing;
 use crate::request;
-use crate::rows::{Line, NOW, Now, Row, turn_rows, worked_key};
+use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
-use crate::turns::{Item, StepState, turns};
+use crate::turns::{Item, turns};
 
 /// The widest a line of text gets.
 const COLUMN: f32 = 760.0;
@@ -117,7 +117,7 @@ fn follow(app: &mut App, pane: &str) -> bool {
     let mut page = app[&CHATS].pages.remove(pane).unwrap_or_default();
     let store = &app[&STORE];
     let Some(chat) = store.chat(pane) else { return false };
-    let is_new = page.lay(chat, store.status_of(pane));
+    let is_new = page.lay(chat, store.doing(pane));
     let wants_older = page.wants_older(chat);
     let unread = page.unread_parts();
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
@@ -133,16 +133,9 @@ fn follow(app: &mut App, pane: &str) -> bool {
 
 impl Page {
     /// Lays out the turns, and what the agent does now under them; false when it looks as before.
-    pub fn lay(&mut self, chat: &Chat, status: Option<AgentStatus>) -> bool {
-        let turns = turns(&chat.messages, &chat.turns);
+    pub fn lay(&mut self, chat: &Chat, doing: Option<Doing>) -> bool {
+        let turns = turns(&chat.messages, &chat.turns, doing.is_some());
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
-        let now = match status {
-            _ if !chat.requests.is_empty() => Some(Now::Asks),
-            Some(AgentStatus::Blocked) => Some(Now::WaitsInTerminal),
-            _ if running.is_some() => Some(Now::Works(running.map(|turn| turn.started_at))),
-            Some(AgentStatus::Working) => Some(Now::Works(None)),
-            _ => None,
-        };
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
         if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running.as_ref()) {
@@ -153,10 +146,10 @@ impl Page {
         self.running = running;
         let is_open = |key: &str| self.open.contains(key);
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
-        rows.extend(now.map(|now| Row {
+        rows.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
-            line: Line::Now(now),
+            line: Line::Now(doing),
         }));
         if rows == self.rows {
             return false;
@@ -177,25 +170,20 @@ impl Page {
         wants
     }
 
-    /// The parts to read for the opened lines: each once, and again when its step is over.
+    /// The parts of the opened lines that were not asked for yet. The store reads them again when they change.
     fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
-        let parts: HashMap<String, StepState> = open
-            .filter_map(|row| match &row.line {
-                Line::Item(Item::Step(step), _) => Some((step.part.clone(), step.state)),
-                Line::Item(Item::Reasoning { part, .. }, _) => Some((part.clone()?, StepState::Done)),
-                _ => None,
-            })
-            .collect();
-        self.shown.retain(|part, _| parts.contains_key(part));
-        let mut unread = vec![];
-        for (part, state) in parts {
-            if self.shown.get(&part).is_none_or(|shown| shown.state != state) {
-                let shown = self.shown.entry(part.clone());
-                shown.or_insert_with(|| Shown::reading(state)).state = state;
-                unread.push(part);
-            }
-        }
+        let parts = open.filter_map(|row| match &row.line {
+            Line::Item(Item::Step(step), _) => Some(step.part.clone()),
+            Line::Item(Item::Reasoning { part, .. }, _) => part.clone(),
+            _ => None,
+        });
+        let parts: HashSet<String> = parts.collect();
+        self.shown.retain(|part, _| parts.contains(part));
+        let unread = parts.into_iter().filter(|part| !self.shown.contains_key(part));
+        let unread: Vec<String> = unread.collect();
+        let shown = unread.iter().map(|part| (part.clone(), Shown::default()));
+        self.shown.extend(shown);
         unread
     }
 

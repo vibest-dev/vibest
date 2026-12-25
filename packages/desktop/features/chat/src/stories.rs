@@ -104,6 +104,7 @@ fn chat(messages: Value, turns: Value) -> Chat {
         &TranscriptQuery::First,
         serde_json::from_value(page).expect("a page as vibestd sends it"),
     );
+    chat.take_requests(Some(vec![]));
     chat
 }
 
@@ -111,7 +112,7 @@ fn chat(messages: Value, turns: Value) -> Chat {
 fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, Some(status));
+    page.lay(chat, chat.doing(status));
     let parts: HashMap<String, SessionTranscriptPart> =
         serde_json::from_value(parts).expect("steps as vibestd sends them");
     page.unread_parts();
@@ -354,7 +355,7 @@ fn asks(app: &mut App, asked: Value, many: usize, subagent: Option<&str>) {
         ),
     ]);
     let mut chat = chat(messages, json!([turn(1, 42, None, Value::Null)]));
-    chat.requests = vec![request.clone()];
+    chat.take_requests(Some(vec![request.clone()]));
     put(app, &pane(), request, many);
     play(app, &chat, AgentStatus::Blocked, &[], json!({}));
 }

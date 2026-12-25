@@ -11,6 +11,7 @@ use vibest_api::types::{SessionStepKind as Kind, SessionTranscriptPart as Part};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::chat::duration;
 use vibest_state::model::{ThemeColor, shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
@@ -21,7 +22,7 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Chats, head_key};
 use crate::line::{Drawing, SOURCE, Strip, markdown};
-use crate::rows::{count, duration};
+use crate::rows::count;
 use crate::turns::{Step, StepState};
 
 /// The most room an output and a diff take before they scroll.
@@ -34,15 +35,16 @@ const AGENT_TILE: f32 = 22.0;
 const WORTH_SAYING: i64 = 1000;
 
 /// What an opened line shows.
+#[derive(Default)]
 pub struct Shown {
-    /// The state of its step when it was read.
-    pub state: StepState,
     /// The part it was made of; null while that is read for the first time.
     from: Value,
     body: Body,
 }
 
+#[derive(Default)]
 enum Body {
+    #[default]
     Nothing,
     /// What the agent thought, as Markdown.
     Words(String),
@@ -56,14 +58,6 @@ enum Body {
 }
 
 impl Shown {
-    pub fn reading(state: StepState) -> Self {
-        Self {
-            state,
-            from: Value::Null,
-            body: Body::Nothing,
-        }
-    }
-
     /// Takes the part as it was read; false when it is the one that is shown.
     pub fn take(&mut self, part: &Part) -> bool {
         let part = serde_json::to_value(part).unwrap_or_default();
