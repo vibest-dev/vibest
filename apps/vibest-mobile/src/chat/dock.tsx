@@ -2,7 +2,7 @@ import type { AgentChat } from "@vibest/app-api/chat"
 import type { Conversation } from "@vibest/app-api/conversation"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { AccessibilityInfo, StyleSheet, View } from "react-native"
+import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native"
 
 import { warn } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
@@ -76,6 +76,14 @@ export function Dock({
     AccessibilityInfo.announceForAccessibility(`${session.title} asks you something`)
   }, [asks, read, session.title])
 
+  const terminal = doing?.type === "terminal"
+  const before = useRef(false)
+
+  useEffect(() => {
+    if (terminal && !before.current && chat.draft.text === "") Keyboard.dismiss()
+    before.current = terminal
+  }, [chat.draft.text, terminal])
+
   const open = asks !== undefined && !away.has(asks)
 
   const toggle = () => {
@@ -93,7 +101,7 @@ export function Dock({
         </View>
       )}
       {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
-      {doing?.type === "terminal" ? (
+      {terminal ? (
         <TerminalCard
           agent={harnessName(session.harness)}
           environmentId={session.environmentId}
