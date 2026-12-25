@@ -164,12 +164,12 @@ impl Store {
 
     /// Whether the files of a session can be read: not on a machine that herdr-core does not know.
     pub fn has_changes_of(&self, session: &Session) -> bool {
-        self.folder_of(session).is_some()
+        self.works_in(session).is_some()
     }
 
     /// Shows the changes of the folder a session works in, until others are shown.
     pub fn show_changes_of(&mut self, session: &Session) {
-        let Some((project, page, place)) = self.folder_of(session) else {
+        let Some((project, page, place)) = self.works_in(session) else {
             return;
         };
         self.picks.remove(&place.project);
@@ -181,7 +181,7 @@ impl Store {
     }
 
     /// The project of a session, its part of it, and the folder it works in.
-    fn folder_of(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
+    fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
         let mut groups = self.groups.iter();
         let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
         let page = launch::place_of(active_project_member(group, Some(session))?);
