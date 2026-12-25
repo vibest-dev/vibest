@@ -10,7 +10,6 @@ mod find;
 pub mod library;
 mod menu;
 mod path;
-mod picture;
 mod preview;
 mod tree;
 
@@ -39,8 +38,6 @@ pub(crate) struct Files {
     page: FilesPage,
     tree: tree::FileTree,
     preview: preview::Shown,
-    /// The picture that is open over the window.
-    picture: picture::Zoomed,
     menu: MenuState,
     menu_of: Option<MenuOf>,
     tree_width: ListWidth,
@@ -54,7 +51,6 @@ pub fn register(app: &mut Builder) {
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
-        .layer(Layer::Dialog, picture::over)
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);
 }
@@ -74,8 +70,8 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut FilesPage, &Store) -> T)
     said
 }
 
-fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let mut has_news = app[&PAGE].page.has_news(&app[&STORE]);
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let has_news = app[&PAGE].page.has_news(&app[&STORE]);
     if has_news {
         with_page(app, FilesPage::poll);
         app[&PAGE].tree.reveal(tx);
@@ -86,8 +82,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     {
         app[&PAGE].preview.mark(lines);
     }
-    has_news |= preview::poll(app, tx);
-    picture::poll(app, now, tx) || has_news
+    preview::poll(app, tx) || has_news
 }
 
 fn open_file(app: &mut App, file: PanelFile) {

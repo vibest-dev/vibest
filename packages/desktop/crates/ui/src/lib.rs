@@ -17,6 +17,7 @@ pub mod look;
 pub mod messages;
 pub mod motion;
 pub mod parts;
+pub mod picture;
 pub mod stories;
 pub mod style;
 pub mod tab_row;
@@ -35,10 +36,13 @@ pub fn register(app: &mut Builder) {
         .slot(&feedback::COPIED)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
+        .slot(&picture::OPEN)
         .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
+        .layer(Layer::Dialog, picture::draw)
         .layer(Layer::Dialog, choose::draw)
         .layer(Layer::Dialog, dialog::draw)
         .layer(Layer::Message, messages::draw)
         .on_poll(messages::poll)
-        .on_poll(feedback::poll);
+        .on_poll(feedback::poll)
+        .on_poll(picture::poll);
 }
