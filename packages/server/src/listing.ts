@@ -201,6 +201,7 @@ const make = Effect.gen(function* () {
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "session.transcript.changed")
           passed.push(change({ type: event.type, data: event.data }))
+        else if (event.type === "session.request.changed") passed.push(change({ type: event.type, data: event.data }))
         else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))
@@ -222,12 +223,11 @@ const make = Effect.gen(function* () {
 
       const slow = new Map<string, SlowRead>()
 
+      const askGit = (id: SessionSchema.Id) => slow.set(id, { types: ["session.status"], read: readGit(id) })
+
       for (const row of rows)
-        if (row.type === "session.updated")
-          slow.set(row.data.session.sessionId, {
-            types: ["session.status"],
-            read: readGit(row.data.session.sessionId),
-          })
+        if (row.type === "session.updated") askGit(row.data.session.sessionId)
+        else if (row.type === "session.transcript.changed") askGit(row.data.sessionId)
 
       for (const id of projectIds)
         slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })

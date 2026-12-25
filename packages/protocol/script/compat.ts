@@ -190,6 +190,9 @@ const keyed = (list: ReadonlyArray<Schema>, tag: string | undefined) => {
   return out
 }
 
+const hasFieldsOf = ({ properties: old }: Schema, { properties: next }: Schema) =>
+  old !== undefined && next !== undefined && Object.keys(old).every((name) => name in next)
+
 const LOWER_BOUNDS = ["minLength", "minimum", "exclusiveMinimum", "minItems"] as const
 const UPPER_BOUNDS = ["maxLength", "maximum", "exclusiveMaximum", "maxItems"] as const
 
@@ -373,9 +376,15 @@ const compareSchema = (walk: Walk, old: Schema, next: Schema, direction: Directi
   const tag = discriminator([...oldValues, ...nextValues], walk)
   const oldKeyed = keyed(oldValues, tag)
   const nextKeyed = keyed(nextValues, tag)
+  const paired = new Set(oldKeyed.keys())
+
+  const grownFrom = (member: Schema) =>
+    [...nextKeyed].find(([key, now]) => !paired.has(key) && hasFieldsOf(member, now))?.[0]
 
   for (const [key, member] of oldKeyed) {
-    const now = nextKeyed.get(key)
+    const same = tag !== undefined || nextKeyed.has(key) ? key : (grownFrom(member) ?? key)
+    const now = nextKeyed.get(same)
+    paired.add(same)
 
     if (now === undefined)
       direction === "input"
@@ -384,7 +393,7 @@ const compareSchema = (walk: Walk, old: Schema, next: Schema, direction: Directi
     else compareSchema(walk, member, now, direction, `${where} (${key})`)
   }
 
-  for (const key of [...nextKeyed.keys()].filter((key) => !oldKeyed.has(key)))
+  for (const key of [...nextKeyed.keys()].filter((key) => !paired.has(key)))
     direction === "input"
       ? note(walk, `${where} (${key})`, "new variant accepted")
       : skipsUnknown(walk, next, where)

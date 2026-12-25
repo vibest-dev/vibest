@@ -3,6 +3,8 @@ import fs from "node:fs"
 import path from "node:path"
 import url from "node:url"
 
+import { Effect, Schedule } from "effect"
+
 const CLAUDE_TYPES_PIN = "e57d9b7ab960f16828911520e991df989ca2c3f1"
 export const CLAUDE_TYPES_SHA256 = "182706f36df66d3d25a204b994f1c1a0d704a7069f6a3888735e29b290e328cd"
 export const CLAUDE_TYPES_URL = `https://raw.githubusercontent.com/anthropics/claude-code/${CLAUDE_TYPES_PIN}/mods/types/claude-code.d.ts`
@@ -14,7 +16,7 @@ export type PrepareClaudeTypes = {
   readonly cachePath: string
   readonly expectedSha256: string
   readonly url: string
-  readonly fetch: (url: string) => Promise<Uint8Array>
+  readonly fetch: (url: string) => Promise<Response>
 }
 
 const readIfVerified = (file: string, expected: string): Uint8Array | undefined => {
@@ -24,12 +26,33 @@ const readIfVerified = (file: string, expected: string): Uint8Array | undefined 
   return sha256(bytes) === expected ? bytes : undefined
 }
 
+const refused = (url: string, status: number) => new Error(`claude-code types fetch ${url} returned ${status}`)
+
+const busy = (status: number) => status === 429 || status >= 500
+
+const download = async ({ fetch, url }: PrepareClaudeTypes): Promise<Uint8Array> => {
+  const response = await Effect.tryPromise({
+    try: async () => {
+      const answer = await fetch(url)
+
+      if (busy(answer.status)) throw refused(url, answer.status)
+
+      return answer
+    },
+    catch: (cause) => cause,
+  }).pipe(Effect.retry({ times: 3, schedule: Schedule.exponential("500 millis") }), Effect.runPromise)
+
+  if (!response.ok) throw refused(url, response.status)
+
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 export const prepareClaudeTypes = async (options: PrepareClaudeTypes): Promise<"reused" | "acquired"> => {
   const expected = options.expectedSha256
 
   if (readIfVerified(options.cachePath, expected)) return "reused"
   fs.rmSync(options.cachePath, { force: true })
-  const fetched = await options.fetch(options.url)
+  const fetched = await download(options)
 
   if (sha256(fetched) !== expected) throw new Error(`claude-code types from ${options.url} failed checksum ${expected}`)
   fs.mkdirSync(path.dirname(options.cachePath), { recursive: true })
@@ -53,13 +76,7 @@ if (invoked) {
     cachePath: path.join(root, CLAUDE_TYPES_CACHE),
     expectedSha256: CLAUDE_TYPES_SHA256,
     url: CLAUDE_TYPES_URL,
-    fetch: async (url) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-
-      if (!response.ok) throw new Error(`claude-code types fetch ${url} returned ${response.status}`)
-
-      return new Uint8Array(await response.arrayBuffer())
-    },
+    fetch: (url) => fetch(url, { signal: AbortSignal.timeout(30_000) }),
   }).catch((cause: unknown) => {
     console.error(cause instanceof Error ? cause.message : cause)
     process.exit(1)

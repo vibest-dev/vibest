@@ -123,17 +123,6 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
-    // What the chat reads of a vibestd that is still to come, by the names it will have in the document. The change that
-    // brings them there takes this file away.
-    println!("cargo::rerun-if-changed=chat-contract.json");
-    let chat = fs::read_to_string("chat-contract.json").expect("read chat-contract.json");
-    let mut chat: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(&chat.replace("\"#/components/schemas/", "\"#/$defs/")).expect("parse chat-contract.json");
-    let asked = chat
-        .remove("Event.session.request.changed")
-        .expect("the event of requests");
-    defs["Event"]["anyOf"].as_array_mut().expect("a union").push(asked);
-    defs.extend(chat);
     // A vibestd that does not say what waits is not one where nothing does.
     let waiting = defs["SessionTranscript"]["properties"]["waiting"].take();
     defs["SessionTranscript"]["properties"]["waiting"] = serde_json::json!({ "anyOf": [waiting, { "type": "null" }] });

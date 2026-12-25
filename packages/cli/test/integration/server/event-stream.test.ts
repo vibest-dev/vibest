@@ -296,6 +296,37 @@ describe("the event stream", () => {
   )
 
   test(
+    "a branch an agent makes while it works arrives with its next hook report",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const { update } = yield* FakeGit
+      const { repo, entryId } = yield* withEntry
+      const { next } = yield* watching(repo)
+      const raw = yield* client
+      yield* next(isSnapshot)
+
+      const gitWhere = (matches: (branch: string) => boolean) =>
+        next(
+          (e): e is Of<"session.status"> =>
+            e.type === "session.status" &&
+            e.data.status.sessionId === entryId &&
+            e.data.status.git?.type === "known" &&
+            matches(e.data.status.git.branch),
+        )
+
+      yield* sessionStore.setStatus(entryId, "working")
+      yield* gitWhere(() => true)
+      yield* update(repo, { branch: "fix/next" })
+      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
+        ...protocolHeaders(),
+        "vibest-session-id": entryId,
+      })
+      const moved = yield* gitWhere((branch) => branch === "fix/next")
+      assert.strictEqual(moved.data.status.status, "working")
+    }),
+  )
+
+  test(
     "every accepted hook report says the session's transcript changed, a tool call the guard does not check too",
     Effect.gen(function* () {
       const { repo, entryId } = yield* withEntry
