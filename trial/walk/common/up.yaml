@@ -1,0 +1,28 @@
+appId: dev.vibest.mobile
+---
+- runFlow: open.yaml
+- runFlow:
+    file: say.yaml
+    env:
+      TEXT: Write a long answer
+- swipe:
+    start: 50%, 35%
+    end: 50%, 65%
+- extendedWaitUntil:
+    visible: "Jump to.*"
+    timeout: 10000
+- takeScreenshot: ${WHO}-up
+- extendedWaitUntil:
+    visible: "Only time passes here"
+    timeout: 8000
+    optional: true
+- takeScreenshot: ${WHO}-up-later
+- tapOn: "Jump to.*"
+- extendedWaitUntil:
+    visible: ".*asks for plant 100 .*"
+    timeout: 120000
+- takeScreenshot: ${WHO}-up-goes-on
+- extendedWaitUntil:
+    notVisible: "Working.*"
+    timeout: 90000
+- takeScreenshot: ${WHO}-up-end
