@@ -163,8 +163,6 @@ impl Sent {
             files: files.collect(),
             delivery: None,
             sender: None,
-            files: vec![],
-            delivery: None,
             failed: match &self.way {
                 Way::Failed(why) => Some(why.clone()),
                 _ => None,
