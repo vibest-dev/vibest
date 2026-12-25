@@ -1,0 +1,198 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes at c1ba40413 and 09dd61352; changed: Rune's
+//! elements, the diff and the menu of its kit, and what follows git is in crates/client.
+//!
+//! The Changes page: what is changed in a worktree or on a branch, the diff of one file with the comments on its lines, and
+//! the commit.
+
+#![forbid(unsafe_code)]
+
+mod branches;
+mod comments;
+mod commit;
+mod diff;
+mod list;
+
+use std::collections::HashSet;
+
+use rune::{Cx, El, TextEdit, Transition, Tx, col, row, text};
+use rune_kit::{Kit, KitCx as _, MenuState};
+use vibest_client::changes::NO_REPOSITORY;
+use vibest_client::changes_page::{ChangesPage, News};
+use vibest_client::files_page::no_folder;
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::changes::GroupKind;
+use vibest_state::model::ThemeColor;
+use vibest_ui::icons;
+use vibest_ui::messages::{self, Kind, Message, failed};
+use vibest_ui::parts::{icon_button, pill, themed};
+use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::theme::Palette;
+
+const HEADER: f32 = 36.0;
+const NOTE_INSET_Y: f32 = 10.0;
+/// The buttons at the lower edge of the page.
+const FOOT: &str = "changes-foot";
+
+#[derive(Default)]
+pub(crate) struct Changes {
+    page: ChangesPage,
+    /// The diff of the open file.
+    diff: diff::Shown,
+    folded: HashSet<GroupKind>,
+    branches: MenuState,
+    message: TextEdit,
+    comments: comments::Comments,
+}
+
+pub(crate) static CHANGES: Slot<Changes> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&CHANGES)
+        .on_poll(poll)
+        .layer(Layer::Menu, branches::menu)
+        .layer(Layer::Menu, comments::agents);
+}
+
+/// Lets the page follow the store and what is written. The diff and the editor on screen follow the page.
+fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut app[&CHANGES].page);
+    page.keep_words(app[&CHANGES].comments.words());
+    let said = change(&mut page, &app[&STORE]);
+    if page.is_unkept() {
+        page.keep(&mut app[&STORE]);
+    }
+    let changes = &mut app[&CHANGES];
+    changes.comments.follow(&page);
+    changes.diff.follow(page.patch());
+    changes.diff.annotate(comments::annotations(&page, &changes.diff));
+    changes.page = page;
+    said
+}
+
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let changes = &app[&CHANGES];
+    let writes = changes
+        .page
+        .writing()
+        .is_some_and(|comment| comment.text != changes.comments.words());
+    let has_news = writes || changes.page.has_news(&app[&STORE]);
+    let news = if has_news {
+        with_page(app, ChangesPage::poll)
+    } else {
+        vec![]
+    };
+    for news in news {
+        match news {
+            News::Committed(message) => {
+                let field = &mut app[&CHANGES].message;
+                if field.text == message {
+                    field.replace_text("");
+                }
+                messages::show(app, Message::new(Kind::Done, "Committed").above(FOOT), tx);
+            }
+            News::NotSent(why) => {
+                let message = Message::new(Kind::Failed, "Couldn't send the comments").text(why);
+                messages::show(app, message.above(FOOT), tx);
+            }
+            News::Whole(Ok(text)) => {
+                app[&CHANGES].diff.diff.attach_file_text(0, text);
+            }
+            News::Whole(Err(why)) => {
+                app[&CHANGES].diff.diff.fail_file_text(0);
+                failed(app, "Couldn't read the file", why, tx);
+            }
+        }
+    }
+    comments::reveal(app, tx) || has_news
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let changes = &app[&CHANGES];
+    let page = col()
+        .key("changes")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(header(changes, &k, &p))
+        .children(stale(&changes.page, &p))
+        // Another page of the panel is there at once.
+        .mount_whole()
+        .transition(Transition::none());
+    let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
+    let rows = list::rows(changes);
+    if rows.is_empty() {
+        let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
+        let start = branches::without_worktree(changes).map(|branch| {
+            let branch = branch.to_string();
+            let start = pill("Start an agent", false);
+            let start = start.on_press(move |app: &mut App| branches::start_agent(app, &branch));
+            start.build(&k).key("changes-none-start")
+        });
+        let note = col()
+            .key("changes-none")
+            .grow(1.0)
+            .items_start()
+            .px(EDGE + INLINE_GAP)
+            .py(NOTE_INSET_Y)
+            .gap(INLINE_GAP)
+            .child(note.key("changes-note"))
+            .children(start);
+        return page.child(note).child(foot);
+    }
+    page.child(list::view(rows, &k))
+        .child(diff::view(app, &k, &p).key("changes-diff"))
+        .child(foot.children(commit::bar(changes, &k, &p)))
+}
+
+fn header(changes: &Changes, k: &Kit, p: &Palette) -> El {
+    let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
+        .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
+    let controls = changes.page.target().map(|_| {
+        row()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .center_y()
+            .justify_between()
+            .gap(INLINE_GAP)
+            .child(branches::button(changes, k, p))
+            .child(refresh.build(k).key("changes-refresh"))
+    });
+    row()
+        .w_full()
+        .h(HEADER)
+        .px(EDGE)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .children(controls)
+}
+
+/// Why there are no files.
+fn note(app: &App) -> String {
+    let page = &app[&CHANGES].page;
+    match (page.target(), page.problem(), page.read()) {
+        (None, ..) => no_folder(&app[&STORE]).unwrap_or_else(|| "Open a project to see its changes".into()),
+        (_, Some(NO_REPOSITORY), None) => NO_REPOSITORY.into(),
+        (_, Some(problem), None) => unreadable("this branch's changes", problem),
+        (_, _, None) => "Loading changes…".into(),
+        (_, _, Some(read)) if read.base.is_none() => list::NO_BASE.into(),
+        _ => "No changes on this branch".into(),
+    }
+}
+
+/// Says that the files below are those of the last time git answered.
+fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
+    let problem = page.problem().filter(|_| page.read().is_some())?;
+    let words = format!("These changes may be out of date. {}", problem.trim());
+    let words = text(words).font(META).color(themed(ThemeColor::Ansi3, p));
+    let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
+    Some(line.key("changes-stale").child(words.wrap().w_full()))
+}
+
+fn unreadable(what: &str, problem: &str) -> String {
+    format!("Can't read {what}. {}", problem.trim())
+}

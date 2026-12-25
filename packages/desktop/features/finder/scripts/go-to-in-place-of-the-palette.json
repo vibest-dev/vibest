@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 1.1,
+      "type": "type",
+      "text": "helper b"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"choices-option-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/focus"
+    }
+  ],
+  "expect": [
+    "[.elements[].text // \"\" | select(test(\"waiting for you$\"; \"i\"))] | sort == [\"2 waiting for you\", \"Stuck is waiting for you\"]",
+    "any(.elements[]; .text == \"Which branch?\")"
+  ]
+}

@@ -1,0 +1,19 @@
+# Files, programs, sockets, threads and the environment belong to crates/client and crates/terminal (AGENTS.md). Those two
+# and apps/desktop allow these lints at the top of their lib.rs.
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+disallowed-types = [
+  { path = "std::fs::File", reason = "ask crates/client" },
+  { path = "std::net::TcpStream", reason = "ask crates/client" },
+  { path = "std::os::unix::net::UnixStream", reason = "ask crates/client or crates/terminal" },
+  { path = "std::process::Command", reason = "ask crates/client" },
+]
+disallowed-methods = [
+  { path = "std::env::var", reason = "ask crates/client" },
+  { path = "std::env::var_os", reason = "ask crates/client" },
+  { path = "std::fs::read", reason = "ask crates/client" },
+  { path = "std::fs::read_dir", reason = "ask crates/client" },
+  { path = "std::fs::read_to_string", reason = "ask crates/client" },
+  { path = "std::fs::write", reason = "ask crates/client" },
+  { path = "std::thread::spawn", reason = "ask crates/client or crates/terminal" },
+]

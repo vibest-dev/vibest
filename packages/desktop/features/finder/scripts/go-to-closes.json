@@ -1,0 +1,37 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "reviewer"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "d",
+      "ctrl": true
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
+    "all(.elements[]; .key != \"choices-field\")"
+  ]
+}

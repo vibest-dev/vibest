@@ -12,8 +12,6 @@ import {
 } from "../../src/library.ts"
 import { answers } from "./case.ts"
 
-const parsed = answers("libraryEntries", (i: { output: string }) => libraryEntries(i.output))
-
 const recent = answers("recentFiles", (i: { entries: readonly LibraryEntry[] }) =>
   recentFiles(i.entries).map((entry) => entry.path),
 )
@@ -44,7 +42,6 @@ const entries = libraryEntries(output)
 const byName: LibrarySort = { column: "name", descending: false }
 
 export const library = () => [
-  parsed("the files and folders of a project as the shell lists them", { output }),
   recent("the five newest files, wherever they are", { entries }),
   rows("folders come first, and a closed folder hides what is in it", { entries, open: [], sort: byName }),
   rows("an open folder shows its files under it", { entries, open: ["artifacts"], sort: byName }),

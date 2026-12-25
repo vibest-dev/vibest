@@ -1,0 +1,56 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/environment": {
+      "data": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "needs_upgrade",
+          "here": [
+            {
+              "runtime": "hc",
+              "visible": true,
+              "as": "mini-hc"
+            }
+          ],
+          "why": "mac-mini runs an older vibest; run vibest environment upgrade mac-mini"
+        },
+        {
+          "name": "devbox",
+          "environmentId": "00000000-0000-4000-8000-000000000003",
+          "target": {
+            "type": "ssh",
+            "destination": "devbox"
+          },
+          "status": "unreachable",
+          "why": "devbox runs an older vibest; run vibest upgrade there"
+        }
+      ],
+      "cursor": {},
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "guests": []
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Runs another vibest version\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"vibest environment upgrade 00000000-0000-4000-8000-000000000002\"))",
+    "any(.elements[]; .key == \"upgrade-00000000-0000-4000-8000-000000000002\")"
+  ]
+}

@@ -1,0 +1,134 @@
+A change to Rune (https://github.com/anomalyco/rune) at 591bc516d500b169855c176a50eab40f38c11dec: a font with only an hvgl
+table (PingFang) is thickened by the brightness of its text, like every other font. The lines below are Rune's and stay
+under its licence:
+
+MIT License
+
+Copyright (c) 2026 Anomaly
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+diff --git a/crates/rune-text-raster/src/atlas/place.rs b/crates/rune-text-raster/src/atlas/place.rs
+index b34e8d5..bb8bae8 100644
+--- a/crates/rune-text-raster/src/atlas/place.rs
++++ b/crates/rune-text-raster/src/atlas/place.rs
+@@ -203,6 +203,7 @@ impl crate::raster::RasterState {
+                 #[cfg(all(target_vendor = "apple", not(target_family = "wasm")))]
+                 let placed = crate::raster::apple_hvgl::is_hvgl_only(&font_ref).then(|| {
+                     let smooth = self.apple.resolve().dilate || smoothing == FontSmoothing::Windfoil;
++                    let bucket = self.apple.inks.get(ink as usize).or(self.apple.inks.first()).copied().unwrap_or(0);
+                     use crate::raster::apple_hvgl::{HvglRaster, Job, rasterize_alpha};
+                     match rasterize_alpha(
+                         &mut self.hvgl_faces,
+@@ -218,6 +219,7 @@ impl crate::raster::RasterState {
+                             skew,
+                             bold: face.bold,
+                             smooth,
++                            bucket,
+                         },
+                     ) {
+                         HvglRaster::Bitmap(data, at) => match atlas.put(at.width, at.height, &data, at.left, at.top) {
+diff --git a/crates/rune-text-raster/src/raster/apple_hvgl.rs b/crates/rune-text-raster/src/raster/apple_hvgl.rs
+index 8896e29..9857c00 100644
+--- a/crates/rune-text-raster/src/raster/apple_hvgl.rs
++++ b/crates/rune-text-raster/src/raster/apple_hvgl.rs
+@@ -54,6 +54,8 @@ pub(crate) struct Job<'a> {
+     pub skew: u8,
+     pub bold: bool,
+     pub smooth: bool,
++    /// Luminance bucket of the text's colour, 0 to 4: CoreGraphics thickens bright text more.
++    pub bucket: u8,
+ }
+ 
+ #[cfg(not(all(target_vendor = "apple", not(target_family = "wasm"))))]
+@@ -734,7 +736,10 @@ mod platform {
+         let Some(len) = w.checked_mul(h) else {
+             return HvglRaster::Failed;
+         };
+-        let mut data = vec![0u8; len];
++        // The grey of the job's bucket on the paper farther from it; the coverage is read back out of it below.
++        let grey = [0.0, 0.5, 0.75, 0.875, 1.0][usize::from(job.bucket.min(4))];
++        let paper = if grey > 0.5 { 0.0 } else { 1.0 };
++        let mut data = vec![(paper * 255.0) as u8; len];
+         let Some(space) = CGColorSpace::new_device_gray() else {
+             return HvglRaster::Failed;
+         };
+@@ -757,10 +762,13 @@ mod platform {
+         context.set_should_antialias(true);
+         context.set_allows_font_smoothing(job.smooth);
+         context.set_should_smooth_fonts(job.smooth);
+-        context.set_gray_fill_color(1.0, 1.0);
++        context.set_gray_fill_color(grey, 1.0);
+         // CoreGraphics bitmap context is y-up from bottom-left; memory row 0 is the top row (`y1`).
+         ct_font.draw_glyphs(&[glyph], &[CGPoint::new(-x0 + px, -y0 + py)], &context);
+         drop(context);
++        for v in &mut data {
++            *v = ((f64::from(*v) / 255.0 - paper) / (grey - paper) * 255.0).round() as u8;
++        }
+         if bold_r > 0.0 {
+             data = synthetic_bold::dilate_alpha(&data, w, h, bold_r);
+         }
+diff --git a/crates/rune-text-raster/src/raster/apple_hvgl_tests.rs b/crates/rune-text-raster/src/raster/apple_hvgl_tests.rs
+index 27824ef..e2bbb47 100644
+--- a/crates/rune-text-raster/src/raster/apple_hvgl_tests.rs
++++ b/crates/rune-text-raster/src/raster/apple_hvgl_tests.rs
+@@ -60,6 +60,7 @@ fn detects_hvgl_only_faces_and_fractional_bold_dilation() {
+             skew: 0,
+             bold: false,
+             smooth: false,
++            bucket: 4,
+         },
+     );
+     assert!(matches!(res, HvglRaster::Failed));
+@@ -132,6 +133,7 @@ fn assert_hvgl_face(
+                 skew: 0,
+                 bold: false,
+                 smooth: false,
++                bucket: 4,
+             },
+         ) else {
+             panic!("{tier}: expected alpha mask for {ch} (gid {gid})");
+@@ -174,6 +176,7 @@ fn assert_hvgl_face(
+                     skew: 0,
+                     bold: false,
+                     smooth: false,
++                    bucket: 4,
+                 },
+             ),
+             HvglRaster::Empty
+@@ -362,6 +365,7 @@ fn system_pingfang_ui_and_hidden_weights_increase_ink() {
+                 skew: 0,
+                 bold: false,
+                 smooth: false,
++                bucket: 4,
+             },
+         ) else {
+             panic!("face {index} {ch} wght {wght}: expected alpha mask");
+diff --git a/crates/rune-text-raster/src/raster/effects.rs b/crates/rune-text-raster/src/raster/effects.rs
+index 8db3bf1..1289f45 100644
+--- a/crates/rune-text-raster/src/raster/effects.rs
++++ b/crates/rune-text-raster/src/raster/effects.rs
+@@ -355,6 +355,7 @@ fn bitmap_or_color_alpha(
+                 skew: face.skew,
+                 bold: face.bold,
+                 smooth,
++                bucket: 4,
+             },
+         ) {
+             HvglRaster::Bitmap(data, placement) => (data, placement),

@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "settings": {
+    "projectMarks": "color"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-github.com/acme/vibest\")",
+    "all(.elements[] | select(.path | contains(\"sidebar-lists\")); .text != \"AV\")"
+  ]
+}

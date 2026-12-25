@@ -1,0 +1,8 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [{ "t": 0.1, "type": "drag", "key": "panel-edge", "dx": 60 }],
+  "expect": [
+    "any(.elements[]; .key == \"main\" and (.rect[2] - 520 | fabs) < 1)",
+    "any(.elements[]; .key == \"panel\" and (.rect[2] - 406 | fabs) < 1)"
+  ]
+}

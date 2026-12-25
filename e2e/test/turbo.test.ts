@@ -23,6 +23,8 @@ const dry: {
   }>
 } = JSON.parse(text.slice(text.indexOf("{")))
 
+const oxlintFiles = output(["pnpm", "exec", "oxlint", "--debug=files", "."]).split("\n")
+
 test("go.work's toolchain is the Go mise.toml pins", () => {
   const mise = Bun.TOML.parse(fs.readFileSync(path.join(root, "mise.toml"), "utf8")) as Record<
     string,
@@ -35,7 +37,6 @@ test("go.work's toolchain is the Go mise.toml pins", () => {
 })
 
 test("every file Oxlint selects belongs to one workspace lint command and its cache key", () => {
-  const files = output(["pnpm", "exec", "oxlint", "--debug=files", "."]).split("\n")
   const owners = dry.tasks.filter((each) => each.taskId.endsWith("#lint") && each.command.includes("oxlint"))
 
   for (const { directory, command } of owners) {
@@ -45,9 +46,9 @@ test("every file Oxlint selects belongs to one workspace lint command and its ca
     expect(["oxlint .", `cd ${cd} && oxlint ${directory}`]).toContain(lint)
   }
 
-  expect(files[0]).toBeTruthy()
+  expect(oxlintFiles[0]).toBeTruthy()
 
-  for (const file of files) {
+  for (const file of oxlintFiles) {
     const matches = owners.filter(({ directory }) => file.startsWith(`${directory}/`))
 
     expect(

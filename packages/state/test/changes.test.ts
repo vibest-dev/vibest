@@ -5,11 +5,13 @@ import {
   branchOptions,
   diffRows,
   fileGroups,
+  hunkLines,
   keptSelection,
   newFileLines,
   nextTarget,
   repositoryOptions,
   shownBranch,
+  shownLines,
 } from "../src/changes.ts"
 import { parseWorktrees, type Place, repositoriesOf, type Worktree } from "../src/worktrees.ts"
 
@@ -158,8 +160,28 @@ describe("diff rows", () => {
     ])
   })
 
-  it("shows a new file as all added lines", () => {
+  it("makes a tab as wide as in an editor", () => {
+    expect(diffRows([" \tsame", "+a\tb"]).map((row) => row.text)).toEqual(["    same", "a   b"])
+  })
+
+  it("starts at the first hunk, and says when there is none", () => {
+    const diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@ fn\n-gone\n+came\n"
+
+    expect(hunkLines(diff, false)).toEqual(["@@ -1 +1 @@ fn", "-gone", "+came"])
+    expect(hunkLines("Binary files a/a.png and b/a.png differ\n", true)).toEqual(["Binary file changed"])
+  })
+
+  it("shows a new file as all added lines, and says when it cannot", () => {
     expect(newFileLines("a\nb\n")).toEqual(["@@ -0,0 +1,2 @@", "+a", "+b"])
+    expect(newFileLines("PNG\0")).toEqual(["Binary file · no text diff"])
+    expect(newFileLines(null)).toEqual(["Cannot preview this file (binary, too large, or unreadable)"])
+  })
+
+  it("ends a long diff with how many lines are left out", () => {
+    const shown = shownLines(Array.from({ length: 1510 }, () => " a"))
+
+    expect(shown).toHaveLength(1501)
+    expect(shown.at(-1)).toBe("… 10 more lines")
   })
 })
 

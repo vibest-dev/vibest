@@ -1,0 +1,14 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "drag",
+      "key": "tab-issues",
+      "to": "tab-agents"
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"tab-issues\") | .rect[0]) < first(.elements[] | select(.key == \"tab-agents\") | .rect[0])"
+  ]
+}

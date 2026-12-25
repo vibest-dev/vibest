@@ -1,0 +1,193 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/shell.rs at 1761c6f50; changed: Rune's elements. The
+//! sidebar and the panel slide as the sidebar of OpenCode's desktop app does (packages/desktop/apps/desktop/src/shell/
+//! view/sidebar.rs at 43d7c61db, MIT).
+//!
+//! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
+//! a project's conversation and its panel.
+
+use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
+use rune_kit::KitCx as _;
+use vibest_client::store::{Page, PanelMode, STORE, Store};
+use vibest_kernel::App;
+use vibest_state::panel_state::{PanelItem, panel_child};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::look::FRAME_COVER;
+use vibest_ui::motion;
+use vibest_ui::parts::{bar, corner_bar, divider, pane};
+use vibest_ui::style::{EDGE, GAP};
+use vibest_ui::theme::Palette;
+
+use super::banner;
+use super::widths::{Widths, share_out};
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let window = cx.window_size().0;
+    let is_open = store.sidebar_open();
+    // As wide as it is when it is open, also while it goes.
+    let Widths { sidebar: wide, .. } = share_out(window, Some(store.sidebar_width()), share(store));
+    let sidebar = row()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)))
+        .child(
+            divider("sidebar-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+                if let Some(wanted) = dragged(drag, wide) {
+                    let store = &mut app[&STORE];
+                    let widths = share_out(window, Some(wanted), share(store));
+                    store.set_sidebar_width(widths.sidebar);
+                }
+            }),
+        );
+    let page = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .py(EDGE)
+        .hold_landing_width()
+        .children(banner::draw(app, cx))
+        .child(page(app, cx, window));
+    let chrome = match cx.system_reduced_transparency() {
+        true => p.chrome,
+        false => p.chrome.alpha(FRAME_COVER),
+    };
+    let page = row()
+        .w_full()
+        .h_full()
+        .px(EDGE)
+        .fill(chrome)
+        .motion(motion::PANEL)
+        .child(sliding("sidebar", is_open, wide + GAP, sidebar))
+        .child(page);
+    // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
+    el().w_full()
+        .h_full()
+        .fill(p.chrome)
+        .system_material(SystemMaterial::Sidebar)
+        .child(page)
+}
+
+/// The conversation's part of its room beside the panel; None for a page of one pane.
+fn share(store: &Store) -> Option<f32> {
+    let is_split = store.project().is_some() && store.panel_mode() == PanelMode::Split;
+    is_split.then(|| store.main_share())
+}
+
+/// The conversation takes its new width at once, so that its terminal is resized once; the panel slides over what it
+/// leaves, or uncovers what it gets.
+fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let mode = store.panel_mode();
+    let is_full = store.project().is_some() && mode.is_full();
+    let first = first_bar(app, cx);
+    let first = match is_full {
+        true => vibest_feature_project::tabs(app, cx, first),
+        false => first,
+    };
+    let first = first.key("main-bar");
+    let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
+    let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
+    let main = match (store.page(), store.project().and(Some(mode))) {
+        (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
+        (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
+        (_, Some(PanelMode::Panel)) => hears_clicks(main.child(first).children(panel_page(app, cx))),
+        // The panel's tabs stand over the conversation then.
+        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(conversation(cx, bar())),
+        _ => main.child(conversation(cx, first)),
+    };
+    let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    // Another page or project is there at once.
+    let page = page.key(format!("page-{:?}", store.page()));
+    let page = page.mount_whole().transition(Transition::none());
+    if store.project().is_none() || is_full {
+        return page;
+    }
+    let sidebar = store.sidebar_open().then(|| store.sidebar_width());
+    let Widths { main, panel: wide, .. } = share_out(window, sidebar, Some(store.main_share()));
+    let panel = row()
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .child(
+            divider("panel-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+                if let Some(wanted) = dragged(drag, main) {
+                    let shown = share_out(window, sidebar, Some(wanted / (main + wide)));
+                    app[&STORE].set_main_share(shown.main / (shown.main + shown.panel));
+                }
+            }),
+        )
+        .child(hears_clicks(
+            pane(&p)
+                .w(wide)
+                .child(vibest_feature_project::tabs(app, cx, bar()))
+                .children(panel_page(app, cx)),
+        ));
+    page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
+}
+
+/// Tells the store whether the last click was in the panel, for the key that closes a tab.
+fn hears_clicks(panel: El) -> El {
+    panel.on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+        // A click in a look over the panel is none in the panel.
+        let is_inside =
+            (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !vibest_feature_panes::is_looking(app);
+        if app[&STORE].in_panel() != is_inside {
+            app[&STORE].set_in_panel(is_inside);
+        }
+    })
+}
+
+/// The page under the panel's tabs.
+fn panel_page(app: &App, cx: &mut Cx<App>) -> Option<El> {
+    let tab = match &app[&STORE].panel().active {
+        PanelItem::Tab(tab) => *tab,
+        file => panel_child(file),
+    };
+    match tab {
+        PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
+        PanelTab::Files => Some(vibest_feature_files::view(app, cx)),
+        PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
+        PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx)),
+        _ => vibest_feature_project::page(app, cx),
+    }
+}
+
+/// What opens beside a page and goes again. Its room moves the page, while what is in it keeps its width, pinned to the
+/// edge it shares with the page.
+fn sliding(key: &'static str, is_open: bool, width: f32, contents: El) -> El {
+    let contents = contents.w(width);
+    el().key(key)
+        .h_full()
+        .w(if is_open { width } else { 0.0 })
+        .motion_snaps()
+        .clip_soft(0.0)
+        .child(match is_open {
+            true => contents,
+            false => contents.inert().a11y_hidden(),
+        })
+}
+
+/// How wide a drag wants something that was this wide when it began.
+fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
+    match drag.phase {
+        Phase::Down => {
+            drag.data = width;
+            None
+        }
+        Phase::Move => Some(drag.data + drag.dx),
+        Phase::Up => drag.cancelled().then_some(drag.data),
+    }
+}
+
+/// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
+/// lights, unless they stand over the banner above it.
+fn first_bar(app: &App, cx: &Cx<App>) -> El {
+    let store = &app[&STORE];
+    match (store.sidebar_open(), &store.snapshot().problem) {
+        (true, _) => bar(),
+        (false, None) => corner_bar(cx, false),
+        (false, Some(_)) => corner_bar(cx, false).pl(EDGE),
+    }
+}

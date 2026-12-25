@@ -1,0 +1,20 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-start\" and .itemSelected)",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"start-task\")))"
+  ]
+}
