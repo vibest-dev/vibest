@@ -255,7 +255,7 @@ pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
 }
 
 /// What a step without words of its own is called: by its tool, and in plain words where Claude's name is not one.
-fn named(tool: &str) -> &str {
+pub fn named(tool: &str) -> &str {
     match tool {
         "AskUserQuestion" => "Question",
         "ExitPlanMode" => "Plan",
