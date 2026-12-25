@@ -31,7 +31,15 @@ impl Search {
 exec {WALK} -exec grep -IHinF --null -e "$query" {{}} +"#
         );
         if !local {
-            script = format!("(\n{script}\n) | head -n {}", LIMIT + 1);
+            // POSIX sh reports only head's status. Send the matches to stdout and capture grep's status separately.
+            script = format!(
+                r#"exec 3>&1
+status=$(exec 4>&1; {{ (
+{script}
+); echo $? >&4; }} | head -n {} >&3)
+exit "$status""#,
+                LIMIT + 1
+            );
         }
         let mut argv = vec!["sh", "-c", &script, "search", query];
         let workspace = root.project.is_none();
@@ -52,10 +60,12 @@ exec {WALK} -exec grep -IHinF --null -e "$query" {{}} +"#
             if workspace && output.stdout.is_empty() && !output.stderr.is_empty() {
                 return Err(output.stderr.trim().to_string());
             }
-            if !matches!(output.code, Some(0 | 1)) && !output.truncated {
+            let found = Matches::read(&output.text(), &query, output.truncated);
+            // Closing the pipe after the extra match can end grep with SIGPIPE.
+            if !matches!(output.code, Some(0 | 1)) && !found.more {
                 return Err("Cannot search this folder".into());
             }
-            Ok(Matches::read(&output.text(), &query, output.truncated))
+            Ok(found)
         }))
     }
 

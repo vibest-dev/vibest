@@ -70,9 +70,9 @@ fn list(found: &Matches, chosen: usize, k: &Kit, p: &Palette) -> El {
         .scroll(ScrollSpec { stick_bottom: false });
     if found.more {
         let message = if found.hits.len() == vibest_state::content_search::LIMIT {
-            "Showing the first 100 matches"
+            "Showing the first 100 matches. Narrow your search to see fewer."
         } else {
-            "Some matches aren’t shown"
+            "Some matches aren’t shown. Narrow your search."
         };
         list = list.child(note(message, p));
     }
@@ -129,9 +129,7 @@ fn list(found: &Matches, chosen: usize, k: &Kit, p: &Palette) -> El {
             item
         });
     }
-    if found.more {
-        list = list.child(note("More hits, be more precise", p));
-    } else if found.hits.is_empty() {
+    if !found.more && found.hits.is_empty() {
         list = list.child(note("No matching lines", p));
     }
     k.scroll_bar(list)
