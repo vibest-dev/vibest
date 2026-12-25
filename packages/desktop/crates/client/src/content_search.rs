@@ -17,13 +17,20 @@ if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$query" -- .
 fi"#;
 
+type Answer = Result<Matches, String>;
+
 pub enum Search {
-    Running(Job<Result<Matches, String>>),
-    Done(Result<Matches, String>),
+    Running(Job<Answer>, Option<Answer>),
+    Done(Answer),
 }
 
 impl Search {
-    pub fn start(store: &Store, root: &TreeRoot, query: &str) -> Self {
+    pub fn start(store: &Store, root: &TreeRoot, query: &str, previous: Option<Self>) -> Self {
+        let previous = match previous {
+            Some(Self::Done(answer)) => Some(answer),
+            Some(running) => return running,
+            None => None,
+        };
         let exec = store.exec().clone();
         // Walk only: keep the terminals recorded but use the real local search in the temporary project.
         let local = root.on.is_none() && (store.recorded.is_none() || std::env::var_os("D").is_some());
@@ -51,7 +58,7 @@ exit "$status""#,
         }
         let command = Command::new(root.on.as_deref(), root.cwd.as_deref(), &argv);
         let query = query.to_string();
-        Self::Running(store.work().start(async move {
+        let job = store.work().start(async move {
             tokio::time::sleep(Duration::from_millis(150)).await;
             let output = if local {
                 first_lines(command).await.map_err(|error| error.to_string())?
@@ -67,15 +74,24 @@ exit "$status""#,
                 return Err("Cannot search this folder".into());
             }
             Ok(found)
-        }))
+        });
+        Self::Running(job, previous)
+    }
+
+    /// During a refresh the previous lines can still be opened.
+    pub fn result(&self) -> Option<&Answer> {
+        match self {
+            Self::Running(_, previous) => previous.as_ref(),
+            Self::Done(answer) => Some(answer),
+        }
     }
 
     pub fn has_news(&self) -> bool {
-        matches!(self, Self::Running(job) if job.is_ready())
+        matches!(self, Self::Running(job, _) if job.is_ready())
     }
 
     pub fn poll(&mut self) {
-        if let Self::Running(job) = self
+        if let Self::Running(job, _) = self
             && let Some(answer) = job.take()
         {
             *self = Self::Done(answer);

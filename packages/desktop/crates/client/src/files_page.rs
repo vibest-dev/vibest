@@ -109,6 +109,7 @@ impl FilesPage {
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);
             if changed {
+                self.search = None;
                 if self.asked.as_ref().is_some_and(|asked| asked.root.on.is_none()) {
                     self.editors.discover(store);
                 }
@@ -121,7 +122,7 @@ impl FilesPage {
         if self.folder.as_mut().is_some_and(Folder::poll) {
             self.preview.refresh(store);
         }
-        if self.folder.as_ref().is_some_and(|folder| folder.changed) && matches!(self.search, Some(Search::Done(_))) {
+        if self.folder.as_ref().is_some_and(|folder| folder.changed) {
             self.search_again(store);
         }
         self.editors.poll();
@@ -160,8 +161,11 @@ impl FilesPage {
     }
 
     pub fn search_contents(&mut self, store: &Store, words: String) {
-        self.words = words;
-        self.search_again(store);
+        if self.words != words {
+            self.words = words;
+            self.search = None;
+            self.search_again(store);
+        }
     }
 
     pub fn search_again(&mut self, store: &Store) {
@@ -169,7 +173,7 @@ impl FilesPage {
             .asked
             .as_ref()
             .filter(|asked| asked.root.cwd.is_some() && !self.words.is_empty())
-            .map(|asked| Search::start(store, &asked.root, &self.words));
+            .map(|asked| Search::start(store, &asked.root, &self.words, self.search.take()));
     }
 
     pub fn change_folder(&mut self, change: impl FnOnce(&mut Folder)) {
