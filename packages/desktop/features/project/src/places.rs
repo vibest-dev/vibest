@@ -29,7 +29,8 @@ pub const STORIES: &[Story] = &[("split-content", |app| {
 
 pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<App>, &PanelItem) -> Option<El>) -> El {
     let layout = &app[&STORE].panel().layout;
-    let p = cx.kit().ext::<Palette>();
+    let kit = cx.kit();
+    let p = kit.ext::<Palette>();
     let mut first_bar = Some(first_bar);
     let room = el().h_full().min_w(0.).key(ROOM);
     let shown = layout.tree.shown();
