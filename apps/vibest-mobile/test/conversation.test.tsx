@@ -73,6 +73,16 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
   })
 
+  it("stays with the text when much of it comes at once", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.long)
+    await user.click(await button("Scroll to the start"))
+    expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
+    await user.click(await button("Grow under the end"))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Jump to the end" })).toBeNull(), SOON)
+  })
+
   it("names the agent a message came from, and opens it and a helper", async () => {
     const app = open(DEMO.chats.retry)
     const user = userEvent.setup()

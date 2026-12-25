@@ -72,7 +72,7 @@ const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m
 const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
 // What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
 const own = (m) => {
-  const plain = text(m).replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
+  const plain = text(m).replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
   const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
 
   return (given?.[1] ?? plain).trim()
