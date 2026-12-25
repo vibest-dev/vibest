@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native"
 import { Icon, ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
-import { Txt } from "../ui.tsx"
+import { Button, Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { CopyButton } from "./copy.tsx"
 import { Elapsed } from "./elapsed.tsx"
@@ -87,7 +87,7 @@ function Failed({ why }: { why: string }) {
       <Icon color={text} name={ICONS.error} size={20} />
       <View style={styles.failedText}>
         <Txt kind="subhead" style={styles.strong}>
-          The turn failed
+          Stopped with an error
         </Txt>
         <Txt kind="subhead" selectable>
           {why}
@@ -112,6 +112,20 @@ function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
         {[line.took, ...resultText(line.result)].filter(Boolean).join(" · ")}
       </Txt>
       {line.answer === null ? null : <CopyButton label="Copy answer" text={line.answer} />}
+    </View>
+  )
+}
+
+const PUBLISH = "Commit, push and open a pull request"
+
+function Publish() {
+  const { say } = useChatPlace()
+
+  return (
+    <View style={styles.publish}>
+      <Button disabled={say === null} icon={ICONS.branch} kind="secondary" onPress={() => say?.(PUBLISH)} small>
+        {PUBLISH}
+      </Button>
     </View>
   )
 }
@@ -162,6 +176,8 @@ function LineView({ row }: { row: Row }) {
       return <Failed why={line.why} />
     case "ended":
       return <Ended line={line} />
+    case "publish":
+      return <Publish />
     case "now":
       return <Now doing={line.doing} />
   }
@@ -194,5 +210,6 @@ const styles = StyleSheet.create({
   failedText: { flex: 1, gap: 2 },
   ended: { flexDirection: "row", alignItems: "center", minHeight: 44, marginRight: -13 },
   endedText: { flex: 1, fontVariant: ["tabular-nums"] },
+  publish: { alignItems: "flex-start", paddingVertical: space.sm },
   now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
 })

@@ -2,9 +2,8 @@ import type { SessionDetail } from "@vibest/app-api/api"
 import { useLive } from "@vibest/app-api/context"
 import { ScrollView, StyleSheet, View } from "react-native"
 
-import { ICONS } from "../icon.tsx"
-import { READABLE_WIDTH, space } from "../theme.ts"
-import { EmptyState, Note, Section } from "../ui.tsx"
+import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
+import { Note, Section, Txt } from "../ui.tsx"
 import { Markdown } from "./markdown.tsx"
 
 const useLatestReply = (detail: SessionDetail): string | null => {
@@ -40,6 +39,7 @@ export function Unsupported({
   top: number
   bottom: number
 }) {
+  const theme = useTheme()
   const reply = useLatestReply(detail)
   const task = detail.session.task?.trim() ?? ""
 
@@ -48,7 +48,14 @@ export function Unsupported({
       contentContainerStyle={[styles.page, { paddingTop: top, paddingBottom: bottom }]}
       keyboardShouldPersistTaps="handled"
     >
-      <EmptyState icon={ICONS.conversation} text={why} title="This conversation cannot be shown" />
+      <View style={styles.why}>
+        <Txt accessibilityRole="header" kind="title3" style={styles.centered}>
+          Can't show this chat
+        </Txt>
+        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+          {why}
+        </Txt>
+      </View>
       {task === "" ? null : <Words text={task} title="Task" />}
       {reply === null ? <Note>No reply yet.</Note> : <Words text={reply} title="Latest reply" />}
     </ScrollView>
@@ -57,5 +64,7 @@ export function Unsupported({
 
 const styles = StyleSheet.create({
   page: { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center", paddingHorizontal: space.lg, gap: space.lg },
+  why: { gap: space.sm, padding: space.xl },
+  centered: { textAlign: "center" },
   words: { paddingHorizontal: space.lg, paddingVertical: space.md },
 })

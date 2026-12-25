@@ -6,7 +6,7 @@ appId: dev.vibest.mobile
     env:
       TEXT: Ask for permission
 - extendedWaitUntil:
-    visible: "Run this command.*|The build folder is there.*|.*waits for you.*"
+    visible: "Run this command.*|The build folder is there.*|.*is waiting in its terminal.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-permission

@@ -1,6 +1,6 @@
 //! What the agent runs with, beside the words of a message: its model and effort in one menu, and how full its context is.
 
-use rune::{Cx, El, Tx, icon, row, text};
+use rune::{Cx, El, Side, Tx, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState, ProgressCircle};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -11,7 +11,7 @@ use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON};
 use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
-use crate::field::{self, BUTTON};
+use crate::field::{self, BUTTON, name};
 
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
@@ -26,7 +26,7 @@ pub fn register(app: &mut Builder) {
 }
 
 fn key(pane: &str) -> String {
-    format!("chat-model-{pane}")
+    name("model", pane)
 }
 
 /// Says the model and the effort, and opens the menu where they can be changed.
@@ -35,8 +35,13 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     if runs.model.is_none() && !runs.can_change {
         return None;
     }
-    let name = runs.model.as_deref().unwrap_or("Model");
-    let name = text(name).font(BODY).color(p.foreground).truncate().shrink().min_w(0.0);
+    let model = runs.model.as_deref().unwrap_or("Model");
+    let model = text(model)
+        .font(BODY)
+        .color(p.foreground)
+        .truncate()
+        .shrink()
+        .min_w(0.0);
     let effort = runs
         .effort
         .as_deref()
@@ -49,13 +54,13 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .radius(BUTTON / 2.0)
-        .child(name)
+        .child(model)
         .children(effort);
     if !runs.can_change {
         return Some(words);
     }
     let trigger = words
-        .key(format!("chat-runs-{pane}"))
+        .key(name("runs", pane))
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)
         .hover_fill(p.hover)
@@ -83,6 +88,9 @@ fn is_open(app: &App, pane: &str) -> bool {
 
 fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some((pane, state)) = &app[&MENU] else { return };
+    if !state.is_open() {
+        return;
+    }
     let store = &app[&STORE];
     let (Some(runs), Some(offers)) = (store.runs(pane), store.run_offers(pane)) else {
         return;
@@ -129,7 +137,7 @@ fn item(pane: &str, offer: &Offer) -> MenuItem {
         })
 }
 
-/// Lets the person choose a model by typing, under the names of the providers.
+/// Lets the person choose a model by typing, under the names of the providers, over the button that says it.
 fn choose_model(app: &mut App, pane: &str) {
     let Some(offers) = app[&STORE].run_offers(pane) else {
         return;
@@ -153,7 +161,7 @@ fn choose_model(app: &mut App, pane: &str) {
         asks: "Choose a model",
         sections,
     };
-    choose::choose(app, choices);
+    choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
 /// How full the context of the agent is, as a ring that says it in words under the pointer.
@@ -165,6 +173,8 @@ pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .label("Context")
         .value_text(&used.words)
         .build(k);
+    // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
+    let ring = ring.help_side(Side::Left);
     Some(row().w_full().px(CONTROL_INSET_X).justify_end().child(ring))
 }

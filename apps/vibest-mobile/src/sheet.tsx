@@ -1,6 +1,7 @@
 import BottomSheet, { BottomSheetScrollView, BottomSheetView } from "@expo/ui/community/bottom-sheet"
 import { type ReactNode, useState } from "react"
 import { StyleSheet, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ICONS } from "./icon.tsx"
 import { IOS } from "./platform.ts"
@@ -19,10 +20,12 @@ export function Sheet({
   open: boolean
   onClose: () => void
   title?: string
-  tall?: boolean
+  tall?: boolean | "whole"
   children: ReactNode
 }) {
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const content = [styles.content, { paddingBottom: insets.bottom + space.xl }]
   const [mounted, setMounted] = useState(open)
 
   if (open && !mounted) setMounted(true)
@@ -48,19 +51,19 @@ export function Sheet({
     <BottomSheet
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
-      index={open ? 0 : -1}
+      index={open ? (tall === "whole" ? 1 : 0) : -1}
       onClose={closed}
       snapPoints={tall ? HALF_THEN_FULL : undefined}
     >
       {tall ? (
         <View style={styles.tall}>
           <View style={styles.tallHead}>{head}</View>
-          <BottomSheetScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <BottomSheetScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">
             {children}
           </BottomSheetScrollView>
         </View>
       ) : (
-        <BottomSheetView style={styles.content}>
+        <BottomSheetView style={content}>
           {head}
           {children}
         </BottomSheetView>
@@ -80,5 +83,5 @@ const styles = StyleSheet.create({
   },
   tallHead: { paddingHorizontal: space.lg },
   title: { flex: 1 },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg },
+  content: { paddingHorizontal: space.lg, gap: space.lg },
 })

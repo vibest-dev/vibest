@@ -56,9 +56,34 @@ impl Letter {
     }
 }
 
+/// The place of the "@" of the name that is being written before the caret, and what of it is there.
+pub fn mention(text: &str, caret: usize) -> Option<(usize, &str)> {
+    let before = text.get(..caret)?;
+    let at = before.trim_end_matches(|letter: char| !letter.is_whitespace()).len();
+    Some((at, before[at..].strip_prefix('@')?))
+}
+
+/// A file as a message names it.
+pub fn mentioned(path: &str) -> String {
+    match path.contains(char::is_whitespace) {
+        true => format!("@\"{path}\" "),
+        false => format!("@{path} "),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_written_from_its_sign_to_the_caret() {
+        assert_eq!(mention("See @", 5), Some((4, "")));
+        assert_eq!(mention("看\n@src/ma and more", 11), Some((4, "src/ma")));
+        assert_eq!(mention("See @src then", 13), None);
+        assert_eq!(mention("me@home", 7), None);
+        assert_eq!(mentioned("src/main.rs"), "@src/main.rs ");
+        assert_eq!(mentioned("my notes.md"), "@\"my notes.md\" ");
+    }
 
     fn letter(text: &str, files: &[&str]) -> Letter {
         let files = files.iter().map(|name| Attached {

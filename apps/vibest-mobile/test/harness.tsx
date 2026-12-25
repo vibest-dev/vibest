@@ -1,24 +1,27 @@
 import { render } from "@testing-library/react"
+import type { Api } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, makeDemo } from "@vibest/app-api/demo"
-import { Fleet } from "@vibest/app-api/fleet"
+import { Fleet, type LastSeen } from "@vibest/app-api/fleet"
 import { invalidateFor } from "@vibest/app-api/queries"
 import type { ReactNode } from "react"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
 import { ThemeProvider } from "../src/theme.ts"
+import { HomeProvider } from "../src/use-home.ts"
 import { pushed } from "./expo-router.tsx"
 
 const nothing = async () => undefined
 
-export const mount = () => {
+export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen) => {
   const demo = makeDemo()
-  const fleet = new Fleet(demo.links, demo.lastSeen)
+  const links = demo.links.filter(({ computer }) => only === undefined || computer.id === only)
+  const fleet = new Fleet(links, lastSeen ?? demo.lastSeen)
   const queryClient = newQueryClient()
   const failures: string[] = []
 
   const services = {
-    api: fleet.api,
+    api: { ...fleet.api, ...own },
     live: fleet,
     notify: { done: () => undefined, failed: (title: string) => failures.push(title) },
   }
@@ -27,6 +30,8 @@ export const mount = () => {
     list: DEMO_COMPUTERS,
     demo: true,
     refresh: nothing,
+    wake: () => undefined,
+    readLists: () => fleet.refresh(),
     remove: nothing,
     showDemo: nothing,
     leaveDemo: nothing,
@@ -42,11 +47,11 @@ export const mount = () => {
       <ThemeProvider>
         <ComputersContext value={computers}>
           <AppProvider queryClient={queryClient} services={services}>
-            {screen}
+            <HomeProvider>{screen}</HomeProvider>
           </AppProvider>
         </ComputersContext>
       </ThemeProvider>,
     )
 
-  return { show, pushed, failures, push: demo.push, done: () => fleet.stop() }
+  return { show, pushed, failures, api: fleet.api, push: demo.push, done: () => fleet.stop() }
 }

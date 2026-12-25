@@ -6,8 +6,6 @@ import type { SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import { requestsKey } from "./queries.ts"
 
-const NONE: readonly Request.Info[] = []
-
 export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   const { api } = useApp()
   const client = useQueryClient()
@@ -15,25 +13,26 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   const [answered, setAnswered] = useState<readonly string[]>([])
   const [problem, setProblem] = useState<string | null>(null)
 
-  const { data, isError } = useQuery({ queryKey, queryFn: () => api.requests({ sessionId, environmentId }) })
+  const { data, isError, refetch } = useQuery({ queryKey, queryFn: () => api.requests({ sessionId, environmentId }) })
 
   const reply = useMutation({
     mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
       api.replyTo({ sessionId, environmentId, ...given }),
-    onMutate: ({ requestId }) => {
-      setProblem(null)
-      setAnswered((before) => [...before, requestId])
-    },
-    onError: (_error, { requestId }) => {
-      setProblem("Couldn't send your answer. Try again.")
-      setAnswered((before) => before.filter((each) => each !== requestId))
-    },
+    onMutate: () => setProblem(null),
+    onSuccess: (_, { requestId }) => setAnswered((before) => [...before, requestId]),
+    onError: () => setProblem("Couldn't send your answer. Try again."),
     onSettled: () => client.invalidateQueries({ queryKey }),
   })
 
+  const open = data?.filter(({ requestId }) => !answered.includes(requestId))
+  const unread = isError && !open?.length
+
   return {
-    requests: (data ?? (isError ? NONE : undefined))?.filter(({ requestId }) => !answered.includes(requestId)),
+    requests: unread ? undefined : open,
+    requestsUnread: unread,
+    readRequests: () => void refetch(),
     problem,
+    replying: reply.isPending,
     reply: (requestId: string, answer: Request.Answer) => reply.mutate({ requestId, answer }),
   }
 }

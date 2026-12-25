@@ -206,9 +206,14 @@ export function PartBody({ partRef, version, title }: { partRef: string; version
 
   if (body === null)
     return (
-      <Txt color={theme.mutedForeground} kind="subhead" style={styles.wait}>
-        Couldn't read the step
-      </Txt>
+      <View style={styles.unread}>
+        <Txt color={theme.mutedForeground} kind="subhead">
+          Couldn't load this step
+        </Txt>
+        <Button kind="secondary" onPress={() => void read.refetch()} small>
+          Try again
+        </Button>
+      </View>
     )
 
   const lines = linesOf(body)
@@ -311,6 +316,7 @@ const styles = StyleSheet.create({
   code: { fontFamily: IOS ? "ui-monospace" : "monospace", fontSize: 13 },
   numbers: { fontVariant: ["tabular-nums"] },
   wait: { alignSelf: "flex-start", paddingVertical: space.md },
+  unread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.xs },
   body: { gap: space.sm, paddingBottom: space.sm, alignItems: "stretch" },
   diff: { minWidth: "100%" },
   diffLine: { flexDirection: "row", gap: space.sm, paddingRight: space.md },

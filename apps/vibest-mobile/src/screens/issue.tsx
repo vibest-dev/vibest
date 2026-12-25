@@ -4,7 +4,7 @@ import { cardOf, useDisconnected, useGroup } from "@vibest/app-api/project-data"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import { sameSession } from "@vibest/state/vibest-model"
-import { useNavigation } from "expo-router"
+import { useNavigation, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
@@ -13,6 +13,7 @@ import { ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
+import { newAgentHref } from "../routes.ts"
 import { Sheet } from "../sheet.tsx"
 import {
   EmptyState,
@@ -49,11 +50,12 @@ export function IssueScreen({
 }) {
   const { api, notify } = useApp()
   const navigation = useNavigation()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const found = useGroup(projectId, environmentId)
   const local = useLive((s) => s.localEnvironmentId)
   const away = useDisconnected(environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("attention", "issues", "issue")
   const now = useNow()
   const textOf = useLineText()
   const [choosing, setChoosing] = useState(false)
@@ -135,6 +137,15 @@ export function IssueScreen({
             place={false}
           />
         ))}
+        {issue.status === "done" || issue.status === "canceled" ? null : (
+          <ListRow
+            disabled={away}
+            leading={<RowIcon name={ICONS.add} />}
+            onPress={() => router.push(newAgentHref({ environmentId, projectId }, issueId))}
+            testID="start-on-issue"
+            title="Start an agent"
+          />
+        )}
       </Section>
       {issue.artifacts.length === 0 ? null : (
         <Section inset={ICON_ROW_INSET} title="Files">

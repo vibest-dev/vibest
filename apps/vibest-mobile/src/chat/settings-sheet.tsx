@@ -1,25 +1,25 @@
-import { useBottomSheet } from "@expo/ui/community/bottom-sheet"
 import type { AgentChat, Setting } from "@vibest/app-api/chat"
 import { useState } from "react"
-import { Keyboard } from "react-native"
+import { Keyboard, StyleSheet, View } from "react-native"
 
+import { Icon, ICONS } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { Sheet } from "../sheet.tsx"
-import { useTheme } from "../theme.ts"
+import { space, useTheme } from "../theme.ts"
 import { Field, ListRow, Section, tap, Txt } from "../ui.tsx"
 
 const MANY = 8
 
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}K`
 
-function Choices({
+export function Choices({
   setting: { label, value, options },
   onChoose,
 }: {
   setting: Setting
   onChoose: AgentChat["change"]
 }) {
-  const { expand } = useBottomSheet()
+  const theme = useTheme()
   const [query, setQuery] = useState("")
   const [all, setAll] = useState(false)
   const many = options.length > MANY
@@ -42,7 +42,16 @@ function Choices({
 
   return (
     <Section title={label}>
-      {many ? <Field label={`Search ${things}`} onChange={setQuery} onFocus={expand} value={query} /> : null}
+      {many ? (
+        <View style={styles.around}>
+          <View style={[styles.search, { backgroundColor: theme.fill }]}>
+            <Icon color={theme.mutedForeground} name={ICONS.search} size={18} />
+            <View style={styles.field}>
+              <Field label={`Search ${things}`} onChange={setQuery} value={query} />
+            </View>
+          </View>
+        </View>
+      ) : null}
       {options.length === 0 ? <ListRow title={value ?? "Not chosen"} /> : null}
       {shown.map((option) => (
         <ListRow checked={option.current} key={option.label} onPress={() => choose(option)} title={option.label} />
@@ -79,25 +88,35 @@ export function SettingsSheet({
   const fixed = settings.every(({ options }) => options.length === 0)
 
   return (
-    <Sheet onClose={onClose} open={open} tall title={name}>
+    <Sheet onClose={onClose} open={open} tall="whole" title={name}>
       {settings.map((setting) => (
         <Choices key={setting.label} onChoose={chat.change} setting={setting} />
       ))}
       {fill === null ? null : (
         <Section title="Context">
           <ListRow
-            detail={`${fill.percent} %`}
+            detail={`${fill.percent}%`}
             title={`${thousands(fill.tokens)} of ${thousands(fill.window)} tokens`}
           />
         </Section>
       )}
       {becomesDefault || fixed ? (
         <Txt color={theme.mutedForeground} kind="footnote">
-          {fixed
-            ? `Change these in the terminal of ${name}.`
-            : `What you choose also becomes the default for new sessions of ${name}.`}
+          {fixed ? `Change these in the terminal of ${name}.` : `Also applies to new ${name} agents.`}
         </Txt>
       ) : null}
     </Sheet>
   )
 }
+
+const styles = StyleSheet.create({
+  around: { padding: space.sm },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderCurve: "continuous",
+    paddingLeft: space.md,
+  },
+  field: { flex: 1, marginLeft: -space.sm },
+})

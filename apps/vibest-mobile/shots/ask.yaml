@@ -34,7 +34,7 @@ appId: dev.vibest.mobile
     env:
       PAGE: /agent/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe/ses_000000000001DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "Answer"
+    visible: ".*Answer.*"
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: ask-in-conversation

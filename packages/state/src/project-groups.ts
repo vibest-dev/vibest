@@ -161,6 +161,19 @@ export const activeProjectMember = (
   return group.members[0] ?? null
 }
 
+export const hasRepositories = (member: ProjectMember | null): boolean =>
+  member === null || member.project.project.repositories.length > 0
+
+export const memberAt = (
+  groups: readonly ProjectGroup[],
+  machine: string | null,
+  folder: string,
+): ProjectMember | null =>
+  groups
+    .flatMap((g) => g.members)
+    .filter((m) => m.machine === machine && `${folder}/`.startsWith(`${m.project.project.directory}/`))
+    .sort((a, b) => b.project.project.directory.length - a.project.project.directory.length)[0] ?? null
+
 export const otherEnvironments = (g: ProjectGroup): ProjectMember[] => g.members.filter((m) => m.label !== null)
 
 export interface AgentRow {

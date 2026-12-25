@@ -2,7 +2,7 @@
 //! vibestd makes the code and says what is missing.
 
 use qrcodegen::{QrCode, QrCodeEcc};
-use rune::{Color, El, Shape, Tx, WakeKey, el, row};
+use rune::{Color, El, Shape, Tx, WakeKey, el};
 use rune_kit::Kit;
 use vibest_api::Error;
 use vibest_api::types::{DeviceInfo, DeviceInvite};
@@ -13,10 +13,10 @@ use vibest_kernel::{App, Slot};
 use vibest_state::devices::{Help, about, help};
 use vibest_state::model::millis;
 use vibest_ui::dialog::confirm;
-use vibest_ui::feedback::copy_button;
+use vibest_ui::feedback::copy_pill;
 use vibest_ui::messages;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{INLINE_GAP, RADIUS};
+use vibest_ui::style::RADIUS;
 
 use crate::machines::command;
 use crate::rows::Row;
@@ -98,11 +98,11 @@ fn sign_in(app: &App, k: &Kit) -> Vec<Row> {
     let under = match &phones.shown {
         None => None,
         Some(Shown::Code { url, .. }) => {
-            let copy = copy_button(app, "copy-link", "Copy link", url.clone(), k);
-            let control = row().center_y().gap(INLINE_GAP).child(copy).children(code(url));
+            let copy = copy_pill(app, "copy-link", "Copy link", url.clone(), k);
             let words = "With the phone's camera or in the Vibest app. It works once, within five minutes.\n\
                          Or paste the link in the app.";
-            Some(Row::own("phone-code", "Scan this code", control).about(words))
+            let row = Row::own("phone-code", "Scan this code", code(url).unwrap_or_else(el));
+            Some(row.about(words).under(copy))
         }
         Some(Shown::TooOld) => {
             let row = Row::own("phone-code-old", "The code is too old", el());

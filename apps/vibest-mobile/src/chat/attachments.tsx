@@ -1,4 +1,4 @@
-import type { Attachment } from "@vibest/app-api/chat"
+import type { Attachment } from "@vibest/app-api/draft"
 import { isPicture } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { useRef } from "react"
@@ -84,8 +84,8 @@ export function AttachSheet({
           console.warn(error)
           onFailed(
             choose === takePhoto
-              ? "Couldn't take a photo. Allow the camera for Vibest in the settings of the phone."
-              : "Couldn't add this.",
+              ? "Camera access is off. Allow Vibest to use the camera in Settings."
+              : "Couldn't attach this. Try choosing it again.",
           )
         })
   }

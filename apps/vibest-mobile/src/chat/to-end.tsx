@@ -16,7 +16,7 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
       style={styles.place}
     >
       <Pressable
-        accessibilityLabel={fresh ? "New, to the end" : "To the end"}
+        accessibilityLabel={fresh ? "Jump to new messages" : "Jump to the end"}
         accessibilityRole="button"
         hitSlop={8}
         onPress={() => {
@@ -48,13 +48,13 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
 const styles = StyleSheet.create({
   place: { alignSelf: "center", paddingBottom: space.sm },
   button: {
-    minWidth: 40,
-    minHeight: 40,
-    borderRadius: 20,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
   },
-  inner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 11 },
+  inner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 13 },
   word: { fontWeight: "600" },
 })

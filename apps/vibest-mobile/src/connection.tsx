@@ -13,10 +13,11 @@ import type { ComputerStore } from "./credentials.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
 import { Loading, Screen } from "./ui.tsx"
+import { HomeProvider } from "./use-home.ts"
 
 const isDemo = (computers: readonly Computer[]): boolean => computers.some((each) => each.url === DEMO_URL)
 
-const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
+const fleetOf = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
   if (isDemo(computers)) {
     const demo = makeDemo()
 
@@ -29,13 +30,30 @@ const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fl
   )
 }
 
+const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
+  const fleet = fleetOf(computers, queryClient)
+  const known = new Set<unknown>(fleet.getSnapshot().environments.map(({ environmentId }) => environmentId))
+
+  queryClient.removeQueries({ predicate: ({ queryKey }) => !known.has(queryKey[1]) })
+  fleet.hear(invalidateFor(queryClient))
+
+  return fleet
+}
+
+interface Opened {
+  readonly computers: readonly Computer[]
+  readonly fleet: Fleet
+}
+
 function Connected({
-  computers,
+  opened: { computers, fleet },
+  queryClient,
   store,
   onChanged,
   children,
 }: {
-  computers: readonly Computer[]
+  opened: Opened
+  queryClient: QueryClient
   store: ComputerStore
   onChanged: () => Promise<void>
   children: ReactNode
@@ -44,24 +62,16 @@ function Connected({
   const open = useAppOpen()
   const demo = isDemo(computers)
 
-  const { fleet, queryClient } = useMemo(() => {
-    const client = newQueryClient((error) => console.warn(error))
-    const opened = openFleet(computers, client)
-
-    opened.hear(invalidateFor(client))
-
-    return { fleet: opened, queryClient: client }
-  }, [computers])
+  const save = useCallback(() => {
+    if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+  }, [demo, fleet, queryClient])
 
   useEffect(() => {
     fleet.start()
+    save()
 
-    return () => {
-      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
-
-      void fleet.stop()
-    }
-  }, [demo, fleet, queryClient])
+    return () => void fleet.stop()
+  }, [fleet, save])
 
   useEffect(() => {
     if (open) {
@@ -70,10 +80,9 @@ function Connected({
       return
     }
 
-    if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
-
+    save()
     fleet.pause()
-  }, [demo, fleet, open, queryClient])
+  }, [fleet, open, save])
 
   const services = useMemo(() => {
     const notify: Notify = {
@@ -84,35 +93,48 @@ function Connected({
     return { api: fleet.api, live: fleet, notify }
   }, [fleet, toast])
 
-  const shared = useMemo<Computers>(
-    () => ({
+  const shared = useMemo<Computers>(() => {
+    const refresh = () => {
+      save()
+
+      return onChanged()
+    }
+
+    return {
       list: demo ? DEMO_COMPUTERS : computers,
       demo,
-      refresh: onChanged,
-      remove: (id) => store.remove(id).then(onChanged),
-      showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(onChanged),
-      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(onChanged),
+      refresh,
+      wake: () => fleet.resume(),
+      readLists: () => fleet.refresh(),
+      remove: (id) => store.remove(id).then(refresh),
+      showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(refresh),
+      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
-    }),
-    [computers, demo, fleet, onChanged, store],
-  )
+    }
+  }, [computers, demo, fleet, onChanged, save, store])
 
   return (
     <ComputersContext value={shared}>
       <AppProvider queryClient={queryClient} services={services}>
-        {children}
+        <HomeProvider>{children}</HomeProvider>
       </AppProvider>
     </ComputersContext>
   )
 }
 
 export function Connection({ store, children }: { store: ComputerStore; children: ReactNode }) {
-  const [computers, setComputers] = useState<readonly Computer[] | null>(null)
-  const refresh = useCallback(() => store.read().then(setComputers), [store])
+  const [queryClient] = useState(() => newQueryClient((error) => console.warn(error)))
+  const [opened, setOpened] = useState<Opened | null>(null)
+
+  const refresh = useCallback(async () => {
+    const computers = await store.read()
+
+    setOpened({ computers, fleet: openFleet(computers, queryClient) })
+  }, [queryClient, store])
 
   useEffect(() => void refresh(), [refresh])
 
-  if (computers === null) {
+  if (opened === null) {
     return (
       <Screen>
         <Loading />
@@ -121,7 +143,7 @@ export function Connection({ store, children }: { store: ComputerStore; children
   }
 
   return (
-    <Connected computers={computers} onChanged={refresh} store={store}>
+    <Connected onChanged={refresh} opened={opened} queryClient={queryClient} store={store}>
       {children}
     </Connected>
   )

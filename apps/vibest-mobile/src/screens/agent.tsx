@@ -19,7 +19,8 @@ import { useAppOpen } from "../app-open.ts"
 import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
-import { Dock } from "../chat/dock.tsx"
+import { Dock, useAsked } from "../chat/dock.tsx"
+import { DRAFTS } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
@@ -35,6 +36,8 @@ import { Button, EmptyState, IconButton, Loading, press, Screen, Txt } from "../
 const BOTTOM_GAP = 10
 
 const FIRST_HEIGHT = 130
+
+const UNDER_FIELD = 24
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
@@ -91,8 +94,16 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
-  const watches = useIsFocused() && appOpen
-  const conversation = useConversation({ sessionId, environmentId }, status, { above, watches })
+  const watched = useIsFocused() && appOpen
+  const archived = session.state === "archived"
+
+  const conversation = useConversation({ sessionId, environmentId }, status, {
+    above,
+    watched,
+    connected,
+    unpublished: agent.published === false && !archived,
+  })
+
   const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
 
   const chat = useChat({
@@ -101,13 +112,16 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     harness: session.harness,
     provider: session.provider,
     conversation,
+    stored: DRAFTS,
   })
 
+  const { say } = chat
+  const asked = useAsked(conversation, chat.draft.text !== "")
   const [leftAt, setLeftAt] = useState(newest)
 
   if (!above && leftAt !== newest) setLeftAt(newest)
 
-  useMarkSeen(session, watches)
+  useMarkSeen(session, watched)
   useStatusSaid(agent)
 
   useEffect(() => {
@@ -118,18 +132,17 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   }, [agent, navigation])
 
   const place = useMemo(
-    () => ({ environmentId, sessionId, open, toggle, show: setShown }),
-    [environmentId, open, sessionId, toggle],
+    () => ({ environmentId, sessionId, open, toggle, show: setShown, say: connected ? say : null }),
+    [connected, environmentId, open, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])
-  const archived = session.state === "archived"
 
   const stop = () => {
     press()
     void api
       .interrupt({ sessionId, environmentId })
-      .catch(() => toast({ text: "Couldn't stop the agent", failed: true }))
+      .catch(() => toast({ text: "Couldn't stop the agent. Try again.", failed: true }))
   }
 
   const header = (
@@ -148,13 +161,13 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
       return (
         <View style={[styles.middle, { paddingTop: top }]}>
           {failed ? (
-            <EmptyState icon={ICONS.offline} title="Couldn't read the conversation">
+            <EmptyState icon={ICONS.offline} title="Couldn't load this chat">
               <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
                 Try again
               </Button>
             </EmptyState>
           ) : (
-            <Loading label="Loading the conversation" />
+            <Loading label="Loading the chat" />
           )}
         </View>
       )
@@ -190,12 +203,25 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     <ChatPlaceProvider value={place}>
       <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
         {body()}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.head,
+            { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
+          ]}
+        />
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
-          {above ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {IOS ? (
+            <View
+              pointerEvents="none"
+              style={[styles.under, { height: bottom + UNDER_FIELD, backgroundColor: theme.bar }]}
+            />
+          ) : null}
           <View
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
@@ -209,6 +235,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             ) : (
               <Dock
                 agent={agent}
+                asked={asked}
                 chat={chat}
                 connected={connected}
                 conversation={conversation}
@@ -227,7 +254,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         open={about}
         task={detail?.session.task ?? session.task}
       />
-      <Sheet onClose={() => setShown(null)} open={shown !== null} tall title={shown?.title ?? ""}>
+      <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
         {shown?.body}
       </Sheet>
     </ChatPlaceProvider>
@@ -279,6 +306,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   title: { alignItems: IOS ? "center" : "flex-start", maxWidth: 240 },
   status: { flexDirection: "row", alignItems: "center", gap: 5 },
+  head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  under: { position: "absolute", bottom: 0, left: 0, right: 0 },
   older: { paddingVertical: space.md },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingBottom: FIRST_HEIGHT },
   centered: { textAlign: "center" },

@@ -24,9 +24,12 @@ export interface AgentLine {
 export interface AwayComputer {
   readonly environment: VibestEnvironment
   readonly agents: readonly AgentLine[]
+  readonly asks: readonly OpenAsk[]
 }
 
 export interface Home {
+  readonly all: readonly AgentLine[]
+  readonly asks: readonly OpenAsk[]
   readonly needsYou: readonly AgentLine[]
   readonly waiting: readonly AgentLine[]
   readonly loose: readonly OpenAsk[]
@@ -61,7 +64,7 @@ export const lineOf = (agent: VibestSession, ask?: VibestAttention, reply?: stri
 
 export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${ask.sessionId}`
 
-const recent = (a: AgentLine, b: AgentLine): number =>
+export const recent = (a: AgentLine, b: AgentLine): number =>
   (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
 
 const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
@@ -70,13 +73,19 @@ const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
   return inbox === "idle" && helpers > 0 ? "working" : inbox
 }
 
+export const placeIn = (state: WatchedState, group: ProjectGroup, environmentId: string): string => {
+  const computer = state.environments.length > 1 ? environmentPlace(state, environmentId).label : null
+
+  return computer === null ? group.label : `${group.label} · ${computer}`
+}
+
 export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], open: readonly OpenAsk[]): Home => {
   const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
   const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
+  const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
   const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
   const away = state.environments.filter(isAway)
   const awayIds = new Set(away.map(({ environmentId }) => environmentId))
-  const many = state.environments.length > 1
 
   const parentOf = ({ session }: VibestSession): VibestSession | undefined =>
     session.parentSessionId === null
@@ -98,12 +107,11 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
   const lines = groups.flatMap((group) =>
     group.sessions.map((session): AgentLine => {
       const key = sessionKey(session.session)
-      const computer = many ? environmentPlace(state, session.session.environmentId).label : null
 
       return {
         session,
         text: lineOf(session, asks.get(key), replies.get(key)),
-        place: computer === null ? group.label : `${group.label} · ${computer}`,
+        place: placeIn(state, group, session.session.environmentId),
         helpers: helpers.get(key) ?? 0,
       }
     }),
@@ -117,22 +125,24 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
     tops.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
   const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+  const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
 
   return {
+    all: [...lines].sort(recent),
+    asks: live,
     needsYou,
     waiting: needsYou.filter((line) => !asking(line)),
-    loose: open.filter(({ ask }) => !listed.has(askKey(ask))),
+    loose: live.filter(({ ask }) => !listed.has(askKey(ask))),
     working: quiet("working"),
     finished: quiet("done"),
     earlier: quiet("idle"),
-    away: away
-      .map((environment) => ({
-        environment,
-        agents: lines
-          .filter(({ session }) => session.session.environmentId === environment.environmentId)
-          .filter(({ session }) => parentOf(session) === undefined)
-          .sort(recent),
-      }))
-      .filter(({ agents }) => agents.length > 0),
+    away: away.map((environment) => ({
+      environment,
+      agents: lines
+        .filter(({ session }) => session.session.environmentId === environment.environmentId)
+        .filter(({ session }) => parentOf(session) === undefined)
+        .sort(recent),
+      asks: newest.filter(({ ask }) => ask.environmentId === environment.environmentId),
+    })),
   }
 }

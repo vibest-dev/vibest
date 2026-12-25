@@ -455,6 +455,35 @@ const claudeControls: Check = {
     }),
 }
 
+const afterNew = async (
+  { hc, terminal, model }: StatusCore,
+  { chat, record, works }: ReturnType<typeof controlled>,
+) => {
+  await hc("send", terminal(), "/new")
+  await until(
+    "the start screen after /new",
+    async () => {
+      if (!/Go on|on the new model/.test(await hc("read", terminal()))) return true
+      await hc("keys", terminal(), "enter")
+      await Bun.sleep(1_000)
+
+      return false
+    },
+    30_000,
+  )
+  await Bun.sleep(1_000)
+  const back = await record("after /new", chat.outcome({ type: "model", provider: "fake", model: "m" }))
+  await chat.until("the model of the new conversation", (known) => known.model?.model === "m")
+  const asked = await works("A fresh start.")
+  const request = model.requests.at(-1) ?? ""
+  await model.next("a new conversation")
+  expect(back?.status === "done", `a change after /new: ${JSON.stringify(back)}`)
+  expect(
+    asked.model === "m" && request.includes("A fresh start.") && !request.includes("Go on."),
+    `the turn after /new: ${request.slice(0, 2_000)}`,
+  )
+}
+
 const otherControls = (harness: "pi" | "opencode", title: string, tooShort: string): Check => ({
   id: `S98-${harness}`,
   covers: ["S98"],
@@ -464,7 +493,8 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
       const { model } = core
       const agent = await started[harness](w, core)
 
-      const { chat, record, works } = controlled(w, core, agent, path.join(evidence, `S98-${harness}-changes.json`))
+      const control = controlled(w, core, agent, path.join(evidence, `S98-${harness}-changes.json`))
+      const { chat, record, works } = control
 
       const compact = (args: string) => ({ type: "command", name: "compact", args }) as const
       await model.next("ready")
@@ -511,6 +541,8 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
         `the next turn: ${asked.model} ${asked.reasoning_effort}`,
       )
       expect(ran?.status === "done", `the command after the turn: ${JSON.stringify(ran)}`)
+
+      if (harness === "opencode") await afterNew(core, control)
     }),
 })
 
@@ -530,7 +562,7 @@ const checks: ReadonlyArray<Check> = [
   ),
   otherControls(
     "opencode",
-    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn",
+    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation",
     "the plan",
   ),
 ]

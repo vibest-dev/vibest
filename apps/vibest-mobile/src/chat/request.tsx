@@ -22,6 +22,7 @@ export interface AskedCardProps {
   readonly many: number
   readonly directory: string
   readonly open: boolean
+  readonly busy: boolean
   readonly onToggle: () => void
   readonly onAnswer: (answer: Request.Answer) => void
 }
@@ -35,19 +36,23 @@ const SHORT = 10
 
 function Options({
   options,
+  busy,
   onChoose,
 }: {
   options: readonly Request.Option[]
+  busy: boolean
   onChoose: (option: Request.Option) => void
 }) {
   const button = (option: Request.Option) => (
     <Button
+      disabled={busy}
       key={option.optionId}
       kind={option.effect === "allow" ? "primary" : "secondary"}
       onPress={() => {
         success()
         onChoose(option)
       }}
+      small
     >
       {option.label}
     </Button>
@@ -87,20 +92,21 @@ function Facts({ facts }: { facts: readonly string[] }) {
 function Refusing({
   asked,
   placeholder,
+  open,
+  busy,
   onAnswer,
-}: {
+}: Pick<AskedCardProps, "open" | "busy" | "onAnswer"> & {
   asked: AskedOf<"permission"> | AskedOf<"plan">
   placeholder: string
-  onAnswer: AskedCardProps["onAnswer"]
 }) {
   const [text, setText] = useState("")
   const refusal = refusalOf(asked)
 
-  if (refusal === undefined) return null
+  if (refusal === undefined || !open) return null
 
   return (
     <MessageField
-      canSend={text.trim() !== ""}
+      canSend={text.trim() !== "" && !busy}
       label={placeholder}
       onChange={setText}
       onSend={() => onAnswer({ type: "option", optionId: refusal.optionId, text: text.trim() })}
@@ -115,11 +121,13 @@ function Wanted({ asked, directory }: { asked: AskedOf<"permission">; directory:
 
   return (
     <>
-      {asked.title === asked.detail ? null : <Txt selectable>{localPath(asked.title, directory)}</Txt>}
+      {asked.title === asked.detail || files.length > 0 ? null : (
+        <Txt selectable>{localPath(asked.title, directory)}</Txt>
+      )}
       {files.length > 0 ? (
         <Diff files={files.map((file) => ({ ...file, path: localPath(file.path, directory) }))} />
       ) : asked.detail === "" ? null : (
-        <CodeBlock code={asked.detail} language={asked.kind === "command" ? "Terminal" : asked.toolName} />
+        <CodeBlock code={asked.detail} language={asked.kind === "command" ? "Terminal" : asked.toolName} wraps />
       )}
       <Facts facts={asked.facts} />
     </>
@@ -134,12 +142,16 @@ const PERMISSION_TITLES = new Map<string, string>([
   ["web", "Open this page?"],
 ])
 
-function Permission({ asked, detail, directory, open, onToggle, onAnswer }: PartProps<AskedOf<"permission">>) {
+function Permission({ asked, detail, directory, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"permission">>) {
   return (
     <>
       <DockCard
         actions={
-          <Options onChoose={({ optionId }) => onAnswer({ type: "option", optionId })} options={asked.options} />
+          <Options
+            busy={busy}
+            onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
+            options={asked.options}
+          />
         }
         detail={detail}
         icon={ICONS.permission}
@@ -149,7 +161,13 @@ function Permission({ asked, detail, directory, open, onToggle, onAnswer }: Part
       >
         <Wanted asked={asked} directory={directory} />
       </DockCard>
-      {open ? <Refusing asked={asked} onAnswer={onAnswer} placeholder="Or tell the agent what to do instead" /> : null}
+      <Refusing
+        asked={asked}
+        busy={busy}
+        onAnswer={onAnswer}
+        open={open}
+        placeholder="Or tell the agent what to do instead"
+      />
     </>
   )
 }
@@ -158,32 +176,18 @@ const PLAN_LINES = 4
 
 const planStart = (plan: string) => plan.trim().split("\n").slice(0, PLAN_LINES).join("\n")
 
-function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"plan">>) {
+function Plan({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"plan">>) {
   const { show } = useChatPlace()
 
   return (
     <>
       <DockCard
         actions={
-          <>
-            <Button
-              icon={ICONS.plan}
-              kind="secondary"
-              onPress={() =>
-                show({
-                  title: "Plan",
-                  body: (
-                    <View style={styles.plan}>
-                      <Markdown text={asked.plan} />
-                    </View>
-                  ),
-                })
-              }
-            >
-              Read plan
-            </Button>
-            <Options onChoose={({ optionId }) => onAnswer({ type: "option", optionId })} options={asked.options} />
-          </>
+          <Options
+            busy={busy}
+            onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
+            options={asked.options}
+          />
         }
         detail={detail}
         icon={ICONS.plan}
@@ -192,9 +196,28 @@ function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"pl
         title="Go on with this plan?"
       >
         <Markdown text={planStart(asked.plan)} />
+        <View style={styles.read}>
+          <Button
+            icon={ICONS.plan}
+            kind="secondary"
+            onPress={() =>
+              show({
+                title: "Plan",
+                body: (
+                  <View style={styles.plan}>
+                    <Markdown text={asked.plan} />
+                  </View>
+                ),
+              })
+            }
+            small
+          >
+            Read plan
+          </Button>
+        </View>
         <Facts facts={asked.facts} />
       </DockCard>
-      {open ? <Refusing asked={asked} onAnswer={onAnswer} placeholder="Or say what to change" /> : null}
+      <Refusing asked={asked} busy={busy} onAnswer={onAnswer} open={open} placeholder="Or say what to change" />
     </>
   )
 }
@@ -248,14 +271,14 @@ function Choice({
 
 const NONE: Given = { labels: [], own: "" }
 
-function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"question">>) {
+function Questions({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"question">>) {
   const { questions } = asked
   const { answers, choices, pick, write } = useChoices(questions)
   const [at, setAt] = useState(0)
   const question = questions[at]
   const given = answers[at] ?? NONE
   const last = at === questions.length - 1
-  const answered = (choices[at]?.length ?? 0) > 0
+  const goes = (choices[at]?.length ?? 0) > 0 && !(last && busy)
   const ownWords = question?.options.length === 0 ? "Your answer" : "Or in your own words"
 
   const go = () => {
@@ -273,41 +296,40 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
           <View style={styles.side}>
             {at === 0 ? null : (
               <View style={styles.half}>
-                <Button kind="secondary" onPress={() => setAt(at - 1)}>
+                <Button kind="secondary" onPress={() => setAt(at - 1)} small>
                   Back
                 </Button>
               </View>
             )}
             <View style={styles.half}>
-              <Button disabled={!answered} onPress={go}>
+              <Button disabled={!goes} onPress={go} small>
                 {last ? "Answer" : "Next"}
               </Button>
             </View>
           </View>
         }
+        answers={question.options.map(({ label, description }) => (
+          <Choice
+            description={description}
+            key={label}
+            label={label}
+            multiple={question.multiple}
+            onPress={() => pick(at, label)}
+            picked={given.labels.includes(label)}
+          />
+        ))}
         detail={questions.length === 1 ? detail : `Question ${at + 1} of ${questions.length}`}
         icon={ICONS.question}
+        key={at}
         onToggle={onToggle}
         open={open}
         title={question.header ?? "A question for you"}
       >
         <Txt kind="headline">{question.question}</Txt>
-        <View style={styles.choices}>
-          {question.options.map(({ label, description }) => (
-            <Choice
-              description={description}
-              key={label}
-              label={label}
-              multiple={question.multiple}
-              onPress={() => pick(at, label)}
-              picked={given.labels.includes(label)}
-            />
-          ))}
-        </View>
       </DockCard>
       {open && question.ownWords !== false ? (
         <MessageField
-          canSend={answered}
+          canSend={goes}
           label={ownWords}
           onChange={(own) => write(at, own)}
           onSend={go}
@@ -345,7 +367,7 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   fact: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   factText: { flex: 1 },
-  choices: { gap: space.sm },
+  read: { alignSelf: "flex-start" },
   choice: {
     flexDirection: "row",
     alignItems: "center",

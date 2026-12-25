@@ -1,22 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
+import { type Attachment, type Draft, EMPTY, joined, type Kept, type StoredWords, useDraft } from "./draft.ts"
 import { chatKey } from "./queries.ts"
-import type { Attached } from "./turns.ts"
-
-export interface Attachment extends Omit<Attached, "ref"> {
-  readonly content: Uint8Array
-}
-
-export interface Draft {
-  readonly text: string
-  readonly files: readonly Attachment[]
-}
 
 export interface Setting {
   readonly label: string
@@ -28,25 +19,28 @@ export interface Setting {
   }>
 }
 
+export const modelSetting = (model: Chat.Info["model"], models: readonly HarnessModel[]): Setting => {
+  const runs = ({ modelId, provider }: HarnessModel) =>
+    modelId === model?.model && (provider === undefined || provider === model.provider)
+
+  return {
+    label: "Model",
+    value: models.find(runs)?.name ?? model?.model ?? null,
+    options: models.map((each) => ({
+      label: [each.provider, each.name].filter(Boolean).join(" / "),
+      current: runs(each),
+      control: { type: "model", provider: each.provider ?? null, model: each.modelId },
+    })),
+  }
+}
+
 export const settingsOf = (
   { model, effort, efforts, changes }: Chat.Info,
   models: readonly HarnessModel[],
 ): readonly Setting[] => {
-  const runs = ({ modelId, provider }: HarnessModel) =>
-    modelId === model?.model && (provider === undefined || provider === model.provider)
-
   const settings: Setting[] = []
 
-  if (model !== null)
-    settings.push({
-      label: "Model",
-      value: models.find(runs)?.name ?? model.model,
-      options: models.map((each) => ({
-        label: [each.provider, each.name].filter(Boolean).join(" / "),
-        current: runs(each),
-        control: { type: "model", provider: each.provider ?? null, model: each.modelId },
-      })),
-    })
+  if (model !== null) settings.push(modelSetting(model, models))
 
   if (efforts.length > 0)
     settings.push({
@@ -103,21 +97,23 @@ export const saidOf = ({ control, status, text }: Chat.Asked, models: readonly H
   return text === null ? null : `${asked}: ${text}`
 }
 
-interface Typed {
-  readonly controlId: string
-  readonly text: string
-}
-
-export const endedOf = (typed: readonly Typed[], controls: readonly Chat.Asked[], waited: ReadonlySet<string>) => {
-  const all = typed.map((each) => {
+export const settled = (now: Kept, controls: readonly Chat.Asked[]): Kept => {
+  const all = now.typed.map((each) => {
     const status = controls.find(({ controlId }) => controlId === each.controlId)?.status
 
-    return { each, status: status ?? (waited.has(each.controlId) ? "lost" : "waiting") }
+    return { each, status: status ?? (each.waited ? "lost" : "unknown") }
   })
 
+  if (all.every(({ each, status }) => status === "unknown" || (status === "waiting" && each.waited))) return now
+  const back = all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : []))
+
   return {
-    ended: all.flatMap(({ each, status }) => (status === "waiting" ? [] : [each])),
-    back: all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : [])),
+    ...joined({ text: back.join("\n\n"), files: [] }, now),
+    typed: all.flatMap(({ each, status }) => {
+      if (status === "waiting") return [{ ...each, waited: true }]
+
+      return status === "unknown" ? [each] : []
+    }),
   }
 }
 
@@ -147,10 +143,6 @@ const NOTHING: Chat.Info = {
   controls: [],
 }
 
-const EMPTY: Draft = { text: "", files: [] }
-
-const drafts = new Map<string, Draft>()
-
 const PICTURES = new Map([
   ["png", "image/png"],
   ["jpg", "image/jpeg"],
@@ -163,11 +155,6 @@ const PICTURES = new Map([
 export const mediaTypeOf = (name: string): string =>
   PICTURES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
 
-export const joined = (first: Draft, then: Draft): Draft => ({
-  text: [first.text, then.text].filter(Boolean).join("\n\n"),
-  files: [...first.files, ...then.files],
-})
-
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
 
 export const tooLarge = (files: readonly Attachment[]): string | null =>
@@ -179,22 +166,19 @@ export const useChat = ({
   harness,
   provider,
   conversation,
-}: SessionRequest & ModelsRequest & { readonly conversation: Conversation }) => {
+  stored,
+}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: StoredWords }) => {
   const { api } = useApp()
-  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? EMPTY)
+  const [draft, setDraft] = useDraft(sessionId, stored)
   const [problem, setProblem] = useState<string | null>(null)
-  const [typed, setTyped] = useState<readonly Typed[]>([])
-  const waited = useRef<ReadonlySet<string>>(new Set())
   const [read, setRead] = useState<readonly string[]>([])
 
-  useEffect(() => {
-    drafts.set(sessionId, draft)
-  }, [draft, sessionId])
-
-  const { data: chat = NOTHING } = useQuery({
+  const { data } = useQuery({
     queryKey: chatKey(environmentId, sessionId),
     queryFn: () => api.chat({ sessionId, environmentId }),
   })
+
+  const chat = data ?? NOTHING
 
   const { data: models = [] } = useQuery({
     queryKey: ["models", environmentId, harness, provider],
@@ -202,7 +186,7 @@ export const useChat = ({
     enabled: chat.changes !== null,
   })
 
-  const putBack = (given: Draft) => setDraft((now) => joined(given, now))
+  const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
 
   const send = useMutation({
     mutationFn: ({ text, files, delivery }: Draft & { readonly delivery: Delivery }) =>
@@ -226,6 +210,16 @@ export const useChat = ({
     },
   })
 
+  const { mutate } = send
+
+  const say = useCallback(
+    (text: string) => {
+      setProblem(null)
+      mutate({ text, files: [], delivery: "queue" })
+    },
+    [mutate],
+  )
+
   const take = useMutation({
     mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
       const { text, files } = await api.takeBack({ sessionId, environmentId, messageId })
@@ -236,30 +230,24 @@ export const useChat = ({
       if (now) send.mutate({ ...taken, delivery: "steer" })
       else putBack(taken)
     },
-    onError: () => setProblem("Couldn't take the message back."),
+    onError: () => setProblem("Couldn't take the message back. The agent may have it already."),
     onSettled: conversation.readNewer,
   })
 
   const change = useMutation({
     mutationFn: ({ control }: { readonly control: Chat.Control; readonly text: string }) =>
       api.control({ sessionId, environmentId, control }),
-    onSuccess: ({ controlId }, asked) => setTyped((before) => [...before, { controlId, text: asked.text }]),
+    onSuccess: ({ controlId }, { text }) =>
+      setDraft((now) => ({ ...now, typed: [...now.typed, { controlId, text, waited: false }] })),
     onError: (_error, asked) => {
       putBack({ text: asked.text, files: [] })
-      setProblem("Couldn't change the agent.")
+      setProblem(asked.text === "" ? "Couldn't change this. Try again." : "Couldn't run the command. It is still here.")
     },
   })
 
   useEffect(() => {
-    const { ended, back } = endedOf(typed, chat.controls, waited.current)
-    const waiting = chat.controls.flatMap(({ controlId, status }) => (status === "waiting" ? [controlId] : []))
-
-    waited.current = new Set([...waited.current, ...waiting])
-
-    if (ended.length === 0) return
-    setTyped((before) => before.filter((each) => !ended.includes(each)))
-    putBack({ text: back.join("\n\n"), files: [] })
-  }, [chat.controls, typed])
+    if (data !== undefined) setDraft((now) => settled(now, data.controls))
+  }, [data, draft.typed, setDraft])
 
   const clear = () => {
     setProblem(null)
@@ -289,7 +277,8 @@ export const useChat = ({
       if (large === null) setDraft((now) => ({ ...now, files: all }))
     },
     detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
-    say: setProblem,
+    tell: setProblem,
+    say,
     reuse: (text: string) => putBack({ text, files: [] }),
     change: (control: Chat.Control) => {
       clear()
@@ -303,7 +292,7 @@ export const useChat = ({
 
       if (entered.type === "refused") return setProblem(entered.reason)
       clear()
-      setDraft(EMPTY)
+      setDraft((now) => ({ ...now, ...EMPTY }))
 
       if (entered.type === "message") send.mutate({ ...message, delivery: "queue" })
       else change.mutate({ control: entered.control, text: message.text })

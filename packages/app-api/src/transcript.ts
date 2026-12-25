@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -74,8 +75,9 @@ export const withOlder = (t: Transcript, page: Schema.Page): Transcript => ({
 })
 
 export const withNewer = (t: Transcript, page: Schema.Page): Transcript => {
-  if (page.replaced) return firstPage(page, t)
   const from = t.messages.findIndex(({ id }) => id === page.messages[0]?.id)
+
+  if (page.replaced && from === -1) return firstPage(page, t)
 
   return {
     messages: [...(from === -1 ? t.messages : t.messages.slice(0, from)), ...page.messages],
@@ -156,9 +158,30 @@ export const writingRows = (writing: Writing): readonly Row[] =>
 
 const NOTHING: Writing = []
 
+export const notRecorded = (writing: Writing, { messages }: Pick<Transcript, "messages">): Writing => {
+  const live = writing.at(-1)
+  const message = messages.at(-1)
+  const recorded = message?.role === "assistant" ? message.parts.at(-1) : undefined
+
+  if (live?.type === "text" && recorded?.type === "text" && recorded.text.trim().startsWith(live.text.trim()))
+    return NOTHING
+
+  return writing
+}
+
 const AGAIN = 2000
 
-export const useTranscript = (sessionId: string, environmentId: string, works = false, follows = false) => {
+interface Reader {
+  readonly works?: boolean
+  readonly watched?: boolean
+  readonly follows?: boolean
+}
+
+export const useTranscript = (
+  sessionId: string,
+  environmentId: string,
+  { works = false, watched = true, follows = false }: Reader = {},
+) => {
   const { api, live } = useApp()
   const [writing, setWriting] = useState(NOTHING)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
@@ -167,8 +190,11 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
   const count = useRef(0)
+  const written = useRef<"nothing" | "goes on" | "ended">("nothing")
 
-  const commit = (next: Transcript) => {
+  const commit = (given: Transcript) => {
+    const next = replaceEqualDeep(current.current, given)
+
     current.current = next
     setTranscript(next)
   }
@@ -186,6 +212,8 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
 
     waiting.current.newer = true
     enqueue(async () => {
+      const ended = written.current === "ended"
+
       waiting.current.newer = false
       changeSent((sent) => sent.map((each) => (each.way === "there" ? { ...each, way: "asked" } : each)))
       const after = current.current?.after ?? null
@@ -196,6 +224,12 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
           ? firstPage(page, current.current ?? EMPTY)
           : withNewer(current.current, page),
       )
+
+      if (ended && written.current === "ended") {
+        written.current = "nothing"
+        setWriting(NOTHING)
+      }
+
       setFailed(false)
     })
   }, [api, changeSent, enqueue, environmentId, sessionId])
@@ -216,7 +250,11 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   }, [api, enqueue, environmentId, sessionId])
 
   useEffect(() => {
-    readNewer()
+    if (watched) readNewer()
+  }, [readNewer, watched, works])
+
+  useEffect(() => {
+    if (!watched) return
 
     return live.hear((item) => {
       if (item.environmentId !== environmentId) return
@@ -224,22 +262,41 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
       if (item.type === "server.connected") readNewer()
       else if (item.type === "session.transcript.changed" && item.data.sessionId === sessionId) readNewer()
     })
-  }, [live, readNewer, environmentId, sessionId])
+  }, [live, readNewer, environmentId, sessionId, watched])
 
   useEffect(() => {
-    if (!follows) return
+    if (!follows || !watched) return
     let following = new AbortController()
+    let again = setTimeout(() => undefined)
 
     const write = ({ parts }: Schema.Live) => {
-      if (parts.length > 0) return setWriting(parts)
+      if (parts.length > 0) {
+        written.current = "goes on"
+
+        return setWriting(parts)
+      }
+
+      if (written.current === "nothing") return
+      written.current = "ended"
       readNewer()
-      enqueue(async () => setWriting(NOTHING))
     }
 
     const follow = () => {
       following.abort()
+      clearTimeout(again)
       following = new AbortController()
-      void api.followWriting({ sessionId, environmentId }, write, following.signal).catch(() => undefined)
+      const { signal } = following
+
+      void api
+        .followWriting({ sessionId, environmentId }, write, signal)
+        .catch(() => undefined)
+        .then(() => {
+          if (signal.aborted) return
+          again = setTimeout(() => {
+            readNewer()
+            follow()
+          }, AGAIN)
+        })
     }
 
     follow()
@@ -250,19 +307,17 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
 
     return () => {
       unhear()
+      clearTimeout(again)
       following.abort()
     }
-  }, [api, enqueue, environmentId, follows, live, readNewer, sessionId])
+  }, [api, environmentId, follows, live, readNewer, sessionId, watched])
 
   useEffect(() => {
-    if (!works) return
+    if (!works || !watched) return
     const timer = setInterval(readNewer, AGAIN)
 
-    return () => {
-      clearInterval(timer)
-      readNewer()
-    }
-  }, [readNewer, works])
+    return () => clearInterval(timer)
+  }, [readNewer, watched, works])
 
   const sending = useCallback(
     (text: string, { files = [], rests }: { readonly files?: readonly Attached[]; readonly rests: boolean }) => {

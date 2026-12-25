@@ -35,6 +35,7 @@ export const DEMO = {
   backups: demoId("ses", 7),
   notesSync: demoId("ses", 8),
   bench: demoId("ses", 9),
+  flags: demoId("ses", 10),
   ask: demoId("att", 1),
   backupAsk: demoId("att", 2),
   gate: demoId("aut", 1),
@@ -114,6 +115,7 @@ export const DEMO_BRANCHES: ReadonlyMap<string, string> = new Map([
   [DEMO.reviewer, "fix/live-reconnect"],
   [DEMO.specWriter, "docs/web-ui"],
   [DEMO.bench, "main"],
+  [DEMO.chats.long, "feat/faster-checkout"],
 ])
 
 export const demoIssues = (now: number): DemoIssue[] => {
@@ -228,8 +230,8 @@ export const demoAutomations = (now: number): DemoAutomation[] => [
   },
 ]
 
-export const demoAutomationsOn = (automations: readonly DemoAutomation[], environmentId: string) =>
-  automations.filter((each) =>
+export const demoOn = <T extends { readonly projectId: string }>(items: readonly T[], environmentId: string) =>
+  items.filter((each) =>
     DEMO_PLACES.some((place) => place.environmentId === environmentId && place.projectId === each.projectId),
   )
 
@@ -252,6 +254,11 @@ export const demoHarnesses = (environmentId: string): readonly (typeof HarnessIn
 
 export const DEMO_ROLES: readonly (typeof AgentEntry.Encoded)[] = [
   { agentId: "general", description: "Does one task from start to end", plugin: "vibest" },
-  { agentId: "review", description: "Reads a change and says what is wrong with it", plugin: "vibest" },
+  {
+    agentId: "review",
+    description: "Reads a change and says what is wrong with it",
+    plugin: "vibest",
+    harness: "opencode",
+  },
   { agentId: "research", description: "Answers a question about the code; changes nothing", plugin: "vibest" },
 ]

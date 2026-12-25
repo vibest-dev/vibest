@@ -21,10 +21,10 @@ import {
   demoAsks,
   demoAskUi,
   demoAutomations,
-  demoAutomationsOn,
   demoHarnesses,
   demoId,
   demoIssues,
+  demoOn,
   demoProjects,
 } from "./demo-data.ts"
 import { chatOf, storyOf, tellStories } from "./demo-stories.ts"
@@ -39,11 +39,16 @@ const decodeEvent = Schema.decodeUnknownSync(EventStream.Item)
 
 const Body = Schema.Struct({
   status: Schema.optionalKey(Issue.Status),
+  addSessions: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ environmentId: Schema.String, sessionId: Schema.String })),
+  ),
   attentionId: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
   prompt: Schema.optionalKey(Schema.String),
   harness: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
+  provider: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(Schema.String),
 })
 
@@ -67,7 +72,7 @@ const LAST_SEEN_AGO = 3 * 60 * 60_000
 const firstWords = (task: string): string => {
   const [line = ""] = task.split("\n")
 
-  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line
+  return line.length > 40 ? line.slice(0, 41).replace(/\s+\S*$/, "") : line
 }
 
 export const makeDemo = () => {
@@ -109,7 +114,10 @@ export const makeDemo = () => {
       environmentId: machineOf(sessionId),
       sessionId,
       status: statuses.get(sessionId) ?? "idle",
-      git: branch === undefined ? null : { type: "known", branch, pushed: true, saved: true, why: "" },
+      git:
+        branch === undefined
+          ? null
+          : { type: "known", branch, pushed: true, saved: sessionId !== DEMO.chats.long, why: "" },
     }
   }
 
@@ -119,6 +127,8 @@ export const makeDemo = () => {
     if (found === undefined) return
 
     found.needs = needs
+
+    if (found.state === "stopped") found.state = "running"
     found.activeAt = Date.now()
     push(found.environmentId, { type: "session.updated", data: { session: { ...found } } })
   }
@@ -153,7 +163,11 @@ export const makeDemo = () => {
       agent: body.agent ?? "general",
     })
 
-    stories.push(storyOf(started, "idle", { chat: chatOf(started.harness, 0) }))
+    const usual = chatOf(started.harness, 0)
+
+    const model = body.model === undefined ? usual.model : { provider: body.provider ?? null, model: body.model }
+
+    stories.push(storyOf(started, "idle", { chat: { ...usual, model } }))
     statuses.set(sessionId, "idle")
     push(place.environmentId, { type: "session.updated", data: { session: { ...started } } })
 
@@ -207,7 +221,7 @@ export const makeDemo = () => {
       case "GET server/:id":
         return [200, { version: "demo" }]
       case "GET attention":
-        return [200, page(asks.filter((ask) => ask.projectId === projectId && ask.resolvedAt === null))]
+        return [200, page(demoOn(asks, environmentId).filter((ask) => ask.resolvedAt === null))]
       case "POST attention/:id": {
         const ask = asks.find((each) => each.attentionId === body.attentionId)
 
@@ -247,13 +261,14 @@ export const makeDemo = () => {
         if (issue === undefined) return [404, { message: "no such issue" }]
 
         issue.status = body.status ?? issue.status
+        issue.sessions = [...issue.sessions, ...(body.addSessions ?? [])]
         issue.updatedAt = Date.now()
 
         return [200, issue]
       }
 
       case "GET automation":
-        return [200, page(demoAutomationsOn(automations, environmentId))]
+        return [200, page(demoOn(automations, environmentId))]
       case "POST automation/:id/pause":
       case "POST automation/:id/resume":
       case "POST automation/:id/run-now": {
@@ -298,7 +313,7 @@ export const makeDemo = () => {
         const body = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : "{}"
 
         const [status, json] = DEMO_ASLEEP.has(environmentId)
-          ? [503, { message: "asleep" }]
+          ? [502, { message: "asleep" }]
           : (uiOf(url.pathname) ??
             chat.route(request.method, url.pathname, query, body) ??
             route(request.method, url.pathname, environmentId, request.headers[PROJECT_HEADER], decodeBody(body)))

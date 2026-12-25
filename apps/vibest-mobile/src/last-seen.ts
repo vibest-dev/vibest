@@ -1,9 +1,11 @@
-import { dehydrate, hydrate, type QueryClient } from "@tanstack/react-query"
+import { defaultShouldDehydrateQuery, dehydrate, hydrate, type QueryClient } from "@tanstack/react-query"
 import type { LastSeen } from "@vibest/app-api/fleet"
 
 import { readStored, writeStored } from "./storage"
 
 const NAME = "last-seen-1"
+
+const LISTS = new Set<unknown>(["attention", "issues", "issue", "automations"])
 
 export const readLastSeen = (queryClient: QueryClient): LastSeen => {
   const text = readStored(NAME)
@@ -21,5 +23,10 @@ export const readLastSeen = (queryClient: QueryClient): LastSeen => {
   }
 }
 
-export const writeLastSeen = (queryClient: QueryClient, computers: LastSeen): void =>
-  writeStored(NAME, JSON.stringify({ computers, queries: dehydrate(queryClient) }))
+export const writeLastSeen = (queryClient: QueryClient, computers: LastSeen): void => {
+  const queries = dehydrate(queryClient, {
+    shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) && LISTS.has(query.queryKey[0]),
+  })
+
+  writeStored(NAME, JSON.stringify({ computers, queries }))
+}

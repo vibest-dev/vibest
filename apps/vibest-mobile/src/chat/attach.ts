@@ -1,4 +1,5 @@
-import { type Attachment, mediaTypeOf } from "@vibest/app-api/chat"
+import { mediaTypeOf } from "@vibest/app-api/chat"
+import type { Attachment } from "@vibest/app-api/draft"
 import * as DocumentPicker from "expo-document-picker"
 import { File } from "expo-file-system"
 import * as ImagePicker from "expo-image-picker"

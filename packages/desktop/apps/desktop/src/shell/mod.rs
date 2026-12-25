@@ -85,6 +85,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     let chats = Chats {
         view: vibest_feature_chat::view,
         choose: vibest_feature_chat::choose,
+        task: vibest_feature_chat::task,
+        drops: vibest_feature_chat::drops,
     };
     vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
     panes::join(&mut app, vibest_feature_panes::look_into);
@@ -101,6 +103,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             CloseResponse::Defer
         })
         .on_quit(|app, _| {
+            vibest_feature_chat::keep_unsent(app);
             if let Some(mut keeper) = app[&FRAME].keeper.take() {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
@@ -111,6 +114,9 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
+    if !on {
+        vibest_feature_chat::keep_unsent(app);
+    }
 }
 
 /// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.

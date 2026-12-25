@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   firstPage,
+  notRecorded,
   saidNow,
   type Sent,
   type Transcript,
@@ -68,6 +69,28 @@ describe("the pages of a conversation", () => {
     const over = withNewer(firstPage(page(["a"], { turns: [turn(1)] })), page(["z"], { replaced: true }))
 
     expect([ids(over), over.turns]).toEqual([["z"], []])
+  })
+
+  it("keeps the older pages when a long turn was read from its end", () => {
+    const older = withOlder(firstPage(page(["c", "d"])), page(["a", "b"], { cursor: { before: "a", after: null } }))
+    const newer = withNewer(older, page(["d", "e"], { replaced: true, cursor: { before: "d", after: "d" } }))
+
+    expect(ids(newer)).toEqual(["a", "b", "c", "d", "e"])
+    expect([newer.before, newer.after]).toEqual(["a", "d"])
+  })
+
+  it("shows the text that was written once, also when the record has it first", () => {
+    const answer = (text: string) => ({
+      messages: [
+        { id: "a", role: "assistant" as const, metadata: { harness: "pi" }, parts: [{ type: "text" as const, text }] },
+      ],
+    })
+
+    const writing = [{ type: "text" as const, text: "The page asks" }]
+
+    expect(notRecorded(writing, answer("The page asks the database.\n"))).toEqual([])
+    expect(notRecorded(writing, answer("I look at the page."))).toBe(writing)
+    expect(notRecorded(writing, page(["The page asks why"]))).toBe(writing)
   })
 
   it("says why a conversation cannot be shown", () => {

@@ -121,6 +121,26 @@ describe.concurrent("a plan that waits after its turn", () => {
   )
 
   test(
+    "a turn still open lists nothing; when it ends while the plan waits, the plan is listed",
+    Effect.gen(function* () {
+      const terminal = "test/plan-turn"
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const requests = yield* SessionRequests.Service
+      const integration = yield* Integration.Service
+      const id = yield* root(terminal)
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "blocked", screen: PLAN }))
+      yield* sessions.check(id)
+      yield* until(sessions.inMemory, ({ locks }) => locks === 0)
+      assert.isEmpty(yield* requests.list(id))
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+      yield* until(requests.list(id), (open) => open.length === 1)
+    }),
+  )
+
+  test(
     "the question goes when the plan is answered in the terminal",
     Effect.gen(function* () {
       const terminal = "test/plan-terminal"

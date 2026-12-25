@@ -207,18 +207,7 @@ impl Store {
         let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
         reading.sending += 1;
         let answer = async move {
-            let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {
-                name: file.name,
-                content: STANDARD.encode(file.bytes),
-            });
-            let files: Vec<_> = files.collect();
-            let input = SessionSendInput {
-                text: letter.text,
-                actor: None,
-                delivery,
-                files: (!files.is_empty()).then_some(files),
-                request_id: None,
-            };
+            let input = input_of(letter, delivery);
             client.session_send(&target, &session_id, &input).await
         };
         let pane = pane.to_string();
@@ -410,6 +399,22 @@ impl Store {
         if let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) {
             chat.take_requests(requests.ok().map(|requests| requests.data));
         }
+    }
+}
+
+/// A letter as vibestd takes it.
+pub(super) fn input_of(letter: Letter, delivery: Option<SessionSendInputDelivery>) -> SessionSendInput {
+    let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {
+        name: file.name,
+        content: STANDARD.encode(file.bytes),
+    });
+    let files: Vec<_> = files.collect();
+    SessionSendInput {
+        text: letter.text,
+        actor: None,
+        delivery,
+        files: (!files.is_empty()).then_some(files),
+        request_id: None,
     }
 }
 

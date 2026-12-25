@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
+import { useIsFocused } from "expo-router/react-navigation"
 import { useState } from "react"
-import { ScrollView } from "react-native"
 
+import { useAppOpen } from "../app-open.ts"
 import { ICONS } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { plainText } from "./ansi.ts"
 import { DockCard } from "./card.tsx"
+import { Sideways } from "./sideways.tsx"
 import { Spinner } from "./spinner.tsx"
 
 const LINES = 40
@@ -37,10 +39,13 @@ export function TerminalCard({
   const theme = useTheme()
   const { api } = useApp()
   const [open, setOpen] = useState(true)
+  const appOpen = useAppOpen()
+  const watched = useIsFocused() && appOpen
 
   const { data, isError } = useQuery({
     queryKey: ["screen", environmentId, sessionId],
     queryFn: () => api.screen({ sessionId, environmentId }, LINES),
+    enabled: open && watched,
     refetchInterval: AGAIN,
     staleTime: 0,
   })
@@ -50,18 +55,18 @@ export function TerminalCard({
       icon={ICONS.command}
       onToggle={() => setOpen(!open)}
       open={open}
-      title={`${agent} waits for you in its terminal`}
+      title={`${agent} is waiting in its terminal`}
     >
       {data === undefined && !isError ? <Spinner /> : null}
       {data === undefined ? null : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <Sideways>
           <Txt kind="mono" maxFontSizeMultiplier={1.6} selectable>
             {withoutEdges(data)}
           </Txt>
-        </ScrollView>
+        </Sideways>
       )}
       <Txt color={theme.mutedForeground} kind="footnote">
-        {isError ? "Couldn't read the terminal. " : ""}Answer it on the computer. The conversation goes on here.
+        {isError ? "Couldn't read the terminal. " : ""}Answer it on the computer. The chat goes on here.
       </Txt>
     </DockCard>
   )

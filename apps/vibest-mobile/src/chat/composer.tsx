@@ -124,7 +124,7 @@ export function Composer({
       <AttachSheet
         onChosen={chat.attach}
         onClose={() => setSheet(null)}
-        onFailed={chat.say}
+        onFailed={chat.tell}
         open={sheet === "attach"}
       />
       <SettingsSheet chat={chat} harness={harness} onClose={() => setSheet(null)} open={sheet === "settings"} />

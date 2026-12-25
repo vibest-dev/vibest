@@ -17,6 +17,7 @@ export interface ChatPlace {
   readonly open: ReadonlySet<Row["key"]>
   readonly toggle: (key: Row["key"]) => void
   readonly show: (shown: Shown) => void
+  readonly say: ((text: string) => void) | null
 }
 
 const PlaceContext = createContext<ChatPlace | null>(null)

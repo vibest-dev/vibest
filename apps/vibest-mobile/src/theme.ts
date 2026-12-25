@@ -28,7 +28,6 @@ export const radius = {
   tile: IOS ? 9 : 12,
   control: IOS ? 12 : 12,
   group: GLASS ? 26 : IOS ? 12 : 20,
-  inner: IOS ? 0 : 4,
   bubble: 20,
   pill: 999,
 } as const

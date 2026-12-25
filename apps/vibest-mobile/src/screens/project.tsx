@@ -1,7 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
 import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
 import { isClosedIssue, ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
-import { type AgentRow as TreeRow, agentTree, type ProjectGroup } from "@vibest/state/project-groups"
+import { type AgentRow as TreeRow, type ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, inboxRank } from "@vibest/state/project-status"
 import {
   environmentPlace,
@@ -11,10 +11,11 @@ import {
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
+import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
@@ -35,6 +36,7 @@ import {
   Segment,
   StaleBanner,
   Txt,
+  useSome,
 } from "../ui.tsx"
 import { useLineText } from "../use-home.ts"
 import { computersOf } from "./projects.tsx"
@@ -52,12 +54,29 @@ export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>
 const byUrgency = (a: VibestSession, b: VibestSession): number =>
   inboxRank(agentInbox(a)) - inboxRank(agentInbox(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
-const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
-  const sorted = [...group.sessions].sort(byUrgency)
+const MAX_DEPTH = 3
 
-  return [...group.tops]
-    .sort(byUrgency)
-    .flatMap((session) => [{ session, depth: 0 }, ...agentTree(sorted, session.session, 1)])
+const FEW = 20
+
+const FEW_EARLIER = 5
+
+const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
+  const helpers = new Map<string, VibestSession[]>()
+
+  for (const each of [...group.sessions].sort(byUrgency)) {
+    const key = `${each.session.environmentId}:${each.parent}`
+    const known = helpers.get(key)
+
+    if (known === undefined) helpers.set(key, [each])
+    else known.push(each)
+  }
+
+  const under = (session: VibestSession, depth: number): readonly TreeRow[] => [
+    { session, depth: Math.min(depth, MAX_DEPTH) },
+    ...(helpers.get(sessionKey(session.session)) ?? []).flatMap((each) => under(each, depth + 1)),
+  ]
+
+  return [...group.tops].sort(byUrgency).flatMap((top) => under(top, 0))
 }
 
 const whereOf = (state: VibestState, { session }: VibestSession): string | null =>
@@ -68,9 +87,16 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
   const textOf = useLineText()
   const now = useNow()
   const { group } = place
-  const rows = treeOf(group)
+  const rows = useMemo(() => treeOf(group), [group])
+  const [some, more] = useSome(rows, FEW)
 
-  if (rows.length === 0) {
+  const ended = useEnded([group])
+  const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
+  const several = group.members.length > 1
+
+  if (rows.length + ended.lines.length === 0) {
+    if (ended.loading) return <Loading />
+
     return (
       <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
         <Button icon={ICONS.add} onPress={onStart}>
@@ -80,26 +106,68 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
     )
   }
 
-  const several = group.members.length > 1
+  return (
+    <>
+      {rows.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET}>
+          {some.map(({ session, depth }) => {
+            const line = {
+              session,
+              text: textOf(session),
+              place: whereOf(state, session) ?? group.label,
+              helpers: 0,
+            }
+
+            return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
+          })}
+          {more}
+        </Section>
+      )}
+      {ended.lines.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Earlier">
+          {earlier.map((line) => (
+            <AgentRow key={sessionKey(line.session.session)} line={line} now={now} place={several} />
+          ))}
+          {moreEarlier}
+        </Section>
+      )}
+    </>
+  )
+}
+
+function IssueSection({ title, issues, now }: { title: string; issues: readonly PlacedIssue[]; now: number }) {
+  const router = useRouter()
+  const [some, more] = useSome(issues, FEW)
 
   return (
-    <Section inset={MARK_ROW_INSET}>
-      {rows.map(({ session, depth }) => {
-        const line = {
-          session,
-          text: textOf(session),
-          place: whereOf(state, session) ?? group.label,
-          helpers: 0,
-        }
-
-        return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
-      })}
+    <Section inset={ICON_ROW_INSET} title={title}>
+      {some.map((issue) => (
+        <ListRow
+          chevron
+          detail={relativeTime(issue.updatedAt, now)}
+          key={issue.issueId}
+          label={issue.title}
+          leading={
+            <View style={styles.dot}>
+              <StatusDot size={10} tone={ISSUE_TONE[issue.status]} />
+            </View>
+          }
+          onPress={() => router.push(issueHref(issue.environmentId, issue.projectId, issue.issueId))}
+          subtitle={`I-${issue.number}`}
+          testID={`issue-${issue.number}`}
+          title={issue.title}
+        />
+      ))}
+      {more}
     </Section>
   )
 }
 
+const sectionOf = (status: PlacedIssue["status"]): string => (isClosedIssue(status) ? "Closed" : issueLabel(status))
+
+const SECTIONS = [...new Set(ISSUE_ORDER.map(sectionOf))]
+
 function Issues({ place }: { place: ProjectPlace }) {
-  const router = useRouter()
   const { issues, loading } = useProjectGroupData(place)
   const now = useNow()
 
@@ -111,44 +179,11 @@ function Issues({ place }: { place: ProjectPlace }) {
 
   const newest = [...issues].sort((a, b) => b.updatedAt - a.updatedAt)
 
-  const row = (issue: PlacedIssue) => (
-    <ListRow
-      chevron
-      detail={relativeTime(issue.updatedAt, now)}
-      key={issue.issueId}
-      label={issue.title}
-      leading={
-        <View style={styles.dot}>
-          <StatusDot size={10} tone={ISSUE_TONE[issue.status]} />
-        </View>
-      }
-      onPress={() => router.push(issueHref(issue.environmentId, issue.projectId, issue.issueId))}
-      subtitle={`I-${issue.number}`}
-      testID={`issue-${issue.number}`}
-      title={issue.title}
-    />
-  )
+  return SECTIONS.map((title) => {
+    const listed = newest.filter(({ status }) => sectionOf(status) === title)
 
-  const closed = newest.filter(({ status }) => isClosedIssue(status))
-
-  return (
-    <>
-      {ISSUE_ORDER.map((status) => {
-        const list = isClosedIssue(status) ? [] : newest.filter((issue) => issue.status === status)
-
-        return list.length === 0 ? null : (
-          <Section inset={ICON_ROW_INSET} key={status} title={issueLabel(status)}>
-            {list.map(row)}
-          </Section>
-        )
-      })}
-      {closed.length === 0 ? null : (
-        <Section inset={ICON_ROW_INSET} title="Closed">
-          {closed.map(row)}
-        </Section>
-      )}
-    </>
-  )
+    return listed.length === 0 ? null : <IssueSection issues={listed} key={title} now={now} title={title} />
+  })
 }
 
 const TABS = [
@@ -161,7 +196,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   const router = useRouter()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("lists", "attention", "issues", "ended")
   const [tab, setTab] = useState("agents")
 
   if (found === null) {
@@ -180,7 +215,10 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   return (
     <>
       {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
-      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+      <Screen
+        fab={tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start } : undefined}
+        onRefresh={refresh}
+      >
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}

@@ -57,23 +57,21 @@ export function SettingsScreen() {
           />
         )}
       </Section>
-      <Section footer="The size of the text follows the system." title="Appearance">
-        <View style={styles.segment}>
-          <Segment
-            onChange={(id) => {
-              const next = APPEARANCES.find((each) => each.id === id)?.id ?? "system"
+      <Section bare footer="The size of the text follows the system." title="Appearance">
+        <Segment
+          onChange={(id) => {
+            const next = APPEARANCES.find((each) => each.id === id)?.id ?? "system"
 
-              changePreferences({ appearance: next })
-              showAppearance(next)
-            }}
-            options={APPEARANCES}
-            value={appearance}
-          />
-        </View>
+            changePreferences({ appearance: next })
+            showAppearance(next)
+          }}
+          options={APPEARANCES}
+          value={appearance}
+        />
       </Section>
       <Section inset={ICON_ROW_INSET} title="Demo">
         <ListRow
-          leading={<RowIcon name={ICONS.demo} />}
+          leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
           onPress={() => void (demo ? leaveDemo() : showDemo())}
           subtitle={demo ? undefined : "Made-up computers and agents. Yours come back when you leave it."}
           testID="demo"
@@ -99,6 +97,5 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  segment: { padding: space.md },
   foot: { alignItems: "center", gap: space.sm, paddingVertical: space.lg },
 })
