@@ -50,7 +50,7 @@ export function Unsupported({
     >
       <View style={styles.why}>
         <Txt accessibilityRole="header" kind="title3" style={styles.centered}>
-          This conversation cannot be shown
+          Can't show this chat
         </Txt>
         <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
           {why}

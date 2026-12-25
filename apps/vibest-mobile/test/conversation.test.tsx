@@ -139,7 +139,7 @@ describe("the conversation of an agent", () => {
     })
 
     if (answers === "it asks nothing") {
-      await screen.findByText(/waits for you in its terminal/)
+      await screen.findByText(/is waiting in its terminal/)
       answers = "nothing can be read"
       app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
     }
@@ -148,7 +148,7 @@ describe("the conversation of an agent", () => {
     answers = "all"
     await user.click(await screen.findByRole("button", { name: "Try again" }, SOON))
     expect(await screen.findByText("Run this command?", undefined, SOON)).toBeTruthy()
-    expect(screen.queryByText(/waits for you in its terminal/)).toBeNull()
+    expect(screen.queryByText(/is waiting in its terminal/)).toBeNull()
   })
 
   it("puts a message that was taken back into the field also when the person left before it came", async () => {
@@ -230,7 +230,7 @@ describe("the conversation of an agent", () => {
   it("shows the terminal of an agent whose question has no card", async () => {
     open(DEMO.chats.terminal)
 
-    expect(await screen.findByText("Grok Build waits for you in its terminal")).toBeTruthy()
+    expect(await screen.findByText("Grok Build is waiting in its terminal")).toBeTruthy()
     expect(await screen.findByText(/Yes, update and start again/)).toBeTruthy()
   })
 
@@ -240,7 +240,7 @@ describe("the conversation of an agent", () => {
     cleanup()
 
     open(DEMO.chats.unsupported)
-    expect(await screen.findByText("This conversation cannot be shown")).toBeTruthy()
+    expect(await screen.findByText("Can't show this chat")).toBeTruthy()
     expect(screen.getByText("Tidy the names of the test files.")).toBeTruthy()
   })
 
