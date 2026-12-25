@@ -68,6 +68,16 @@ impl Store {
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 
+    /// The remote of a repository of a place, such as `github.com/owner/name`; None without one.
+    pub fn remote_of(&self, place: &Place, repository: &str) -> Option<&str> {
+        let mut members = self.group()?.members.iter();
+        let is_there = |member: &&ProjectMember| {
+            member.place.environment_id == place.environment_id && member.project.id() == place.project_id
+        };
+        let mut repositories = members.find(is_there)?.project.project.repositories.iter();
+        repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
     /// The panel of the project on screen.
     pub fn panel(&self) -> &PanelState {
         static UNTOUCHED: LazyLock<PanelState> = LazyLock::new(PanelState::default);

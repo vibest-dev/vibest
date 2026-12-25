@@ -115,17 +115,7 @@ func padRight(text string, width int) string {
 }
 
 func asciiEqualFold(a, b string) bool {
-	return lowerASCII(a) == lowerASCII(b)
-}
-
-func lowerASCII(text string) string {
-	lower := []byte(text)
-	for i, b := range lower {
-		if b >= 'A' && b <= 'Z' {
-			lower[i] = b + 'a' - 'A'
-		}
-	}
-	return string(lower)
+	return sock.LowerASCII(a) == sock.LowerASCII(b)
 }
 
 func connections(integration any) []any {
@@ -418,14 +408,14 @@ const (
 )
 
 type accountTexts struct {
-	command, intro, action, working, done string
+	intro, action, working, done string
 }
 
 func (kind accountKind) texts() accountTexts {
 	if kind == removeAccount {
-		return accountTexts{"vibest auth remove", "Remove an account", "remove", "Removing credential...", "Removed account from"}
+		return accountTexts{"Remove an account", "remove", "Removing credential...", "Removed account from"}
 	}
-	return accountTexts{"vibest auth activate", "Activate an account", "activate", "Activating account...", "Activated account for"}
+	return accountTexts{"Activate an account", "activate", "Activating account...", "Activated account for"}
 }
 
 func account(m *Matches, kind accountKind, target, credential *string) error {
