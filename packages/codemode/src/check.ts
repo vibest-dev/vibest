@@ -1,6 +1,6 @@
-import type { AnyNode, Expression, Pattern, PrivateIdentifier, SpreadElement } from "acorn"
+import type { AnyNode, Expression, PrivateIdentifier, SpreadElement } from "acorn"
 import { Predicate } from "effect"
-import { parseProgram } from "psychoscript/effect"
+import { Runtime } from "psychoscript/effect"
 
 import type { DeclarationTool } from "./declarations.ts"
 
@@ -20,6 +20,7 @@ interface Keys {
 }
 
 const TOOLS_GLOBAL = "tools"
+const { compile } = Runtime.make()
 
 const isSyntaxNode: Predicate.Refinement<unknown, AnyNode> = (value): value is AnyNode =>
   Predicate.hasProperty(value, "type") && Predicate.isString(value.type)
@@ -53,51 +54,6 @@ const toolReference = (node: AnyNode): ToolReference | undefined => {
 
   return { server: inner[1], tool: outer[1], line: node.loc?.start.line ?? 0 }
 }
-
-const patternNames = (pattern: Pattern | null): ReadonlyArray<string> => {
-  if (pattern === null) return []
-
-  switch (pattern.type) {
-    case "Identifier":
-      return [pattern.name]
-    case "ObjectPattern":
-      return pattern.properties.flatMap((property) =>
-        patternNames(property.type === "Property" ? property.value : property.argument),
-      )
-    case "ArrayPattern":
-      return pattern.elements.flatMap(patternNames)
-    case "AssignmentPattern":
-      return patternNames(pattern.left)
-    case "RestElement":
-      return patternNames(pattern.argument)
-    case "MemberExpression":
-      return []
-  }
-}
-
-const boundNames = (node: AnyNode): ReadonlyArray<string> => {
-  switch (node.type) {
-    case "VariableDeclarator":
-      return patternNames(node.id)
-    case "FunctionDeclaration":
-    case "FunctionExpression":
-    case "ArrowFunctionExpression":
-      return [
-        ...(node.type !== "ArrowFunctionExpression" && node.id ? [node.id.name] : []),
-        ...node.params.flatMap(patternNames),
-      ]
-    case "CatchClause":
-      return patternNames(node.param ?? null)
-    case "ClassDeclaration":
-    case "ClassExpression":
-      return node.id ? [node.id.name] : []
-    default:
-      return []
-  }
-}
-
-const bindsName = (node: AnyNode, name: string): boolean =>
-  boundNames(node).includes(name) || childrenOf(node).some((child) => bindsName(child, name))
 
 const keysOf = (call: Call): Keys | undefined => {
   const { argument } = call
@@ -144,11 +100,12 @@ export const checkToolCalls = (
   tools: ReadonlyArray<DeclarationTool>,
   servers: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
-  const parsed = parseProgram(code)
+  const compiled = compile(code)
 
-  if (!parsed.ok) return [parsed.error.message]
+  if (!compiled.ok) return [compiled.error.message]
+  const script = compiled.value
 
-  if (bindsName(parsed.program, TOOLS_GLOBAL)) return []
+  if (!script.globals.includes(TOOLS_GLOBAL)) return []
   const checked = new Set(servers)
   const declared = new Map(tools.map((tool) => [`${tool.server}.${tool.name}`, tool]))
   const problems: Array<string> = []
@@ -180,7 +137,7 @@ export const checkToolCalls = (
     for (const child of childrenOf(node)) visit(child, callOf(child))
   }
 
-  visit(parsed.program, undefined)
+  visit(script.ast, undefined)
 
   return problems
 }

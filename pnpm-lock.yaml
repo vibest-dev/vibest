@@ -779,8 +779,8 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
       psychoscript:
-        specifier: 0.4.0
-        version: 0.4.0(effect@4.1.7)
+        specifier: 0.21.0
+        version: 0.21.0(effect@4.1.7)
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
@@ -5824,8 +5824,8 @@ packages:
       kerberos:
         optional: true
 
-  psychoscript@0.4.0:
-    resolution: {integrity: sha512-AHzZJ7MdsSpIIDWDAai7vf7qiy5ko2IkSWBpxpiuM/GWeAltqWFU+tHNy1s3Y6JN3Uvg1P0gsXzKt/bXiGUNuQ==}
+  psychoscript@0.21.0:
+    resolution: {integrity: sha512-ATIdvGsxNpmK30Jpf/8w+1r8sqcalNGfF4FnlvvqTehKEUvCAt7e8QB1deOqCC2XL+y3OX33ojUfTzYRKTM5DQ==}
     engines: {bun: '>=1.4', node: '>=24'}
     peerDependencies:
       effect: 4.1.7
@@ -11238,7 +11238,7 @@ snapshots:
 
   proxy-agent-negotiate@1.1.0: {}
 
-  psychoscript@0.4.0(effect@4.1.7):
+  psychoscript@0.21.0(effect@4.1.7):
     dependencies:
       acorn: 8.16.0
     optionalDependencies:
