@@ -1,0 +1,364 @@
+{
+  "description": "The conversation of the example in the design of the chat (I-623): a turn that is over, one in which Claude reads a file, and a message that waits.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "directory": "/home/me/shop",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/shop",
+                "identity": "github.com/me/shop"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": null,
+            "title": "Fix the retry test",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t1"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799996400000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Check the retry",
+            "agent": "reviewer",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999400000,
+            "activeAt": 1799999400000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "status": "idle",
+            "git": null
+          }
+        ],
+        "harnesses": []
+      }
+    }
+  ],
+  "terminals": {
+    "t1": "\u001b[1m> The retry test fails. Fix it.\u001b[0m\r\n\r\n⏺ I run the test first.\r\n",
+    "t2": "\u001b[1m> Check the retry\u001b[0m\r\n"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The retry test fails. Fix it."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The retry test fails. Fix it."
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I run the test first."
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Bash",
+              "toolCallId": "toolu_01",
+              "input": null,
+              "state": "output-error",
+              "errorText": "failed",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:1040",
+                  "size": 912,
+                  "title": "Run the retry test",
+                  "kind": "command",
+                  "startedAt": 1799999872000,
+                  "endedAt": 1799999877000,
+                  "exitCode": 1
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Edit",
+              "toolCallId": "toolu_02",
+              "input": {
+                "path": "src/retry.ts"
+              },
+              "state": "output-available",
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:2210",
+                  "size": 154,
+                  "title": "src/retry.ts",
+                  "kind": "edit",
+                  "startedAt": 1799999883000,
+                  "endedAt": 1799999884000
+                }
+              }
+            },
+            {
+              "type": "data-vibest-edit",
+              "data": {
+                "toolCallId": "toolu_02",
+                "path": "src/retry.ts",
+                "added": 1,
+                "removed": 1
+              }
+            },
+            {
+              "type": "text",
+              "text": "Fixed: the wait was in **seconds**, not in milliseconds."
+            }
+          ]
+        },
+        {
+          "id": "c41:4096",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
+        },
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "turns": [
+        {
+          "executionId": 4,
+          "allocatedAt": 1799999868000,
+          "endedAt": 1799999888000,
+          "outcome": "completed",
+          "failure": null,
+          "files": [
+            {
+              "path": "src/retry.ts",
+              "added": 1,
+              "removed": 1
+            }
+          ],
+          "commands": {
+            "total": 1,
+            "failed": 1
+          }
+        },
+        {
+          "executionId": 5,
+          "allocatedAt": 1799999928000,
+          "endedAt": null,
+          "outcome": null,
+          "failure": null,
+          "files": [],
+          "commands": {
+            "total": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "waiting": [
+        {
+          "messageId": 9,
+          "text": "Then open a pull request."
+        }
+      ],
+      "cursor": {
+        "before": null,
+        "after": "c41:4096"
+      },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A1040": {
+      "part": {
+        "type": "dynamic-tool",
+        "toolName": "Bash",
+        "toolCallId": "toolu_01",
+        "input": {
+          "command": "pnpm test retry",
+          "description": "Run the retry test"
+        },
+        "state": "output-error",
+        "errorText": "FAIL  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)",
+        "callProviderMetadata": {
+          "vibest": {
+            "ref": "c41:1040",
+            "size": 912,
+            "title": "Run the retry test",
+            "kind": "command",
+            "startedAt": 1799999872000,
+            "endedAt": 1799999877000,
+            "exitCode": 1
+          }
+        }
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A2210": {
+      "part": {
+        "type": "dynamic-tool",
+        "toolName": "Edit",
+        "toolCallId": "toolu_02",
+        "input": {
+          "file_path": "/home/me/shop/src/retry.ts",
+          "old_string": "  await wait(2)",
+          "new_string": "  await wait(2000)"
+        },
+        "state": "output-available",
+        "output": "--- src/retry.ts\n+++ src/retry.ts\n@@ -8,1 +8,1 @@\n-  await wait(2)\n+  await wait(2000)",
+        "callProviderMetadata": {
+          "vibest": {
+            "ref": "c41:2210",
+            "size": 154,
+            "title": "src/retry.ts",
+            "kind": "edit",
+            "startedAt": 1799999883000,
+            "endedAt": 1799999884000
+          }
+        }
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
+      "data": [],
+      "cursor": {}
+    }
+  }
+}

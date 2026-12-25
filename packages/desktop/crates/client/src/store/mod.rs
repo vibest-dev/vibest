@@ -8,6 +8,7 @@
 //! such as a search or a fold, stays in that view.
 
 mod agents;
+mod chat;
 mod issues;
 mod launch;
 mod links;
@@ -192,6 +193,8 @@ pub struct Store {
     kept: Saved,
     /// The issue that Issues shows next, when something led to it.
     issue: Option<String>,
+    /// The conversations that were shown, by the key of a pane.
+    chats: HashMap<String, chat::Reading>,
 }
 
 impl Store {
@@ -252,6 +255,7 @@ impl Store {
             resets: None,
             kept: Saved::new(),
             issue: None,
+            chats: HashMap::new(),
         };
         store.derive();
         store.follow_snapshots();
