@@ -381,7 +381,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let p = k.ext::<Palette>();
     let column = COLUMN.min(width - 2.0 * SIDE);
     let dock_key = dock_key(pane);
-    // The conversation goes on under the dock, and its end stands clear of it.
+    // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
     let dock = col().key(dock_key).w(column).child(crate::dock(app, cx, pane));
     let along_the_end = |bottom: f32, part: El| {
@@ -395,7 +395,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
             let to_end = page
                 .is_away
                 .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
-            let lines = lines(pane, page, column, room, &k);
+            let above = (height - room + SIDE / 2.0).max(0.0);
+            let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
         (None, None) => opening(column, &p),
@@ -414,15 +415,14 @@ pub fn list_key(pane: &str) -> String {
 }
 
 /// The lines of the conversation, of which only those in sight are built.
-fn lines(pane: &str, page: &Page, column: f32, room: f32, k: &std::rc::Rc<Kit>) -> El {
+fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
     let [keys, draws, sees, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
         .key(format!("chat-lines-{pane}"))
         .label("Conversation")
         .w_full()
-        .pt(SIDE / 2.0)
-        .pb(room)
+        .py(SIDE / 2.0)
         .growth(GrowthSpec::default())
         .virtual_rows(
             page.rows.len(),
