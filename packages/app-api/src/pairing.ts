@@ -44,8 +44,7 @@ export const inviteOf = (text: string): Invite | null => {
   if (link.protocol === "https:" && link.hostname.endsWith(".ts.net") && code !== "")
     return { url, host: link.host, code }
 
-  const token = given("token")
-  const id = given("id")
+  const [id = "", token = ""] = given("token").split(".")
 
   if (link.protocol === "http:" && link.hostname === "127.0.0.1" && token !== "" && id !== "")
     return { url, host: link.host, computer: { id, name: link.host, url, token, deviceId: "" } }
