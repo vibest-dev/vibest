@@ -132,7 +132,7 @@ pub fn used(chat: &SessionChat) -> Option<Used> {
 fn thousands(count: i64) -> String {
     match count {
         ..1000 => count.to_string(),
-        ..1_000_000 => format!("{}k", count / 1000),
+        1000..1_000_000 => format!("{}k", count / 1000),
         _ if count % 1_000_000 < 100_000 => format!("{}M", count / 1_000_000),
         _ => format!("{}.{}M", count / 1_000_000, count % 1_000_000 / 100_000),
     }
