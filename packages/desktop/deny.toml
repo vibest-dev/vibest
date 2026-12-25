@@ -34,6 +34,7 @@ allow-wildcard-paths = true
 deny = [
   { crate = "vibest-feature-alerts", wrappers = ["vibest-desktop"] },
   { crate = "vibest-feature-changes", wrappers = ["vibest-desktop"] },
+  { crate = "vibest-feature-chat", wrappers = ["vibest-desktop"] },
   { crate = "vibest-feature-files", wrappers = ["vibest-desktop"] },
   { crate = "vibest-feature-finder", wrappers = ["vibest-desktop"] },
   { crate = "vibest-feature-hub", wrappers = ["vibest-desktop"] },

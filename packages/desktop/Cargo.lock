@@ -2276,6 +2276,7 @@ dependencies = [
  "vibest-client",
  "vibest-feature-alerts",
  "vibest-feature-changes",
+ "vibest-feature-chat",
  "vibest-feature-files",
  "vibest-feature-finder",
  "vibest-feature-hub",
@@ -2311,6 +2312,19 @@ version = "0.0.0"
 dependencies = [
  "rune",
  "rune-kit-core",
+ "vibest-client",
+ "vibest-kernel",
+ "vibest-state",
+ "vibest-ui",
+]
+
+[[package]]
+name = "vibest-feature-chat"
+version = "0.0.0"
+dependencies = [
+ "rune",
+ "rune-kit-core",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

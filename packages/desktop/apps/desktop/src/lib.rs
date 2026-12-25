@@ -33,6 +33,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_files::register,
     vibest_feature_pulls::register,
     vibest_feature_panes::register,
+    vibest_feature_chat::register,
     shell::register,
     finder::register,
     hub::register,
