@@ -188,6 +188,8 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
+const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
+
 export const claudeTranscript: T.Decode = (lines) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
@@ -224,6 +226,7 @@ export const claudeTranscript: T.Decode = (lines) => {
         return
       case "command-name":
       case "command-message": {
+        if (SHOWN_ELSEWHERE.has(within(text, "command-name"))) return
         const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
 
         return transcript.user(ref, at, [{ type: "text", text: command }])
@@ -298,7 +301,7 @@ export const claudeTranscript: T.Decode = (lines) => {
       const link = links[i]
 
       if (link === undefined || (MESSAGE_TYPES.has(String(link.type)) && active.has(link.uuid ?? "")))
-        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line vibest cannot read"))
+        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line Vibest cannot read"))
 
       return
     }
