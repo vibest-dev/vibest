@@ -40,8 +40,10 @@ export default (pi) =>
     }),
   })
 EOF
+# Enough models that the menu gets its search.
+more=$(printf ',"plant-%s":{"name":"Plant %s"}' 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9)
 cat > "$HOME/.config/opencode/opencode.json" <<EOF
-{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
+{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}$more}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
 {"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"ask":["Bash(mkdir *)"],"defaultMode":"default","disableAutoMode":"disable"}}
