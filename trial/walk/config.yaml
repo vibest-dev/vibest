@@ -1,0 +1,5 @@
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - connect
+    - claude

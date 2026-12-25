@@ -48,7 +48,7 @@ jobs:
   # not signed, so somebody with an Apple ID has to sign it before the phone takes it.
   iphone:
     name: iPhone app
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 90
     defaults:
       run:
@@ -104,7 +104,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm exec expo prebuild --platform android --no-install
+      - run: |
+          pnpm exec expo prebuild --platform android --no-install
+          sed -i 's/<application /&android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
       - run: >-
           ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --console=plain -q
         working-directory: apps/vibest-mobile/android
