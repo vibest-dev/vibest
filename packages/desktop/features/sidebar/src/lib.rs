@@ -19,10 +19,9 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{beside_lights, icon_button};
+use vibest_ui::parts::{corner_bar, icon_button};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, HIT_BOX, INLINE_GAP, META, META_MEDIUM, RADIUS, SECTION, SIDEBAR_FOOTER,
-    SIDEBAR_HEADER, SIDEBAR_HEADER_PAD,
+    BODY, BODY_MEDIUM, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, META_MEDIUM, RADIUS, SECTION, SIDEBAR_FOOTER,
 };
 use vibest_ui::theme::Palette;
 
@@ -120,26 +119,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     col()
         .w_full()
         .h_full()
-        .child(header(cx))
+        .child(col().w_full().pt(EDGE).window_drag().child(corner_bar(cx, true)))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
         .children(limits::limits(app, &k))
         .child(footer(&k))
-}
-
-/// The title-bar row: the traffic lights' room and the button that hides the sidebar.
-fn header(cx: &mut Cx<App>) -> El {
-    let hide = icon_button(&icons::PANEL_LEFT_CLOSE, "Hide sidebar", false).on_press(|app: &mut App, tx: &mut Tx| {
-        app.run("sidebar.toggle", tx);
-    });
-    row()
-        .w_full()
-        .h(SIDEBAR_HEADER)
-        .pt(SIDEBAR_HEADER_PAD)
-        .pl(beside_lights(cx))
-        .center_y()
-        .window_drag()
-        .child(hide.build(&cx.kit()).key("hide-sidebar"))
 }
 
 /// A row of the sidebar; `on` while it is the one on screen.
