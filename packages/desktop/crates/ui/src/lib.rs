@@ -31,6 +31,7 @@ pub fn register(app: &mut Builder) {
         .slot(&dialog::ASKED)
         .slot(&choose::CHOOSING)
         .slot(&messages::MESSAGES)
+        .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)

@@ -12,7 +12,8 @@ use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
 use vibest_api::{Error, Target};
 use vibest_client::a2ui::{
-    Button, Choice, Data, Dock, Drawn, Surface, TextField, chosen, fields_of, layout, set_at, split, surface_of,
+    Blocked, Button, Choice, Data, Dock, Drawn, Surface, TextField, chosen, fields_of, layout, set_at, split,
+    surface_of,
 };
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
@@ -210,9 +211,13 @@ impl Ui<'_> {
 
     /// The answer that a form ends with: its field, with one line until more is written, and its buttons.
     fn dock(&self, Dock { field, buttons }: &Dock) -> El {
-        let missed = buttons.iter().find_map(|button| self.why(button));
+        let missed = buttons.iter().find_map(|button| self.missed(button));
         let wrong = field.as_ref().and_then(|field| field.error.as_deref());
-        let why = missed.or(wrong.filter(|wrong| !wrong.is_empty()));
+        let wrong = wrong.filter(|wrong| !wrong.is_empty());
+        // The reason can be about a choice in the text; the field has no fault then.
+        let about = missed.and_then(|blocked| blocked.about.as_ref());
+        let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
+        let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -220,13 +225,13 @@ impl Ui<'_> {
                 .area(field)?
                 .placeholder(words.collect::<Vec<_>>().join(" · "))
                 .auto_grow(1, MAX_LINES)
-                .invalid(why.is_some())
+                .invalid(is_wrong)
                 .plain();
             Some(area.build(self.k).key(self.name(&field.id)))
         });
         let buttons = buttons.iter().map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        floating(field, buttons.collect(), why.is_some(), self.k)
+        floating(field, buttons.collect(), is_wrong, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.
@@ -247,10 +252,9 @@ impl Ui<'_> {
     }
 
     /// Why the button pressed last sent nothing, as long as that is so.
-    fn why<'b>(&self, button: &'b Button) -> Option<&'b str> {
+    fn missed<'b>(&self, button: &'b Button) -> Option<&'b Blocked> {
         let blocked = button.blocked.as_ref()?;
-        let is_said = self.missed == Some(button.id.as_str()) && !blocked.why.is_empty();
-        is_said.then_some(blocked.why.as_str())
+        (self.missed == Some(button.id.as_str()) && !blocked.why.is_empty()).then_some(blocked)
     }
 
     fn reason(&self, why: &str) -> El {
@@ -319,7 +323,7 @@ impl Ui<'_> {
                 .gap(INLINE_GAP)
                 .center_y()
                 .child(self.button(button, ControlSize::Small))
-                .children(self.why(button).map(|why| self.reason(why))),
+                .children(self.missed(button).map(|blocked| self.reason(&blocked.why))),
             Drawn::Field(field) => {
                 let error = field.error.as_deref().filter(|error| !error.is_empty());
                 let placeholder = field.placeholder.as_str();

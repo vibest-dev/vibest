@@ -185,6 +185,7 @@
     "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect[3]) < 40",
     "any(.elements[]; .text == \"In progress\")",
     "any(.elements[]; .text == \"I-4 Issue 4\")",
-    "all(.elements[]; .text != \"Working on\")"
+    "all(.elements[]; .text != \"Working on\")",
+    "any(.accessibility | recurse(.children[]?); .name == \"What to change\" and ((.states // []) | any(. == \"invalid\")))"
   ]
 }
