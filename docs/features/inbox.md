@@ -40,7 +40,7 @@ is delivered after the execution ends, in the next execution.
 
 After the person presses Esc, Claude Code refuses a plugin's prompt until the next real input. A send made then
 is not lost: vibestd returns it to the queue and types only the line `vibest: you have new messages [<id>]`, with a
-random id it keeps for that session, and the turn that line starts takes every waiting message by that id as context,
+random id it keeps for that session, and the turn that line starts takes the next batch (S70) by that id as context,
 steers first. Any other prompt takes nothing.
 
 While the prompt box holds a draft, nothing is typed and the message stays queued: a half-written prompt is never sent
@@ -130,13 +130,19 @@ A send repeated with the same request id gets the same answer and makes one mess
 
 Two consecutive sends from the same session waiting together reach the root session as one message (S70).
 
-## S70. A backlog reaches a session once, in one file
+## S70. Waiting messages per turn
 
-A batch contains consecutive messages from the user or consecutive messages from sessions, plugins and Vibest.
-The two groups never mix. A handoff goes alone. Three or more messages, or two over 16 KiB, go into one file in
-the project scratchpad. The session gets one notice naming the file and previewing up to 20 entries. The file holds
-every message in full, delivered in that one execution. A single message arrives as is. If the file cannot be written,
-Vibest delivers the batch inline.
+Each turn takes up to three waiting messages from sessions, plugins and Vibest, oldest first. Change
+`maxMessagesPerTurn` in [vibest.json](config.md#cfg1-keys) to set another limit from the next turn on.
+If more wait, the prompt ends with a line such as `3 more messages wait for your next turn.` The next turn starts
+by itself. Twelve short messages reach a busy session once each, in order and in full, in four turns of three.
+
+Messages from the user and steers neither count toward the limit nor appear in the waiting count. Consecutive user
+messages go together, never mixed with other senders. A handoff goes alone.
+
+A batch of two or more messages goes into one file in the project scratchpad only if the joined text exceeds 16 KiB.
+The session gets one notice naming the file and previewing up to 20 entries. The file holds every message in full.
+A single message arrives as is. If the file cannot be written, Vibest delivers the batch inline.
 
 ## S45. A session sends to a root session
 
