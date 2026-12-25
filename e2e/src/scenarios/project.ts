@@ -585,6 +585,10 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const shared = await agent("p17folder")
+        expect(
+          (model.systemOf("p17folder") ?? "").includes("it is not a git repository."),
+          "the system prompt does not say that the directory is no git repository",
+        )
         expect(shared.directory === folder, `vibest run in a plain folder works in ${shared.directory}`)
 
         const archived = await w.json<{ worktree: string; reasons: Array<string> }>(["archive", shared.id], {
