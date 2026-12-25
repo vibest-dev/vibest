@@ -139,7 +139,14 @@ impl App {
         parts
             .polls
             .iter()
-            .fold(false, |changed, poll| poll(self, now, tx) | changed)
+            .enumerate()
+            .fold(false, |changed, (at, poll)| {
+                let news = poll(self, now, tx);
+                if news {
+                    eprintln!("POLL {at}, input {}", tx.input_waiting());
+                }
+                news | changed
+            })
     }
 
     pub fn modifiers(&mut self, held: Mods, tx: &mut Tx) {
