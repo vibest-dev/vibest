@@ -389,9 +389,21 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.forEach(asked, (controlId) => send({ outcome: { controlId, status, text } }), { discard: true }),
         )
 
+      const conversation = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        if (session !== undefined && (yield* Ref.get(busy))) return session
+        const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+
+        return shown && (yield* openShown(shown))
+      }).pipe(
+        Effect.orElseSucceed(() => undefined),
+        taking.withPermit,
+      )
+
       const ordered = ({ controlId, control }: Chat.Order) =>
         Effect.gen(function* () {
-          const session = yield* Ref.get(current)
+          const session = yield* conversation
 
           if (session === undefined) return
 

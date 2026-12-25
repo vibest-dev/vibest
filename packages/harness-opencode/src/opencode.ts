@@ -42,6 +42,10 @@ export interface CompactionEvent {
   }
 }
 
+interface Located {
+  readonly location: { readonly directory: string }
+}
+
 export interface Shown {
   readonly session?: string
   readonly model?: ModelRef
@@ -51,10 +55,6 @@ export interface ScreenDefinition {
   readonly id: string
   readonly methods: { readonly shown: { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject } }
   readonly events: Readonly<Record<string, never>>
-}
-
-interface Located {
-  readonly location: { readonly directory: string }
 }
 
 export interface ToolEvent {
