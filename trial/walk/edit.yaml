@@ -6,7 +6,7 @@ appId: dev.vibest.mobile
     env:
       TEXT: Change a file
 - extendedWaitUntil:
-    visible: "Make this edit.*|I wrote notes.md.*|.*waits for you.*"
+    visible: "Make this edit.*|I wrote notes.md.*|.*is waiting in its terminal.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-edit

@@ -14,6 +14,8 @@ appId: dev.vibest.mobile
 - scrollUntilVisible:
     element: "File upload.log"
     direction: UP
+    visibilityPercentage: 50
+    timeout: 60000
 - tapOn: "File upload.log"
 - waitForAnimationToEnd:
     timeout: 5000

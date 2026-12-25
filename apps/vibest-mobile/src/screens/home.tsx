@@ -1,8 +1,8 @@
-import { CONNECTING } from "@vibest/app-api/live"
 import { useRouter } from "expo-router"
 
 import { AgentRow } from "../agent-row.tsx"
 import { AgentSearch } from "../agent-search.tsx"
+import { isConnecting } from "../computer-state.ts"
 import { ComputerStrip } from "../computer-strip.tsx"
 import { HeaderActions } from "../header-actions"
 import type { AgentLine } from "../home.ts"
@@ -32,7 +32,7 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
 
   return (
     <>
-      {nothing && state.note === CONNECTING ? <Loading label="Connecting" /> : null}
+      {nothing && state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
       {nothing && state.note === "" ? (
         <EmptyState
           icon={ICONS.agents}

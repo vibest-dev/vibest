@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
 import type { EventStream } from "@vibest/schema/event-stream"
+import type { Session } from "@vibest/schema/session"
 import type { VibestAttention } from "@vibest/state/project-focus"
 
 import type { VibestAutomation } from "./api.ts"
@@ -14,7 +15,7 @@ export const issueKey = (environmentId: string, issueId: string) => ["issue", en
 
 export const sessionKey = (environmentId: string, sessionId: string) => ["session", environmentId, sessionId] as const
 
-export const endedKey = (environmentId: string, projectId = "") => ["ended", environmentId, projectId] as const
+export const endedKey = (environmentId: string) => ["ended", environmentId] as const
 
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
@@ -26,6 +27,12 @@ const withAttention = (list: readonly VibestAttention[], next: VibestAttention):
   const others = list.filter((each) => each.attentionId !== next.attentionId)
 
   return next.resolvedAt === null ? [next, ...others] : others
+}
+
+const withEnded = (list: readonly Session.Info[], next: Session.Info): readonly Session.Info[] => {
+  const others = list.filter((each) => each.sessionId !== next.sessionId)
+
+  return next.state === "stopped" || others.length < list.length ? [...others, next] : list
 }
 
 const withAutomation = (list: readonly VibestAutomation[], next: VibestAutomation): readonly VibestAutomation[] =>
@@ -44,7 +51,7 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
-        void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
+        void client.invalidateQueries({ queryKey: endedKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: ["requests", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
@@ -83,13 +90,17 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.session.sessionId) })
         void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
-        if (item.data.session.state === "stopped" || item.data.session.state === "archived")
-          void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
+        client.setQueryData<readonly Session.Info[]>(
+          endedKey(item.environmentId),
+          (list) => list && withEnded(list, item.data.session),
+        )
 
         return
       case "session.removed":
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.sessionId) })
-        void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
+        client.setQueryData<readonly Session.Info[]>(endedKey(item.environmentId), (list) =>
+          list?.filter((each) => each.sessionId !== item.data.sessionId),
+        )
 
         return
       case "session.request.changed":

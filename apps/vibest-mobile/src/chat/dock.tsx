@@ -112,7 +112,7 @@ export function Dock({
       {conversation.requestsUnread && agent.status === "blocked" ? (
         <View style={[styles.says, { backgroundColor: theme.raised }]}>
           <Txt kind="subhead" style={styles.words}>
-            Couldn't read what the agent asks
+            Couldn't load the agent's question
           </Txt>
           <Button disabled={!connected} kind="secondary" onPress={conversation.readRequests} small>
             Try again

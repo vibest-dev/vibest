@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # phone.sh android|iphone <app>: walks through the phone app against the vibestd that world.sh started: signs in with a
 # link, then does with the agent of each program in $WHO what a person does ($ACTS, the flows in trial/walk). Pictures go to
-# $OUT/<system>, what Maestro kept of it to $OUT/maestro. An act that fails does not stop the next.
+# $OUT/<system>, what Maestro kept of it to $OUT/maestro. An act that fails does not stop the next; without a sign-in there
+# is no walk.
 set -uo pipefail
 system=$1 app=$2
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,6 +17,10 @@ if [ "$system" = android ]; then
   adb install -r "$app"
   adb reverse "tcp:$port" "tcp:$port"
   device=$(adb get-serialno)
+  # The first start on a machine that is still busy takes longer than Android waits ("Vibest isn't responding").
+  adb shell am start -W -n dev.vibest.mobile/.MainActivity
+  sleep 30
+  adb shell am force-stop dev.vibest.mobile
 else
   device=${DEVICE:?the udid of a booted simulator}
   xcrun simctl install "$device" "$app"
@@ -25,14 +30,15 @@ acts_of() {
   case $1 in
     claude) echo read everything stop queue steer photo model commands edit permission question ;;
     pi) echo read everything stop queue steer photo model commands edit question form new ;;
-    opencode) echo read everything stop queue steer photo model commands edit permission question ;;
+    # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
+    opencode) echo read everything stop queue steer photo model commands edit question ;;
     # These two cannot change the model of a running session.
-    agy) echo read everything stop queue steer photo settings commands edit permission question ;;
+    agy) echo read everything stop queue steer photo settings commands edit question ;;
     grok) echo read everything stop queue steer photo settings commands question ;;
   esac
 }
 names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo OpenCode ;; grok) echo "Grok Build" ;; agy) echo Antigravity ;; esac; }
-order=(connect)
+order=()
 for each in "${who[@]}"; do
   chat=$(jq -r --arg harness "$each" '[.data[] | select(.harness == $harness)][0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' "$OUT/sessions.json")
   model=".*[Ll]ocal[ -][Ll]arge"
@@ -61,7 +67,13 @@ watch=$!
 trap 'kill "$watch"' EXIT
 
 failed=0
-maestro --device "$device" test --test-output-dir "$OUT/maestro" "$flows" || failed=1
+walk() { maestro --device "$device" test --test-output-dir "$OUT/maestro" "$1" || failed=1; }
+walk "$flows/connect.yaml"
+if [ $failed = 1 ]; then
+  failed=0
+  walk "$flows/connect.yaml"
+fi
+[ $failed = 1 ] || walk "$flows"
 find "$OUT/maestro" -name '*.png' | while read -r picture; do
   name=$(basename "$picture")
   case $name in step-*) name="failed-$(basename "$(dirname "$(dirname "$picture")")")-$name" ;; esac

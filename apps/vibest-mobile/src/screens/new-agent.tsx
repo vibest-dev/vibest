@@ -18,6 +18,7 @@ import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
 import { Choices } from "../chat/settings-sheet.tsx"
+import { isConnecting } from "../computer-state.ts"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
@@ -112,10 +113,11 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const known = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
   const places = known.filter(({ member }) => !isDisconnected(state, member.environmentId))
 
-  const place =
-    known.find((each) => isAt(each, picked)) ?? places.find((each) => isAt(each, preferences.place)) ?? places[0]
+  const usualOf = (some: readonly ProjectPlace[]) => some.find((each) => isAt(each, preferences.place)) ?? some[0]
+  const reachable = usualOf(places)
+  const place = known.find((each) => isAt(each, picked)) ?? reachable ?? usualOf(known)
 
-  if (picked === null && place !== undefined) setPicked(placeOf(place))
+  if (picked === null && reachable !== undefined) setPicked(placeOf(reachable))
 
   const environmentId = place?.member.environmentId ?? ""
   const online = !isDisconnected(state, environmentId)
@@ -185,15 +187,22 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
     },
   })
 
+  const head = (
+    <HeaderActions left={IOS ? { label: "Close", icon: ICONS.close, onPress: () => router.back() } : undefined} />
+  )
+
   if (place === undefined) {
     return (
-      <Screen>
-        {state.note === "" ? (
-          <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No project to start in" />
-        ) : (
-          <Loading label="Connecting" />
-        )}
-      </Screen>
+      <>
+        {head}
+        <Screen>
+          <StaleBanner />
+          {state.note === "" ? (
+            <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No project to start in" />
+          ) : null}
+          {state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
+        </Screen>
+      </>
     )
   }
 
@@ -204,7 +213,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   return (
     <>
-      <HeaderActions left={IOS ? { label: "Close", icon: ICONS.close, onPress: () => router.back() } : undefined} />
+      {head}
       <Screen
         footer={
           <View style={styles.footer}>
@@ -257,7 +266,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             style={styles.bleed}
           >
             <Chip
-              disabled={launched !== null}
+              disabled={launched !== null || places.length === 0}
               label={`Project: ${place.group.label}`}
               leading={<ProjectMark name={place.group.label} size={20} />}
               onPress={() => setOpen("project")}
@@ -281,7 +290,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
           </ScrollView>
           <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
             <Field
-              autoFocus
+              autoFocus={online}
               label="Task"
               multiline
               onChange={setTask}
