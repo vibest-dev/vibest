@@ -228,8 +228,8 @@ export const demoAutomations = (now: number): DemoAutomation[] => [
   },
 ]
 
-export const demoAutomationsOn = (automations: readonly DemoAutomation[], environmentId: string) =>
-  automations.filter((each) =>
+export const demoOn = <T extends { readonly projectId: string }>(items: readonly T[], environmentId: string) =>
+  items.filter((each) =>
     DEMO_PLACES.some((place) => place.environmentId === environmentId && place.projectId === each.projectId),
   )
 

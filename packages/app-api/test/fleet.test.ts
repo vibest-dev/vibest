@@ -44,10 +44,10 @@ describe("fleet", () => {
 
     fleet.hear((item) => heard.push(item))
 
-    const [ask] = await fleet.api.attention(DEMO.infra, DEMO_SERVER)
+    const [ask] = await fleet.api.attention(DEMO_SERVER)
 
     expect(ask?.attentionId).toBe(DEMO.backupAsk)
-    expect(await fleet.api.attention(DEMO.vibest, DEMO_MACHINE)).toHaveLength(1)
+    expect(await fleet.api.attention(DEMO_MACHINE)).toHaveLength(1)
     await fleet.api.sendToSession({
       sessionId: DEMO.bench,
       environmentId: DEMO_SERVER,
