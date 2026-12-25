@@ -24,7 +24,7 @@ type Answered = readonly [status: number, body: object]
 
 const PAGE = 40
 
-const TAKES = 1500
+const TAKES = 400
 
 const WORD_TAKES = 60
 
@@ -89,14 +89,14 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     return () => all.delete(read)
   }
 
-  const writeOut = (story: Story, text: string, goesOn: () => boolean, done: () => void, words = 1) => {
+  const writeOut = (story: Story, text: string, goesOn: () => boolean, done: () => void, words = 1, [every = WORD_TAKES, piece = 1] = (/(\d+) by (\d+)$/.exec(text) ?? []).slice(1).map(Number)) => {
     const all = text.split(" ")
 
     if (!goesOn()) return
 
     if (words > all.length) return done()
     write(story.info.sessionId, [{ type: "text", text: all.slice(0, words).join(" ") }])
-    setTimeout(() => writeOut(story, text, goesOn, done, words + 1), WORD_TAKES)
+    setTimeout(() => writeOut(story, text, goesOn, done, words + piece, [every, piece]), every)
   }
 
   const busy = ({ info }: Story) => statusOf(info.sessionId) === "working" || statusOf(info.sessionId) === "blocked"
@@ -170,7 +170,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
   const finish = (story: Story, prompt: string, goesOn: () => boolean) => {
     const turn = story.turns.at(-1)
-    const answer = `Done: ${prompt}`
+    const answer = Array.from({ length: 40 }, (_, i) => `${i + 1}. The cart asks for plant ${i + 1} and waits for its answer before it goes on.`).join("\n") + `\n\nDone: ${prompt}`
 
     if (turn === undefined || !goesOn()) return
     add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
