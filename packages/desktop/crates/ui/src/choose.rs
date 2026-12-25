@@ -10,9 +10,9 @@ use rune_kit::{Kit, KitCx as _, PopupItem, PopupList, TextInput, popover};
 use vibest_kernel::{App, Slot};
 use vibest_state::find::fit;
 
+use crate::icons;
 use crate::look::for_list;
 use crate::style::{BODY, MENU_ROW, RADIUS};
-use crate::{icons, motion};
 
 const WIDTH: f32 = 560.0;
 /// How far under the top of the window it is.
@@ -231,12 +231,19 @@ pub fn dialog(
     let list = heard.iter().copied().fold(list, |list, command| {
         list.on_action_id(command, move |app: &mut App, tx: &mut Tx| app.run(command, tx))
     });
-    let list = popover::raised(k, list, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    // It is there at once and gone at once: whoever opens it types already.
+    let list = popover::raised(k, list, RADIUS).transition(Transition::none());
     Dialog::new(own)
         .open(true)
         .label(label)
-        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
-        .layer_box(col().items_center().pt(TOP))
+        .scrim(el().fill(k.c.scrim).transition(Transition::none()))
+        .layer_box(
+            col()
+                .items_center()
+                .pt(TOP)
+                .mount_whole()
+                .transition(Transition::none()),
+        )
         .on_close(close)
         .content(list)
 }
