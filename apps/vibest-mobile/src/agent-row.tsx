@@ -61,7 +61,7 @@ export function AgentRow({
       <HarnessIcon harness={harness} size={depth === 0 ? 36 : 30} tone={tone} />
       <View style={styles.text}>
         <View style={styles.head}>
-          <Txt kind="body" numberOfLines={1} style={styles.title}>
+          <Txt kind="body" numberOfLines={2} style={styles.title}>
             {title}
           </Txt>
           <Txt color={theme.mutedForeground} kind="footnote">
