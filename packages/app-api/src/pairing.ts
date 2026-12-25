@@ -14,13 +14,12 @@ export interface Computer {
   readonly deviceId: string
 }
 
-export interface Invite {
-  readonly url: string
-  readonly host: string
-  readonly code: string
-}
+export type Invite = { readonly url: string; readonly host: string } & (
+  | { readonly code: string }
+  | { readonly computer: Computer }
+)
 
-const SIGN_IN_MS = 20_000
+const ANSWER_MS = 20_000
 
 const ENTER = "/auth/enter"
 
@@ -36,15 +35,22 @@ export const inviteOf = (text: string): Invite | null => {
   const link = parsed(text)
 
   if (link?.protocol === "vibest:") return inviteOf(link.searchParams.get("link") ?? "")
-  const code = link?.searchParams.get("code") ?? ""
 
-  if (link === null || link.pathname !== ENTER || code === "") return null
+  if (link === null || link.pathname !== ENTER) return null
+  const url = `${link.protocol}//${link.host}`
+  const given = (name: string) => link.searchParams.get(name) ?? ""
+  const code = given("code")
 
-  const reachable =
-    (link.protocol === "https:" && link.hostname.endsWith(".ts.net")) ||
-    (link.protocol === "http:" && link.hostname === "127.0.0.1")
+  if (link.protocol === "https:" && link.hostname.endsWith(".ts.net") && code !== "")
+    return { url, host: link.host, code }
 
-  return reachable ? { url: `${link.protocol}//${link.host}`, host: link.host, code } : null
+  const token = given("token")
+  const id = given("id")
+
+  if (link.protocol === "http:" && link.hostname === "127.0.0.1" && token !== "" && id !== "")
+    return { url, host: link.host, computer: { id, name: link.host, url, token, deviceId: "" } }
+
+  return null
 }
 
 export class SignInFailed extends Error {
@@ -55,12 +61,25 @@ export class SignInFailed extends Error {
 
 const refusal = (type: Problem["type"], message: string) => new SignInFailed({ type, message })
 
+const answer = async (fetch: typeof globalThis.fetch, url: string, init: RequestInit): Promise<Response> => {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), ANSWER_MS)
+
+  try {
+    return await fetch(url, { ...init, signal: abort.signal })
+  } catch (error) {
+    throw abort.signal.aborted ? new Error("timed out") : error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export const signOut = (computer: Computer, fetch: typeof globalThis.fetch = globalThis.fetch): Promise<boolean> =>
-  fetch(`${computer.url}${DEVICE_PATH}/${computer.deviceId}`, {
+  answer(fetch, `${computer.url}${DEVICE_PATH}/${computer.deviceId}`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${computer.token}`, [PROTOCOL_HEADER]: String(PROTOCOL) },
   }).then(
-    ({ ok }) => ok,
+    ({ ok, status }) => ok || status === 401 || status === 404,
     () => false,
   )
 
@@ -78,16 +97,15 @@ export const signIn = async (
       "other",
       "This is not a code of Vibest. Run `vibest device add` on the computer and scan what it shows.",
     )
+
+  if ("computer" in invite) return invite.computer
   const place = { name: invite.host.split(".")[0]!, url: invite.url }
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), SIGN_IN_MS)
 
   try {
-    const response = await fetch(`${invite.url}${DEVICE_SIGN_IN_PATH}`, {
+    const response = await answer(fetch, `${invite.url}${DEVICE_SIGN_IN_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json", [PROTOCOL_HEADER]: String(PROTOCOL) },
       body: JSON.stringify({ code: invite.code, name: phoneName.slice(0, 80) }),
-      signal: abort.signal,
     })
 
     if (response.status === 410)
@@ -100,10 +118,6 @@ export const signIn = async (
   } catch (error) {
     if (error instanceof SignInFailed) throw error
 
-    const failure = error instanceof Error ? error : new Error(String(error))
-
-    throw new SignInFailed(problemOf(abort.signal.aborted ? new Error("timed out") : failure, place))
-  } finally {
-    clearTimeout(timer)
+    throw new SignInFailed(problemOf(error instanceof Error ? error : new Error(String(error)), place))
   }
 }

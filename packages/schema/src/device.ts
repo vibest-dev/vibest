@@ -13,17 +13,9 @@ export const ID = Schema.String.check(Schema.isPattern(generatedId("dev"))).pipe
 
 export type ID = typeof ID.Type
 
-export const Via = Schema.Literals(["local", "tailscale"]).annotate({
-  identifier: "DeviceVia",
-  description: "local: on this computer, at 127.0.0.1; tailscale: from another device in the user's Tailscale network",
-})
-
-export type Via = typeof Via.Type
-
 export const Info = Schema.Struct({
   deviceId: ID,
-  name: Schema.String.annotate({ description: "The phone's own name, or the browser and system" }),
-  via: Via,
+  name: Schema.String.annotate({ description: "The phone's own name" }),
   createdAt: Schema.Number,
   usedAt: Schema.Number.annotate({ description: "When it was last used, to the day; it is signed out 30 days later" }),
 }).annotate({ identifier: "DeviceInfo" })
@@ -34,7 +26,8 @@ export const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 655
 
 export const AddInput = Schema.Struct({
   httpsPort: Schema.optionalKey(Port).annotate({
-    description: "The port Tailscale serves Vibest on (default 443, or the one used before)",
+    description:
+      "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it",
   }),
 }).annotate({ identifier: "DeviceAddInput" })
 
@@ -43,7 +36,7 @@ export type AddInput = typeof AddInput.Type
 export const Invite = Schema.Struct({
   url: Schema.String.annotate({
     description:
-      "The one-time link to show as a QR code. Opened in a browser it signs that browser in; the phone app takes it as its sign-in",
+      "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in; a browser that opens it is only led to the app",
   }),
   expiresAt: Schema.Number,
 }).annotate({ identifier: "DeviceInvite" })
@@ -86,25 +79,23 @@ export class InvalidDeviceCode extends GuidedError<InvalidDeviceCode>()("Invalid
 const TAILSCALE = {
   not_installed: {
     message: "Tailscale is not installed on this computer",
-    action:
-      "Install it from https://tailscale.com/download and sign in, here and on the phone. Then add the device again.",
+    action: "Install it from https://tailscale.com/download and sign in, here and on the phone.",
   },
   not_connected: {
     message: "Tailscale is not connected on this computer",
-    action: "Open Tailscale, sign in and connect. Then add the device again.",
+    action: "Open Tailscale, sign in and connect.",
   },
   https_off: {
     message: "HTTPS certificates are off in your Tailscale network",
-    action:
-      "Turn on HTTPS Certificates at https://login.tailscale.com/admin/dns (MagicDNS must be on). Then add the device again.",
+    action: "Turn on HTTPS Certificates at https://login.tailscale.com/admin/dns (MagicDNS must be on).",
   },
   not_allowed: {
     message: "Tailscale does not let this user serve an address",
-    action: "Run `sudo tailscale set --operator=$USER` once. Then add the device again.",
+    action: "Run `sudo tailscale set --operator=$USER` once.",
   },
   failed: {
     message: "Tailscale did not answer as expected",
-    action: "Check that `tailscale status` and `tailscale serve status` work. Then add the device again.",
+    action: "Check that `tailscale status` and `tailscale serve status` work.",
   },
 } as const
 
