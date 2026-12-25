@@ -33,7 +33,7 @@ let desktop: ReturnType<typeof Bun.spawn> | undefined
 async function open(theme: string) {
   desktop = Bun.spawn(
     [root + "/packages/desktop/target/debug/vibest-desktop", "--realtime", "--scale", "2", "--inspect-socket", socket, "--size", "1600x900", "--theme", theme],
-    { cwd: slot.work, env: slot.env(), stdout: Bun.file(out + "/client.log"), stderr: Bun.file(out + "/client-err.log") },
+    { cwd: root, env: slot.env(), stdout: Bun.file(out + "/client.log"), stderr: Bun.file(out + "/client-err.log") },
   )
   await until("the window", async () => elements().then((all) => all.length > 20, () => false), 60_000)
   await Bun.sleep(3000)

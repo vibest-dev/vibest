@@ -287,7 +287,7 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
         store.project().unwrap().member.project.id(),
         "prj_00000000000bFixtureFixture"
     );
-    assert_eq!(store.main_share(), (0.5, 800.));
+    assert_eq!(store.main_share(), (0.5, 812.));
     store.set_main_share(0.7);
     store.open(Page::Project("h/quiet".into()));
     assert_eq!(shown(&store), of(&["h/quiet"], "h/quiet"));

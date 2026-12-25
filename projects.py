@@ -119,7 +119,7 @@ r = rect(PANEL + keys[C]); click(at(r, 0.5, 0.85)); say("a click at the right le
 edge = next(n for n in nodes() if (n.get("key") or "").startswith("project-edge-")); x = edge["bounds"]
 wide = x[2] < x[3]; start = at(x, 0.5, 0.3); drag(start, (start[0] + 60, start[1]) if wide else (start[0], start[1] + 60)); p = shown()
 say("a line between two is dragged", p != old and len(p) == 3); old = p
-press("project-zoom-" + keys[A]); p = shown(); say("maximized", list(p) == [A] and p[A][2] > old[A][2]); shot("project-5-maximized")
+press("project-zoom-" + keys[A]); p = shown(); say("maximized", list(p) == [A] and p[A][2] * p[A][3] > old[A][2] * old[A][3]); shot("project-5-maximized")
 press("project-zoom-" + keys[A]); say("restored", shown() == old)
 r = rect("panel-edge"); start = (r[0] + r[2] / 2, r[1] + r[3] / 2); drag(start, (start[0] - 60, start[1])); now = rect("panel-edge")[0]
 say("the line to the right side is dragged", abs(now - r[0] + 60) <= 3); old = shown()
@@ -127,7 +127,7 @@ click(side(B, "middle")); say("it stays when another project is in use", rect("p
 press("project-" + keys[D]); say("a project that is not on screen shows alone, with the line it had", list(shown()) == [D] and rect("panel-edge")[0] == line); shot("project-6-alone")
 press("project-" + keys[C]); say("the others come back as they were", shown() == old and used() == C and rect("panel-edge")[0] == now)
 events({"type": "secondary-click", "key": "project-" + keys[D]}); shot("project-7-menu"); press("project-menu-below"); p = shown()
-say("Open below in the menu", over(C, D, p) and used() == D)
+say("Open below in the menu, and the line to the right side stays", over(C, D, p) and used() == D and rect("panel-edge")[0] == now)
 press("project-out-" + keys[D]); say("after it is taken out the one before is in use", used() == C)
 events({"type": "secondary-click", "key": "project-" + keys[D]}); press("project-menu-right"); p = shown()
 say("Open to the right in the menu", beside(C, D, p) and used() == D)
