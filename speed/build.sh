@@ -28,11 +28,14 @@ step mise need mise
 step rust bash -c 'cd packages/desktop && rustup toolchain install && rustc --version'
 ( step zig zig ) || exit 1
 cd "$REPO"
-if [ -n "$BEFORE" ]; then
-  git checkout -q "$BEFORE" -- packages/desktop && step before bash packages/desktop/scripts/bundle.sh
-  mkdir -p $K/old; ditto packages/desktop/target/bundle/Vibest.app $K/old/Vibest.app; git checkout -q HEAD -- packages/desktop
-fi
+# OTHERS="<name>=<commit> …": Vibest at other commits too, for the same measurements; HEAD is the one called vibest.
+start=$(git rev-parse HEAD)
+for other in $OTHERS; do name=${other%%=*}
+  git switch -q --detach "${other#*=}" && step $name bash packages/desktop/scripts/bundle.sh
+  mkdir -p $K/app/$name; ditto packages/desktop/target/bundle/Vibest.app $K/app/$name/Vibest.app; git switch -q --detach "$start"
+done
 time step app bash packages/desktop/scripts/bundle.sh
+shasum -a 256 packages/desktop/target/bundle/Vibest.app/Contents/MacOS/* $K/app/*/Vibest.app/Contents/MacOS/*
 step tools bash -c 'mise trust; mise install; mise ls --current'
 export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.local/share/mise/shims:$PATH"
 step install pnpm install --frozen-lockfile

@@ -3,6 +3,7 @@ import os, signal, sys, time
 time.sleep(float(sys.argv[1]))
 out = os.fdopen(1, "wb", buffering=1 << 16, closefd=False)
 for n in range(50000):
-    out.write(b"\x1b[3%dm%06d\x1b[0m  the quick brown fox jumps over the lazy dog, src/server/routes.ts:%d\r\n" % (n % 6 + 1, n, n % 977))
+    # The number again and again, so that every part of a row changes when the rows move.
+    out.write(b"\x1b[3%dm%s\x1b[0m\r\n" % (n % 6 + 1, b"  ".join([b"%06d" % n] * 12)))
 out.flush()
 signal.pause()

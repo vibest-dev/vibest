@@ -3,7 +3,7 @@
 . /tmp/speed/where
 [ -f /tmp/speed/ids ] && . /tmp/speed/ids
 K=/tmp/speed WORK=/tmp/dg/op/work SHOTS=/tmp/speed/shots SOCK=/tmp/desktop.sock
-VIBEST=${VIBEST:-$REPO/packages/desktop/target/bundle/Vibest.app} OLD=/tmp/speed/old/Vibest.app HERDR=$HOME/Applications/Herdr.app
+VIBEST=${VIBEST:-$REPO/packages/desktop/target/bundle/Vibest.app} HERDR=$HOME/Applications/Herdr.app
 X=20 Y=40 WD=1400 HT=840
 mkdir -p $SHOTS $K/lines
 speed() { $K/speed "$@"; }
@@ -14,19 +14,19 @@ awake() { caffeinate -d -i -u -t 5400 > /dev/null 2>&1 & AWAKE=$!; trap 'kill $A
 # two: the screen of two pixels a point. It goes away when the shell call ends that started it.
 two() { local i; for i in 1 2 3; do speed access | grep -q "pixels 2880 x 1800" && { echo "two pixels a point"; return; }
   (nohup $K/hidpi 1440 900 > $K/hidpi.log 2>&1 < /dev/null &); sleep 10; done; echo "NOT two pixels a point"; cat $K/hidpi.log; speed access; }
-# before: Vibest without the change that is measured; build.sh makes it when BEFORE is a commit.
-of() { case $1 in vibest | before) pgrep -f "Vibest.app/Contents/MacOS/";; herdr) pgrep -f "Herdr.app/Contents/MacOS/|bin/herdr-app";; esac | head -n 1; }
+# An app is vibest, herdr, or a name that build.sh was given in OTHERS: Vibest at another commit.
+of() { case $1 in herdr) pgrep -f "Herdr.app/Contents/MacOS/|bin/herdr-app";; *) pgrep -f "Vibest.app/Contents/MacOS/";; esac | head -n 1; }
 front() { ask "tell application \"System Events\" to set visible of (first process whose unix id is $1) to true" > /dev/null
   ask "tell application \"System Events\" to set frontmost of (first process whose unix id is $1) to true"; sleep 1; }
 shut() { local a p i; for a in vibest herdr; do p=$(of $a); [ -n "$p" ] || continue; front "$p"; key cmd+12
   for i in $(seq 20); do kill -0 "$p" 2> /dev/null || break; sleep 0.25; done; kill "$p" 2> /dev/null; done; sleep 1; }
-app_of() { case $1 in herdr) echo "$HERDR";; before) echo "$OLD";; *) echo "$VIBEST";; esac; }
+app_of() { case $1 in herdr) echo "$HERDR";; vibest) echo "$VIBEST";; *) echo "/tmp/speed/app/$1/Vibest.app";; esac; }
 # launch <vibest|herdr> [arguments]: opens it at its place and sets pid.
 launch() { local name=$1 e=() l i; shift; while IFS= read -r l; do e+=(--env "$l"); done < $K/env
   open -n -a "$(app_of $name)" "${e[@]}" --stdout $K/$name.log --stderr $K/$name.log --args "$@"
   for i in $(seq 100); do pid=$(of $name); [ -n "$pid" ] && speed window "$pid" > /dev/null && break; sleep 0.1; done
   sleep 3; front "$pid"; [ "$(speed window "$pid")" = "$X $Y $WD $HT" ] || { speed place "$pid" $X $Y $WD $HT; sleep 1; }
-  echo "$name is $pid, its window at $(speed window "$pid")"; }
+  echo "$name is $pid, $(ps -o comm= -p "$pid"), its window at $(speed window "$pid")"; }
 shot() { screencapture -x -R"$X,$Y,$WD,$HT" "$SHOTS/$1.png"; }
 use() { python3 -I $K/use.py "$1" "$2" "$pid"; }
 seen() { : > $K/heard.txt; speed seen "$pid" "$1" "$2"; }

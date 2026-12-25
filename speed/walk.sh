@@ -3,14 +3,14 @@
 . /tmp/speed/lib.sh
 part=$1; shift
 awake; two; shut
-order() { [ $(( $1 % 2 )) = 1 ] && echo vibest herdr || echo herdr vibest; }
+# order <round>: the apps of APPS in turns, every other round the other way round.
+order() { local all=${APPS:-vibest herdr}; [ $(( $1 % 2 )) = 1 ] || all=$(tr ' ' '\n' <<< "$all" | tail -r | tr '\n' ' '); echo $all; }
 case $part in
 start) # <rounds>: from opening an app to its picture and to a typed letter, with the terminal it was left with.
   clean; for a in vibest herdr; do typing $a; shut; done
   for n in $(seq "$1"); do for a in $(order $n); do echo "== $a, round $n"; speed start "$(app_of $a)" $K/env $X $Y $WD $HT; shut; done; done;;
 typing) # <round>: a letter in a quiet terminal, that terminal scrolled, a letter beside eight that print, what that costs.
-  all="before vibest herdr"; [ $(( $1 % 2 )) = 1 ] || all="herdr vibest before"; [ -d "$OLD" ] || all=$(order "$1")
-  for a in $all; do echo "== $a, round $1"; shut; clean; typing $a; shot typing-$a; seen 100 1000
+  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; typing $a; shot typing-$a; seen 100 1000
     eight $a; shot busy-$a; rate; seen 100 700; use "eight that print, in view" 20; hide; use "eight that print, hidden" 20; done;;
 scroll) # a terminal with 50,000 lines.
   for a in vibest herdr; do echo "== $a"; shut; clean; alone $a python3 -I $K/lines.py 12; sleep 14
@@ -21,6 +21,9 @@ diff) # <round>: 500 lines of one file, then 200, scrolled; where they stand and
       where() { [ $a = vibest ] && look | grep -E "scroll-view|changes-diff|diff-lines|diff-header|list.*Diff|commit" | cut -c1-140; shot diff-$p-$a-$1; }
       where before; speed scroll "$pid" 1150 600 -$step 5 1 > /dev/null & sleep 6; where end; wait $!; sleep 1; where back
       speed scroll "$pid" 1150 600 -$step 5 3; done; done;;
+mark) # <round>: one agent that works and prints nothing, as while it thinks.
+  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a python3 -I $K/thinks.py; sleep 5; shot mark-$a; speed pictures "$pid" 5
+    use "one that works and prints nothing, in view" 20; done;;
 rest) # <round>: with one shell that waits.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a /bin/zsh -i; sleep 10; use "at rest, in view" 20
     hide; use "at rest, hidden" 20; front "$pid"; speed cover 27 & sleep 3; use "at rest, covered" 20; wait $!; done;;
@@ -45,10 +48,12 @@ sidebar) # 40 more projects, then the sidebar scrolled.
 places) # what stands where, for clicks.
   preset shop split; launch vibest --inspect-socket $SOCK; project shop; sleep 2; echo "== vibest"; look | cut -c1-110 | head -n 130; shut
   launch herdr; project shop; sleep 2; echo "== herdr"; speed ax "$pid" | head -n 130;;
-profile) # what Vibest does meanwhile: <typing|busy|scroll|file|diff|rest>
+profile) # what Vibest does meanwhile: <typing|busy|mark|scroll|file|diff|rest>, and a name of OTHERS.
+  a=${2:-vibest}
   case $1 in
-    typing) typing vibest; speed seen "$pid" 15 400 & ;;
-    busy) typing vibest; eight vibest; sleep 1 & ;;
+    typing) typing $a; speed seen "$pid" 15 400 & ;;
+    busy) typing $a; eight $a; speed seen "$pid" 15 500 & ;;
+    mark) clean; alone $a python3 -I $K/thinks.py; sleep 5; sleep 1 & ;;
     scroll) clean; alone vibest python3 -I $K/lines.py 12; sleep 14; speed scroll "$pid" 700 450 40 5 1 & ;;
     file) clean; preset shop split; launch vibest; project shop; speed scroll "$pid" 1150 500 -40 5 1 & ;;
     diff) clean; preset docs split; launch vibest; project docs; speed scroll "$pid" 1150 600 -40 5 1 & ;;

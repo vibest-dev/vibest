@@ -181,6 +181,8 @@ final class Watch: NSObject, SCStreamOutput {
         lock.unlock()
     }
     func read<T>(_ what: (Watch) -> T) -> T { lock.lock(); defer { lock.unlock() }; return what(self) }
+    /// Pictures that change more than all the working marks of a window do.
+    func large() -> Int { changes.filter { $0.squares.count > 90 }.count }
     func forget() { lock.lock(); changes.removeAll(); pictures.removeAll(); lock.unlock() }
 }
 
@@ -313,6 +315,7 @@ case "seen":
     try await Task.sleep(nanoseconds: 1_500_000_000)
     guard watch.read({ $0.colours.last!.kind }) != 0 else { print("SEEN nothing: the block of echo.py is not in the window"); exit(0) }
     let frames = watch.read { $0.frames }, began = now()
+    watch.forget()
     var pressed: [Double] = [], clock: [Double] = []
     for _ in 0..<Int(args[3])! {
         pressed.append(now())
@@ -320,7 +323,7 @@ case "seen":
         post(0, true, []); post(0, false, [])
         try await Task.sleep(nanoseconds: UInt64(number(4) * 1e6) + UInt64.random(in: 0..<17_000_000))
     }
-    let rate = Double(watch.read { $0.frames } - frames) / (now() - began)
+    let rate = Double(watch.read { $0.frames } - frames) / (now() - began), wide = Double(watch.read { $0.large() }) / (now() - began)
     try await Task.sleep(nanoseconds: 1_000_000_000)
     try await stream.stopCapture()
     var late: [Double] = []
@@ -330,13 +333,23 @@ case "seen":
     }
     late.sort()
     guard !late.isEmpty else { print("SEEN none of \(pressed.count)"); exit(0) }
-    print(String(format: "SEEN %d of %d: middle %.1f ms, 95th %.1f, worst %.1f | %.0f pictures a second", late.count, pressed.count, middle(late), late[Int(Double(late.count) * 0.95)], late.last!, rate))
+    print(String(format: "SEEN %d of %d: middle %.1f ms, 95th %.1f, worst %.1f | %.0f pictures a second, %.0f of them with new rows of a terminal", late.count, pressed.count, middle(late), late[Int(Double(late.count) * 0.95)], late.last!, rate, wide))
     let heard = ((try? String(contentsOfFile: "/tmp/speed/heard.txt", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }.filter { $0 >= clock[0] - 0.001 }
     if heard.count == clock.count {
         let way = zip(clock, heard).map { ($1 - $0) * 1000 }.sorted()
         print(String(format: "  until the program has it: middle %.1f ms, 95th %.1f", middle(way), way[Int(Double(way.count) * 0.95)]))
     } else { print("  the program heard \(heard.count) of \(clock.count)") }
 
+case "pictures":
+    // pictures <pid> <seconds>: how many the window gives when nobody touches it.
+    let (stream, watch, _) = try await followWindow(Int(args[2])!)
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    let frames = watch.read { $0.frames }, began = now()
+    watch.forget()
+    try await Task.sleep(nanoseconds: UInt64(number(3) * 1e9))
+    let took = now() - began
+    print(String(format: "PICTURES %.0f a second, %.0f that change something, %.0f with new rows of a terminal", Double(watch.read { $0.frames } - frames) / took, Double(watch.read { $0.changes.count }) / took, Double(watch.read { $0.large() }) / took))
+    try await stream.stopCapture()
 case "acts":
     // acts <pid> <rounds> <name=key:cmd+18 | name=click:x,y>…: each in turn, from the key or the click to the first and the
     // last picture that it changes. "Looks finished" is when no square is more than 3 of 255 from how bright it ends.
