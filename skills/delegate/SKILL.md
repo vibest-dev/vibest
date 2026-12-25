@@ -52,7 +52,7 @@ Start with one agent, since a team costs several times as much and is usually on
 - For existing sessions, repeat `--session` on `vibest issue create` or `--add-session` / `--remove-session` on `vibest issue update <n>`, one quoted JSON reference per flag. Example: `vibest issue update 12 --add-session '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`.
 - `notes.md` in the project folder is where the project stands: update it with your file tool when work lands or plans change.
 - A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
-- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Read the `attention` skill first. Agents open their own items (the skill says how to add a ui); the caller answers with `vibest attention resolve <id> '<message>'`: it closes only that item and reaches the agent that asked, under the line `Re: <item id> "<summary>"`. The answer is the caller's message, not consent. A plain user message closes every open item for that session. `vibest attention ls` shows what is open.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Read the `attention` skill first. Agents open their own items (the skill says how to add a ui); the caller answers with `vibest attention resolve <id> '<message>'`: it closes only that item and reaches the agent that asked, under the line `Re: <item id> "<summary>"`. The answer is the caller's message, not consent. A plain message closes nothing. `vibest attention ls` shows what is open.
 
 ## After you start
 
