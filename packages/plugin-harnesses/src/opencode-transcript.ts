@@ -237,7 +237,7 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
     const data = Option.getOrUndefined(decodeData(row.data))
 
     if (data === undefined) {
-      transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${row.type} entry vibest cannot read`))
+      transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${row.type} entry Vibest cannot read`))
       continue
     }
 

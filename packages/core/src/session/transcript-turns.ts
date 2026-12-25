@@ -15,10 +15,13 @@ export type Row = InboxRow & {
 
 const TYPED_BEFORE = 10_000
 
+const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
+
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
   return messages.map((message) => {
+    if (ranByPerson(message)) return message
     const { time } = message.metadata
 
     if (time !== undefined) {
@@ -47,9 +50,11 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      const { exitCode } = part.callProviderMetadata.vibest
+      const stopped = execution.outcome === "interrupted" && exitCode === undefined
       commands.total++
 
-      if (part.state === "output-error") commands.failed++
+      if (part.state === "output-error" && !stopped) commands.failed++
     }
   }
 
