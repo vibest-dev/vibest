@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { chatOf } from "@vibest/app-api/demo-stories"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -125,18 +126,26 @@ describe("the conversation of an agent", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>(placeholder).value).toBe("Leave the version alone")
   })
 
-  it("offers to read again what an agent asks when that failed", async () => {
+  it.each(["the first time", "after it asked nothing"])("offers to read again what an agent asks: %s", async (when) => {
     const user = userEvent.setup()
-    let reads = 0
+    let answers = when === "the first time" ? "nothing can be read" : "it asks nothing"
 
     const app = open(DEMO.chats.permission, {
       requests: (session) => {
-        reads += 1
+        if (answers === "it asks nothing") return Promise.resolve([])
 
-        return reads < 3 ? Promise.reject(new Error("offline")) : app.api.requests(session)
+        return answers === "all" ? app.api.requests(session) : Promise.reject(new Error("offline"))
       },
     })
 
+    if (answers === "it asks nothing") {
+      await screen.findByText(/waits for you in its terminal/)
+      answers = "nothing can be read"
+      app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
+    }
+
+    await screen.findByRole("button", { name: "Try again" }, SOON)
+    answers = "all"
     await user.click(await screen.findByRole("button", { name: "Try again" }, SOON))
     expect(await screen.findByText("Run this command?", undefined, SOON)).toBeTruthy()
     expect(screen.queryByText(/waits for you in its terminal/)).toBeNull()
@@ -155,6 +164,28 @@ describe("the conversation of an agent", () => {
 
     await waitFor(() => expect(field.value).toContain("Then open a pull request for both."))
     await user.clear(field)
+  })
+
+  it("puts a command that failed into the field also when the person left while it waited", async () => {
+    const user = userEvent.setup()
+    const control = { type: "command", name: "review", args: "" } as const
+    let status: "waiting" | "failed" = "waiting"
+
+    const own: Partial<Api> = {
+      control: () => Promise.resolve({ controlId: "ctl_1", control, status: "waiting", text: null }),
+      chat: () =>
+        Promise.resolve({ ...chatOf("opencode"), controls: [{ controlId: "ctl_1", control, status, text: null }] }),
+    }
+
+    open(DEMO.chats.markdown, own)
+    await user.type(await screen.findByLabelText(/^Message /), "/review")
+    await user.click(await button("Send"))
+    await screen.findByText(/^\/review: waiting/)
+    cleanup()
+    status = "failed"
+    open(DEMO.chats.markdown, own)
+    await waitFor(() => expect(DRAFTS.read(DEMO.chats.markdown)).toBe("/review"))
+    await user.clear(await screen.findByLabelText(/^Message /))
   })
 
   it("keeps what was written when an answer did not arrive", async () => {

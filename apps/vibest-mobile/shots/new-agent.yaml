@@ -18,6 +18,12 @@ appId: dev.vibest.mobile
 - hideKeyboard:
     optional: true
 - tapOn:
+    id: program
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-program
+- tapOn: Close
+- waitForAnimationToEnd
+- tapOn:
     id: role
 - waitForAnimationToEnd
 - takeScreenshot: new-agent-role

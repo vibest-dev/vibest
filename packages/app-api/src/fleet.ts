@@ -240,6 +240,12 @@ export class Fleet implements Live {
     for (const { live } of this.members) live.resume()
   }
 
+  async refresh(): Promise<void> {
+    this.resume()
+
+    await Promise.all(this.members.map(({ live }) => live.refresh()))
+  }
+
   async stop(): Promise<void> {
     for (const { live } of this.members) live.stop()
 

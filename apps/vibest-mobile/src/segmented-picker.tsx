@@ -34,5 +34,5 @@ export function Segment({ options, value, onChange }: SegmentProps) {
 
 const styles = StyleSheet.create({
   segment: { flexDirection: "row", borderRadius: 999, padding: 2 },
-  item: { flex: 1, alignItems: "center", borderRadius: 999, paddingVertical: 8 },
+  item: { flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: 999 },
 })

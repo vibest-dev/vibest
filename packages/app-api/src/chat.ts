@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
-import { type Attachment, type Draft, EMPTY, joined, type StoredWords, useDraft } from "./draft.ts"
+import { type Attachment, type Draft, EMPTY, joined, type Kept, type StoredWords, useDraft } from "./draft.ts"
 import { chatKey } from "./queries.ts"
 
 export interface Setting {
@@ -94,21 +94,23 @@ export const saidOf = ({ control, status, text }: Chat.Asked, models: readonly H
   return text === null ? null : `${asked}: ${text}`
 }
 
-interface Typed {
-  readonly controlId: string
-  readonly text: string
-}
-
-export const endedOf = (typed: readonly Typed[], controls: readonly Chat.Asked[], waited: ReadonlySet<string>) => {
-  const all = typed.map((each) => {
+export const settled = (now: Kept, controls: readonly Chat.Asked[]): Kept => {
+  const all = now.typed.map((each) => {
     const status = controls.find(({ controlId }) => controlId === each.controlId)?.status
 
-    return { each, status: status ?? (waited.has(each.controlId) ? "lost" : "waiting") }
+    return { each, status: status ?? (each.waited ? "lost" : "unknown") }
   })
 
+  if (all.every(({ each, status }) => status === "unknown" || (status === "waiting" && each.waited))) return now
+  const back = all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : []))
+
   return {
-    ended: all.flatMap(({ each, status }) => (status === "waiting" ? [] : [each])),
-    back: all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : [])),
+    ...joined({ text: back.join("\n\n"), files: [] }, now),
+    typed: all.flatMap(({ each, status }) => {
+      if (status === "waiting") return [{ ...each, waited: true }]
+
+      return status === "unknown" ? [each] : []
+    }),
   }
 }
 
@@ -166,14 +168,14 @@ export const useChat = ({
   const { api } = useApp()
   const [draft, setDraft] = useDraft(sessionId, stored)
   const [problem, setProblem] = useState<string | null>(null)
-  const [typed, setTyped] = useState<readonly Typed[]>([])
-  const waited = useRef<ReadonlySet<string>>(new Set())
   const [read, setRead] = useState<readonly string[]>([])
 
-  const { data: chat = NOTHING } = useQuery({
+  const { data } = useQuery({
     queryKey: chatKey(environmentId, sessionId),
     queryFn: () => api.chat({ sessionId, environmentId }),
   })
+
+  const chat = data ?? NOTHING
 
   const { data: models = [] } = useQuery({
     queryKey: ["models", environmentId, harness, provider],
@@ -181,7 +183,7 @@ export const useChat = ({
     enabled: chat.changes !== null,
   })
 
-  const putBack = useCallback((given: Draft) => setDraft((now) => joined(given, now)), [setDraft])
+  const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
 
   const send = useMutation({
     mutationFn: ({ text, files, delivery }: Draft & { readonly delivery: Delivery }) =>
@@ -232,7 +234,8 @@ export const useChat = ({
   const change = useMutation({
     mutationFn: ({ control }: { readonly control: Chat.Control; readonly text: string }) =>
       api.control({ sessionId, environmentId, control }),
-    onSuccess: ({ controlId }, asked) => setTyped((before) => [...before, { controlId, text: asked.text }]),
+    onSuccess: ({ controlId }, { text }) =>
+      setDraft((now) => ({ ...now, typed: [...now.typed, { controlId, text, waited: false }] })),
     onError: (_error, asked) => {
       putBack({ text: asked.text, files: [] })
       setProblem("Couldn't change the agent.")
@@ -240,15 +243,8 @@ export const useChat = ({
   })
 
   useEffect(() => {
-    const { ended, back } = endedOf(typed, chat.controls, waited.current)
-    const waiting = chat.controls.flatMap(({ controlId, status }) => (status === "waiting" ? [controlId] : []))
-
-    waited.current = new Set([...waited.current, ...waiting])
-
-    if (ended.length === 0) return
-    setTyped((before) => before.filter((each) => !ended.includes(each)))
-    putBack({ text: back.join("\n\n"), files: [] })
-  }, [chat.controls, putBack, typed])
+    if (data !== undefined) setDraft((now) => settled(now, data.controls))
+  }, [data, draft.typed, setDraft])
 
   const clear = () => {
     setProblem(null)
@@ -293,7 +289,7 @@ export const useChat = ({
 
       if (entered.type === "refused") return setProblem(entered.reason)
       clear()
-      setDraft(() => EMPTY)
+      setDraft((now) => ({ ...now, ...EMPTY }))
 
       if (entered.type === "message") send.mutate({ ...message, delivery: "queue" })
       else change.mutate({ control: entered.control, text: message.text })

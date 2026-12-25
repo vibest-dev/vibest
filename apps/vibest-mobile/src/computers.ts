@@ -6,6 +6,7 @@ export interface Computers {
   readonly demo: boolean
   readonly refresh: () => Promise<void>
   readonly wake: () => void
+  readonly readLists: () => Promise<void>
   readonly remove: (id: string) => Promise<void>
   readonly showDemo: () => Promise<void>
   readonly leaveDemo: () => Promise<void>
@@ -19,6 +20,7 @@ export const ComputersContext = createContext<Computers>({
   demo: false,
   refresh: nothing,
   wake: () => undefined,
+  readLists: nothing,
   remove: nothing,
   showDemo: nothing,
   leaveDemo: nothing,

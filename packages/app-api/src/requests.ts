@@ -24,9 +24,12 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
     onSettled: () => client.invalidateQueries({ queryKey }),
   })
 
+  const open = data?.filter(({ requestId }) => !answered.includes(requestId))
+  const unread = isError && !open?.length
+
   return {
-    requests: data?.filter(({ requestId }) => !answered.includes(requestId)),
-    requestsUnread: isError && data === undefined,
+    requests: unread ? undefined : open,
+    requestsUnread: unread,
     readRequests: () => void refetch(),
     problem,
     replying: reply.isPending,
