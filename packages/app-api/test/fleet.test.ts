@@ -16,7 +16,7 @@ const open = async () => {
 
   fleet.start()
   await until(() => fleet.getSnapshot().environments.filter((each) => each.status === "connected").length === 2)
-  await until(() => fleet.getSnapshot().projects.length === 5)
+  await until(() => fleet.getSnapshot().projects.length === 6)
 
   return fleet
 }
