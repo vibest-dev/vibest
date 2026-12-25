@@ -222,12 +222,15 @@ const make = Effect.gen(function* () {
 
       const slow = new Map<string, SlowRead>()
 
-      for (const row of rows)
-        if (row.type === "session.updated")
-          slow.set(row.data.session.sessionId, {
-            types: ["session.status"],
-            read: readGit(row.data.session.sessionId),
-          })
+      const mayHaveMovedGit = rows.flatMap((row) =>
+        row.type === "session.updated"
+          ? [row.data.session.sessionId]
+          : row.type === "session.transcript.changed"
+            ? [row.data.sessionId]
+            : [],
+      )
+
+      for (const id of mayHaveMovedGit) slow.set(id, { types: ["session.status"], read: readGit(id) })
 
       for (const id of projectIds)
         slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })
