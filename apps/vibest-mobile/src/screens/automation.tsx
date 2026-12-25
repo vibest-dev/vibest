@@ -63,11 +63,7 @@ function AutomationRow({ item, project, now }: { item: HubAutomation; project: s
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
-      trailing={
-        <StatusPill tone={away ? "idle" : toneOf(item, now)}>
-          {hasFailed(item, now) ? "Failed" : (STATUS_TEXT.get(item.status) ?? item.status)}
-        </StatusPill>
-      }
+      trailing={!away && hasFailed(item, now) ? <StatusPill tone="error">Failed</StatusPill> : null}
     />
   )
 }

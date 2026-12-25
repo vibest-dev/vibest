@@ -83,9 +83,9 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
     <Animated.View
       entering={FadeInUp.duration(motion.enter)}
       exiting={FadeOutUp.duration(motion.exit)}
-      style={[styles.place, { top: insets.top + space.sm }]}
+      style={[styles.place, { top: insets.top }]}
     >
-      <View style={[styles.banner, { backgroundColor: theme.raised, borderColor: theme.separator }]}>
+      <View style={[styles.banner, { backgroundColor: theme.card, borderColor: theme.separator }]}>
         <Pressable
           accessibilityLabel={`${title} needs you`}
           accessibilityRole="button"
@@ -98,10 +98,10 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
         >
           <HarnessIcon harness={harness} tone="needs-you" />
           <View style={styles.text}>
-            <Txt kind="subhead" numberOfLines={2} style={styles.title}>
+            <Txt kind="subhead" numberOfLines={1} style={styles.title}>
               {title} needs you
             </Txt>
-            <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={2}>
+            <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1}>
               {line.text}
             </Txt>
           </View>
@@ -133,9 +133,15 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     paddingRight: space.xs,
-    boxShadow: "0 8px 28px rgba(0, 0, 0, 0.18)",
   },
-  inner: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
+  inner: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
   text: { flex: 1 },
   title: { fontWeight: "600" },
 })
