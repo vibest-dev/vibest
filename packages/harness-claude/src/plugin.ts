@@ -396,12 +396,16 @@ export function register(on: On) {
     })
   }
 
-  const settled = (host: Host, { tool_use_id }: ToolCallInput) => {
+  const settled = (host: Host, { tool_use_id, agentId }: ToolCallInput) => {
     const call = asked.get(tool_use_id)
 
     if (call === undefined) return
     asked.delete(tool_use_id)
-    void report(host, hookRoute("claude", "request"), { type: "settled", ...call })
+    void report(host, hookRoute("claude", "request"), {
+      type: "settled",
+      ...call,
+      ...(agentId !== undefined && { agent_id: agentId }),
+    })
   }
 
   on("session.start", async ($, e, next) => {

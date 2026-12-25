@@ -85,14 +85,14 @@ describe("Claude plugin requests", () => {
     const h = host()
     await h.start()
     const input = { command: "npm test" }
-    const call = { tool: "Bash", tool_use_id: "t1", ...input }
+    const call = { tool: "Bash", tool_use_id: "t1", agentId: "a1", ...input }
     h.state.answer = (r) => (r.url.endsWith("/guard") ? { status: 200, body: {} } : { status: 204 })
     await h.hooks["tool.check"]!(h.$, { tool: "Bash", input, tool_use_id: "t1" }, async () => ({ decision: "ask" }))
     await h.hooks["tool.call"]!(h.$, call, (e: HookEvent) => h.hooks["tool.run"]!(h.$, e, async () => "ran"))
     await settle()
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/request")).map((r) => r.body),
-      [{ type: "settled", tool_name: "Bash", tool_input: input }],
+      [{ type: "settled", tool_name: "Bash", tool_input: input, agent_id: "a1" }],
     )
   })
 

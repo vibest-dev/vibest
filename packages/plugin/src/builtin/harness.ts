@@ -82,8 +82,7 @@ export interface TranscriptReader {
 }
 
 export interface HarnessRequest {
-  readonly toolName: string
-  readonly detail: string
+  readonly call: string
   readonly asks?: Omit<Request.Info, "requestId"> & { readonly answer: (answer: Request.Answer) => Schema.Json }
 }
 

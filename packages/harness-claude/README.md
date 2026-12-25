@@ -15,7 +15,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `
   vibestd answers with the hook output for the person's choice, and Claude closes the dialog. It is a command hook because
   Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to a day,
   as the dialog does; while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
-  call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }`. The waiting hook
+  call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }` with the agent that made it. The waiting hook
   then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two

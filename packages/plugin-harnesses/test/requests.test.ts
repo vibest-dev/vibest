@@ -183,10 +183,26 @@ describe("Claude's requests", () => {
     assert.strictEqual(asks?.asked.type, "permission")
   })
 
-  it("a call the terminal answered names the same tool and content, and asks nothing", () => {
-    assert.deepStrictEqual(claudeRequest({ type: "settled", tool_name: "Bash", tool_input: { command: "npm test" } }), {
-      toolName: "Bash",
-      detail: "npm test",
-    })
+  it("what the terminal answered is recognised by the agent that asked and by what it asked", () => {
+    const callOf = (event: Schema.JsonObject) => claudeRequest(event)?.call
+
+    const questionOf = (question: string) => ({ questions: [{ question, options: [{ label: "A" }, { label: "B" }] }] })
+
+    const events: ReadonlyArray<Schema.JsonObject> = [
+      { tool_name: "Bash", tool_input: { command: "npm test" } },
+      { tool_name: "Bash", tool_input: { command: "npm test" }, agent_id: "a1" },
+      { tool_name: "AskUserQuestion", tool_input: questionOf("Which one?") },
+      { tool_name: "AskUserQuestion", tool_input: questionOf("And then?") },
+      { tool_name: "ExitPlanMode", tool_input: { plan: "## One" } },
+      { tool_name: "ExitPlanMode", tool_input: { plan: "## Two" } },
+    ]
+
+    const asked = events.map((event) => callOf({ hook_event_name: "PermissionRequest", ...event }))
+    assert.deepStrictEqual(
+      events.map((event) => callOf({ type: "settled", ...event })),
+      asked,
+    )
+    assert.strictEqual(new Set(asked).size, events.length)
+    assert.isUndefined(claudeRequest({ type: "settled", ...events[0]! })?.asks)
   })
 })

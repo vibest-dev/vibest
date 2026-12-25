@@ -21,12 +21,15 @@ const Suggestion = Schema.Union([
 
 type Suggestion = typeof Suggestion.Type
 
-const Call = { tool_name: Schema.String, tool_input: Schema.Record(Schema.String, Schema.Json) }
+const Call = {
+  tool_name: Schema.String,
+  tool_input: Schema.Record(Schema.String, Schema.Json),
+  agent_id: Schema.optional(Schema.String),
+}
 
 const decodeAsked = Schema.decodeUnknownOption(
   Schema.Struct({
     hook_event_name: Schema.Literal("PermissionRequest"),
-    agent_id: Schema.optional(Schema.String),
     agent_type: Schema.optional(Schema.String),
     permission_mode: Schema.optional(Schema.String),
     permission_suggestions: Schema.optional(Schema.Json),
@@ -239,34 +242,40 @@ const permission = (
   }
 }
 
-const requestOf = (toolName: string, input: Schema.JsonObject, suggested?: Schema.Json) => {
+const saidBy = (toolName: string, input: Schema.JsonObject) => {
   switch (toolName) {
     case "AskUserQuestion":
-      return { toolName, detail: "", asks: questions(input) }
+      return JSON.stringify(input.questions)
     case "ExitPlanMode":
-      return { toolName, detail: "", asks: plan(input) }
-    default: {
-      const step = stepOf(toolName, input)
+      return T.field(input, ["plan"])
+    default:
+      return stepOf(toolName, input).detail
+  }
+}
 
-      return { toolName, detail: step.detail, asks: permission(step, input, suggested) }
-    }
+const callOf = (call: Schema.Struct.Type<typeof Call>) =>
+  JSON.stringify([call.agent_id, call.tool_name, saidBy(call.tool_name, call.tool_input)])
+
+const asksOf = (toolName: string, input: Schema.JsonObject, suggested: Schema.Json | undefined) => {
+  switch (toolName) {
+    case "AskUserQuestion":
+      return questions(input)
+    case "ExitPlanMode":
+      return plan(input)
+    default:
+      return permission(stepOf(toolName, input), input, suggested)
   }
 }
 
 export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
   const settled = Option.getOrUndefined(decodeSettled(event))
 
-  if (settled !== undefined) {
-    const { toolName, detail } = requestOf(settled.tool_name, settled.tool_input)
-
-    return { toolName, detail }
-  }
-
+  if (settled !== undefined) return { call: callOf(settled) }
   const asked = Option.getOrUndefined(decodeAsked(event))
 
   if (asked === undefined || asked.permission_mode === "dontAsk") return undefined
-  const { asks, ...call } = requestOf(asked.tool_name, asked.tool_input, asked.permission_suggestions)
+  const asks = asksOf(asked.tool_name, asked.tool_input, asked.permission_suggestions)
   const subagent = asked.agent_id === undefined ? undefined : asked.agent_type
 
-  return asks && { ...call, asks: { ...(subagent !== undefined && { subagent }), ...asks } }
+  return asks && { call: callOf(asked), asks: { ...(subagent !== undefined && { subagent }), ...asks } }
 }

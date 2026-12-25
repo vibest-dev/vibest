@@ -45,9 +45,8 @@ const command: Request.Asked = {
   ],
 }
 
-const asks = (toolName: string, asked: Request.Asked, subagent?: string): Harness.HarnessRequest => ({
-  toolName,
-  detail: toolName,
+const asks = (call: string, asked: Request.Asked, subagent?: string): Harness.HarnessRequest => ({
+  call,
   asks: {
     asked,
     ...(subagent !== undefined && { subagent }),
@@ -106,14 +105,16 @@ describe("what a session's harness asks the person", () => {
     }).pipe(Effect.scoped, Effect.provide(requests)),
   )
 
-  it.effect("a request that the terminal answered closes without an answer", () =>
+  it.effect("a request that the terminal answered closes without an answer, and the other one stays", () =>
     Effect.gen(function* () {
       const service = yield* SessionRequests.Service
-      const asking = yield* Effect.forkScoped(service.report(LEAD, asks("Bash", command)))
+      const first = yield* Effect.forkScoped(service.report(LEAD, asks("one", question)))
+      yield* Effect.forkScoped(service.report(LEAD, asks("two", question)))
       yield* Effect.yieldNow
-      assert.isUndefined(yield* service.report(LEAD, { toolName: "Bash", detail: "Bash" }))
-      assert.isUndefined(yield* Fiber.join(asking))
-      assert.deepStrictEqual(yield* service.list(LEAD), [])
+      const [, second] = yield* service.list(LEAD)
+      assert.isUndefined(yield* service.report(LEAD, { call: "one" }))
+      assert.isUndefined(yield* Fiber.join(first))
+      assert.deepStrictEqual(yield* service.list(LEAD), [second!])
     }).pipe(Effect.scoped, Effect.provide(requests)),
   )
 })

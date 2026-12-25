@@ -122,6 +122,14 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       .handleRaw("hook.request", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
           const { row, adapter } = yield* checkedHarness("hook.request", harness)
+          const process = processOf(reader(request.headers))
+
+          if (process !== undefined && process !== (yield* sessionStore.currentProcessId(row.id)))
+            return yield* new Forbidden({
+              method: "hook.request",
+              message: `process ${process} is not the one ${row.id} runs in now`,
+            })
+
           yield* transcriptChanged(row.id)
           const asked = requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
           const answer = asked && (yield* requests.report(row.id, asked))

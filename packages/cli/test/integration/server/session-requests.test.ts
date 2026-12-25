@@ -18,21 +18,22 @@ const OPTIONS: ReadonlyArray<Request.Option> = [
 const asking: HarnessDefinition = {
   ...PI,
   request: ({ type, command }) => {
-    const call = { toolName: "bash", detail: String(command) }
+    const call = String(command)
 
-    if (type !== "ask") return call
+    if (type !== "ask") return { call }
 
     const asked = {
       type: "permission",
+      toolName: "bash",
       kind: "command",
-      title: call.detail,
-      ...call,
+      title: call,
+      detail: call,
       facts: [],
       options: OPTIONS,
     } as const
 
     return {
-      ...call,
+      call,
       asks: { asked, answer: (answer) => (answer.type === "option" ? { [answer.optionId]: answer.text ?? "" } : null) },
     }
   },
@@ -46,19 +47,20 @@ test(
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
 
-    const report = (type: "ask" | "settled", command: string) =>
+    const report = (type: "ask" | "settled", command: string, process?: number) =>
       withHeaders(
         api["server.hook"]["hook.request"]({
           params: { harness: "pi" },
           payload: JSON.stringify({ type, command }),
         }),
-        sessionHeaders({ sessionId: id }),
+        sessionHeaders({ sessionId: id, ...(process !== undefined && { process }) }),
       )
 
     const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
     )
 
+    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", 999))), "Forbidden")
     const first = yield* Effect.forkScoped(report("ask", "npm test"))
     yield* until(listed, (open) => open.length === 1)
     const second = yield* Effect.forkScoped(report("ask", "npm run build"))

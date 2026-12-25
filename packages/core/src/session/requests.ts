@@ -16,7 +16,7 @@ type Asks = NonNullable<Harness.HarnessRequest["asks"]>
 interface Open {
   readonly sessionId: Session.Id
   readonly info: Request.Info
-  readonly call: Harness.HarnessRequest
+  readonly call: string
   readonly answered: Deferred.Deferred<Schema.Json | undefined>
   readonly answer: Asks["answer"]
 }
@@ -49,16 +49,13 @@ export const layer = Layer.effect(
 
     const changed = (sessionId: Session.Id) => bus.publish(Session.Event.RequestChanged, { sessionId })
 
-    const settle = (sessionId: Session.Id, { toolName, detail }: Harness.HarnessRequest) => {
-      const settled = [...open.values()].find(
-        ({ call, ...request }) =>
-          request.sessionId === sessionId && call.toolName === toolName && call.detail === detail,
-      )
+    const settle = (sessionId: Session.Id, call: string) => {
+      const settled = [...open.values()].find((request) => request.sessionId === sessionId && request.call === call)
 
       return settled === undefined ? Effect.void : Deferred.succeed(settled.answered, undefined)
     }
 
-    const ask = (sessionId: Session.Id, call: Harness.HarnessRequest, { answer, ...request }: Asks) =>
+    const ask = (sessionId: Session.Id, call: string, { answer, ...request }: Asks) =>
       Effect.acquireUseRelease(
         Effect.gen(function* () {
           const requestId = `req_${yield* nextId(yield* Clock.currentTimeMillis)}`
@@ -77,8 +74,8 @@ export const layer = Layer.effect(
       )
 
     return Service.of({
-      report: Effect.fn("SessionRequests.report")((id, request) =>
-        request.asks === undefined ? Effect.as(settle(id, request), undefined) : ask(id, request, request.asks),
+      report: Effect.fn("SessionRequests.report")((id, { call, asks }) =>
+        asks === undefined ? Effect.as(settle(id, call), undefined) : ask(id, call, asks),
       ),
       list: Effect.fn("SessionRequests.list")(function* (id) {
         yield* requireSession(sessionStore, id)
