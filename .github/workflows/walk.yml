@@ -9,15 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-latest, target: linux-x64 }
-          - { runner: macos-latest, target: darwin-arm64 }
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26
     env:
-      TARGET: ${{ matrix.target }}
+      TARGET: darwin-arm64
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -28,6 +22,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk-${{ matrix.target }}
+          name: walk-darwin-arm64
           path: walk-out/
           if-no-files-found: ignore
