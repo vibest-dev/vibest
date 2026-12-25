@@ -37,17 +37,6 @@ func (s *SseStream) Close() {
 	s.exchange.close()
 }
 
-func (s *SseStream) Next(out any) (bool, error) {
-	data, err := s.NextData()
-	if err != nil || data == nil {
-		return err != nil, err
-	}
-	if err := decodeInto(data, out); err != nil {
-		return true, decodeError("SSE event payload", data, err)
-	}
-	return true, nil
-}
-
 func (s *SseStream) NextData() ([]byte, error) {
 	for {
 		event, err := s.NextEvent()

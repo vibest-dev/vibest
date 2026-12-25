@@ -56,18 +56,6 @@ func (c *Client) WithoutTimeout() *Client {
 	return &cloned
 }
 
-func (c *Client) Headers() CallerHeaders {
-	return c.headers
-}
-
-func (c *Client) BuildURL(path string, query [][2]string) string {
-	return unixBaseURL + buildTarget(path, query)
-}
-
-func (c *Client) BuildURLWithQuery(path string, query any) string {
-	return c.BuildURL(path, QueryPairs(query))
-}
-
 func QueryPairs(query any) [][2]string {
 	object, ok := sock.Normalize(query).(*sock.Object)
 	if !ok {
@@ -109,28 +97,8 @@ func (c *Client) PostJSON(path string, body, out any) error {
 	return c.do("POST", path, nil, encodeBody(body), c.timeout, out)
 }
 
-func (c *Client) PostEmptyJSON(path string, out any) error {
-	return c.do("POST", path, nil, nil, c.timeout, out)
-}
-
 func (c *Client) PostNoContent(path string, body any) error {
 	return c.do("POST", path, nil, encodeBody(body), c.timeout, nil)
-}
-
-func (c *Client) PutJSON(path string, body, out any) error {
-	return c.do("PUT", path, nil, encodeBody(body), c.timeout, out)
-}
-
-func (c *Client) PatchJSON(path string, body, out any) error {
-	return c.do("PATCH", path, nil, encodeBody(body), c.timeout, out)
-}
-
-func (c *Client) DeleteJSON(path string, out any) error {
-	return c.do("DELETE", path, nil, nil, c.timeout, out)
-}
-
-func (c *Client) DeleteNoContent(path string) error {
-	return c.do("DELETE", path, nil, nil, c.timeout, nil)
 }
 
 func (c *Client) Answer(method, path string, query [][2]string, body any) ([]byte, error) {
@@ -183,14 +151,10 @@ func (c *Client) do(method, path string, query [][2]string, body []byte, timeout
 	if err != nil {
 		return err
 	}
-	if err := decodeInto(data, out); err != nil {
-		return decodeError("JSON response for "+path, data, err)
+	if err := Decode(data, out); err != nil {
+		return decodeError("JSON response for "+path, err)
 	}
 	return nil
-}
-
-func decodeInto(data []byte, out any) error {
-	return serdeUnmarshal(data, out)
 }
 
 type exchange struct {
@@ -358,6 +322,6 @@ func formEncode(text string) string {
 	return out.String()
 }
 
-func decodeError(context string, data []byte, err error) *ApiError {
+func decodeError(context string, err error) *ApiError {
 	return &ApiError{Kind: ErrDecode, Context: context, Source: err}
 }
