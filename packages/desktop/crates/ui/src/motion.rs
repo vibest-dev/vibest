@@ -20,7 +20,7 @@ pub const GLIDE: Easing = Easing::cubic(0.22, 1.0, 0.36, 1.0);
 pub const POP: Easing = Easing::cubic(0.2, 1.4, 0.4, 1.0);
 
 /// The window's panes. One turned round on its way goes on from where it is.
-pub const PANEL: Spring = Spring::new(0.18, 0.0);
+pub const PANEL: Spring = Spring::new(0.09, 0.0);
 
 /// A way to a new place that takes this long.
 pub const fn glide(seconds: f32) -> Anim {

@@ -68,11 +68,11 @@ const LOCATE_ON_PATH =
 const VERSION_TIMEOUT = Duration.seconds(3)
 const LOGIN_SHELL_TIMEOUT = Duration.seconds(8)
 
-const pathIn = (env: string) =>
+const valueIn = (env: string, name: string) =>
   env
     .split("\n")
-    .findLast((line) => line.startsWith("PATH="))
-    ?.slice("PATH=".length)
+    .findLast((line) => line.startsWith(`${name}=`))
+    ?.slice(name.length + 1)
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -104,6 +104,7 @@ export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly lookUp: (id: string) => Effect.Effect<boolean>
   readonly path: Effect.Effect<string>
+  readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
   readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly upgrade: (id: string) => Effect.Effect<HarnessUpgradePlan | undefined>
   readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
@@ -283,13 +284,17 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       )
 
-  const [loginPath, forgetLoginPath] = yield* Effect.cachedInvalidateWithTTL(
+  const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
     spawner.string(ChildProcess.make(loginShell, ["-lic", "env"], { stdin: "ignore", extendEnv: true })).pipe(
       Effect.timeoutOption(LOGIN_SHELL_TIMEOUT),
-      Effect.map((out) => pathIn(Option.getOrElse(out, () => ""))),
-      Effect.orElseSucceed(() => undefined),
+      Effect.map(Option.getOrElse(() => "")),
+      Effect.orElseSucceed(() => ""),
     ),
     Duration.infinity,
+  )
+
+  const loginEnv = Effect.fn("Harness.loginEnv")((name: string) =>
+    Effect.map(loginShellEnv, (env) => valueIn(env, name) || undefined),
   )
 
   const widenTo = (login: string) => {
@@ -297,7 +302,7 @@ export const make = Effect.gen(function* () {
   }
 
   const onLoginPath = (binary: string) =>
-    Effect.flatMap(loginPath, (login) =>
+    Effect.flatMap(loginEnv("PATH"), (login) =>
       login === undefined
         ? Effect.succeed(undefined)
         : locateOn(login, binary).pipe(
@@ -313,7 +318,7 @@ export const make = Effect.gen(function* () {
 
   const locatedAfresh = (binary: string) =>
     Effect.flatMap(located(binary), (found) =>
-      found !== undefined ? Effect.succeed(found) : Effect.andThen(forgetLoginPath, onLoginPath(binary)),
+      found !== undefined ? Effect.succeed(found) : Effect.andThen(forgetLoginShellEnv, onLoginPath(binary)),
     )
 
   const stampOf = (binary: string) =>
@@ -441,6 +446,7 @@ export const make = Effect.gen(function* () {
       }),
     ),
     path: Effect.sync(() => runPath),
+    loginEnv,
     version,
     upgrade,
     seen,

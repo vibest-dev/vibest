@@ -358,6 +358,7 @@ tool input beyond its path, tool output or error text (a failed tool call says o
 offset on.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
-read along its active branch (a rewound branch is left out; a compaction continues from the record before it). agy's is
+or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
+its active branch (a rewound branch is left out; a compaction continues from the record before it). agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
 so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.

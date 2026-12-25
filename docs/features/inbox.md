@@ -93,7 +93,7 @@ A repeated inbound transfer id never queues a second message, even when an outbo
 ## S11. Claude root session inbox
 
 A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
-and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
+and is recorded as that execution's input; a message from a session still arrives as the line `Message from @General · <title> (<id>)` with its full text as context, also after the
 conversation is cleared, and after the root session is stopped and resumed on the same conversation in a new pane.
 
 ## S12. Pi root session inbox and its screen

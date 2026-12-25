@@ -227,7 +227,8 @@ export const claudeTranscript: T.Decode = (lines) => {
 
 export const claudeTranscriptPath = (source: {
   readonly userHome: string
+  readonly configDir?: string | undefined
   readonly directory: string
   readonly harnessSessionId: string
 }) =>
-  `${source.userHome}/.claude/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
+  `${source.configDir ?? `${source.userHome}/.claude`}/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`

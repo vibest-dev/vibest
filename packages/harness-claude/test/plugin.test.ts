@@ -1,217 +1,20 @@
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
+import { assert, describe, it } from "@effect/vitest"
 
-import { afterAll, assert, describe, it } from "@effect/vitest"
-import type { Taken } from "@vibest/schema/session"
-
-type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
-
-type HookEvent = { readonly [key: string]: Json }
-
-type HookFilter = { readonly component?: string; readonly tool?: string }
-
-type Plugin = {
-  register: (
-    on: (event: string, a: HookFilter | Function, b?: Function) => { catch: (handler: Function) => void },
-  ) => void
-  RETRY_MS: number
-  QUEUED_START_MS: number
-  POLL_FAILURES_SHOWN: number
-  GUARD_BACKOFF_MS: ReadonlyArray<number>
-  UNREACHABLE: string
-}
-
-const built = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-claude-plugin-"))
-const pkg = path.join(import.meta.dirname, "..")
-const r = childProcess.spawnSync("bun", ["script/build.ts", built, "0.0.0-test"], { cwd: pkg, encoding: "utf8" })
-
-if (r.status !== 0) throw new Error(`build failed: ${r.stderr}`)
-
-const hooks = JSON.parse(fs.readFileSync(path.join(built, "hooks/hooks.json"), "utf8")) as { modules: string[] }
-const plugin = (await import(path.join(built, "hooks", hooks.modules[0]!))) as Plugin
-
-afterAll(() => fs.rmSync(built, { recursive: true, force: true }))
-
-const settle = async () => {
-  for (let i = 0; i < 200; i++) await Promise.resolve()
-}
-
-type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
-
-type Answer = { status: number; body?: unknown } | Error
-
-const SESSION = {
-  VIBEST_SESSION_ID: "a1a10001-a1a1-4a1a-8a1a-a1a10001a1a1",
-  VIBEST_HOME: "/vh",
-}
-
-const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
-
-const host = (env: Record<string, string> = SESSION, launch?: number) => {
-  const hooks: Record<string, Function> = {}
-  const catches: Record<string, Function> = {}
-
-  const on = (event: string, a: HookFilter | Function, b?: Function) => {
-    hooks[event] = (b ?? a) as Function
-
-    return { catch: (handler: Function) => void (catches[event] = handler) }
-  }
-
-  const requests: Request[] = []
-  const submitted: string[] = []
-  const waits: Array<boolean | undefined> = []
-  const statuses: Array<string | undefined> = []
-  const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
-  const aborted: Array<string | undefined> = []
-
-  const state = {
-    conversation: "c1",
-    redraws: 0,
-    answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
-    submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
-    box: "",
-    rateLimits: undefined as ReadonlyArray<{ kind: string; percentUsed: number; resetsAt?: string }> | undefined,
-  }
-
-  const $ = {
-    env: { get: async (name: string) => env[name] },
-    session: {
-      id: async () => state.conversation,
-      cwd: async () => "/work",
-      usage: async () => {
-        if (state.rateLimits === undefined) throw new Error("no usage in this test")
-
-        return { rateLimits: state.rateLimits }
-      },
-    },
-    plugin: { name: "vibest", root: "/p" },
-    http: {
-      fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
-        const request = { url, socketPath: init.socketPath, headers: init.headers, body: JSON.parse(init.body) }
-        requests.push(request)
-
-        const a =
-          launch !== undefined && url.endsWith("/api/hook/claude/ready")
-            ? { status: 200, body: { executionId: launch } }
-            : await state.answer(request)
-
-        if (a instanceof Error) throw a
-
-        return {
-          status: a.status,
-          ok: a.status < 300,
-          headers: {},
-          text: a.body === undefined ? "" : JSON.stringify(a.body),
-        }
-      },
-    },
-    prompt: {
-      submit: (input: { text: string; wait?: boolean }) => {
-        submitted.push(input.text)
-        waits.push(input.wait)
-
-        return state.submit(input.text)
-      },
-      read: async () => ({ text: state.box, cursor: state.box.length }),
-    },
-    ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
-    turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
-    process: { run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }) },
-    clock: {
-      after: (ms: number, fn: () => void) => {
-        const t = { ms, fn, cancelled: false }
-        after.push(t)
-
-        return { cancel: () => void (t.cancelled = true) }
-      },
-    },
-  }
-
-  plugin.register(on)
-  const pass = async (e: HookEvent) => e
-
-  return {
-    hooks,
-    catches,
-    requests,
-    $,
-    submitted,
-    waits,
-    statuses,
-    aborted,
-    state,
-    paths: () =>
-      requests.flatMap((r) => {
-        const p = r.url.replace("http://vibestd", "")
-
-        return p === "/api/inbox/wait" ? [] : [p]
-      }),
-    start: async () => {
-      await hooks["session.start"]!($, { cwd: "/work" }, pass)
-      await settle()
-    },
-    tick: async (ms?: number) => {
-      const due = (t: { ms: number }) => (ms === undefined ? t.ms === 0 || t.ms === plugin.RETRY_MS : t.ms === ms)
-
-      for (const t of after.filter((t) => due(t) && !t.cancelled)) {
-        t.cancelled = true
-        t.fn()
-      }
-
-      await settle()
-    },
-    turnStart: async (text: string, turnId: string) => {
-      await hooks["turn.start"]!($, { text, turnId }, pass)
-      await settle()
-    },
-    draw: async () => {
-      const r = await hooks["ui.render"]!($, { component: "AbovePrompt" }, async () => "drawn")
-      await settle()
-
-      return r
-    },
-    prompt: (text: string, origin: HookEvent) => hooks["prompt.submit"]!($, { text, origin }, pass),
-    executionComplete: (event: HookEvent) => hooks["turn.complete"]!($, event, pass),
-    preTool: (event: HookEvent) => hooks["tool.call"]!($, event, pass),
-    fire: async (ms: number) => {
-      for (const t of after.filter((t) => t.ms === ms && !t.cancelled)) {
-        t.cancelled = true
-        t.fn()
-      }
-
-      await settle()
-    },
-  }
-}
-
-const batch = (execution: number, detail: (typeof Taken.Encoded)["detail"], content: string) => ({
-  status: 200,
-  body: { messageIds: [execution], content, detail },
-})
-
-const ownSubmit = { kind: "plugin", name: "vibest" }
-
-const accepted = (r: Request) => {
-  const body = r.body as { messageIds?: ReadonlyArray<number>; refused?: boolean }
-
-  return body.messageIds !== undefined && body.refused !== true
-    ? { status: 200, body: { executionId: body.messageIds[0] } }
-    : undefined
-}
-
-const inTurn = (r: Request) => (r.body as { turn?: boolean }).turn === true
-
-const inbox = (r: Request, takes: Array<Answer>, steers: Array<Answer> = []): Answer =>
-  accepted(r) ??
-  (r.url.endsWith("/wait")
-    ? { status: 200, body: { ready: takes.length + steers.length > 0 } }
-    : r.url.endsWith("/take")
-      ? ((inTurn(r) ? steers : takes).shift() ?? { status: 204 })
-      : { status: 204 })
-
-const idleTakes = (h: { requests: Request[] }) => h.requests.filter((r) => r.url.endsWith("/take") && !inTurn(r))
+import {
+  accepted,
+  batch,
+  host,
+  idleTakes,
+  inbox,
+  inTurn,
+  ownSubmit,
+  plugin,
+  SESSION,
+  settle,
+  WORKER,
+  type Answer,
+  type HookEvent,
+} from "./host.ts"
 
 describe("Claude plugin interrupt", () => {
   const interrupting = (h: ReturnType<typeof host>, typed: Array<number>) => {
@@ -524,7 +327,6 @@ describe("Claude plugin inbox", () => {
 
     const first = [
       "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
-      "hello",
       "",
       "Message from Vibest",
       "gone",
@@ -566,172 +368,52 @@ describe("Claude plugin inbox", () => {
     )
   })
 
-  it("a prompt typed over a running turn holds the inbox until its own turn has ended, and is reported when that turn starts", async () => {
+  it("messages of one sender show the same line and each gets its own text, also after one entered without this hook", async () => {
     const h = host()
-    const takes: Array<Answer> = []
-    h.state.answer = (r) => inbox(r, takes)
-    await h.start()
-    await h.prompt("typed now", { kind: "composer" })
-    await h.turnStart("typed now", "t1")
-    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
-    const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
-    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now" }])
-    await h.hooks["prompt.submit"]!(
-      h.$,
-      { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
-      async (e: HookEvent) => e,
-    )
-    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 0, "no take while the typed prompt waits its turn")
-    await h.turnStart("queued over", "t2")
-    assert.deepStrictEqual(prompts().at(-1), {
-      type: "input",
-      text: "queued over",
-    })
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 0, "no take while the typed turn runs")
-    await h.executionComplete({ reason: "answer", answer: "second", turnId: "t2" })
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 1)
-  })
 
-  it("a prompt typed over a running turn is reported when its turn starts and takes nothing", async () => {
-    const h = host()
-    h.state.answer = (r) => inbox(r, [])
-    await h.start()
-    await h.prompt("typed now", { kind: "composer" })
-    await h.turnStart("typed now", "t1")
-    await h.hooks["prompt.submit"]!(
-      h.$,
-      { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
-      async (e: HookEvent) => e,
-    )
-    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
-    await h.turnStart("queued over", "t2")
-    await settle()
-    assert.deepStrictEqual(
-      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
-      [
-        { type: "input", text: "typed now" },
-        { type: "input", text: "queued over" },
-      ],
-    )
-    assert.isFalse(h.requests.some((r) => (r.body as { wake?: string }).wake !== undefined))
-  })
-
-  it("a prompt Claude never starts after the turn it was typed over stops holding the inbox", async () => {
-    const h = host()
-    const takes: Array<Answer> = []
-    h.state.answer = (r) => inbox(r, takes)
-    await h.start()
-    await h.turnStart("first", "t1")
-    await h.hooks["prompt.submit"]!(
-      h.$,
-      { text: "withdrawn", origin: { kind: "composer" }, turnId: "t1" },
-      async (e: HookEvent) => e,
-    )
-    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
-    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 0)
-    await h.tick(plugin.QUEUED_START_MS)
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 1)
-  })
-
-  it("a turn's end report that has to be retried still reaches vibestd before the next typed prompt", async () => {
-    const h = host()
-    let failed = false
-    h.state.answer = (r) => {
-      if (r.url.endsWith("/execution-end") && !failed) {
-        failed = true
-
-        return { status: 503, body: {} }
-      }
-
-      return inbox(r, [])
+    const sender = {
+      type: "session" as const,
+      environmentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      sessionId: "ses_6b8b00e4111141118111111111",
     }
 
+    const line = "Message from ses_6b8b00e4111141118111111111"
+
+    const takes = ["one", "two", "three"].map((text, i) => batch(i + 1, [{ sender, text }], `full ${text}`))
+    h.state.answer = (r) => inbox(r, takes)
     await h.start()
-    await h.turnStart("first", "t1")
-    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
-    const typed = h.prompt("next", { kind: "composer" })
-    await h.tick()
-    await h.tick()
-    await typed
 
-    const hooks = h.requests
-      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
-      .map((r) => r.url.split("/").at(-1))
+    const next = async () => {
+      await h.tick()
+      await h.draw()
+    }
 
-    assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
+    const end = () => h.executionComplete({ reason: "answer", answer: "done" })
+    const context = async () => ((await h.prompt(line, ownSubmit)) as { context: string[] }).context
+
+    await next()
+    assert.deepStrictEqual(await context(), ["full one"])
+    await end()
+    await next()
+    await end()
+    await next()
+    assert.deepStrictEqual(await context(), ["full three"])
+    assert.deepStrictEqual(h.submitted, [line, line, line])
   })
 
-  it("a prompt typed while idle holds the inbox from its submit until its turn starts", async () => {
+  it("a subagent that starts a turn while the session is idle does not hold the inbox", async () => {
     const h = host()
     const takes: Array<Answer> = []
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
-    let release = () => {}
-    const started = new Promise<void>((resolve) => (release = resolve))
-
-    const entering = h.hooks["prompt.submit"]!(
-      h.$,
-      { text: "typed", origin: { kind: "composer" } },
-      async (e: HookEvent) => {
-        await started
-
-        return e
-      },
-    )
-
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.hooks["turn.start"]!(h.$, { text: "go on", turnId: "a1", agentId: "agent-1" }, async (e: HookEvent) => e)
     takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     await h.tick()
-    assert.lengthOf(idleTakes(h), 0, "no take while the typed prompt enters")
-    await h.turnStart("typed", "t1")
-    release()
-    await entering
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 0, "no take while its turn runs")
-    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
-    await h.tick()
     assert.lengthOf(idleTakes(h), 1)
-  })
-
-  it("a prompt typed while a take is in flight is reported first, and the taken batch waits for its turn's end", async () => {
-    const h = host()
-    let answerTake = (_a: Answer) => {}
-    const held = new Promise<Answer>((resolve) => (answerTake = resolve))
-    h.state.answer = (r) => (r.url.endsWith("/take") ? held : inbox(r, [batch(5, [], "unused")]))
-    await h.start()
-    await h.tick()
-    assert.lengthOf(idleTakes(h), 1)
-    await h.prompt("TYPED-ASK", { kind: "composer" })
-    await h.turnStart("TYPED-ASK", "t1")
-    answerTake(batch(5, [{ sender: { type: "vibest" }, text: "BATCH" }], "BATCH"))
-    await settle()
     await h.draw()
-    assert.deepStrictEqual(h.submitted, [], "no submit while the typed turn runs")
-    await h.executionComplete({ reason: "answer", answer: "typed-answer", turnId: "t1" })
-    await settle()
-    await h.draw()
-    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nBATCH"])
-    await h.prompt("Message from Vibest\nBATCH", ownSubmit)
-    await settle()
-
-    const reports = h.requests.flatMap((r) =>
-      r.url.endsWith("/prompt") || r.url.endsWith("/execution-end") ? [r.body] : [],
-    )
-
-    assert.deepStrictEqual(reports, [
-      { type: "input", text: "TYPED-ASK" },
-      {
-        type: "execution.end",
-        reply: "typed-answer",
-      },
-      { type: "accepted", messageIds: [5] },
-    ])
+    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nlater"])
   })
 
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {

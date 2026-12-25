@@ -98,7 +98,8 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
         let bar = k.scroll_bar(contents.scroll(ScrollSpec::default()));
-        col().h_full().min_w(0.0).child(bar)
+        let column = col().key(format!("{name}-{part}-column"));
+        column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
     let list = match detail {

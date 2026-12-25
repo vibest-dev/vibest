@@ -186,7 +186,7 @@ export const claudeEntry = async (
   const result = async (sub: string, title: string, marker: string, before: number) => {
     await until(`the ${marker} result delivered`, () => delivered(sub) > before, 180_000)
 
-    return shown(`Message from @General · ${title} (${sub})\ndone-${marker}`, marker)
+    return shown(`Message from @General · ${title} (${sub})`, marker)
   }
 
   const enter = () => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: ["enter"] })
@@ -358,13 +358,14 @@ const checks: ReadonlyArray<Check> = [
             `a context with done-${own} also holds done-${other}`,
           )
 
-        for (const [sub, title, marker] of [
-          [a, "Answer probe alpha", "cmalpha"],
-          [b, "Answer probe beta", "cmbeta"],
+        for (const [sub, title] of [
+          [a, "Answer probe alpha"],
+          [b, "Answer probe beta"],
         ] as const) {
-          const line = `Message from @General · ${title} (${sub})\ndone-${marker}`
-          const n = entries.filter((e) => e.type === "user" && e.text.includes(line)).length
-          expect(n === 1, `the line for ${sub} shows ${n} times`)
+          const line = `Message from @General · ${title} (${sub})`
+          const lines = entries.filter((e) => e.type === "user" && e.text.includes(line))
+          expect(lines.length === 1, `the line for ${sub} shows ${lines.length} times`)
+          expect(!lines[0]!.text.includes("done-"), `the line for ${sub} shows more than its header: ${lines[0]!.text}`)
         }
 
         const exchange = async (marker: string) => {
@@ -642,7 +643,7 @@ const checks: ReadonlyArray<Check> = [
             fact("type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = ?") === 1,
           `the send ${sent()[0]!.id} has not exactly one session.inbox.enqueued and one session.inbox.delivered`,
         )
-        const line = `Message from @General · Send probe (${sub})\nhello-claude`
+        const line = `Message from @General · Send probe (${sub})`
         await until(
           "the line and the <vibest-agent-message> in the root session's conversation",
           async () => {
