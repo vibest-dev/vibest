@@ -9,7 +9,7 @@ import { chosenHarness, usable } from "@vibest/state/start"
 import { environmentPlace, isDisconnected } from "@vibest/state/vibest-model"
 import { Predicate } from "effect"
 import { useRouter } from "expo-router"
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
@@ -57,6 +57,8 @@ const placeOf = ({ member }: ProjectPlace): Place => ({
 
 type Open = "project" | "role" | "files" | null
 
+const NOT_SENT = "The agent started, but your task did not reach it"
+
 const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
     ? `Agents run in a terminal, and ${host} has none open. Run \`vibest\` there once, then try again.`
@@ -75,7 +77,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const [task, setTask] = useState("")
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
-  const started = useRef<string | null>(null)
+  const [launched, setLaunched] = useState<string | null>(null)
   const close = () => setOpen(null)
 
   const known = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
@@ -96,17 +98,17 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   })
 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
-  const harness = chosenHarness(view.harnesses, role?.harness ?? harnessId)
+  const harness = chosenHarness(view.harnesses, harnessId)
   const prompt = task.trim()
   const large = tooLarge(files)
 
   const start = useMutation({
     mutationFn: async (request: LaunchRequest) => {
-      if (files.length === 0) return api.launch({ ...request, prompt })
+      if (launched === null && files.length === 0) return api.launch({ ...request, prompt })
 
-      const sessionId = started.current ?? (await api.launch(request))
+      const sessionId = launched ?? (await api.launch(request))
 
-      started.current = sessionId
+      setLaunched(sessionId)
       await api.sendToSession({
         sessionId,
         environmentId: request.environmentId,
@@ -152,8 +154,8 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
             {start.error === null ? null : (
               <Callout
                 icon={ICONS.error}
-                text={whyNot(start.error, host)}
-                title="Couldn't start the agent"
+                text={launched === null ? whyNot(start.error, host) : "It is still here. Send it again."}
+                title={launched === null ? "Couldn't start the agent" : NOT_SENT}
                 tone="error"
               />
             )}
@@ -166,7 +168,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               }
               testID="start-agent"
             >
-              Start agent
+              {launched === null ? "Start agent" : "Send the task"}
             </Button>
           </View>
         }
@@ -202,7 +204,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
             <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false}>
               {view.harnesses.map((each) => (
                 <Chip
-                  disabled={!usable(each)}
+                  disabled={launched !== null || !usable(each)}
                   key={each.id}
                   label={
                     usable(each)
@@ -221,7 +223,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
           <ListRow
             chevron
             detail={role?.agentId ?? "None"}
-            disabled={roles.data === undefined || roles.data.length === 0}
+            disabled={launched !== null || roles.data === undefined || roles.data.length === 0}
             leading={<RowIcon name={ICONS.role} />}
             onPress={() => setOpen("role")}
             testID="role"
@@ -230,6 +232,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
           <ListRow
             chevron
             detail={place.group.label}
+            disabled={launched !== null}
             label={`Project: ${place.group.label}`}
             leading={<RowIcon name={ICONS.projects} />}
             onPress={() => setOpen("project")}
@@ -250,7 +253,6 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                   leading={<ProjectMark name={each.group.label} />}
                   onPress={() => {
                     tap()
-                    started.current = null
                     setPicked(placeOf(each))
                     close()
                   }}
@@ -278,6 +280,8 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                 onPress={() => {
                   tap()
                   setRoleId(each.agentId)
+
+                  if (each.harness !== undefined) setHarnessId(each.harness)
                   close()
                 }}
                 subtitle={each.description}
