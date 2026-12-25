@@ -1,15 +1,22 @@
 //! From features/panes/src/tabs.rs at 052e32768; changed: for every row of tabs.
 //!
 //! A row of tabs that may not all fit: it scrolls, keeps the chosen tab in view, and lists those out of sight in menus
-//! beside it.
+//! beside it. What is dragged goes between two of its tabs.
 
-use rune::{El, ScrollPos, Tx};
+use std::any::Any;
+use std::collections::HashMap;
+
+use rune::{El, PayloadHover, PointerEvent, ScrollPos, Tx, el};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::out_of_sight;
 
 use crate::style::TAB_HEIGHT;
+use crate::theme::Palette;
+
+/// How thick the line is where a tab goes.
+const LINE: f32 = 2.0;
 
 /// How wide each of these tabs is, and their row. As many show as fit at about their `usual` width, and share the room up
 /// to that width. What they leave stays free, so that the others are out of sight whole.
@@ -22,16 +29,41 @@ pub fn short_tabs(room: f32, tabs: usize, usual: f32) -> (f32, f32) {
     (width, row.max(0.0))
 }
 
-/// What of a row is out of sight. Each row has a slot for it.
-#[derive(Default)]
+/// How a row is scrolled, and what of it is out of sight.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Unseen {
     /// How many tabs are out of sight before and after what shows of the row.
     tabs: (usize, usize),
-    /// How wide the row was last laid out.
+    /// Where the row begins in the window and how wide it is, as it was last laid out.
+    left: f32,
     width: f32,
+    offset: f32,
+    /// What is dragged now goes before the tab at this place.
+    gap: Option<usize>,
+}
+
+/// Every row of tabs, by its key.
+pub(crate) static ROWS: Slot<HashMap<String, Unseen>> = Slot::new();
+
+/// How the row with this key is scrolled.
+pub fn unseen(app: &App, key: &str) -> Unseen {
+    app[&ROWS].get(key).copied().unwrap_or_default()
 }
 
 impl Unseen {
+    /// The place between the tabs that is nearest a point of the window: 0 before the first one.
+    fn gap_at(&self, x: f32, tabs: usize, step: f32) -> usize {
+        let at = (x - self.left + self.offset) / step;
+        (at.round().max(0.0) as usize).min(tabs)
+    }
+
+    /// The line where the tab that is dragged now goes, in a row `wide` with one tab `step` after the other.
+    pub fn line(&self, step: f32, wide: f32, p: &Palette) -> Option<El> {
+        let x = self.gap? as f32 * step - (PANEL_TAB_GAP + LINE) / 2.0;
+        let line = el().key("drop-line").absolute(x.clamp(0.0, wide - LINE), 0.0);
+        Some(line.size(LINE, TAB_HEIGHT).radius(LINE / 2.0).fill(p.foreground))
+    }
+
     pub fn before<'a, T>(&self, tabs: &'a [T]) -> &'a [T] {
         &tabs[..self.tabs.0.min(tabs.len())]
     }
@@ -61,32 +93,56 @@ pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> 
 }
 
 /// Makes the row with this key scroll. Tab after tab stands `step` further.
-pub fn scrolls(
-    row: El,
-    key: &'static str,
-    unseen: &'static Slot<Unseen>,
-    tabs: usize,
-    step: f32,
-    chosen: Option<String>,
-) -> El {
+pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<String>) -> El {
+    let (scrolled, laid_out) = (key.to_string(), key.to_string());
     row.key(key)
         .scroll_x()
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let now = out_of_sight(tabs, step, at.viewport[0], at.offset[0]);
-            match app[unseen].tabs == now {
+            let row = app[&ROWS].entry(scrolled.clone()).or_default();
+            row.offset = at.offset[0];
+            match row.tabs == now {
                 true => tx.live_only(),
-                false => app[unseen].tabs = now,
+                false => row.tabs = now,
             }
         })
         // The chosen tab stays in view when the row gets narrower.
-        .on_layout_tx(move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
-            if app[unseen].width == width {
+        .on_layout_tx(move |app: &mut App, [left, _, width, _], tx: &mut Tx| {
+            let row = app[&ROWS].entry(laid_out.clone()).or_default();
+            row.left = left;
+            if row.width == width {
                 return tx.live_only();
             }
-            app[unseen].width = width;
+            row.width = width;
             if let Some(tab) = &chosen {
-                tx.scroll_into_view_in(key, tab.as_str());
+                tx.scroll_into_view_in(laid_out.as_str(), tab.as_str());
             }
+        })
+}
+
+/// Lets `T` be dropped between the tabs of the row with this key, anywhere on the bar in which that stands. `offers` says
+/// whether the row takes it, and `drop` gets the place: 0 before the first tab. The row draws [`Unseen::line`] until then.
+pub fn takes_between<T: Any + Send + Sync>(
+    bar: El,
+    key: &str,
+    tabs: usize,
+    step: f32,
+    offers: impl Fn(&App, &T) -> bool + 'static,
+    drop: impl Fn(&mut App, &T, usize, &mut Tx) + 'static,
+) -> El {
+    let (hovered, dropped) = (key.to_string(), key.to_string());
+    bar.accepts_payload(move |app: &App, moved| moved.downcast_ref::<T>().is_some_and(|moved| offers(app, moved)))
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+            let row = unseen(app, &hovered);
+            let gap = hover.point().map(|at| row.gap_at(at.window_x, tabs, step));
+            match row.gap == gap {
+                true => tx.live_only(),
+                false => app[&ROWS].entry(hovered.clone()).or_default().gap = gap,
+            }
+        })
+        .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
+            let gap = unseen(app, &dropped).gap_at(at.window_x, tabs, step);
+            drop(app, moved, gap, tx);
         })
 }
 
@@ -103,5 +159,19 @@ mod tests {
         assert_eq!(short_tabs(270.0, 3, 140.0), (133.0, 270.0));
         assert_eq!(short_tabs(340.0, 4, 140.0), (140.0, 284.0));
         assert_eq!(short_tabs(190.0, 2, 140.0), (140.0, 140.0));
+    }
+
+    #[test]
+    fn a_tab_goes_where_it_is_dropped_between_two_others() {
+        let row = Unseen {
+            left: 200.0,
+            offset: 50.0,
+            ..Unseen::default()
+        };
+        // Three tabs of 100 points each, the first one half out of sight.
+        assert_eq!(
+            [0.0, 190.0, 210.0, 290.0, 310.0, 900.0].map(|x| row.gap_at(x, 3, 100.0)),
+            [0, 0, 1, 1, 2, 3]
+        );
     }
 }

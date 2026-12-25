@@ -4,26 +4,25 @@
 //! The terminals of the tab on screen, side by side when it is split: which of them has the keyboard, the dividers that
 //! are dragged to give them other sizes, and the drag that moves one to another place in the tab.
 
-use rune::{Cursor, Cx, Drag, El, Phase, Tx, col, el};
+use rune::{Cx, El, Tx, col, el};
 use rune_kit::KitCx as _;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
-use vibest_ui::style::{EDGE, GAP, RADIUS_SMALL, ROW_HEIGHT};
+use vibest_state::split_layout::{Side, SplitLayout};
+use vibest_ui::split::{divider, movable, place, takes};
+use vibest_ui::style::{EDGE, GAP, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::pane_head::{self, Head};
 use crate::{PANES, close, contents, focus, peek};
 
 const ROOM: &str = "panes";
-/// A press that moves less than this is a click.
-const STILL: f32 = 4.0;
 
-/// A pane that is dragged, and where it goes when it is dropped now: to a side of another one, or in its place.
-pub struct Dragged {
+/// A pane that is dragged to another place.
+#[derive(Clone)]
+struct Moved {
     pane: String,
-    to: Option<(String, Option<Side>)>,
 }
 
 /// How the tab on screen is arranged, when it has more than one pane.
@@ -58,7 +57,7 @@ pub fn resize(app: &mut App, side: Side, by: f32) {
         Side::Left | Side::Right => width,
         Side::Up | Side::Down => height,
     };
-    app[&STORE].arrange_panes(|shown| shown.resize(layout.focused(), side, by / along.max(1.0)));
+    app[&STORE].arrange_panes(|shown| shown.resize(layout.focused(), side, by, along.max(1.0)));
 }
 
 /// Lets one pane fill the tab on screen, or shows them all again.
@@ -101,7 +100,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let layout = store.splits().of(&tab.key());
     let is_split = layout.is_split();
-    let dragged = app[&PANES].dragged.as_ref();
+    let can_move = is_split && layout.zoomed().is_none();
     let looked_into = peek::pane(app);
     let fade = app[&FILES].settings().pane_fade as f32;
     let mut parts = vec![];
@@ -113,14 +112,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 tab,
                 layout: &layout,
                 pane,
-                is_held: dragged.is_some_and(|dragged| dragged.pane == pane),
             };
-            let moved = pane.to_string();
-            let line = pane_head::view(app, &head, &k);
-            line.on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-                let at = ((x + drag.x) / width, (y + drag.y) / height);
-                drag_pane(app, &moved, at, drag, tx);
-            })
+            let (chosen, renamed) = (pane.to_string(), pane.to_string());
+            let line = pane_head::view(app, &head, &k)
+                .press_on_down()
+                .on_press(move |app: &mut App, tx: &mut Tx| arrange(app, tx, |layout| layout.focus(&chosen)))
+                .on_double_press(move |app: &mut App| rename(app, Some(&renamed)));
+            let moved = Moved { pane: pane.into() };
+            match can_move {
+                true => movable(line, moved, app[&STORE].pane_title(&layout, pane)),
+                false => line,
+            }
         });
         let size = (wide, if is_split { tall - ROW_HEIGHT } else { tall });
         // The pointer goes through it.
@@ -135,7 +137,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let contents = el().size(size.0, size.1).children(contents).children(faded);
         let chosen = pane.to_string();
         let whole = col()
-            .key(format!("pane-{pane}"))
             .absolute(x, y)
             .size(wide, tall)
             .hover_group()
@@ -144,105 +145,36 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                     app[&STORE].arrange_panes(|layout| layout.focus(&chosen));
                 }
             });
-        parts.push(whole.children(head).child(contents));
+        let whole = whole.children(head).child(contents);
+        let (over, onto) = (pane.to_string(), pane.to_string());
+        parts.push(takes(
+            app,
+            whole,
+            &format!("pane-{pane}"),
+            &p,
+            move |_, moved: &Moved, side| offered(moved, &over, side),
+            move |app, moved: &Moved, side, tx| {
+                arrange(app, tx, |layout| match side {
+                    Some(side) => layout.move_beside(&moved.pane, &onto, side),
+                    None => layout.swap(&moved.pane, &onto),
+                });
+            },
+        ));
     }
-    let can_move = is_split && layout.zoomed().is_none();
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
-    parts.extend(dividers.map(|each| divider(each, (width, height))));
-    let to = dragged.and_then(|dragged| {
-        let (to, side) = dragged.to.as_ref()?;
-        let (_, area) = layout.panes().into_iter().find(|(pane, _)| pane == to)?;
-        Some(side.map_or(area, |side| area.half(side)))
-    });
-    parts.extend(to.map(|area| {
-        let (x, y, wide, tall) = place(area, (width, height));
-        let there = el().key("pane-drop").absolute(x, y).size(wide, tall);
-        there.radius(RADIUS_SMALL).fill(p.accent.alpha(0.18)).a11y_hidden()
+    parts.extend(dividers.map(|each| {
+        divider("pane-edge", each, (width, height), |app, moved, to, along| {
+            app[&STORE].arrange_panes(|layout| layout.place_divider(&moved.path, moved.after, to, along));
+        })
     }));
     page(room.children(parts))
 }
 
-/// The place of a pane in the room, without its half of the gaps.
-fn place(area: Area, (width, height): (f32, f32)) -> (f32, f32, f32, f32) {
-    (
-        area.x * width + GAP / 2.0,
-        area.y * height + GAP / 2.0,
-        area.width * width - GAP,
-        area.height * height - GAP,
-    )
-}
-
-/// The gap between two parts of a split, which only the pointer shows.
-fn divider(divider: Divider, (width, height): (f32, f32)) -> El {
-    let Divider {
-        path,
-        after,
-        axis,
-        split,
-        at: share,
-    } = divider;
-    let name: String = path.iter().chain([&after]).map(|at| format!("-{at}")).collect();
-    let (along, start) = match axis {
-        Axis::Row => (width, (split.x + share * split.width) * width),
-        Axis::Column => (height, (split.y + share * split.height) * height),
+/// What a drop on this side of a pane does, or in its middle.
+fn offered(moved: &Moved, pane: &str, side: Option<Side>) -> Option<&'static str> {
+    let words = match side {
+        Some(_) => "Move here",
+        None => "Change places",
     };
-    let edge = match axis {
-        Axis::Row => el()
-            .absolute(start - GAP / 2.0, split.y * height)
-            .size(GAP, split.height * height)
-            .cursor(Cursor::ResizeColumn),
-        Axis::Column => el()
-            .absolute(split.x * width, start - GAP / 2.0)
-            .size(split.width * width, GAP)
-            .cursor(Cursor::ResizeRow),
-    };
-    edge.key(format!("pane-edge{name}"))
-        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
-            if matches!(drag.phase, Phase::Down) {
-                drag.data = start;
-                return;
-            }
-            let moved = match axis {
-                _ if drag.cancelled() => 0.0,
-                Axis::Row => drag.dx,
-                Axis::Column => drag.dy,
-            };
-            let to = (drag.data + moved) / along;
-            app[&STORE].arrange_panes(|layout| layout.place_divider(&path, after, to, to));
-        })
-}
-
-/// A press on the line over a pane gives the pane the keyboard, two of them ask for its name, and a drag moves it. `at`
-/// is where the pointer is, as shares of the tab.
-fn drag_pane(app: &mut App, pane: &str, at: (f32, f32), drag: &Drag, tx: &mut Tx) {
-    match drag.phase {
-        Phase::Down => arrange(app, tx, |layout| layout.focus(pane)),
-        Phase::Move => {
-            let is_still = app[&PANES].dragged.is_none() && drag.dx.hypot(drag.dy) < STILL;
-            let Some(layout) = layout(app).filter(|layout| !is_still && layout.zoomed().is_none()) else {
-                return;
-            };
-            let to = layout.target(pane, at.0, at.1);
-            let to = to.map(|(to, side)| (to.to_string(), side));
-            app[&PANES].dragged = Some(Dragged { pane: pane.into(), to });
-        }
-        Phase::Up => {
-            let dragged = app[&PANES].dragged.take();
-            if drag.cancelled() {
-                return;
-            }
-            let Some(dragged) = dragged else {
-                if drag.clicks == 2 {
-                    rename(app, Some(pane));
-                }
-                return;
-            };
-            if let Some((to, side)) = dragged.to {
-                arrange(app, tx, |layout| match side {
-                    Some(side) => layout.move_beside(pane, &to, side),
-                    None => layout.swap(pane, &to),
-                });
-            }
-        }
-    }
+    (moved.pane != pane).then_some(words)
 }
