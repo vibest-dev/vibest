@@ -110,9 +110,10 @@ export type SessionColumns = {
 
 export type Live = {
   readonly status: AgentStatus
+  readonly asking: boolean
 }
 
-const NOT_LIVE: Live = { status: "unknown" }
+const NOT_LIVE: Live = { status: "unknown", asking: false }
 
 const encodeRouting = Schema.encodeSync(Routing)
 
@@ -189,7 +190,7 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   openExecution: openExecutionOf(row),
   lastExecution: lastExecutionOf(row),
   needsLook: row.needsLook === 1,
-  asks: row.asks === 1,
+  asks: row.asks === 1 || live.asking,
 })
 
 const currentOf = (row: ProcessColumns): Current => {
@@ -370,7 +371,10 @@ export const sessionSql = (
       Effect.flatMap((rows) =>
         Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
-            return sessionOf(row, { status: yield* sessionLive.status(row.id) })
+            return sessionOf(row, {
+              status: yield* sessionLive.status(row.id),
+              asking: yield* sessionLive.isAsking(row.id),
+            })
           }),
         ),
       ),
