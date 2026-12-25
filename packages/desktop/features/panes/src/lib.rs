@@ -12,7 +12,7 @@ mod start;
 mod tab_menu;
 mod tabs;
 
-use rune::{Cx, El, Tx, col};
+use rune::{Cx, El, Transition, Tx, col};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
 use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -133,6 +133,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             "The plus button above opens an agent or a terminal.",
             &k.ext::<Palette>(),
         )
+    };
+    // Another tab is there at once.
+    let page = page.mount_whole().transition(Transition::none());
+    let page = match tabs::selected(store) {
+        Some((tab, _)) => page.key(format!("of-{tab}")),
+        None => page,
     };
     col()
         .w_full()

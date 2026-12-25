@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Transition, Tx, col, icon, row, text};
 use rune_kit::KitCx as _;
 use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
@@ -141,7 +141,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(title)
         .children(message)
         .children(cards)
-        .children(list);
+        .children(list)
+        // Another page of the panel is there at once.
+        .mount_whole()
+        .transition(Transition::none());
     k.scroll_bar(page)
 }
 

@@ -40,7 +40,7 @@ fn name_of(tab: &str) -> String {
 }
 
 /// The tab on screen and its place in the row.
-fn selected(store: &Store) -> Option<(String, usize)> {
+pub(crate) fn selected(store: &Store) -> Option<(String, usize)> {
     let tabs = store.tabs(&store.group()?.key);
     if store.start().is_some() {
         return Some((START.into(), tabs.len()));
