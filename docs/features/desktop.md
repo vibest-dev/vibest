@@ -22,7 +22,9 @@ terminals too. An item that does nothing where you are is grey. A question that 
 
 Two lists open over the window from the menu bar, and Escape closes them. Command palette, in the menu View, finds a
 command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
-project, a session or an open terminal by its name, those that need you first.
+project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
+agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
+agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -96,9 +98,12 @@ its menu; a drag moves it. Each project keeps its own tabs. In full screen the t
 that leads back to the conversation.
 
 Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
-open conversation, those that wait for you first, then the pinned ones. Issues shows the board or the list, finds an
-issue by its words, makes a new one from a title, and changes its status and title; the chips on a card lead to its
-sessions, files, pull requests and links. Notes shows the project's `notes.md`.
+open conversation, those that wait for you first, then the pinned ones. Expand Earlier to see the project's last twenty
+agents that ended. Search by name across all of them, or choose Show more for the next twenty. From here or Go to…,
+opening an agent that ended shows its conversation without restarting it. Sending a message resumes that conversation.
+
+Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
+and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 
