@@ -315,13 +315,16 @@ impl Store {
     /// Takes what came since the last time.
     pub fn poll(&mut self) {
         if self.snapshots.has_changed().unwrap_or(false) {
+            eprintln!("STORE snapshot");
             let snapshot = self.snapshots.borrow_and_update().clone();
             self.set(snapshot);
         }
         if self.heard.is_new() {
+            eprintln!("STORE terminals");
             self.take_terminals();
         }
         while let Ok(change) = self.changes.try_recv() {
+            eprintln!("STORE change");
             change(self);
         }
     }

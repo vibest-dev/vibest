@@ -64,6 +64,7 @@ impl Store {
     }
 
     fn take_live(&mut self, pane: &str, live: SessionTranscriptLive) {
+        eprintln!("STORE live");
         if self.reading_mut(pane).is_some_and(|reading| reading.live.take(live)) {
             self.refresh_chat(pane);
         }

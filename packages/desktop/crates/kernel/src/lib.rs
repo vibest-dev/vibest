@@ -116,10 +116,13 @@ impl App {
 
     pub fn poll(&mut self, now: f64, tx: &mut Tx) -> bool {
         let parts = self.parts.clone();
-        parts
-            .polls
-            .iter()
-            .fold(false, |changed, poll| poll(self, now, tx) | changed)
+        parts.polls.iter().enumerate().fold(false, |changed, (at, poll)| {
+            let is_new = poll(self, now, tx);
+            if is_new {
+                eprintln!("POLL {at} {now:.4}");
+            }
+            is_new | changed
+        })
     }
 
     /// Adds a piece of state that has no default, before the window opens.
