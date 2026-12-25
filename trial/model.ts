@@ -27,6 +27,11 @@ const answer = (messages: Array<Message>) => {
       : bash(`vibest send ${creator} -- 'Wrote the file. Files changed: ${file}'`)
   }
 
+  if (user.includes("按日期先后"))
+    return results.length === 0
+      ? bash("printf '| Date | What |\\n| --- | --- |\\n| 2 April | Cover |\\n| 9 April | Proofs |\\n| 30 April | Books |\\n' > dates.md; printf 'Still open: two wrong pages.\\n' >> summary.md")
+      : reply("Sorted dates.md and added a line to summary.md.")
+
   if (!user.includes("sources.md") || user.includes("<vibest-agent-message>")) return reply("Noted.")
 
   return results.length === 0
