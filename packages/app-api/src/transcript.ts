@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -158,7 +159,17 @@ const NOTHING: Writing = []
 
 const AGAIN = 2000
 
-export const useTranscript = (sessionId: string, environmentId: string, works = false, follows = false) => {
+interface Reader {
+  readonly works?: boolean
+  readonly watched?: boolean
+  readonly follows?: boolean
+}
+
+export const useTranscript = (
+  sessionId: string,
+  environmentId: string,
+  { works = false, watched = true, follows = false }: Reader = {},
+) => {
   const { api, live } = useApp()
   const [writing, setWriting] = useState(NOTHING)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
@@ -167,8 +178,11 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
   const count = useRef(0)
+  const written = useRef(false)
 
-  const commit = (next: Transcript) => {
+  const commit = (given: Transcript) => {
+    const next = replaceEqualDeep(current.current, given)
+
     current.current = next
     setTranscript(next)
   }
@@ -216,7 +230,11 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   }, [api, enqueue, environmentId, sessionId])
 
   useEffect(() => {
-    readNewer()
+    if (watched) readNewer()
+  }, [readNewer, watched, works])
+
+  useEffect(() => {
+    if (!watched) return
 
     return live.hear((item) => {
       if (item.environmentId !== environmentId) return
@@ -224,22 +242,44 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
       if (item.type === "server.connected") readNewer()
       else if (item.type === "session.transcript.changed" && item.data.sessionId === sessionId) readNewer()
     })
-  }, [live, readNewer, environmentId, sessionId])
+  }, [live, readNewer, environmentId, sessionId, watched])
 
   useEffect(() => {
-    if (!follows) return
+    if (!follows || !watched) return
     let following = new AbortController()
+    let again = setTimeout(() => undefined)
 
     const write = ({ parts }: Schema.Live) => {
-      if (parts.length > 0) return setWriting(parts)
+      if (parts.length > 0) {
+        written.current = true
+
+        return setWriting(parts)
+      }
+
+      if (!written.current) return
+      written.current = false
       readNewer()
-      enqueue(async () => setWriting(NOTHING))
+      enqueue(async () => {
+        if (!written.current) setWriting(NOTHING)
+      })
     }
 
     const follow = () => {
       following.abort()
+      clearTimeout(again)
       following = new AbortController()
-      void api.followWriting({ sessionId, environmentId }, write, following.signal).catch(() => undefined)
+      const { signal } = following
+
+      void api
+        .followWriting({ sessionId, environmentId }, write, signal)
+        .catch(() => undefined)
+        .then(() => {
+          if (signal.aborted) return
+          again = setTimeout(() => {
+            readNewer()
+            follow()
+          }, AGAIN)
+        })
     }
 
     follow()
@@ -250,19 +290,17 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
 
     return () => {
       unhear()
+      clearTimeout(again)
       following.abort()
     }
-  }, [api, enqueue, environmentId, follows, live, readNewer, sessionId])
+  }, [api, enqueue, environmentId, follows, live, readNewer, sessionId, watched])
 
   useEffect(() => {
-    if (!works) return
+    if (!works || !watched) return
     const timer = setInterval(readNewer, AGAIN)
 
-    return () => {
-      clearInterval(timer)
-      readNewer()
-    }
-  }, [readNewer, works])
+    return () => clearInterval(timer)
+  }, [readNewer, watched, works])
 
   const sending = useCallback(
     (text: string, { files = [], rests }: { readonly files?: readonly Attached[]; readonly rests: boolean }) => {

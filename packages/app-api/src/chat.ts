@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
@@ -149,6 +149,11 @@ const NOTHING: Chat.Info = {
 
 const EMPTY: Draft = { text: "", files: [] }
 
+export interface Drafts {
+  readonly read: (sessionId: string) => string
+  readonly write: (sessionId: string, text: string) => void
+}
+
 const drafts = new Map<string, Draft>()
 
 const PICTURES = new Map([
@@ -179,9 +184,11 @@ export const useChat = ({
   harness,
   provider,
   conversation,
-}: SessionRequest & ModelsRequest & { readonly conversation: Conversation }) => {
+  stored,
+}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: Drafts }) => {
   const { api } = useApp()
-  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? EMPTY)
+  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [] })
+  const kept = useRef(draft.text)
   const [problem, setProblem] = useState<string | null>(null)
   const [typed, setTyped] = useState<readonly Typed[]>([])
   const waited = useRef<ReadonlySet<string>>(new Set())
@@ -189,7 +196,11 @@ export const useChat = ({
 
   useEffect(() => {
     drafts.set(sessionId, draft)
-  }, [draft, sessionId])
+
+    if (kept.current === draft.text) return
+    kept.current = draft.text
+    stored.write(sessionId, draft.text)
+  }, [draft, sessionId, stored])
 
   const { data: chat = NOTHING } = useQuery({
     queryKey: chatKey(environmentId, sessionId),
@@ -225,6 +236,16 @@ export const useChat = ({
       setProblem("Couldn't send. Your text is still here.")
     },
   })
+
+  const { mutate } = send
+
+  const say = useCallback(
+    (text: string) => {
+      setProblem(null)
+      mutate({ text, files: [], delivery: "queue" })
+    },
+    [mutate],
+  )
 
   const take = useMutation({
     mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
@@ -289,7 +310,8 @@ export const useChat = ({
       if (large === null) setDraft((now) => ({ ...now, files: all }))
     },
     detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
-    say: setProblem,
+    tell: setProblem,
+    say,
     reuse: (text: string) => putBack({ text, files: [] }),
     change: (control: Chat.Control) => {
       clear()

@@ -629,7 +629,7 @@ export const tellStories = (
     { startedAt: ago(21), said: [said(1, "Which provider should take our payments? Compare price and work.")] },
     [
       tell.look("payment providers fees europe", "https://example.com/prices"),
-      tell.use("mcp__notes__read_page", "", "Payments, first ideas"),
+      tell.use("mcp__notes__read_page", "notes: read page", "Payments, first ideas"),
       tell.say(MARKDOWN, 8),
     ],
   )
