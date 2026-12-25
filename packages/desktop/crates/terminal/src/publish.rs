@@ -30,10 +30,10 @@ impl Handoff {
     /// The worker has a change to show. True when the slot is free: extract and publish. Otherwise the UI hasn't read
     /// the last snapshot, and the worker is behind until it does.
     pub(crate) fn claim(&self) -> bool {
-        let taken = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
-            Some(if state == READ { UNREAD } else { WANTED })
+        let before = self.0.update(Ordering::AcqRel, Ordering::Acquire, |state| {
+            if state == READ { UNREAD } else { WANTED }
         });
-        taken == Ok(READ)
+        before == READ
     }
 
     /// The UI read the snapshot; true when the worker is waiting for that.
