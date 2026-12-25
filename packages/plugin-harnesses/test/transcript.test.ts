@@ -312,8 +312,8 @@ describe("transcript decoders", () => {
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
       record(3, "user", "<command-name>/review</command-name>\n<command-args>12</command-args>"),
       record(4, "user", "<local-command-stdout>Reviewing</local-command-stdout>"),
-      ...["/compact", "/model", "/effort"].map((name) =>
-        record(4, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
+      ...["/compact", "/model", "/effort"].map((name, n) =>
+        record(20 + n, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
       ),
       record(5, "user", "Run the tests"),
       call(6, "t1", "Bash", { command: "pnpm test\necho done", description: "Run the tests" }),
