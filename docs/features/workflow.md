@@ -35,10 +35,11 @@ agent either, and `vibest.idle-stop` does not stop it while its step is open.
 ## WF3. An agent runs a script that gives tasks to agents
 
 `vibest workflow run <file>` runs a script from the codemode folder of the calling session and prints the run at once.
-`agent(prompt, options)` in the script starts an agent as `vibest run` does and gives its output. The options are `title`,
-`agent`, `harness`, `provider`, `model`, `worktreeBase` and `schema`; the command's help has an example. When the script has
-returned and no agent works any more, the session receives one message with the returned value and the number of steps,
-or with the error that ended the script and its line.
+`agent(prompt, options)` in the script starts an agent as `vibest run` does and gives its output. The options are
+`title`, `agent`, `harness`, `provider`, `model`, `worktreeBase`, `worktree` (WF9)
+and `schema`; the command's help has an example. When the script has returned and no agent works any more, the session
+receives one message with the returned value and the number of steps, or with the error that ended the script and its
+line.
 
 A comment on the first line of the script is the title of the run. A script that cannot be parsed is refused with
 `InvalidWorkflow` and starts nothing. A session of a run, and every session below it, starts no workflow.
@@ -71,5 +72,17 @@ a stop by the user, and archiving it stops its runs.
 ## WF8. An agent with nothing more to do is stopped
 
 Five seconds after the turn in which an agent submitted its output, its program is stopped, as `vibest stop` does
-([S66](sessions.md)), so that it holds no slot. Its session stays, and a message starts it again. An agent that was given
-other work after its step is not stopped.
+([S66](sessions.md)), so that it holds no slot. An agent from `agent.start()` may get another task, so it is stopped
+only when the run has ended too. Its session stays, and a message starts it again. An agent that was given other work
+after its step is not stopped.
+
+## WF9. An agent gets several tasks
+
+`agent.start(options)` gives the script an agent for several tasks, and `.ask(prompt, { schema })` gives it one and
+waits for the output. The agent starts with its first task, and a wrong option shows there. The next task is a message
+to the same session, so it remembers the earlier ones. Tasks given at once are done one after the other. Each is a step
+of its own in `vibest workflow get`, and after a restart of vibestd each gets its stored output like any other call.
+
+The option `worktree` names an agent of the same script that has had a task: the new agent works in its directory, as
+with `vibest run --worktree`. For an agent without a task the call throws `worktree: "Author" has not started; give it a
+task first`.

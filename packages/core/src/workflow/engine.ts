@@ -122,7 +122,13 @@ export const make = Effect.gen(function* () {
       step.executionId !== null && (session.lastExecution?.id ?? 0) >= step.executionId ? session.lastExecution : null
 
     if (last?.outcome === "not_started" && last.id === step.executionId && last.failure) return last.failure.message
-    const exited = (process?.endedAt ?? 0) >= step.timeCreated && !REPLACED.has(process?.endReason ?? "")
+
+    const exited =
+      process !== null &&
+      process.endedAt !== null &&
+      process.endedAt >= step.timeCreated &&
+      !REPLACED.has(process.endReason ?? "")
+
     const failure = step.messageStatus === "delivered" && last?.outcome === "failed" ? last.failure : null
 
     if (exited || failure?.message === HARNESS_EXITED) return `${who} exited before it submitted its output`

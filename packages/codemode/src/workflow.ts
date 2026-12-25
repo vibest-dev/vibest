@@ -35,7 +35,7 @@ const runtimeOf = (start: Start, waited: <A, E>(effect: Effect.Effect<A, E>) => 
 
   const begin = ([options]: ReadonlyArray<unknown>, tasks: "one" | "several") => {
     const shared = Predicate.hasProperty(options, "worktree") ? options.worktree : undefined
-    const worktree = Predicate.hasProperty(shared, "ask") ? started.get(shared.ask) : undefined
+    const worktree = Predicate.hasProperty(shared, "id") ? started.get(shared.id) : undefined
 
     return start([worktree === undefined ? options : Object.assign({}, options, { worktree })], tasks)
   }
@@ -50,22 +50,19 @@ const runtimeOf = (start: Start, waited: <A, E>(effect: Effect.Effect<A, E>) => 
     return ask(begin([options], "one"), [prompt, { schema }])
   }
 
-  const several = Host.fn(
-    (args: ReadonlyArray<unknown>) => {
-      const agent = begin(args, "several")
-      const own = Host.fn((task: ReadonlyArray<unknown>) => ask(agent, task), { type: "async" })
-      started.set(own, agent)
+  const several = Host.fn((args: ReadonlyArray<unknown>) => {
+    const agent = begin(args, "several")
+    const id = started.size + 1
+    started.set(id, agent)
 
-      return { ask: own }
-    },
-    { takesFunctions: true },
-  )
+    return { id, ask: Host.fn((task: ReadonlyArray<unknown>) => ask(agent, task), { type: "async" }) }
+  })
 
   return Runtime.make({
     globals: () => ({
       ...WITHHELD_GLOBALS,
       crypto: undefined,
-      agent: Host.fn(one, { type: "async", takesFunctions: true, properties: { start: several } }),
+      agent: Host.fn(one, { type: "async", properties: { start: several } }),
     }),
     translate: { functions: "drop", promises: "await" },
     reuse: false,

@@ -206,6 +206,7 @@ describe.concurrent("a run of a workflow", () => {
       yield* shutDown
       yield* submit(author, "a repaired draft")
       yield* endTurn(author)
+      yield* TestClock.adjust("1 second")
 
       const { engine: next } = yield* engineOf
       yield* until(next.get(run), ({ steps }) => steps.length === 4)
