@@ -2,9 +2,11 @@ import type { ReactNode } from "react"
 
 export const pushed: string[] = []
 
+export const went = { back: 0 }
+
 const go = (href: string) => pushed.push(href)
 
-const router = { push: go, replace: go, dismissTo: go, back: () => undefined }
+const router = { push: go, replace: go, dismissTo: go, back: () => void (went.back += 1) }
 
 export const useRouter = () => router
 

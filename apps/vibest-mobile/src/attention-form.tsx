@@ -11,7 +11,7 @@ import {
   surfaceOf,
 } from "@vibest/a2ui/surface"
 import { useApp } from "@vibest/app-api/context"
-import { useDisconnected, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
+import { useDisconnected, useOpenAttention } from "@vibest/app-api/project-data"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { useRouter } from "expo-router"
 import { type ReactNode, useMemo, useState } from "react"
@@ -188,7 +188,7 @@ function Node({ node, host }: { node: Drawn; host: Host }) {
   }
 }
 
-type Send = (message: string) => void
+type Send = (message?: string) => void
 
 function OwnWords({ locked, onSend }: { locked: boolean; onSend: Send }) {
   const [text, setText] = useState("")
@@ -246,11 +246,10 @@ function Form({ surface, locked, onSend }: { surface: Surface; locked: boolean; 
   )
 }
 
-export function AskForm({ item, onSent }: { item: VibestAttention; onSent: () => void }) {
+export function AskForm({ item, sent, onSend }: { item: VibestAttention; sent: boolean; onSend: Send }) {
   const { api } = useApp()
-  const resolve = useResolve()
   const away = useDisconnected(item.environmentId)
-  const locked = away || resolve.isPending || resolve.isSuccess
+  const locked = away || sent
 
   const ui = useQuery({
     queryKey: ["attention-ui", item.environmentId, item.attentionId, item.updatedAt],
@@ -259,16 +258,15 @@ export function AskForm({ item, onSent }: { item: VibestAttention; onSent: () =>
   })
 
   const surface = useMemo(() => (ui.data === undefined ? null : surfaceOf(ui.data.messages)), [ui.data])
-  const send: Send = (message) => resolve.mutate({ item, message }, { onSuccess: onSent })
 
   return (
     <View style={styles.form}>
       {item.ui !== null && ui.isPending && !away ? <Loading /> : null}
-      {surface === null ? null : <Form key={item.updatedAt} locked={locked} onSend={send} surface={surface} />}
+      {surface === null ? null : <Form key={item.updatedAt} locked={locked} onSend={onSend} surface={surface} />}
       {surface === null && item.sessionId !== null && (item.ui === null || !ui.isPending || away) ? (
-        <OwnWords locked={locked} onSend={send} />
+        <OwnWords locked={locked} onSend={onSend} />
       ) : null}
-      <Button disabled={locked} kind="plain" onPress={() => resolve.mutate({ item }, { onSuccess: onSent })}>
+      <Button disabled={locked} kind="plain" onPress={() => onSend()}>
         Dismiss
       </Button>
     </View>

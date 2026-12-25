@@ -228,6 +228,7 @@ export const makeDemo = () => {
         if (ask === undefined) return [404, { message: "no such request" }]
 
         ask.resolvedAt = Date.now()
+        push(environmentId, { type: "attention.updated", data: { attention: { ...ask } } })
 
         if (ask.sessionId !== null) {
           if (body.message === undefined) setNeeds(ask.sessionId, null)
