@@ -110,6 +110,7 @@ export const Event = {
   Removed: ephemeral({ type: "session.removed", schema: { sessionId: Id, projectId: ProjectId } }),
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
   TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
+  RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
 }
 
 export const ExecutionState = Schema.Literals([
@@ -141,7 +142,7 @@ export const Delivery = Schema.Literals(["steer", "queue"])
 
 export type Delivery = typeof Delivery.Type
 
-const InboxActor = Schema.Union([
+export const InboxActor = Schema.Union([
   Actor,
   Schema.Struct({
     type: Schema.Literal("unresolved"),

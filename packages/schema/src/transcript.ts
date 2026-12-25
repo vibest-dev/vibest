@@ -1,13 +1,28 @@
 import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { ExecutionOutcome } from "./event.ts"
+import { InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
 
-const ToolRef = Schema.Struct({ ref: Schema.String, size: Schema.Int, title: Schema.String })
+export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"]).annotate({
+  identifier: "SessionStepKind",
+})
+
+export type ToolKind = typeof ToolKind.Type
+
+const ToolFacts = Schema.Struct({
+  ...Ref.fields,
+  title: Schema.String,
+  kind: Schema.optionalKey(ToolKind),
+  startedAt: Schema.optionalKey(Schema.Int),
+  endedAt: Schema.optionalKey(Schema.Int),
+  exitCode: Schema.optionalKey(Schema.Int),
+})
 
 export const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 
@@ -22,7 +37,7 @@ const tool = {
   toolName: Schema.String,
   toolCallId: Schema.String,
   input: Schema.Json,
-  callProviderMetadata: Schema.Struct({ vibest: ToolRef }),
+  callProviderMetadata: Schema.Struct({ vibest: ToolFacts }),
 }
 
 export const ToolPart = Schema.Union([
@@ -33,7 +48,12 @@ export const ToolPart = Schema.Union([
 
 export type ToolPart = typeof ToolPart.Type
 
-export const Edit = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+
+export const Edit = Schema.Struct({
+  toolCallId: Schema.optionalKey(Schema.String).annotate({ description: "The step that made the edit" }),
+  ...FileCounts.fields,
+})
 
 export const EditPart = Schema.Struct({ type: Schema.Literal("data-vibest-edit"), data: Edit })
 
@@ -59,7 +79,28 @@ export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, L
 
 export type Part = typeof Part.Type
 
-export const Metadata = Schema.Struct({ harness: Schema.String, time: Schema.optionalKey(Schema.Number) })
+export const InboxMessage = Schema.Struct({
+  messageId: Schema.Int.annotate({ description: "Its number, as in the session.inbox events" }),
+  text: Schema.String,
+  sender: Schema.optionalKey(InboxActor.annotate({ identifier: "SessionTranscriptActor" })).annotate({
+    description: "Who sent it; absent for the person",
+  }),
+  failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
+}).annotate({ identifier: "SessionInboxMessage" })
+
+export type InboxMessage = typeof InboxMessage.Type
+
+export const Metadata = Schema.Struct({
+  harness: Schema.String,
+  time: Schema.optionalKey(Schema.Number),
+  executionId: Schema.optionalKey(Schema.Int).annotate({
+    description: "The turn the message belongs to; absent when vibest did not see it",
+  }),
+  delivered: Schema.optionalKey(Schema.Array(InboxMessage)).annotate({
+    description:
+      "The messages vibest gave the harness here, whole and without its envelope: a client shows these in place of the text part",
+  }),
+})
 
 export type Metadata = typeof Metadata.Type
 
@@ -78,8 +119,25 @@ export const Message = Schema.Struct({
 
 export type Message = typeof Message.Type
 
+export const Turn = Schema.Struct({
+  executionId: Schema.Int,
+  allocatedAt: Schema.Int,
+  endedAt: Schema.NullOr(Schema.Int),
+  outcome: Schema.NullOr(ExecutionOutcome),
+  failure: Schema.NullOr(Schema.String).annotate({ description: "Why the turn failed, as the harness said it" }),
+  files: Schema.Array(FileCounts).annotate({ description: "What the turn's edit steps changed" }),
+  commands: Schema.Struct({ total: Schema.Int, failed: Schema.Int }),
+}).annotate({ identifier: "SessionTranscriptTurn" })
+
+export type Turn = typeof Turn.Type
+
 export const Page = Schema.Struct({
   messages: Schema.Array(Message),
+  turns: Schema.optionalKey(Schema.Array(Turn)).annotate({ description: "One for each executionId on the page" }),
+  waiting: Schema.optionalKey(Schema.Array(InboxMessage)).annotate({
+    description:
+      "Messages that are not in the conversation yet, in their order; one that failed stays until the harness takes another. Not on older pages",
+  }),
   cursor: Schema.Struct({
     before: Schema.NullOr(Schema.String),
     after: Schema.NullOr(Schema.String),
