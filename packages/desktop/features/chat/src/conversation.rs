@@ -280,6 +280,8 @@ fn lines(pane: &str, count: usize, column: f32, room: f32, k: &std::rc::Rc<Kit>)
                 row()
                     .w_full()
                     .justify_center()
+                    // A list places its lines at once: beside something that slides they travel with the page.
+                    .hold_landing_width()
                     .fold_glide(Spring::new(SLOW, 0.0))
                     .fold_feather(FEATHER)
                     .child(drawing.line(line).w(column))

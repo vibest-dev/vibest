@@ -3,7 +3,7 @@
 //!
 //! The row above the conversation: the tabs of the project's sessions and terminals, and the buttons beside them.
 
-use rune::{Cx, Drag, El, Phase, PointerPress, Tx, icon, row, spacer, text};
+use rune::{Cx, Drag, El, Phase, PointerPress, Tx, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{PanelMode, STORE, Store, session_of};
 use vibest_kernel::{App, Slot};
@@ -114,12 +114,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let button = Button::new(away.to_string()).icon(&icons::ARCHIVE);
     let away = lists(button, "tabs-away", "put away", away, &k);
     let away = away.map(|button| opens(app, MenuOf::Away, button, &k));
-    let panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
-        icon_button(&icons::PANEL_RIGHT, "Show panel", false)
-            .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Split))
-            .build(&k)
-            .key("show-panel")
-    });
+    // The button that shows the panel stands there, in the window.
+    let room = (store.panel_mode() == PanelMode::Hidden).then(|| el().size(HIT_BOX, HIT_BOX));
     let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
         let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
@@ -139,7 +135,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .child(spacer().key(FREE).min_w(DRAG_MIN_W))
         .children(back)
         .children(switch)
-        .children(panel)
+        .children(room)
 }
 
 /// The way from a helper back to the session that started it, which is called as its tab is.

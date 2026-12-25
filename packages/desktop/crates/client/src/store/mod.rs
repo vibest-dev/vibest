@@ -173,7 +173,7 @@ pub struct Store {
     panel_mode: PanelMode,
     /// The person's last click was in the panel.
     in_panel: bool,
-    /// The conversation's share of the room it has beside the panel.
+    /// The conversation's share of the room that it and the panel have beside the open sidebar.
     main_share: f32,
     sidebar_open: bool,
     sidebar_width: f32,

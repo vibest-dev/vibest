@@ -141,7 +141,8 @@ pub(crate) fn screen(
         grid = grid.grid_caret(cursor.x, cursor.y);
     }
     el().key("screen")
-        .size(layout.size.0, layout.size.1)
+        // The last picture stays while the pane gets narrower.
+        .size(layout.size.0.max(left + width), layout.size.1)
         .fill(rgb(frame.bg).alpha(settings.opacity))
         .cursor(match (screen.link.is_empty(), screen.mouse) {
             (false, _) => Cursor::Pointer,

@@ -5,7 +5,7 @@
 //! that are open, and after them the files and pull requests. In full screen the tabs stand over the whole page, with
 //! one that leads back to the conversation.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerPress, Span, Transition, Tx, col, icon, rich, row, text};
+use rune::{Cx, Drag, El, Icon, Phase, PointerPress, Span, Transition, Tx, col, el, icon, rich, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
@@ -148,8 +148,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         false => ("panel-full", &icons::MAXIMIZE, "Enter full screen", PanelMode::Panel),
     };
     let grow = icon_button(glyph, hint, false).on_press(move |app: &mut App| app[&STORE].set_panel_mode(next));
-    let hide = icon_button(&icons::PANEL_RIGHT, "Hide panel", false)
-        .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Hidden));
     let add = closed(store).next().map(|_| {
         let button = icon_button(&icons::PLUS, "Add panel tab", false).build(&k);
         opens(app, MenuOf::Add, button.key("panel-add-button"), &k)
@@ -160,7 +158,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(after)
         .children(add)
         .child(grow.build(&k).key(name))
-        .child(hide.build(&k).key("hide-panel"))
+        // The button that hides the panel stands there, in the window.
+        .child(el().size(HIT_BOX, HIT_BOX))
 }
 
 /// A menu and the button that opens it have the same name.

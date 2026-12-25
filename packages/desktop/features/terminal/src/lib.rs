@@ -32,14 +32,15 @@ use rune::{
     PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
+use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_terminal::drag_paths::DraggedPaths;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
 use vibest_terminal::vt::{Rgb, SearchProgress, Theme};
-use vibest_ui::messages;
 use vibest_ui::theme::Palette;
+use vibest_ui::{messages, motion};
 
 use find::Find;
 use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
@@ -125,6 +126,8 @@ struct Pane {
     /// What the terminal was told last.
     look: RefCell<Option<Look>>,
     fit: Cell<Option<Fit>>,
+    /// Whether the sidebar was open then, and where the panel was. Nothing else slides beside a terminal.
+    beside_it: Cell<Option<(bool, PanelMode)>>,
     shown: Cell<bool>,
     rows: RefCell<Rows>,
     pictures: RefCell<Vec<(Arc<Image>, Pixels)>>,
@@ -145,6 +148,7 @@ impl Pane {
             find: Find::default(),
             look: RefCell::default(),
             fit: Cell::default(),
+            beside_it: Cell::default(),
             shown: Cell::default(),
             rows: RefCell::default(),
             pictures: RefCell::default(),
@@ -156,17 +160,20 @@ impl Pane {
         }
     }
 
-    /// Has the terminal fill its place, in these colours.
-    fn show(&self, look: Look, fit: Fit) {
+    /// Has the terminal fill its place, in these colours, beside the sidebar and the panel.
+    fn show(&self, look: Look, fit: Fit, beside_it: (bool, PanelMode)) {
         if self.look.borrow().as_ref() != Some(&look) {
             self.terminal.send(Command::Look(look.clone()));
             self.look.replace(Some(look));
         }
-        if !self.shown.replace(true) {
+        let was_shown = self.shown.replace(true);
+        if !was_shown {
             self.terminal.send(Command::Shown(true));
         }
         if self.fit.replace(Some(fit)) != Some(fit) {
-            self.terminal.send(Command::Fit(fit));
+            let slides = self.beside_it.replace(Some(beside_it)) != Some(beside_it) && was_shown;
+            self.terminal
+                .send(Command::Fit(fit, slides.then_some(motion::PANEL_TIME)));
         }
     }
 
@@ -349,7 +356,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
     let p = k.ext::<Palette>();
     let colors = Colors::new(&p);
     let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
-    pane.show(settings.look(&p), layout.fit);
+    let store = &app[&STORE];
+    pane.show(
+        settings.look(&p),
+        layout.fit,
+        (store.sidebar_open(), store.panel_mode()),
+    );
     let now = pane.terminal.peek();
     pane.beside.replace(Some(beside(&now)));
 
