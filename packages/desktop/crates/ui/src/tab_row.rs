@@ -106,7 +106,7 @@ pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<String
                 false => row.tabs = now,
             }
         })
-        // The chosen tab stays in view when the row gets narrower.
+        // The chosen tab stays in view when the row gets narrower. What is dragged along the row scrolls it on its own.
         .on_layout_tx(move |app: &mut App, [left, _, width, _], tx: &mut Tx| {
             let row = app[&ROWS].entry(laid_out.clone()).or_default();
             row.left = left;
@@ -114,7 +114,7 @@ pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<String
                 return tx.live_only();
             }
             row.width = width;
-            if let Some(tab) = &chosen {
+            if let Some(tab) = chosen.as_ref().filter(|_| row.gap.is_none()) {
                 tx.scroll_into_view_in(laid_out.as_str(), tab.as_str());
             }
         })
