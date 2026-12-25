@@ -235,17 +235,18 @@ export interface Attached {
   readonly mediaType: string
   readonly url: string
   readonly filename?: string | undefined
+  readonly size?: number | undefined
 }
 
 const bytesOf = (dataUrl: string) =>
   Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
 
-export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
+export const file = (ref: string, { mediaType, url, filename, size = bytesOf(url) }: Attached): Part => ({
   type: "file",
   mediaType,
   ...(filename !== undefined && { filename }),
   url,
-  providerMetadata: { vibest: { ref, size: bytesOf(url) } },
+  providerMetadata: { vibest: { ref, size } },
 })
 
 export interface ToolCall {

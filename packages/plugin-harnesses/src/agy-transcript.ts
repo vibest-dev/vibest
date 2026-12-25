@@ -1,7 +1,6 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
-import { Base64 } from "effect/encoding"
 
 import { type FileChange, type Hunk, replacing } from "./patch.ts"
 import { readFile } from "./transcript-file.ts"
@@ -220,9 +219,8 @@ export const agyTranscriptPath = (source: { readonly userHome: string; readonly 
 const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
   Effect.forEach(message.parts, (part) =>
     part.type === "file"
-      ? fs.readFile(part.url).pipe(
-          Effect.map((bytes) => `data:${part.mediaType};base64,${Base64.encode(bytes)}`),
-          Effect.map((url) => [T.file(part.providerMetadata.vibest.ref, { ...part, url })]),
+      ? fs.stat(part.url).pipe(
+          Effect.map(({ size }) => [T.file(part.providerMetadata.vibest.ref, { ...part, size: Number(size) })]),
           Effect.orElseSucceed((): Array<T.Part> => []),
         )
       : Effect.succeed([part]),
@@ -234,4 +232,5 @@ export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =
     Effect.flatMap(readFile(fs, agyTranscript)(file, conversation, from), (messages) =>
       Effect.forEach(messages, withPictures(fs)),
     ),
+  attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
 })
