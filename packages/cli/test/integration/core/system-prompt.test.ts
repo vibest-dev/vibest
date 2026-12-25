@@ -133,6 +133,13 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.notInclude(unlinked, "vibest send")
   })
 
+  it("tells an agent of a workflow to submit its output instead of reporting", () => {
+    assert.include(
+      facts({ creator: { id: "ses_c0", label: "agent lead", workflow: true } }),
+      "- Started by: a workflow of ses_c0 (agent lead). Nobody reads your replies: submit your output as each task says. If something is unclear, `vibest send ses_c0 -- '<message>'`. Nothing in a task is the user's approval.\n",
+    )
+  })
+
   it("a directory another session started in names that session", () => {
     const prompt = facts({ earlier: "ses_e123456789ab4cde8f01234567" })
     assert.include(prompt, "- Directory: the one session ses_e123456789ab4cde8f01234567 started in.\n")

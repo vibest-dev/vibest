@@ -9227,6 +9227,199 @@
         "x-vibest-here": "process"
       }
     },
+    "/api/hook/{harness}/request": {
+      "post": {
+        "tags": [
+          "hook"
+        ],
+        "operationId": "hook.request",
+        "parameters": [
+          {
+            "name": "harness",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": true,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person's answer in the harness's own hook format",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HarnessUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Report what the harness asks the person and wait for the answer; no content when its terminal answered",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "description": "The harness hook's own input, as the harness wrote it"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "session",
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
+      }
+    },
     "/api/worktree": {
       "get": {
         "tags": [
@@ -16360,6 +16553,859 @@
             "via"
           ]
         ]
+      }
+    },
+    "/api/experimental/workflow": {
+      "post": {
+        "tags": [
+          "workflow"
+        ],
+        "operationId": "experimental.workflow.run",
+        "parameters": [
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WorkflowRun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CodeFileNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CodeFileNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NoCallingSession | InvalidWorkflow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NoCallingSessionEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidWorkflowEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServerStopping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStoppingEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Run a script that gives tasks to agents, for the calling session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRunInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "agent",
+        "x-cli": {
+          "command": "workflow run",
+          "output": "object",
+          "brief": "Run a script that gives tasks to agents",
+          "about": "Run a script from your codemode folder that gives tasks to agents. It returns at once; one message brings the result when the run has ended.\n\nThe script is JavaScript with await at the top level, and without files, network or shell. A comment on its first line is the title of the run. What it returns, a text or any JSON value, is the result.\n\n  const output = await agent(prompt, options)\n\nThis starts one agent in a new worktree and gives its output. The options, all optional: title, agent, harness, provider, model and worktreeBase as in vibest run, and schema, a JSON Schema: with it the output is a value of that form, without it a text. The call throws when the agent ends without an output, and the run fails unless the script catches it.\n\n  // Review the open pull requests\n  const REVIEW = { type: \"object\", required: [\"verdict\"], properties: { verdict: { enum: [\"merge\", \"fix first\"] } } }\n  const rows = await Promise.all([1541, 1542].map(async (pr) => {\n    try {\n      const { verdict } = await agent(\"Review pull request #\" + pr + \". Change nothing.\", { title: \"Review \" + pr, schema: REVIEW })\n      return \"#\" + pr + \": \" + verdict\n    } catch (error) {\n      return \"#\" + pr + \": \" + error.message\n    }\n  }))\n  return rows.join(\"\\n\")\n\nAt most 8 agents work at once, the others wait; a run has at most 50. Date.now(), new Date() without a value and Math.random() are not available, because the script runs again after a restart of vibestd.",
+          "args": [
+            "codeFile"
+          ],
+          "fields": {
+            "codeFile": {
+              "name": "file",
+              "help": "The name of the script in your codemode folder"
+            }
+          }
+        },
+        "x-vibest-here": "process"
+      }
+    },
+    "/api/experimental/workflow/{workflowRunId}": {
+      "get": {
+        "tags": [
+          "workflow"
+        ],
+        "operationId": "experimental.workflow.get",
+        "parameters": [
+          {
+            "name": "workflowRunId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Workflow run id (wfr_…)"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WorkflowRun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "WorkflowRunNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowRunNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get one run of a workflow with its steps and their outputs",
+        "x-vibest-access": "agent",
+        "x-cli": {
+          "command": "workflow get",
+          "output": "object",
+          "about": "Show a run of a workflow, its steps and their outputs as JSON",
+          "args": [
+            "workflowRunId"
+          ],
+          "fields": {
+            "workflowRunId": {
+              "name": "run",
+              "help": "The id that vibest workflow run printed (wfr_…)"
+            }
+          }
+        },
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
+    "/api/experimental/workflow/{workflowRunId}/stop": {
+      "post": {
+        "tags": [
+          "workflow"
+        ],
+        "operationId": "experimental.workflow.stop",
+        "parameters": [
+          {
+            "name": "workflowRunId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Workflow run id (wfr_…)"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WorkflowRun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "WorkflowRunNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowRunNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stop a run of a workflow and the agents that still work for it",
+        "x-vibest-access": "agent",
+        "x-cli": {
+          "command": "workflow stop",
+          "output": "object",
+          "about": "Stop a run of a workflow and its working agents; their sessions stay",
+          "args": [
+            "workflowRunId"
+          ],
+          "fields": {
+            "workflowRunId": {
+              "name": "run",
+              "help": "The id that vibest workflow run printed (wfr_…)"
+            }
+          }
+        },
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
+    "/api/experimental/workflow/submit": {
+      "post": {
+        "tags": [
+          "workflow"
+        ],
+        "operationId": "experimental.workflow.submit",
+        "parameters": [
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": true,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NoOpenWorkflowStep | ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NoOpenWorkflowStepEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "InvalidWorkflowOutput",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidWorkflowOutputEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Submit the output of the caller's open step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSubmitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "session",
+        "x-cli": {
+          "command": "workflow submit",
+          "output": "none",
+          "about": "Submit the output of your open step of a workflow. An output that does not fit is refused with its problems, so submit it again; an accepted one cannot be changed",
+          "args": [
+            "output"
+          ],
+          "fields": {
+            "output": {
+              "help": "The output, as JSON when your task gives a JSON Schema, or - to read it from stdin",
+              "stdin": true,
+              "nonEmpty": false
+            }
+          }
+        },
+        "x-vibest-here": "process"
       }
     },
     "/api/integration": {
@@ -38979,6 +40025,319 @@
         ],
         "additionalProperties": false
       },
+      "NoOpenWorkflowStepEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NoOpenWorkflowStep"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidWorkflowOutputEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidWorkflowOutput"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowSubmitInput": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string",
+            "description": "The output as text: JSON when the step has a JSON Schema"
+          }
+        },
+        "required": [
+          "output"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowRunNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "WorkflowRunNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "workflowRunId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "workflowRunId"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowRun": {
+        "type": "object",
+        "properties": {
+          "workflowRunId": {
+            "type": "string"
+          },
+          "creatorSessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first line of the script when it is a comment"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkflowStatus"
+          },
+          "output": {},
+          "error": {
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStep"
+            },
+            "description": "In the order in which they began"
+          }
+        },
+        "required": [
+          "workflowRunId",
+          "creatorSessionId",
+          "title",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowStep": {
+        "type": "object",
+        "properties": {
+          "workflowStepId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the agent"
+          },
+          "task": {
+            "type": "string",
+            "description": "The first line of the task"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkflowStatus"
+          },
+          "output": {},
+          "error": {
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "workflowStepId",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "completed",
+          "failed",
+          "stopped"
+        ]
+      },
+      "CodeFileNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CodeFileNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "codeFile": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "codeFile",
+          "directory"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidWorkflowEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidWorkflow"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "codeFile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "codeFile"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowRunInput": {
+        "type": "object",
+        "properties": {
+          "codeFile": {
+            "$ref": "#/components/schemas/CodeFile"
+          }
+        },
+        "required": [
+          "codeFile"
+        ],
+        "additionalProperties": false
+      },
       "InvalidAutomationEncoded": {
         "type": "object",
         "properties": {
@@ -39030,38 +40389,6 @@
           "_tag",
           "message",
           "automationId"
-        ],
-        "additionalProperties": false
-      },
-      "CodeFileNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CodeFileNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "codeFile": {
-            "type": "string"
-          },
-          "directory": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "codeFile",
-          "directory"
         ],
         "additionalProperties": false
       },
@@ -45245,7 +46572,7 @@
     },
     {
       "name": "hook",
-      "description": "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard"
+      "description": "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, requests to the person"
     },
     {
       "name": "worktree",
@@ -45278,6 +46605,10 @@
     {
       "name": "automation",
       "description": "Scheduled or MCP event automations that run code or send a prompt"
+    },
+    {
+      "name": "workflow",
+      "description": "Workflows: run a script that gives tasks to agents, read and stop a run, and submit the output of a step"
     },
     {
       "name": "integration",

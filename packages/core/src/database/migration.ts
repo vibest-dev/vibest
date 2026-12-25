@@ -8,6 +8,7 @@ import { environmentMigration } from "./migration/20261213000000-environment.ts"
 import { executionCompletedMigration } from "./migration/20261214000000-execution-completed.ts"
 import { guestMigration } from "./migration/20261222000000-guest.ts"
 import { sessionNeedsLookMigration } from "./migration/20261223000000-session-needs-look.ts"
+import { workflowMigration } from "./migration/20261225000000-workflow.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -15,6 +16,7 @@ import {
   inspectSchema,
   LOG_SCHEMA,
   PROJECTION_SCHEMA,
+  WORKFLOW_SCHEMA,
 } from "./schema.sql.ts"
 
 export type Migration = {
@@ -30,6 +32,7 @@ export const migrations: ReadonlyArray<Migration> = [
   executionCompletedMigration,
   guestMigration,
   sessionNeedsLookMigration,
+  workflowMigration,
 ]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
@@ -43,7 +46,9 @@ const markApplied = (sql: SqlClient.SqlClient, id: string) =>
 export const installBaseline = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
-  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
+  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA])
+    yield* sql.unsafe(statement)
+
   const random = yield* SecureRandom.SecureRandom
   yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', ${yield* random.uuidV4()})`
 })

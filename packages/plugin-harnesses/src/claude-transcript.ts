@@ -2,7 +2,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
 import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { type Step, transcriptBuilder } from "./transcript.ts"
+import { type Dialect, type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -129,6 +129,8 @@ const claudeEdit = ({ toolName, input, detail }: Step): FileChange | undefined =
   }
 }
 
+export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit }
+
 const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
   const known = links.flatMap((link) => (link?.uuid === undefined ? [] : [{ ...link, uuid: link.uuid }]))
 
@@ -186,7 +188,7 @@ const EXIT_CODE = /^Exit code (\d+)/
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
 export const claudeTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder({ harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit })
+  const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
   const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))

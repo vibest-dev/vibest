@@ -27,6 +27,7 @@ import { Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
+import { ProjectRefresh } from "@vibest/core/project/refresh"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Credential } from "@vibest/core/provider/credential"
@@ -53,6 +54,7 @@ import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Vcs } from "@vibest/core/vcs"
+import { Workflow, WorkflowEngine, WorkflowStore } from "@vibest/core/workflow"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
@@ -90,12 +92,16 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  WorkflowStore.node,
+  Workflow.node,
+  WorkflowEngine.node,
   Credential.node,
   Provider.node,
   Integrations.node,
   Secret.node,
   Generate.node,
   ProjectArchive.node,
+  ProjectRefresh.node,
   IssueStore.node,
   AttentionStore.node,
   AttentionUi.node,

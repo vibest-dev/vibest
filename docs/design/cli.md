@@ -34,7 +34,7 @@ sequence to the terminal. `-h`/`--help` works on every command and `help <comman
 `-v`/`--version` is on the root only. `go/cli/help_facts_test.go` checks that every command, flag, alias and
 description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. The list is in cobra's command groups, in this
 order: Session (run, send, ls, result, read, interrupt, stop, handoff, archive, session), Project (project, issue,
-attention, automation), Tools (mcp, skill) and Others (every other command). `commandGroups` in `go/cli/root.go`
+attention, automation, workflow), Tools (mcp, skill) and Others (every other command). `commandGroups` in `go/cli/root.go`
 holds them, and a Go test fails for a visible root command in no group. Cobra's `help` command is left out of the list;
 `vibest help <command>` still works. Cobra's usage template lists a command named `help` even when it is not
 available, so the root's template is cobra's own with that one condition dropped, and the help command joins the last

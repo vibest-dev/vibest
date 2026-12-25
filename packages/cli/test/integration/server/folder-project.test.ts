@@ -53,6 +53,23 @@ describe("a project that is not a git repository", () => {
   )
 
   test(
+    "after git init, the next session started there records the repository",
+    Effect.gen(function* () {
+      const projectStore = yield* ProjectStore.Service
+      const { folder } = yield* folderWithNotes
+      const { projectId } = yield* add(folder)
+      yield* (yield* FakeGit).repository(folder)
+      const entry = (yield* asEntry(yield* client, folder))["server.session"]
+      yield* entry["session.run"]({ payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" } })
+      const recorded = yield* until(projectStore.projectRemote(projectId), (repositories) => repositories.length > 0)
+      assert.deepStrictEqual(
+        recorded.map((repository) => repository.path),
+        [folder],
+      )
+    }),
+  )
+
+  test(
     "where git answers nothing in a folder that has a .git, the folder is no project of its own and its agents do not share it",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

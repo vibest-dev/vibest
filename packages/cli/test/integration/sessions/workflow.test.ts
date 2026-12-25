@@ -1,0 +1,350 @@
+import { assert, describe } from "@effect/vitest"
+import { rootOfProject, test } from "@vibest/cli/fakes/sessions-helpers"
+import { WorkflowRuntime } from "@vibest/codemode/workflow"
+import { joinVirtual, processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import { Session } from "@vibest/core/session"
+import { unwrapped } from "@vibest/core/session/replies"
+import { SessionStore } from "@vibest/core/session/store"
+import { Workflow, WorkflowEngine, WorkflowScript, WorkflowStore } from "@vibest/core/workflow"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { SessionId } from "@vibest/schema/id"
+import type { Workflow as WorkflowSchema } from "@vibest/schema/workflow"
+import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
+
+const REVIEWS = `// Review three pull requests
+const REVIEW = { type: "object", required: ["verdict"], properties: { verdict: { enum: ["merge", "fix first"] } } }
+const rows = await Promise.all([1, 2, 3].map(async (pr) => {
+  try {
+    const review = await agent("Review #" + pr + ".\\nChange nothing.", { title: "Review " + pr, harness: "pi", schema: REVIEW })
+    return "#" + pr + " " + review.verdict
+  } catch (error) {
+    return "#" + pr + " " + error.message
+  }
+}))
+return rows.join("\\n")`
+
+const GROUPS = `const group = async (name) => {
+  const plan = await agent("Plan " + name, { title: name, harness: "pi" })
+  return Promise.all([1, 2, 3, 4, 5, 6].map((n) => agent(plan + n, { title: name + n, harness: "pi" })))
+}
+return (await Promise.all(["A", "B"].map(group))).flat().join(" ")`
+
+const engineOf = Effect.gen(function* () {
+  const scope = yield* Scope.make()
+
+  const context = yield* Layer.buildWithScope(
+    Layer.fresh(WorkflowEngine.layer).pipe(Layer.provide(Layer.succeed(WorkflowScript.Service, WorkflowRuntime))),
+    scope,
+  )
+
+  return { engine: Context.get(context, WorkflowEngine.Service), shutDown: Scope.close(scope, Exit.void) }
+})
+
+const setup = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const herdr = yield* FakeRuntime
+  const sessions = yield* Session.Service
+  const sessionStore = yield* SessionStore.Service
+  const store = yield* WorkflowStore.Service
+  const workflow = yield* Workflow.Service
+  const lead = yield* rootOfProject(yield* makeRepository)
+  yield* herdr.seedAgent("test/coord")
+  const engine = yield* WorkflowEngine.Service
+
+  const working = (run: string, count: number, on: WorkflowEngine.Interface = engine) =>
+    until(on.get(run), ({ steps }) => steps.filter((step) => step.status === "running").length === count).pipe(
+      Effect.tap(({ steps }) =>
+        Effect.forEach(steps, (step) =>
+          step.status === "running"
+            ? Effect.asVoid(
+                until(store.openStep(step.sessionId!), (open) => open !== undefined && open.executionId !== null),
+              )
+            : Effect.void,
+        ),
+      ),
+      Effect.andThen(on.get(run)),
+      Effect.map(
+        ({ steps }) =>
+          (title: string) =>
+            SessionId.make(steps.find((step) => step.title === title)!.sessionId!),
+      ),
+    )
+
+  return {
+    sql,
+    herdr,
+    sessions,
+    sessionStore,
+    lead,
+    engine,
+    working,
+    submit: workflow.submit,
+    exit: (id: SessionId) =>
+      herdr.updateAgent(id, (agent) => ({ ...agent, alive: false })).pipe(Effect.andThen(sessions.check(id))),
+    endTurn: (id: SessionId) =>
+      Effect.gen(function* () {
+        yield* herdr.endExecution(id)
+        const executionId = yield* sessionStore.openExecution(id)
+        yield* writeEnd(id, "pi", { reply: "Submitted", ...(executionId !== undefined && { executionId }) })
+        yield* sessions.check(id)
+        yield* settled
+      }),
+    ended: (run: string, on: WorkflowEngine.Interface = engine) =>
+      until(on.get(run), ({ status }) => status !== "running"),
+    messages: sql<{ text: string }>`SELECT text FROM inbox
+      WHERE recipient_session_id = ${lead} AND sender_type = 'vibest' ORDER BY id`.pipe(
+      Effect.map((rows) => rows.map((row) => unwrapped(row.text))),
+    ),
+    sessionCount: sql<{ count: number }>`SELECT count(*) AS count FROM session WHERE parent_session_id = ${lead}`.pipe(
+      Effect.map((rows) => rows[0]!.count),
+    ),
+  }
+})
+
+const statuses = (run: WorkflowSchema.Run) => run.steps.map((step) => step.status)
+
+describe.concurrent("a run of a workflow", () => {
+  test(
+    "gives the script the outputs in any order, tells it which agent failed, and ends with one message",
+    Effect.gen(function* () {
+      const { engine, lead, working, submit, exit, ended, messages } = yield* setup
+      const started = yield* engine.run(lead, "review.js", REVIEWS)
+      assert.deepInclude(started, { creatorSessionId: lead, title: "Review three pull requests", status: "running" })
+      const run = started.workflowRunId
+      const of = yield* working(run, 3)
+
+      yield* submit(of("Review 3"), '{"verdict":"fix first"}')
+      yield* submit(of("Review 1"), '{"verdict":"merge"}')
+      const lost = of("Review 2")
+      yield* exit(lost)
+
+      const done = yield* ended(run)
+      const failure = `Review 2 (${lost}) exited before it submitted its output`
+      assert.strictEqual(done.status, "completed")
+      assert.strictEqual(done.output, `#1 merge\n#2 ${failure}\n#3 fix first`)
+      assert.deepStrictEqual(statuses(done), ["completed", "failed", "completed"])
+      assert.deepInclude(done.steps[1]!, { sessionId: lost, title: "Review 2", task: "Review #2.", error: failure })
+      assert.deepStrictEqual(done.steps[0]!.output, { verdict: "merge" })
+
+      const [message, ...more] = yield* messages
+      assert.isEmpty(more)
+      assert.strictEqual(
+        message?.replace(/ in [^.]+\. /, " in N minutes. "),
+        `Workflow "Review three pull requests" (${run}) completed in N minutes. 3 steps, 1 failed.\n\n${String(done.output)}`,
+      )
+    }),
+  )
+
+  test(
+    "goes on after a restart with the stored outputs: no agent starts twice, and still eight work at most",
+    Effect.gen(function* () {
+      const { lead, working, submit, messages, sessionCount } = yield* setup
+      const { engine: first, shutDown } = yield* engineOf
+      const { workflowRunId: run } = yield* first.run(lead, "groups.js", GROUPS)
+      const plans = yield* working(run, 2)
+      yield* submit(plans("B"), "b")
+      yield* working(run, 7)
+      yield* submit(plans("A"), "a")
+      const of = yield* working(run, 8)
+
+      yield* shutDown
+      yield* submit(of("A1"), "A1")
+      const { engine: next } = yield* engineOf
+      yield* working(run, 8, next)
+      yield* settled
+      assert.lengthOf((yield* next.get(run)).steps, 11)
+
+      const done = yield* until(
+        Effect.gen(function* () {
+          const now = yield* next.get(run)
+          yield* Effect.forEach(now.steps, (step) => Effect.ignore(submit(step.sessionId!, step.title!)))
+
+          return now
+        }),
+        ({ status }) => status !== "running",
+      )
+
+      assert.strictEqual(done.output, "A1 A2 A3 A4 A5 A6 B1 B2 B3 B4 B5 B6")
+      assert.lengthOf(done.steps, 14)
+      assert.strictEqual(yield* sessionCount, 14)
+      assert.lengthOf(yield* messages, 1)
+    }),
+  )
+
+  test(
+    "fails a step whose agent does not take its task, also when that is only found after a restart",
+    Effect.gen(function* () {
+      const { engine, lead, ended, messages, sql } = yield* setup
+      const { workflowRunId: run } = yield* engine.run(lead, "review.js", 'return await agent("Do", { harness: "pi" })')
+      const done = yield* untilVirtual(engine.get(run), ({ status }) => status !== "running", "1 second")
+      assert.strictEqual(done.status, "failed")
+      assert.match(done.error!, /did not start working on its first message \(pi may be signed out/)
+      assert.isBelow(done.updatedAt - done.createdAt, 600_000)
+      assert.lengthOf(yield* messages, 1)
+
+      yield* sql`UPDATE workflow_step SET status = 'running', error = NULL`
+      yield* sql`UPDATE workflow_run SET status = 'running', error = NULL`
+      const { engine: next } = yield* engineOf
+      assert.strictEqual((yield* ended(run, next)).error, done.error)
+      assert.lengthOf(yield* messages, 1)
+    }),
+    { promptsIgnored: true, hooked: ["pi"] },
+  )
+
+  test(
+    "cuts a long output in the message, which names the command that shows it whole",
+    Effect.gen(function* () {
+      const { engine, lead, ended, messages } = yield* setup
+      const { workflowRunId: run } = yield* engine.run(lead, "long.js", 'return "测".repeat(7000)')
+      assert.lengthOf((yield* ended(run)).output as string, 7000)
+      const [message] = yield* messages
+      assert.include(message, "测…\n\nThe outputs: vibest workflow get ")
+      assert.isBelow(new TextEncoder().encode(message).byteLength, 21 * 1024)
+    }),
+  )
+
+  test(
+    "fails with the reason and the line when the script does not catch that an agent could not start",
+    Effect.gen(function* () {
+      const { engine, lead, ended, messages } = yield* setup
+      const code = `const plan = "Plan it"\nreturn await agent(plan, { agent: "nobody", title: "Planner" })`
+      const { workflowRunId: run } = yield* engine.run(lead, "plan.js", code)
+      const done = yield* ended(run)
+      assert.strictEqual(done.status, "failed")
+      assert.match(done.error!, /^Planner could not start: .*nobody.* \(line 2\)$/s)
+      assert.notProperty(done.steps[0]!, "sessionId")
+      const [message] = yield* messages
+      assert.match(
+        message!,
+        new RegExp(`^Workflow ${run} failed after .*\\. 1 step, 1 failed\\.\n\nPlanner could not start`),
+      )
+      assert.isTrue(message!.endsWith(`\n\nThe outputs: vibest workflow get ${run}`))
+
+      const wrong = yield* engine.run(lead, "wrong.js", 'return await agent("Plan it", { modle: "x" })')
+      assert.strictEqual((yield* ended(wrong.workflowRunId)).error, 'unknown option "modle" (line 1)')
+
+      const unusable = yield* engine.run(
+        lead,
+        "if.js",
+        'return await agent("Plan it", { schema: { if: {}, then: false } })',
+      )
+
+      const refused = yield* ended(unusable.workflowRunId)
+      assert.match(refused.error!, /^schema cannot be used: Cannot import JSON Schema keyword "if": /)
+      assert.isEmpty(refused.steps)
+      const broken = yield* Effect.flip(engine.run(lead, "broken.js", "const a = )"))
+      assert.match(broken.message, /^broken\.js: SyntaxError: .* \(line 1, col 11\)$/)
+    }),
+  )
+
+  test(
+    "lets eight agents work at once and has at most fifty",
+    Effect.gen(function* () {
+      const { engine, lead, working, submit } = yield* setup
+
+      const many = (count: number) =>
+        `await Promise.all(Array.from({ length: ${count} }, (_, n) => agent("Task", { title: "T" + n, harness: "pi" })))`
+
+      const { workflowRunId: run } = yield* engine.run(lead, "nine.js", many(9))
+      const of = yield* working(run, 8)
+      yield* settled
+      assert.lengthOf((yield* engine.get(run)).steps, 8)
+      yield* submit(of("T0"), "Done")
+      yield* working(run, 8)
+      assert.lengthOf((yield* engine.get(run)).steps, 9)
+
+      const over = yield* engine.run(lead, "many.js", many(51))
+
+      const done = yield* until(
+        Effect.gen(function* () {
+          const now = yield* engine.get(over.workflowRunId)
+          yield* Effect.forEach(now.steps, (step) => Effect.ignore(submit(step.sessionId!, "Done")))
+
+          return now
+        }),
+        ({ status }) => status !== "running",
+      )
+
+      assert.strictEqual(done.status, "failed")
+      assert.strictEqual(done.error, "a run has at most 50 agents (line 1)")
+      assert.isAtMost(done.steps.length, 8)
+    }),
+  )
+
+  test(
+    "stops with its working agents when the user says so, and its agents start no workflow",
+    Effect.gen(function* () {
+      const { engine, lead, sessionStore, working, submit, messages } = yield* setup
+      const { workflowRunId: run } = yield* engine.run(lead, "review.js", REVIEWS)
+      const of = yield* working(run, 3)
+      const refused = yield* Effect.flip(engine.run(of("Review 1"), "review.js", REVIEWS))
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(refused.message, `belongs to workflow run ${run}`)
+
+      yield* submit(of("Review 1"), '{"verdict":"merge"}')
+      const stopped = yield* joinVirtual(engine.stop(run, { type: "user" }))
+      assert.strictEqual(stopped.status, "stopped")
+      assert.deepStrictEqual(statuses(stopped), ["completed", "stopped", "stopped"])
+
+      for (const title of ["Review 2", "Review 3"]) {
+        assert.deepStrictEqual(yield* processEnds(of(title)), ["stopped"])
+        assert.isNull((yield* sessionStore.getSession(of(title)))!.endedAt)
+      }
+
+      const [message, ...more] = yield* messages
+      assert.isEmpty(more)
+      assert.match(message!, / was stopped by the user after .*\. 3 steps, 2 stopped\.\n\nThe outputs: /)
+      assert.deepStrictEqual(yield* engine.stop(run, { type: "user" }), stopped)
+    }),
+  )
+
+  test(
+    "is stopped without a message when its session is archived",
+    Effect.gen(function* () {
+      const { engine, lead, sessionStore, working, messages } = yield* setup
+      const { workflowRunId: run } = yield* engine.run(lead, "review.js", REVIEWS)
+      const of = yield* working(run, 3)
+      yield* sessionStore.archive(lead)
+
+      for (const title of ["Review 1", "Review 2", "Review 3"])
+        yield* untilVirtual(processEnds(of(title)), (reasons) => reasons.length > 0)
+      assert.strictEqual((yield* engine.get(run)).status, "stopped")
+      assert.isEmpty(yield* messages)
+    }),
+  )
+})
+
+describe.concurrent("an agent of a workflow that has nothing more to do", () => {
+  test(
+    "is stopped after the turn in which it submitted, keeps its session, and works on when a message comes",
+    Effect.gen(function* () {
+      const { engine, lead, sessions, sessionStore, working, submit, endTurn } = yield* setup
+      const { workflowRunId: run } = yield* engine.run(lead, "review.js", REVIEWS)
+      const of = yield* working(run, 3)
+      const [done, waiting] = [of("Review 1"), of("Review 2")]
+
+      yield* TestClock.adjust("1 second")
+      yield* submit(done, '{"verdict":"merge"}')
+      yield* endTurn(waiting)
+      yield* TestClock.adjust("1 minute")
+      yield* settled
+      assert.isEmpty(yield* processEnds(done))
+      assert.isEmpty(yield* processEnds(waiting))
+
+      yield* endTurn(done)
+      yield* untilVirtual(processEnds(done), (reasons) => reasons.length > 0)
+      assert.deepStrictEqual(yield* processEnds(done), ["stopped"])
+      assert.isNull((yield* sessionStore.getSession(done))!.endedAt)
+
+      yield* sessions.send(done, "Which test did you read?")
+      yield* until(sessionStore.getSession(done), (row) => row?.process?.endedAt === null && row.openExecution !== null)
+      yield* endTurn(done)
+      yield* TestClock.adjust("1 minute")
+      yield* settled
+      assert.deepStrictEqual(yield* processEnds(done), ["stopped"])
+    }),
+  )
+})

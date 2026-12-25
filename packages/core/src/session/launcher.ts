@@ -36,6 +36,7 @@ import { listProjectRepositories, outsideGit, projectRoot } from "../project/cre
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
+import { WorkflowStore } from "../workflow/store.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
@@ -88,6 +89,7 @@ export const make = Effect.gen(function* () {
   const self = yield* Identity.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
+  const workflowStore = yield* WorkflowStore.Service
 
   const provided = <A, E>(
     effect: Effect.Effect<
@@ -180,7 +182,13 @@ export const make = Effect.gen(function* () {
       creator:
         creator === undefined
           ? undefined
-          : { id: creator.id, label: creator.label, linked: creatorLinked, environmentId: creator.remote },
+          : {
+              id: creator.id,
+              label: creator.label,
+              linked: creatorLinked,
+              environmentId: creator.remote,
+              workflow: (yield* workflowStore.newestStep(session.id)) !== undefined,
+            },
       linkedTo: yield* sessionStore.linkedTargets(session.id, creator),
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
@@ -284,11 +292,12 @@ export const make = Effect.gen(function* () {
         const opened = yield* Ref.get(execution)
 
         if (opened === undefined || Cause.hasInterruptsOnly(cause)) return
-        const failure = (yield* limitOf(session, messageOf(Cause.squash(cause))))?.failure
+        const error = messageOf(Cause.squash(cause))
+        const failure = (yield* limitOf(session, error))?.failure
         yield* sessionStore.closeExecution(session.id, opened, failure === undefined ? "not_started" : "failed", {
           failure,
         })
-        yield* inboxStore.dropUnsent(session.id, failure?.message ?? "the session did not start")
+        yield* inboxStore.dropUnsent(session.id, failure?.message ?? (error || "the session did not start"))
       })
 
     const starting = <A, E, R>(start: Effect.Effect<A, E, R>) => start.pipe(Effect.onError((cause) => abandoned(cause)))
@@ -581,6 +590,7 @@ export const node = LayerNode.make({
     SessionLocks.node,
     Subscriptions.node,
     IssueStore.node,
+    WorkflowStore.node,
     Identity.node,
     PlatformNode.childProcessSpawner,
     PlatformNode.fileSystem,

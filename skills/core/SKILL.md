@@ -35,6 +35,7 @@ These examples use local sessions. `vibest environment ls` shows this environmen
 | Harnesses and models     | `vibest harness ls`, `vibest harness models <harness>`                                         |
 | Agents you can start     | `vibest agent ls` (then `vibest run --agent <id>`)                                             |
 | MCP and automations      | `vibest mcp ls`, `vibest mcp …`, `vibest automation …`                                         |
+| Run a script of agents   | `vibest workflow run <file>`, `vibest workflow get <run>`, `vibest workflow stop <run>`        |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
 | Anything else            | `vibest api`, `vibest api <group>`, `vibest api --search '<words>'`                            |
 

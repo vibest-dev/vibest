@@ -93,11 +93,12 @@ item, so an agent may have several open, and one that wants to replace an item r
 recorded; `experimental.attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
 them shows the summary. `vibest attention resolve <id> '<message>'`, or a button of the item's ui, answers: it sends the message to the agent as the
 caller's (the user's, or a session's), under the first line `Re: <item id> "<summary>"`, and resolves only that item, whose ui is then gone; the agent's other items stay open. Without a message an agent withdraws its own item, and
-anyone else dismisses it; `--all` dismisses every open item. All open items of an agent resolve when the user sends it a plain message or types into its terminal (the wake line that vibestd types after an Esc, S86, is not the user's). An item also resolves when its issue
-becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
-when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
-closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
-withdrew itself, or one its archive resolved, is not told.
+anyone else dismisses it; `--all` dismisses every open item. An agent's open items also resolve when it is archived,
+because nobody receives an answer any more. Nothing else resolves an item, with or without a ui: it stays open when the
+user sends its agent a plain message or types into its terminal, and when its issue becomes done or canceled.
+`vibest attention ls --all` shows resolved items with when they were resolved. When someone else dismisses an agent's
+item, vibest tells that agent with a notice naming the item (its id and summary); an item the agent withdrew itself, or
+one its archive resolved, is not told.
 The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `experimental.attention.ui`,
 `attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
@@ -136,7 +137,8 @@ vibest does not prevent it. `session.status` answers `git: null`. `vibest archiv
 leaves the folder as it is. Another environment has no copy of the folder, so `vibest run --environment` is refused.
 
 After `git init` the Project keeps its id, memory and sessions; from the first commit on, each `vibest run` gets its
-own worktree again.
+own worktree again. The next session that starts in the Project, however it starts, records the repository, and open
+clients then show it as one.
 
 It counts as working when `vibest project add` in a plain folder and in its subfolder answers the same Project, an
 agent started there with `vibest run` works in the folder, archiving it leaves the folder, `vibest project add /` is
