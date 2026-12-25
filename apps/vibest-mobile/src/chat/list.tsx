@@ -28,7 +28,6 @@ const renderRow = ({ item }: { item: Row }) => <RowView row={item} />
 export function ConversationList({
   rows,
   open,
-  above,
   sessionId,
   header,
   top,
@@ -40,7 +39,6 @@ export function ConversationList({
 }: {
   rows: readonly Row[]
   open: ReadonlySet<string>
-  above: boolean
   sessionId: string
   header: ReactElement
   top: number
@@ -94,11 +92,11 @@ export function ConversationList({
       const state = list.current?.getState()
 
       if (state === undefined) return
-      onAbove(state.distanceFromEnd > NEAR * state.scrollLength)
+      onAbove(state.distanceFromEnd > NEAR * state.scrollLength && !(state.isFollowingEnd && settled === open))
 
       if (state.isAtEnd) setSettled(open)
     }, SETTLES_WITHIN)
-  }, [onAbove, open])
+  }, [onAbove, open, settled])
 
   useEffect(() => {
     const state = list.current?.getState()
@@ -137,7 +135,7 @@ export function ConversationList({
       keyboardShouldPersistTaps="handled"
       keyExtractor={keyOf}
       ListHeaderComponent={header}
-      maintainScrollAtEnd={settled === open && !above}
+      maintainScrollAtEnd={settled === open}
       maintainScrollAtEndThreshold={0.05}
       maintainVisibleContentPosition
       onReady={() => setLanded(true)}
