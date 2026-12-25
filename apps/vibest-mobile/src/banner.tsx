@@ -98,7 +98,7 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
         >
           <HarnessIcon harness={harness} tone="needs-you" />
           <View style={styles.text}>
-            <Txt kind="subhead" numberOfLines={1} style={styles.title}>
+            <Txt kind="subhead" numberOfLines={2} style={styles.title}>
               {title} needs you
             </Txt>
             <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={2}>
