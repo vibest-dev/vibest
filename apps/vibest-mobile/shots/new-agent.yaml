@@ -21,6 +21,11 @@ appId: dev.vibest.mobile
 - takeScreenshot: new-agent-program
 - tapOn: "OpenCode"
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: model
 - waitForAnimationToEnd
