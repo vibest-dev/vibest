@@ -73,6 +73,7 @@ export class DeviceNotFound extends GuidedError<DeviceNotFound>()(
   (e) => ({
     message: `Device not found: ${e.deviceId}`,
     action: "Use an id that `vibest device ls` lists.",
+    actionBy: "user",
   }),
 ) {}
 
@@ -85,25 +86,23 @@ export class InvalidDeviceCode extends GuidedError<InvalidDeviceCode>()("Invalid
 const TAILSCALE = {
   not_installed: {
     message: "Tailscale is not installed on this computer",
-    action:
-      "Install it from https://tailscale.com/download and sign in, here and on the phone. Then add the device again.",
+    action: "Install it from https://tailscale.com/download and sign in, here and on the phone.",
   },
   not_connected: {
     message: "Tailscale is not connected on this computer",
-    action: "Open Tailscale, sign in and connect. Then add the device again.",
+    action: "Open Tailscale, sign in and connect.",
   },
   https_off: {
     message: "HTTPS certificates are off in your Tailscale network",
-    action:
-      "Turn on HTTPS Certificates at https://login.tailscale.com/admin/dns (MagicDNS must be on). Then add the device again.",
+    action: "Turn on HTTPS Certificates at https://login.tailscale.com/admin/dns (MagicDNS must be on).",
   },
   not_allowed: {
     message: "Tailscale does not let this user serve an address",
-    action: "Run `sudo tailscale set --operator=$USER` once. Then add the device again.",
+    action: "Run `sudo tailscale set --operator=$USER` once.",
   },
   failed: {
     message: "Tailscale did not answer as expected",
-    action: "Check that `tailscale status` and `tailscale serve status` work. Then add the device again.",
+    action: "Check that `tailscale status` and `tailscale serve status` work.",
   },
 } as const
 

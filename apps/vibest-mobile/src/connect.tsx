@@ -73,7 +73,9 @@ export function Connect({
         <Head text="This link signs this phone in to the computer. It can then read and steer your agents there." />
         <Txt kind="headline">{`Connect to ${asked.host}?`}</Txt>
         <View style={styles.actions}>
-          <Button onPress={() => connect(link)}>Connect</Button>
+          <Button onPress={() => connect(link)} testID="connect-go">
+            Connect
+          </Button>
           <Ghost onPress={() => setAnswered(link)}>Not now</Ghost>
         </View>
       </Screen>
@@ -121,6 +123,7 @@ export function Connect({
               label="Link"
               onChange={setPasted}
               placeholder="https://…ts.net/auth/enter?code=…"
+              testID="connect-link"
               url
               value={pasted}
             />
@@ -129,7 +132,7 @@ export function Connect({
       )}
       <View style={styles.actions}>
         {store.demoOnly || pasted.trim() === "" ? null : (
-          <Button disabled={busy} kind="secondary" onPress={() => connect(pasted)}>
+          <Button disabled={busy} kind="secondary" onPress={() => connect(pasted)} testID="connect-go">
             Connect
           </Button>
         )}
