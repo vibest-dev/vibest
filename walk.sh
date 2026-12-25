@@ -1,0 +1,26 @@
+# Measures the conversation with a thousand messages, now and at the head before the review; never merged.
+set -uo pipefail
+mkdir -p packages/desktop/captures
+report=$PWD/packages/desktop/captures/measure.txt
+python3 measure/fixture.py packages/desktop/crates/state/fixtures/chat.json > "$RUNNER_TEMP/measure.json"
+nproc | sed 's/^/processors: /' > "$report"
+git fetch -q --depth 1 origin feb6947d9a74d5d5691eef543cf794da55469608 || exit 1
+failed=0
+for which in after before; do
+  if [ $which = before ]; then
+    git checkout -q feb6947d9a74d5d5691eef543cf794da55469608 -- packages/desktop || exit 1
+  fi
+  mkdir -p packages/desktop/features/chat/tests
+  cp measure/measure.rs packages/desktop/features/chat/tests/measure.rs
+  printf '\n[dev-dependencies]\ntokio.workspace = true\n' >> packages/desktop/features/chat/Cargo.toml
+  cd packages/desktop
+  bash scripts/rune.sh > /dev/null 2>&1
+  measure() { cargo test --quiet --profile release-quick -p vibest-feature-chat -p vibest-desktop --test measure "$@"; }
+  measure --no-run || { failed=1; cd ../..; continue; }
+  for time in 1 2 3; do
+    echo "$which, run $time" | tee -a "$report"
+    MEASURE="$RUNNER_TEMP/measure.json" measure -- --nocapture 2>&1 | tee "captures/$which-$time.log" | grep -E 'MEASURE|panicked|FAILED|error' | tee -a "$report"
+  done
+  cd ../..
+done
+exit $failed
