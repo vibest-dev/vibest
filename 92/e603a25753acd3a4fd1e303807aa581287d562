@@ -1,0 +1,32 @@
+walk/google.mjs
+  s_41837843bb05e6::t_7a1452a16e2d69 1-57
+walk/policy.mjs
+  s_41837843bb05e6::t_790ff3a03539bf 125
+  s_41837843bb05e6::t_208ab2fb103b71 112
+  s_41837843bb05e6::t_980958e7180daf 1-111,113-124,126-146
+walk.sh
+  s_41837843bb05e6::t_566127c3e0d34f 45-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "92e603a25753acd3a4fd1e303807aa581287d562",
+  "prompts": {},
+  "sessions": {
+    "s_41837843bb05e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b211361-d797-495b-bcc4-b6f903c54e95",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_208ab2fb103b71": 2,
+    "t_566127c3e0d34f": 2,
+    "t_790ff3a03539bf": 2,
+    "t_7a1452a16e2d69": 2,
+    "t_980958e7180daf": 2
+  }
+}
