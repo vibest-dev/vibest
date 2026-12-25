@@ -1,33 +1,99 @@
 import { assert } from "@effect/vitest"
 import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
+import { withHeaders } from "@vibest/client/unix-http"
+import { HARNESSES, PI } from "@vibest/core/fakes/harnesses"
+import { settled, until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
-import { Effect } from "effect"
+import type { HarnessDefinition } from "@vibest/core/plugin/domains"
+import { sessionHeaders } from "@vibest/protocol/protocol"
+import type { Request } from "@vibest/schema/request"
+import { Effect, Fiber } from "effect"
+
+const OPTIONS: ReadonlyArray<Request.Option> = [
+  { optionId: "allow", label: "Yes", effect: "allow" },
+  { optionId: "deny", label: "No", effect: "deny" },
+]
+
+const asking: HarnessDefinition = {
+  ...PI,
+  request: ({ type, command }) => {
+    const call = { toolName: "bash", detail: String(command) }
+
+    if (type !== "ask") return call
+
+    const asked = {
+      type: "permission",
+      kind: "command",
+      title: call.detail,
+      ...call,
+      facts: [],
+      options: OPTIONS,
+    } as const
+
+    return {
+      ...call,
+      asks: { asked, answer: (answer) => (answer.type === "option" ? { [answer.optionId]: answer.text ?? "" } : null) },
+    }
+  },
+}
 
 test(
-  "the person reads what a session asks: an empty list while it asks nothing, and only the person may read it",
+  "the person answers what the harness asks: the harness gets the answer, and a request its terminal answered is gone",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id } = yield* runWorking(repo)
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
+
+    const report = (type: "ask" | "settled", command: string) =>
+      withHeaders(
+        api["server.hook"]["hook.request"]({
+          params: { harness: "pi" },
+          payload: JSON.stringify({ type, command }),
+        }),
+        sessionHeaders({ sessionId: id }),
+      )
+
+    const listed = user["experimental.session.request.list"]({ params: { sessionId: id } }).pipe(
+      Effect.map(({ data }) => data),
+    )
+
+    const first = yield* Effect.forkScoped(report("ask", "npm test"))
+    yield* until(listed, (open) => open.length === 1)
+    const second = yield* Effect.forkScoped(report("ask", "npm run build"))
+    const open = yield* until(listed, (all) => all.length === 2)
+    assert.deepStrictEqual(open[0]!.asked, {
+      type: "permission",
+      toolName: "bash",
+      kind: "command",
+      title: "npm test",
+      detail: "npm test",
+      facts: [],
+      options: OPTIONS,
+    })
+
+    const answer = (optionId: string) =>
+      user["experimental.session.request.reply"]({
+        params: { sessionId: id, requestId: open[0]!.requestId },
+        payload: { type: "option", optionId, text: "Use bun" },
+      })
+
+    assert.strictEqual(failureTag(yield* Effect.exit(answer("always"))), "RequestNotOpen")
+    yield* answer("deny")
+    assert.deepStrictEqual(yield* Fiber.join(first), { deny: "Use bun" })
+    assert.strictEqual(failureTag(yield* Effect.exit(answer("deny"))), "RequestNotOpen")
+
+    yield* report("settled", "npm run build")
+    assert.isUndefined(yield* Fiber.join(second))
+    yield* settled
+    assert.deepStrictEqual(yield* listed, [])
+
     const agent = (yield* asSession(api, id))["server.session"]
-
-    assert.deepStrictEqual(yield* user["experimental.session.request.list"]({ params: { sessionId: id } }), {
-      data: [],
-      cursor: {},
-    })
-
-    const reply = user["experimental.session.request.reply"]({
-      params: { sessionId: id, requestId: "req_1" },
-      payload: { type: "option", optionId: "allow" },
-    })
-
-    assert.strictEqual(failureTag(yield* Effect.exit(reply)), "RequestNotOpen")
-
     assert.strictEqual(
       failureTag(yield* Effect.exit(agent["experimental.session.request.list"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),
+  { harnesses: [asking, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
 )

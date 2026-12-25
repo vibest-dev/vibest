@@ -63,6 +63,7 @@ var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST",
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
+var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -187,6 +188,7 @@ var AllEndpoints = []Endpoint{
 	EndpointHookGuard,
 	EndpointHookPrompt,
 	EndpointHookReady,
+	EndpointHookRequest,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -304,6 +306,7 @@ var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
 var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
 var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
 var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
+var RouteHookRequest = Route[HookRequestResponse]{EndpointHookRequest}
 var RouteInboxTake = Route[InboxTakeResponse]{EndpointInboxTake}
 var RouteInboxWait = Route[InboxWaitResponse]{EndpointInboxWait}
 var RouteIntegrationList = Route[IntegrationListResponse]{EndpointIntegrationList}
@@ -458,6 +461,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteHookPrompt.Decode(data)
 	case "hook.ready":
 		return true, RouteHookReady.Decode(data)
+	case "hook.request":
+		return true, RouteHookRequest.Decode(data)
 	case "inbox.take":
 		return true, RouteInboxTake.Decode(data)
 	case "inbox.wait":
@@ -11894,6 +11899,8 @@ func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 type HookReadyRequest = HookReadyInput
 
 type HookReadyResponse = HookReady
+
+type HookRequestResponse = json.RawMessage
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`

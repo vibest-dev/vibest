@@ -28,6 +28,12 @@ export const promptOf = (adapter: HarnessDefinition, raw: string) => {
   return event && adapter.prompt?.(event)
 }
 
+export const requestOf = (adapter: HarnessDefinition, raw: string) => {
+  const event = jsonObject(raw)
+
+  return event && adapter.request?.(event)
+}
+
 export const isUsageLimitError = (error: string | undefined) => {
   const head = error?.split(":")[0]
 

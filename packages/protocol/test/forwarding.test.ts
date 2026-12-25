@@ -18,6 +18,7 @@ describe("forwarding to another environment", () => {
       "hook.guard": "process",
       "hook.prompt": "process",
       "hook.ready": "process",
+      "hook.request": "process",
       "inbox.subscribe": "process",
       "inbox.take": "process",
       "inbox.wait": "process",

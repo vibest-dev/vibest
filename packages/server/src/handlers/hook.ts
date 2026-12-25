@@ -1,7 +1,8 @@
 import { Bus } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
-import { guardInputOf } from "@vibest/core/session/replies"
+import { guardInputOf, requestOf } from "@vibest/core/session/replies"
+import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
@@ -18,6 +19,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const sessionStore = yield* SessionStore.Service
     const harnesses = yield* Harnesses.Service
     const integration = yield* Integration.Service
+    const requests = yield* SessionRequests.Service
     const bus = yield* Bus.Service
 
     const transcriptChanged = (sessionId: Session.Id) => bus.publish(Session.Event.TranscriptChanged, { sessionId })
@@ -115,6 +117,18 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           )
 
           return HttpServerResponse.jsonUnsafe(answer)
+        }),
+      )
+      .handleRaw("hook.request", ({ params: { harness }, request }) =>
+        Effect.gen(function* () {
+          const { row, adapter } = yield* checkedHarness("hook.request", harness)
+          yield* transcriptChanged(row.id)
+          const asked = requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
+          const answer = asked && (yield* requests.report(row.id, asked))
+
+          return answer === undefined
+            ? HttpServerResponse.empty({ status: 204 })
+            : HttpServerResponse.jsonUnsafe(answer)
         }),
       )
   }),
