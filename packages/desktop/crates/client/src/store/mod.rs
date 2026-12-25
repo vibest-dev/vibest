@@ -391,6 +391,7 @@ impl Store {
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
         read(&mut saved, "chats", &mut self.views);
+        read(&mut saved, "start", &mut self.chosen);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
@@ -408,6 +409,7 @@ impl Store {
             "splits": self.splits,
             "terminalNumbers": self.numbers,
             "chats": self.views,
+            "start": self.chosen,
             "panels": self.panels,
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,

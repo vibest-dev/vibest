@@ -1,6 +1,6 @@
 //! start.ts: the start page's harness list and folder names; what the person chose for the agents they start.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use vibest_api::types::{AgentPageDataItem as Role, IssueInfo};
 
 use crate::harness::Harness;
@@ -33,8 +33,9 @@ pub fn is_start(key: &str) -> bool {
     key.starts_with("start:")
 }
 
-/// What the person chose for the agents they start. It stays for the next one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What the person chose for the agents they start. It stays for the next one, also over a restart.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Chosen {
     pub harness: Option<String>,
     /// The name of an agent definition.
