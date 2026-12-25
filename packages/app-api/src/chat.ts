@@ -250,7 +250,7 @@ export const useChat = ({
 
   return {
     settings: settingsOf(chat, models),
-    note: chat.changes === "default" ? `Also becomes your default for new ${harness} sessions` : null,
+    becomesDefault: chat.changes === "default",
     fill: fillOf(chat.context),
     commands: chat.commands,
     said: [problem, ...said].filter((line) => line !== null),
