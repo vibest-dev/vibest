@@ -54,7 +54,7 @@ impl Store {
         Some((chat, models.map_or(&[], Vec::as_slice)))
     }
 
-    /// How much of its context the agent in a pane uses; None as long as that is not known, and before the first message.
+    /// How much of its context the agent in a pane uses; None before the first message and while it is not known.
     pub fn used(&self, pane: &str) -> Option<Used> {
         let reading = self.reading(pane)?;
         let has_begun = !reading.chat.as_ref()?.messages.is_empty();

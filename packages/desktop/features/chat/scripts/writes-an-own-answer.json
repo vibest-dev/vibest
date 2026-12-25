@@ -18,12 +18,12 @@
       "text": "Ten seconds"
     },
     {
-      "t": 1,
+      "t": 1.6,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 1.4,
+      "t": 2,
       "type": "tap",
       "key": "chat-back-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
     }

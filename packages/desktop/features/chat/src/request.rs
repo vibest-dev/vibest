@@ -2,8 +2,8 @@
 //! changed: Rune's elements, and the pages of the questions are its own.
 //!
 //! What the agent asks and waits for, on top of the dock: whether a tool may run, questions, or a plan. The answers are
-//! the ones the harness offers, in its words and order; the person's own words are written in the field under the card. A yes
-//! is always meant: the card has the keyboard only when the person goes there, with Tab from the field or a click.
+//! the ones the harness offers, in its words and order; the person's own words are written in the field under the card.
+//! A yes is always meant: the card has the keyboard only when the person goes there, with Tab from the field or a click.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -29,7 +29,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use crate::field;
+use crate::field::{self, DRAFTS};
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output, patch};
 
@@ -103,9 +103,13 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
             tx.focus(to, true);
         }
     }
+    let is_new = card.is_some();
     cards.open.extend(card.map(|card| (pane.to_owned(), card)));
     if let Some(card) = cards.open.get_mut(pane) {
         card.many = many;
+    }
+    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane).filter(|_| is_new) {
+        draft.asked();
     }
     true
 }
@@ -225,6 +229,9 @@ fn reply(app: &mut App, pane: &str, answer: Answer) {
 /// What the field under the card asks for while its words are the answer; None when the agent takes none.
 pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     let card = app[&CARDS].open.get(pane)?;
+    if app[&DRAFTS].by_pane.get(pane).is_some_and(|draft| draft.is_message) {
+        return None;
+    }
     let refuses = || first(app, pane, Effect::Deny).is_some();
     match &card.request.asked {
         Asked::PermissionRequest(_) => refuses().then_some("Or tell the agent what to do instead"),
@@ -538,7 +545,7 @@ impl Drawn<'_> {
         let chosen = self.card.chosen(at, question);
         let is_last = at + 1 == asked.questions.len();
         let header = question.header.as_ref();
-        let header = header.map(|header| text(header.as_str()).font(META).color(self.p.muted));
+        let header = header.map(|header| text(header.as_str()).font(META).color(self.p.muted).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| choose(app, &pane, choice)
@@ -546,17 +553,21 @@ impl Drawn<'_> {
         let options = question.options.iter().enumerate();
         let has_options = !question.options.is_empty();
         let choices = match question.multiple {
-            true => col().w_full().gap(INLINE_GAP).children(options.map(|(at, option)| {
-                let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
-                let check = match &option.description {
-                    Some(description) => check.description(description),
-                    None => check,
-                };
-                check
-                    .on_toggle(picks(at))
-                    .build(k)
-                    .key(self.name(&format!("choice-{at}")))
-            })),
+            true => col()
+                .key(self.name("choices"))
+                .w_full()
+                .gap(INLINE_GAP)
+                .children(options.map(|(at, option)| {
+                    let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
+                    let check = match &option.description {
+                        Some(description) => check.description(description),
+                        None => check,
+                    };
+                    check
+                        .on_toggle(picks(at))
+                        .build(k)
+                        .key(self.name(&format!("choice-{at}")))
+                })),
             false => {
                 let group = RadioGroup::new().key(self.name("choices"));
                 let group = options.fold(group, |group, (at, option)| {
@@ -585,8 +596,8 @@ impl Drawn<'_> {
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
         let place = place.map(|place| text(place).font(META).color(self.p.dim));
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
-        let foot = foot.child(spacer()).children(place);
-        let question = self.title(&question.question);
+        let foot = foot.child(spacer()).children(place).key("foot");
+        let question = self.title(&question.question).key("question");
         let choices = has_options.then_some(choices);
         let parts = [header, Some(question), choices, Some(foot)];
         parts.into_iter().flatten().collect()

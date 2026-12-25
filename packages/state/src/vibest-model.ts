@@ -43,6 +43,7 @@ export interface VibestSession {
   readonly address: string | null
   readonly status: AgentStatus
   readonly branch: string
+  readonly published?: boolean | undefined
 }
 
 export const failureOf = ({ execution }: VibestSession["session"]): string | null =>

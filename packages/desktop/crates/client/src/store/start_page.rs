@@ -131,8 +131,9 @@ impl Store {
         let task = self.begun.get(&project).filter(names_it).cloned();
         let (name, issue) = task.map(|task| (task.name, task.issue)).unzip();
         let (provider, model) = self.chosen.runs(&harness);
-        // vibestd takes files only with a message to a session that is there.
+        // vibestd takes files only with a message to a session that is there, and that one does not name the session.
         let is_whole = letter.files.is_empty();
+        let first = letter.text.lines().next().filter(|_| !is_whole).map(String::from);
         let input = EntryLaunchInput {
             harness: Some(harness.clone()),
             provider: provider.map(String::from),
@@ -166,7 +167,7 @@ impl Store {
         let asked = self.launch_then(&project, &on, input, then).ok_or(written)?;
         asked.detach();
         if let Some(start) = &mut self.start {
-            start.name = name;
+            start.name = name.or(first);
         }
         Ok(())
     }

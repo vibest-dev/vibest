@@ -96,8 +96,8 @@ fn vibestd_with_pi() -> FakeVibestd {
     let pi = json!({ "harnessId": "pi", "binary": "pi", "status": { "type": "available" },
         "listing": { "type": "pending" } });
     let harnesses = "GET /api/harness 00000000-0000-4000-8000-000000000001".to_string();
-    let answers = &mut vibestd.data().answers;
-    answers.insert(harnesses, json!({ "data": [pi], "cursor": {} }));
+    let answer = json!({ "data": [pi], "cursor": {} });
+    vibestd.data().answers.insert(harnesses, answer);
     vibestd
 }
 

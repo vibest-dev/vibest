@@ -48,6 +48,8 @@ pub struct Draft {
     pub at: usize,
     /// That list was closed, until another command or file is named.
     pub is_shut: bool,
+    /// The words were there before the agent asked something: they stay a message until the field is empty.
+    pub is_message: bool,
 }
 
 #[derive(Default)]
@@ -111,7 +113,13 @@ impl Draft {
 
     pub fn changed(&mut self) {
         self.at = 0;
+        self.is_message &= !self.edit.text.is_empty();
         self.is_shut &= self.edit.text.starts_with('/') || self.mention().is_some();
+    }
+
+    /// Hears that the agent asks something.
+    pub fn asked(&mut self) {
+        self.is_message = !self.edit.text.trim().is_empty();
     }
 
     /// The place of the "@" of the file that is being named, and what of its name is there.
@@ -363,6 +371,19 @@ fn send(app: &mut App, pane: &str, tx: &mut Tx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_that_were_there_before_the_agent_asked_stay_a_message() {
+        let mut draft = Draft::default();
+        draft.write("Then open a pull request".into());
+        draft.asked();
+        assert!(draft.is_message);
+        draft.write("Then open a pull request.".into());
+        assert!(draft.is_message);
+        assert_eq!(draft.take().text, "Then open a pull request.");
+        draft.write("Not that file".into());
+        assert!(!draft.is_message);
+    }
 
     #[test]
     fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {

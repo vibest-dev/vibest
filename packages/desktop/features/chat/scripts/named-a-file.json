@@ -5,9 +5,7 @@
   },
   "programs": [
     {
-      "words": [
-        "ls-files"
-      ],
+      "words": ["ls-files"],
       "in": "/home/me/shop",
       "stdout": "README.md\u0000docs/checkout.md\u0000src/cart/discount.ts\u0000src/cart/index.ts\u0000src/checkout/index.ts\u0000src/index.ts\u0000src/pictures/index page.png\u0000"
     }
