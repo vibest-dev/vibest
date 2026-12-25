@@ -42,7 +42,7 @@ without a restart, archive removes that worktree, and an unmounted volume path r
 
 `vibest config` prints the three defaults of a bare `vibest`, one per line by their `vibest.json` keys: `defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime`, each with its value,
 under a line naming the file they are kept in.
-An unset one shows `not set`. `maxMessagesPerTurn` shows the limit for the next turn and flags an invalid value. Edit it in the file, not with `config set`. The last line says how to change one of the three defaults. It reads the file and does not start vibestd.
+An unset one shows `not set`. `maxMessagesPerTurn` shows the limit for the next turn and flags an invalid value. If the file cannot be read, the command shows 3 while a running Vibest keeps the last valid value. Edit it in the file, not with `config set`. The last line says how to change one of the three defaults. It reads the file and does not start vibestd.
 
 ```text
 Defaults (~/.vibest/vibest.json):

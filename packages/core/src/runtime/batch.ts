@@ -5,26 +5,32 @@ export interface Batch {
   readonly remaining: number
 }
 
-const counted = (row: InboxRow) => row.sender.type !== "user" && row.delivery !== "steer"
+type Pending = InboxRow & { readonly handoff?: boolean }
 
-export const nextBatch = (pending: ReadonlyArray<InboxRow & { readonly handoff?: boolean }>, limit: number): Batch => {
-  const first = pending[0]
+const counted = (row: Pending) => !row.handoff && row.sender.type !== "user" && row.delivery !== "steer"
+
+export const nextBatch = (pending: ReadonlyArray<Pending>, limit: number): Batch => {
+  const ordered = pending.toSorted((a, b) => Number(counted(a)) - Number(counted(b)))
+  const first = ordered[0]
+
   if (first === undefined) return { rows: pending, remaining: 0 }
   const user = first.sender.type === "user"
   let size = 0
   let taken = 0
 
-  for (const row of pending) {
+  for (const row of ordered) {
     if (size > 0 && (first.handoff || row.handoff || (row.sender.type === "user") !== user)) break
+
     if (counted(row)) {
       if (taken === limit) break
       taken++
     }
+
     size++
   }
 
-  if (size === pending.length) return { rows: pending, remaining: 0 }
-  const remaining = pending.reduce((n, row, i) => (i >= size && counted(row) ? n + 1 : n), 0)
+  if (size === ordered.length) return { rows: ordered, remaining: 0 }
+  const remaining = ordered.reduce((n, row, i) => (i >= size && counted(row) ? n + 1 : n), 0)
 
-  return { rows: pending.slice(0, size), remaining }
+  return { rows: ordered.slice(0, size), remaining }
 }

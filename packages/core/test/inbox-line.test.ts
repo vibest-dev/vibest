@@ -28,13 +28,14 @@ describe("delivery detail", () => {
       status: "pending" as const,
       delivery: "queue" as const,
     }))
+
     const whole = content(batch)
     assert.strictEqual(whole.length, 16384)
     assert.isFalse(spills(batch))
     assert.isTrue(spills([...batch, { ...batch[0]!, text: "é" }]))
     assert.strictEqual(headed("plain", whole, 0), whole)
-    assert.strictEqual(headed("plain", whole, 1), whole + "\n\n1 more message waits for your next turn.")
-    assert.strictEqual(headed("plain", whole, 3), whole + "\n\n3 more messages wait for your next turn.")
+    assert.strictEqual(headed("plain", whole, 1), whole + "\n\n1 more message waits.")
+    assert.strictEqual(headed("plain", whole, 3), whole + "\n\n3 more messages wait.")
   })
 
   it("an agent message keeps the sender and the unwrapped text", () => {
