@@ -16,11 +16,11 @@ use crate::feedback::copy_button;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
-    section_label, solid, status_icon, status_word,
+    section_label, solid, status_icon, status_pill, status_word,
 };
 use crate::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM,
-    ROW_HEIGHT, TITLE,
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, QUESTION,
+    READING, ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -366,6 +366,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             issues.map(|status| status_icon(status, CHROME_ICON, &p)).into(),
         ),
+        group("Issue pills", &k, issues.map(|status| status_pill(status, &p)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
@@ -416,6 +417,8 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let styles = [
+        ("Question", QUESTION),
+        ("Reading", READING),
         ("Title", TITLE),
         ("Heading", HEADING),
         ("Body", BODY),
