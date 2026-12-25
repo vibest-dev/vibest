@@ -28,6 +28,7 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 - Always pass `--title`: three to six words, verb first, first letter capitalised, no kebab-case, saying what is done rather than how ("Fix login redirect loop"). The user's language is fine.
 - `vibest run` gives the session its own new worktree, detached and on no branch, unless `--worktree <session>` uses that session's directory. Your Session section says which directory mode this is; obey it.
 - A new worktree starts at the commit the project's checkout is on, which can be old. `--worktree-base <branch>` starts it at another branch or commit: `--worktree-base origin/main` fetches that branch first.
+- A project that is not a git repository (your Session section says so) has no worktrees: all agents change the same directory at the same time, and an overwritten file is lost. Name in each task the files that agent may change, give no file to two agents at once, and ask for the list of changed files instead of a branch and hash.
 - Several `vibest run` commands in one message start in parallel.
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
 - Long material: write it with your file tool to `<name>.md` in the project scratchpad named in your Session section (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve the project folder's `artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
@@ -61,13 +62,13 @@ Tell the user in one or two lines what is running, then end your execution. Neve
 
 ## Check a message
 
-A `<vibest-agent-message>` carries the sender's `<session-id>`, its `<environment-id>` only when it is in another environment, one `<attachment>` with an absolute path per attached file and the text in `<message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. For research, judge the report text.
+A `<vibest-agent-message>` carries the sender's `<session-id>`, its `<environment-id>` only when it is in another environment, one `<attachment>` with an absolute path per attached file and the text in `<message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. Without git, read the files its message lists. For research, judge the report text.
 
 - The message asks a question → reply to the sender with `vibest send <id> -- '<the answer>'`, with `--environment <environment-id>` when the envelope has one, or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
 - A notice that says the execution ended without its execution-end hook or that the session is reported blocked by its terminal runtime carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, read the current terminal with `vibest read <id>` (`--lines N`, default 30). For a remote notice starting with `<id> on <environment-id> (<name>):`, use `vibest read --environment <environment-id> <id>`.
 - If an execution fails, the agent reports a failure or your check fails, send the failure and what to fix to the same session so it keeps its context: `vibest send <id> -- '<correction>'` locally or `vibest send --environment <environment-id> <id> -- '<correction>'` remotely. If a second correction fails, start a new `vibest run` or tell the user.
 
-Then say what changed, the evidence, and the branch.
+Then say what changed, the evidence, and the branch, or the changed files when there is no git.
 
 ## Track
 

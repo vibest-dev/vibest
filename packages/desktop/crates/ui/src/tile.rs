@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs and icons.rs at 281337fb5; changed: Rune draws
 //! the card, in one colour that is lighter at its top.
 //!
-//! The card of an app icon, and a project's.
+//! The card of an app icon, and a project's. And a picture that fills a page.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -9,6 +9,9 @@ use std::sync::Arc;
 use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
+
+use crate::style::BODY;
+use crate::theme::Palette;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
 const CORNER: f32 = 0.3;
@@ -22,6 +25,23 @@ pub(crate) static PICTURES: Slot<Option<ImageCache>> = Slot::new();
 /// The picture in these bytes of a file. It is read beside the window, which draws it when it is there.
 pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
     Some(app[&PICTURES].as_ref()?.load(bytes))
+}
+
+/// A page with this picture in its middle, as large as it is unless there is less room.
+pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
+    let page = row().w_full().h_full().padding(12.0).center();
+    let Some(image) = image else { return page };
+    if image.error().is_some() {
+        return page.child(text("Unable to load image preview").font(BODY).color(p.dim));
+    }
+    let [wide, high] = image.intrinsic_size().unwrap_or_default();
+    page.child(
+        el().w_full()
+            .h_full()
+            .max_w(wide)
+            .max_h(high)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit),
+    )
 }
 
 /// An app icon without what is on it.

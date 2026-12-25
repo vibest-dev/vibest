@@ -1,4 +1,5 @@
 import { harnessView } from "@vibest/state/harness-list"
+import { hasRepositories, memberAt } from "@vibest/state/project-groups"
 import { nextMenuHover } from "@vibest/state/start"
 import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
@@ -6,6 +7,7 @@ import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, se
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
@@ -348,7 +350,9 @@ export default class VibestNewMenu extends View {
     const installed = rows.filter((r) => r.enabled)
 
     const statusLine = this.error || (this.loading && rows.length === 0 ? "Checking installed agents…" : "")
-    const height = spaceMenuHeight(rows.length + (statusLine ? 1 : 0))
+    const folder = panes().find((p) => p.focused)?.cwd || space?.folder || ""
+    const git = hasRepositories(memberAt(projectGroups(this.feed.state), space?.machine ?? null, folder))
+    const height = spaceMenuHeight(rows.length + (statusLine ? 1 : 0), git)
 
     const items: MenuAction[] = [
       { id: "new-menu-terminal", trigger: () => this.startSpaceTerminal(spaceId) },
@@ -357,7 +361,7 @@ export default class VibestNewMenu extends View {
         trigger: () => this.startSpaceAgent(spaceId, row.label, row.argv),
       })),
       { id: "new-menu-space", trigger: () => this.startNewSpace() },
-      ...(hasSpace
+      ...(hasSpace && git
         ? [
             { id: "new-menu-worktree-new", trigger: () => this.openWorktreeDialog("new", spaceId) },
             { id: "new-menu-worktree-open", trigger: () => this.openWorktreeDialog("open", spaceId) },
@@ -422,33 +426,36 @@ export default class VibestNewMenu extends View {
           () => this.startNewSpace(),
         ),
       )
-      .child(
-        this.row(
-          t,
-          "new-menu-worktree-new",
-          svg("mods/workspace-chrome/branch.svg")
-            .size(16)
-            .flex_none()
-            .text_color(hasSpace ? t.foreground : t.dim),
-          "New worktree…",
-          () => this.openWorktreeDialog("new", spaceId),
-          "",
-          hasSpace,
-        ),
-      )
-      .child(
-        this.row(
-          t,
-          "new-menu-worktree-open",
-          svg("mods/workspace-chrome/branch.svg")
-            .size(16)
-            .flex_none()
-            .text_color(hasSpace ? t.foreground : t.dim),
-          "Open worktree…",
-          () => this.openWorktreeDialog("open", spaceId),
-          "",
-          hasSpace,
-        ),
+      .when(git, (el) =>
+        el
+          .child(
+            this.row(
+              t,
+              "new-menu-worktree-new",
+              svg("mods/workspace-chrome/branch.svg")
+                .size(16)
+                .flex_none()
+                .text_color(hasSpace ? t.foreground : t.dim),
+              "New worktree…",
+              () => this.openWorktreeDialog("new", spaceId),
+              "",
+              hasSpace,
+            ),
+          )
+          .child(
+            this.row(
+              t,
+              "new-menu-worktree-open",
+              svg("mods/workspace-chrome/branch.svg")
+                .size(16)
+                .flex_none()
+                .text_color(hasSpace ? t.foreground : t.dim),
+              "Open worktree…",
+              () => this.openWorktreeDialog("open", spaceId),
+              "",
+              hasSpace,
+            ),
+          ),
       )
   }
 

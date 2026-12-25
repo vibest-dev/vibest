@@ -405,13 +405,6 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   ),
 )
 
-export const askedHere = (method: string, things: string) =>
-  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-    reader(request.headers)(VIA_HEADER) !== undefined
-      ? Effect.fail(new Forbidden({ method, message: `a remote asks for this environment's ${things} only` }))
-      : Effect.void,
-  )
-
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(
     AgentMiddleware,

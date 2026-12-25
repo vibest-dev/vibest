@@ -8,7 +8,7 @@ import {
 } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
-import type { ProjectMember } from "@vibest/state/project-groups"
+import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, panes } from "herdr"
 
@@ -216,7 +216,9 @@ export default class Agents extends View {
           : member?.project.project.directory
 
       this.work.follow(
-        member && member.machine !== undefined && directory ? { directory, on: member.machine } : null,
+        member && member.machine !== undefined && directory
+          ? { directory, on: member.machine, git: hasRepositories(member) }
+          : null,
         this.cx,
       )
     }

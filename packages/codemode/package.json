@@ -14,16 +14,15 @@
   "dependencies": {
     "@vibest/schema": "workspace:*",
     "@vibest/util": "workspace:*",
-    "acorn": "8.16.0",
     "effect": "catalog:",
     "psychoscript": "0.21.0"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",
+    "acorn": "8.16.0",
     "vitest": "catalog:"
   }
 }
