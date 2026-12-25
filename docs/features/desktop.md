@@ -11,14 +11,18 @@ panel hide, the panel can fill the window, and a drag changes their widths. In a
 way, then the conversation and the panel, and every button stays inside. Closing the window hides it and quitting ends
 the app; both leave every terminal and agent running. The next start shows the same page, tabs, splits and widths.
 
-Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `ctrl-1` to `ctrl-9` a project,
-`cmd-b` hides the sidebar and `cmd-shift-b` the panel. `cmd-=` and `cmd--` make everything larger or smaller, the text
-of the terminals too. A question that would lose something asks first.
+The app has no shortcuts of its own, and none can be set. The keys that every Mac app has work here too: copy, paste and
+select all, hide, minimize and quit, and `cmd-,` for the settings. In a terminal `alt` and `cmd` with the arrows and
+backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
+Escape, Tab and the arrows work inside an open list, menu, form or field.
 
-Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
-name, runs it and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name, those that need
-you first. `cmd-/` lists the shortcuts with the keys they have now. A command that does nothing where you are is in none
-of them.
+Everything else is done by pointer, and what has no button is in the menu bar: another tab, project or agent, what needs
+you next, finding in a terminal or a file, and the zoom, which makes everything larger or smaller, the text of the
+terminals too. An item that does nothing where you are is grey. A question that would lose something asks first.
+
+Two lists open over the window from the menu bar, and Escape closes them. Command palette, in the menu View, finds a
+command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
+project, a session or an open terminal by its name, those that need you first.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -27,16 +31,11 @@ window catches up by itself.
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
 that needs a login offers the command. A project under the pointer shows a card with its machines, folders and agents,
-and a button that opens its start page. After Control was held for two seconds the first nine projects show their
-number. At the foot stands how much of its limits each harness on each machine has used.
+and a button that opens its start page. At the foot stands how much of its limits each harness on each machine has used.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be closed, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
-
-`ctrl-tab` opens a card for each project, the ones opened last first. While Control is held another Tab goes on, and
-Shift goes back; letting go opens the chosen project, and Escape stays. A short `ctrl-tab` goes to the project before
-this one and shows no cards.
 
 ## Tabs and splits
 
@@ -47,22 +46,23 @@ is stopped from the menu of its tab, which names the agents that stop with it; t
 is closed.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
-chosen in a new tab. `cmd-t` opens the start page instead: it takes a task and starts a session with the harness, on the
-machine and in the project chosen there; a draft stays with its project, and a refusal says why. "Start an agent" on an
-issue, a pull request or a branch opens it with the task written, and the tab takes that name; a session started from an
-issue is linked to it.
+chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
+takes a task and starts a session with the harness, on the machine and in the project chosen there; a draft stays with
+its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task
+written, and the tab takes that name; a session started from an issue is linked to it.
 
-`cmd-d` and `cmd-shift-d` split a tab with a new terminal, and an agent can stand there as well. The splits are resized,
-swapped, zoomed and closed, by pointer or by key. The line over a pane names its program, folder, branch and status.
+The menu of a tab, the line over a pane and the menu File split a tab to the right or down, with a new terminal or an
+agent. The splits are resized, swapped, zoomed and closed by pointer. The line over a pane names its program, folder,
+branch and status.
 
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
 
 ## Panel
 
-The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button, with
-`cmd-w` while the keyboard is in the panel, or from its menu; a drag moves it. Each project keeps its own tabs. In full
-screen the tabs stand over the whole page, with one that leads back to the conversation.
+The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
+its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
+that leads back to the conversation.
 
 Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
 open conversation, those that wait for you first, then the pinned ones. Issues shows the board or the list, finds an
@@ -99,9 +99,9 @@ a click goes there. A helper's news goes to the agent that started it.
 
 ## Settings
 
-Look: light, dark or as the system is, themes, fonts, sizes and spacing. Keyboard: which Option key is Alt, and the keys
-of every command. Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh
-settings or an invite code, remove it, log in, and update vibest there or herdr-core here.
+Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
+Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
+invite code, remove it, log in, and update vibest there or herdr-core here.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.
