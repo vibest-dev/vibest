@@ -12,7 +12,7 @@ const idParam = { workflowRunId: Schema.String.annotate({ description: "Workflow
 
 const RUN_ID = { name: "run", help: "The id that vibest workflow run printed (wfr_…)" }
 
-const RUN_HELP = `Run a script from your codemode folder that gives tasks to agents. It returns at once; one message brings the result when the run has ended.
+const RUN_HELP = `Experimental: run a script from your codemode folder that gives tasks to agents. It returns at once; one message brings the result when the run has ended.
 
 The script is JavaScript with await at the top level, and without files, network or shell. A comment on its first line is the title of the run. What it returns, a text or any JSON value, is the result.
 
@@ -61,7 +61,7 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
         cli: {
           command: "workflow run",
           output: "object",
-          brief: "Run a script that gives tasks to agents",
+          brief: "Experimental: run a script that gives tasks to agents",
           about: RUN_HELP,
           args: ["codeFile"],
           fields: { codeFile: { name: "file", help: "The name of the script in your codemode folder" } },
@@ -77,7 +77,7 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
       cli: {
         command: "workflow get",
         output: "object",
-        about: "Show a run of a workflow, its steps and their outputs as JSON",
+        about: "Experimental: show a run of a workflow, its steps and their outputs as JSON",
         args: ["workflowRunId"],
         fields: { workflowRunId: RUN_ID },
       },
@@ -92,7 +92,7 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
       cli: {
         command: "workflow stop",
         output: "object",
-        about: "Stop a run of a workflow and its working agents; their sessions stay",
+        about: "Experimental: stop a run of a workflow and its working agents; their sessions stay",
         args: ["workflowRunId"],
         fields: { workflowRunId: RUN_ID },
       },
@@ -111,7 +111,7 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
           command: "workflow submit",
           output: "none",
           about:
-            "Submit the output of your open step of a workflow. An output that does not fit is refused with its problems, so submit it again; an accepted one cannot be changed",
+            "Experimental: submit the output of your open step of a workflow. An output that does not fit is refused with its problems, so submit it again; an accepted one cannot be changed",
           args: ["output"],
           fields: {
             output: {
@@ -134,6 +134,6 @@ export const WorkflowGroup = endpoints
     OpenApi.annotations({
       title: "workflow",
       description:
-        "Workflows: run a script that gives tasks to agents, read and stop a run, and submit the output of a step",
+        "Experimental: run a script that gives tasks to agents, read and stop a run, and submit the output of a step",
     }),
   )
