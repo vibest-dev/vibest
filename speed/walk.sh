@@ -21,6 +21,12 @@ diff) # <round>: 500 lines of one file, then 200, scrolled; where they stand and
       where() { [ $a = vibest ] && look | grep -E "scroll-view|changes-diff|diff-lines|diff-header|list.*Diff|commit" | cut -c1-140; shot diff-$p-$a-$1; }
       where before; speed scroll "$pid" 1150 600 -$step 5 1 > /dev/null & sleep 6; where end; wait $!; sleep 1; where back
       speed scroll "$pid" 1150 600 -$step 5 3; done; done;;
+frames) # <app>: why it draws, from Rune's own log: eight that print; the same while somebody types; one that only works.
+  a=$1 log=$K/frames.jsonl; grep -q RUNE_FRAME_LOG $K/env || echo "RUNE_FRAME_LOG=$log" >> $K/env
+  part() { local from; from=$(wc -l < $log); "${@:2}"; echo "== $a, $1"; python3 -I $K/frames.py $log "$from" "$(wc -l < $log)"; }
+  clean; typing $a; part "typing in a quiet terminal" speed seen "$pid" 30 400
+  eight $a; part "eight that print" sleep 10; part "typing beside eight that print" speed seen "$pid" 40 300; tail -n 1 $log
+  shut; clean; alone $a python3 -I $K/thinks.py; sleep 8; part "one that works and prints nothing" sleep 8;;
 mark) # <round>: one agent that works and prints nothing, as while it thinks.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a python3 -I $K/thinks.py; sleep 5; shot mark-$a; speed pictures "$pid" 5
     use "one that works and prints nothing, in view" 20; done;;

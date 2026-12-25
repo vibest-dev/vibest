@@ -29,12 +29,17 @@ step rust bash -c 'cd packages/desktop && rustup toolchain install && rustc --ve
 ( step zig zig ) || exit 1
 cd "$REPO"
 # OTHERS="<name>=<commit> …": Vibest at other commits too, for the same measurements; HEAD is the one called vibest.
+# FRAME_LOG=1: Rune writes a line for every picture it draws into the file RUNE_FRAME_LOG; not for measuring speed.
+bundle() { bash packages/desktop/scripts/bundle.sh || return; [ -n "$FRAME_LOG" ] || return 0
+  local target app=packages/desktop/target/bundle/Vibest.app; target=$(rustc -vV | sed -n 's/^host: //p')
+  ( cd packages/desktop && cargo build --locked --profile release-quick --target "$target" -p vibest-desktop --features rune/frame-profile ) &&
+    cp packages/desktop/target/$target/release-quick/vibest-desktop "$(ls -d $app/Contents/MacOS/* | head -n 1)" && codesign --force --sign - $app; }
 start=$(git rev-parse HEAD)
 for other in $OTHERS; do name=${other%%=*}
-  git switch -q --detach "${other#*=}" && step $name bash packages/desktop/scripts/bundle.sh
+  git switch -q --detach "${other#*=}" && step $name bundle
   mkdir -p $K/app/$name; ditto packages/desktop/target/bundle/Vibest.app $K/app/$name/Vibest.app; git switch -q --detach "$start"
 done
-time step app bash packages/desktop/scripts/bundle.sh
+time step app bundle
 shasum -a 256 packages/desktop/target/bundle/Vibest.app/Contents/MacOS/* $K/app/*/Vibest.app/Contents/MacOS/*
 step tools bash -c 'mise trust; mise install; mise ls --current'
 export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.local/share/mise/shims:$PATH"
