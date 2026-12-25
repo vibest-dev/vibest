@@ -113,7 +113,8 @@ async fn a_message_waits_until_the_agent_took_it() {
         let read = format!("GET {CHAT}/transcript?after=c41%3A4096");
         vibestd.data().answers.insert(read, page.clone());
     };
-    page["waiting"][1] = json!({ "messageId": 10, "text": "On Windows too." });
+    let more = json!({ "messageId": 10, "text": "On Windows too." });
+    page["waiting"].as_array_mut().unwrap().push(more);
     answer(&page);
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
 
@@ -129,8 +130,9 @@ async fn a_message_waits_until_the_agent_took_it() {
     assert_eq!(vibestd.asked(&send)[0].body, Some(json!({ "text": "On Windows too." })));
 
     page["waiting"] = json!([]);
-    page["messages"][4] = json!({ "id": "c41:6000", "role": "user", "metadata": { "harness": "claude" },
+    let taken = json!({ "id": "c41:6000", "role": "user", "metadata": { "harness": "claude" },
         "parts": [{ "type": "text", "text": "On Windows too." }] });
+    page["messages"].as_array_mut().unwrap().push(taken);
     answer(&page);
     // Nothing tells of it: a page is asked for again while the agent works.
     until(&woken, || {
@@ -192,10 +194,10 @@ async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
 
 #[tokio::test]
 async fn a_session_shows_what_it_showed_before_a_restart() {
-    let (vibestd, mut store, _, pane) = store_over(&fixture()).await;
+    let (_, mut store, _, pane) = store_over(&fixture()).await;
     assert!(!store.is_chat(&pane), "nobody has switched it");
     store.switch_chat(&pane, true);
-    let (mut after, _) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    let (_, mut after, ..) = store_over(&fixture()).await;
     after.restore(store.saved());
     assert!(after.is_chat(&pane));
     after.switch_chat("terminal:here/t9", true);
