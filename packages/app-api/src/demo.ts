@@ -75,6 +75,8 @@ const firstWords = (task: string): string => {
   return line.length > 40 ? line.slice(0, 41).replace(/\s+\S*$/, "") : line
 }
 
+let opened = 0
+
 export const makeDemo = () => {
   const now = Date.now()
   const issues = demoIssues(now)
@@ -370,7 +372,12 @@ export const makeDemo = () => {
         }),
       )
 
-  const links: readonly FleetLink[] = DEMO_COMPUTERS.map((computer) => ({ computer, layer: layerOf(computer.id) }))
+  opened += 1
+
+  const links: readonly FleetLink[] = DEMO_COMPUTERS.filter(({ id }) => DEMO_ASLEEP.has(id)).map((computer) => ({
+    computer,
+    layer: layerOf(computer.id),
+  }))
 
   const lastSeen: LastSeen = Object.fromEntries(
     [...DEMO_ASLEEP].map((environmentId) => [
@@ -392,5 +399,5 @@ export const makeDemo = () => {
     ]),
   )
 
-  return { links, lastSeen, layer: layerOf(DEMO_MACHINE), push }
+  return { links, lastSeen: opened > 1 ? {} : lastSeen, layer: layerOf(DEMO_MACHINE), push }
 }

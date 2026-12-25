@@ -1,0 +1,50 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: away-connect
+- tapOn: Try the demo
+- extendedWaitUntil:
+    visible: "MacBook Pro does not answer.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: away-home
+- tapOn: New agent
+- extendedWaitUntil:
+    visible: Start agent
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "MacBook Pro does not answer.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: away-known
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /settings
+- scrollUntilVisible:
+    element: Leave the demo
+- tapOn: Leave the demo
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn: Try the demo
+- extendedWaitUntil:
+    visible: "MacBook Pro.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: away-home-none
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /new
+- extendedWaitUntil:
+    visible: "MacBook Pro does not answer.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: away-none
