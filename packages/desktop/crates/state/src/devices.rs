@@ -1,5 +1,5 @@
-//! The phones and browsers that are signed in to this computer, as the Phones page of the settings says them, and what
-//! helps when none can be added.
+//! The phones that are signed in to this computer, as the Phones page of the settings says them, and what helps when none
+//! can be added.
 
 use vibest_api::types::DeviceInfo;
 
@@ -44,7 +44,7 @@ mod tests {
     fn a_device_says_when_it_was_paired_and_used() {
         let now = 1_800_000_000_000;
         let device = |paired: i64, used: i64| {
-            let device = json!({ "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd", "name": "iPhone", "via": "tailscale",
+            let device = json!({ "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd", "name": "iPhone",
                 "createdAt": now - paired * DAY, "usedAt": now - used * DAY });
             about(&serde_json::from_value(device).unwrap(), now)
         };

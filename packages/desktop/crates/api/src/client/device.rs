@@ -1,4 +1,4 @@
-//! The phones and browsers that are signed in to this vibestd.
+//! The phones that are signed in to this vibestd.
 
 use hyper::Method;
 use serde_json::json;

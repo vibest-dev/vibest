@@ -1,11 +1,11 @@
-//! The Phones page: a code that signs a phone or a browser in, those that are signed in, and what this computer lacks for
-//! it. vibestd makes the code and says what is missing.
+//! The Phones page: a code that signs a phone in, those that are signed in, and what this computer lacks for it. vibestd
+//! makes the code and says what is missing.
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Shape, Tx, WakeKey, el, row};
 use rune_kit::Kit;
 use vibest_api::Error;
-use vibest_api::types::{DeviceInfo, DeviceInvite, DeviceVia};
+use vibest_api::types::{DeviceInfo, DeviceInvite};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
@@ -98,7 +98,7 @@ fn pairing(app: &App, k: &Kit) -> Vec<Row> {
             let copy = copy_button(app, "copy-link", "Copy link", url.clone(), k);
             let control = row().center_y().gap(INLINE_GAP).child(copy).children(code(url));
             let words = "With the phone's camera or in the Vibest app. It works once, within five minutes.\n\
-                         On another computer, open the link in a browser.";
+                         Or paste the link in the app.";
             Some(Row::own("phone-code", "Scan this code", control).about(words))
         }
         Some(Shown::TooOld) => {
@@ -220,12 +220,7 @@ pub(crate) fn poll(app: &mut App, at: f64, tx: &mut Tx) -> bool {
     if app[&PHONES].reading.as_ref().is_some_and(Job::is_ready) {
         let phones = &mut app[&PHONES];
         let read = phones.reading.take().and_then(|mut job| job.take());
-        // The browsers of this computer are not what the page is about.
-        let paired = |mut devices: Vec<DeviceInfo>| {
-            devices.retain(|device| device.via == DeviceVia::Tailscale);
-            devices
-        };
-        phones.devices = read.map(|read| read.map(paired).map_err(|error| error.message()));
+        phones.devices = read.map(|read| read.map_err(|error| error.message()));
         if let Some(name) = phones.used_by() {
             phones.shown = None;
             messages::done(app, format!("{name} is paired"), tx);
