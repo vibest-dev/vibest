@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Computer } from "@vibest/app-api/pairing"
+import { Alert } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Connect } from "../src/connect.tsx"
@@ -126,6 +127,7 @@ describe("Connect", () => {
 })
 
 it("the phone's key store keeps several computers, one of each", async () => {
+  const bodies = answering(200)
   const other = { ...MINI, id: "00000000-0000-4000-8000-000000000003", name: "studio" }
 
   await deviceStore.add(MINI)
@@ -135,4 +137,17 @@ it("the phone's key store keeps several computers, one of each", async () => {
 
   await deviceStore.remove(MINI.id)
   expect(await deviceStore.read()).toEqual([other])
+  expect(bodies).toHaveLength(2)
+})
+
+it("a computer that does not answer while it is removed still lists this phone, and the person hears it", async () => {
+  const told = vi.spyOn(Alert, "alert")
+  answering(200)
+  await deviceStore.add(MINI)
+  answering(502)
+  await deviceStore.remove(MINI.id)
+  await vi.waitFor(() =>
+    expect(told).toHaveBeenCalledWith("Removed on this phone only", expect.stringContaining("vibest device remove")),
+  )
+  expect((await deviceStore.read()).map(({ id }) => id)).not.toContain(MINI.id)
 })
