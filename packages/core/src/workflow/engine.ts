@@ -270,7 +270,7 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const execute = Effect.fn("WorkflowEngine.execute")(function* (id: string) {
+  const execute = Effect.fnUntraced(function* (id: string) {
     yield* plugins.settled
     const run = yield* store.run(id)
 
