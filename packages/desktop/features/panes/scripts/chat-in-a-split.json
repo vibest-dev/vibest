@@ -20,10 +20,8 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "type": "tap",
+      "key": "hide-panel"
     },
     {
       "t": 1.1,

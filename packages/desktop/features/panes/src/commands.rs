@@ -135,7 +135,7 @@ fn panes(app: &mut Builder) {
             app[&STORE].switch_chat(&pane, !is_chat);
         }
     });
-    app.command(chat.keys(&["ctrl-`"]).when(|app| session_pane(app).is_some()));
+    app.command(chat.when(|app| session_pane(app).is_some()));
     let send_back = Command::new("pane.send-back", "Send the helper back", |app, _| {
         if let Some(helper) = shown_helper(app) {
             app[&STORE].send_back(&helper);

@@ -46,9 +46,8 @@
     },
     {
       "t": 1.1,
-      "type": "key",
-      "name": "`",
-      "ctrl": true
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
       "t": 1.6,
