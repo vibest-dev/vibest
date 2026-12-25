@@ -46,6 +46,27 @@ impl Now<'_> {
             each.model_id == id && (each.provider.is_none() || each.provider.as_deref() == provider)
         })
     }
+
+    /// The name of the model, or its id where the harness does not list it.
+    fn name(&self, models: &[HarnessModel]) -> Option<String> {
+        let (_, id) = self.model?;
+        let listed = models.iter().find(|each| self.is(each));
+        Some(listed.map_or(id, |each| &each.name).to_string())
+    }
+
+    fn offers(&self, models: &[HarnessModel]) -> Vec<Offer> {
+        let offer = |each: &HarnessModel| Offer {
+            name: each.name.clone(),
+            provider: each.provider.clone(),
+            is_now: self.is(each),
+            control: Control::Model(SessionChatControlModel {
+                model: each.model_id.clone(),
+                provider: each.provider.clone(),
+                type_: SessionChatControlModelType::Model,
+            }),
+        };
+        models.iter().map(offer).collect()
+    }
 }
 
 fn now(chat: &SessionChat) -> Now<'_> {
@@ -73,31 +94,39 @@ fn now(chat: &SessionChat) -> Now<'_> {
 /// What an agent runs with. `models` are those its harness has.
 pub fn runs(chat: &SessionChat, models: &[HarnessModel]) -> Runs {
     let now = now(chat);
-    let name = now.model.map(|(_, id)| {
-        let listed = models.iter().find(|each| now.is(each));
-        listed.map_or(id, |each| &each.name).to_string()
-    });
     Runs {
-        model: name,
+        model: now.name(models),
         effort: now.effort.map(effort_name),
         can_change: chat.changes.is_some() && !(models.is_empty() && chat.efforts.is_empty()),
         is_kept: chat.changes == Some(SessionChatChanges::Default),
     }
 }
 
+/// What an agent would run with that is started with this provider and model, and what can be chosen for it. Without a
+/// model it takes the one that its harness has for that.
+pub fn starts(provider: Option<&str>, model: Option<&str>, models: &[HarnessModel]) -> (Runs, Offers) {
+    let own = models.iter().find(|each| each.default);
+    let own = own.map(|each| (each.provider.as_deref(), each.model_id.as_str()));
+    let now = Now {
+        model: model.map(|model| (provider, model)).or(own),
+        effort: None,
+    };
+    let runs = Runs {
+        model: now.name(models),
+        effort: None,
+        can_change: !models.is_empty(),
+        is_kept: false,
+    };
+    let offers = Offers {
+        models: now.offers(models),
+        efforts: vec![],
+    };
+    (runs, offers)
+}
+
 /// What can be chosen for an agent whose model and effort can be changed from outside.
 pub fn offers(chat: &SessionChat, models: &[HarnessModel]) -> Offers {
     let now = now(chat);
-    let models = models.iter().map(|each| Offer {
-        name: each.name.clone(),
-        provider: each.provider.clone(),
-        is_now: now.is(each),
-        control: Control::Model(SessionChatControlModel {
-            model: each.model_id.clone(),
-            provider: each.provider.clone(),
-            type_: SessionChatControlModelType::Model,
-        }),
-    });
     let efforts = chat.efforts.iter().map(|each| Offer {
         name: effort_name(each),
         provider: None,
@@ -108,7 +137,7 @@ pub fn offers(chat: &SessionChat, models: &[HarnessModel]) -> Offers {
         }),
     });
     Offers {
-        models: models.collect(),
+        models: now.offers(models),
         efforts: efforts.collect(),
     }
 }
@@ -199,6 +228,18 @@ mod tests {
             (offers.models.len(), offers.efforts[2].name.as_str()),
             (2, "Extra high")
         );
+    }
+
+    #[test]
+    fn an_agent_starts_with_the_model_of_its_harness_until_another_is_chosen() {
+        let (runs, offers) = starts(None, None, &models());
+        assert_eq!((runs.model.as_deref(), runs.can_change), (Some("Opus 5.6"), true));
+        assert_eq!(chosen(&offers.models), ["Opus 5.6"]);
+        let (runs, offers) = starts(None, Some("haiku"), &models());
+        assert_eq!(runs.model.as_deref(), Some("Haiku 5.5"));
+        assert_eq!(chosen(&offers.models), ["Haiku 5.5"]);
+        let (runs, _) = starts(None, Some("own"), &[]);
+        assert_eq!((runs.model.as_deref(), runs.can_change), (Some("own"), false));
     }
 
     #[test]
