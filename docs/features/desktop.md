@@ -71,9 +71,10 @@ question that only its terminal can take says "Grok waits for you in its termina
 
 The field takes words, and files and pictures from its button, a drop anywhere on the
 conversation or a paste, 25 MB for one message. A message the agent has not taken yet stands over the field: it is sent
-now, in the middle of the turn, or taken back into the field with its files, as is one that was not delivered. A menu in
-the field changes the model and the effort, and says when the harness keeps that for later sessions. The ring under it
-says how full the context is. What a harness does not say or cannot change is not there for it.
+now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next step
+of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the model
+and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is.
+What a harness does not say or cannot change is not there for it.
 
 ## Panel
 
