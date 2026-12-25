@@ -1,0 +1,17 @@
+{
+  "ref": "858b40561d74584e4a782d67a6c42e0fe56b7469",
+  "pages": [
+    "three",
+    "home"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "three.yaml": "appId: dev.vibest.mobile\n---\n- runFlow: common/demo.yaml\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /new\n- extendedWaitUntil:\n    visible: \"Start agent\"\n    timeout: 20000\n- tapOn:\n    id: task\n- inputText: Read the project and tell me what is missing\n- hideKeyboard:\n    optional: true\n- tapOn: Start agent\n- extendedWaitUntil:\n    visible: \"Send a follow-up\"\n    timeout: 20000\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /new\n- extendedWaitUntil:\n    visible: \"Start agent\"\n    timeout: 20000\n- tapOn:\n    id: task\n- inputText: Read the project and write the missing tests\n- hideKeyboard:\n    optional: true\n- tapOn: Start agent\n- extendedWaitUntil:\n    visible: \"Send a follow-up\"\n    timeout: 20000\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /new\n- extendedWaitUntil:\n    visible: \"Start agent\"\n    timeout: 20000\n- tapOn:\n    id: task\n- inputText: Fix the retry\n- hideKeyboard:\n    optional: true\n- tapOn: Start agent\n- extendedWaitUntil:\n    visible: \"Send a follow-up\"\n    timeout: 20000\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /\n- waitForAnimationToEnd\n- scrollUntilVisible:\n    element: \"Earlier\"\n    centerElement: true\n- waitForAnimationToEnd\n- takeScreenshot: three-agents\n"
+  }
+}
