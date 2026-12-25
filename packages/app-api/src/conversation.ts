@@ -1,0 +1,66 @@
+import { replaceEqualDeep } from "@tanstack/react-query"
+import type { AgentStatus } from "@vibest/schema/session"
+import { BUSY } from "@vibest/state/vibest-model"
+import { useMemo, useRef, useState } from "react"
+
+import type { SessionRequest } from "./api.ts"
+import { useRequests } from "./requests.ts"
+import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
+import { saidNow, unsupportedOf, useTranscript, waitingOf } from "./transcript.ts"
+import { turnsOf } from "./turns.ts"
+
+const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
+  const known = new Map(before.map((row) => [row.key, row]))
+
+  return rows.map((row) => replaceEqualDeep(known.get(row.key), row))
+}
+
+export const useConversation = (session: SessionRequest, status: AgentStatus, readsAbove: boolean) => {
+  const works = status === "working"
+  const reading = useTranscript(session.sessionId, session.environmentId, works)
+  const asking = useRequests(session)
+  const { transcript } = reading
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const before = useRef<readonly Row[]>([])
+
+  const turns = useMemo(
+    () => (transcript === null ? [] : turnsOf(transcript.messages, transcript.turns, works)),
+    [transcript, works],
+  )
+
+  const going = turns.flatMap((turn) => (turn.endedAt === null ? [workedKey(turn)] : [])).join("\n")
+  const [went, setWent] = useState(going)
+
+  if (went !== going) {
+    setWent(going)
+
+    if (readsAbove && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
+  }
+
+  const rows = useMemo(() => {
+    before.current = kept(before.current, [
+      ...turns.flatMap((turn) => turnRows(turn, open)),
+      ...(transcript === null ? [] : saidNow(transcript)),
+    ])
+
+    return before.current
+  }, [open, transcript, turns])
+
+  const last = transcript?.messages.at(-1)
+
+  return {
+    ...reading,
+    ...asking,
+    rows,
+    open,
+    toggle: (key: string) =>
+      setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
+    waiting: transcript === null ? [] : waitingOf(transcript),
+    unsupported: transcript === null ? null : unsupportedOf(transcript),
+    doing: doingOf(status, turns, asking.requests),
+    busy: BUSY[status],
+    newest: last === undefined ? "" : `${last.id}/${last.parts.length}`,
+  }
+}
+
+export type Conversation = ReturnType<typeof useConversation>

@@ -1,4 +1,5 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
+import { Chat } from "@vibest/schema/chat"
 import { Entry } from "@vibest/schema/entry"
 import {
   Environment,
@@ -270,7 +271,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: { [ENVIRONMENT_ID_HEADER]: Schema.optional(Environment.Id) },
     payload: Session.SendInput,
     success: Session.Ack,
-    error: [...PROCESS_ERRORS, RequestConflict],
+    error: [...PROCESS_ERRORS, RequestConflict, Session.FilesTooLarge],
   })
     .middleware(AdmissionMiddleware)
     .pipe(
@@ -290,7 +291,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
               help: "Send delivery steer: delivered at the session's next step without stopping it; a harness that cannot take it mid-turn is interrupted first. On an idle session it is a plain send. Without it the delivery is queue",
             },
           },
-          hide: ["actor"],
+          hide: ["actor", "files"],
           output: "object",
         },
       }),
@@ -455,6 +456,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
       description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),
   ),
+  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/message/:messageId", {
+    params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
+    success: Session.TakenBack,
+    error: [Forbidden, SessionNotFound, Session.MessageNotWaiting, ...LINE_ERRORS],
+  }).pipe(
+    described("Take back a message that waits for a session", "user", {
+      description:
+        "Only a message the person sent, while the transcript shows it in waiting with a delivery. Answers its text and files, in the form session.send takes: change it and send it again, or send it now with delivery steer.",
+    }),
+  ),
   HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {
     params: Schema.Struct({ sessionId: sessionParam }),
     query: Schema.Struct({
@@ -462,10 +473,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
         description: "Older messages: the cursor.before of a page",
       }),
       after: Schema.optional(Schema.String).annotateKey({
-        description: "Messages written since a page, its last message again included: the cursor.after of that page",
+        description: "Messages written since a page, its last turn again included: the cursor.after of that page",
       }),
       part: Schema.optional(Schema.String).annotateKey({
-        description: "Answer one reasoning or tool part's full content instead of a page: the part's ref",
+        description: "Answer one reasoning, tool or file part's full content instead of a page: the part's ref",
       }),
       limit: PageQuery.limit,
     }),
@@ -474,7 +485,28 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Read the session transcript", "user", {
       description:
-        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.chat", "/api/experimental/session/:sessionId/chat", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Chat.Info,
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Get a session's model, effort, context and commands", "user", {
+      description:
+        "What the running harness reports: the model and effort in use, how full the context is, the commands and skills that can be finished in the chat, and what became of the changes asked of it. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
+    }),
+  ),
+  HttpApiEndpoint.post("experimental.session.control", "/api/experimental/session/:sessionId/chat", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    payload: Chat.Control,
+    success: Chat.Asked,
+    error: [Forbidden, SessionNotFound, Chat.ControlNotOffered, ...LINE_ERRORS],
+  }).pipe(
+    described("Change a running session's model or effort, or run a command of its harness", "user", {
+      description:
+        "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
     }),
   ),
 )
