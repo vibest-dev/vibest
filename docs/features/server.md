@@ -131,21 +131,19 @@ secrets redacted, as its answers do. `--full` prints the whole answer on stdout 
 
 `vibest web` (the `web.open` operation) opens vibestd's web UI at Home, where every project is listed, in the
 default browser (`open` on macOS, `xdg-open` on Linux) and prints its link,
-`http://127.0.0.1:<port>/auth/enter?code=…&next=…`; `--no-open` only prints it. The link signs the browser in as
+`http://127.0.0.1:<port>/auth/enter?ticket=…&next=…`; `--no-open` only prints it. The link signs the browser in as
 the person. Agent sessions may ask for it too: the project scope is not a boundary against processes of the same
-user, which can already read the bearer token, so an agent may open the UI for the person. The code is good for one
-sign-in within 60 seconds, and only a plain `GET` navigation spends it (`Sec-Fetch-Site` absent, `none` or
-`same-origin`); `HEAD`, another method or a cross-site request is refused and leaves the code valid. The sign-in makes
-the browser a [device](device.md), sets the cookie `vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, 30 days
-from the last use) and redirects to `next` (a path that starts with `/`, not `//` or `/api`; anything else goes to
-`/`); the bearer token never reaches the browser. A browser that is signed in already stays the same device. The cookie is
-named after the listener's port because browsers do not keep cookies apart by port: two vibestd homes on one machine each
-keep their own sign-in. The browser also sends it to any other server on `127.0.0.1`; that is accepted, because a local
-process of the same user can already read the bearer token, so the cookie gives it nothing more. At the address Tailscale
-serves the cookie is `vibest_web_<https port>` and also `Secure`.
+user, which can already read the bearer token, so an agent may open the UI for the person. The ticket is good for one sign-in within 60 seconds,
+and only a plain `GET` navigation spends it (`Sec-Fetch-Site` absent, `none` or `same-origin`); `HEAD`, another
+method or a cross-site request is refused and leaves the ticket valid. The sign-in sets the cookie
+`vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops) and redirects to `next`
+(a path that starts with `/`, not `//` or `/api`; anything else goes to `/`); the bearer token never reaches the browser. The cookie is named after the listener's port because browsers do not keep
+cookies apart by port: two vibestd homes on one machine each keep their own sign-in. The browser also sends it to any
+other server on `127.0.0.1`; that is accepted, because a local process of the same user can already read the bearer
+token, so the cookie gives it nothing more.
 
 The web UI is served at the root, as OpenCode does: `/api/*` and `/openapi.json` stay the API (an unknown `/api` path
-is 404, never the page; `/openapi.json` is the schema, admitted like any API call). With that cookie and `Host: 127.0.0.1:<port>` or the address Tailscale serves, every other `GET` serves the page (hashed
+is 404, never the page; `/openapi.json` is the schema, admitted like any API call). With that cookie and `Host: 127.0.0.1:<port>`, every other `GET` serves the page (hashed
 assets under `/assets/` cached as immutable, every other path the `no-cache` page shell), and the page's own `/api` calls are the user, as a bearer
 call is, when they also send `vibest-protocol`, `Sec-Fetch-Site: same-origin` and no foreign `Origin`. A wrong
 `Host` or `Origin` is 403, a page without the cookie 401. Every page answer, refusals included, carries

@@ -25,7 +25,7 @@ describe("the web UI on the TCP listener", () => {
 
       assert.strictEqual(opened.status, 200, opened.body)
       const url = (JSON.parse(opened.body) as { readonly url: string }).url
-      assert.isTrue(url.startsWith(`${info.url}/auth/enter?code=`), url)
+      assert.isTrue(url.startsWith(`${info.url}/auth/enter?ticket=`), url)
       const enter = url.slice(info.url.length)
 
       const head = yield* httpRequest(info.port, "HEAD", enter, { host })
@@ -37,10 +37,7 @@ describe("the web UI on the TCP listener", () => {
       assert.strictEqual(entered.status, 303, entered.body)
       assert.strictEqual(entered.headers.location, "/p/prj_1")
       const setCookie = entered.headers["set-cookie"]?.[0] ?? ""
-      assert.match(
-        setCookie,
-        new RegExp(`^vibest_web_${info.port}=[0-9a-f]{64}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict$`),
-      )
+      assert.match(setCookie, new RegExp(`^vibest_web_${info.port}=[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$`))
       const cookie = setCookie.split(";")[0]!
 
       assert.strictEqual((yield* httpRequest(info.port, "GET", enter, { host })).status, 403)
@@ -159,10 +156,10 @@ describe("the web UI on the TCP listener", () => {
         const raw = yield* client
 
         const user = yield* (yield* asCli(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
-        assert.isTrue(user.url.startsWith(`${info.url}/auth/enter?code=`), user.url)
+        assert.isTrue(user.url.startsWith(`${info.url}/auth/enter?ticket=`), user.url)
 
         const agent = yield* (yield* asEntry(raw, repo))["server.web"]["web.open"]({ payload: { next: "/" } })
-        assert.isTrue(agent.url.startsWith(`${info.url}/auth/enter?code=`), agent.url)
+        assert.isTrue(agent.url.startsWith(`${info.url}/auth/enter?ticket=`), agent.url)
       }),
     ).pipe(Effect.provide(servedWithTcp())),
   )
