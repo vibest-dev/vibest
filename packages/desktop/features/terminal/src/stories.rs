@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::{Cx, El, PointerPress, col, el};
 use rune_kit::KitCx as _;
 use vibest_client::cores::{Fix, Refusal};
+use vibest_client::store::PanelMode;
 use vibest_kernel::App;
 use vibest_terminal::session::Terminal;
 use vibest_ui::stories::{Story, show};
@@ -51,7 +52,7 @@ fn page(app: &App, cx: &mut Cx<App>, size: (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
-    page.child(view(app, cx, "story", size))
+    page.child(view(app, cx, "story", size, (true, PanelMode::Split)))
 }
 
 fn history(app: &mut App) {

@@ -358,10 +358,12 @@ The transcript (S89) shows the files by name in a message's `files`, in `waiting
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
 
 A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
-step. So can one that failed. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
-the answer has its text and files, to change and send again. To send it now, a client takes it back and sends it with
-`delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
-has no `delivery` and answers `MessageNotWaiting`.
+step. So can one that failed, which stays in `waiting` until then. `experimental.session.takeBack` (the user only)
+takes it back: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and send
+again. To send it now, a client takes it back and sends it with `delivery: "steer"` (S85). A message that is being handed
+to the agent or was handed to it, or that another agent sent, has no `delivery` and answers `MessageNotWaiting`. So
+does one typed into a terminal whose agent did not report it: it may have been read, and stays in `waiting` without a
+`delivery` until the agent reports it.
 
 ## S98. What an agent runs with, and changing it
 
@@ -374,7 +376,8 @@ the efforts it can be set to (empty when they are not known), how full its conte
 the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
 offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
 runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
-when the process it was asked of ends. Vibest never asks a second time by itself.
+when the process it was asked of ends. Vibest never asks a second time by itself, and keeps `controls` in memory only:
+after a restart of vibestd a command that still waited is not in the list and does not run.
 
 `changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
 the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here, and
@@ -405,7 +408,8 @@ A message has these parts:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
+  each: `✓` done, `▸` at it, `○` to do. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
@@ -421,11 +425,12 @@ command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
+began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
-the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
-`waiting`.
+the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other
+until a later message is delivered. Older pages have no `waiting`.
 
 The first page is the last 50 messages; `before` reads older ones, `after` reads the last turn of a page again and what
 came since, because a tool's result lands in the message that called it and a turn's facts change until it ends. More than
@@ -447,8 +452,9 @@ so each pairs with the next tool step after it, in order.
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
 (`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
-both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
-definition's `transcript` finds the record and reads it.
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. What the
+person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
+its `attachment` reads a picture that the record keeps elsewhere, which only `part` asks for.
 
 ## S96. Answering what an agent asks
 
@@ -473,7 +479,7 @@ stream says when to read it again, and `experimental.session.requestReply` answe
 | OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or with fields that depend on others |
 | Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus                      |
 | Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                               |
-| agy      | nothing: its hooks see a question, and none can answer it                      | questions                                                                               |
+| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan              |
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none.
 
@@ -486,6 +492,10 @@ ended, and an answer there changes nothing. An answer that the request does not 
 answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
 waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
 asking stays the harness's own setting.
+
+agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
+sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
+plan is answered in the terminal.
 
 ## S97. Text while it is written
 

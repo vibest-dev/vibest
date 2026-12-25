@@ -82,6 +82,7 @@ export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
   readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
+  readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
 export interface HarnessRequest {
@@ -95,7 +96,10 @@ export interface HarnessDefinition {
   readonly integration?: string
   readonly ownHarnessSessionId: boolean
   readonly systemPromptInPrompt: boolean
-  readonly interrupt: "integration" | { readonly keys: ReadonlyArray<string> }
+  readonly interrupt:
+    | "integration"
+    | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
+  readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
   readonly clearKeys?: ReadonlyArray<string>

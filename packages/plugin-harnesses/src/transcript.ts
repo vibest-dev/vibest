@@ -45,12 +45,38 @@ const NAMES = new Map([
   ["update_steps", "To-dos"],
 ])
 
+const TODO_MARKS = new Map([
+  ["done", "✓"],
+  ["completed", "✓"],
+  ["in_progress", "▸"],
+])
+
+export const todoLine = (text: string, status = "") => `${TODO_MARKS.get(status) ?? "○"} ${text}`
+
+const Todo = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+})
+
+const decodeTodos = Schema.decodeUnknownOption(
+  Schema.Struct({ todos: Schema.optional(Schema.Array(Todo)), steps: Schema.optional(Schema.Array(Todo)) }),
+)
+
 const MCP = /^mcp__(.+?)__(.+)$/
 
 const nameOf = (toolName: string) => {
   const mcp = MCP.exec(toolName)
 
   return mcp === null ? (NAMES.get(toolName) ?? toolName) : `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`
+}
+
+const todosIn = (toolName: string, input: Schema.Json) => {
+  if (nameOf(toolName) !== "To-dos") return undefined
+  const found = Option.getOrUndefined(decodeTodos(input))
+  const list = found?.todos ?? found?.steps
+
+  return list?.map(({ title, content, status }) => todoLine(title ?? content ?? "", status)).join("\n")
 }
 
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
@@ -183,7 +209,8 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const failed = "error" in result || exitCode !== 0
     const edits = failed ? [] : editsOf({ toolName, input, detail, output })
     const launch = failed ? undefined : launchOf(input, output)
-    const shown = edits.length === 0 ? output : edits.map(patchOf).join("\n")
+    const answer = failed ? output : (todosIn(toolName, input) ?? output)
+    const shown = edits.length === 0 ? answer : edits.map(patchOf).join("\n")
 
     parts.splice(
       parts.indexOf(part),

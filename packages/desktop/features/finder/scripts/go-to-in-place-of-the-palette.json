@@ -3,16 +3,11 @@
   "events": [
     {
       "t": 0.1,
-      "type": "key",
-      "name": "p",
-      "logo": true,
-      "shift": true
+      "menu": "palette.open"
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "p",
-      "logo": true
+      "menu": "go-to.open"
     },
     {
       "t": 1.1,

@@ -256,6 +256,38 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      const steer = (yield* inbox.sendOnce(S, "Then push", { type: "user" }, undefined, "steer"))!.row!
+
+      say("user", 100_500, text("Fix the test"))
+      yield* deliver([steer.id])
+      yield* TestClock.setTime(200_000)
+      say("assistant", 199_000, text("Done."))
+      yield* store.closeExecution(S, execution, "completed")
+      yield* TestClock.setTime(200_100)
+      const { execution: next } = yield* store.startExecution(S, 200_100)
+
+      for (const written of [199_990, 200_200]) {
+        record.length = 2
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        say("assistant", 201_000, text("Pushed."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, next, next],
+        )
+
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Then push"]])
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: page.messages[2]!.id }))[0], [
+          [steer.id, undefined, "Then push"],
+        ])
+      }
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>
     Effect.gen(function* () {
       const { inbox, transcript, deliver } = yield* start
@@ -276,34 +308,38 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a message waits on the page until the conversation has it; one that failed says why until the next", () =>
-    Effect.gen(function* () {
-      const { store, inbox, transcript, execution, send, deliver } = yield* start
-      const task = (yield* inbox.untakenTask(S))!
+  it.effect(
+    "a message waits on the page until the conversation has it; one that failed says why until the next arrives, the person's own also after",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, execution, send, deliver } = yield* start
+        const task = (yield* inbox.untakenTask(S))!
 
-      const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
-        page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
-      )
+        const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
+          page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
+        )
 
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
 
-      yield* deliver([task.id])
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+        yield* deliver([task.id])
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
 
-      say("user", 100_500, text("Fix the test"))
-      const push = yield* send("Then push")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
+        say("user", 100_500, text("Fix the test"))
+        const push = yield* send("Then push")
+        assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
 
-      yield* store.closeExecution(S, execution, "completed")
-      yield* inbox.setInboxStatus(S, [push.id], "failed", "pending", undefined, "the terminal closed")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", "the terminal closed"]])
+        yield* store.closeExecution(S, execution, "completed")
+        const note = (yield* inbox.sendOnce(S, "A note", { type: "plugin", plugin: "reminder" }))!.row!
+        yield* inbox.setInboxStatus(S, [push.id, note.id], "failed", "pending", undefined, "the terminal closed")
+        const own = [push.id, "Then push", "the terminal closed"]
+        assert.deepStrictEqual(yield* waiting, [own, [note.id, "A note", "the terminal closed"]])
 
-      const next = yield* send("Go on")
-      const { execution: second } = yield* store.startExecution(S, 300_000)
-      yield* deliver([next.id], second)
-      say("user", 300_500, text("Go on"))
-      assert.deepStrictEqual(yield* waiting, [])
-    }).pipe(Effect.provide(layer)),
+        const next = yield* send("Go on")
+        const { execution: second } = yield* store.startExecution(S, 300_000)
+        yield* deliver([next.id], second)
+        say("user", 300_500, text("Go on"))
+        assert.deepStrictEqual(yield* waiting, [own])
+      }).pipe(Effect.provide(layer)),
   )
 
   it.effect("a file the person sent is named with their message, without the line that names its path", () =>

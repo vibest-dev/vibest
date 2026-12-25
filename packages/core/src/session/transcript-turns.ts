@@ -1,7 +1,7 @@
 import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
-import { SPILLED, WAKE_LINE } from "../inbox/spill.ts"
+import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { detailOf } from "./replies.ts"
 
 type Execution = Omit<T.Turn, "files" | "commands">
@@ -20,7 +20,7 @@ const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some((
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
-  return messages.map((message) => {
+  const placed = messages.map((message) => {
     if (ranByPerson(message)) return message
     const { time } = message.metadata
 
@@ -31,6 +31,15 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
+  })
+
+  return placed.map((message, n) => {
+    const answer = placed[n + 1]
+    const answered = answer?.role === "assistant" ? answer.metadata.executionId : undefined
+
+    if (message.role !== "user" || ranByPerson(message) || answered === undefined) return message
+
+    return { ...message, metadata: { ...message.metadata, executionId: answered } }
   })
 }
 
@@ -68,8 +77,6 @@ const messageOf = (row: Row): T.InboxMessage => ({
   ...(row.files.length > 0 && { files: row.files }),
 })
 
-const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
-
 const textOf = (message: T.Read) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
 
@@ -105,23 +112,21 @@ export const deliveredIn = (
   messages: Messages,
   handed: ReadonlyMap<number, ReadonlyArray<Row>>,
 ): ReadonlyArray<T.Message> => {
-  const left = new Map(handed)
   const found = new Map<string, ReadonlyArray<Row>>()
+  const placed = new Set<Row>()
 
   for (const recognise of RECOGNISED)
     for (const message of messages) {
       const { executionId } = message.metadata
 
       if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
-      const rows = left.get(executionId) ?? []
+      const steers = handed.get(executionId - 1)?.filter(({ delivery }) => delivery === "steer") ?? []
+      const rows = [...steers, ...(handed.get(executionId) ?? [])].filter((row) => !placed.has(row))
       const taken = recognise(message, rows)
 
       if (taken.length === 0) continue
       found.set(message.id, taken)
-      left.set(
-        executionId,
-        rows.filter((row) => !taken.includes(row)),
-      )
+      taken.forEach((row) => placed.add(row))
     }
 
   return messages.map(({ id, role, metadata, parts }) => {

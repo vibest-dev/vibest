@@ -534,11 +534,6 @@ impl ProjectTabs {
             .or(list.entries.first())
     }
 
-    /// The tab Cmd-1 to Cmd-9 select; the first is 1.
-    pub fn at(&self, project_key: &str, number: usize) -> Option<&TabEntry> {
-        self.by_project.get(project_key)?.entries.get(number.checked_sub(1)?)
-    }
-
     /// The project in which the session has a tab.
     pub fn project_of(&self, environment_id: &str, session_id: &str) -> Option<&str> {
         let key = session_tab_key(environment_id, session_id);
