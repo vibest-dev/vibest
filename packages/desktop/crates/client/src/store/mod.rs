@@ -9,6 +9,7 @@
 
 mod agents;
 mod chat;
+mod errands;
 mod issues;
 mod launch;
 mod links;
@@ -17,7 +18,6 @@ mod needs;
 mod panel;
 mod project;
 mod project_colors;
-mod resets;
 mod seen;
 mod tabs;
 mod terminals;
@@ -133,8 +133,8 @@ pub struct Store {
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
-    /// The projects that were opened, the last one first.
-    recent: Vec<String>,
+    /// The project that was opened last.
+    last_project: Option<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     attention: usize,
@@ -174,7 +174,7 @@ pub struct Store {
     panel_mode: PanelMode,
     /// The person's last click was in the panel.
     in_panel: bool,
-    /// The conversation's share of the room it has beside the panel.
+    /// The conversation's share of the room that it and the panel have beside the open sidebar.
     main_share: f32,
     sidebar_open: bool,
     sidebar_width: f32,
@@ -188,8 +188,6 @@ pub struct Store {
     pictures: HashMap<PaneId, String>,
     /// The panes over all others, the last one in front.
     covers: Vec<PaneId>,
-    /// When the next used limit resets, and the wait for it.
-    resets: Option<(i64, Job<()>)>,
     /// What the views keep in state.json, by name.
     kept: Saved,
     /// The issue that Issues shows next, when something led to it.
@@ -200,6 +198,9 @@ pub struct Store {
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
     views: Views,
+    /// What agents were asked for on a page of the panel, and how much of that is over.
+    errands: Vec<errands::Under>,
+    errands_over: usize,
 }
 
 impl Store {
@@ -225,7 +226,7 @@ impl Store {
             exec,
             page: Page::Home,
             groups: vec![],
-            recent: vec![],
+            last_project: None,
             project: None,
             attention: 0,
             automations: 0,
@@ -257,12 +258,13 @@ impl Store {
             recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
-            resets: None,
             kept: Saved::new(),
             issue: None,
             chats: vec![],
             news: broadcast::Sender::new(1),
             views: Views::default(),
+            errands: vec![],
+            errands_over: 0,
         };
         store.derive();
         store.follow_snapshots();
@@ -347,7 +349,7 @@ impl Store {
         }
         read(&mut saved, "page", &mut self.page);
         if let Page::Project(key) = &self.page {
-            self.recent = vec![key.clone()];
+            self.last_project = Some(key.clone());
         }
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
@@ -408,8 +410,8 @@ impl Store {
         self.derive();
         self.follow();
         self.take_seats();
-        self.follow_resets();
         self.follow_chats();
+        self.follow_errands();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -468,8 +470,8 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
-                for key in self.recent.iter_mut().filter(|key| **key == from) {
-                    key.clone_from(to);
+                if self.last_project.as_ref() == Some(&from) {
+                    self.last_project = Some(to.clone());
                 }
                 if self.page == Page::Project(from) {
                     self.page = Page::Project(to.clone());
@@ -573,11 +575,6 @@ impl Store {
         self.groups.iter().find(|group| group.key == project)
     }
 
-    /// The projects that were opened, by key, the last one first.
-    pub fn recent(&self) -> &[String] {
-        &self.recent
-    }
-
     /// The project on screen.
     pub fn group(&self) -> Option<&ProjectGroup> {
         match &self.page {
@@ -632,8 +629,7 @@ impl Store {
     /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page) {
         if let Page::Project(key) = &page {
-            self.recent.retain(|other| other != key);
-            self.recent.insert(0, key.clone());
+            self.last_project = Some(key.clone());
         }
         self.page = page;
         self.start = None;
@@ -653,8 +649,8 @@ impl Store {
             return false;
         }
         // It can be archived by now.
-        let last = self.recent.first().filter(|key| self.group_of(key).is_some());
-        let page = last.cloned().map_or(Page::Home, Page::Project);
+        let last = self.last_project.clone().filter(|key| self.group_of(key).is_some());
+        let page = last.map_or(Page::Home, Page::Project);
         self.open(page);
         true
     }

@@ -249,7 +249,7 @@ func harnessUpgrade(m *Matches) int {
 		u.say = func(string) {}
 	}
 	var report harnessUpgradeReport
-	code := runUserCommand("harness upgrade", func(client *api.Client, _ api.PingResult, _ string) error {
+	code := runUserCommand(func(client *api.Client, _ api.PingResult, _ string) error {
 		var err error
 		report, err = upgradeHarnesses(client, only, u)
 		return err

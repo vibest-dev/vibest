@@ -9,6 +9,8 @@ A team costs several times as much as one agent and usually gives only a slightl
 
 The `delegate` skill has the run and link syntax. Do not poll. Use 3 agents unless the user gives a number: two writers and an integrator. In a team of two, one writer also integrates.
 
+In a project that is not a git repository (your Session section says so) there is no branch, commit, push or merge: each writer changes only the files it owns in the project's directory and sends the integrator the list of files it changed, and the integrator tests the whole there.
+
 ## 1. Split
 
 Write `<topic>-split.md` in the project scratchpad: each part, the files it owns, the exact interface it must meet, and how the whole is tested. No file has two owners.

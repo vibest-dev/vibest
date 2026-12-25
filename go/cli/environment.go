@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -323,7 +322,7 @@ func environmentAdd(m *Matches) int {
 		}
 		var answer api.EnvironmentAdded
 		var page api.EnvironmentPage
-		if json.Unmarshal(added, &answer) != nil || client.GetJSON(api.EndpointEnvironmentList.Path, &page) != nil {
+		if api.Decode(added, &answer) != nil || client.GetJSON(api.EndpointEnvironmentList.Path, &page) != nil {
 			return 0, nil
 		}
 		for _, listed := range page.Data {

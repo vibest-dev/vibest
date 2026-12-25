@@ -26,17 +26,15 @@ const (
 type PlatformLibc string
 
 const (
-	NoLibc PlatformLibc = ""
-	Glibc  PlatformLibc = "glibc"
-	Musl   PlatformLibc = "musl"
+	Glibc PlatformLibc = "glibc"
+	Musl  PlatformLibc = "musl"
 )
 
 type PlatformTarget struct {
-	ID        string
-	BunTarget string
-	OS        PlatformOS
-	CPU       PlatformCPU
-	Libc      PlatformLibc
+	ID   string
+	OS   PlatformOS
+	CPU  PlatformCPU
+	Libc PlatformLibc
 }
 
 func (t PlatformTarget) ArchiveName() string {
@@ -44,12 +42,12 @@ func (t PlatformTarget) ArchiveName() string {
 }
 
 var PlatformTargets = [6]PlatformTarget{
-	{ID: "darwin-arm64", BunTarget: "bun-darwin-arm64", OS: Darwin, CPU: Arm64},
-	{ID: "darwin-x64", BunTarget: "bun-darwin-x64", OS: Darwin, CPU: X64},
-	{ID: "linux-arm64", BunTarget: "bun-linux-arm64", OS: Linux, CPU: Arm64, Libc: Glibc},
-	{ID: "linux-arm64-musl", BunTarget: "bun-linux-arm64-musl", OS: Linux, CPU: Arm64, Libc: Musl},
-	{ID: "linux-x64", BunTarget: "bun-linux-x64", OS: Linux, CPU: X64, Libc: Glibc},
-	{ID: "linux-x64-musl", BunTarget: "bun-linux-x64-musl", OS: Linux, CPU: X64, Libc: Musl},
+	{ID: "darwin-arm64", OS: Darwin, CPU: Arm64},
+	{ID: "darwin-x64", OS: Darwin, CPU: X64},
+	{ID: "linux-arm64", OS: Linux, CPU: Arm64, Libc: Glibc},
+	{ID: "linux-arm64-musl", OS: Linux, CPU: Arm64, Libc: Musl},
+	{ID: "linux-x64", OS: Linux, CPU: X64, Libc: Glibc},
+	{ID: "linux-x64-musl", OS: Linux, CPU: X64, Libc: Musl},
 }
 
 func FindTarget(id string) *PlatformTarget {

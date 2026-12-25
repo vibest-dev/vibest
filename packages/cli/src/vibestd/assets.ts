@@ -15,7 +15,6 @@ export interface ArchiveEntry {
 export interface MaterializedAssets {
   readonly root: string
   readonly harnesses: string
-  readonly skills: string
 }
 
 export const decodeArchive = (compressed: Uint8Array): ReadonlyArray<ArchiveEntry> => {
@@ -86,6 +85,5 @@ export const materializeAssets = (home: string, version: string, archive: Uint8A
   return {
     root: target,
     harnesses: path.join(target, "harnesses"),
-    skills: path.join(target, "skills"),
   }
 }

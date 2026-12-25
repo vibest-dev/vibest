@@ -98,13 +98,18 @@ impl Session {
     }
 }
 
+/// What the agent of a session does, as its terminal says.
+pub fn live_status(s: &Session) -> AgentStatus {
+    match s.status {
+        AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
+        status => status,
+    }
+}
+
 /// What a session needs from the person comes before what its terminal says, and an error nobody has looked at is no
 /// "Done". A vibestd that does not keep it leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
-    let live = match s.status {
-        AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
-        status => status,
-    };
+    let live = live_status(s);
     match s.session.needs {
         None => live,
         Some(Some(SessionNeeds::Answer)) => AgentStatus::Blocked,

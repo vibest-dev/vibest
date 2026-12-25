@@ -14,20 +14,23 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, TextEdit, Transition, Tx, col, row, text};
+use rune::{Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
 use vibest_client::files_page::no_folder;
+use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
+use vibest_ui::beside::{ListWidth, beside, list_button};
 use vibest_ui::icons;
-use vibest_ui::messages::{self, Kind, Message, failed};
+use vibest_ui::messages::{self, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture;
 
 const HEADER: f32 = 36.0;
 const NOTE_INSET_Y: f32 = 10.0;
@@ -39,7 +42,10 @@ pub(crate) struct Changes {
     page: ChangesPage,
     /// The diff of the open file.
     diff: diff::Shown,
+    /// The open file when it is a picture, and the version of the page's that it was made from.
+    picture: (u64, Option<Image>),
     folded: HashSet<GroupKind>,
+    list_width: ListWidth,
     branches: MenuState,
     message: TextEdit,
     comments: comments::Comments,
@@ -49,6 +55,7 @@ pub(crate) static CHANGES: Slot<Changes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&CHANGES)
+        .on_start(|app, _| messages::keep_off(app, |_| vec![FOOT.into()]))
         .on_poll(poll)
         .layer(Layer::Menu, branches::menu)
         .layer(Layer::Menu, comments::agents);
@@ -61,6 +68,13 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> 
     let said = change(&mut page, &app[&STORE]);
     if page.is_unkept() {
         page.keep(&mut app[&STORE]);
+    }
+    if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
+        let image = match open.content() {
+            Content::Image(bytes) => picture(app, bytes.clone()),
+            _ => None,
+        };
+        app[&CHANGES].picture = (open.version(), image);
     }
     let changes = &mut app[&CHANGES];
     changes.comments.follow(&page);
@@ -89,11 +103,10 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 if field.text == message {
                     field.replace_text("");
                 }
-                messages::show(app, Message::new(Kind::Done, "Committed").above(FOOT), tx);
+                messages::done(app, "Committed", tx);
             }
             News::NotSent(why) => {
-                let message = Message::new(Kind::Failed, "Couldn't send the comments").text(why);
-                messages::show(app, message.above(FOOT), tx);
+                failed(app, "Couldn't send the comments", why, tx);
             }
             News::Whole(Ok(text)) => {
                 app[&CHANGES].diff.diff.attach_file_text(0, text);
@@ -117,7 +130,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(header(changes, &k, &p))
+        .child(header(app, &k, &p))
         .children(stale(&changes.page, &p))
         // Another page of the panel is there at once.
         .mount_whole()
@@ -143,24 +156,42 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(start);
         return page.child(note).child(foot);
     }
-    page.child(list::view(rows, &k))
-        .child(diff::view(app, &k, &p).key("changes-diff"))
-        .child(foot.children(commit::bar(changes, &k, &p)))
+    let diff = diff::view(app, &k, &p).key("changes-diff");
+    let list = has_list(app).then(|| list::view(rows, &k));
+    let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
+        &mut app[&CHANGES].list_width
+    });
+    page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }
 
-fn header(changes: &Changes, k: &Kit, p: &Palette) -> El {
+/// Whether the files are beside the diff. They cannot be hidden while none of them is open.
+fn has_list(app: &App) -> bool {
+    app[&CHANGES].page.open().is_none() || !app[&STORE].panel().changes_list_hidden
+}
+
+fn header(app: &App, k: &Kit, p: &Palette) -> El {
+    let changes = &app[&CHANGES];
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
         .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
+    let toggle = changes.page.open().map(|_| {
+        list_button(has_list(app))
+            .on_press(|app: &mut App| {
+                app[&STORE].change_panel(|panel| panel.changes_list_hidden = !panel.changes_list_hidden);
+            })
+            .build(k)
+            .key("changes-toggle-list")
+    });
     let controls = changes.page.target().map(|_| {
         row()
             .grow(1.0)
             .shrink()
             .min_w(0.0)
             .center_y()
-            .justify_between()
-            .gap(INLINE_GAP)
+            .gap(INLINE_GAP_TIGHT)
             .child(branches::button(changes, k, p))
+            .child(row().grow(1.0))
             .child(refresh.build(k).key("changes-refresh"))
+            .children(toggle)
     });
     row()
         .w_full()

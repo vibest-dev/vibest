@@ -19,17 +19,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
-import { fromUser } from "../runtime/batch.ts"
-import {
-  alive,
-  agentState,
-  busy,
-  type Runtime,
-  Runtimes,
-  RuntimeError,
-  stateOf,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { alive, busy, type Runtime, Runtimes, RuntimeError, stateOf, type Terminal } from "../runtime/registry.ts"
 import { Executions, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
@@ -44,6 +34,8 @@ export * as Delivery from "./delivery.ts"
 
 export const unreachable = (session: SessionRow) => (e: { readonly message: string }) =>
   Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: e.message }))
+
+const words = (text: string) => text.replace(/\s+/g, " ").trim()
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -67,14 +59,15 @@ export const make = Effect.gen(function* () {
     terminal: Terminal | undefined,
     hand?: Into<E>,
   ) {
-    const into: Into<E | Effect.Error<ReturnType<typeof typed.prompt>>> =
-      hand ??
-      ((text, onHandover) =>
-        terminal === undefined
-          ? Effect.die("deliverQueued called without a terminal")
-          : typed.prompt(h, session, terminal, text, onHandover))
-
     const task = yield* inboxStore.untakenTask(session.id)
+
+    if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
+
+    const into: Into<E | RuntimeError> =
+      hand ??
+      (yield* terminal === undefined
+        ? Effect.die("deliverQueued called without a terminal")
+        : typed.prepare(h, session, terminal))
 
     if (task !== undefined) {
       const first = yield* taskInput(session, task.text)
@@ -83,7 +76,6 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    if (hand === undefined && inbox.pulls(harnessIdOf(session))) return
     yield* typed.hand(session, into)
   })
 
@@ -106,15 +98,10 @@ export const make = Effect.gen(function* () {
       return
     const h = yield* runtimes.route(runtimeOf(session))
     const terminal = terminalOf(session)?.target
-    const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
+    const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
-    if (blocked && state === "blocked" && terminal !== undefined)
-      return yield* typed.hand(
-        session,
-        (text, onHandover) => typed.prompt(h, session, terminal, text, onHandover, true),
-        fromUser,
-      )
+    if (blocked && state === "blocked" && terminal !== undefined) return yield* typed.answerPlan(h, session, terminal)
 
     if (blocked || (state !== undefined && busy(state))) return
 
@@ -215,9 +202,10 @@ export const make = Effect.gen(function* () {
     newTurn?: boolean,
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
-    const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
+    const typing = yield* Ref.get((yield* sessionLive.track(id)).typing)
 
-    if (text !== undefined && (prompting || text.trim() === "")) return undefined
+    if (text?.trim() === "" || (typing !== undefined && text !== undefined && !words(text).includes(words(typing))))
+      return undefined
 
     return yield* sessionStore.startObserved(id, text, now, process, newTurn)
   })
