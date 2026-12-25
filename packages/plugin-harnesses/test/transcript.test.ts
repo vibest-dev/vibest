@@ -120,6 +120,43 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
+  it("agy: arguments written as JSON, several edits in one call, and a command that ended in the background", () => {
+    const record = (step_index: number, type: string, value: Schema.JsonObject) => ({
+      ref: `k:${step_index}`,
+      text: JSON.stringify({ step_index, type, created_at: "2026-12-25T10:00:00Z", ...value }),
+    })
+
+    const call = (name: string, args: Readonly<Record<string, Schema.Json>>) => ({
+      tool_calls: [
+        { name, args: Object.fromEntries(Object.entries(args).map(([key, value]) => [key, JSON.stringify(value)])) },
+      ],
+    })
+
+    const times = "Created At: 2026-12-25T10:00:00Z\n"
+
+    const task =
+      'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
+
+    const messages = agyTranscript([
+      record(0, "PLANNER_RESPONSE", call("edit_file", { Path: "a.ts", Edits: [{ Target: "a", Replacement: "b\nc" }] })),
+      record(1, "GENERIC", { status: "DONE", content: `${times}Made 1 replacement` }),
+      record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
+      record(3, "GENERIC", { status: "RUNNING", content: `${times}Tool is running as a background task` }),
+      record(4, "SYSTEM_MESSAGE", { content: `timestamp=2026-12-25T10:00:15Z content=${task}\nLog: file:///x` }),
+    ])
+
+    assert.deepStrictEqual(conversation(messages), [
+      [
+        "assistant",
+        [
+          `tool:edit_file:output-available:${patch("a.ts", "@@ -1,1 +1,2 @@", "-a", "+b", "+c")}:a.ts`,
+          "edit:a.ts:+2-1",
+          "tool:run_command:output-error:no:Wait",
+        ],
+      ],
+    ])
+  })
+
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
     const call = T.toolCall({
       ref: "k:9",

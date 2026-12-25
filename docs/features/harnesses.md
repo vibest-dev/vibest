@@ -87,7 +87,7 @@ handling the hook, on the machine where agy wrote it. The reply is empty, and th
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
 text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
-with `agy --conversation`.
+with `agy --conversation`. After `/clear` the session follows the new conversation from its first prompt.
 
 ## H11. agy runs on herdr-core
 

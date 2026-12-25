@@ -7,6 +7,7 @@ import { readFile } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
+  step_index: Schema.optional(Schema.Int),
   type: Schema.String,
   status: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
@@ -56,6 +57,8 @@ const TITLE_KEYS = [
 
 const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
 
+const EDIT_LISTS = ["ReplacementChunks", "Edits"]
+
 const replaced = (input: Schema.Json) =>
   replacing(
     T.field(input, ["TargetContent", "Target"]) ?? "",
@@ -63,8 +66,8 @@ const replaced = (input: Schema.Json) =>
   )
 
 const chunksIn = (input: Schema.Json) =>
-  Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
-    ? input.ReplacementChunks
+  Predicate.isObject(input)
+    ? Object.entries(input).flatMap(([name, value]) => (EDIT_LISTS.includes(name) && Array.isArray(value) ? value : []))
     : []
 
 const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => {
@@ -74,9 +77,11 @@ const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => 
       return [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
-      return [replaced(input)]
-    case "multi_replace_file_content":
-      return chunksIn(input).map(replaced)
+    case "multi_replace_file_content": {
+      const chunks = chunksIn(input)
+
+      return (chunks.length === 0 ? [input] : chunks).map(replaced)
+    }
   }
 
   return undefined
@@ -91,35 +96,61 @@ const agyEdits = (step: Done): ReadonlyArray<FileChange> => {
 
 const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
 
-const inputOf = (args: Schema.JsonObject): Schema.Json => {
-  const command = T.field(args, ["CommandLine"])
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
-  return command === undefined ? args : { command, ...args }
+const inputOf = (args: Schema.JsonObject): Schema.Json => {
+  const input = Object.fromEntries(
+    Object.entries(args).map(([name, value]) => [name, Option.getOrElse(decodeJson(value), () => value)]),
+  )
+
+  const command = T.field(input, ["CommandLine"])
+
+  return command === undefined ? input : { command, ...input }
 }
 
-const SKIPPED = new Set(["SYSTEM_MESSAGE"])
+const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?(?:Command exited with code \d+\.\s+Command output:\n)?/
+
+const outputOf = (content = "") => content.replace(HEADER, "").replaceAll("\r\n", "\n")
+
+const FINISHED =
+  /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.\s+)?(?:Command output:\n)?([\s\S]*?)\s*Log: /
+
+const SECOND = 1000
 
 export const agyTranscript: T.Decode = (lines) => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
+  const background = new Map<number, string>()
+  let latest: number | undefined
+
+  const timeOf = ({ type, created_at }: typeof Step.Type) => {
+    const time = Date.parse(created_at ?? "") + (type === "USER_INPUT" ? SECOND - 1 : 0)
+
+    if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time)
+
+    return latest
+  }
 
   for (const line of lines) {
     if (line.text.trim() === "") continue
     const step = Option.getOrUndefined(decodeStep(line.text))
-    const at = step?.created_at
 
     if (step === undefined) {
       transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
       continue
     }
 
+    const at = timeOf(step)
+
     switch (step.type) {
-      case "USER_INPUT":
+      case "USER_INPUT": {
         pending.length = 0
-        transcript.user(line.ref, at, [
-          { type: "text", text: REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? "" },
-        ])
+        const text = REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? ""
+
+        if (text !== "/compact") transcript.user(line.ref, at, [{ type: "text", text }])
         break
+      }
+
       case "PLANNER_RESPONSE":
         if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`, step.thinking))
 
@@ -138,21 +169,39 @@ export const agyTranscript: T.Decode = (lines) => {
       case "GENERIC": {
         const toolCallId = pending.shift()
 
-        if (toolCallId !== undefined && step.status !== "RUNNING")
+        if (toolCallId === undefined) break
+
+        if (step.status === "RUNNING") background.set(step.step_index ?? -1, toolCallId)
+        else
           transcript.resolve(
             toolCallId,
-            step.status === "ERROR" ? { error: step.error ?? step.content ?? "" } : { output: step.content ?? "" },
+            step.status === "ERROR"
+              ? { error: step.error ?? outputOf(step.content) }
+              : { output: outputOf(step.content) },
             { at, exitCode: step.exit_code },
           )
 
         break
       }
 
+      case "SYSTEM_MESSAGE": {
+        const [, ended, task, exit, output = ""] = FINISHED.exec(step.content ?? "") ?? []
+        const toolCallId = background.get(Number(task))
+
+        if (toolCallId !== undefined)
+          transcript.resolve(toolCallId, { output: outputOf(output) }, { at: ended, exitCode: Number(exit ?? 0) })
+        break
+      }
+
+      case "CHECKPOINT":
+        transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
+        break
+
       case "ERROR_MESSAGE":
         transcript.add(line.ref, at, { type: "text", text: step.error ?? step.content ?? "" })
         break
       default:
-        if (!SKIPPED.has(step.type)) transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
+        transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
     }
   }
 
