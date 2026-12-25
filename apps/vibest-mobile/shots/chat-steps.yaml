@@ -41,6 +41,13 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-end
+- tapOn: "Commit, push and open a pull request"
+- extendedWaitUntil:
+    visible: "Done: Commit.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-publish
 - runFlow:
     file: common/chat.yaml
     env:

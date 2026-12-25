@@ -109,7 +109,10 @@ export const makeDemo = () => {
       environmentId: machineOf(sessionId),
       sessionId,
       status: statuses.get(sessionId) ?? "idle",
-      git: branch === undefined ? null : { type: "known", branch, pushed: true, saved: true, why: "" },
+      git:
+        branch === undefined
+          ? null
+          : { type: "known", branch, pushed: true, saved: sessionId !== DEMO.chats.long, why: "" },
     }
   }
 

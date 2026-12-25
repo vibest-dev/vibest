@@ -174,6 +174,17 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("The page asks the database", undefined, SOON)).toBeTruthy()
   })
 
+  it("asks the agent to commit, push and open a pull request once its turn changed files", async () => {
+    const user = userEvent.setup()
+    const words = "Commit, push and open a pull request"
+
+    open(DEMO.chats.long)
+    await user.click(await button(words))
+    expect(screen.queryByRole("button", { name: words })).toBeNull()
+    expect(await screen.findByText(`Done: ${words}`, undefined, SOON)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: words })).toBeNull()
+  })
+
   it("sends a photo with a message and changes the model", async () => {
     const user = userEvent.setup()
 

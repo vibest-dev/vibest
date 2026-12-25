@@ -114,6 +114,7 @@ export const DEMO_BRANCHES: ReadonlyMap<string, string> = new Map([
   [DEMO.reviewer, "fix/live-reconnect"],
   [DEMO.specWriter, "docs/web-ui"],
   [DEMO.bench, "main"],
+  [DEMO.chats.long, "feat/faster-checkout"],
 ])
 
 export const demoIssues = (now: number): DemoIssue[] => {

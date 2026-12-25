@@ -92,7 +92,15 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
   const watched = useIsFocused() && appOpen
-  const conversation = useConversation({ sessionId, environmentId }, status, { above, watched, connected })
+  const archived = session.state === "archived"
+
+  const conversation = useConversation({ sessionId, environmentId }, status, {
+    above,
+    watched,
+    connected,
+    unpublished: agent.published === false && !archived,
+  })
+
   const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
 
   const chat = useChat({
@@ -103,6 +111,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     conversation,
   })
 
+  const { say } = chat
   const [leftAt, setLeftAt] = useState(newest)
 
   if (!above && leftAt !== newest) setLeftAt(newest)
@@ -118,12 +127,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   }, [agent, navigation])
 
   const place = useMemo(
-    () => ({ environmentId, sessionId, open, toggle, show: setShown }),
-    [environmentId, open, sessionId, toggle],
+    () => ({ environmentId, sessionId, open, toggle, show: setShown, say: connected ? say : null }),
+    [connected, environmentId, open, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])
-  const archived = session.state === "archived"
 
   const stop = () => {
     press()

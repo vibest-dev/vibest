@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
@@ -226,6 +226,16 @@ export const useChat = ({
     },
   })
 
+  const { mutate } = send
+
+  const say = useCallback(
+    (text: string) => {
+      setProblem(null)
+      mutate({ text, files: [], delivery: "queue" })
+    },
+    [mutate],
+  )
+
   const take = useMutation({
     mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
       const { text, files } = await api.takeBack({ sessionId, environmentId, messageId })
@@ -289,7 +299,8 @@ export const useChat = ({
       if (large === null) setDraft((now) => ({ ...now, files: all }))
     },
     detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
-    say: setProblem,
+    tell: setProblem,
+    say,
     reuse: (text: string) => putBack({ text, files: [] }),
     change: (control: Chat.Control) => {
       clear()

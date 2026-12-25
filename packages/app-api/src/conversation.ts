@@ -19,12 +19,15 @@ interface Reader {
   readonly above: boolean
   readonly watched: boolean
   readonly connected: boolean
+  readonly unpublished: boolean
 }
+
+const PUBLISH: readonly Row[] = [{ key: "publish", inside: false, line: { type: "publish" } }]
 
 export const useConversation = (
   session: SessionRequest,
   status: AgentStatus,
-  { above, watched, connected }: Reader,
+  { above, watched, connected, unpublished }: Reader,
 ) => {
   const works = status === "working"
 
@@ -73,9 +76,15 @@ export const useConversation = (
     [since],
   )
 
+  const waiting = transcript === null ? [] : waitingOf(transcript)
+  const turn = turns.at(-1)
+  const changed = turn?.outcome === "done" && turn.endedAt !== null && turn.result.files > 0
+  const rests = !BUSY[status] && transcript?.sent.length === 0 && waiting.length === 0
+  const publishes = unpublished && changed && rests
+
   const rows = useMemo(
-    () => [...said, ...(transcript === null ? [] : writingRows(writing)), ...now],
-    [now, said, transcript, writing],
+    () => [...said, ...(transcript === null ? [] : writingRows(writing)), ...(publishes ? PUBLISH : []), ...now],
+    [now, publishes, said, transcript, writing],
   )
 
   const toggle = useCallback(
@@ -92,7 +101,7 @@ export const useConversation = (
     rows,
     open,
     toggle,
-    waiting: transcript === null ? [] : waitingOf(transcript),
+    waiting,
     unsupported: transcript === null ? null : unsupportedOf(transcript),
     doing,
     busy: BUSY[status],
