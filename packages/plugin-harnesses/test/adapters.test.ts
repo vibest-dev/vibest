@@ -331,6 +331,21 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
   })
 
+  it("agy's screen shows a stopped turn; a running one, or an answer with the same words, is not one", () => {
+    assert.isNotString(agy.interrupt)
+
+    if (agy.interrupt === "integration") return
+    const box = "\n────────\n>\n────────\n? for shortcuts"
+    const stopped = agy.interrupt.stopped!
+    assert.isTrue(
+      stopped(
+        `● Ran (sleep 120) (ctrl+o to expand)\n\n  ⎿  Interrupted · What should Antigravity CLI do instead?${box}`,
+      ),
+    )
+    assert.isFalse(stopped(`● Running (sleep 120)${box}`))
+    assert.isFalse(stopped(`  The line says "Interrupted · What should Antigravity CLI do instead?".${box}`))
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",
@@ -426,11 +441,21 @@ describe("HarnessAdapter", () => {
 
 describe("harness output", () => {
   it("claude startup menus: Down until the accept option is under ❯, then Enter, once", () => {
-    const trustDialog = "Do you trust the files in this folder?\n\n ❯ 1. No, exit\n   2. Yes, I trust this folder\n"
-    const moved = "Do you trust the files in this folder?\n\n   1. No, exit\n ❯ 2. Yes, I trust this folder\n"
-    assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
-    assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
-    assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    for (const [question, place] of [
+      ["Accessing workspace:\n\n /r\n\n Quick safety check: Is this a project you created or one you trust?", "folder"],
+      ["Trust this folder?\n\n /r\n\n Files here can run code without asking.", "folder"],
+      [
+        "Trust this repository?\n\n /r\n Opened from /worktrees/r\n\n Files here can run code without asking.",
+        "repository",
+      ],
+    ] as const) {
+      const trustDialog = ` ${question}\n\n ❯ No, exit\n   Yes, I trust this ${place}\n`
+      const moved = ` ${question}\n\n   No, exit\n ❯ Yes, I trust this ${place}\n`
+      assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
+      assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
+      assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    }
+
     assert.strictEqual(claudeMenuKey("❯ ready", []), undefined)
   })
 

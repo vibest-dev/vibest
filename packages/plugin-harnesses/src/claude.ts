@@ -6,7 +6,11 @@ import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./model
 import { claudeLimits } from "./subscriptions/claude.ts"
 
 const CLAUDE_MENUS = [
-  { menu: "trust", pattern: /trust this folder/i, accept: /^\s*❯.*Yes, I trust this folder/im },
+  {
+    menu: "trust",
+    pattern: /trust this (folder|repository)/i,
+    accept: /^\s*❯.*Yes, I trust this (folder|repository)/im,
+  },
   { menu: "bypass", pattern: /bypass permissions/i, accept: /^\s*❯.*Yes, I accept/im },
 ]
 
