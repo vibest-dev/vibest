@@ -1,7 +1,7 @@
 import { count, type Doing, type Line, type Row } from "@vibest/app-api/rows"
 import type { Item, TurnResult } from "@vibest/app-api/turns"
 import { memo } from "react"
-import { ActivityIndicator, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
@@ -13,6 +13,7 @@ import { Elapsed } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
+import { Spinner } from "./spinner.tsx"
 import { Fold, PartBody, StepRow } from "./step.tsx"
 
 function Thought({ item, latest }: { item: Extract<Item, { readonly type: "thought" }>; latest: boolean }) {
@@ -136,11 +137,11 @@ function GroupLine({ row, title, running }: { row: Row; title: string; running: 
 
   return (
     <Fold
-      icon={row.line.type === "worked" ? ICONS.answered : ICONS.search}
+      icon={row.line.type === "worked" ? ICONS.waiting : ICONS.search}
       label={title}
       onPress={() => toggle(row.key)}
       open={open.has(row.key)}
-      trailing={running ? <ActivityIndicator size="small" /> : null}
+      trailing={running ? <Spinner /> : null}
     >
       {title}
     </Fold>

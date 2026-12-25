@@ -83,5 +83,5 @@ const styles = StyleSheet.create({
   detail: { fontVariant: ["tabular-nums"] },
   turned: { transform: [{ rotate: "180deg" }] },
   body: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md },
-  actions: { gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.md },
+  actions: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg },
 })
