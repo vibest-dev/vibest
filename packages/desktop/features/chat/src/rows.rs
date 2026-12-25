@@ -31,7 +31,7 @@ pub enum Line {
     Thinks(String),
     /// Steps that only look at something, in one line.
     Group { title: String, is_running: bool },
-    /// What the agent did before its answer.
+    /// How the turn went, above its answer.
     Worked(String),
     /// Why the turn failed.
     Failed(String),
@@ -84,11 +84,18 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let took = turn.ended_at.map(|ended_at| ended_at - turn.started_at);
     // Not every harness says when it did something, and "0s" says nothing.
     let took_words = took.filter(|took| *took >= 1000).map(duration);
+    // Said once: in the line the turn folds into, or at its end when it has no steps.
+    let (word, link) = match turn.outcome {
+        Outcome::Done => ("Worked", "for"),
+        Outcome::Failed => ("Failed", "after"),
+        Outcome::Stopped => ("Stopped", "after"),
+    };
+    let went = match &took_words {
+        Some(took) => format!("{word} {link} {took}"),
+        None => word.into(),
+    };
     let mut worked = took.filter(|_| steps > 0).map(|_| {
-        let worked = took_words
-            .as_ref()
-            .map_or("Worked".into(), |took| format!("Worked for {took}"));
-        let title = format!("{worked} · {}", count(steps, "step", "steps"));
+        let title = format!("{went} · {}", count(steps, "step", "steps"));
         row(worked_key(&turn.id), Line::Worked(title))
     });
     let is_folded = worked.as_ref().is_some_and(|row| !open(&row.key));
@@ -140,17 +147,13 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             Item::Text { text, .. } => Some(text.clone()),
             _ => None,
         });
-        let after = |how: &str| {
-            let after = took_words.as_ref().map(|took| format!("{how} after {took}"));
-            Some(after.unwrap_or_else(|| how.into()))
-        };
         let took = match turn.outcome {
-            Outcome::Failed => after("Failed"),
-            Outcome::Stopped => after("Stopped"),
-            Outcome::Done => took_words.clone().filter(|_| steps == 0 && answer.is_some()),
+            _ if steps > 0 => None,
+            Outcome::Done => took_words.filter(|_| answer.is_some()),
+            Outcome::Failed | Outcome::Stopped => Some(went),
         };
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result == TurnResult::default();
+        let is_empty = took.is_none() && answer.is_none() && result.files == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
@@ -337,11 +340,13 @@ mod tests {
             _ => None,
         });
         assert_eq!(states.collect::<Vec<_>>(), [StepState::Failed, StepState::Stopped]);
+        let rows = turn_rows(&turns[0], |_| false);
         assert_eq!(
-            keys(&turn_rows(&turns[0], |_| false)),
-            ["turn-1/worked", "turn-1/end", "a/3"],
-            "it said nothing after its last step, and what came after the turn stands below its end"
+            keys(&rows),
+            ["turn-1/worked", "a/3"],
+            "it said nothing after its last step"
         );
+        assert_eq!(rows[0].line, Line::Worked("Stopped · 2 steps".into()));
     }
 
     #[test]
