@@ -27,9 +27,15 @@ pub(super) struct Start {
     /// The harness that starts, until its session is listed.
     starting: Option<String>,
     /// What to put into the box, until the page has it.
-    task: Option<String>,
-    /// The issue the session is for, and where it is.
-    issue: Option<(Target, IssueInfo)>,
+    task: Option<Task>,
+}
+
+/// What a start page begins with.
+#[derive(Clone)]
+pub struct Task {
+    pub words: String,
+    /// The issue it is about, and where that is. The session is linked to it.
+    pub issue: Option<(Target, IssueInfo)>,
 }
 
 /// A place for a new pane: on a side of another one, in a tab of a project.
@@ -61,7 +67,6 @@ impl Start {
             open: true,
             starting: None,
             task: None,
-            issue: None,
         }
     }
 }
@@ -123,24 +128,14 @@ impl Store {
         let Some(place) = self.start_place(project, environment_id) else {
             return;
         };
-        // On another machine it is still for the same issue.
-        let start = self
-            .start
-            .take()
-            .filter(|start| start.open && start.request.key == project);
-        let issue = start.and_then(|start| start.issue);
         self.open(Page::Project(project.into()));
-        self.start = Some(Start {
-            issue,
-            ..Start::new(project, place, true)
-        });
+        self.start = Some(Start::new(project, place, true));
         self.show_conversation();
         self.derive_project();
     }
 
-    /// Opens the start page of the project on screen with a task in its box: for an issue, which the session is linked to
-    /// then, a pull request or a branch.
-    pub fn open_start_with(&mut self, task: String, issue: Option<&IssueInfo>) {
+    /// Opens the start page of the project on screen with a task in its box: for an issue, a pull request or a branch.
+    pub fn open_start_with(&mut self, words: String, issue: Option<&IssueInfo>) {
         let Some((group, data)) = self.group().zip(self.project()) else {
             return;
         };
@@ -148,13 +143,12 @@ impl Store {
         let issue = issue.map(|issue| (issues::target(data), issue.clone()));
         self.open_start(&project, Some(&on));
         if let Some(start) = &mut self.start {
-            start.task = Some(task);
-            start.issue = issue;
+            start.task = Some(Task { words, issue });
         }
     }
 
     /// The task that is not in the box of the start page yet.
-    pub fn take_task(&mut self) -> Option<String> {
+    pub fn take_task(&mut self) -> Option<Task> {
         self.start()?;
         self.start.as_mut()?.task.take()
     }
@@ -192,7 +186,7 @@ impl Store {
         }
     }
 
-    /// Starts a session of a project, and answers why it could not. Its tab shows once vibestd lists it, unless the
+    /// Starts a session of a project, linked to an issue if one is given, and answers why it could not. Its tab shows once vibestd lists it, unless the
     /// person went on to something else. The session starts also when nobody waits for the answer.
     pub fn launch(
         &mut self,
@@ -200,24 +194,16 @@ impl Store {
         environment_id: &str,
         harness: &str,
         prompt: &str,
+        issue: Option<(Target, IssueInfo)>,
     ) -> Option<Job<Result<(), Error>>> {
-        let issue = self
-            .start()
-            .and(self.start.as_ref())
-            .and_then(|start| start.issue.clone());
-        let (linked, on) = (issue.clone(), environment_id.to_string());
-        let job = self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
+        let on = environment_id.to_string();
+        self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
             let launched = answer?;
-            if let Some((target, issue)) = linked {
+            if let Some((target, issue)) = issue {
                 store.link_issue(target, &issue, &on, &launched.session_id);
             }
             Ok(())
-        });
-        // One that was refused can be sent again.
-        if let Some(start) = &mut self.start {
-            start.issue = issue;
-        }
-        job
+        })
     }
 
     fn launch_then<A: Send + 'static>(

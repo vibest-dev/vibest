@@ -53,13 +53,23 @@ pub fn branch_task(branch: &str) -> String {
     format!("Work on the branch {branch}, in a worktree of its own.\n")
 }
 
-/// A draft with a task below it, once.
-pub fn with_task(draft: &str, task: &str) -> String {
-    match draft.trim_end() {
+/// A draft with a task below what the person typed. It takes the place of the task that was there before.
+pub fn with_task(draft: &str, before: Option<&str>, task: &str) -> String {
+    let typed = match before {
+        Some(before) => draft.replacen(before.trim_end(), "", 1),
+        None => draft.into(),
+    };
+    match typed.trim() {
         "" => task.into(),
-        draft if draft.contains(task.trim_end()) => format!("{draft}\n"),
-        draft => format!("{draft}\n\n{task}"),
+        typed => format!("{typed}\n\n{task}"),
     }
+}
+
+/// Whether a text still names the issue it was begun for.
+pub fn names_issue(text: &str, issue: &IssueInfo) -> bool {
+    let name = format!("I-{}", issue.number);
+    text.split(|letter: char| !letter.is_alphanumeric() && letter != '-')
+        .any(|word| word == name)
 }
 
 /// The key that starts the nth usable row: 1 to 9, then none.
@@ -93,14 +103,35 @@ pub fn harness_rows(harnesses: &[Harness]) -> Vec<HarnessRow> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
-    fn a_task_goes_below_what_was_typed_and_only_once() {
-        let task = branch_task("fix/cart");
-        assert_eq!(with_task("", &task), task);
-        let both = with_task("Hurry.", &task);
-        assert_eq!(both, format!("Hurry.\n\n{task}"));
-        assert_eq!(with_task(&both, &task), both);
+    fn a_task_goes_below_what_was_typed_and_another_one_takes_its_place() {
+        let (one, other) = (branch_task("fix/cart"), branch_task("fix/tea"));
+        assert_eq!(with_task("", None, &one), one);
+        let both = with_task("Hurry.", None, &one);
+        assert_eq!(both, format!("Hurry.\n\n{one}"));
+        assert_eq!(with_task(&both, Some(&one), &one), both);
+        assert_eq!(with_task(&both, Some(&one), &other), format!("Hurry.\n\n{other}"));
+    }
+
+    #[test]
+    fn a_text_that_became_another_one_is_not_for_the_issue_any_more() {
+        let issue = json!({
+            "issueId": "iss_000000000001FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "number": 1,
+            "title": "Cut the film",
+            "status": "todo",
+            "sessions": [],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 1,
+        });
+        let issue: IssueInfo = serde_json::from_value(issue).unwrap();
+        assert!(names_issue(&format!("Hurry.\n\n{}", issue_task(&issue)), &issue));
+        assert!(!names_issue("Fix the typo, not I-12", &issue));
     }
 }

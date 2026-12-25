@@ -10,13 +10,13 @@ use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem, TextArea,
 };
 use vibest_api::Error;
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::{STORE, Store, Task};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{chosen_harness, first_prompt, short_path, switch_draft, with_task};
+use vibest_state::start::{chosen_harness, first_prompt, names_issue, short_path, switch_draft, with_task};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, working_mark};
@@ -40,6 +40,8 @@ pub struct Start {
     task: TextEdit,
     /// What was typed for a project and not sent.
     drafts: HashMap<String, String>,
+    /// The issue, the pull request or the branch that a project's text was begun for.
+    begun: HashMap<String, Task>,
     /// The project the box has the draft of.
     project: Option<String>,
     is_shown: bool,
@@ -94,9 +96,11 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         start.note = None;
     }
     let is_asked = task.is_some();
-    if let Some(task) = task {
-        let draft = with_task(&start.task.text, &task);
+    if let Some((task, project)) = task.zip(start.project.clone()) {
+        let before = start.begun.get(&project).map(|before| before.words.as_str());
+        let draft = with_task(&start.task.text, before, &task.words);
         start.write(draft);
+        start.begun.insert(project, task);
     }
     // One that comes by itself leaves the keyboard to the field in use.
     let is_typing = tx.focused().is_some_and(|field| tx.input_caret(field).is_some());
@@ -111,6 +115,7 @@ fn take(start: &mut Start, started: &Starting, answer: Result<(), Error>) {
     match answer {
         Ok(()) => {
             start.drafts.remove(&started.project);
+            start.begun.remove(&started.project);
             if is_on_screen {
                 start.write(String::new());
             }
@@ -139,7 +144,10 @@ fn send(app: &mut App) {
         return;
     };
     let typed = app[&PANES].start.task.text.clone();
-    let job = app[&STORE].launch(&project, &on, &harness, first_prompt(&typed));
+    let begun = app[&PANES].start.begun.get(&project);
+    let issue = begun.and_then(|task| task.issue.clone());
+    let issue = issue.filter(|(_, issue)| names_issue(&typed, issue));
+    let job = app[&STORE].launch(&project, &on, &harness, first_prompt(&typed), issue);
     let start = &mut app[&PANES].start;
     start.note = None;
     start.starting.extend(job.map(|job| Starting { project, harness, job }));

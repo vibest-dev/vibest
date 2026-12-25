@@ -150,9 +150,10 @@ async fn an_agent_started_on_an_issue_is_linked_to_it() {
         .answers
         .insert("POST /api/session/launch".into(), launched);
     store.open_start_with("Work on it".into(), Some(&issue));
-    assert_eq!(store.take_task().as_deref(), Some("Work on it"));
+    let task = store.take_task().unwrap();
+    assert_eq!(task.words, "Work on it");
     let on = store.start().unwrap().environment_id.clone();
-    let started = store.launch("h/cards", &on, "pi", "Work on it");
+    let started = store.launch("h/cards", &on, "pi", "Work on it", task.issue);
     until(&woken, || {
         store.poll();
         !vibestd.asked(&change).is_empty()
