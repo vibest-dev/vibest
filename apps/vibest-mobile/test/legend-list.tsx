@@ -1,7 +1,7 @@
-import { type ReactElement, type ReactNode, type Ref, useImperativeHandle } from "react"
+import { type ReactElement, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
 import { Pressable, View } from "react-native"
 
-const state = { isAtEnd: true, isNearEnd: true, listen: () => () => undefined }
+const END = { isAtEnd: true, distanceFromEnd: 0, scrollLength: 640, listen: () => () => undefined }
 
 export const useKeyboardScrollToEnd = () => ({ freeze: { value: false }, scrollMessageToEnd: async () => undefined })
 
@@ -11,6 +11,7 @@ export function LegendList<T>({
   keyExtractor,
   ListHeaderComponent,
   onStartReached,
+  onScroll,
   ref,
 }: {
   data: readonly T[]
@@ -18,13 +19,22 @@ export function LegendList<T>({
   keyExtractor: (item: T) => string
   ListHeaderComponent?: ReactElement
   onStartReached?: () => void
-  ref?: Ref<{ getState: () => typeof state }>
+  onScroll?: () => void
+  ref?: Ref<{ getState: () => typeof END }>
 }) {
-  useImperativeHandle(ref, () => ({ getState: () => state }))
+  const state = useRef(END)
+
+  useImperativeHandle(ref, () => ({ getState: () => state.current }))
+
+  const toStart = () => {
+    state.current = { ...END, isAtEnd: false, distanceFromEnd: 4000 }
+    onScroll?.()
+    onStartReached?.()
+  }
 
   return (
     <View>
-      <Pressable accessibilityLabel="Scroll to the start" accessibilityRole="button" onPress={onStartReached} />
+      <Pressable accessibilityLabel="Scroll to the start" accessibilityRole="button" onPress={toStart} />
       {ListHeaderComponent}
       {data.map((item, index) => (
         <View key={keyExtractor(item)}>{renderItem({ item, index })}</View>

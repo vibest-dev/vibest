@@ -1,8 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native"
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 
 import { Icon, ICONS } from "../icon.tsx"
-import { motion, space, useTheme } from "../theme.ts"
+import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 
 export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void }) {
@@ -10,11 +9,7 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
   const color = fresh ? theme.onTint : theme.foreground
 
   return (
-    <Animated.View
-      entering={FadeIn.duration(motion.quick)}
-      exiting={FadeOut.duration(motion.quick)}
-      style={styles.place}
-    >
+    <View style={styles.place}>
       <Pressable
         accessibilityLabel={fresh ? "Jump to new messages" : "Jump to the end"}
         accessibilityRole="button"
@@ -41,7 +36,7 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
           ) : null}
         </View>
       </Pressable>
-    </Animated.View>
+    </View>
   )
 }
 

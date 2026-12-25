@@ -16,9 +16,9 @@ const PART_OVER_KEYBOARD = 0.2
 const PEEK = space.xs
 
 export const cutOf = (edges: readonly number[], limit: number) => {
-  const whole = edges.findLast((edge) => edge + PEEK <= limit)
+  const whole = Math.max(0, ...edges.filter((edge) => edge + PEEK <= limit))
 
-  return whole === undefined || whole === edges.at(-1) ? limit : whole + PEEK
+  return whole === 0 || whole === Math.max(...edges) ? limit : whole + PEEK
 }
 
 export function DockCard({
@@ -46,7 +46,7 @@ export function DockCard({
   const { text } = theme.tones["needs-you"]
   const [ends, setEnds] = useState<ReadonlyMap<number, number>>(new Map())
   const [moved, setMoved] = useState(false)
-  const edges = [...ends.values()].toSorted((a, b) => a - b)
+  const edges = [...ends.values()]
   const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : PART))
   const below = moved ? 0 : edges.filter((edge) => edge > cut).length
 

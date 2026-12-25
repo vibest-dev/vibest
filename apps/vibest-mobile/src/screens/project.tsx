@@ -126,7 +126,12 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
       {ended.lines.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (
-            <AgentRow key={sessionKey(line.session.session)} line={line} now={now} place={several} />
+            <AgentRow
+              key={sessionKey(line.session.session)}
+              line={{ ...line, place: whereOf(state, line.session) ?? group.label }}
+              now={now}
+              place={several}
+            />
           ))}
           {moreEarlier}
         </Section>

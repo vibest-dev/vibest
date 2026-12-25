@@ -1,7 +1,7 @@
 import { KeyboardAwareLegendList, useKeyboardScrollToEnd } from "@legendapp/list/keyboard"
 import type { LegendListRef } from "@legendapp/list/react-native"
 import type { Row } from "@vibest/app-api/rows"
-import { type ReactElement, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { type ReactElement, type RefObject, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import { KeyboardEvents } from "react-native-keyboard-controller"
 import type { SharedValue } from "react-native-reanimated"
 import { useReducedMotion } from "react-native-reanimated"
@@ -12,6 +12,8 @@ import { RowView } from "./line.tsx"
 const LANDS_WITHIN = 700
 
 const SETTLES_WITHIN = 250
+
+const NEAR = 0.1
 
 export interface ConversationListRef {
   readonly toEnd: () => void
@@ -49,6 +51,7 @@ export function ConversationList({
   ref: RefObject<ConversationListRef | null>
 }) {
   const list = useRef<LegendListRef>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
@@ -85,25 +88,23 @@ export function ConversationList({
     }
   }, [scrollMessageToEnd, still])
 
+  const lookLater = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const state = list.current?.getState()
+
+      if (state === undefined) return
+      onAbove(state.distanceFromEnd > NEAR * state.scrollLength)
+
+      if (state.isAtEnd) setSettled(open)
+    }, SETTLES_WITHIN)
+  }, [onAbove, open])
+
   useEffect(() => {
     const state = list.current?.getState()
 
     if (!landed || state === undefined) return
-
-    const look = () => {
-      const { isAtEnd, isNearEnd } = list.current?.getState() ?? state
-
-      onAbove(!isNearEnd)
-
-      if (isAtEnd) setSettled(open)
-    }
-
-    let timer = setTimeout(look, SETTLES_WITHIN)
-
-    const lookLater = () => {
-      clearTimeout(timer)
-      timer = setTimeout(look, SETTLES_WITHIN)
-    }
+    lookLater()
 
     const end = state.listen("isAtEnd", (isAtEnd) => {
       if (isAtEnd) setSettled(open)
@@ -113,11 +114,11 @@ export function ConversationList({
     const near = state.listen("isNearEnd", lookLater)
 
     return () => {
-      clearTimeout(timer)
+      clearTimeout(timer.current)
       end()
       near()
     }
-  }, [landed, onAbove, open])
+  }, [landed, lookLater, open])
 
   return (
     <KeyboardAwareLegendList
@@ -140,7 +141,8 @@ export function ConversationList({
       maintainScrollAtEndThreshold={0.05}
       maintainVisibleContentPosition
       onReady={() => setLanded(true)}
-      onEndReachedThreshold={0.1}
+      onEndReachedThreshold={NEAR}
+      onScroll={landed ? lookLater : undefined}
       onStartReached={loadOlder}
       onStartReachedThreshold={1.25}
       ref={list}

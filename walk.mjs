@@ -44,7 +44,7 @@ await pic("start")
 
 
 const keyed = (pattern) => nodes().find((n) => pattern.test(n.key ?? ""))
-const vibest = (...args) => { try { return execFileSync("vibest", args, { encoding: "utf8" }) } catch (error) { return "refused: " + String(error.stdout || error.stderr || error.message).slice(0, 400) } }
+const vibest = (...args) => { try { return execFileSync("vibest", args, { encoding: "utf8", cwd: process.env.HOME + "/shop" }) } catch (error) { return "refused: " + String(error.stdout || error.stderr || error.message).slice(0, 400) } }
 const START = /^(start-|tab-|role-|harness-|chat-(run|model|chip|commands))/
 const openTab = async (sessionId) => {
   const tab = (await until((all) => all.some((n) => (n.key ?? "").startsWith("tab-") && n.key.includes(sessionId)), 15, "the tab")).find((n) => (n.key ?? "").startsWith("tab-") && n.key.includes(sessionId))
@@ -70,8 +70,7 @@ say(nodes(), START)
 await tap("start-harness")
 await pic("start-harnesses")
 say(nodes(), START)
-const pi = nodes().find((n) => /menuitem/i.test(n.role) && /^pi$/i.test(n.name ?? ""))
-if (pi) await tap(pi.key); else console.log("  no Pi in the list")
+await tap("harness-pi")
 await sleep(1500)
 await pic("start-pi")
 await tap("start-role")
@@ -170,6 +169,40 @@ if (has(nodes(), /^chat-models$/)) {
   await pic("models-search")
   await input({ type: "key", name: "Escape" })
 }
+
+console.log("\n===== an agent without a task, and its first message in the chat")
+await tap("new-session")
+await tap("harness-claude")
+await sleep(12000)
+const later = JSON.parse(vibest("ls")).data.find((s) => s.sessionId !== mine?.sessionId && !data.some((d) => d.sessionId === s.sessionId))
+if (later) {
+  const pane = await openTab(later.sessionId)
+  await pic("without-a-task")
+  await tap("chat-field-" + pane)
+  await type("Read the project")
+  await enter()
+  await until(hasWords(/It is a small shop/), 40, "the answer to the first message")
+  await sleep(2000)
+  await pic("without-a-task-first-message")
+  say(nodes(), /^tab-session/)
+} else console.log("  no session from the menu", vibest("ls").slice(0, 600))
+
+console.log("\n===== a permission while a message is being written")
+const busy = await openTab(by.claude)
+await tap("chat-field-" + busy)
+await type("Change a file")
+await enter()
+await type("Then open a pull request")
+await until((all) => has(all, /^chat-option-/), 40, "the permission")
+await sleep(500)
+await pic("asked-while-writing")
+await enter()
+await sleep(1500)
+await pic("asked-while-writing-sent")
+say(nodes(), /^chat-(option|waiting|message|field)/)
+const yes2 = nodes().find((n) => n.role === "button" && n.name === "Yes")
+if (yes2) await tap(yes2.key)
+await sleep(3000)
 
 console.log("\n===== words that were not sent")
 await tap("chat-field-" + opencode)

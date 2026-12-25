@@ -12,6 +12,7 @@ describe("what has to fit on a small phone", () => {
   it("cuts a card between two answers, never through one", () => {
     expect(cutOf([140, 218, 296], 320)).toBe(320)
     expect(cutOf([140, 218, 296], 290)).toBe(222)
+    expect(cutOf([296, 140, 218], 290)).toBe(222)
     expect(cutOf([], 300)).toBe(300)
     expect(cutOf([140, 218], 100)).toBe(100)
   })
