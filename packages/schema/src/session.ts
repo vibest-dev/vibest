@@ -199,22 +199,30 @@ export const QueuedEntry = Schema.Struct({ sender: Schema.String, excerpt: Schem
 
 export type QueuedEntry = typeof QueuedEntry.Type
 
+const firstLineOf = (entry: Detail) => Text.firstLine(entry.text.trim())
+
 export const queuedEntry = (entry: Detail): QueuedEntry => ({
   sender: senderHead(entry.sender),
-  excerpt: Text.cut(Text.firstLine(entry.text.trim()), PREVIEW),
+  excerpt: Text.cut(firstLineOf(entry), PREVIEW),
 })
 
 const formatQueued = (entries: ReadonlyArray<QueuedEntry>) =>
   entries.map((entry) => `${entry.sender}\n${entry.excerpt}`).join("\n\n")
 
-export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
-  detail
-    .map((entry) =>
-      entry.sender.type === "session" || entry.sender.type === "unresolved"
-        ? senderHead(entry.sender)
-        : formatQueued([queuedEntry(entry)]),
-    )
-    .join("\n\n")
+const deliveredEntry = (entry: Detail) => {
+  switch (entry.sender.type) {
+    case "session":
+    case "unresolved":
+      return senderHead(entry.sender)
+    case "vibest":
+      return `${senderHead(entry.sender)}\n${firstLineOf(entry)}`
+    case "user":
+    case "plugin":
+      return formatQueued([queuedEntry(entry)])
+  }
+}
+
+export const formatDelivery = (detail: ReadonlyArray<Detail>) => detail.map(deliveredEntry).join("\n\n")
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
