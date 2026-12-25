@@ -89,6 +89,8 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        // While an agent writes, new words fade in without a pause, which would draw the window at the full rate.
+        .reveal_fps(30.0)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
         .settle_ready(Duration::from_secs(5), |app| {
