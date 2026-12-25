@@ -52,8 +52,13 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
             .key(format!("chat-{name}-{id}"))
     };
     let Some(why) = &message.failed else {
-        let waits = from.map_or("Waiting".into(), |from| format!("{from} · Waiting"));
         let waits_for_the_end = message.delivery == Some(SessionInboxMessageDelivery::Queue);
+        // One that vibestd does not have yet has a number below zero.
+        let waits = match from {
+            Some(from) => format!("{from} · Waiting"),
+            None if waits_for_the_end || id < 0 => "Waiting".into(),
+            None => "Waiting for the next step".into(),
+        };
         let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
         let back = message
             .delivery
