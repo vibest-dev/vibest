@@ -3,7 +3,8 @@ use vibest_api::Target;
 use vibest_api::types::{
     EntryHarnessSession, EntryLaunchInput, Event, EventSessionExecutionFailedDataFailureKind,
     EventSessionExecutionUnresolvedDataFailureKind, HarnessModel, SessionAck, SessionExecutionExecutionId,
-    SessionHandoffInput, UsagePage, UsagePageDataItemAccountType,
+    SessionHandoffInput, UsagePage, UsagePageDataItemAccountType, UsagePageDataItemLimitsItemResetAt,
+    UsagePageDataItemLimitsItemStatus,
 };
 
 use crate::harness::Harness;
@@ -119,25 +120,35 @@ pub struct Destination {
 }
 
 impl Destination {
-    pub fn checked(harness: &Harness, usage: &UsagePage) -> Result<Self, &'static str> {
+    pub fn checked(harness: &Harness, usage: &UsagePage, now: i64) -> Result<Self, &'static str> {
         if let Some(why) = harness.availability.problem() {
             return Err(why);
         }
+        if harness.model_retry_at.is_some_and(|retry| retry > now) {
+            return Err("Couldn't load models");
+        }
         let mut providers = vec![];
-        let mut signed_out = false;
-        for row in usage
-            .data
-            .iter()
-            .filter(|row| row.harness == harness.id && row.error.is_none())
-        {
-            if row.account.type_ == UsagePageDataItemAccountType::None {
-                signed_out = true;
+        let mut problem = None;
+        for row in usage.data.iter().filter(|row| row.harness == harness.id) {
+            if row.error.is_some() {
+                problem = Some("Couldn't check account");
+            } else if row.account.type_ == UsagePageDataItemAccountType::None {
+                problem.get_or_insert("Not signed in");
+            } else if row.limits.iter().any(|limit| {
+                // Like packages/plugin/src/limits.ts, a single exhausted monthly bucket doesn't block the account.
+                limit.status == UsagePageDataItemLimitsItemStatus::Limited
+                    && !matches!(limit.window.as_str(), "monthly-auto" | "monthly-api")
+                    && !matches!(limit.reset_at, UsagePageDataItemLimitsItemResetAt::Number(at) if at <= now as f64)
+            }) {
+                problem = Some("Usage limit reached");
             } else {
                 providers.push(row.provider.clone());
             }
         }
-        if signed_out && providers.is_empty() {
-            return Err("Not signed in");
+        if providers.is_empty()
+            && let Some(why) = problem
+        {
+            return Err(why);
         }
         Ok(Self {
             harness: harness.id.clone(),
@@ -179,8 +190,9 @@ mod tests {
             id: "pi".into(),
             availability: Availability::Available,
             fix: None,
+            model_retry_at: None,
         };
-        let destination = Destination::checked(&harness, &usage).unwrap();
+        let destination = Destination::checked(&harness, &usage, 1).unwrap();
         let model = |provider| HarnessModel {
             model_id: "small".into(),
             name: "Small".into(),
@@ -192,12 +204,36 @@ mod tests {
         assert!(destination.choice(Some(&model("b"))).is_none());
         assert!(destination.choice(None).is_none());
         harness.availability = Availability::Missing;
-        assert_eq!(Destination::checked(&harness, &usage), Err("Not installed"));
+        assert_eq!(Destination::checked(&harness, &usage, 1), Err("Not installed"));
         harness.availability = Availability::Available;
         harness.id = "other".into();
-        assert_eq!(Destination::checked(&harness, &usage), Err("Not signed in"));
+        assert_eq!(Destination::checked(&harness, &usage, 1), Err("Not signed in"));
         harness.id = "unknown".into();
-        let unreported = Destination::checked(&harness, &usage).unwrap();
+        let unreported = Destination::checked(&harness, &usage, 1).unwrap();
         assert_eq!(json!(unreported.choice(None)), json!({"harness":"unknown"}));
+    }
+
+    #[test]
+    fn a_bad_account_or_listing_cannot_be_picked_until_it_recovers() {
+        let mut usage: UsagePage = serde_json::from_value(json!({"data": [
+            {"harness":"pi","provider":"a","account":{"type":"api_key"},"limits":[],"updatedAt":1,"error":"offline"},
+            {"harness":"pi","provider":"b","account":{"type":"subscription"},"limits":[
+                {"window":"weekly","percent":100,"status":"limited","resetAt":4},
+                {"window":"monthly-api","percent":100,"status":"limited","resetAt":null}
+            ],"updatedAt":1}
+        ],"cursor":{}}))
+        .unwrap();
+        let harness = Harness {
+            id: "pi".into(),
+            availability: Availability::Available,
+            fix: None,
+            model_retry_at: Some(2),
+        };
+        let checked = |usage: &UsagePage, now| Destination::checked(&harness, usage, now);
+        assert_eq!(checked(&usage, 1), Err("Couldn't load models"));
+        assert_eq!(checked(&usage, 2), Err("Usage limit reached"));
+        assert_eq!(checked(&usage, 4).unwrap().providers, ["b"]);
+        usage.data.pop();
+        assert_eq!(checked(&usage, 4), Err("Couldn't check account"));
     }
 }
