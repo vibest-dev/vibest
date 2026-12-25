@@ -12,9 +12,11 @@ use vibest_state::find::fit;
 
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{BODY, MENU_ROW, RADIUS};
+use crate::style::{BODY, GAP, MENU_ROW, RADIUS};
 
 const WIDTH: f32 = 560.0;
+/// The same over a button.
+const NARROW: f32 = 340.0;
 /// How far under the top of the window it is.
 const TOP: f32 = 70.0;
 /// The most of the list that shows at once.
@@ -107,6 +109,8 @@ pub(crate) struct Choosing {
     field: TextEdit,
     /// The place of the chosen row among those that are listed.
     at: usize,
+    /// The keys of the button that it opens over, and of what it does not reach beyond at the sides.
+    over: Option<(String, String)>,
 }
 
 pub(crate) static CHOOSING: Slot<Option<Choosing>> = Slot::new();
@@ -121,7 +125,16 @@ pub fn choose(app: &mut App, choices: Choices) {
         choices,
         field: TextEdit::default(),
         at,
+        over: None,
     });
+}
+
+/// The same over a button, no wider than what the button is in.
+pub fn choose_over(app: &mut App, button: String, inside: String, choices: Choices) {
+    choose(app, choices);
+    if let Some(open) = &mut app[&CHOOSING] {
+        open.over = Some((button, inside));
+    }
 }
 
 fn close(app: &mut App) {
@@ -163,7 +176,7 @@ impl Choosing {
         rows.collect()
     }
 
-    fn view(&self, app: &App, k: &Kit) -> El {
+    fn view(&self, app: &App, k: &Kit, (width, height): (f32, f32)) -> El {
         let (rows, asks) = (self.rows(), self.choices.asks);
         let chosen = rows.get(self.at);
         let items = self.lines().into_iter().map(|line| match line {
@@ -185,33 +198,42 @@ impl Choosing {
             .build(k);
         let list = PopupList::new(LIST, "")
             .label(asks)
-            .max_height(HEIGHT)
+            .max_height(height)
             .header(field.key("choices-field"))
             .items(items)
             .active(chosen.map(|(line, _)| *line))
             .on_active(point)
             .on_choose(|app: &mut App, id: &str, tx: &mut Tx| pick(app, id, tx))
             .build_list(&for_list(k));
-        col().w(WIDTH).on_key_preview(hear).child(list)
+        col().w(width).on_key_preview(hear).child(list)
     }
 }
 
 pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(open) = &app[&CHOOSING] else { return };
     let k = cx.kit();
+    let over_button = open.over.as_ref();
+    let over_button = over_button.and_then(|(button, inside)| Some((cx.layout(button)?, cx.layout(inside)?)));
+    let (size, place, scrim) = match over_button {
+        Some(([x, y, button, _], [left, ..])) => {
+            let right = x + button;
+            let left = left.max(right - NARROW);
+            let size = (right - left, HEIGHT.min(y - TOP - FIELD));
+            let place = col().items_start().justify_end().pl(left);
+            (size, place.pb(cx.window_size().1 - y + GAP), el())
+        }
+        None => {
+            let place = col().items_center().pt(TOP);
+            ((WIDTH, HEIGHT), place, el().fill(k.c.scrim))
+        }
+    };
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(&k, open.view(app, &k), RADIUS).transition(Transition::none());
+    let list = popover::raised(&k, open.view(app, &k, size), RADIUS).transition(Transition::none());
     Dialog::new(open.choices.own)
         .open(true)
         .label(open.choices.asks)
-        .scrim(el().fill(k.c.scrim).transition(Transition::none()))
-        .layer_box(
-            col()
-                .items_center()
-                .pt(TOP)
-                .mount_whole()
-                .transition(Transition::none()),
-        )
+        .scrim(scrim.transition(Transition::none()))
+        .layer_box(place.mount_whole().transition(Transition::none()))
         .on_close(close)
         .content(list)
         .build(over);

@@ -8,6 +8,8 @@ jobs:
   walk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      ZIG_VERSION: 0.16.0
     defaults:
       run:
         working-directory: packages/desktop
@@ -15,10 +17,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: true
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
       - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -30,7 +38,15 @@ jobs:
           key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
           restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - run: bash scripts/rune.sh
-      # Every part without the terminals, which need Zig.
-      - run: cargo clippy --locked --all-targets --keep-going --no-deps -p vibest-api -p vibest-state -p vibest-client -p vibest-feature-chat -p vibest-feature-panes -p vibest-feature-settings -p vibest-feature-project -- -D warnings
+      - run: cargo clippy --locked --all-targets --keep-going --no-deps -- -D warnings
       - if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast -p vibest-api -p vibest-state -p vibest-client
+        run: cargo test --locked --no-fail-fast
+      - if: ${{ !cancelled() }}
+        run: bash scripts/play.sh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: packages/desktop/captures
+          if-no-files-found: ignore
+          retention-days: 3

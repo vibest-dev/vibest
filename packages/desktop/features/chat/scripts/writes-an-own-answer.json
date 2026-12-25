@@ -10,16 +10,26 @@
     {
       "t": 0.4,
       "type": "tap",
-      "key": "chat-own-0-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
     },
     {
       "t": 0.7,
       "type": "type",
       "text": "Ten seconds"
+    },
+    {
+      "t": 1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "chat-back-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"Ten seconds\"))",
-    "any(.elements[]; .key == \"chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\" and (.disabled | not))"
+    "any(.elements[]; .role == \"textbox\" and .text == \"Ten seconds\")",
+    "any(.elements[]; .key == \"chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\" and .label == \"Next\")"
   ]
 }

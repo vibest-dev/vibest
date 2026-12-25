@@ -56,7 +56,7 @@
           "AGENTS.md",
           "../../apps/vibest-web/public/icon-192.png"
         ],
-        "key": "start-field",
+        "key": "start-frame",
         "hover": 0.1
       }
     },
@@ -68,7 +68,7 @@
     {
       "t": 2.7,
       "type": "tap",
-      "key": "chat-runs-start:github.com/acme/vibest"
+      "key": "start-runs"
     }
   ],
   "expect": [

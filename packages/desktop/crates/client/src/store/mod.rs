@@ -15,6 +15,7 @@ mod issues;
 mod launch;
 mod links;
 mod machine_kinds;
+mod mentions;
 mod needs;
 mod panel;
 mod project;
@@ -172,6 +173,8 @@ pub struct Store {
     roles: HashMap<String, Vec<AgentPageDataItem>>,
     /// The machine and the harness whose choices the start page on screen has asked for.
     choices_read: Option<(String, Option<String>)>,
+    /// The files beside the agent of a pane, by its key: of the one where a message named a file last.
+    files_beside: (String, Vec<String>),
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
     /// The person closed what was still to come. Until they ask for the next one.
@@ -260,6 +263,7 @@ impl Store {
             begun: HashMap::new(),
             roles: HashMap::new(),
             choices_read: None,
+            files_beside: (String::new(), vec![]),
             opening: false,
             given_up: false,
             seats: vec![],

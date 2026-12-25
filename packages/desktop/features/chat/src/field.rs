@@ -2,15 +2,16 @@
 //! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
 //! agent that is still to start.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
+use serde_json::{Value, json};
 use vibest_client::attached::Read;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::composer::{Attached, Letter};
+use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::start::is_start;
 use vibest_ui::icons;
 use vibest_ui::parts::working_mark;
@@ -43,9 +44,9 @@ pub struct Draft {
     pub reading: Vec<Job<Read>>,
     /// Files are held over the conversation.
     pub is_over: bool,
-    /// The place of the marked row in the list of commands.
+    /// The place of the marked row in the list of commands or files.
     pub at: usize,
-    /// The list of commands was closed, until the field is written anew.
+    /// That list was closed, until another command or file is named.
     pub is_shut: bool,
 }
 
@@ -59,9 +60,27 @@ pub struct Drafts {
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
 
+/// The words that were not sent, in what the store keeps over a restart.
+const UNSENT: &str = "unsent";
+
 impl Drafts {
     pub fn of(&mut self, pane: &str) -> &mut Draft {
         self.by_pane.entry(pane.into()).or_default()
+    }
+
+    /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
+    fn unsent(&self) -> BTreeMap<&str, &str> {
+        let words = self
+            .by_pane
+            .iter()
+            .map(|(pane, draft)| (&**pane, draft.edit.text.trim()));
+        words.filter(|(_, words)| !words.is_empty()).collect()
+    }
+
+    fn restore(&mut self, unsent: BTreeMap<String, String>) {
+        for (pane, words) in unsent {
+            self.of(&pane).write(words);
+        }
     }
 }
 
@@ -90,9 +109,14 @@ impl Draft {
         self.changed();
     }
 
-    fn changed(&mut self) {
+    pub fn changed(&mut self) {
         self.at = 0;
-        self.is_shut &= self.edit.text.starts_with('/');
+        self.is_shut &= self.edit.text.starts_with('/') || self.mention().is_some();
+    }
+
+    /// The place of the "@" of the file that is being named, and what of its name is there.
+    pub fn mention(&self) -> Option<(usize, &str)> {
+        mention(&self.edit.text, self.edit.focus)
     }
 
     fn is_empty(&self) -> bool {
@@ -102,10 +126,22 @@ impl Draft {
 
 pub fn register(app: &mut Builder) {
     let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
+    drafts.on_start(|app, _| {
+        let unsent = app[&STORE].kept(UNSENT).unwrap_or_default();
+        app[&DRAFTS].restore(unsent);
+    });
     drafts.on_poll(|app, _, tx| {
         let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
         is_new.contains(&true)
     });
+}
+
+/// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
+pub fn keep_unsent(app: &mut App) {
+    let unsent = json!(app[&DRAFTS].unsent());
+    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!({})) != unsent {
+        app[&STORE].keep(UNSENT, unsent);
+    }
 }
 
 /// Puts the messages that came back into their fields. The keyboard stays where it is: a command can come back late.
@@ -132,14 +168,9 @@ fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
-/// The key of what stands around the words, the files and the buttons.
-pub fn frame(pane: &str) -> String {
-    format!("chat-frame-{pane}")
-}
-
 /// The key of a part of a field. The start pages have the same ones, so that the keyboard stays in the field from one
 /// project to the next.
-fn name(part: &str, pane: &str) -> String {
+pub fn name(part: &str, pane: &str) -> String {
     match is_start(pane) {
         true => format!("start-{part}"),
         false => format!("chat-{part}-{pane}"),
@@ -194,10 +225,11 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
-    let (label, asks, rows) = match (is_start(pane), is_new) {
-        (true, _) => ("Task", "What should the agent do?", TASK_ROWS),
-        (_, true) => ("Message", "Ask, or describe a task", 1),
-        _ => ("Message", "Send a follow-up", 1),
+    let (label, asks, rows) = match request::takes_words(app, pane) {
+        Some(asks) => (asks, asks, 1),
+        None if is_start(pane) => ("Task", "What should the agent do?", TASK_ROWS),
+        None if is_new => ("Message", "Ask, or describe a task", 1),
+        None => ("Message", "Send a follow-up", 1),
     };
     let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
     let area = TextArea::new(&draft.edit)
@@ -207,7 +239,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
-        .on_change(move |app: &mut App, _: &mut Tx| app[&DRAFTS].of(&changes).changed())
+        .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
         .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
             attach::paste(app, &pastes, content)
         })
@@ -273,7 +305,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .child(el().key("go").py(BUTTON_INSET).child(button));
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
-        .key(frame(pane))
+        .key(name("frame", pane))
         .w_full()
         .px(BUTTON_INSET)
         .radius(HEIGHT / 2.0)
@@ -284,15 +316,64 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     k.elevate(field, &k.elevation.raised)
 }
 
+/// Hears that the person wrote. The files of the agent's folder are read as soon as one is to be named.
+fn changed(app: &mut App, pane: &str) {
+    let draft = app[&DRAFTS].of(pane);
+    draft.changed();
+    let is_first = draft.mention().map(|(_, typed)| typed.is_empty());
+    if is_first.is_some_and(|is_first| is_first || app[&STORE].files_beside(pane).is_empty()) {
+        app[&STORE].read_files_beside(pane);
+    }
+}
+
+/// Whether the words in the field can answer what the agent asks. A file goes only with a message.
+pub fn has_words(app: &App, pane: &str) -> bool {
+    let draft = app[&DRAFTS].by_pane.get(pane);
+    let has_words = |draft: &Draft| !draft.edit.text.trim().is_empty() && draft.files.is_empty();
+    draft.is_some_and(has_words) && request::takes_words(app, pane).is_some()
+}
+
+/// Takes them for the answer.
+pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
+    has_words(app, pane).then(|| app[&DRAFTS].of(pane).take().text)
+}
+
+/// Puts the words of an answer that is changed into the field again.
+pub fn give_words(app: &mut App, pane: &str, text: String) {
+    app[&DRAFTS].of(pane).put_back(Letter { text, files: vec![] });
+}
+
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
-/// is no session to send it to.
+/// is no session to send it to. While the agent asks something, the words are the answer.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     if !can_go(app, pane) {
+        return;
+    }
+    if let Some(words) = take_words(app, pane) {
+        request::answer(app, pane, words, tx);
         return;
     }
     let letter = app[&DRAFTS].of(pane).take();
     match app[&STORE].send_chat(pane, letter) {
         Ok(()) => tx.scroll_to_bottom(list_key(pane)),
         Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
+        let mut drafts = Drafts::default();
+        drafts.of("one").write("Look at @src".into());
+        drafts.of("two").write(" ".into());
+        drafts.of("start:shop").write("Fix the tests".into());
+        let kept = serde_json::to_value(drafts.unsent()).unwrap_or_default();
+        assert_eq!(kept, json!({ "one": "Look at @src", "start:shop": "Fix the tests" }));
+        let mut after = Drafts::default();
+        after.restore(serde_json::from_value(kept).unwrap_or_default());
+        assert_eq!(after.unsent(), drafts.unsent());
     }
 }
