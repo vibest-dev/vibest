@@ -287,14 +287,13 @@ fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (S
     })
 }
 
-/// The person's settings for terminals. The zoom is the interface's: a terminal has a size of its own.
+/// The person's settings for terminals. The zoom is the window's, which makes a terminal larger with all the rest.
 fn settings(of: &settings::Settings) -> Settings {
     let usual = Settings::default();
-    let zoom = of.zoom as f32;
     Settings {
         font: Font {
             family: Family::intern(&of.terminal_font),
-            size: of.terminal_font_size as f32 / zoom,
+            size: of.terminal_font_size as f32,
             weight: of.terminal_font_weight.into(),
             bold: of.terminal_font_weight_bold.into(),
             ligatures: of.terminal_ligatures,
@@ -313,7 +312,7 @@ fn settings(of: &settings::Settings) -> Settings {
         copy_on_select: of.copy_on_select,
         right_to_left: of.terminal_right_to_left,
         scroll_speed: of.terminal_scroll_speed as f32,
-        padding: (usual.padding.0 / zoom, usual.padding.1 / zoom),
+        padding: usual.padding,
         opacity: usual.opacity,
         scrollbar: of.terminal_scrollbar,
     }
@@ -524,7 +523,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_terminal_has_the_size_the_person_set_whatever_the_zoom_is() {
+    fn a_terminal_grows_with_the_zoom_of_the_window() {
         let of = settings::Settings {
             zoom: 1.25,
             terminal_font_size: 15.0,
@@ -532,7 +531,7 @@ mod tests {
             ..settings::Settings::default()
         };
         let settings = settings(&of);
-        assert_eq!(settings.font.size, 12.0);
+        assert_eq!(settings.font.size, 15.0);
         assert_eq!(settings.option_as_alt, OptionAsAlt::Left);
     }
 }
