@@ -96,11 +96,6 @@ const strict = { onExcessProperty: "error" } as const
 export const encodeJson = <T>(definition: AnyDurableDefinition, data: T): Effect.Effect<string, Schema.SchemaError> =>
   Schema.encodeUnknownEffect(definition.data)(data, strict).pipe(Effect.map((encoded) => JSON.stringify(encoded)))
 
-export const encodeData = <T>(definition: AnyDurableDefinition, data: T): Effect.Effect<string, Schema.SchemaError> =>
-  encodeJson(definition, data).pipe(
-    Effect.tap((json) => Schema.decodeUnknownEffect(definition.data)(JSON.parse(json), strict)),
-  )
-
 export const decodeRow = (row: StoredRow): Effect.Effect<ReadEvent, InvalidDurableEvent> => {
   const where = `event ${row.aggregateId} ${row.seq}`
 
