@@ -134,7 +134,9 @@ export const make = Effect.gen(function* () {
     typedByVibest.set(session.id, execution)
 
     const send = Ref.set(r.prompting, true).pipe(
+      Effect.andThen(Effect.logInfo("walk: typing begins")),
       Effect.andThen(h.send(terminal, { text })),
+      Effect.tap(() => Effect.logInfo("walk: typing returned")),
       Effect.ensuring(Ref.set(r.prompting, false)),
     )
 
