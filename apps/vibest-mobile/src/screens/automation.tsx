@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
-import { useApp } from "@vibest/app-api/context"
+import { useApp, useLive } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import { projectFinder } from "@vibest/state/attention"
@@ -25,22 +25,12 @@ import { StyleSheet, View } from "react-native"
 import { Markdown } from "../chat/markdown.tsx"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
+import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { automationHref } from "../routes.ts"
 import { space, type ToneName } from "../theme.ts"
-import {
-  Body,
-  Button,
-  EmptyState,
-  ListRow,
-  Loading,
-  MARK_ROW_INSET,
-  Screen,
-  Section,
-  StaleBanner,
-  Title,
-} from "../ui.tsx"
+import { Body, Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner, Title } from "../ui.tsx"
 
 const FEW = 3
 
@@ -69,7 +59,8 @@ function AutomationRow({ item, project, now }: { item: HubAutomation; project: s
 }
 
 export function AutomationList() {
-  const { loading, automations } = useAutomations()
+  const { loading, missing, automations } = useAutomations()
+  const unknown = useLive((state) => state.note !== "" && state.projects.length === 0)
   const projectOf = projectFinder(useGroups())
   const refresh = useRefresh("automations")
   const now = useNow()
@@ -78,13 +69,14 @@ export function AutomationList() {
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
-      {loading && automations.length === 0 ? <Loading /> : null}
-      {!loading && automations.length === 0 ? (
-        <EmptyState
-          icon={ICONS.automation}
-          text="Scheduled and event automations agents create show up here."
-          title="No automations yet"
-        />
+      {automations.length === 0 ? (
+        <Nothing icon={ICONS.automation} loading={loading} missing={missing || unknown} what="Automations">
+          <EmptyState
+            icon={ICONS.automation}
+            text="Scheduled and event automations agents create show up here."
+            title="No automations yet"
+          />
+        </Nothing>
       ) : null}
       {automationSections(automations, now).map(({ title, shown, items }) => {
         const some = open.has(title) ? items : items.slice(0, Math.max(shown, FEW))
@@ -151,7 +143,7 @@ function Actions({ item }: { item: VibestAutomation }) {
 
 export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
   const navigation = useNavigation()
-  const { loading, automations } = useAutomations()
+  const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
   const refresh = useRefresh("automations")
@@ -167,11 +159,15 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     return (
       <Screen>
         <StaleBanner environmentId={environmentId} />
-        {loading ? (
-          <Loading />
-        ) : (
+        <Nothing
+          computers={[environmentId]}
+          icon={ICONS.automation}
+          loading={loading}
+          missing={missing && away}
+          what="This automation"
+        >
           <EmptyState icon={ICONS.automation} text="It does not exist, or it was removed." title="No automation here" />
-        )}
+        </Nothing>
       </Screen>
     )
   }

@@ -6,9 +6,10 @@ import { StyleSheet, View } from "react-native"
 import { AskForm } from "../attention-form.tsx"
 import { ICONS } from "../icon.tsx"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
+import { Nothing } from "../nothing.tsx"
 import { agentHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
-import { Button, EmptyState, Loading, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { Button, EmptyState, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
 import { askerOf, placeOf } from "./attention.tsx"
 
 function From({ item }: { item: OpenAsk }) {
@@ -61,7 +62,7 @@ export function AskScreen({
   attentionId: string
 }) {
   const router = useRouter()
-  const { open, loading } = useOpenAttention()
+  const { open, pending } = useOpenAttention()
   const place = useGroup(projectId, environmentId)
   const away = useDisconnected(environmentId)
   const item = open.find(({ ask }) => ask.attentionId === attentionId && ask.environmentId === environmentId)
@@ -71,9 +72,13 @@ export function AskScreen({
     return (
       <Screen>
         <StaleBanner environmentId={environmentId} />
-        {resolve.isPending || ((loading || place === null) && !away) ? (
-          <Loading />
-        ) : (
+        <Nothing
+          computers={[environmentId]}
+          icon={ICONS.attention}
+          loading={resolve.isPending || pending.includes(environmentId) || place === null}
+          missing={away && resolve.isIdle}
+          what="This request"
+        >
           <EmptyState
             icon={ICONS.answered}
             text={resolve.isSuccess ? undefined : "It was answered on another device, or the agent took it back."}
@@ -83,7 +88,7 @@ export function AskScreen({
               Close
             </Button>
           </EmptyState>
-        )}
+        </Nothing>
       </Screen>
     )
   }

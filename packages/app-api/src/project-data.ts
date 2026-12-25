@@ -71,6 +71,7 @@ export const issueOwner =
 
 export interface ProjectData {
   readonly loading: boolean
+  readonly missing: boolean
   readonly attention: readonly VibestAttention[]
   readonly issues: readonly PlacedIssue[]
   readonly cards: AgentCards
@@ -88,7 +89,7 @@ const useAttention = (environmentIds: readonly string[]) => {
       queryFn: () => api.attention(environmentId),
     })),
     combine: (results) => ({
-      loading: results.some((each) => each.isPending),
+      pending: asked.filter((_, i) => results[i]?.isPending === true),
       unread: asked.filter((_, i) => results[i]?.isFetchedAfterMount !== true),
       asks: results.flatMap((each) => each.data ?? []),
     }),
@@ -104,17 +105,22 @@ export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => 
   const { api } = useApp()
   const updates = useLive((s) => s.issues)
 
-  const { loading: asking, asks } = useAttention(members.map(({ environmentId }) => environmentId))
+  const { pending, asks } = useAttention(members.map(({ environmentId }) => environmentId))
 
   const listed = useQueries({
     queries: members.map((m) => ({
       queryKey: issuesKey(m.environmentId, m.project.project.projectId),
       queryFn: () => api.issues(m.project.project.projectId, m.environmentId),
     })),
-    combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
+    combine: (results) => ({
+      pending: results.some((r) => r.isPending),
+      missing: results.some((r) => r.data === undefined),
+      lists: results.map((r) => r.data ?? []),
+    }),
   })
 
-  const loading = asking || listed.pending
+  const loading = pending.length > 0 || listed.pending
+  const { missing } = listed
 
   return useMemo(() => {
     const attention = members.flatMap((member) => asksOf(asks, member))
@@ -128,8 +134,8 @@ export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => 
 
     const cards = agentCards(projectRows(group ?? undefined), issues)
 
-    return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
-  }, [group, members, updates, loading, asks, listed.lists])
+    return { loading, missing, attention, issues, cards, focus: focusOf(cards, issues, attention) }
+  }, [group, members, updates, loading, missing, asks, listed.lists])
 }
 
 export const cardOf = (
@@ -152,16 +158,22 @@ export type { OpenAsk }
 export const useOpenAttention = () => {
   const groups = useGroups()
 
-  const { loading, unread, asks } = useAttention(
+  const { pending, unread, asks } = useAttention(
     groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)),
   )
 
   const open = useMemo(() => openAttention(groups, (member) => asksOf(asks, member)), [groups, asks])
 
-  return { loading, unread, open }
+  return { loading: pending.length > 0, pending, unread, open }
 }
 
-export const useAutomations = (): { readonly loading: boolean; readonly automations: readonly VibestAutomation[] } => {
+export interface Automations {
+  readonly loading: boolean
+  readonly missing: boolean
+  readonly automations: readonly VibestAutomation[]
+}
+
+export const useAutomations = (): Automations => {
   const { api } = useApp()
   const environments = [...new Set(useGroups().flatMap((g) => g.members.map((m) => m.environmentId)))]
 
@@ -173,6 +185,7 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
     })),
     combine: (results) => ({
       loading: results.some((r) => r.isPending),
+      missing: results.some((r) => r.data === undefined),
       automations: results.flatMap((r) => r.data ?? []),
     }),
   })

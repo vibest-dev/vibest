@@ -8,6 +8,8 @@ const NAME = "last-seen-1"
 const LISTS = new Set<unknown>(["attention", "issues", "issue", "automations"])
 
 export const readLastSeen = (queryClient: QueryClient): LastSeen => {
+  for (const list of LISTS) queryClient.setQueryDefaults([list], { gcTime: Number.POSITIVE_INFINITY })
+
   const text = readStored(NAME)
 
   if (text === null) return {}
