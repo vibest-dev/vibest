@@ -191,7 +191,6 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
     return (
       <ConversationList
-        above={above}
         dockHeight={dockHeight}
         header={header}
         loadOlder={loadOlder}
