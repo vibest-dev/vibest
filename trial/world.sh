@@ -90,7 +90,7 @@ printf '# Shop\n\nPlants, a cart and a checkout.\n' > README.md
 printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
-printf 'setTimeout(() => console.log("The warehouse answered."), 90000)\n' > wait.mjs
+printf 'setTimeout(() => console.log("The warehouse answered."), 150000)\n' > wait.mjs
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A
 git -c user.name=Shop -c user.email=shop@example.com commit -qm "The shop"
@@ -123,6 +123,14 @@ for harness in "${who[@]}"; do
   sleep 3
 done
 sleep 25
+for harness in "${who[@]}"; do
+  if vibest ls | jq -e --arg harness "$harness" 'any(.data[]; .harness == $harness)' > /dev/null; then continue; fi
+  echo "$harness ended right after its start"
+  vibest ls --all > "$OUT/ended-$harness.json" 2>&1 || true
+  if [ "$harness" = opencode ]; then find "$HOME/.local/share/opencode" -name '*.log' -exec tail -n 80 {} + > "$OUT/ended-opencode.txt" 2>&1 || true; fi
+  vibest api session.launch --harness "$harness" --runtime hc --prompt "Read the project" > "$OUT/launch-$harness.json" 2>&1 || true
+  sleep 25
+done
 vibest ls > "$OUT/sessions.json"
 jq '{port: .http.port}' "$HOME/.vibest/vibestd.json" > "$OUT/server.json" || jq 'keys' "$HOME/.vibest/vibestd.json"
 hc ls --all || true
