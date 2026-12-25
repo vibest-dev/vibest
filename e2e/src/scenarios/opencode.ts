@@ -106,6 +106,11 @@ const fakeOpenCodeModel = (ran: string) => {
     if (written !== undefined)
       return text(messages[0]).includes("OpenCode") ? held.write(`WRITTEN-${written}`) : reply("A title")
 
+    if (task.includes("oc-child"))
+      return toolDone
+        ? reply("OC-PARENT-DONE")
+        : toolCall("call-child", "subagent", { agent: "general", description: "child task", prompt: "oc-search" })
+
     if (task.includes("oc-search"))
       return toolDone ? reply("OC-SEARCHED") : toolCall(`call-${requests.length}`, "websearch", { query: "vibest" })
 
@@ -206,7 +211,7 @@ const glmProvider = (baseURL: string): ProviderConfig => ({
   model: "glm/glm-5.4",
 })
 
-const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
+const openCodeEnv = async (w: World, name: string, provider: ProviderConfig): Promise<Record<string, string>> => {
   const dir = path.join(w.root, `opencode-${name}`)
   const config = path.join(dir, "opencode.json")
 
@@ -637,7 +642,7 @@ const questions: Check = {
   id: "S96-opencode",
   covers: ["S96"],
   title:
-    "OpenCode on herdr-core with vibest's plugin: its questions and its consent to search the web are listed while its terminal shows them and the session needs an answer; an answer through the api, also with own words, closes the form and OpenCode goes on with it, and an answer in the terminal empties the list",
+    "OpenCode on herdr-core with vibest's plugin: its questions and its consent to search the web are listed while its terminal shows them and the session needs an answer; an answer through the api, also with own words, closes the form and OpenCode goes on with it, and an answer in the terminal empties the list; the question of its subagent is listed under the subagent's name",
   run: async (w, evidence) => {
     const o = await openCodeWorld(w, "hc", "ocask")
     const at = { cwd: o.repo, env: o.cliEnv }
@@ -681,14 +686,22 @@ const questions: Check = {
         await terminal.pressKeys(id, ["esc"])
         await told(consent)
 
-        await o.send(id, "oc-search second")
+        await o.send(id, "oc-child")
         await asked.shown(consent)
         const [request] = await asked.open()
         const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
-        expect(strict, `the consent takes own words: ${JSON.stringify(request)}`)
+        expect(strict && request?.subagent === "general", `the consent asked by a subagent: ${JSON.stringify(request)}`)
         await asked.answer(["Disable web search"])
-        await told(consent)
-        await o.send(id, "oc-search third")
+        await until(
+          "the parent hears of its subagent",
+          () => o.model.requests.some((m) => lastUser(m).includes("background-result")),
+          30_000,
+        )
+        await until("the parent rests", () => o.executions(id).every((each) => each.outcome !== null), 30_000)
+        await asked.none(consent)
+        turns = o.executions(id).length
+
+        await o.send(id, "oc-search again")
         await told(consent)
       } finally {
         await asked.note("the end")

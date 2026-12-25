@@ -85,7 +85,7 @@ const unsupported = (harness: string): T.Page => ({
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
     },
   ],
   cursor: { before: null, after: null },

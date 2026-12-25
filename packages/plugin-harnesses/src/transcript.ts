@@ -20,10 +20,10 @@ export interface Dialect {
 export const TITLE_KEYS = [
   "description",
   "command",
+  "pattern",
   "file_path",
   "notebook_path",
   "path",
-  "pattern",
   "url",
   "query",
   "subject",
@@ -34,6 +34,7 @@ export const TITLE_KEYS = [
 const NAMES = new Map([
   ["AskUserQuestion", "Question"],
   ["AskQuestion", "Question"],
+  ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
   ["CreatePlan", "Plan"],
@@ -41,6 +42,7 @@ const NAMES = new Map([
   ["UpdateTodos", "To-dos"],
   ["ReadTodos", "To-dos"],
   ["todowrite", "To-dos"],
+  ["update_steps", "To-dos"],
 ])
 
 const MCP = /^mcp__(.+?)__(.+)$/
@@ -192,7 +194,9 @@ export const transcriptBuilder = (dialect: Dialect) => {
         data: { toolCallId, path: edit.path, ...countsOf(edit) },
       })),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
-      ...files.map((file, n) => T.file(`${ref}.file${n}`, file)),
+      ...files.map((file, n) =>
+        T.file(`${ref}.file${n}`, { ...file, filename: (file.filename ?? T.pathIn(input))?.split("/").at(-1) }),
+      ),
     )
   }
 

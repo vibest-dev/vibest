@@ -33,6 +33,29 @@ const decodeManifest = Schema.decodeUnknownOption(Schema.fromJsonString(Manifest
 
 const decodeRoot = Schema.decodeUnknownOption(Schema.fromJsonString(Root))
 
+const Pending = Schema.Struct({
+  content: Schema.Array(
+    Schema.Struct({
+      type: Schema.String,
+      text: Schema.optional(Schema.String),
+      toolCallId: Schema.optional(Schema.String),
+      toolName: Schema.optional(Schema.String),
+      args: Schema.optional(Schema.Json),
+    }),
+  ),
+  providerOptions: Schema.optional(
+    Schema.Struct({ cursor: Schema.optional(Schema.Struct({ pendingToolCallStartedAtMs: Schema.Number })) }),
+  ),
+})
+
+const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(Pending))
+
+const RECORDED_AS = new Map([
+  ["StrReplace", "Edit"],
+  ["Write", "Edit"],
+  ["TodoWrite", "UpdateTodos"],
+])
+
 interface Turn {
   readonly index: number
   readonly id: Uint8Array | undefined
@@ -372,6 +395,21 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
       : T.file(ref, { mediaType, url: dataUrl(mediaType, bytes), filename: image.text(3) || undefined })
   }
 
+  const running = (from: number, { content, providerOptions }: typeof Pending.Type) => {
+    const time = providerOptions?.cursor?.pendingToolCallStartedAtMs
+
+    content.forEach(({ type, text, toolCallId, toolName, args = {} }, n) => {
+      const ref = T.refAt(conversation, from + n)
+
+      if (type === "text" && text) transcript.add(ref, time, { type: "text", text })
+
+      if (type === "reasoning" && text) transcript.add(ref, time, T.reasoning(ref, text))
+
+      if (type === "tool-call" && toolCallId !== undefined && toolName !== undefined)
+        transcript.call(ref, time, { ref, toolCallId, toolName: RECORDED_AS.get(toolName) ?? toolName, input: args })
+    })
+  }
+
   for (const { at, said, ran } of wanted) {
     const ref = T.refAt(conversation, at)
     const user = blob(said?.bytes(1)[0])
@@ -420,6 +458,14 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
       if (step !== undefined) show(T.refAt(conversation, stepAt), step, stored)
     })
   }
+
+  const last = wanted.at(-1)
+
+  if (root !== undefined && last !== undefined && manifest.manifestVersion === 1)
+    for (const pending of fieldsOf(root)
+      .bytes(4)
+      .flatMap((json) => Option.toArray(decodePending(decoder.decode(json)))))
+      running(last.at + 1 + (last.said?.bytes(2).length ?? 0), pending)
 
   return transcript.messages
 })
