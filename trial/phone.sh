@@ -35,7 +35,7 @@ names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo
 order=(connect)
 for each in "${who[@]}"; do
   chat=$(jq -r --arg harness "$each" '[.data[] | select(.harness == $harness)][0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' "$OUT/sessions.json")
-  model="Local Large"
+  model=".*[Ll]ocal[ -][Ll]arge"
   if [ "$each" = claude ]; then model=".*Sonnet.*"; fi
   for act in ${ACTS:-$(acts_of "$each")}; do
     printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \

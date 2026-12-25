@@ -41,7 +41,7 @@ export default (pi) =>
   })
 EOF
 cat > "$HOME/.config/opencode/opencode.json" <<EOF
-{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local"}
+{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
 {"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"defaultMode":"default","disableAutoMode":"disable"}}
@@ -69,8 +69,15 @@ echo '{"modelProvider":"gemini"}' > "$HOME/.gemini/antigravity-cli/settings.json
 cat > "$HOME/.agents-env" <<EOF
 export PATH="$HOME/.local/bin:\$PATH"
 export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 GROK_DISABLE_AUTOUPDATER=1 DISABLE_AUTOUPDATER=1 OPENCODE_DISABLE_AUTOUPDATE=1
-export GEMINI_API_KEY=none GOOGLE_GEMINI_BASE_URL=$url NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 EOF
+# Only Antigravity gets this key, the others would offer all models of Google with it.
+if [ -L "$HOME/.local/bin/agy" ]; then
+  agy=$(readlink "$HOME/.local/bin/agy")
+  rm "$HOME/.local/bin/agy"
+  printf '#!/bin/sh\nexport GEMINI_API_KEY=none GOOGLE_GEMINI_BASE_URL=%s\nexec "%s" "$@"\n' "$url" "$agy" > "$HOME/.local/bin/agy"
+  chmod +x "$HOME/.local/bin/agy"
+fi
 for file in .profile .bash_profile .bashrc .zshenv; do echo ". \"$HOME/.agents-env\"" >> "$HOME/$file"; done
 # shellcheck source=/dev/null
 . "$HOME/.agents-env"
@@ -81,7 +88,7 @@ printf '# Shop\n\nPlants, a cart and a checkout.\n' > README.md
 printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
-printf 'setTimeout(() => console.log("The warehouse answered."), 40000)\n' > wait.mjs
+printf 'setTimeout(() => console.log("The warehouse answered."), 90000)\n' > wait.mjs
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A
 git -c user.name=Shop -c user.email=shop@example.com commit -qm "The shop"

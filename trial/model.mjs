@@ -27,7 +27,7 @@ const stock = await stockOf(cart.map((plant) => plant.id))
 
 More in [the notes](https://example.com/notes).`
 
-const LONG = Array.from({ length: 60 }, (_, n) => `${n + 1}. The cart asks for plant ${n + 1} and waits for its answer before it goes on.`).join("\n")
+const LONG = Array.from({ length: 120 }, (_, n) => `${n + 1}. The cart asks for plant ${n + 1} and waits for its answer before it goes on.`).join("\n")
 
 const QUESTION = {
   question: "Where should the delivery day show?",
@@ -67,7 +67,7 @@ const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m
 const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
 // What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
 const own = (m) => {
-  const plain = text(m).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "")
+  const plain = text(m).replace(/<system-reminder>[\s\S]*?<\/system-reminder>|<\/?user_query>/g, "")
   const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
 
   return (given?.[1] ?? plain).trim()
@@ -133,7 +133,10 @@ const callOf = (step, tools) => {
   if (step.shell !== undefined) {
     const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
 
-    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell }) }
+    // Grok Build puts a command that takes longer than this in the background.
+    const patience = tool?.fields.block_until_ms && { block_until_ms: 120000 }
+
+    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }) }
   }
   if (step.write !== undefined) {
     const tool = able.find((t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i))

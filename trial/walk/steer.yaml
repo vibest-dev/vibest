@@ -17,6 +17,6 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-steered
 - extendedWaitUntil:
     visible: 'Understood: .Right now please.*'
-    timeout: 90000
+    timeout: 150000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-steered-done
