@@ -1,7 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
 import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
-import { Children, type ReactNode, useEffect, useState } from "react"
+import { Children, isValidElement, type ReactNode, useEffect, useState } from "react"
 import {
   ActivityIndicator,
   type ColorValue,
@@ -401,7 +401,7 @@ export function Section({
         <View style={IOS ? [styles.group, { backgroundColor: theme.card }] : styles.stack}>
           {rows.map((row, i) => (
             <View
-              key={i}
+              key={isValidElement(row) ? row.key : i}
               style={IOS ? null : [styles.item, cornersOf(i, rows.length), { backgroundColor: theme.card }]}
             >
               {IOS && i > 0 ? (

@@ -1,14 +1,12 @@
 import { CONNECTING } from "@vibest/app-api/live"
-import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
 
 import { AgentRow } from "../agent-row.tsx"
-import { computerLook } from "../computer-state.ts"
 import { ComputerStrip } from "../computer-strip.tsx"
-import { useComputers } from "../computers.ts"
 import { HeaderActions } from "../header-actions"
 import type { AgentLine } from "../home.ts"
 import { ICONS } from "../icon.tsx"
+import { LastSeen } from "../last-seen-section.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
@@ -22,9 +20,8 @@ const FEW = 5
 
 export function HomeScreen() {
   const router = useRouter()
-  const { state, home } = useHome()
-  const { lastAnswer } = useComputers()
-  const refresh = useRefresh()
+  const { state, home, loading } = useHome()
+  const refresh = useRefresh("lists", "attention")
   const now = useNow()
   const [earlier, moreEarlier] = useSome(home.earlier, FEW)
   const start = () => router.push(newAgentHref())
@@ -33,7 +30,7 @@ export function HomeScreen() {
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
   const nothing = state.sessions.length === 0
-  const calm = !nothing && state.note === "" && home.needsYou.length + home.loose.length === 0
+  const calm = !nothing && state.note === "" && !loading && home.needsYou.length + home.loose.length === 0
 
   return (
     <>
@@ -87,21 +84,11 @@ export function HomeScreen() {
             {moreEarlier}
           </Section>
         )}
-        {home.away.map(({ environment, agents }) => {
-          const seen = lastAnswer(environment.environmentId)
-          const { text } = computerLook(environment.status)
-
-          return (
-            <Section
-              footer={seen === null ? text : `${text}. Last seen ${ago(seen, now)}.`}
-              inset={MARK_ROW_INSET}
-              key={environment.environmentId}
-              title={environment.name}
-            >
-              {rows(agents.slice(0, FEW), true)}
-            </Section>
-          )
-        })}
+        {home.away.map(({ environment, agents }) => (
+          <LastSeen environment={environment} key={environment.environmentId} now={now}>
+            {rows(agents.slice(0, FEW), true)}
+          </LastSeen>
+        ))}
       </Screen>
     </>
   )

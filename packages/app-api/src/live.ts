@@ -105,6 +105,19 @@ export class LiveStore {
     this.wake()
   }
 
+  async refresh(): Promise<void> {
+    if (!this.initialized) return
+
+    const { order, state } = this
+    const local = state.localEnvironmentId === null ? [] : [state.localEnvironmentId]
+
+    const peers = state.environments.flatMap(({ environmentId, status }) =>
+      status === "connected" ? [environmentId] : [],
+    )
+
+    await Promise.all([...new Set([...local, ...peers])].map((each) => this.read(order, order.begin(each))))
+  }
+
   rest(ms?: number): Promise<void> {
     return new Promise((resolve) => {
       const timer = ms === undefined ? undefined : setTimeout(resolve, ms)

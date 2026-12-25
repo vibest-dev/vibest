@@ -24,9 +24,11 @@ export interface AgentLine {
 export interface AwayComputer {
   readonly environment: VibestEnvironment
   readonly agents: readonly AgentLine[]
+  readonly asks: readonly OpenAsk[]
 }
 
 export interface Home {
+  readonly asks: readonly OpenAsk[]
   readonly needsYou: readonly AgentLine[]
   readonly waiting: readonly AgentLine[]
   readonly loose: readonly OpenAsk[]
@@ -73,6 +75,7 @@ const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
 export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], open: readonly OpenAsk[]): Home => {
   const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
   const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
+  const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
   const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
   const away = state.environments.filter(isAway)
   const awayIds = new Set(away.map(({ environmentId }) => environmentId))
@@ -117,22 +120,23 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
     tops.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
   const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+  const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
 
   return {
+    asks: live,
     needsYou,
     waiting: needsYou.filter((line) => !asking(line)),
-    loose: open.filter(({ ask }) => !listed.has(askKey(ask))),
+    loose: live.filter(({ ask }) => !listed.has(askKey(ask))),
     working: quiet("working"),
     finished: quiet("done"),
     earlier: quiet("idle"),
-    away: away
-      .map((environment) => ({
-        environment,
-        agents: lines
-          .filter(({ session }) => session.session.environmentId === environment.environmentId)
-          .filter(({ session }) => parentOf(session) === undefined)
-          .sort(recent),
-      }))
-      .filter(({ agents }) => agents.length > 0),
+    away: away.map((environment) => ({
+      environment,
+      agents: lines
+        .filter(({ session }) => session.session.environmentId === environment.environmentId)
+        .filter(({ session }) => parentOf(session) === undefined)
+        .sort(recent),
+      asks: newest.filter(({ ask }) => ask.environmentId === environment.environmentId),
+    })),
   }
 }

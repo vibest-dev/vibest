@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
 import { ICONS } from "../icon.tsx"
+import { LastSeen } from "../last-seen-section.tsx"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -24,7 +25,7 @@ const computerOf = ({ ask, group }: OpenAsk): string | null =>
 export const placeOf = (item: OpenAsk): string =>
   [askerOf(item)?.session.title, item.group.label, computerOf(item)].filter(Boolean).join(" · ")
 
-export function AskRow({ item, now }: { item: OpenAsk; now: number }) {
+export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number; old?: boolean }) {
   const theme = useTheme()
   const router = useRouter()
   const { ask, group } = item
@@ -39,7 +40,7 @@ export function AskRow({ item, now }: { item: OpenAsk; now: number }) {
       {asker === undefined ? (
         <ProjectMark name={group.label} />
       ) : (
-        <HarnessIcon harness={asker.session.harness} tone="needs-you" />
+        <HarnessIcon harness={asker.session.harness} tone={old ? "idle" : "needs-you"} />
       )}
       <View style={styles.text}>
         <Txt numberOfLines={3} style={styles.summary}>
@@ -59,16 +60,19 @@ export function AskRow({ item, now }: { item: OpenAsk; now: number }) {
 }
 
 export function AttentionScreen() {
-  const { home, open, loading } = useHome()
-  const refresh = useRefresh()
+  const { state, home, loading } = useHome()
+  const refresh = useRefresh("lists", "attention")
   const now = useNow()
-  const nothing = open.length + home.waiting.length === 0
+  const nothing = home.asks.length + home.waiting.length === 0
+
+  const rows = (asks: readonly OpenAsk[], old = false) =>
+    asks.map((item) => <AskRow item={item} key={item.ask.attentionId} now={now} old={old} />)
 
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
       {nothing && loading ? <Loading /> : null}
-      {nothing && !loading ? (
+      {nothing && !loading && state.note === "" ? (
         <EmptyState
           icon={ICONS.answered}
           text="Agents that need an answer from you, in any project, show up here."
@@ -76,15 +80,16 @@ export function AttentionScreen() {
         />
       ) : null}
       <Section inset={MARK_ROW_INSET}>
-        {[...open]
-          .sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
-          .map((item) => (
-            <AskRow item={item} key={item.ask.attentionId} now={now} />
-          ))}
+        {rows(home.asks)}
         {home.waiting.map((line) => (
           <AgentRow key={line.session.session.sessionId} line={line} now={now} />
         ))}
       </Section>
+      {home.away.map(({ environment, asks }) => (
+        <LastSeen environment={environment} key={environment.environmentId} now={now}>
+          {rows(asks, true)}
+        </LastSeen>
+      ))}
     </Screen>
   )
 }

@@ -1,21 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
-import { useCallback } from "react"
 
 import { useComputers } from "./computers.ts"
 
-export const useRefresh = (): (() => Promise<void>) => {
+type Part = "lists" | "attention" | "issues" | "issue" | "automations"
+
+export const useRefresh = (...parts: readonly Part[]): (() => Promise<void>) => {
   const queryClient = useQueryClient()
   const { live } = useApp()
-  const { wake } = useComputers()
+  const { wake, readLists } = useComputers()
 
-  return useCallback(() => {
+  return async () => {
+    const wanted = new Set<unknown>(parts)
+
     const answering = new Set<unknown>(
       live.getSnapshot().environments.flatMap((each) => (each.status === "connected" ? [each.environmentId] : [])),
     )
 
     wake()
 
-    return queryClient.invalidateQueries({ predicate: ({ queryKey }) => answering.has(queryKey[1]) })
-  }, [live, queryClient, wake])
+    await Promise.all([
+      wanted.has("lists") ? readLists() : undefined,
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey: [part, where] }) => wanted.has(part) && answering.has(where),
+      }),
+    ])
+  }
 }

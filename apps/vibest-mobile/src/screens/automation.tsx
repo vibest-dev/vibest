@@ -75,7 +75,7 @@ function AutomationRow({ item, project, now }: { item: HubAutomation; project: s
 export function AutomationList() {
   const { loading, automations } = useAutomations()
   const projectOf = projectFinder(useGroups())
-  const refresh = useRefresh()
+  const refresh = useRefresh("automations")
   const now = useNow()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
 
@@ -158,7 +158,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const { loading, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("automations")
   const now = useNow()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
   const name = item?.name

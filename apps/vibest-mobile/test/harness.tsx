@@ -30,6 +30,7 @@ export const mount = (own: Partial<Api> = {}) => {
     demo: true,
     refresh: nothing,
     wake: () => undefined,
+    readLists: () => fleet.refresh(),
     remove: nothing,
     showDemo: nothing,
     leaveDemo: nothing,

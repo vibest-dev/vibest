@@ -177,7 +177,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   const router = useRouter()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
-  const refresh = useRefresh()
+  const refresh = useRefresh("lists", "attention", "issues")
   const [tab, setTab] = useState("agents")
 
   if (found === null) {
