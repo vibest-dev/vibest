@@ -1,8 +1,0 @@
-appId: dev.vibest.mobile
----
-- runFlow: common/open.yaml
-- tapOn:
-    id: settings
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: ${WHO}-models
