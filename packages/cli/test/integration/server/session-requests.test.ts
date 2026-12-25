@@ -13,12 +13,12 @@ test(
     const user = (yield* asCli(api, repo))["server.session"]
     const agent = (yield* asSession(api, id))["server.session"]
 
-    assert.deepStrictEqual(yield* user["experimental.session.request.list"]({ params: { sessionId: id } }), {
+    assert.deepStrictEqual(yield* user["experimental.session.requestList"]({ params: { sessionId: id } }), {
       data: [],
       cursor: {},
     })
 
-    const reply = user["experimental.session.request.reply"]({
+    const reply = user["experimental.session.requestReply"]({
       params: { sessionId: id, requestId: "req_1" },
       payload: { type: "option", optionId: "allow" },
     })
@@ -26,7 +26,7 @@ test(
     assert.strictEqual(failureTag(yield* Effect.exit(reply)), "RequestNotOpen")
 
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.request.list"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.requestList"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),
