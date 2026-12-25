@@ -88,7 +88,7 @@ const failureOf = (code: string, { message, location }: Diagnostic): Failure => 
   return { message: ownLine ? `${text} (line ${location.line})` : text }
 }
 
-export const run = Effect.fn("WorkflowRuntime.run")(function* (
+export const run = Effect.fnUntraced(function* (
   code: string,
   start: Start,
 ): Effect.fn.Return<Schema.Json, Failure, Scope.Scope> {
