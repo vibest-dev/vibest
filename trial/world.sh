@@ -44,7 +44,7 @@ cat > "$HOME/.config/opencode/opencode.json" <<EOF
 {"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
-{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"defaultMode":"default","disableAutoMode":"disable"}}
+{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"ask":["Bash(mkdir *)"],"defaultMode":"default","disableAutoMode":"disable"}}
 EOF
 cat > "$HOME/.claude.json" <<EOF
 {"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["${key: -20}"],"rejected":[]},"projects":{"$HOME":{"hasTrustDialogAccepted":true},"$PROJECT":{"hasTrustDialogAccepted":true}}}
