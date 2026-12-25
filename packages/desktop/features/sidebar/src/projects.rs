@@ -4,7 +4,7 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, Mods, PointerPress, Tx, WakeKey, col, el, icon, row, text};
+use rune::{Cx, El, FileDialogOptions, PointerPress, Tx, WakeKey, col, el, icon, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
@@ -13,7 +13,7 @@ use vibest_client::settings::Marks;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
-use vibest_kernel::{App, Args, Builder, Command, Family};
+use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
@@ -21,7 +21,6 @@ use vibest_state::mark::{COLORS, project_mark};
 use vibest_state::model::project_status;
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
-use vibest_state::switcher::step_pick;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{icon_button, machine_icon, status_word};
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
@@ -31,7 +30,7 @@ use vibest_ui::{icons, messages};
 
 use super::{SIDEBAR, line, name};
 
-pub const TILE: f32 = 22.0;
+const TILE: f32 = 22.0;
 /// The dot that marks a project by its colour, and its room.
 const DOT: f32 = 9.0;
 const DOT_ROOM: f32 = 14.0;
@@ -39,13 +38,8 @@ const CARD_WIDTH: f32 = 280.0;
 const CARD_PAD: f32 = 6.0;
 /// How many seconds the pointer rests on a project before its card opens.
 const CARD_DELAY: f64 = 0.5;
-/// How many seconds Control is held before the projects show their numbers.
-const NUMBERS_DELAY: f64 = 2.0;
-/// The projects a key opens: Control with their number.
-const NUMBERED: usize = 9;
 
 const CARD_WAKE: WakeKey = WakeKey::new(0x7669_6265_6361_7264);
-const NUMBERS_WAKE: WakeKey = WakeKey::new(0x7669_6265_6e75_6d62);
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
@@ -67,8 +61,8 @@ pub struct Archiving {
 
 pub fn register(app: &mut Builder) {
     let commands = [
-        Command::new("project.next", "Next project", |app, _| step(app, 1)).keys(&["cmd-alt-]"]),
-        Command::new("project.previous", "Previous project", |app, _| step(app, -1)).keys(&["cmd-alt-["]),
+        Command::new("project.next", "Next project", |app, _| step(app, 1)),
+        Command::new("project.previous", "Previous project", |app, _| step(app, -1)),
         Command::new("project.add", "Add project…", add),
         Command::new("project.archive", "Archive project", |app, _| {
             if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
@@ -80,31 +74,6 @@ pub fn register(app: &mut Builder) {
     for command in commands {
         app.command(command);
     }
-    for at in 1..=NUMBERED {
-        app.command(select(at).keys(&[&format!("ctrl-{at}")]));
-    }
-    app.family(Family {
-        name: "project.select",
-        takes: &["index"],
-        read: |args: &Args| {
-            let at = usize::try_from(args.whole("index")?).ok()?;
-            (at > 0).then(|| select(at))
-        },
-    });
-}
-
-/// Shows a project by its place in the sidebar, from 1.
-fn select(at: usize) -> Command {
-    Command::new(
-        format!("project.select:{at}"),
-        format!("Go to project {at}"),
-        move |app, _| {
-            let project = app[&STORE].groups().get(at - 1).map(|group| group.key.clone());
-            if let Some(project) = project {
-                app[&STORE].open(Page::Project(project));
-            }
-        },
-    )
 }
 
 fn step(app: &mut App, by: isize) {
@@ -112,25 +81,12 @@ fn step(app: &mut App, by: isize) {
     let groups = store.groups();
     let shown = store.group().map(|group| group.key.as_str());
     let next = match groups.iter().position(|group| Some(group.key.as_str()) == shown) {
-        Some(at) => step_pick(at, groups.len(), by),
+        // After the last one comes the first.
+        Some(at) => (at as isize + by).rem_euclid(groups.len() as isize) as usize,
         None => 0,
     };
     if let Some(project) = groups.get(next).map(|group| group.key.clone()) {
         app[&STORE].open(Page::Project(project));
-    }
-}
-
-/// Follows the Control key.
-pub fn control(app: &mut App, held: Mods, tx: &mut Tx) {
-    if !held.ctrl && app[&SIDEBAR].control.is_none() {
-        return;
-    }
-    let now = tx.clock();
-    let sidebar = &mut app[&SIDEBAR];
-    sidebar.is_numbered = false;
-    sidebar.control = held.ctrl.then_some(now);
-    if held.ctrl {
-        tx.wake_at_key(NUMBERS_WAKE, now + NUMBERS_DELAY);
     }
 }
 
@@ -151,14 +107,9 @@ pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     has_changed |= open_added(app);
-    let is_due = |since: f64, delay: f64| now + 1e-3 >= since + delay;
     let sidebar = &app[&SIDEBAR];
-    if !sidebar.is_numbered && sidebar.control.is_some_and(|since| is_due(since, NUMBERS_DELAY)) {
-        app[&SIDEBAR].is_numbered = true;
-        has_changed = true;
-    }
-    let sidebar = &app[&SIDEBAR];
-    let rested = sidebar.hovered.as_ref().filter(|(_, since)| is_due(*since, CARD_DELAY));
+    let is_due = |since: f64| now + 1e-3 >= since + CARD_DELAY;
+    let rested = sidebar.hovered.as_ref().filter(|(_, since)| is_due(*since));
     let rested = rested.map(|(project, _)| project.clone());
     if sidebar.card != rested {
         app[&SIDEBAR].card = rested;
@@ -440,7 +391,7 @@ fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
 }
 
 /// A project's app icon.
-pub fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
+fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
     project_tile(app, &group.name, chose, favicon, size)
@@ -461,9 +412,8 @@ fn row_key(project: &str) -> String {
     format!("project-{project}")
 }
 
-/// A project of the list. Its right end says its status, starts a session under the pointer, and is its number while
-/// Control is held.
-pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
+/// A project of the list. Its right end says its status, and starts a session under the pointer.
+pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let sidebar = &app[&SIDEBAR];
     let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
@@ -471,10 +421,7 @@ pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
         .hovered
         .as_ref()
         .is_some_and(|(project, _)| *project == group.key);
-    let end = if sidebar.is_numbered && at < NUMBERED {
-        let keys = app.keys_of(&format!("project.select:{}", at + 1));
-        keys.first().map(|keys| text(keys.label()).font(META).color(p.dim))
-    } else if is_hovered {
+    let end = if is_hovered {
         let label = format!("New session in {}", group.full_name());
         let project = group.key.clone();
         let start = icon_button(&icons::PLUS, &label, false)

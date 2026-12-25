@@ -1,4 +1,4 @@
-export const BASE_REFS = ["refs/heads/main", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]
+export const BASE_REFS = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main"]
 
 const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
 
@@ -14,11 +14,7 @@ export const compareBase = (forEachRef: string): string | null => {
       }),
   )
 
-  if (refs.has(BASE_REFS[0]!)) return shortRef(BASE_REFS[0]!)
+  const base = refs.get(BASE_REFS[0]!) || BASE_REFS.slice(1).find((ref) => refs.has(ref))
 
-  const remoteDefault = refs.get(BASE_REFS[1]!)
-
-  if (remoteDefault) return shortRef(remoteDefault)
-
-  return refs.has(BASE_REFS[2]!) ? shortRef(BASE_REFS[2]!) : null
+  return base ? shortRef(base) : null
 }

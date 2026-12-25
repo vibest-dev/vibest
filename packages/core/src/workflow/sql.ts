@@ -86,7 +86,7 @@ export const endStep = (
 
 export interface KeyedStep {
   readonly id: string
-  readonly sessionId: SessionId
+  readonly sessionId: SessionId | null
   readonly status: Workflow.Status
   readonly output: string | null
   readonly error: string | null

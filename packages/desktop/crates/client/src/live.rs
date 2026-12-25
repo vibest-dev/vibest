@@ -6,7 +6,7 @@
 //! `Watched::lists` and is read again by itself, while the others and the events go on. Each change is published as a
 //! shared [`Snapshot`]; an event that changes nothing publishes nothing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,7 +14,6 @@ use tokio::sync::{Notify, Semaphore, broadcast, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
-    UsagePageDataItem,
 };
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
@@ -26,8 +25,6 @@ use vibest_state::watch::{
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
-/// The used limits are read this long after a turn, once for the turns that end together.
-const USAGE_WAIT: Duration = Duration::from_secs(1);
 /// How often a machine that joins is asked about, each time after twice the wait.
 const JOIN_READS: u32 = 5;
 /// So many lists of issues are read at a time: a person can have many projects.
@@ -55,8 +52,6 @@ pub struct Snapshot {
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
-    /// What each harness has used of its limits, by environment id.
-    pub usage: HashMap<String, Vec<UsagePageDataItem>>,
     pub problem: Option<Problem>,
 }
 
@@ -67,7 +62,6 @@ impl Default for Snapshot {
             attention: HashMap::new(),
             issues: HashMap::new(),
             automations: HashMap::new(),
-            usage: HashMap::new(),
             problem: None,
         }
     }
@@ -109,7 +103,6 @@ enum Done {
         read: u64,
         rows: Result<Put, Error>,
     },
-    Usage(String, Result<Vec<UsagePageDataItem>, Error>),
     /// The machine as vibestd lists it after so many reads.
     Joined(String, u32, Option<Box<EnvironmentInfo>>),
 }
@@ -214,8 +207,6 @@ pub struct Live {
     snapshot: Snapshot,
     reads: Reads,
     issue_reads: Arc<Semaphore>,
-    /// The machines whose used limits are being read.
-    usage_reads: HashSet<String>,
     publish: watch::Sender<Arc<Snapshot>>,
     news: broadcast::Sender<News>,
 }
@@ -231,7 +222,6 @@ impl Live {
             snapshot: Snapshot::default(),
             reads: Reads::default(),
             issue_reads: Arc::new(Semaphore::new(ISSUE_READS)),
-            usage_reads: HashSet::new(),
             publish,
             news: broadcast::Sender::new(NEWS),
         };
@@ -267,7 +257,6 @@ impl Live {
     async fn follow(&mut self, mut events: Events) {
         let mut tasks = Tasks::new();
         self.reads = Reads::default();
-        self.usage_reads.clear();
         let mut ready = false;
         loop {
             let changed = tokio::select! {
@@ -347,21 +336,6 @@ impl Live {
         });
     }
 
-    /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest. False,
-    /// as nothing has changed yet.
-    fn read_usage(&mut self, environment_id: &str, wait: Duration, tasks: &mut Tasks) -> bool {
-        if !self.usage_reads.insert(environment_id.into()) {
-            return false;
-        }
-        let (client, environment_id) = (self.client.clone(), environment_id.to_string());
-        tasks.spawn(async move {
-            tokio::time::sleep(wait).await;
-            let usage = client.usage_list(&Target::environment(&environment_id)).await;
-            Done::Usage(environment_id, usage)
-        });
-        false
-    }
-
     /// Asks again for a machine that herdr-core here does not show yet: it joins after vibestd has connected to it, and
     /// nothing tells when.
     fn read_joining(&self, environment_id: &str, reads: u32, tasks: &mut Tasks) {
@@ -411,10 +385,7 @@ impl Live {
                             }
                         }
                     }
-                    List::Sessions => {
-                        self.read_usage(&environment_id, Duration::ZERO, tasks);
-                        self.read_joining(&environment_id, 0, tasks);
-                    }
+                    List::Sessions => self.read_joining(&environment_id, 0, tasks),
                     _ => {}
                 }
                 true
@@ -430,15 +401,6 @@ impl Live {
                 }
                 self.read(&environment_id, list.clone(), read, self.retry, tasks);
                 read_ended(&mut self.snapshot.state, &environment_id, list, Err(error.message()));
-                true
-            }
-            Done::Usage(environment_id, usage) => {
-                self.usage_reads.remove(&environment_id);
-                let Ok(usage) = usage else { return false };
-                if self.snapshot.usage.get(&environment_id) == Some(&usage) {
-                    return false;
-                }
-                self.snapshot.usage.insert(environment_id, usage);
                 true
             }
             Done::Joined(environment_id, reads, machine) => {
@@ -480,10 +442,6 @@ impl Live {
                 }
                 false
             }
-            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
-            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
-            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
-            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
             Event::AttentionUpdated(e) => {
                 let item = &e.data.attention;
                 let Some(list) = self.snapshot.attention.get_mut(e.environment_id.as_str()) else {
@@ -515,7 +473,6 @@ impl Live {
             Event::EnvironmentRemoved(e) => {
                 self.snapshot.attention.remove(e.data.environment_id.as_str());
                 self.snapshot.automations.remove(e.data.environment_id.as_str());
-                self.snapshot.usage.remove(e.data.environment_id.as_str());
                 true
             }
             _ => false,

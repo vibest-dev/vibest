@@ -10,12 +10,12 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "hide-sidebar"
+      "key": "toggle-sidebar"
     }
   ],
   "expect": [
     ".reduced_motion",
     "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
-    "any(.elements[]; .key == \"show-sidebar\")"
+    "any(.elements[]; .key == \"toggle-sidebar\")"
   ]
 }

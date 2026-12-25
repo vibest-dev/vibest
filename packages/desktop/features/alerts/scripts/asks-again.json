@@ -1,0 +1,72 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000dFixtureFixture",
+          "sessionId": "ses_000000000029FixtureFixture",
+          "issueId": null,
+          "summary": "Tonight?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "after": {
+    "POST /api/attention/resolve": [
+      {
+        "type": "attention.updated",
+        "data": {
+          "attention": {
+            "attentionId": "att_000000000004FixtureFixture",
+            "projectId": "prj_00000000000dFixtureFixture",
+            "sessionId": "ses_000000000029FixtureFixture",
+            "issueId": null,
+            "summary": "To everyone?",
+            "ui": null,
+            "createdAt": 1,
+            "updatedAt": 1,
+            "resolvedAt": null
+          }
+        },
+        "eventId": "evt_0000000000fcFixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "resolve-att_000000000002FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"message-1\")",
+    "any(.elements[]; .text == \"Runner needs you\")",
+    "(first(.elements[] | select(.key == \"message-1\") | .rect)) as $message | first(.elements[] | select((.key // \"\") | startswith(\"attention-answer-att_\")) | .rect) as $answer | $message[1] + $message[3] <= $answer[1]"
+  ]
+}

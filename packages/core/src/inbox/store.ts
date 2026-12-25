@@ -29,6 +29,7 @@ import {
   type Sent,
   tellSenders,
   undeliveredTo,
+  unhandedRequestWhere,
   unhandedTaskWhere,
   untakenTask,
   waitingOn,
@@ -209,6 +210,14 @@ export const make = Effect.gen(function* () {
 
     dropUnhandedTask: Effect.fn("InboxStore.dropUnhandedTask")((sessionId: string, reason: string) =>
       moveInbox(sql, bus, unhandedTaskWhere(sql, sessionId), "dropped", { reason }).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    dropUnhandedRequest: Effect.fn("InboxStore.dropUnhandedRequest")(
+      (sessionId: string, request: string, reason: string) =>
+        moveInbox(sql, bus, unhandedRequestWhere(sql, sessionId, request), "dropped", { reason }).pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        ),
     ),
 
     unhandedTask: Effect.fn("InboxStore.unhandedTask")((sessionId: string) =>

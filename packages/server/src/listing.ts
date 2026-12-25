@@ -201,8 +201,10 @@ const make = Effect.gen(function* () {
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "session.transcript.changed")
           passed.push(change({ type: event.type, data: event.data }))
-        else if (event.type === "session.request.changed") passed.push(change({ type: event.type, data: event.data }))
-        else if (event.type === "runtime.changed") {
+        else if (event.type === "session.request.changed") {
+          sessionIds.add(event.data.sessionId)
+          passed.push(change({ type: event.type, data: event.data }))
+        } else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))
 

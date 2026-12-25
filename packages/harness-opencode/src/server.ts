@@ -1,6 +1,6 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibest/client/client"
+import { Claim, claimHeaders, hookCall, hookReport, HttpConnector, withVibest } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -43,13 +43,6 @@ type Report =
   | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
   | { readonly type: "accepted"; readonly executionId: number }
   | { readonly type: "input"; readonly text: string }
-  | {
-      readonly type: "execution.end"
-      readonly reply: string
-      readonly failure?: string
-      readonly interrupted?: true
-      readonly executionId?: number
-    }
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
 
@@ -135,12 +128,12 @@ const integration = (ctx: Context, sessionId: string) =>
         })
       })
 
-      const report = (hook: "hook.prompt" | "hook.executionEnd", event: Report) =>
+      const report = (event: Report) =>
         Effect.gen(function* () {
           const headers = yield* claimHeaders(yield* claim)
 
           return yield* hookCall(layout.socket, headers, (client) =>
-            client["server.hook"][hook]({ params: { harness: HARNESS }, payload: encodeJson(event) }),
+            client["server.hook"]["hook.prompt"]({ params: { harness: HARNESS }, payload: encodeJson(event) }),
           )
         })
 
@@ -227,7 +220,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* Ref.set(launchOpen, false)
           yield* Ref.set(initial, undefined)
           yield* Ref.set(bound, undefined)
-          yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds }))
+          yield* bindAnswer(yield* report({ type: "accepted", messageIds }))
         })
 
       const configuredModel = Effect.tryPromise(() =>
@@ -276,14 +269,14 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Ref.set(bound, first)
             yield* Ref.set(busy, true)
             yield* pinLaunchModel(event.sessionID)
-            yield* report("hook.prompt", { type: "accepted", executionId: first })
+            yield* report({ type: "accepted", executionId: first })
             yield* settle
 
             return
           }
 
           if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          const typed = yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          const typed = yield* report({ type: "input", text: event.prompt.text })
           yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
           yield* bindAnswer(typed)
         })
@@ -301,13 +294,19 @@ const integration = (ctx: Context, sessionId: string) =>
           if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const executionId = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
-          yield* report("hook.executionEnd", {
+          const headers = yield* claimHeaders(yield* claim)
+
+          const end = encodeJson({
             type: "execution.end",
             reply: lastReply(messages),
             ...(event.type === "session.execution.failed" && { failure: failureOf(event) }),
             ...(event.type === "session.execution.interrupted" && { interrupted: true }),
             ...(executionId !== undefined && { executionId }),
           })
+
+          yield* hookReport(layout.socket, headers, (client) =>
+            client["server.hook"]["hook.executionEnd"]({ params: { harness: HARNESS }, payload: end }),
+          )
           yield* Ref.set(busy, false)
           yield* takeNext
         })

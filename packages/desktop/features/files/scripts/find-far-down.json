@@ -84,9 +84,7 @@
     },
     {
       "t": 3.1,
-      "type": "key",
-      "name": "f",
-      "cmd": true
+      "menu": "file.find"
     },
     {
       "t": 3.6,

@@ -5,17 +5,15 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use rune::{
-    Cx, El, Image, KeyEvent, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text,
-};
+use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
 use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, toggle_fold};
 use rune_kit::{Kit, Markdown};
-use vibest_client::files_page::FilesPage;
+use vibest_client::files_page::{FilesPage, on_screen};
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::changed::code_font;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
@@ -99,6 +97,11 @@ impl Shown {
     pub fn toggle_wrap(&mut self) {
         self.is_unwrapped = !self.is_unwrapped;
     }
+}
+
+/// Whether the panel shows a file as code, in which words can be found.
+pub fn shows_code(app: &App) -> bool {
+    on_screen(&app[&STORE], PanelTab::Files) && is_code(app)
 }
 
 /// Whether the file is shown as code.
@@ -208,14 +211,7 @@ fn code(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .on_fold_toggle(|app: &mut App, line, _| {
                     toggle_fold(&mut app[&PAGE].preview.folds, line);
                 })
-                .on_edit(|app: &mut App| &mut app[&PAGE].preview.code)
-                .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-                    let asks = event.is_command('f');
-                    if asks {
-                        find::open(app, tx);
-                    }
-                    asks
-                });
+                .on_edit(|app: &mut App| &mut app[&PAGE].preview.code);
             room.child(code.build(k))
         }
     };
