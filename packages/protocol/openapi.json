@@ -8730,7 +8730,7 @@
                   },
                   "wake": {
                     "type": "string",
-                    "description": "The id in the wake line vibestd typed after a refused submit: take everything pending for the turn it starts"
+                    "description": "The id in the wake line vibestd typed after a refused submit: take the next batch for the turn it starts"
                   }
                 },
                 "additionalProperties": false

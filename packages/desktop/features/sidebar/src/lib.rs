@@ -72,7 +72,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .filter(|_| is_connected)
         .flat_map(|list| unread_lines(state, list))
         .collect();
-    let none = is_connected && store.groups().is_empty() && unread.is_empty() && !is_reading(state, &List::Projects);
+    let none = matches!(store.page(), Page::Attention | Page::Automation | Page::Settings)
+        && is_connected
+        && store.groups().is_empty()
+        && unread.is_empty()
+        && !is_reading(state, &List::Projects);
     let empty = none.then(|| {
         text("No vibest projects yet.")
             .font(BODY)

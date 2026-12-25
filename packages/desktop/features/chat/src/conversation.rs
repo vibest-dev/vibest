@@ -520,7 +520,12 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let machine = place.label.unwrap_or_else(|| HERE.into());
     let place = format!("{} · {machine}", session.session.directory.as_str());
     page.child(tile(row_of(&session.session.harness), EMPTY_TILE, None, k))
-        .child(text(session.session.title.as_str()).font(TITLE).color(p.foreground))
+        .child(
+            text(session.session.title.as_str())
+                .font(TITLE)
+                .color(p.foreground)
+                .truncate(),
+        )
         .child(text(place).font(META).color(p.muted))
 }
 

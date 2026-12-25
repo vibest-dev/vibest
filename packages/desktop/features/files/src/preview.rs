@@ -5,7 +5,7 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
+use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, Tx, col, text};
 use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, toggle_fold};
 use rune_kit::{Kit, Markdown};
 use vibest_client::files_page::{FilesPage, on_screen};
@@ -18,6 +18,7 @@ use vibest_ui::changed::code_font;
 use vibest_ui::picture;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture_page;
 
 use crate::PAGE;
 use crate::find::{self, Find};
@@ -227,25 +228,14 @@ fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
 }
 
 fn image(shown: &Shown, p: &Palette) -> El {
-    let page = row().key("file-image").w_full().h_full().padding(12.0).center();
-    let Some(image) = &shown.image else { return page };
-    if image.error().is_some() {
-        return page.child(text("Unable to load image preview").font(BODY).color(p.dim));
-    }
-    // As large as it is, unless there is less room.
-    let [wide, high] = image.intrinsic_size().unwrap_or_default();
-    let large = image.clone();
+    let page = picture_page(shown.image.as_ref(), p).key("file-image");
+    let Some(image) = shown.image.clone().filter(|image| image.error().is_none()) else {
+        return page;
+    };
     page.label("Open image")
         .role("button")
         .focusable(true)
-        .on_press(move |app: &mut App| picture::open(app, large.clone()))
-        .child(
-            el().w_full()
-                .h_full()
-                .max_w(wide)
-                .max_h(high)
-                .pixels_fit(image.pixels(), SurfaceFit::Fit),
-        )
+        .on_press(move |app: &mut App| picture::open(app, image.clone()))
 }
 
 /// The language of a file for the code view, by its name.

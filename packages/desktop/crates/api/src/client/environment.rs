@@ -5,6 +5,7 @@ use hyper::Method;
 use super::{Client, Error, Target, encode};
 use crate::types::{
     EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessModelPage, HarnessPage, ServerInfo,
+    UsagePage,
 };
 
 impl Client {
@@ -56,5 +57,9 @@ impl Client {
         let path = format!("/api/harness/{}/model", encode(harness));
         let of = provider.map(|provider| format!("?provider={}", encode(provider)));
         self.get(path + &of.unwrap_or_default(), target).await
+    }
+
+    pub async fn usage_list(&self, target: &Target) -> Result<UsagePage, Error> {
+        self.get("/api/experimental/usage".into(), target).await
     }
 }
