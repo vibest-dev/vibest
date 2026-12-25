@@ -19,6 +19,7 @@ use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TA
 use vibest_ui::tab_row::{Unseen, lists, scrolls, tab_width};
 use vibest_ui::theme::Palette;
 
+use crate::peek::pane_of;
 use crate::{MenuOf, PANES, close, opens};
 
 const LEAST_WIDTH: f32 = 152.0;
@@ -121,7 +122,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
         let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
-        let back = back_button(starter, &k, move |app| app[&STORE].open_session(&environment_id, &id));
+        let back = back_button(store, starter, &k, move |app| {
+            app[&STORE].open_session(&environment_id, &id)
+        });
         back.key("back-to-starter")
     });
     bar.children(before)
@@ -134,9 +137,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(panel)
 }
 
-/// The way from a helper back to the session that started it.
-pub fn back_button(starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
-    let title = starter.session.title.clone();
+/// The way from a helper back to the session that started it, which is called as its tab is.
+pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
+    let tab = store.terminal_at(&pane_of(starter));
+    let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)

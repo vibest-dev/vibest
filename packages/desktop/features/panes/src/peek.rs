@@ -184,7 +184,7 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
     let back = store.snapshot().state.starter(session).map(|starter| {
         let is_shown = store.session().is_some_and(|shown| shown.key() == starter.key());
         let to = starter.clone();
-        let back = tabs::back_button(starter, k, move |app| {
+        let back = tabs::back_button(store, starter, k, move |app| {
             close(app);
             if is_shown {
                 return;
