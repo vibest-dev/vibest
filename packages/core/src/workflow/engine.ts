@@ -329,12 +329,13 @@ export const make = Effect.gen(function* () {
     const ask = Effect.fnUntraced(function* (helper: Helper, args: ReadonlyArray<unknown>) {
       const task = yield* taskOf(args)
       const to = helper.place ?? (yield* startOf(helper))
+
+      if (!asked.has(helper) && asked.size === AGENTS_MAX)
+        return yield* Effect.fail({ message: `a run has at most ${AGENTS_MAX} agents` })
+      asked.add(helper)
       const text = JSON.stringify([task.prompt, isPlace(to) ? to.stepId : to, task.schema])
       const count = (equal.get(text) ?? 0) + 1
       equal.set(text, count)
-      asked.add(helper)
-
-      if (asked.size > AGENTS_MAX) return yield* Effect.fail({ message: `a run has at most ${AGENTS_MAX} agents` })
 
       const call = Effect.gen(function* () {
         const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text)).pipe(Effect.orDie)
@@ -410,12 +411,12 @@ export const make = Effect.gen(function* () {
 
     yield* Effect.forEach(
       open,
-      ({ sessionId }) =>
+      (step) =>
         Effect.gen(function* () {
-          const session = sessionId === null ? undefined : yield* sessionStore.getSession(sessionId)
+          const session = step.sessionId === null ? undefined : yield* sessionStore.getSession(step.sessionId)
 
           if (session === undefined) return
-          yield* inboxStore.dropUnhandedTask(session.id, "its workflow was stopped")
+          yield* inboxStore.dropUnhandedRequest(session.id, step.id, "its workflow was stopped")
           yield* sessions.stop(session.id, actor)
         }).pipe(Reactor.logFailure(`stop an agent of workflow ${id}`)),
       { concurrency: "unbounded", discard: true },

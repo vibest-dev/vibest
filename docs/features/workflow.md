@@ -64,10 +64,10 @@ seconds without waiting for an agent fails.
 
 ## WF7. A run can be read and stopped
 
-`vibest workflow get <run>` prints the run with its steps, their outputs and errors, for the user and for a session of the
-same project. `vibest workflow stop <run>` ends the script and stops the agents that still work; their sessions stay, and a
-second stop changes nothing. The user may stop any run, a session only its own. The session that started the run hears of
-a stop by the user, and archiving it stops its runs.
+`vibest workflow get <run>` prints the run with its steps, their outputs and errors, for the user and for a session of
+the same project. `vibest workflow stop <run>` ends the script and stops the agents that still work; their sessions
+stay, a task that has not reached its agent is taken back, and a second stop changes nothing. The user may stop any run,
+a session only its own. The session that started the run hears of a stop by the user, and archiving it stops its runs.
 
 ## WF8. An agent with nothing more to do is stopped
 
@@ -82,6 +82,8 @@ after its step is not stopped.
 waits for the output. The agent starts with its first task, and a wrong option shows there. The next task is a message
 to the same session, so it remembers the earlier ones. Tasks given at once are done one after the other. Each is a step
 of its own in `vibest workflow get`, and after a restart of vibestd each gets its stored output like any other call.
+Such an agent runs until the run has ended, so a limit on running harnesses
+([S9](sessions.md#s9-a-limit-on-running-harnesses)) needs room for all of them at once.
 
 The option `worktree` names an agent of the same script that has had a task: the new agent works in its directory, as
 with `vibest run --worktree`. For an agent without a task the call throws `worktree: "Author" has not started; give it a

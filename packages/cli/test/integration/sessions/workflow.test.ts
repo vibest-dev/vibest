@@ -1,6 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { rootOfProject, test } from "@vibest/cli/fakes/sessions-helpers"
 import { WorkflowRuntime } from "@vibest/codemode/workflow"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { joinVirtual, processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Session } from "@vibest/core/session"
@@ -340,6 +341,37 @@ describe.concurrent("a run of a workflow", () => {
   )
 
   test(
+    "gives an earlier agent another task after the script caught that the run has no room for a new one",
+    Effect.gen(function* () {
+      const { engine, lead, working, submit, endTurn, ended } = yield* setup
+
+      const code = `const author = agent.start({ title: "Author", harness: "pi" })
+await author.ask("Begin")
+let last
+for (let n = 1; n <= 50; n++) {
+  try {
+    await agent("Task", { harness: "none" })
+  } catch (error) {
+    last = error.message
+  }
+}
+return [last, await author.ask("End")]`
+
+      const { workflowRunId: run } = yield* engine.run(lead, "fifty.js", code)
+      const author = (yield* working(run, 1))("Author")
+      yield* TestClock.adjust("1 second")
+      yield* submit(author, "1")
+      yield* endTurn(author)
+      yield* until(engine.get(run), ({ steps }) => steps.at(-1)?.task === "End")
+      yield* working(run, 1)
+      yield* submit(author, "2")
+      const done = yield* ended(run)
+      assert.deepStrictEqual(done.output, ["a run has at most 50 agents", "2"])
+      assert.lengthOf(done.steps, 51)
+    }),
+  )
+
+  test(
     "stops with its working agents when the user says so, and its agents start no workflow",
     Effect.gen(function* () {
       const { engine, lead, sessionStore, working, submit, messages } = yield* setup
@@ -449,6 +481,56 @@ return author.ask("Repair " + problem)`
       yield* endTurn(author)
       yield* untilVirtual(processEnds(author), (reasons) => reasons.length > 1)
       assert.deepStrictEqual(yield* processEnds(author), ["stopped", "stopped"])
+    }),
+  )
+
+  test(
+    "does not carry out a task that waited for a place when the user stopped the run, but takes a later message",
+    Effect.gen(function* () {
+      const { sql, engine, lead, sessions, sessionStore, working, submit, endTurn } = yield* setup
+      const admission = yield* Admission.Service
+
+      const code = `const author = agent.start({ title: "Author", harness: "pi" })
+await author.ask("Write it")
+const problem = await agent("Check it", { title: "Checker", harness: "pi" })
+return author.ask("Repair " + problem)`
+
+      const { workflowRunId: run } = yield* engine.run(lead, "waits.js", code)
+      const author = (yield* working(run, 1))("Author")
+      yield* TestClock.adjust("1 second")
+      yield* submit(author, "1")
+      yield* endTurn(author)
+      const checker = (yield* working(run, 1))("Checker")
+      yield* joinVirtual(sessions.stop(author, { type: "user" }))
+      yield* admission.configure([{ max: 1 }])
+      yield* submit(checker, "a typo")
+      yield* until(engine.get(run), ({ steps }) => steps[2]?.task === "Repair a typo")
+      assert.deepStrictEqual(statuses(yield* joinVirtual(engine.stop(run, { type: "user" }))), [
+        "completed",
+        "completed",
+        "stopped",
+      ])
+
+      yield* admission.configure(undefined)
+      yield* TestClock.adjust("1 minute")
+      yield* settled
+      assert.isNotNull((yield* sessionStore.getSession(author))!.process!.endedAt)
+
+      yield* sessions.send(author, "What did you write?")
+      yield* until(
+        sessionStore.getSession(author),
+        (row) => row?.process?.endedAt === null && row.openExecution !== null,
+      )
+
+      yield* endTurn(author)
+
+      const messages = yield* sql<{ status: string }>`SELECT status FROM inbox
+        WHERE recipient_session_id = ${author} ORDER BY id`
+
+      assert.deepStrictEqual(
+        messages.map((message) => message.status),
+        ["delivered", "dropped", "delivered"],
+      )
     }),
   )
 })

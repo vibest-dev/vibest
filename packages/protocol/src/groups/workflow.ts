@@ -32,12 +32,17 @@ This starts one agent in a new worktree and gives its output. The options, all o
   }))
   return rows.join("\\n")
 
-An agent for several tasks remembers the earlier ones and takes one at a time. It starts with the first:
+An agent for several tasks remembers the earlier ones and takes one at a time:
 
+  // Add the flag and have it reviewed
+  const REVIEW = { type: "object", required: ["problems"], properties: { problems: { type: "array", items: { type: "string" } } } }
   const author = agent.start({ title: "Author" })
   const reviewer = agent.start({ title: "Reviewer", worktree: author })
   const work = await author.ask("Add the flag. Commit it and submit the branch.")
-  const review = await reviewer.ask("Review " + work, { schema: REVIEW })
+  const { problems } = await reviewer.ask("Review " + work, { schema: REVIEW })
+  return problems.length === 0 ? work : await author.ask("Repair: " + problems.join("; "))
+
+It starts with its first task and runs until the run has ended, so a limit on running agents (concurrency in vibest.json) needs room for all of them at once.
 
 The option worktree, of agent() too, names an agent that has had a task: the new one works in its directory. Without it an agent gets a new worktree.
 
