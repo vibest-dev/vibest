@@ -100,7 +100,9 @@ if [[ " ${who[*]} " == *" agy "* ]]; then
     sleep 3.5
     hc read agy0 > "$OUT/agy-first.txt" 2>&1 || true
     if grep -qi '? for shortcuts' "$OUT/agy-first.txt"; then break; fi
-    hc keys agy0 enter || true
+    key=enter
+    if grep -qi 'enter Toggle' "$OUT/agy-first.txt"; then key=down; elif grep -Eq '>[[:space:]]+Previous' "$OUT/agy-first.txt"; then key=right; fi
+    hc keys agy0 "$key" || true
   done
   hc send --force agy0 /exit || true
 fi

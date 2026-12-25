@@ -65,6 +65,13 @@ const ASKS = [
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
 const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
+// What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
+const own = (m) => {
+  const plain = text(m).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "")
+  const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
+
+  return (given?.[1] ?? plain).trim()
+}
 const isResult = (b) => b.type === "tool_result"
 const pictures = (m) => blocks(m).filter((b) => b.type === "image" || b.type === "image_url")
 
@@ -73,11 +80,17 @@ const next = (all) => {
   while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
   const later = all.slice(at + 1)
   // Something else was said since: the older words are done with.
-  const newer = later.filter((m) => m.role === "user" && !blocks(m).some(isResult) && !/^\s*<system-reminder>/.test(text(m)))
-  if (at < 0 || newer.length > 0) return { say: `Understood: "${text(newer.at(-1) ?? all.findLast((m) => m.role === "user")).trim().split("\n").at(-1).slice(0, 80)}"` }
+  const newer = later.filter((m) => m.role === "user" && !blocks(m).some(isResult) && pictures(m).length === 0 && own(m) !== "")
+  if (at < 0 || newer.length > 0) return { say: `Understood: "${own(newer.at(-1) ?? all.findLast((m) => m.role === "user")).split("\n").at(-1).slice(0, 80)}"` }
   const done = later.reduce((n, m) => n + (m.role === "tool" ? 1 : blocks(m).filter(isResult).length), 0)
   const [words, steps] = ASKS.findLast(([w]) => w.test(text(all[at])))
-  if (words.test("what is in the picture")) return { say: pictures(all[at]).length > 0 ? "A picture came with your message, and I can see it." : "No picture came with your message." }
+  if (words.test("what is in the picture")) {
+    // vibest gives the file of a message as a path, the program opens it with its own tool.
+    const file = /<attachment>(.+?)<\/attachment>/.exec(text(all[at]))?.[1]
+
+    if (file && done === 0) return { read: file }
+    return { say: /"(image|image_url|inlineData)"/.test(JSON.stringify(all.slice(at))) ? "A picture came with your message, and I can see it." : "No picture came with your message." }
+  }
 
   return steps[Math.min(done, steps.length - 1)]
 }
@@ -129,6 +142,11 @@ const callOf = (step, tools) => {
     const absolute = process.env.PROJECT ? `${process.env.PROJECT}/${step.write[0]}` : step.write[0]
 
     return { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: absolute, [field(tool, /content/i)]: step.write[1] }) }
+  }
+  if (step.read !== undefined) {
+    const tool = able.find((t) => /^(read|read_file|view_file)$/i.test(t.name))
+
+    return tool && { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: step.read }) }
   }
   if (step.question !== undefined) {
     const tool = able.find((t) => /question/i.test(t.name) && t.fields.questions)
@@ -229,7 +247,7 @@ const gemini = async (response, step, call, stream) => {
 
 const ofGemini = ({ role, parts = [] }) => ({
   role: role === "model" ? "assistant" : "user",
-  content: parts.map((part) => (part.functionResponse ? { type: "tool_result" } : part.inlineData ? { type: "image" } : { type: "text", text: part.text ?? "" })),
+  content: parts.map((part) => (part.functionResponse ? { type: "tool_result", content: part.functionResponse } : part.inlineData ? { type: "image" } : { type: "text", text: part.text ?? "" })),
 })
 
 const offered = new Set()
