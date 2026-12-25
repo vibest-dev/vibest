@@ -1,0 +1,7 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "Offline"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 09-stopped

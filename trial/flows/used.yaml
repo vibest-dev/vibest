@@ -1,0 +1,13 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest://connect?link=${LINK}
+- extendedWaitUntil:
+    visible: "Connect to 127.0.0.1.*"
+    timeout: 20000
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible: ".*used or is too old.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 07-used

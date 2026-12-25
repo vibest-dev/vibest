@@ -1,0 +1,16 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest:///
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Agents|Home|.*shop.*"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "banner"
+    timeout: 90000
+- takeScreenshot: 14-banner
+- tapOn:
+    id: "banner"
+- waitForAnimationToEnd
+- takeScreenshot: 15-asked-agent
