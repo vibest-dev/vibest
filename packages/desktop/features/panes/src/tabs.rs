@@ -22,7 +22,7 @@ use vibest_ui::theme::Palette;
 use crate::peek::pane_of;
 use crate::{MenuOf, PANES, close, opens};
 
-const LEAST_WIDTH: f32 = 152.0;
+const USUAL_WIDTH: f32 = 152.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
@@ -81,8 +81,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let count = tabs.len();
     let all = count + usize::from(store.start().is_some());
     // What is free beside the row is there for its tabs too.
-    let [strip, free] = [STRIP, FREE].map(|part| cx.layout_size(part).map_or(0.0, |[width, _]| width));
-    let width = tab_width(strip + free - DRAG_MIN_W, all, LEAST_WIDTH);
+    let laid_out = |part, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
+    let room = laid_out(STRIP, f32::INFINITY) + laid_out(FREE, 0.0) - DRAG_MIN_W;
+    let width = tab_width(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
     let start = store.start().map(|_| start_tab(width, &k, &p));
     let wide = all as f32 * step - PANEL_TAB_GAP;
