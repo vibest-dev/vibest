@@ -35,7 +35,15 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@vibest/SessionRequests") {}
 
 const offers = (asked: Request.Asked, answer: Request.Answer) => {
-  if (asked.type === "question") return answer.type === "choices" && answer.choices.length === asked.questions.length
+  if (asked.type === "question")
+    return (
+      answer.type === "choices" &&
+      answer.choices.length === asked.questions.length &&
+      asked.questions.every(
+        ({ ownWords, options }, n) =>
+          ownWords !== false || answer.choices[n]!.every((choice) => options.some(({ label }) => label === choice)),
+      )
+    )
 
   return answer.type === "option" && asked.options.some((option) => option.optionId === answer.optionId)
 }

@@ -1,0 +1,138 @@
+import type { OpenAsk, VibestAttention } from "@vibest/state/project-focus"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
+import {
+  environmentPlace,
+  failureOf,
+  sessionKey,
+  shownStatus,
+  type VibestEnvironment,
+  type VibestSession,
+  type WatchedState,
+} from "@vibest/state/vibest-model"
+
+import { isAway } from "./computer-state.ts"
+import { harnessName } from "./marks.tsx"
+
+export interface AgentLine {
+  readonly session: VibestSession
+  readonly text: string
+  readonly place: string
+  readonly helpers: number
+}
+
+export interface AwayComputer {
+  readonly environment: VibestEnvironment
+  readonly agents: readonly AgentLine[]
+}
+
+export interface Home {
+  readonly needsYou: readonly AgentLine[]
+  readonly waiting: readonly AgentLine[]
+  readonly loose: readonly OpenAsk[]
+  readonly working: readonly AgentLine[]
+  readonly finished: readonly AgentLine[]
+  readonly earlier: readonly AgentLine[]
+  readonly away: readonly AwayComputer[]
+}
+
+const MARKS = /[*`]|^#+\s|^[-*]\s/g
+
+const firstLine = (text: string | null | undefined): string =>
+  (text ?? "")
+    .split("\n")
+    .map((line) => line.replace(MARKS, "").trim())
+    .find((line) => line !== "") ?? ""
+
+export const lineOf = (agent: VibestSession, ask?: VibestAttention, reply?: string): string => {
+  const { execution, task, harness } = agent.session
+  const status = shownStatus(agent)
+
+  if (ask !== undefined) return ask.summary
+
+  if (status === "blocked") return "Waiting for your answer"
+
+  if (status === "error") return firstLine(failureOf(agent.session)) || "Stopped with an error"
+
+  const said = status === "working" ? [task, reply] : [execution?.summary, reply, task]
+
+  return said.map(firstLine).find((line) => line !== "") ?? harnessName(harness)
+}
+
+export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${ask.sessionId}`
+
+const recent = (a: AgentLine, b: AgentLine): number =>
+  (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
+
+const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
+  const inbox = agentInbox(session)
+
+  return inbox === "idle" && helpers > 0 ? "working" : inbox
+}
+
+export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], open: readonly OpenAsk[]): Home => {
+  const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
+  const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
+  const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
+  const away = state.environments.filter(isAway)
+  const awayIds = new Set(away.map(({ environmentId }) => environmentId))
+  const many = state.environments.length > 1
+
+  const parentOf = ({ session }: VibestSession): VibestSession | undefined =>
+    session.parentSessionId === null
+      ? undefined
+      : listed.get(sessionKey({ environmentId: session.environmentId, sessionId: session.parentSessionId }))
+
+  const helpers = new Map<string, number>()
+
+  for (const each of state.sessions) {
+    if (agentInbox(each) !== "working") continue
+
+    for (let parent = parentOf(each); parent !== undefined; parent = parentOf(parent)) {
+      const key = sessionKey(parent.session)
+
+      helpers.set(key, (helpers.get(key) ?? 0) + 1)
+    }
+  }
+
+  const lines = groups.flatMap((group) =>
+    group.sessions.map((session): AgentLine => {
+      const key = sessionKey(session.session)
+      const computer = many ? environmentPlace(state, session.session.environmentId).label : null
+
+      return {
+        session,
+        text: lineOf(session, asks.get(key), replies.get(key)),
+        place: computer === null ? group.label : `${group.label} · ${computer}`,
+        helpers: helpers.get(key) ?? 0,
+      }
+    }),
+  )
+
+  const here = lines.filter(({ session }) => !awayIds.has(session.session.environmentId)).sort(recent)
+  const tops = here.filter(({ session }) => parentOf(session) === undefined)
+  const asking = ({ session }: AgentLine): boolean => asks.has(sessionKey(session.session))
+
+  const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
+    tops.filter((line) => !asking(line) && inboxOf(line) === inbox)
+
+  const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+
+  return {
+    needsYou,
+    waiting: needsYou.filter((line) => !asking(line)),
+    loose: open.filter(({ ask }) => !listed.has(askKey(ask))),
+    working: quiet("working"),
+    finished: quiet("done"),
+    earlier: quiet("idle"),
+    away: away
+      .map((environment) => ({
+        environment,
+        agents: lines
+          .filter(({ session }) => session.session.environmentId === environment.environmentId)
+          .filter(({ session }) => parentOf(session) === undefined)
+          .sort(recent),
+      }))
+      .filter(({ agents }) => agents.length > 0),
+  }
+}

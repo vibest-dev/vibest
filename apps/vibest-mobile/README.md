@@ -6,7 +6,27 @@ It talks to the vibest HTTP API of one or several computers, each with a token o
 
 ## Demo mode
 
-Tap **Try the demo** on the Connect screen. The app then runs against an in-memory vibest (`@vibest/app-api/demo`) with two projects, agents in every inbox state, an open attention request, issues, a paged transcript and two automations. Disconnect returns to Connect.
+Tap **Try the demo** on the Connect page, or **Show the demo** in the settings. The app then runs against an in-memory vibest (`@vibest/app-api/demo`) with three computers, one of them asleep, and agents, requests, issues and automations in every state. **Leave the demo** in the settings brings your own computers back.
+
+`vibest://demo?to=<path>` opens a page of the demo, for example `vibest://demo?to=/settings`.
+
+## Several computers
+
+`Fleet` (`@vibest/app-api/fleet`) keeps one connection per computer and shows them as one state. A call goes to the computer it names; one that another computer already reaches is reached through that one while its own connection is down. What was last seen is written to the phone when the app goes to the background and shown, marked as old, until the computer answers.
+
+## Pages
+
+| Page                             | File                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| Agents (first page)              | `src/screens/home.tsx`, what goes where in `src/home.ts`                                 |
+| Attention, one request           | `src/screens/attention.tsx`, `src/screens/ask.tsx`, the form in `src/attention-form.tsx` |
+| Projects, one project, one issue | `src/screens/projects.tsx`, `project.tsx`, `issue.tsx`                                   |
+| Automation                       | `src/screens/automation.tsx`                                                             |
+| New agent                        | `src/screens/new-agent.tsx`                                                              |
+| Conversation                     | `src/screens/agent.tsx`, `src/chat/`                                                     |
+| Settings, one computer, Connect  | `src/screens/settings.tsx`, `computer.tsx`, `src/connect.tsx`                            |
+
+Colours, type, spacing and motion are in `src/theme.ts` and the palettes next to it, the parts pages are made of in `src/ui.tsx`. A page takes both from there.
 
 ## Run in a simulator or on a phone
 
