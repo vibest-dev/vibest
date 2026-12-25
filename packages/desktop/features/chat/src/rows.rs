@@ -285,6 +285,21 @@ mod tests {
     }
 
     #[test]
+    fn a_step_without_words_is_called_by_its_tool() {
+        let called = |name: &str| {
+            let mut step = tool("s1", "other", "", "output-available");
+            step["toolName"] = json!(name);
+            match turn(&[step], Some(1)).items.remove(1) {
+                Item::Step(step) => step.title,
+                item => panic!("{item:?}"),
+            }
+        };
+        assert_eq!(called("AskUserQuestion"), "Question");
+        assert_eq!(called("ExitPlanMode"), "Plan");
+        assert_eq!(called("TodoWrite"), "TodoWrite");
+    }
+
+    #[test]
     fn a_message_vibest_did_not_give_starts_a_turn_of_its_own() {
         let message = |id: &str, role: &str, text: &str| json!({ "id": id, "role": role, "metadata": { "harness": "claude", "time": 5 }, "parts": [{ "type": "text", "text": text }] });
         let messages = [

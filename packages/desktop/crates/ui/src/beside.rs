@@ -23,6 +23,12 @@ impl Default for ListWidth {
     }
 }
 
+impl ListWidth {
+    pub fn reaches(self, width: f32) -> bool {
+        self.0 >= width
+    }
+}
+
 /// What a page shows, with the list at its right unless that is hidden. `edge` is the key of what is dragged, and `kept`
 /// where the page keeps the width.
 pub fn beside(
