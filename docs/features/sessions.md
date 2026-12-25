@@ -342,6 +342,51 @@ instead of a fresh one, and its handoff input holds only what happened since it 
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
 
+## S95. Files with a message, and taking a message back
+
+`session.send` takes `files` from the person, 25 MiB together: each with its name and its content, so a photo of a phone
+needs no path on the machine that runs the agent. vibestd writes them to a folder of their own for each message,
+`<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
+`<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
+and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+
+The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
+lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
+
+A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
+step. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
+the answer has its text and files, to change and send again. To send it now, a client takes it back and sends it with
+`delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
+has no `delivery` and answers `MessageNotWaiting`.
+
+## S98. What an agent runs with, and changing it
+
+`experimental.session.chat` (the user only) says what the harness of a running session reports: its model, its effort and
+the efforts it can be set to (empty when they are not known), how full its context is, and its commands.
+`session.chat.changed` on the event stream says when to read it again. A change made in the terminal shows too.
+
+`experimental.session.control` changes the model or the effort, or runs one of the commands, and answers its id.
+`controls` of `experimental.session.chat` says under that id what became of it: `waiting`, `done` or `failed`, with what
+the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
+offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
+runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
+when the process it was asked of ends. Vibest never asks a second time by itself.
+
+`changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
+the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here, and
+a client shows it. Claude asks in its terminal before it leaves a model whose cache is still warm; a model picked in the
+chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides otherwise.
+
+`commands` are the ones that can be finished in the chat: the person's and the plugins' commands and skills, and
+compacting. `terminalCommands` names the others: they open a dialog, sign in or out, or begin or leave a conversation.
+A client runs a message that starts with one of the commands (`/compact keep the plan`), says of a command of the
+terminal that it works there, and sends any other text with a slash in front (`/usr/bin/env is missing`) as a message.
+
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed; its efforts come from the
+list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the chat shows it then; a
+`/compact` that still runs when another conversation is opened there fails as not confirmed. Grok and agy report nothing:
+a client shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts in memory.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
@@ -367,6 +412,7 @@ worked belongs to the turn it was read in.
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
 `waiting`.
