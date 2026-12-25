@@ -56,7 +56,7 @@ describe("a phone at the address Tailscale serves", () => {
         for (const refused of [
           agent["experimental.device.add"]({ payload: {} }),
           agent["experimental.device.list"](),
-          agent["experimental.device.remove"]({ params: { deviceId: "dev_1" as Device.ID } }),
+          agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" as Device.ID } }),
         ])
           assert.strictEqual(
             (yield* Effect.flip(refused as Effect.Effect<unknown, { _tag: string }>))._tag,

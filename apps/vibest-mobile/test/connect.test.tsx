@@ -17,7 +17,7 @@ const MINI: Computer = {
   name: "mini",
   url: "https://mini.tail1.ts.net",
   token: "t0ken",
-  deviceId: "dev_1",
+  deviceId: "dev_000000000001TestTestTestTe",
 }
 
 const memoryStore = (demoOnly = false) => {

@@ -54,7 +54,7 @@ describe("pairing", () => {
       seen.push({ url: String(input), init })
 
       return Response.json({
-        deviceId: "dev_1",
+        deviceId: "dev_000000000001TestTestTestTe",
         token: "t0ken",
         environmentId: "00000000-0000-4000-8000-000000000001",
         name: "mini",
@@ -66,7 +66,7 @@ describe("pairing", () => {
       name: "mini",
       url: "https://mini.tail1.ts.net",
       token: "t0ken",
-      deviceId: "dev_1",
+      deviceId: "dev_000000000001TestTestTestTe",
     })
     expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/sign-in")
     expect(seen[0]?.init?.body).toBe(JSON.stringify({ code: "c0de", name: "Phone" }))
