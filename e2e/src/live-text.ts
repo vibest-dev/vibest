@@ -6,6 +6,7 @@ import { binary, expect, until, type World } from "./world.ts"
 
 interface Following {
   readonly only: (text: string) => Promise<void>
+  readonly recorded: (...texts: ReadonlyArray<string>) => Promise<void>
   readonly grew: (...states: ReadonlyArray<string>) => Promise<void>
 }
 
@@ -31,9 +32,27 @@ export const followingText = async (
   const states = async () =>
     (await lines()).map((line) => (JSON.parse(line) as Transcript.Live).parts.map((part) => part.text).join())
 
+  const only = (text: string) =>
+    until(`live: ${text || "nothing"}`, async () => ((await states()).at(-1) ?? "") === text, 60_000)
+
   try {
     await body({
-      only: (text) => until(`live: ${text || "nothing"}`, async () => ((await states()).at(-1) ?? "") === text, 60_000),
+      only,
+      recorded: async (...texts) => {
+        await only("")
+
+        const read = ["api", "experimental.session.transcript", "--session-id", sessionId]
+        const { messages } = await w.json<typeof Transcript.Page.Encoded>(read, at)
+
+        const said = messages.flatMap(({ role, parts }) =>
+          role === "assistant" ? parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
+        )
+
+        expect(
+          said.filter((text) => texts.includes(text)).join() === texts.join(),
+          `the transcript says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
+        )
+      },
       grew: async (...wanted) => {
         const seen = await states()
         const left = seen.reduce((rest, state) => (state === rest[0] ? rest.slice(1) : rest), wanted)
