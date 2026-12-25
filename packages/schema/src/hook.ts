@@ -18,6 +18,8 @@ export const Report = Schema.String.annotate({ description: "The harness hook's 
 
 export const GuardAnswer = Schema.Unknown.annotate({ description: "The guard answer in the harness's own hook format" })
 
+export const LiveAnswer = Schema.Struct({ watched: Schema.Boolean }).annotate({ identifier: "HookLive" })
+
 export const RequestAnswer = Schema.Unknown.annotate({
   description: "The person's answer in the harness's own hook format",
 })

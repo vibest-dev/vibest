@@ -1,0 +1,23 @@
+appId: com.apple.mobilesafari
+---
+- extendedWaitUntil:
+    visible: "Open the Vibest app"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 05-page
+- tapOn: "Open the Vibest app"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Connect to mini.tail1.ts.net.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 05-asked
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible: ".*shop.*"
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: 06-signed-in

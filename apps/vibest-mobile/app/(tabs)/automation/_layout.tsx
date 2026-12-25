@@ -1,12 +1,3 @@
-import { Stack } from "expo-router"
+import { tabLayout } from "../../../src/tab-layout.tsx"
 
-import { tabStack } from "../../../src/stack-options.ts"
-import { useTheme } from "../../../src/theme.ts"
-
-export default function Layout() {
-  return (
-    <Stack screenOptions={tabStack(useTheme())}>
-      <Stack.Screen name="index" options={{ title: "Automation" }} />
-    </Stack>
-  )
-}
+export default tabLayout("Automation")

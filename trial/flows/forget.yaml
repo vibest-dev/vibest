@@ -1,0 +1,16 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest://computer/${ID}
+- extendedWaitUntil:
+    visible: "Connected"
+    timeout: 30000
+- tapOn:
+    id: "remove-computer"
+- waitForAnimationToEnd
+- takeScreenshot: 19-forget
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "Scan the code"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 20-forgotten

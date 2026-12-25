@@ -1,3 +1,4 @@
+import { hasForm, layout, type Surface, surfaceOf } from "@vibest/a2ui/surface"
 import {
   attentionTarget,
   chosenAttention,
@@ -63,7 +64,6 @@ import {
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
-import { hasForm, layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
 const PAGE_TOP = 2
