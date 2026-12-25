@@ -206,7 +206,7 @@ const glmProvider = (baseURL: string): ProviderConfig => ({
   model: "glm/glm-5.4",
 })
 
-const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
+const openCodeEnv = async (w: World, name: string, provider: ProviderConfig): Promise<Record<string, string>> => {
   const dir = path.join(w.root, `opencode-${name}`)
   const config = path.join(dir, "opencode.json")
 
