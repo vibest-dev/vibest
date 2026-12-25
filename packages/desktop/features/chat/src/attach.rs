@@ -111,7 +111,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         }
     }
     if !refusals.is_empty() {
-        messages::failed(app, "Couldn't add everything", refusals.join("\n"), tx);
+        messages::failed(app, "Couldn't add all files", refusals.join("\n"), tx);
     }
     true
 }
