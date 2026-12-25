@@ -39,17 +39,17 @@ export const problemOf = (failure: Failure, { name, url }: Place): Problem => {
 
   if (status === 502 || status === 503) return { type: "stopped", message: `Vibest is not running on ${name}.` }
 
-  if (/refused|could not connect to the server/i.test(text))
-    return { type: "stopped", message: `Vibest is not running on ${name}, or this phone was removed there.` }
-
   if (/appears to be offline|network is unreachable/i.test(text))
     return { type: "offline", message: "This phone has no internet connection." }
 
   if (/hostname could not be found|unable to resolve host|ENOTFOUND|EAI_AGAIN/i.test(text) && url.endsWith(".ts.net"))
     return { type: "no_tailscale", message: "This phone is not in Tailscale. Open the Tailscale app and connect." }
 
-  if (/timed? ?out|timeout|failed to connect|no route to host|connection was lost/i.test(text))
+  if (/timed? ?out|timeout|after \d+ms|no route to host|connection was lost/i.test(text))
     return { type: "asleep", message: `${name} does not answer. It may be asleep or off.` }
+
+  if (/refused|(could not|failed to) connect to/i.test(text))
+    return { type: "stopped", message: `Vibest is not running on ${name}, or this phone was removed there.` }
 
   return { type: "other", message: `${name} cannot be reached.` }
 }
