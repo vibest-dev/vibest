@@ -1,0 +1,20 @@
+{
+  "ref": "e9fa39d1a79be1f7047175c67ba5803cfc787cb8",
+  "pages": [
+    "connect",
+    "home",
+    "ask",
+    "projects",
+    "new-agent",
+    "settings"
+  ],
+  "devices": [
+    "iphone-small",
+    "iphone-large"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
