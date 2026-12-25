@@ -154,7 +154,7 @@ fn send(app: &mut App) {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let page = col().key("start-page").px(INSET).center();
+    let page = col().px(INSET).center();
     let store = &app[&STORE];
     let Some((group, at)) = store.group().zip(store.start()) else {
         return page;
