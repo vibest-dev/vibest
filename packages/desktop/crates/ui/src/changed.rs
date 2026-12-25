@@ -4,7 +4,10 @@
 //! A changed file: the letter and the colour of its state, its line counts, and the text of code. And the mark of a pull
 //! request.
 
-use rune::{Color, El, Family, TextStyle, icon, text};
+use rune::{Color, El, Family, TextStyle, el, icon, text};
+use rune_kit::diff::{DiffRowKind, DiffState, DiffView};
+use rune_kit::{Kit, ScrollBarStyle};
+use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_state::model::ThemeColor;
 use vibest_state::pulls::PullState;
@@ -68,4 +71,56 @@ pub fn code_font(family: &str, size: f32) -> TextStyle {
     TextStyle::new(size, TERMINAL.weight)
         .family(family)
         .lh((size * lines).round())
+}
+
+/// Leave at least as much space for the code as for the line numbers. Below that, keep the scroll bar visible.
+pub fn diff_view(
+    app: &App,
+    k: &Kit,
+    get: fn(&App) -> &DiffState,
+    edit: fn(&mut App) -> &mut DiffState,
+    setup: impl FnOnce(DiffView<App>) -> DiffView<App>,
+) -> El {
+    let state = get(app);
+    let view = setup(DiffView::new(get, edit).focusable(true));
+    let minimum = 2.0 * view.annotation_gutter_w(state, 0);
+    let view = if state.wrap() {
+        // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
+        let overhang = (k.text_size(16.0) - 10.0).max(0.0);
+        view.scroll_bar(true).decorate_row(move |_, meta, mut row| {
+            if meta.kind == DiffRowKind::Line {
+                fit_line(&mut row, overhang);
+            }
+            row
+        })
+    } else {
+        view.scroll_bar_styled(ScrollBarStyle::from_kit(k).always_visible())
+    };
+    view.build(app, k).on_layout(move |app: &mut App, [_, _, width, _]| {
+        edit(app).set_wrap(width >= minimum);
+    })
+}
+
+/// DiffView caches each visible line and puts a line with comments next to its notes in an extra row.
+fn fit_line(line: &mut El, overhang: f32) {
+    line.expand_memo();
+    for part in &mut line.children {
+        match part.key.as_deref() {
+            Some("line") => fit_line(part, overhang),
+            Some("gutter") => {
+                part.set_pr(overhang);
+            }
+            Some("code") => {
+                part.set_pl((12.0 - overhang).max(0.0));
+                if let Some(code) = part
+                    .children
+                    .iter_mut()
+                    .find(|child| child.key.as_deref() == Some("text"))
+                {
+                    *code = std::mem::replace(code, el()).wrap_anywhere();
+                }
+            }
+            _ => {}
+        }
+    }
 }

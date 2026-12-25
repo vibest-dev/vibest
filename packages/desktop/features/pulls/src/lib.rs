@@ -65,7 +65,6 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut PullsPage, &Store) -> T)
     };
     if pulls.patch != patch {
         pulls.diff.set_files(parse(patch));
-        pulls.diff.set_wrap(true);
         pulls.patch = patch.into();
     }
     said
