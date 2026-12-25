@@ -45,8 +45,9 @@ certificate logs, as with every `tailscale serve`.
 `vibest device ls` lists the phones, the last used first: id, name, when it signed in and the day it was last used.
 `vibest device remove <id>` signs one out: its token is refused from then on and its open streams end at once.
 
-The phone app signs itself out this way when the person removes the computer on the phone or scans a new code of it. When
-the computer does not answer while it is removed, the app says that it still lists the phone and how to remove it there.
+The phone app signs itself out this way when the person removes the computer on the phone or scans a new code of it, at
+the address where it signed in and nowhere else. When the computer does not answer while it is removed, the app says that
+it still lists the phone and how to remove it there.
 
 Only the person may add, list or remove phones: an agent's session gets `Forbidden`.
 

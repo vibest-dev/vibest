@@ -140,6 +140,16 @@ it("the phone's key store keeps several computers, one of each", async () => {
   expect(bodies).toHaveLength(2)
 })
 
+it("a sign-in that is replaced is given back only where it was made", async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }))
+  vi.stubGlobal("fetch", fetch)
+  await deviceStore.add(MINI)
+  await deviceStore.add({ ...MINI, url: "https://other.tail2.ts.net", token: "newer" })
+  const [url, init] = fetch.mock.lastCall!
+  expect(url).toBe(`${MINI.url}/api/experimental/device/${MINI.deviceId}`)
+  expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${MINI.token}`)
+})
+
 it("a computer that does not answer while it is removed still lists this phone, and the person hears it", async () => {
   const told = vi.spyOn(Alert, "alert")
   answering(200)
