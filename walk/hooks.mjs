@@ -36,7 +36,7 @@ const logOf = (home, dir, since) => {
   const at = home + "/.gemini/antigravity-cli/log"
   let names = []
   try { names = fs.readdirSync(at) } catch {}
-  return names.map((n) => at + "/" + n).filter((f) => { try { return !fs.lstatSync(f).isSymbolicLink() && fs.statSync(f).mtimeMs >= since } catch { return false } }).find((f) => read(f).includes("workspaceDirs=[" + dir + "]"))
+  return names.map((n) => at + "/" + n).filter((f) => { try { return !fs.lstatSync(f).isSymbolicLink() && fs.statSync(f).birthtimeMs >= since - 50 } catch { return false } }).find((f) => read(f).includes("workspaceDirs=[" + dir + "]"))
 }
 const stamp = (line) => { const m = /^\w\d{4} (\d\d):(\d\d):(\d\d)\.(\d{3})/.exec(line); if (!m) return; const d = new Date(); d.setHours(+m[1], +m[2], +m[3], +m[4]); return d.getTime() }
 const order = (log, t0) => read(log).split("\n").flatMap((l) => {
@@ -68,7 +68,7 @@ const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 // agy as Vibest starts it, without Vibest: the same arguments, the plugin and its hook.sh, whose vibest is a stub.
 fs.writeFileSync("/tmp/stub", "#!/bin/sh\ncat >/dev/null\necho '{\"decision\":\"allow\"}'\n", { mode: 0o755 })
-const direct = async (scenario, { home = HOME, dir, typed = false, trustAfter = 0, wait = 25000, second = false } = {}) => {
+const direct = async (scenario, { home = HOME, dir, typed = false, typedAfter = 0, trustAfter = 0, wait = 25000, second = false } = {}) => {
   dir ??= await newDir()
   const n = ++count
   const id = "trial-" + n
@@ -79,11 +79,11 @@ const direct = async (scenario, { home = HOME, dir, typed = false, trustAfter = 
   const t0 = Date.now()
   await tmux("new-session", "-d", "-x", "150", "-y", "50", "-s", id, "-c", dir, "env " + Object.entries(env).map(([k, v]) => k + "=" + quote(v)).join(" ") + " " + argv.map(quote).join(" "))
   let screen = "", trust, entered, answered
-  while (Date.now() - t0 < wait + (typed ? 6000 : 0)) {
+  while (Date.now() - t0 < wait + (typed ? 6000 + typedAfter : 0)) {
     await sleep(250)
     screen = (await tmux("capture-pane", "-p", "-t", id)).out
     if (TRUST.test(screen) && /> Yes, I trust/.test(screen)) { trust ??= Date.now(); if (Date.now() - trust >= trustAfter) await tmux("send-keys", "-t", id, "Enter"); continue }
-    if (typed && !entered && /\? for shortcuts/.test(screen)) { entered = Date.now(); await tmux("send-keys", "-t", id, "-l", text); await sleep(200); await tmux("send-keys", "-t", id, "Enter") }
+    if (typed && !entered && /\? for shortcuts/.test(screen)) { entered = Date.now(); await sleep(typedAfter); await tmux("send-keys", "-t", id, "-l", text); await sleep(200); await tmux("send-keys", "-t", id, "Enter") }
     if (DONE.test(screen)) { answered = Date.now(); await sleep(700); if (hooksOf(id).some((h) => h.event === "stop") || Date.now() - answered > 0 && hooksOf(id).length === 0) { await sleep(800); break } }
   }
   const hooks = hooksOf(id)
@@ -102,8 +102,7 @@ const direct = async (scenario, { home = HOME, dir, typed = false, trustAfter = 
 const vibest = (argv, more) => sh(["vibest", ...argv], more)
 let parent
 const viaVibest = async (scenario, { whole = false, keep = false, child = false } = {}) => {
-  const cwd = child ? SHOP : await newDir()
-  if (!child) await vibest(["project", "add"], { cwd })
+  const cwd = SHOP
   const n = ++count
   const tag = "number " + n + "."
   const t0 = Date.now()
@@ -137,6 +136,7 @@ const scenario = async (name, times, one, together = 1, starts = together) => {
   const at = Date.now()
   for (let n = 0; n < times; n += together) {
     if (Date.now() - began > LIMIT) { say("no time left for", name); break }
+    if (rows.filter((r) => r.scenario === name && r.verdict === "NEVER ASKED").length >= 3) { say("given up", name); break }
     try { await Promise.all(Array.from({ length: starts }, () => one(name))) } catch (error) { say(name, "FAILED", String(error?.stack ?? error).slice(0, 400)) }
   }
   const mine = rows.filter((r) => r.scenario === name)
@@ -168,21 +168,41 @@ for (let n = 0; n < 14; n++) {
 }
 await sh(["hc", "send", "--force", "agy0", "/exit"])
 const m = Date.now(); const listed = await sh(["agy", "--output-format", "json", "models"], { cwd: HOME }); say("agy models took", Date.now() - m, "ms, has the model:", listed.out.includes(MODEL))
-say("one through vibest", JSON.stringify((({ log, screen, ...r }) => r)(await viaVibest("vibest: first"))), read(OUT + "/logs/vibest-first-ok-1/screen.txt").slice(-1500))
-
-await scenario("vibest: alone", 20, viaVibest)
-await scenario("vibest: two at once", 20, viaVibest, 2)
-await scenario("vibest: right after vibestd starts and lists the models", 20, async (name) => { await vibest(["server", "stop"]); await vibest(["server", "start"]); return viaVibest(name) })
 await viaVibest("vibest: the one that stays", { keep: true })
-await scenario("vibest run in a new worktree, from an agy session that runs", 20, (name) => viaVibest(name, { child: true }))
-await scenario("vibest: while another runs, agy models again and again", 20, (name) => besideModels(() => viaVibest(name, { child: true })))
+const child = (name) => viaVibest(name, { child: true })
+say("one through vibest", JSON.stringify((({ log, screen, ...r }) => r)(await child("vibest run: first"))))
 
-await scenario("agy: new folder", 20, direct)
+const late = async (label, files, ms, times, more = {}) => {
+  slow(files, ms)
+  await scenario("agy: " + label + " " + ms + " ms late", times, (s) => direct(s, { second: true, wait: 40000, ...more }))
+  slow()
+}
+await late("hooks.json", "hooks.json", 3000, 10)
+await late("hooks.json", "hooks.json", 1000, 10)
+await late("hooks.json", "hooks.json", 300, 10)
+await late("hooks.json", "hooks.json", 50, 10)
+await late("plugin.json", "plugin.json", 1000, 5)
+await late("plugins.json", HOME + "/.gemini/config/plugins.json", 1000, 5)
+await late("folder trusted before, hooks.json", "hooks.json", 1000, 5, { dir: SHOP })
+await late("trust answered after 8 s, hooks.json", "hooks.json", 1000, 5, { trustAfter: 8000 })
+await late("typed when ready, hooks.json", "hooks.json", 1000, 5, { typed: true })
+await late("typed 8 s after ready, hooks.json", "hooks.json", 1000, 5, { typed: true, typedAfter: 8000 })
+slow("hooks.json", 1000)
+await scenario("vibest run: hooks.json 1000 ms late", 2, (s) => viaVibest(s, { whole: true, child: true }))
+slow()
+const GLOBAL = HOME + "/.gemini/config/hooks.json", LIST = HOME + "/.gemini/config/plugins.json", list = read(LIST)
+fs.writeFileSync(GLOBAL, read(PLUGIN + "/vibest/hooks.json").replaceAll("./hook.sh", PLUGIN_FILES[1] + "/hook.sh"))
+fs.writeFileSync(LIST, '{"entries":[]}')
+await scenario("agy: hooks in ~/.gemini/config/hooks.json", 5, direct)
+await late("~/.gemini/config/hooks.json", GLOBAL, 1000, 5)
+fs.rmSync(GLOBAL); fs.writeFileSync(LIST, list)
+
+await scenario("vibest run: two at once", 20, child, 2)
+await scenario("vibest run: right after vibestd starts and lists the models", 20, async (name) => { await vibest(["server", "stop"]); await vibest(["server", "start"]); return child(name) })
 await scenario("agy: folder trusted before", 20, (name) => direct(name, { dir: SHOP }))
 await scenario("agy: two at once", 20, direct, 2)
 await scenario("agy: four at once", 20, direct, 4)
 await scenario("agy: beside agy models", 20, (name) => besideModels(() => direct(name)))
-await scenario("agy: trust answered after 4 s", 5, (name) => direct(name, { trustAfter: 4000 }))
 await scenario("agy: first start in a home", 20, (name) => {
   const home = "/tmp/homes/" + ++count
   fs.mkdirSync(home + "/.gemini/antigravity-cli/cache", { recursive: true }); fs.mkdirSync(home + "/.gemini/config")
@@ -191,18 +211,6 @@ await scenario("agy: first start in a home", 20, (name) => {
 })
 await scenario("agy: cold disk", 20, async (name) => { await sh(["sudo", "sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]); return direct(name) })
 await scenario("agy: busy computer (32 loops)", 20, (name) => busy(32, () => direct(name, { wait: 60000 })))
-await scenario("agy: busy computer, two at once", 20, (name) => busy(32, () => Promise.all([direct(name, { wait: 60000 }), direct(name, { wait: 60000 })])), 2, 1)
-
-for (const [file, ms, times] of [["hooks.json", 300, 5], ["hooks.json", 1000, 10], ["hooks.json", 3000, 10], ["plugin.json", 3000, 5], [HOME + "/.gemini/config/plugins.json", 3000, 5]]) {
-  const name = path.basename(file) + " opens " + ms + " ms late"
-  slow(file, ms)
-  await scenario("agy: " + name, times, (s) => direct(s, { second: true, wait: 40000 }))
-  slow()
-}
-slow("hooks.json", 3000)
-await scenario("agy: hooks.json 3000 ms late, folder trusted before", 5, (s) => direct(s, { dir: SHOP, second: true, wait: 40000 }))
-await scenario("agy: hooks.json 3000 ms late, message typed when ready", 5, (s) => direct(s, { typed: true, second: true, wait: 40000 }))
-await scenario("agy: hooks.json 3000 ms late, trust answered after 8 s", 5, (s) => direct(s, { trustAfter: 8000, second: true, wait: 40000 }))
-await scenario("vibest: hooks.json 3000 ms late", 2, (s) => viaVibest(s, { whole: true, child: true }))
-slow()
+await scenario("agy: busy computer (32 loops), two at once", 20, (name) => busy(32, () => Promise.all([direct(name, { wait: 60000 }), direct(name, { wait: 60000 })])), 2, 1)
+await scenario("vibest run: busy computer (32 loops), beside agy models", 20, (name) => busy(32, () => besideModels(() => child(name))))
 console.log("\nRESULTS\n" + results.join("\n"))
