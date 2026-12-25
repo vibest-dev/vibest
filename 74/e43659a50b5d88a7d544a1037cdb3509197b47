@@ -1,0 +1,27 @@
+packages/desktop/crates/client/src/content_search.rs
+  s_68c0f489b5e3a4::t_318abd8c7cfa4f 28
+  s_68c0f489b5e3a4::t_e5bae607327adf 29
+packages/desktop/crates/client/src/start.rs
+  s_68c0f489b5e3a4::t_93f82781cc8229 135-139,157-161,164-173,175-178
+  s_68c0f489b5e3a4::t_26c81e126ea1e8 151
+  s_68c0f489b5e3a4::t_333452ed5a96dc 52,54,129-134,140-150,152-156,162-163,174,179
+  s_68c0f489b5e3a4::t_44e822be3b9034 180-182
+walk.py
+  s_68c0f489b5e3a4::t_79edba7438351c 1,7,12-13,15-18,20-25,33-40,42-78,80-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "74e43659a50b5d88a7d544a1037cdb3509197b47",
+  "prompts": {},
+  "sessions": {
+    "s_68c0f489b5e3a4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8e91955e-db06-46f5-ad11-e2231409f8a9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
