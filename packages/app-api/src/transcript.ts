@@ -38,28 +38,12 @@ export const unsupportedOf = ({ messages: [message, ...others] }: Transcript): s
     : null
 }
 
-const userTexts = (messages: readonly Message[]) =>
-  messages.flatMap((m) =>
-    m.role === "user"
-      ? (m.metadata.delivered?.map(({ text }) => text) ?? m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
-      : [],
-  )
-
-const settled = (sent: readonly Sent[], page: Schema.Page, arrived: readonly Message[]) => {
-  if (page.waiting === undefined) {
-    const texts = userTexts(arrived)
-
-    return sent.filter((each) => each.way !== "asked" || !texts.some((text) => text.includes(each.text)))
-  }
-
-  const queued = page.waiting
-
-  return sent.filter(
+const settled = (sent: readonly Sent[], { waiting = [] }: Schema.Page) =>
+  sent.filter(
     (each) =>
       each.way !== "asked" ||
-      (each.rests && queued.some(({ failed, text }) => failed === undefined && text === each.text)),
+      (each.rests && waiting.some(({ failed, text }) => failed === undefined && text === each.text)),
   )
-}
 
 const missingFrom = (t: Transcript, page: Schema.Page) => {
   const known = new Set(t.messages.map(({ id }) => id))
@@ -79,7 +63,7 @@ export const firstPage = (page: Schema.Page, { sent } = EMPTY): Transcript => ({
   before: page.cursor.before,
   after: page.cursor.after,
   queued: page.waiting ?? null,
-  sent: settled(sent, page, page.messages),
+  sent: settled(sent, page),
 })
 
 export const withOlder = (t: Transcript, page: Schema.Page): Transcript => ({
@@ -99,7 +83,7 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript => {
     before: t.before,
     after: page.cursor.after ?? t.after,
     queued: page.waiting ?? null,
-    sent: settled(t.sent, page, missingFrom(t, page)),
+    sent: settled(t.sent, page),
   }
 }
 

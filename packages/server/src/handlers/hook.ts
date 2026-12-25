@@ -1,6 +1,7 @@
 import { Bus } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
+import { SessionChat } from "@vibest/core/session/chat"
 import { guardInputOf, requestOf } from "@vibest/core/session/replies"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
@@ -22,6 +23,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const integration = yield* Integration.Service
     const requests = yield* SessionRequests.Service
     const writing = yield* SessionWriting.Service
+    const chat = yield* SessionChat.Service
     const bus = yield* Bus.Service
 
     const transcriptChanged = (sessionId: Session.Id) => bus.publish(Session.Event.TranscriptChanged, { sessionId })
@@ -119,6 +121,14 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           )
 
           return HttpServerResponse.jsonUnsafe(answer)
+        }),
+      )
+      .handle("hook.chat", ({ params: { harness }, payload }) =>
+        Effect.gen(function* () {
+          const { row } = yield* checkedHarness("hook.chat", harness)
+          const request = yield* HttpServerRequest.HttpServerRequest
+
+          yield* chat.report(row.id, processOf(reader(request.headers)), payload)
         }),
       )
       .handle("hook.live", ({ params: { harness }, payload }) =>

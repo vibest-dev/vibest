@@ -1,0 +1,239 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+
+import type { Check } from "../check.ts"
+import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { askedOf } from "../requests.ts"
+import { expect, needs, row, runId, until } from "../world.ts"
+import { isolatedCore } from "./hc.ts"
+import { project } from "./inbox.ts"
+import { terminalControls } from "./terminal.ts"
+
+type Tool = { readonly function: { readonly name: string } }
+
+const askingModel = (tool: RegExp, input: Parameters<typeof toolCall>[2] = {}) => {
+  const told: Array<string> = []
+  const offered: Array<string> = []
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    fetch: async (req) => {
+      const { messages = [], tools = [] } = (await req.json()) as { messages?: Array<Message>; tools?: Array<Tool> }
+      const asking = tools.find((each) => tool.test(each.function.name))
+
+      if (asking) offered.splice(0, 1, JSON.stringify(asking))
+
+      const last = messages.at(-1)
+      const answered = last?.role === "tool"
+
+      if (answered) told.push(text(last))
+
+      const answer =
+        asking && !answered && text(last).includes("ask-now")
+          ? toolCall(`call-${messages.length}`, asking.function.name, input)
+          : reply(answered ? "WENT-ON" : "ok")
+
+      return new Response(entryRun(messages) ?? answer, { headers: sseHeaders })
+    },
+  })
+
+  return { url: `http://127.0.0.1:${server.port}/v1`, told, offered, stop: () => server.stop(true) }
+}
+
+const GROK_QUESTION = {
+  id: "color",
+  question: "Which color?",
+  prompt: "Which color?",
+  options: [
+    { id: "red", label: "Red", description: "Warm" },
+    { id: "blue", label: "Blue", description: "Cold" },
+  ],
+}
+
+const grokConfig = (url: string) => `[models]
+default = "local"
+[model.local]
+model = "local"
+name = "Local"
+base_url = "${url}"
+api_key = "none"
+api_backend = "chat_completions"
+`
+
+const ASKING_EXTENSION = `import { Type } from "typebox"
+
+export default (pi) =>
+  pi.registerTool({
+    name: "ask_person",
+    label: "Ask",
+    description: "Asks the person",
+    parameters: Type.Object({}),
+    execute: async (_id, _params, _signal, _onUpdate, ctx) => {
+      const color = await ctx.ui.select("Which color?", ["Red", "Blue"])
+      const sure = await ctx.ui.confirm("Delete it?", "The old file goes.")
+      const name = await ctx.ui.input("Which name?")
+
+      return { content: [{ type: "text", text: JSON.stringify({ color, sure, name }) }], details: {} }
+    },
+  })
+`
+
+const checks: ReadonlyArray<Check> = [
+  {
+    id: "S96-pi",
+    covers: ["S96"],
+    title:
+      "a Pi extension (fake model) asks for a choice, a yes or no and an input: each is listed while its dialog is open and the session needs an answer; answers through the api close the dialogs and reach the extension, and so do answers in the terminal, which empty the list",
+    run: async (w, evidence) => {
+      needs("hc", "pi")
+      const model = askingModel(/^ask_person$/)
+      const agentDir = await piDir(w, "pi-questions", model.url)
+      await fs.mkdir(path.join(agentDir, "extensions"), { recursive: true })
+      await fs.writeFile(path.join(agentDir, "extensions/ask.ts"), ASKING_EXTENSION)
+      const repo = await project(w, "questions")
+      await w.stopServer()
+      const core = await isolatedCore(w, w.config.pi, "questions")
+      w.ownRuntimes.add("hc")
+      const terminal = terminalControls(w, core, "")
+
+      try {
+        await w.entry({
+          cwd: repo,
+          runtime: "hc",
+          extra: ["--runtime", "hc"],
+          hc: { run: core.hc },
+          name: "questions-entry",
+        })
+
+        const id = await runId(
+          w,
+          {
+            harness: "pi",
+            flags: ["--runtime", "hc", "--env", `PI_CODING_AGENT_DIR=${agentDir}`],
+            prompt: "ask-now",
+          },
+          { cwd: repo, timeoutMs: 120_000 },
+        )
+
+        const at = { cwd: repo, env: {} }
+        const asked = askedOf(w, id, at, () => terminal.screen(id))
+
+        const toldLast = async (count: number) => {
+          await until("Pi went on with the answers", () => model.told.length === count, 30_000)
+          await until(
+            "the execution ended",
+            () =>
+              row<{ reply: string | null }>(
+                w,
+                "SELECT reply FROM execution WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                id,
+              )?.reply === "WENT-ON",
+            30_000,
+          )
+          await asked.none("The old file goes.")
+
+          return model.told.at(-1)
+        }
+
+        try {
+          await asked.shown("Which color?")
+          await asked.answer(["Blue"])
+          await asked.shown("The old file goes.")
+          await asked.answer(["Yes"])
+          await asked.shown("Which name?")
+          await asked.answer(["Ada"])
+          const outside = await toldLast(1)
+          expect(outside === '{"color":"Blue","sure":true,"name":"Ada"}', `answered through the api: ${outside}`)
+
+          await w.ok(["send", id, "--", "ask-now"], at)
+          await asked.shown("Which color?")
+          await terminal.pressKeys(id, ["down", "enter"])
+          await asked.shown("The old file goes.")
+          await terminal.pressKeys(id, ["down", "enter"])
+          await asked.shown("Which name?")
+          await terminal.typeText(id, "Grace")
+          await terminal.pressKeys(id, ["enter"])
+          const inside = await toldLast(2)
+          expect(inside === '{"color":"Blue","sure":false,"name":"Grace"}', `answered in the terminal: ${inside}`)
+        } finally {
+          await asked.note("the end")
+          await asked.write(evidence, "S96-pi")
+        }
+      } finally {
+        await w.stopServer()
+        await core.stop()
+        model.stop()
+      }
+    },
+  },
+  {
+    id: "S96-grok",
+    covers: ["S96"],
+    title:
+      "Grok Build (fake model) asks its question tool: only its terminal can answer, so the session needs an answer and no request is listed; after the answer in the terminal Grok goes on and the session needs none",
+    run: async (w, evidence) => {
+      needs("hc", "grok", "pi")
+      const model = askingModel(/question/i, { questions: [GROK_QUESTION] })
+      const home = path.join(w.root, "grok-home")
+      await fs.mkdir(home, { recursive: true })
+      await fs.writeFile(path.join(home, "config.toml"), grokConfig(model.url))
+      const repo = await project(w, "grok-questions")
+      await w.stopServer()
+      const core = await isolatedCore(w, w.config.pi, "grokask")
+      w.ownRuntimes.add("hc")
+      const terminal = terminalControls(w, core, "")
+
+      try {
+        await w.entry({
+          cwd: repo,
+          runtime: "hc",
+          extra: ["--runtime", "hc"],
+          hc: { run: core.hc },
+          name: "grokask-entry",
+        })
+
+        const id = await runId(
+          w,
+          {
+            harness: "grok",
+            flags: ["--runtime", "hc", "--env", `GROK_HOME=${home}`, "--env", "GROK_DISABLE_AUTOUPDATER=1"],
+            prompt: "ask-now",
+          },
+          { cwd: repo, timeoutMs: 120_000 },
+        )
+
+        const asked = askedOf(w, id, { cwd: repo, env: {} }, () => terminal.screen(id))
+
+        try {
+          await until(
+            "the question on screen",
+            async () => (await terminal.screen(id)).includes("Which color?"),
+            90_000,
+          )
+          await until("the session needs an answer", async () => (await asked.needs()) === "answer", 30_000)
+          await asked.note("asked")
+          expect(
+            (await asked.open()).length === 0,
+            `a request of Grok is listed: ${JSON.stringify(await asked.open())}`,
+          )
+
+          await terminal.pressKeys(id, ["down", "enter"])
+          await until("Grok went on with the answer", () => model.told.length === 1, 30_000)
+          await asked.none("Which color?")
+          expect(model.told[0]!.includes("Blue"), `answered in the terminal: ${model.told[0]}`)
+        } finally {
+          await asked.note(`the end: ${JSON.stringify({ told: model.told, offered: model.offered })}`)
+          await asked.write(evidence, "S96-grok")
+        }
+      } finally {
+        await w.stopServer()
+        await core.stop()
+        model.stop()
+      }
+    },
+  },
+]
+
+export default { source: import.meta.filename, checks }

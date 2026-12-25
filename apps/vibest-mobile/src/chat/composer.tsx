@@ -89,7 +89,12 @@ export function Composer({
         placeholder={empty ? "Ask, or describe a task" : "Send a follow-up"}
         tools={
           <>
-            <IconButton label="Add photos or files" name={ICONS.add} onPress={() => setSheet("attach")} />
+            <IconButton
+              label="Add photos or files"
+              name={ICONS.add}
+              onPress={() => setSheet("attach")}
+              testID="add-files"
+            />
             <View style={styles.settings}>
               {chosen === "" ? null : (
                 <Pressable
@@ -101,6 +106,7 @@ export function Composer({
                     setSheet("settings")
                   }}
                   style={({ pressed }) => [styles.setting, { opacity: pressed || chat.changing ? 0.55 : 1 }]}
+                  testID="settings"
                 >
                   <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.chosen}>
                     {chosen}

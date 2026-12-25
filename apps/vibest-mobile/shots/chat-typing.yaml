@@ -10,11 +10,13 @@ appId: dev.vibest.mobile
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: chat-rest
-- tapOn: "Message Move the orders"
+- tapOn:
+    id: message
 - inputText: "Try again, but count them first"
 - waitForAnimationToEnd
 - takeScreenshot: chat-typing
-- tapOn: Send
+- tapOn:
+    id: send-or-stop
 - waitForAnimationToEnd
 - takeScreenshot: chat-sent
 - extendedWaitUntil:
@@ -24,14 +26,15 @@ appId: dev.vibest.mobile
 - takeScreenshot: chat-answered
 - hideKeyboard:
     optional: true
-- tapOn: "GLM 5.4 .*"
+- tapOn:
+    id: settings
 - waitForAnimationToEnd
 - takeScreenshot: chat-settings
 - tapOn: GPT-6.3
 - back:
     optional: true
 - tapOn:
-    text: Add photos or files
+    id: add-files
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: chat-attach
