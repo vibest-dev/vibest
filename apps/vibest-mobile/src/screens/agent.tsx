@@ -9,7 +9,7 @@ import { useMarkSeen } from "@vibest/app-api/seen"
 import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native"
 import { KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
@@ -29,7 +29,7 @@ import { IOS } from "../platform.ts"
 import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { useToast } from "../toast.tsx"
-import { EmptyState, IconButton, Loading, press, Screen, Txt } from "../ui.tsx"
+import { Button, EmptyState, IconButton, Loading, press, Screen, Txt } from "../ui.tsx"
 
 const BOTTOM_GAP = 10
 
@@ -116,7 +116,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     })
   }, [agent, navigation])
 
-  const place = { environmentId, sessionId, open, toggle, show: setShown }
+  const place = useMemo(
+    () => ({ environmentId, sessionId, open, toggle, show: setShown }),
+    [environmentId, open, sessionId, toggle],
+  )
+
   const toEnd = useCallback(() => list.current?.toEnd(), [])
   const archived = session.state === "archived"
 
@@ -144,7 +148,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         <View style={[styles.middle, { paddingTop: top }]}>
           {failed ? (
             <EmptyState icon={ICONS.offline} title="Couldn't read the conversation">
-              <IconButton label="Try again" name={ICONS.retry} onPress={conversation.readNewer} />
+              <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
+                Try again
+              </Button>
             </EmptyState>
           ) : (
             <Loading label="Loading the conversation" />
