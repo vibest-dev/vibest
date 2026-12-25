@@ -1,0 +1,34 @@
+appId: com.android.chrome
+---
+- openLink:
+    link: ${LINK}
+    browser: true
+- runFlow:
+    when:
+      visible: "(?i)use without an account|stay signed out"
+    commands:
+      - tapOn: "(?i)use without an account|stay signed out"
+- tapOn:
+    text: "(?i)no thanks|got it"
+    optional: true
+- extendedWaitUntil:
+    visible: "Open the Vibest app"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 05-page
+- tapOn: "Open the Vibest app"
+- tapOn:
+    text: "(?i)continue|open|open app"
+    optional: true
+- extendedWaitUntil:
+    visible: "Connect to mini.tail1.ts.net.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 05-asked
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible: ".*shop.*"
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: 06-signed-in

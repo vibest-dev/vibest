@@ -1,122 +1,128 @@
-import { remoteLayer, promiseApi, type AppServices } from "@vibest/app-api/api"
-import { problemOf } from "@vibest/app-api/connection-problem"
-import { newQueryClient, AppProvider } from "@vibest/app-api/context"
-import { DEMO_URL, makeDemo } from "@vibest/app-api/demo"
-import { LiveStore } from "@vibest/app-api/live"
+import type { QueryClient } from "@tanstack/react-query"
+import { remoteLayer } from "@vibest/app-api/api"
+import { AppProvider, newQueryClient, type Notify } from "@vibest/app-api/context"
+import { DEMO_COMPUTERS, DEMO_URL, makeDemo } from "@vibest/app-api/demo"
+import { Fleet } from "@vibest/app-api/fleet"
 import type { Computer } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { type Layer, ManagedRuntime } from "effect"
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react"
-import { Alert } from "react-native"
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 
 import { useAppOpen } from "./app-open.ts"
-import { Connect } from "./connect.tsx"
+import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
-import { Note, Screen } from "./ui.tsx"
+import { readLastSeen, writeLastSeen } from "./last-seen.ts"
+import { useToast } from "./toast.tsx"
+import { Loading, Screen } from "./ui.tsx"
 
-const DisconnectContext = createContext<() => void>(() => undefined)
+const isDemo = (computers: readonly Computer[]): boolean => computers.some((each) => each.url === DEMO_URL)
 
-export const useDisconnect = () => useContext(DisconnectContext)
+const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fleet => {
+  if (isDemo(computers)) {
+    const demo = makeDemo()
 
-const alerts = {
-  done: () => undefined,
-  failed: (title: string, error: Error) => Alert.alert(title, error.message),
-}
+    return new Fleet(demo.links, demo.lastSeen)
+  }
 
-class SignedOutRelay {
-  live: LiveStore | undefined
-}
-
-const layerFor = (computer: Computer, relay: SignedOutRelay): Layer.Layer<AppServices> => {
-  const signedOut = { expired: () => relay.live?.signedOut() }
-
-  return computer.url === DEMO_URL ? makeDemo().layer(signedOut) : remoteLayer(computer, signedOut)
+  return new Fleet(
+    computers.map((computer) => ({ computer, layer: (signedOut) => remoteLayer(computer, signedOut) })),
+    readLastSeen(queryClient),
+  )
 }
 
 function Connected({
-  computer,
-  onDisconnect,
+  computers,
+  store,
+  onChanged,
   children,
 }: {
-  computer: Computer
-  onDisconnect: () => void
+  computers: readonly Computer[]
+  store: ComputerStore
+  onChanged: () => Promise<void>
   children: ReactNode
 }) {
+  const toast = useToast()
   const open = useAppOpen()
+  const demo = isDemo(computers)
 
-  const session = useMemo(() => {
-    const queryClient = newQueryClient()
-    const relay = new SignedOutRelay()
-    const runtime = ManagedRuntime.make(layerFor(computer, relay))
-    const api = promiseApi(runtime)
+  const { fleet, queryClient } = useMemo(() => {
+    const client = newQueryClient((error) => console.warn(error))
+    const opened = openFleet(computers, client)
 
-    const live = new LiveStore(api, invalidateFor(queryClient), undefined, undefined, (failure) =>
-      problemOf(failure, computer),
-    )
+    opened.hear(invalidateFor(client))
 
-    relay.live = live
-    void live.start()
-
-    return { services: { api, live, notify: alerts }, queryClient, runtime }
-  }, [computer])
+    return { fleet: opened, queryClient: client }
+  }, [computers])
 
   useEffect(() => {
-    if (open) session.services.live.resume()
-    else session.services.live.pause()
-  }, [session, open])
-
-  useEffect(() => {
-    const { live } = session.services
-
-    const stop = live.subscribe(() => {
-      if (live.expired) onDisconnect()
-    })
+    fleet.start()
 
     return () => {
-      stop()
-      live.stop()
-      void session.runtime.dispose()
+      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
+      void fleet.stop()
     }
-  }, [session, onDisconnect])
+  }, [demo, fleet, queryClient])
+
+  useEffect(() => {
+    if (open) {
+      fleet.resume()
+
+      return
+    }
+
+    if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
+    fleet.pause()
+  }, [demo, fleet, open, queryClient])
+
+  const services = useMemo(() => {
+    const notify: Notify = {
+      done: (title) => toast({ text: title }),
+      failed: (title) => toast({ text: title, failed: true }),
+    }
+
+    return { api: fleet.api, live: fleet, notify }
+  }, [fleet, toast])
+
+  const shared = useMemo<Computers>(
+    () => ({
+      list: demo ? DEMO_COMPUTERS : computers,
+      demo,
+      refresh: onChanged,
+      remove: (id) => store.remove(id).then(onChanged),
+      showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(onChanged),
+      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(onChanged),
+      lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+    }),
+    [computers, demo, fleet, onChanged, store],
+  )
 
   return (
-    <AppProvider queryClient={session.queryClient} services={session.services}>
-      {children}
-    </AppProvider>
+    <ComputersContext value={shared}>
+      <AppProvider queryClient={queryClient} services={services}>
+        {children}
+      </AppProvider>
+    </ComputersContext>
   )
 }
 
 export function Connection({ store, children }: { store: ComputerStore; children: ReactNode }) {
-  const [computers, setComputers] = useState<readonly Computer[]>()
-  const computer = computers?.at(-1)
+  const [computers, setComputers] = useState<readonly Computer[] | null>(null)
+  const refresh = useCallback(() => store.read().then(setComputers), [store])
 
-  useEffect(() => {
-    void store.read().then(setComputers)
-  }, [store])
+  useEffect(() => void refresh(), [refresh])
 
-  const disconnect = useMemo(
-    () => () => {
-      if (computer !== undefined) void store.remove(computer.id).then(() => store.read().then(setComputers))
-    },
-    [store, computer],
-  )
-
-  if (computers === undefined) {
+  if (computers === null) {
     return (
       <Screen>
-        <Note>Loading…</Note>
+        <Loading />
       </Screen>
     )
   }
 
-  if (computer === undefined)
-    return <Connect onConnected={(added) => setComputers([...computers, added])} store={store} />
-
   return (
-    <DisconnectContext value={disconnect}>
-      <Connected computer={computer} onDisconnect={disconnect}>
-        {children}
-      </Connected>
-    </DisconnectContext>
+    <Connected computers={computers} onChanged={refresh} store={store}>
+      {children}
+    </Connected>
   )
 }

@@ -12,6 +12,8 @@ export const Model = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
   default: Schema.Boolean,
+  resolved: Schema.optionalKey(Schema.String),
+  efforts: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 export type Model = typeof Model.Type
@@ -40,6 +42,8 @@ export const normalizeModels = (
       name: r.name || r.model,
       description: r.description ?? "",
       default: r.default,
+      ...(r.resolved !== undefined && { resolved: r.resolved }),
+      ...(r.efforts !== undefined && { efforts: r.efforts }),
     }))
     .filter((m) => !provider || m.provider === provider)
     .toArray()

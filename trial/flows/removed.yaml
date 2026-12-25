@@ -1,0 +1,11 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "Signed out"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 14-signed-out
+- tapOn: "Sign in again"
+- extendedWaitUntil:
+    visible: "Scan the code"
+    timeout: 30000
