@@ -1,7 +1,7 @@
 import { EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } from "@vibest/schema/environment"
 import { LocalPath } from "@vibest/schema/local-path"
 import { CloneFailed, CloneStep, ProjectArchiveRefused, ProjectCreateFailed, Project } from "@vibest/schema/project"
-import { ProjectNotFound } from "@vibest/schema/project"
+import { ProjectFolderRefused, ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -21,7 +21,14 @@ const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Project.AddInput,
     success: Project.Info,
-    error: [Forbidden, NotInRepository, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
+    error: [
+      Forbidden,
+      NotInRepository,
+      ProjectFolderRefused,
+      EnvironmentNotFound,
+      EnvironmentUnavailable,
+      EnvironmentIncompatible,
+    ],
   }).pipe(described("Open project", "agent")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: LocalPath },
