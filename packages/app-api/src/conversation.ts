@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react"
 import type { SessionRequest } from "./api.ts"
 import { useRequests } from "./requests.ts"
 import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
-import { saidNow, unsupportedOf, useTranscript, waitingOf } from "./transcript.ts"
+import { saidNow, unsupportedOf, useTranscript, waitingOf, writingRows } from "./transcript.ts"
 import { turnsOf } from "./turns.ts"
 
 const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
@@ -15,11 +15,16 @@ const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
   return rows.map((row) => replaceEqualDeep(known.get(row.key), row))
 }
 
-export const useConversation = (session: SessionRequest, status: AgentStatus, readsAbove: boolean) => {
+interface Reader {
+  readonly above: boolean
+  readonly watches: boolean
+}
+
+export const useConversation = (session: SessionRequest, status: AgentStatus, { above, watches }: Reader) => {
   const works = status === "working"
-  const reading = useTranscript(session.sessionId, session.environmentId, works)
+  const reading = useTranscript(session.sessionId, session.environmentId, works, watches)
   const asking = useRequests(session)
-  const { transcript } = reading
+  const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const before = useRef<readonly Row[]>([])
 
@@ -34,17 +39,24 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, re
   if (went !== going) {
     setWent(going)
 
-    if (readsAbove && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
+    if (above && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
   }
+
+  const doing = doingOf(status, turns, asking.requests)
+  const since = doing?.type === "works" ? doing.since : undefined
 
   const rows = useMemo(() => {
     before.current = kept(before.current, [
       ...turns.flatMap((turn) => turnRows(turn, open)),
       ...(transcript === null ? [] : saidNow(transcript)),
+      ...(transcript === null ? [] : writingRows(writing)),
+      ...(since === undefined
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } } as const]),
     ])
 
     return before.current
-  }, [open, transcript, turns])
+  }, [open, since, transcript, turns, writing])
 
   const last = transcript?.messages.at(-1)
 
@@ -57,9 +69,9 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, re
       setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
     waiting: transcript === null ? [] : waitingOf(transcript),
     unsupported: transcript === null ? null : unsupportedOf(transcript),
-    doing: doingOf(status, turns, asking.requests),
+    doing,
     busy: BUSY[status],
-    newest: last === undefined ? "" : `${last.id}/${last.parts.length}`,
+    newest: last === undefined ? "" : `${last.id}/${last.parts.length}/${writing.length}`,
   }
 }
 

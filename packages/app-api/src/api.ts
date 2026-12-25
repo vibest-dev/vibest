@@ -51,7 +51,10 @@ export class VibestClient extends Context.Service<VibestClient, Client>()("@vibe
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
-  { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
+  {
+    readonly subscribe: Stream.Stream<EventStream.Item, unknown>
+    readonly writing: (sessionId: string) => Stream.Stream<Transcript.Live, unknown>
+  }
 >()("@vibest/app-api/LiveEvents") {}
 
 export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()(
@@ -133,6 +136,8 @@ export const liveEventsLayer = Layer.effect(
       Stream.map((event) => event.data),
       knownEvents,
     ),
+    writing: (sessionId) =>
+      Stream.unwrap(client["server.session"]["experimental.session.live"]({ params: { sessionId } })),
   })),
 )
 
@@ -524,6 +529,17 @@ export const promiseApi = (
           ),
           on(target(environmentId)),
         ),
+      ),
+    followWriting: (
+      { sessionId, environmentId }: SessionRequest,
+      each: (live: Transcript.Live) => void,
+      signal: AbortSignal,
+    ): Promise<void> =>
+      runtime.runPromise(
+        Effect.flatMap(LiveEvents, (live) =>
+          Stream.runForEach(live.writing(sessionId), (now) => Effect.sync(() => each(now))),
+        ).pipe(on(target(environmentId))),
+        { signal },
       ),
     follow: (each: (item: EventStream.Item) => void, signal: AbortSignal): Promise<void> =>
       runtime.runPromise(

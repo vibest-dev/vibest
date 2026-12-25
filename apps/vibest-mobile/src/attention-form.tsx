@@ -74,7 +74,7 @@ function Choice({ node, host }: { node: Extract<Drawn, { kind: "choice" }>; host
     )
   }
 
-  const icons = node.many ? [ICONS.boxOn, ICONS.boxOff] : [ICONS.radioOn, ICONS.radioOff]
+  const icons = node.many ? [ICONS.checked, ICONS.unchecked] : [ICONS.chosen, ICONS.open]
 
   return (
     <Section>

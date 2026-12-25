@@ -82,13 +82,6 @@ export const enteredOf = ({ text, files }: Draft, { commands, terminalCommands }
     : { type: "message" }
 }
 
-export const withCommand = (name: string, draft: string, offered: Commands) => {
-  const entered = enteredOf({ text: draft, files: [] }, offered)
-  const args = entered.type === "control" && entered.control.type === "command" ? entered.control.args : draft
-
-  return `/${name} ${args}`
-}
-
 const askedFor = (control: Chat.Control, models: readonly HarnessModel[]) => {
   switch (control.type) {
     case "model":
@@ -277,7 +270,7 @@ export const useChat = ({
     },
     detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
     say: setProblem,
-    choose: (name: string) => setDraft((now) => ({ ...now, text: withCommand(name, now.text, chat) })),
+    reuse: (text: string) => putBack({ text, files: [] }),
     change: (control: Chat.Control) => {
       clear()
       change.mutate({ control, text: "" })

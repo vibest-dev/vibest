@@ -37,6 +37,9 @@ export const Question = Schema.Struct({
   header: Schema.optionalKey(Schema.String),
   options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
   multiple: Schema.Boolean,
+  ownWords: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "false when only the options are an answer; absent, the person's own words are one too",
+  }),
 }).annotate({ identifier: "SessionRequestQuestion" })
 
 export type Question = typeof Question.Type

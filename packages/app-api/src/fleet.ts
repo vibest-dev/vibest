@@ -258,19 +258,16 @@ export class Fleet implements Live {
   }
 
   routedLayer(): Layer.Layer<AppServices> {
-    const httpFor = (environmentId = "") => {
-      const host = hostOf(this.seen(), environmentId)
+    const services = Effect.flatMap(Target, (headers) => {
+      const host = hostOf(this.seen(), headers[ENVIRONMENT_ID_HEADER] ?? "")
 
-      return host === undefined
-        ? Effect.never
-        : Effect.map(host.runtime.contextEffect, (services) => Context.get(services, ReadyHttp))
-    }
+      return host === undefined ? Effect.never : host.runtime.contextEffect
+    })
 
     const routed = HttpClient.makeWith<never, never, HttpClientError.HttpClientError, never>(
       (request) =>
         Effect.gen(function* () {
-          const headers = yield* Target
-          const http = yield* httpFor(headers[ENVIRONMENT_ID_HEADER])
+          const http = Context.get(yield* services, ReadyHttp)
 
           return yield* http.execute(yield* request)
         }),
@@ -279,7 +276,11 @@ export class Fleet implements Live {
 
     return Layer.merge(
       readyClientLayer.pipe(Layer.provideMerge(Layer.succeed(ReadyHttp, routed))),
-      Layer.succeed(LiveEvents, { subscribe: Stream.never }),
+      Layer.succeed(LiveEvents, {
+        subscribe: Stream.never,
+        writing: (sessionId) =>
+          Stream.unwrap(Effect.map(services, (each) => Context.get(each, LiveEvents).writing(sessionId))),
+      }),
     )
   }
 }

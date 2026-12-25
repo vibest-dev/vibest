@@ -1,7 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
 import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
-import { Children, type ReactNode, type Ref, useState } from "react"
+import { Children, type ReactNode, useState } from "react"
 import {
   ActivityIndicator,
   type ColorValue,
@@ -72,13 +72,11 @@ export function Screen({
   form = false,
   footer,
   onRefresh,
-  ref,
 }: {
   children: ReactNode
   form?: boolean
   footer?: ReactNode
   onRefresh?: () => Promise<void>
-  ref?: Ref<ScrollView>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -96,7 +94,6 @@ export function Screen({
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
-      ref={ref}
       refreshControl={
         onRefresh === undefined ? undefined : (
           <RefreshControl
@@ -600,6 +597,7 @@ export function IconButton({
   onPress,
   color,
   disabled,
+  size = 22,
   testID,
 }: {
   name: IconName
@@ -607,6 +605,7 @@ export function IconButton({
   onPress: () => void
   color?: ColorValue
   disabled?: boolean
+  size?: number
   testID?: string
 }) {
   const theme = useTheme()
@@ -627,7 +626,7 @@ export function IconButton({
       ]}
       testID={testID}
     >
-      <Icon color={color ?? theme.foreground} name={name} size={22} />
+      <Icon color={color ?? theme.foreground} name={name} size={size} />
     </Pressable>
   )
 }
