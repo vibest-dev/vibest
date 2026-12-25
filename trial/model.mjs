@@ -1,5 +1,7 @@
 // A model without an account, for walking through Vibest with the real programs: it does what the last message of the
-// person says, in the words of ASKS. It speaks the protocol of Claude Code and the one of Pi, OpenCode and Grok Build.
+// person says, in the words of ASKS. It speaks the protocol of Claude Code, the one of Pi, OpenCode and Grok Build, and
+// the one of Antigravity. GET /link answers a new link to sign a phone in with.
+import childProcess from "node:child_process"
 import fs from "node:fs"
 import http from "node:http"
 
@@ -58,7 +60,7 @@ const ASKS = [
   [/what is in the picture/i, [{ say: "" }]],
   [/open a form/i, [{ shell: `printf %s ${quote(FORM)} > /tmp/form.a2ui && vibest attention open 'How long should somebody stay signed in?' --ui /tmp/form.a2ui` }, { say: "I wait for your answer in Attention." }]],
   [/start a helper/i, [{ shell: "vibest run --title 'Read the project' -- 'Read the project'" }, { say: "A helper reads the project now." }]],
-  [/wait a while/i, [{ shell: "sleep 45" }, { say: "I waited 45 seconds." }]],
+  [/wait a while/i, [{ shell: "node wait.mjs" }, { say: "The warehouse answered." }]],
 ]
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
@@ -81,33 +83,47 @@ const next = (all) => {
 }
 
 const known = (tools) =>
-  tools.map((t) => {
+  tools.flatMap((t) => t.functionDeclarations ?? t.function_declarations ?? [t]).map((t) => {
     const f = t.function ?? t
-    const schema = f.parameters ?? f.input_schema ?? {}
+    const schema = f.parameters ?? f.input_schema ?? f.parametersJsonSchema ?? f.parameters_json_schema ?? {}
 
     return { name: f.name, fields: schema.properties ?? {}, required: schema.required ?? [] }
   })
 const filled = (tool, given) =>
   Object.fromEntries(
     [...new Set([...Object.keys(given), ...tool.required])].map((name) => {
-      const type = tool.fields[name]?.type
+      const type = String(tool.fields[name]?.type).toLowerCase()
+
+      if (/^cwd$/i.test(name)) return [name, given[name] ?? process.env.PROJECT ?? process.cwd()]
 
       return [name, given[name] ?? (type === "boolean" ? false : type === "number" || type === "integer" ? 60000 : type === "array" ? [] : "Run a command")]
     }),
   )
 const field = (tool, pattern) => Object.keys(tool.fields).find((name) => pattern.test(name))
+const command = (tool) => field(tool, /^command(_?line)?$/i)
+
+// The question in the words of the program's own tool.
+const asked = (tool) => {
+  const wanted = tool.fields.questions?.items?.properties ?? {}
+  const all = { ...QUESTION, id: "day", prompt: QUESTION.question, multiple: false, allow_multiple: false, options: QUESTION.options.map((option, n) => ({ id: `option-${n + 1}`, ...option })) }
+  const options = wanted.options?.items?.properties
+  const pick = (given, fields) => Object.fromEntries(Object.entries(given).filter(([name]) => fields[name]))
+
+  if (Object.keys(wanted).length === 0) return QUESTION
+  return { ...pick(all, wanted), options: all.options.map((option) => pick(option, options ?? option)) }
+}
 
 // The call of the program's own tool for a step, whatever the program calls it.
 const callOf = (step, tools) => {
   const able = known(tools)
 
   if (step.shell !== undefined) {
-    const tool = able.find((t) => t.fields.command && /^(bash|shell|run_terminal)/i.test(t.name)) ?? able.find((t) => t.fields.command)
+    const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
 
-    return tool && { name: tool.name, input: filled(tool, { command: step.shell }) }
+    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell }) }
   }
   if (step.write !== undefined) {
-    const tool = able.find((t) => /^(write|write_file|create_file)$/i.test(t.name) && field(t, /content/i))
+    const tool = able.find((t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i))
 
     if (tool === undefined) return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}` }, tools)
     const absolute = process.env.PROJECT ? `${process.env.PROJECT}/${step.write[0]}` : step.write[0]
@@ -116,8 +132,9 @@ const callOf = (step, tools) => {
   }
   if (step.question !== undefined) {
     const tool = able.find((t) => /question/i.test(t.name) && t.fields.questions)
+    const own = able.find((t) => t.name === "ask_person")
 
-    return tool && { name: tool.name, input: { questions: [step.question] } }
+    return tool ? { name: tool.name, input: { questions: [asked(tool)] } } : own && { name: own.name, input: {} }
   }
 }
 
@@ -188,6 +205,42 @@ const anthropic = async (response, body, step, call) => {
   response.end()
 }
 
+const gemini = async (response, step, call, stream) => {
+  const answer = (parts, more = {}) => ({ candidates: [{ index: 0, content: { role: "model", parts }, ...more }], usageMetadata: { promptTokenCount: usage.input, candidatesTokenCount: usage.output, totalTokenCount: usage.input + usage.output }, modelVersion: "local" })
+  const last = call ? [{ functionCall: { id: `call_${Date.now()}`, name: call.name, args: call.input }, thoughtSignature: "c2ln" }] : []
+
+  if (!stream) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify(answer([{ text: step.say ?? "" }, ...last], { finishReason: "STOP" })))
+    return
+  }
+
+  const line = (...given) => response.write(`data: ${JSON.stringify(answer(...given))}\n\n`)
+  response.writeHead(200, { "content-type": "text/event-stream" })
+  if (step.think) line([{ text: step.think, thought: true }])
+  for (const part of words(step.say ?? "")) {
+    if (response.destroyed) return
+    line([{ text: part }])
+    await sleep(step.slow ? 60 : 15)
+  }
+  line(last.length > 0 ? last : [{ text: "" }], { finishReason: "STOP" })
+  response.end()
+}
+
+const ofGemini = ({ role, parts = [] }) => ({
+  role: role === "model" ? "assistant" : "user",
+  content: parts.map((part) => (part.functionResponse ? { type: "tool_result" } : part.inlineData ? { type: "image" } : { type: "text", text: part.text ?? "" })),
+})
+
+const offered = new Set()
+const noteTools = (tools) => {
+  const names = known(tools).map((t) => t.name).join()
+
+  if (offered.has(names)) return
+  offered.add(names)
+  fs.writeFileSync(`${LOG}.tools-${offered.size}.json`, JSON.stringify(tools, null, 1))
+}
+
 http
   .createServer(async (request, response) => {
     let raw = ""
@@ -198,18 +251,27 @@ http
       response.end(JSON.stringify(value))
     }
 
+    if (url.pathname === "/link") {
+      const { stdout, stderr } = childProcess.spawnSync("vibest", ["web", "--no-open"], { encoding: "utf8" })
+
+      return json({ link: stdout.trim(), problem: stderr.trim() })
+    }
     if (request.method !== "POST") return json({ object: "list", data: ["local", "local-large"].map((id) => ({ id, object: "model" })) })
     if (url.pathname.endsWith("/count_tokens")) return json({ input_tokens: usage.input })
+    if (url.pathname.endsWith(":countTokens")) return json({ totalTokens: usage.input })
 
     const body = JSON.parse(raw || "{}")
-    const { messages = [], tools = [] } = body
+    const { tools = [] } = body
+    const messages = body.messages ?? (body.contents ?? []).map(ofGemini)
+    noteTools(tools)
     // A request without a shell tool is a side question, such as a title for the conversation.
-    const side = !known(tools).some((t) => t.fields.command)
+    const side = !known(tools).some(command)
     const step = side ? { say: "Work on the shop" } : next(messages)
     const call = side ? undefined : callOf(step, tools)
     const said = call === undefined && step.say === undefined ? { say: "This program has no way to do that." } : step
     fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, text: text(messages.at(-1)).slice(-300), step: said, call }) + "\n")
     await sleep(300)
+    if (body.contents) return gemini(response, said, call, url.pathname.endsWith(":streamGenerateContent"))
     await (url.pathname.endsWith("/messages") ? anthropic : openai)(response, body, said, call)
   })
   .listen(PORT, "127.0.0.1", () => console.log(`model on 127.0.0.1:${PORT}`))

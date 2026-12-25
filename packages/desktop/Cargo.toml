@@ -39,6 +39,7 @@ http-body = "1"
 http-body-util = { version = "0.1", features = ["channel"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 notify = "9"
+qrcodegen = "1.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }

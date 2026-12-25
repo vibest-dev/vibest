@@ -127,6 +127,7 @@ export const EphemeralDefinitions = Event.inventory(
   AutomationChanged,
   Session.Event.TranscriptChanged,
   Session.Event.RequestChanged,
+  Session.Event.ChatChanged,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,
@@ -180,7 +181,7 @@ const dropProjection = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const objects = yield* sql<{ type: string; name: string }>`SELECT type, name FROM sqlite_schema
       WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'
-        AND tbl_name NOT IN ('event', 'event_sequence', 'kv', ${MIGRATION_TABLE}, 'automation', 'workflow_run', 'workflow_step')
+        AND tbl_name NOT IN ('event', 'event_sequence', 'kv', ${MIGRATION_TABLE}, 'automation', 'workflow_run', 'workflow_step', 'device')
       ORDER BY type = 'index'`
 
     for (const object of objects)

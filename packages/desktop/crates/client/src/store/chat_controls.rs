@@ -1,0 +1,207 @@
+//! What the person changes about an agent from its chat: what it runs with, and the messages it has not taken yet.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use vibest_api::Error;
+use vibest_api::types::{
+    HarnessModel, HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatControl,
+    SessionSendInputDelivery, SessionTakenBack,
+};
+use vibest_state::composer::{Attached, Letter};
+use vibest_state::runs::{Runs, Used, runs, used};
+
+use super::Store;
+
+/// What an agent runs with, as vibestd said it last.
+#[derive(Default)]
+pub(super) struct Running {
+    is_asked: bool,
+    chat: Option<SessionChat>,
+    /// The changes that were asked for here and are not made yet, by their ids.
+    asked: Vec<String>,
+}
+
+impl Store {
+    /// What the agent in a pane runs with, and what can be chosen; None as long as that is not known.
+    pub fn runs(&self, pane: &str) -> Option<Runs> {
+        let chat = self.reading(pane)?.running.chat.as_ref()?;
+        let models = self.models.get(&self.models_key(pane)?);
+        Some(runs(chat, models.map_or(&[], Vec::as_slice)))
+    }
+
+    /// How much of its context the agent in a pane uses; None as long as that is not known.
+    pub fn used(&self, pane: &str) -> Option<Used> {
+        used(self.reading(pane)?.running.chat.as_ref()?)
+    }
+
+    /// Asks the agent in a pane for another model or effort.
+    pub fn control(&mut self, pane: &str, control: SessionChatControl) {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        let answer = async move { client.session_control(&target, &session_id, &control).await };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<SessionChatAsked, Error>| match answer {
+            Ok(asked) => {
+                if let Some(reading) = store.reading_mut(&pane) {
+                    reading.running.asked.push(asked.control_id.clone());
+                    if let Some(chat) = &mut reading.running.chat {
+                        chat.controls.push(asked);
+                    }
+                }
+                store.read_runs(&pane);
+            }
+            Err(error) => store.fail(NOT_CHANGED, error.message()),
+        };
+        self.after(answer, take).detach();
+    }
+
+    /// Reads what the agent in a pane runs with, unless that was done.
+    pub(super) fn know_runs(&mut self, pane: &str) {
+        if self.reading(pane).is_some_and(|reading| !reading.running.is_asked) {
+            self.read_runs(pane);
+        }
+    }
+
+    pub(super) fn read_runs(&mut self, pane: &str) {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        let Some(reading) = self.reading_mut(pane) else { return };
+        reading.running.is_asked = true;
+        let answer = async move { client.session_chat(&target, &session_id).await };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<SessionChat, Error>| {
+            // An older vibestd does not say it: then the chat goes without.
+            let Ok(chat) = answer else { return };
+            let Some(reading) = store.reading_mut(&pane) else {
+                return;
+            };
+            for why in reading.running.take(chat) {
+                store.fail(NOT_CHANGED, why);
+            }
+            store.read_models(&pane);
+        };
+        self.after(answer, take).detach();
+    }
+
+    /// Reads once which models the harness of a session has.
+    fn read_models(&mut self, pane: &str) {
+        let Some(key) = self.models_key(pane).filter(|key| !self.models.contains_key(key)) else {
+            return;
+        };
+        let Some((client, target, _)) = self.session_call(pane) else {
+            return;
+        };
+        self.models.insert(key.clone(), vec![]);
+        let (_, harness, provider) = key.clone();
+        let answer = async move { client.harness_models(&target, &harness, provider.as_deref()).await };
+        let take = move |store: &mut Self, answer: Result<HarnessModelPage, Error>| match answer {
+            Ok(page) => drop(store.models.insert(key, page.data)),
+            // The model goes by its id until the next look.
+            Err(_) => drop(store.models.remove(&key)),
+        };
+        self.after(answer, take).detach();
+    }
+
+    fn models_key(&self, pane: &str) -> Option<ModelsOf> {
+        let session = self.session_at(pane)?;
+        let of = &session.session;
+        Some((session.environment_id().into(), of.harness.clone(), of.provider.clone()))
+    }
+
+    /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
+    pub fn take_back(&mut self, pane: &str, message_id: i64) {
+        self.bring_back(pane, message_id, Self::give_back);
+    }
+
+    /// Sends a message that waits for the end of the turn once more, for the agent's next step.
+    pub fn send_now(&mut self, pane: &str, message_id: i64) {
+        self.bring_back(pane, message_id, |store, pane, letter| {
+            let now = Some(SessionSendInputDelivery::Steer);
+            if let Err(letter) = store.send_letter(pane, letter, now) {
+                store.give_back(pane, letter);
+            }
+        });
+    }
+
+    fn give_back(&mut self, pane: &str, letter: Letter) {
+        self.returned.push((pane.into(), letter));
+    }
+
+    pub fn has_returned(&self) -> bool {
+        !self.returned.is_empty()
+    }
+
+    /// The messages that came back since, each with its pane, for the fields.
+    pub fn take_returned(&mut self) -> Vec<(String, Letter)> {
+        std::mem::take(&mut self.returned)
+    }
+
+    fn bring_back(&mut self, pane: &str, message_id: i64, then: fn(&mut Self, &str, Letter)) {
+        let call = self.session_call(pane);
+        let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
+            return;
+        };
+        // One that vibestd never had is only here.
+        if let Some(letter) = chat.take_back(message_id) {
+            return then(self, pane, letter);
+        }
+        let Some((client, target, session_id)) = call else {
+            return;
+        };
+        chat.hide(message_id, true);
+        let answer = async move {
+            client
+                .session_take_back(&target, &session_id, message_id)
+                .await
+                .map(letter)
+        };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
+            Ok(letter) => then(store, &pane, letter),
+            Err(error) => {
+                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.hide(message_id, false);
+                }
+                store.fail("Couldn't take the message back", error.message());
+                store.refresh_chat(&pane);
+            }
+        };
+        self.after(answer, take).detach();
+    }
+}
+
+const NOT_CHANGED: &str = "Couldn't change what the agent runs with";
+
+/// A harness on a machine, with the provider it was started with.
+pub(super) type ModelsOf = (String, String, Option<String>);
+
+impl Running {
+    /// Keeps what vibestd says now, and gives why changes failed that were asked for here.
+    fn take(&mut self, chat: SessionChat) -> Vec<String> {
+        let mut whys = vec![];
+        self.asked.retain(|id| {
+            let Some(asked) = chat.controls.iter().find(|asked| asked.control_id == *id) else {
+                return true;
+            };
+            if asked.status == SessionChatAskedStatus::Failed {
+                whys.push(asked.text.clone().unwrap_or_else(|| "The agent did not say why".into()));
+            }
+            asked.status == SessionChatAskedStatus::Waiting
+        });
+        self.chat = Some(chat);
+        whys
+    }
+}
+
+fn letter(back: SessionTakenBack) -> Letter {
+    let files = back.files.into_iter().filter_map(|file| {
+        let bytes = STANDARD.decode(file.content).ok()?.into();
+        Some(Attached { name: file.name, bytes })
+    });
+    Letter {
+        text: back.text,
+        files: files.collect(),
+    }
+}

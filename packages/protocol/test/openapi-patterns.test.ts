@@ -115,6 +115,7 @@ const PATH_PARAMETERS = new Set([
   "workflowRunId",
   "issueId",
   "attentionId",
+  "messageId",
   "requestId",
   "harness",
   "environmentId",
@@ -124,6 +125,7 @@ const PATH_PARAMETERS = new Set([
   "integrationId",
   "attemptId",
   "credentialId",
+  "deviceId",
 ])
 
 const ACTOR_TYPES = new Set(["session", "user", "plugin", "vibest"])
@@ -141,6 +143,7 @@ const ENTITIES = new Set([
   "workflowStep",
   "credential",
   "attempt",
+  "device",
 ])
 
 const RULES = ".agents/rules/http-api-and-naming.md"

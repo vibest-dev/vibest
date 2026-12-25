@@ -6,19 +6,37 @@ appId: dev.vibest.mobile
 - extendedWaitUntil:
     visible: Try the demo
     timeout: 60000
-- tapOn: Server URL
-- inputText: ${URL}
-- tapOn: Token
-- inputText: ${TOKEN}
-- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: connect
+- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link)}
+- openLink: vibest://connect?link=${output.link}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: "Connect to .*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: connect-link
 - tapOn:
     text: Connect
-    index: 1
+    below: "Connect to .*"
 - extendedWaitUntil:
-    visible: shop
-    timeout: 30000
-- takeScreenshot: 01-projects
-- tapOn: shop
-- tapOn: Agents
+    visible:
+      id: "agent-.*"
+    timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: 02-agents
+- takeScreenshot: home
+- tapOn:
+    id: "agent-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: home-opened

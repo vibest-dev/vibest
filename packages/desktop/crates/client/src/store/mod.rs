@@ -9,6 +9,8 @@
 
 mod agents;
 mod chat;
+mod chat_controls;
+mod chat_live;
 mod issues;
 mod launch;
 mod links;
@@ -31,10 +33,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
+use vibest_api::types::HarnessModel;
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::chat::Views;
+use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
@@ -193,6 +197,10 @@ pub struct Store {
     issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
+    /// The models that the harness of a conversation on screen has.
+    models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
+    /// The messages that came back and are not in their fields yet, each with its pane.
+    returned: Vec<(String, Letter)>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
@@ -257,6 +265,8 @@ impl Store {
             kept: Saved::new(),
             issue: None,
             chats: vec![],
+            models: HashMap::new(),
+            returned: vec![],
             news: broadcast::Sender::new(1),
             views: Views::default(),
         };

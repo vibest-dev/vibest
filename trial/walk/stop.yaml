@@ -1,0 +1,18 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Write a long answer
+- extendedWaitUntil:
+    visible: ".*asks for plant 6 .*"
+    timeout: 60000
+- takeScreenshot: ${WHO}-writes
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "Stopped after.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-stopped

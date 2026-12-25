@@ -1,0 +1,39 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /ask/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe/att_000000000001DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Approve"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ask
+- tapOn: Ask for changes
+- waitForAnimationToEnd
+- takeScreenshot: ask-blocked
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /ask/00000000-0000-4000-8000-000000000002/prj_000000000004DemoDemoDemoDe/att_000000000002DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Keep each backup for"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ask-choices
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ask-choices-end
+- tapOn: Set it up
+- waitForAnimationToEnd
+- takeScreenshot: ask-sent
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /agent/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe/ses_000000000001DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Answer"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ask-in-conversation

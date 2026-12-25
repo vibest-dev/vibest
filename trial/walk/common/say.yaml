@@ -1,0 +1,9 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: message
+- inputText: ${TEXT}
+- tapOn:
+    id: send-or-stop
+- hideKeyboard:
+    optional: true

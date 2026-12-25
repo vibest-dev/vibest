@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# phone.sh android|iphone <app>: walks through the phone app against the vibestd that world.sh started, with the flows in
-# trial/walk, in their order. Pictures go to $OUT/<system>.
+# phone.sh android|iphone <app>: walks through the phone app against the vibestd that world.sh started: signs in with a
+# link, then does with the agent of each program in $WHO what a person does ($ACTS, the flows in trial/walk). Pictures go to
+# $OUT/<system>, what Maestro kept of it to $OUT/maestro. An act that fails does not stop the next.
 set -uo pipefail
 system=$1 app=$2
 here=$(cd "$(dirname "$0")" && pwd)
-url=$(jq -r .url "$OUT/server.json") port=$(jq -r .port "$OUT/server.json") token=$(jq -r .token "$OUT/server.json")
+port=$(jq -r .port "$OUT/server.json")
+flows="$OUT/flows"
 mkdir -p "$OUT/$system" "$OUT/maestro"
+cp -R "$here/walk" "$flows"
+cp "$here/../apps/vibest-mobile/assets/icon.png" "$flows/plant.png"
+read -ra who <<< "${WHO:-claude pi opencode grok agy}"
 
 if [ "$system" = android ]; then
   adb install -r "$app"
@@ -15,7 +20,40 @@ else
   device=${DEVICE:?the udid of a booted simulator}
   xcrun simctl install "$device" "$app"
 fi
+
+acts_of() {
+  case $1 in
+    claude) echo read everything stop queue steer photo model commands edit permission question ;;
+    pi) echo read everything stop queue steer photo model commands edit question form new ;;
+    opencode | agy) echo read everything stop queue steer photo model commands edit permission question ;;
+    grok) echo read everything stop queue steer photo model commands question ;;
+  esac
+}
+names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo OpenCode ;; grok) echo "Grok Build" ;; agy) echo Antigravity ;; esac; }
+order=(connect)
+for each in "${who[@]}"; do
+  chat=$(jq -r --arg harness "$each" '[.data[] | select(.harness == $harness)][0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' "$OUT/sessions.json")
+  model="Local Large"
+  if [ "$each" = claude ]; then model=".*Sonnet.*"; elif [ "$each" = agy ]; then model=".*Flash.*"; fi
+  for act in ${ACTS:-$(acts_of "$each")}; do
+    printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \
+      "$act" "$each" "$(names "$each")" "$chat" "$model" > "$flows/$each-$act.yaml"
+    order+=("$each-$act")
+  done
+done
+order+=(pages)
+{
+  printf 'flows:\n'
+  printf -- '  - %s.yaml\n' "${order[@]}"
+  printf 'executionOrder:\n  continueOnFailure: true\n  flowsOrder:\n'
+  printf -- '    - %s\n' "${order[@]}"
+} > "$flows/config.yaml"
+
 failed=0
-maestro --device "$device" test --test-output-dir "$OUT/maestro" -e URL="$url" -e TOKEN="$token" "$here/walk" || failed=1
-find "$OUT/maestro" -name '*.png' -exec cp {} "$OUT/$system/" \;
+maestro --device "$device" test --test-output-dir "$OUT/maestro" "$flows" || failed=1
+find "$OUT/maestro" -name '*.png' | while read -r picture; do
+  name=$(basename "$picture")
+  case $name in step-*) name="failed-$(basename "$(dirname "$(dirname "$picture")")")-$name" ;; esac
+  cp "$picture" "$OUT/$system/$name"
+done
 exit $failed
