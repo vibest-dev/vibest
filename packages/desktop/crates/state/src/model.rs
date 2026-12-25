@@ -18,6 +18,18 @@ pub const NOT_CONNECTED: &str = "Not connected to vibest";
 pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
 pub const REFUSED: &str = "vibest refused the connection";
 
+/// What this computer is called, at the start of a line and within one.
+pub const HERE: &str = if cfg!(target_os = "macos") {
+    "This Mac"
+} else {
+    "This computer"
+};
+pub const HERE_WITHIN: &str = if cfg!(target_os = "macos") {
+    "this Mac"
+} else {
+    "this computer"
+};
+
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
 }

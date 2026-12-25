@@ -5,6 +5,7 @@
 use serde_json::json;
 use vibest_api::types::{IssueCreateInput, IssueInfo, IssueStatus, IssueUpdateInput, ProjectFolder};
 use vibest_api::{Error, Target};
+use vibest_state::model::HERE_WITHIN;
 use vibest_state::panel_data::artifact_file;
 use vibest_state::panel_state::PanelItem;
 
@@ -88,7 +89,7 @@ impl Store {
         let (path, place) = (path.to_string(), &data.member.place);
         let failed = format!("Couldn't open {path}");
         if let (Some(label), None) = (&place.label, &place.machine) {
-            let why = format!("herdr-core on this computer does not know {label}.");
+            let why = format!("herdr-core on {HERE_WITHIN} does not know {label}.");
             return self.fail(failed, why);
         }
         let (label, machine) = (group.label.clone(), place.machine.clone());

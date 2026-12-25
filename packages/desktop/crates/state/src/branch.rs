@@ -81,7 +81,7 @@ pub fn changes_label(files: usize) -> String {
 pub fn branch_label(status: &WorkStatus) -> String {
     match &status.branch {
         Some(branch) => branch.clone(),
-        None => format!("detached at {}", status.head),
+        None => format!("commit {}", status.head),
     }
 }
 
@@ -96,7 +96,7 @@ pub fn sync_label(work: &WorkContext) -> String {
     let upstream = match (&status.upstream, &status.branch) {
         (Some(_), _) if arrows.is_empty() => Some("synced".into()),
         (Some(_), _) => Some(arrows.join(" ")),
-        (None, Some(_)) => Some("no upstream".into()),
+        (None, Some(_)) => Some("not pushed yet".into()),
         (None, None) => None,
     };
     let base = work.base.as_ref().filter(|_| work.commits > 0);

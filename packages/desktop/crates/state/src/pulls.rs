@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vibest_api::types::ProjectRepository;
 
-use crate::model::ThemeColor;
+use crate::model::{HERE_WITHIN, ThemeColor};
 use crate::worktrees::{OwnerSession, Worktree, owns_worktree};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -704,7 +704,7 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
 const OFFLINE: &str = "Offline";
 
 fn install(machine: Option<&str>) -> String {
-    format!("Install the GitHub CLI on {}", machine.unwrap_or("this machine"))
+    format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))
 }
 
 fn says(text: &str, any: &[&str]) -> bool {
@@ -726,7 +726,7 @@ pub fn gh_failed(code: i32, stderr: &str, machine: Option<&str>) -> String {
     if code == 127 {
         install(machine)
     } else if code == 4 || says(stderr, &["gh auth login", "http 401", "bad credentials"]) {
-        format!("Run gh auth login on {}", machine.unwrap_or("this machine"))
+        format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
     } else {
         OFFLINE.into()
     }

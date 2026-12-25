@@ -42,7 +42,9 @@ pub(crate) fn validate_upload(paths: &[PathBuf]) -> Result<(), &'static str> {
 
 /// Why this one item can't be copied to another machine; the rest of a drop still goes.
 pub(crate) fn upload_refusal(path: &std::path::Path) -> Option<&'static str> {
-    path.is_dir().then_some("Copying local folders to another machine is not supported yet. Drop the folder into a terminal on this computer instead.")
+    path.is_dir().then_some(
+        "Copying local folders to another machine is not supported yet. Drop the folder into a terminal here instead.",
+    )
 }
 
 /// Paths as the destination shell reads them, with a trailing space, never Enter.

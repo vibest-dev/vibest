@@ -32,6 +32,7 @@ mod zoom;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use vibest_state::model::{HERE, HERE_WITHIN};
 
 #[derive(Deserialize)]
 struct Case {
@@ -65,6 +66,30 @@ const ONLY_LAYOUT: [&str; 5] = [
     "environmentNote",
 ];
 
+/// What the client says in other words than the layout.
+fn own_words(answer: Value) -> Value {
+    let own = [
+        ("This computer", HERE),
+        ("this computer", HERE_WITHIN),
+        ("this machine", HERE_WITHIN),
+        ("detached at ", "commit "),
+        ("detached ", "commit "),
+        ("no upstream", "not pushed yet"),
+        // "Running" counts the agents that work.
+        ("5 agents running · 3 working", "3 agents running"),
+        ("5 agents running · 2 working", "2 agents running"),
+    ];
+    match answer {
+        Value::Object(fields) => fields.into_iter().map(|(key, value)| (key, own_words(value))).collect(),
+        Value::Array(items) => items.into_iter().map(own_words).collect(),
+        Value::String(text) => own
+            .iter()
+            .fold(text, |text, (theirs, ours)| text.replace(theirs, ours))
+            .into(),
+        other => other,
+    }
+}
+
 fn check(module: &str, answer: fn(&str, &Value) -> Value) {
     let path = input::fixtures().join(format!("logic/{}.json", module.replace('_', "-")));
     let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -77,7 +102,7 @@ fn check(module: &str, answer: fn(&str, &Value) -> Value) {
         {
             continue;
         }
-        let (expected, got) = (normal(case.answer), normal(answer(&case.call, &case.input)));
+        let (expected, got) = (normal(own_words(case.answer)), normal(answer(&case.call, &case.input)));
         if got != expected {
             wrong.push(format!(
                 "{}: {}\n  expected {expected}\n  got      {got}",

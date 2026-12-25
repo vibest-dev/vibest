@@ -238,13 +238,10 @@ pub fn stop(app: &mut App, environment_id: &str, id: &str) {
     let title = confirm_title("Stop", title.unwrap_or("this session"));
     let names: Vec<String> = agents.iter().map(|agent| name_of(agent)).collect();
     let they = match names.len() {
-        1 => "1 agent it started is".to_string(),
-        many => format!("{many} agents it started are"),
+        1 => "1 agent it started stops".to_string(),
+        many => format!("{many} agents it started stop"),
     };
-    let words = format!(
-        "{they} still running: {}. They stop too; a message resumes any of them.",
-        name_list(&names)
-    );
+    let words = format!("{they} too: {}. A message resumes any of them.", name_list(&names));
     confirm(app, title, words, "Stop", move |app, _| end(app, to, ids));
 }
 

@@ -18,7 +18,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
-use vibest_state::model::{Session, environment_place, is_disconnected, millis};
+use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{icon_button, pill, raised};
@@ -311,9 +311,7 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let (info, on, group) = (ask.ask.info, ask.ask.environment_id, ask.group);
     let id = info.attention_id.as_str();
     let is_away = is_disconnected(state, on);
-    let machine = environment_place(state, on)
-        .label
-        .unwrap_or_else(|| "This machine".into());
+    let machine = environment_place(state, on).label.unwrap_or_else(|| HERE.into());
     let age = ago(millis(&info.updated_at) as i64, now());
     let tone = if is_away { p.dim } else { p.foreground };
     let summary = text(info.summary.to_string()).font(SUMMARY).color(tone).wrap().w_full();

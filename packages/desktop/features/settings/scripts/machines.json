@@ -13,7 +13,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"This computer\")",
+    "any(.elements[]; .text // \"\" | test(\"^This (Mac|computer)$\"))",
     "any(.elements[]; .text == \"mac-mini\")",
     "any(.elements[]; .text == \"devbox\")",
     "any(.elements[]; (.text // \"\") | contains(\"Connected · mac-mini\"))",
