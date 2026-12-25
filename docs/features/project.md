@@ -135,7 +135,8 @@ vibest does not prevent it. `session.status` answers `git: null`. `vibest archiv
 leaves the folder as it is. Another environment has no copy of the folder, so `vibest run --environment` is refused.
 
 After `git init` the Project keeps its id, memory and sessions; from the first commit on, each `vibest run` gets its
-own worktree again.
+own worktree again. The next session that starts in the Project, however it starts, records the repository, and open
+clients then show it as one.
 
 It counts as working when `vibest project add` in a plain folder and in its subfolder answers the same Project, an
 agent started there with `vibest run` works in the folder, archiving it leaves the folder, `vibest project add /` is
