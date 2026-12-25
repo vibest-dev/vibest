@@ -193,6 +193,58 @@ async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
 }
 
 #[tokio::test]
+async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
+    let live = format!("GET {CHAT}/transcript/live");
+    let mut writes = fixture();
+    let words = json!({ "parts": [{ "type": "text", "text": "The wait is" }] });
+    writes["answers"][&live] = json!(format!("data: {words}\n\n"));
+    let (vibestd, mut store, woken, pane) = store_over(&writes).await;
+    let written = |store: &Store, pane: &str| store.chat_live(pane).next().map(|writing| writing.text.clone());
+    until(&woken, || {
+        store.poll();
+        written(&store, &pane).as_deref() == Some("The wait is")
+    })
+    .await;
+
+    let mut page = fixture()["answers"][format!("GET {CHAT}/transcript")].clone();
+    let said = json!({ "id": "c41:6000", "role": "assistant", "metadata": { "harness": "claude", "executionId": 5 },
+        "parts": [{ "type": "text", "text": "The wait is in seconds." }] });
+    page["messages"].as_array_mut().unwrap().push(said);
+    let read = format!("GET {CHAT}/transcript?after=c41%3A4096");
+    vibestd.data().answers.insert(read, page);
+    vibestd.stream(&live, &json!({ "parts": [] }));
+    until(&woken, || {
+        store.poll();
+        let is_there = store.chat(&pane).unwrap().messages.len() == 5;
+        let is_written = written(&store, &pane).is_some();
+        assert!(is_there || is_written, "never gone in between");
+        is_there && !is_written
+    })
+    .await;
+
+    store.hide_chat(&pane);
+    vibestd.stream(&live, &words);
+    store.poll();
+    assert_eq!(written(&store, &pane), None, "nobody sees it");
+}
+
+#[tokio::test]
+async fn a_picture_of_the_conversation_is_read_by_its_part() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let picture = json!({ "part": { "type": "file", "mediaType": "image/png", "url": "data:image/png;base64,AQID",
+        "providerMetadata": { "vibest": { "ref": "c41:7", "size": 3 } } } });
+    let read = format!("GET {CHAT}/transcript?part=c41%3A7");
+    vibestd.data().answers.insert(read, picture);
+    store.read_chat_part(&pane, "c41:7");
+    until(&woken, || {
+        store.poll();
+        store.chat_file(&pane, "c41:7").is_some()
+    })
+    .await;
+    assert_eq!(store.chat_file(&pane, "c41:7").unwrap()[..], [1, 2, 3]);
+}
+
+#[tokio::test]
 async fn a_session_shows_what_it_showed_before_a_restart() {
     let (_, mut store, _, pane) = store_over(&fixture()).await;
     assert!(!store.is_chat(&pane), "nobody has switched it");

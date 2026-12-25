@@ -5,6 +5,7 @@
 
 mod conversation;
 mod field;
+mod file;
 mod line;
 mod request;
 mod rows;

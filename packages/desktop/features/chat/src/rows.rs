@@ -25,6 +25,10 @@ pub struct Row {
 pub enum Line {
     /// Whether the agent is still at it, for what it thinks.
     Item(Item, bool),
+    /// What the agent is writing.
+    Writes(String),
+    /// What the agent is thinking.
+    Thinks(String),
     /// Steps that only look at something, in one line.
     Group { title: String, is_running: bool },
     /// What the agent did before its answer.
@@ -57,15 +61,26 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     };
     let items = &turn.items;
     let answer = items.iter().rposition(|item| matches!(item, Item::Text { .. }));
-    let steps = items.iter().filter(|item| matches!(item, Item::Step(_))).count();
+    let steps = items
+        .iter()
+        .filter(|item| matches!(item, Item::Step(step) if !step.is_own));
+    let steps = steps.count();
     let folds = |at: usize| match &items[at] {
-        Item::Step(_) | Item::Reasoning { .. } => true,
+        Item::Step(step) => !step.is_own,
+        Item::Reasoning { .. } => true,
         Item::Text { .. } => Some(at) != answer,
+        // What the agent shows with its answer stays.
+        Item::File { .. } => answer.is_some_and(|answer| at < answer),
         Item::Message(_) | Item::Note { .. } => false,
     };
     let took = turn.ended_at.map(|ended_at| ended_at - turn.started_at);
-    let mut worked = took.filter(|_| steps > 0).map(|took| {
-        let title = format!("Worked for {} · {}", duration(took), count(steps, "step", "steps"));
+    // Not every harness says when it did something.
+    let took_words = took.filter(|took| *took > 0).map(duration);
+    let mut worked = took.filter(|_| steps > 0).map(|_| {
+        let worked = took_words
+            .as_ref()
+            .map_or("Worked".into(), |took| format!("Worked for {took}"));
+        let title = format!("{worked} · {}", count(steps, "step", "steps"));
         row(worked_key(&turn.id), Line::Worked(title))
     });
     let is_folded = worked.as_ref().is_some_and(|row| !open(&row.key));
@@ -105,16 +120,19 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             .clone()
             .map(|why| row(format!("{}/failed", turn.id), Line::Failed(why))),
     );
-    rows.extend(took.and_then(|milliseconds| {
-        let took = duration(milliseconds);
+    rows.extend(took.and_then(|_| {
         let answer = answer.and_then(|at| match &items[at] {
             Item::Text { text, .. } => Some(text.clone()),
             _ => None,
         });
+        let after = |how: &str| {
+            let after = took_words.as_ref().map(|took| format!("{how} after {took}"));
+            Some(after.unwrap_or_else(|| how.into()))
+        };
         let took = match turn.outcome {
-            Outcome::Failed => Some(format!("Failed after {took}")),
-            Outcome::Stopped => Some(format!("Stopped after {took}")),
-            Outcome::Done => (steps == 0 && answer.is_some()).then_some(took),
+            Outcome::Failed => after("Failed"),
+            Outcome::Stopped => after("Stopped"),
+            Outcome::Done => took_words.clone().filter(|_| steps == 0 && answer.is_some()),
         };
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result == TurnResult::default();
@@ -297,6 +315,43 @@ mod tests {
         assert_eq!(called("AskUserQuestion"), "Question");
         assert_eq!(called("ExitPlanMode"), "Plan");
         assert_eq!(called("TodoWrite"), "TodoWrite");
+    }
+
+    #[test]
+    fn a_command_of_the_person_stands_under_their_message_and_files_with_what_they_came_with() {
+        let file = |name: &str| {
+            let of = json!({ "vibest": { "ref": name, "size": 1 } });
+            json!({ "type": "file", "mediaType": "image/png", "filename": name, "url": "", "providerMetadata": of })
+        };
+        let message = |id: &str, role: &str, parts: Value| json!({ "id": id, "role": role, "metadata": { "harness": "claude", "time": 5 }, "parts": parts });
+        let messages = [
+            message(
+                "a",
+                "user",
+                json!([{ "type": "text", "text": "!ls" }, tool("s1", "command", "ls", "output-available")]),
+            ),
+            message("b", "user", json!([file("shot.png")])),
+            message(
+                "c",
+                "assistant",
+                json!([file("before.png"), { "type": "text", "text": "Here." }, file("after.png")]),
+            ),
+        ];
+        let turns = read(
+            json!({ "messages": messages, "turns": [], "cursor": { "before": null, "after": null }, "replaced": false }),
+        );
+        let [own, asked] = turns.as_slice() else {
+            panic!("{turns:?}")
+        };
+        assert_eq!(keys(&turn_rows(own, |_| false)), ["a", "s1"]);
+        let Item::Message(message) = &asked.items[0] else {
+            panic!("{:?}", asked.items[0])
+        };
+        assert_eq!(
+            (message.text.as_str(), message.files[0].name.as_str()),
+            ("", "shot.png")
+        );
+        assert_eq!(keys(&turn_rows(asked, |_| false)), ["b", "c/0", "c/1", "c/2", "b/end"]);
     }
 
     #[test]

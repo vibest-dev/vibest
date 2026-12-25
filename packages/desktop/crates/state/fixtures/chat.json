@@ -356,6 +356,7 @@
         }
       }
     },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": "data: {\"parts\":[]}\n\n",
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
       "data": [],
       "cursor": {}

@@ -12,11 +12,13 @@ use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::Chat;
+use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::EDGE;
+use vibest_ui::tile::picture;
 
 use crate::conversation::{CHATS, Page, view};
 use crate::request::put;
@@ -113,9 +115,14 @@ fn chat(messages: Value, turns: Value) -> Chat {
 
 /// Shows a conversation, with these lines open and these whole steps read.
 fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
+    play_live(app, chat, &[], status, open, parts);
+}
+
+/// The same with what the agent is writing.
+fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, chat.doing(status));
+    page.lay(chat, live, chat.doing(status));
     let parts: HashMap<String, SessionTranscriptPart> = sent(parts);
     page.unread_parts();
     page.take_parts(|part| parts.get(part));
@@ -292,6 +299,86 @@ fn ended(app: &mut App) {
     play(app, &chat(messages, turns), AgentStatus::Idle, &open, json!({}));
 }
 
+/// A picture of this size, which is read when its name is a colour.
+fn file(name: &str) -> Value {
+    json!({ "type": "file", "mediaType": "image/svg+xml", "filename": name, "url": "",
+        "providerMetadata": { "vibest": { "ref": name, "size": 1 } } })
+}
+
+/// Pictures and files of the person and of the agent. One is not read yet.
+fn files(app: &mut App) {
+    let mut table = file("sales.csv");
+    table["mediaType"] = json!("text/csv");
+    let mut asked = given(1, 1, 400, "Make the mark on the wide one as on the high one.", person());
+    asked["metadata"]["delivered"][0]["files"] = json!([file("teal 640 200"), file("tomato 120 300"), table.clone()]);
+    let mut alone = given(2, 2, 200, "", person());
+    alone["metadata"]["delivered"][0]["files"] = json!([file("later")]);
+    let messages = json!([
+        asked,
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([says("Both have it now."), file("slateblue 32 32"), table])
+        ),
+        alone,
+        message("b", "assistant", 2, 190, json!([says("I see nothing wrong in it.")])),
+    ]);
+    let turns = json!([
+        turn(1, 400, Some(380), json!("completed")),
+        turn(2, 200, Some(180), json!("completed"))
+    ]);
+    play(app, &chat(messages, turns), AgentStatus::Idle, &[], json!({}));
+    let Some(mut page) = app[&CHATS].pages.remove(&pane()) else {
+        return;
+    };
+    page.unread_pictures(|_| true);
+    page.take_pictures(|name| {
+        let [fill, wide, high] = name.split(' ').collect::<Vec<_>>().try_into().ok()?;
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}"><rect width="100%" height="100%" fill="{fill}"/><circle cx="50%" cy="50%" r="12" fill="white"/></svg>"#
+        );
+        picture(app, svg.into_bytes().into())
+    });
+    app[&CHATS].pages.insert(pane(), page);
+}
+
+/// The agent writes: what it thinks is open, and its words end in the middle of a block of code. Before that the person
+/// ran a command themselves.
+fn writes(app: &mut App) {
+    let status = step("s1", "command", "git status", (90, 0));
+    let messages = json!([
+        message("a", "user", 1, 90, json!([says("!git status"), status])),
+        given(2, 2, 20, "Why does the retry test fail?", person()),
+    ]);
+    let writing = |id, is_thought, text: &str| Writing {
+        id,
+        is_thought,
+        text: text.into(),
+    };
+    let live = [
+        writing(1, true, "The test waits for two seconds. The code may count in **milli"),
+        writing(
+            2,
+            false,
+            "The wait is in **seconds**, not in milliseconds:\n\n```ts\nawait wait(2",
+        ),
+    ];
+    let turns = json!([
+        turn(1, 90, Some(90), json!("completed")),
+        turn(2, 20, None, Value::Null)
+    ]);
+    play_live(
+        app,
+        &chat(messages, turns),
+        &live,
+        AgentStatus::Working,
+        &["live-1"],
+        json!({}),
+    );
+}
+
 /// Messages too long to stand in the conversation as they are.
 fn messages(app: &mut App) {
     let lines = (1..=20).map(|at| format!("{at}. A thing that the page has to do, in a few words."));
@@ -397,6 +484,8 @@ pub const STORIES: &[Story] = &[
     ("chat-steps", steps),
     ("chat-ended", ended),
     ("chat-messages", messages),
+    ("chat-files", files),
+    ("chat-writes", writes),
     ("chat-long", long),
     ("chat-asks-command", |app| {
         let detail = "pnpm test retry --platform linux && \\\n  pnpm check";

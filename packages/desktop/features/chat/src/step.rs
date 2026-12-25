@@ -218,7 +218,7 @@ impl Drawing<'_> {
         match &shown.body {
             Body::Nothing => col(),
             Body::Words(words) => {
-                let words = markdown(self.app, self.pane, part, words, self.p.muted, self.k);
+                let words = markdown(self.app, self.pane, part, words, self.p.muted, false, self.k);
                 self.below(words)
             }
             Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
