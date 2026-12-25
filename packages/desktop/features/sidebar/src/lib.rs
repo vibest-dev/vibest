@@ -120,7 +120,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     col()
         .w_full()
         .h_full()
-        .child(header(app, cx))
+        .child(header(cx))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
         .children(limits::limits(app, &k))
@@ -128,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// The title-bar row: the traffic lights' room and the button that hides the sidebar.
-fn header(app: &App, cx: &mut Cx<App>) -> El {
+fn header(cx: &mut Cx<App>) -> El {
     let hide = icon_button(&icons::PANEL_LEFT_CLOSE, "Hide sidebar", false).on_press(|app: &mut App, tx: &mut Tx| {
         app.run("sidebar.toggle", tx);
     });
@@ -136,7 +136,7 @@ fn header(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h(SIDEBAR_HEADER)
         .pt(SIDEBAR_HEADER_PAD)
-        .pl(beside_lights(app, cx))
+        .pl(beside_lights(cx))
         .center_y()
         .window_drag()
         .child(hide.build(&cx.kit()).key("hide-sidebar"))

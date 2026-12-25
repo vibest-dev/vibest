@@ -67,7 +67,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     // With the sidebar hidden the traffic lights stand over the banner.
     Some(match store.sidebar_open() {
         true => banner,
-        false => banner.pl(beside_lights(app, cx)),
+        false => banner.pl(beside_lights(cx)),
     })
 }
 

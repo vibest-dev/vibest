@@ -6,7 +6,17 @@
 use rune::{El, ScrollPos, Tx};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
+use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::out_of_sight;
+
+/// The widest a tab gets, enough for a title of a few words.
+const WIDEST: f32 = 240.0;
+
+/// How wide each of these tabs is: they share the room of the row, and scroll when they would get narrower than `least`.
+pub fn tab_width(room: f32, tabs: usize, least: f32) -> f32 {
+    let share = (room + PANEL_TAB_GAP) / tabs.max(1) as f32 - PANEL_TAB_GAP;
+    share.floor().min(WIDEST).max(least)
+}
 
 /// What of a row is out of sight. Each row has a slot for it.
 #[derive(Default)]
@@ -74,4 +84,18 @@ pub fn scrolls(
                 tx.scroll_into_view_in(key, tab.as_str());
             }
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_grow_with_the_room_and_scroll_when_there_is_too_little() {
+        assert_eq!(
+            [tab_width(1000.0, 2, 152.0), tab_width(424.0, 2, 140.0)],
+            [240.0, 210.0]
+        );
+        assert_eq!(tab_width(424.0, 4, 140.0), 140.0);
+    }
 }

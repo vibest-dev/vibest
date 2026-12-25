@@ -13,7 +13,6 @@ use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
-use crate::look::look;
 use crate::motion;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
@@ -60,9 +59,10 @@ pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
 }
 
 /// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
-pub fn beside_lights(app: &App, cx: &Cx<App>) -> f32 {
-    // They keep their size and their place whatever the zoom is, and are not there in full screen.
-    (cx.titlebar_inset() / look(app).zoom + 1.0 - EDGE).max(EDGE)
+pub fn beside_lights(cx: &Cx<App>) -> f32 {
+    // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
+    // screen.
+    (cx.titlebar_inset() + 1.0 - EDGE).max(EDGE)
 }
 
 /// A square button with an icon in it; `on` shows it pressed.
