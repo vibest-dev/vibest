@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -114,7 +116,7 @@ func updateErrorKind(err error) ErrorKind {
 func TestEndToEndDownloadVerifyExtractAndInstall(t *testing.T) {
 	target := FindTarget("darwin-arm64")
 	archive := buildReleaseTarGz(t, "0.2.0")
-	archiveSHA := SHA256Bytes(archive)
+	archiveSHA := fmt.Sprintf("%x", sha256.Sum256(archive))
 	baseURL := spawnMockServer(t, map[string]route{
 		"/releases/latest/download/version":                 {200, "text/plain", []byte("0.2.0\n")},
 		"/releases/download/v0.2.0/" + target.ArchiveName(): {200, "application/gzip", archive},
@@ -125,7 +127,7 @@ func TestEndToEndDownloadVerifyExtractAndInstall(t *testing.T) {
 	config.ReleasesURL = baseURL + "/releases"
 
 	release, err := ResolveCurlRelease(client, config, Stable, target)
-	if err != nil || release.Version != "0.2.0" || release.Tag != "v0.2.0" {
+	if err != nil || release.Version != "0.2.0" || !strings.HasSuffix(release.ArchiveURL, "/v0.2.0/"+target.ArchiveName()) {
 		t.Fatalf("release = %+v, %v", release, err)
 	}
 
@@ -266,7 +268,7 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 	pinnedConfig := DefaultReleaseConfig()
 	pinnedConfig.DownloadURL = baseURL + "/pinned"
 	pinned, err := ResolveCurlRelease(client, pinnedConfig, Stable, target)
-	if err != nil || pinned.Version != "0.4.0-beta.1" || pinned.ReleasesBaseURL != baseURL+"/pinned" || pinned.Channel != Beta {
+	if err != nil || pinned.Version != "0.4.0-beta.1" || pinned.ArchiveURL != baseURL+"/pinned/"+target.ArchiveName() || pinned.Channel != Beta {
 		t.Fatalf("pinned = %+v, %v", pinned, err)
 	}
 

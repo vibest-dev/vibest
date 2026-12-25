@@ -212,6 +212,9 @@ impl Store {
         };
         let pane = pane.to_string();
         let take = move |store: &mut Self, answer: Result<_, Error>| {
+            if answer.is_err() {
+                store.forget_errand(&pane);
+            }
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
             };
