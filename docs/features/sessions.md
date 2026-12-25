@@ -402,8 +402,9 @@ so each pairs with the next tool step after it, in order.
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
 (`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
-both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
-definition's `transcript` finds the record and reads it.
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. What the
+person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
+its `attachment` reads a picture that the record keeps elsewhere, which only `part` asks for.
 
 ## S96. Answering what Claude asks
 

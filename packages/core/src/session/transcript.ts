@@ -3,6 +3,7 @@ import { InvalidCursor } from "@vibest/schema/page"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FileSystem, Layer } from "effect"
+import { Base64 } from "effect/encoding"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
@@ -122,6 +123,13 @@ export const layer = Layer.effect(
             messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) })),
           )
 
+    const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
+      if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
+      const bytes = yield* reader.attachment(file, part.url)
+
+      return bytes && { ...part, url: `data:${part.mediaType};base64,${Base64.encode(bytes)}` }
+    })
+
     const pageOf = Effect.fnUntraced(function* (
       sessionId: string,
       all: Messages,
@@ -191,7 +199,8 @@ export const layer = Layer.effect(
           return yield* new T.PartNotFound({ part: ref })
 
         const messages = yield* read(file, reader, at.offset)
-        const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const found = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const part = found && (yield* whole(found, reader, file.path))
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
       }),

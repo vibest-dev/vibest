@@ -1,9 +1,10 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
+import { fileInfo } from "@vibest/core/fakes/files"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
-import { Effect, FileSystem, Schema, Stream } from "effect"
+import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 
 import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
@@ -169,26 +170,28 @@ describe("transcript decoders", () => {
     ])
   })
 
-  it.effect("agy: a picture a tool read is taken from the file its record names; a missing one is left out", () =>
-    Effect.gen(function* () {
-      const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
-      const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
+  it.effect(
+    "agy: a picture a tool read is the file its record names, read only when asked for; a missing one is left out",
+    () =>
+      Effect.gen(function* () {
+        const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+        const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
 
-      const written = [
-        line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
-        line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
-      ].join("")
+        const written = [
+          line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
+          line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
+        ].join("")
 
-      const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
-      const picture = { readFile: () => Effect.succeed(new TextEncoder().encode("hi")) }
-      const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
-      const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+        const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
+        const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
+        const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
+        const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
 
-      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop({ ...files, ...picture }))), [
-        ["assistant", [step, "file:image/png:data:image/png;base64,aGk="]],
-      ])
-      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
-    }),
+        const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
+        assert.deepStrictEqual(conversation(messages), [["assistant", [step, "file:image/png:/brain/logo.png"]]])
+        assert.deepInclude(messages[0]!.parts[1], { providerMetadata: { vibest: { ref: "k:0.0.file0", size: 2 } } })
+        assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
+      }),
   )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {

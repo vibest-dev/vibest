@@ -1,6 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
+import { fileInfo } from "@vibest/core/fakes/files"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, FileSystem, Layer, Stream } from "effect"
@@ -25,7 +26,7 @@ const shown = (part: T.Part) => {
     case "reasoning":
       return "reasoning"
     case "file":
-      return `${part.filename} ${part.url.split(",")[0]}`
+      return `${part.filename} ${part.mediaType}`
     case "dynamic-tool": {
       const { kind, title, exitCode } = part.callProviderMetadata.vibest
 
@@ -80,7 +81,7 @@ describe("conversations recorded from the real programs", () => {
       ["user", "Message from @General · Check the prices (ses_d51d88e60ffeXTJjFZgU1iGx"],
       ["assistant", "The helper found no wrong price."],
       ["user", "Message from User Look at the logo."],
-      ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
+      ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
       ["user", "Message from User Watch the server."],
       ["assistant", "command sleep 120 failed"],
       ["user", "!git status --short", "command git status --short ended"],
@@ -100,7 +101,7 @@ describe("conversations recorded from the real programs", () => {
       const reader = agyReader(
         FileSystem.makeNoop({
           stream: () => Stream.make(new Uint8Array(recording("agy-session.jsonl"))),
-          readFile: () => Effect.succeed(new TextEncoder().encode("a green leaf")),
+          stat: () => Effect.succeed(fileInfo(0)),
         }),
       )
 
@@ -136,7 +137,7 @@ describe("conversations recorded from the real programs", () => {
         ["user", "<vibest-agent-message> <session-id>ses_d51d7c444ffeMB2ClVGrMy7QGv</ses"],
         ["assistant", "The helper found no wrong price."],
         ["user", "Look at the logo."],
-        ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
         ["user", "Watch the server."],
         ["assistant", "command Watch the server failed"],
         ["user", "!git status --short"],
@@ -165,6 +166,7 @@ describe("conversations recorded from the real programs", () => {
         SELECT value ->> 'message_id' AS message_id, value ->> 'session_id' AS session_id,
           value ->> 'ordinal' AS ordinal, value ->> 'type' AS type, value ->> 'data' AS data
         FROM json_each(${recorded}, '$.session_part')`
+      yield* sql`CREATE TABLE session_v2 (id TEXT, revert TEXT)`
 
       const messages = yield* opencodeReader(opened(sql)).read("", "d51d8e929ffeHLTMxa9wY1X5S9", 0)
       assert.deepStrictEqual(outline(messages), [
@@ -199,7 +201,7 @@ describe("conversations recorded from the real programs", () => {
         ["user", "Message from @General · Check the prices (ses_d51d86dbfffeAeqVTlNgpkSQ"],
         ["assistant", "The helper found no wrong price."],
         ["user", "Message from User Look at the logo."],
-        ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
         ["user", "Message from User Watch the server."],
         ["assistant", "command sleep 120 failed"],
         ["user", "!git status --short"],
@@ -259,7 +261,7 @@ describe("conversations recorded from the real programs", () => {
         ["user", "<vibest-agent-message> <session-id>ses_d51d86308ffeMeOgq2fY9IOLcv</ses"],
         ["assistant", "The helper found no wrong price."],
         ["user", "Look at the logo."],
-        ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
         ["user", "Watch the server."],
         ["assistant", "command sleep 120 failed"],
         ["user", "!git status --short", "command git status --short ended"],
