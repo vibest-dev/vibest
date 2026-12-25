@@ -107,6 +107,20 @@ describe("what a session's harness asks the person", () => {
     }).pipe(Effect.scoped, Effect.provide(requests)),
   )
 
+  it.effect("a question that takes only its options refuses other words", () =>
+    Effect.gen(function* () {
+      const service = yield* SessionRequests.Service
+      const strict = { ...question, questions: question.questions.map((each) => ({ ...each, ownWords: false })) }
+      yield* Effect.forkScoped(service.report(LEAD, asks("one", strict)))
+      yield* Effect.yieldNow
+      const { requestId } = (yield* service.list(LEAD))[0]!
+      const reply = (choice: string) => service.reply(LEAD, requestId, { type: "choices", choices: [[choice]] })
+
+      assert.strictEqual((yield* Effect.flip(reply("C")))._tag, "RequestNotOpen")
+      yield* reply("B")
+    }).pipe(Effect.scoped, Effect.provide(requests)),
+  )
+
   it.effect("a request that the terminal answered closes without an answer, and the other one stays", () =>
     Effect.gen(function* () {
       const service = yield* SessionRequests.Service

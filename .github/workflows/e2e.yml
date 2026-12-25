@@ -38,7 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: sessions, leg: curl, areas: start entry sessions }
+          - { name: sessions, leg: curl, areas: start entry sessions questions }
           - { name: delivery, leg: curl, areas: delivery }
           - { name: inbox-restart, leg: curl, areas: inbox restart }
           - { name: exits, leg: curl, areas: exits rex terminal-status }
