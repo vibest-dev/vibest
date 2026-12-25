@@ -1,5 +1,5 @@
 #!/bin/bash
-# walk.sh <step>: world, trial, one, looks, projects or away, in this order. README.md has what must be seen.
+# walk.sh <step>: world, trial, one, projects, looks or away, in this order. README.md has what must be seen.
 # REPO is the checkout with packages/cli and the Herdr layout built; PROGRAM the built vibest-desktop. rune, bun, hc, pi,
 # python3 and jq are on PATH. Everything lives in the acceptance slot "split" (/tmp/dg/split) with a home of its own.
 set -uo pipefail
@@ -57,7 +57,6 @@ setInterval(() => {}, 1e9)' > /tmp/split-model.log 2>&1 < /dev/null &)
     echo "PS1='%1~ %# '" >> $WORK/home/.zshrc
     for name in market small; do slot repos/$name vibest project add > /dev/null; done
     for name in market market market small small shop docs; do echo "$name $(terminal $name "$(project $name)")"; done
-    slot repos/market vibest attention open "Which plan for the orders table?" --ui "$HERE/choice.a2ui" > /dev/null
     echo "WORLD DONE"
     ;;
   trial)
@@ -65,7 +64,11 @@ setInterval(() => {}, 1e9)' > /tmp/split-model.log 2>&1 < /dev/null &)
     client dark; python3 "$HERE/trial.py"; client light keep; python3 "$HERE/trial.py" again $LEFT
     ;;
   one) client light ;;
-  looks) client dark; python3 "$HERE/trial.py" looks ;;
+  looks)
+    asks=$(slot repos/shop vibest --harness pi --runtime hc --detach | grep -o 'ses_[0-9A-Za-z]*' | head -1); echo "asks: $asks"
+    slot repos/shop env "VIBEST_SESSION_ID=$asks" vibest attention open "Which plan for the orders table?" --ui "$HERE/choice.a2ui" > /dev/null
+    client dark; python3 "$HERE/trial.py" looks
+    ;;
   projects)
     export LEFT=/tmp/split-projects.json
     client dark; python3 "$HERE/projects.py" shop,docs,market,small; client light keep; python3 "$HERE/projects.py" again $LEFT

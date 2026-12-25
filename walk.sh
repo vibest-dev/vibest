@@ -16,7 +16,7 @@ export PATH
 ) 2>&1 | tail -40 || exit 1
 pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout 2>&1 | tail -5
 export REPO=$PWD PROGRAM=$PWD/packages/desktop/target/debug/vibest-desktop
-for step in world trial looks projects; do
+for step in world trial projects looks; do
   echo "== $step"
   bash mac-walk/walk.sh $step
   cp /tmp/split-client.log walk-out/client-$step.log 2> /dev/null

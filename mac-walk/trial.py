@@ -126,14 +126,23 @@ if sys.argv[1:] == ["looks"]:
     def add(name): tap("panel-add-button"); item = named(name, "menu"); item and mouse(at(item)); time.sleep(0.5)
     tap("project-" + SHOP); add("Files"); start = at(bounds("panel-edge")); drag(start, (start[0] + 500, start[1])); old = pages()
     tell("the right side at its narrowest has its tabs", lambda: {"tab-agents", "tab-issues", "tab-files"} <= set(old), str({k: bounds(k) for k in old}))
+    def in_strip(key):
+        strip, r = bounds("panel-tab-strip"), bounds(key)
+        if not (strip[0] - 1 <= r[0] and r[0] + r[2] <= strip[0] + strip[2] + 1):
+            events({"type": "wheel", "x": strip[0] + strip[2] / 2, "y": strip[1] + 14, "dx": strip[0] - r[0], "dy": 0}); time.sleep(0.5)
+        return at(bounds(key))
     for t in ("tab-agents", "tab-issues", "tab-files"):
-        mouse(at(bounds(t))); tell("a click in the middle of %s opens it and closes none" % t, lambda: shown()["0"] == [t[4:]] and pages() == old, str(shown()))
+        mouse(in_strip(t)); tell("a click in the middle of %s opens it and closes none" % t, lambda: shown()["0"] == [t[4:]] and pages() == old, str(shown()))
         shot("trial-10-narrow-" + t[4:])
     r = named("README.md"); r and mouse(at(r)); time.sleep(1); shot("trial-11-narrow-file")
     add("Changes"); time.sleep(1); shot("trial-11-narrow-changes")
     r = named("README.md"); r and mouse(at(r)); time.sleep(1); shot("trial-11-narrow-change")
+    # Two places too narrow for the list and the file side by side: they take turns.
+    start = at(bounds("panel-edge")); drag(start, (start[0] - 190, start[1])); in_strip("tab-files"); menu("tab-files", "panel-split-right"); time.sleep(0.5)
+    tell("Files has a narrow place of its own", lambda: len(places()) == 2 and all(r[2] < 300 for r in places().values()), str(shown()))
+    shot("trial-12-the-list-alone"); r = named("README.md"); r and mouse(at(r)); time.sleep(1); shot("trial-12-the-file-alone")
     tap("attention"); ask = next((k for k in page() if k.startswith("ask-") and "plan" in (page()[k].get("name") or "")), None)
-    ask and tap(ask); shot("trial-12-a-choice-in-the-dark")
+    ask and tap(ask); shot("trial-13-a-choice-in-the-dark")
     tell("the question in Attention has its choice", lambda: any("radio" in n.get("role", "") for n in nodes()))
     print("LOOKS DONE,", failed, "failed"); sys.exit(failed)
 
