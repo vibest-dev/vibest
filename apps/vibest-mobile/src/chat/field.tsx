@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, TextInput, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
@@ -6,6 +6,8 @@ import { IOS } from "../platform.ts"
 import { space, type, useTheme } from "../theme.ts"
 import { press } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
+
+const HIGHEST = 160
 
 function RoundButton({
   icon,
@@ -64,6 +66,7 @@ export function MessageField({
   tools?: ReactNode
 }) {
   const theme = useTheme()
+  const [height, setHeight] = useState<number>()
 
   const button =
     onStop === undefined || canSend ? (
@@ -81,6 +84,7 @@ export function MessageField({
           cursorColor={theme.tint}
           multiline
           onChangeText={onChange}
+          onContentSizeChange={({ nativeEvent }) => setHeight(IOS ? undefined : nativeEvent.contentSize.height)}
           placeholder={placeholder}
           placeholderTextColor={theme.mutedForeground}
           selectionColor={IOS ? undefined : theme.tint}
@@ -88,7 +92,7 @@ export function MessageField({
             type.body,
             styles.input,
             tools === undefined ? styles.inputInline : null,
-            { color: theme.foreground, lineHeight: undefined },
+            { color: theme.foreground, lineHeight: undefined, minHeight: Math.min(height ?? 0, HIGHEST) },
           ]}
           testID="message"
           value={value}
@@ -108,7 +112,7 @@ export function MessageField({
 const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "flex-end", paddingRight: space.sm, paddingBottom: space.sm },
   input: {
-    maxHeight: 160,
+    maxHeight: HIGHEST,
     paddingHorizontal: space.lg,
     paddingTop: 14,
     paddingBottom: 6,

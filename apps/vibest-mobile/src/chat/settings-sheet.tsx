@@ -19,11 +19,12 @@ export function SettingsSheet({
   onClose: () => void
 }) {
   const theme = useTheme()
-  const { settings, fill, note } = chat
+  const { settings, fill, becomesDefault } = chat
+  const name = harnessName(harness)
   const fixed = settings.every(({ options }) => options.length === 0)
 
   return (
-    <Sheet onClose={onClose} open={open} tall title={harnessName(harness)}>
+    <Sheet onClose={onClose} open={open} tall title={name}>
       {settings.map(({ label, value, options }) => (
         <Section key={label} title={label}>
           {options.length === 0 ? (
@@ -52,11 +53,13 @@ export function SettingsSheet({
           />
         </Section>
       )}
-      {note === null && !fixed ? null : (
+      {becomesDefault || fixed ? (
         <Txt color={theme.mutedForeground} kind="footnote">
-          {note ?? `Change these in the terminal of ${harnessName(harness)}.`}
+          {fixed
+            ? `Change these in the terminal of ${name}.`
+            : `What you choose also becomes the default for new sessions of ${name}.`}
         </Txt>
-      )}
+      ) : null}
     </Sheet>
   )
 }

@@ -45,7 +45,7 @@ function Connected({
   const demo = isDemo(computers)
 
   const { fleet, queryClient } = useMemo(() => {
-    const client = newQueryClient()
+    const client = newQueryClient((error) => console.warn(error))
     const opened = openFleet(computers, client)
 
     opened.hear(invalidateFor(client))

@@ -11,7 +11,7 @@ export function CodeCard({ title, copies, children }: { title: string; copies: s
   return (
     <View style={[styles.card, { backgroundColor: theme.fill }]}>
       <View style={styles.head}>
-        <Txt color={theme.mutedForeground} kind="caption" numberOfLines={1} style={styles.title}>
+        <Txt color={theme.mutedForeground} ellipsizeMode="head" kind="caption" numberOfLines={1} style={styles.title}>
           {title}
         </Txt>
         <CopyButton label="Copy" text={copies} />
