@@ -34,6 +34,7 @@ const MODELS = new Map<string, readonly HarnessModel[]>([
     ],
   ],
   ["grok", [{ modelId: "grok-4.7", name: "Grok 4.7", default: true }]],
+  ["agy", [{ modelId: "gemini-3-pro", name: "Gemini 3 Pro", default: true }]],
 ])
 
 const OTHER_MODELS: readonly HarnessModel[] = [
@@ -46,7 +47,7 @@ export const modelsOf = (harness: string): readonly HarnessModel[] => MODELS.get
 
 export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
   const [first] = modelsOf(harness)
-  const changes = harness === "opencode" ? "default" : "session"
+  const changes = harness === "claude" ? "default" : "session"
 
   return {
     model: first === undefined ? null : { provider: first.provider ?? null, model: first.modelId },
@@ -59,7 +60,7 @@ export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
       { name: "init", description: "Write down how this project works" },
     ],
     terminalCommands: ["login", "config", "quit"],
-    changes: harness === "grok" ? null : changes,
+    changes: harness === "grok" || harness === "agy" ? null : changes,
     controls: [],
   }
 }
@@ -589,7 +590,7 @@ export const tellStories = (
     id: "unsupported",
     role: "assistant",
     metadata: { harness: "codex" },
-    parts: [Transcript.notice("unsupported", "vibest cannot read the conversations of codex")],
+    parts: [Transcript.notice("unsupported", "Vibest cannot read the conversations of codex")],
   })
 
   const markdown = storyOf(

@@ -36,6 +36,7 @@ import {
   Section,
   tap,
 } from "../ui.tsx"
+import { ADD_PROJECT } from "./projects.tsx"
 
 const GENERAL = "general"
 
@@ -115,11 +116,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
     return (
       <Screen>
         {state.note === "" ? (
-          <EmptyState
-            icon={ICONS.projects}
-            text="Add a project on your computer with vibest, then start an agent in it from here."
-            title="No project to start in"
-          />
+          <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No project to start in" />
         ) : (
           <Loading label="Connecting" />
         )}

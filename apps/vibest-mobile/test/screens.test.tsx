@@ -39,12 +39,11 @@ const inOrder = (names: readonly (string | RegExp)[]) => {
 afterEach(async () => {
   cleanup()
 
-  for (const app of mounted) {
-    expect(app.failures).toEqual([])
-    await app.done()
-  }
+  const apps = mounted.splice(0)
 
-  mounted.length = 0
+  for (const app of apps) await app.done()
+
+  expect(apps.flatMap((app) => app.failures)).toEqual([])
 })
 
 describe("phone app", () => {
@@ -251,6 +250,6 @@ describe("phone app", () => {
     app.show(<AutomationDetail automationId={DEMO.digest} environmentId={DEMO_MACHINE} />)
     await screen.findByText("Summarise yesterday's merged PRs")
     await user.click(await button("Run now"))
-    expect(await screen.findByText(/just now/)).toBeTruthy()
+    expect(await screen.findByText(/^now · /)).toBeTruthy()
   })
 })

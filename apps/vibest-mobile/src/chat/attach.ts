@@ -24,7 +24,7 @@ const pictures = ({ assets }: ImagePicker.ImagePickerResult) =>
 export const takePhoto = async (): Promise<readonly Attachment[]> => {
   const { granted } = await ImagePicker.requestCameraPermissionsAsync()
 
-  if (!granted) throw new Error("allow the camera for Vibest in the settings of the phone")
+  if (!granted) throw new Error("No permission for the camera")
 
   return pictures(await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: QUALITY }))
 }

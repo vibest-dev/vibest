@@ -13,8 +13,10 @@ import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
-import { space } from "../theme.ts"
-import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { space, useTheme } from "../theme.ts"
+import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+
+export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
 
 const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: number) => string }[] = [
   { inbox: "needs-you", text: (count) => `${count} for you` },
@@ -35,6 +37,7 @@ const countOf = (group: ProjectGroup, open: readonly OpenAsk[], inbox: InboxGrou
 }
 
 export function ProjectsScreen() {
+  const theme = useTheme()
   const router = useRouter()
   const navigation = useNavigation()
   const state = useLive((each) => each)
@@ -70,7 +73,7 @@ export function ProjectsScreen() {
       <StaleBanner />
       {groups.length === 0 && state.note !== "" ? <Loading /> : null}
       {groups.length === 0 && state.note === "" ? (
-        <EmptyState icon={ICONS.projects} text="Projects added with vibest show up here." title="No projects yet" />
+        <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />
       ) : null}
       {groups.length > 0 && shown.length === 0 ? (
         <EmptyState icon={ICONS.projects} title={`No project named “${query.trim()}”`} />
@@ -90,7 +93,6 @@ export function ProjectsScreen() {
               label={group.label}
               leading={<ProjectMark name={group.label} />}
               onPress={() => router.push(projectHref(environmentId, project.project.projectId))}
-              subtitle={[place, agents === 1 ? "1 agent" : `${agents} agents`].filter(Boolean).join(" · ")}
               testID={`project-${group.label}`}
               title={group.label}
               trailing={
@@ -100,7 +102,19 @@ export function ProjectsScreen() {
                   </View>
                 )
               }
-            />
+            >
+              <View style={styles.facts}>
+                {place === "" ? null : (
+                  <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.place}>
+                    {place}
+                  </Txt>
+                )}
+                <Txt color={theme.mutedForeground} kind="subhead">
+                  {place === "" ? "" : " · "}
+                  {agents === 1 ? "1 agent" : `${agents} agents`}
+                </Txt>
+              </View>
+            </ListRow>
           )
         })}
       </Section>
@@ -108,4 +122,8 @@ export function ProjectsScreen() {
   )
 }
 
-const styles = StyleSheet.create({ pills: { gap: space.xs, alignItems: "flex-end" } })
+const styles = StyleSheet.create({
+  pills: { gap: space.xs, alignItems: "flex-end" },
+  facts: { flexDirection: "row" },
+  place: { flexShrink: 1 },
+})

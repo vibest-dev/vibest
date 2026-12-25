@@ -13,10 +13,12 @@ import { HeaderActions } from "../header-actions"
 import { type AgentLine, homeOf } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
+import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
 import { Button, Callout, EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { AskRow } from "./attention.tsx"
+import { ADD_PROJECT } from "./projects.tsx"
 
 const FEW = 5
 
@@ -42,7 +44,7 @@ export function HomeScreen() {
     <>
       <HeaderActions
         left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
-        right={{ label: "New agent", icon: ICONS.add, onPress: start }}
+        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start } : undefined}
       />
       <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
         <ComputerStrip />
@@ -51,12 +53,18 @@ export function HomeScreen() {
         {nothing && state.note === "" ? (
           <EmptyState
             icon={ICONS.agents}
-            text="Agents you start here or on your computer show up here."
-            title="No agents yet"
+            text={
+              state.projects.length === 0
+                ? ADD_PROJECT
+                : "Give an agent its first task. It works on your computer, and you follow it from here."
+            }
+            title={state.projects.length === 0 ? "No projects yet" : "No agents yet"}
           >
-            <Button icon={ICONS.add} onPress={start}>
-              New agent
-            </Button>
+            {state.projects.length === 0 ? null : (
+              <Button icon={ICONS.add} onPress={start}>
+                New agent
+              </Button>
+            )}
           </EmptyState>
         ) : null}
         {calm ? <Callout icon={ICONS.answered} title="Nothing needs you" tone="done" /> : null}

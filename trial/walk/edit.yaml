@@ -1,0 +1,22 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Change a file
+- extendedWaitUntil:
+    visible: "Make this edit.*|I wrote notes.md.*|.*waits for you.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-edit
+- runFlow:
+    when:
+      visible: "Make this edit.*"
+    commands:
+      - tapOn: "Yes"
+- extendedWaitUntil:
+    visible: "I wrote notes.md.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-edited

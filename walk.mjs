@@ -22,7 +22,7 @@ const enter = () => input({ type: "key", name: "Enter" })
 let count = 0
 const pic = async (name) => {
   const file = String(++count).padStart(2, "0") + "-" + name + ".png"
-  try { rune("snap", file) } catch (error) { console.log("  no picture:", String(error.stdout || error.message).slice(0, 200)) }
+  try { rune("snap", OUT + "/" + file) } catch (error) { console.log("  no picture:", String(error.stdout || error.message).slice(0, 200)) }
   console.log("## " + file)
 }
 const say = (all, wanted) => all.filter((n) => wanted.test(n.key ?? "")).forEach((n) => console.log("  ", [n.role, n.key, n.name, n.value, (n.states ?? []).join(" ")].filter(Boolean).join(" | ").slice(0, 260)))
@@ -59,6 +59,7 @@ for (const { sessionId, harness } of data) {
   await pic(harness + "-file")
   await enter()
   const seen = await until(hasWords(/picture came with your message/), 40, "the answer about the picture")
+  console.log("  the model had:", fs.readFileSync(OUT + "/model.log", "utf8").split("\n").filter((l) => l.includes("What is in the picture") || l.includes("plant.png")).slice(-6).map((l) => JSON.parse(l)).filter((l) => l.last === "user").map((l) => JSON.stringify(l.text.slice(-200)) + " -> " + l.step.say).at(0))
   console.log("  answer:", words(seen).filter((w) => /picture came/.test(w)).slice(0, 2).join(" / "))
   await pic(harness + "-file-answer")
 
@@ -71,7 +72,7 @@ for (const { sessionId, harness } of data) {
   await pic(harness + "-waiting")
   let all = nodes()
   say(all, /^chat-(waiting|message|now|back|edit)-/)
-  const back = all.find((n) => /^chat-back-/.test(n.key ?? ""))
+  const back = all.find((n) => /^chat-back-\d/.test(n.key ?? ""))
   if (back) {
     await tap(back.key)
     await sleep(1500)
@@ -79,7 +80,7 @@ for (const { sessionId, harness } of data) {
     say(nodes(), /^chat-(waiting|message|now|back|edit|field)-/)
     await enter()
     await sleep(1500)
-    const now = nodes().find((n) => /^chat-now-/.test(n.key ?? ""))
+    const now = nodes().find((n) => /^chat-now-\d/.test(n.key ?? ""))
     if (now) {
       await tap(now.key)
       await sleep(3000)
@@ -90,14 +91,25 @@ for (const { sessionId, harness } of data) {
   await until(hasWords(/I wrote notes.md/), 60, "the changed file")
   await pic(harness + "-after")
 
+  for (const [what, args] of [["chat", ["experimental.session.chat", "--session-id", sessionId]], ["models", ["harness.models", "--harness", harness]]]) {
+    try { console.log("  " + what + ": " + execFileSync("vibest", ["api", ...args, "--full"], { encoding: "utf8" }).slice(0, 900)) } catch (error) { console.log("  " + what + " refused: " + String(error.stdout || error.stderr || error.message).slice(0, 300)) }
+  }
   if (has(nodes(), /^chat-runs-/)) {
     await tap("chat-runs-" + pane)
     await sleep(600)
     await pic(harness + "-models")
     say(nodes(), /^chat-(run|model)/)
-    const large = nodes().find((n) => /^chat-run-/.test(n.key ?? "") && /Large|Haiku/.test(n.key))
+    const large = nodes().find((n) => /^chat-run-/.test(n.key ?? "") && /large|haiku/i.test(n.key))
     if (large) {
       await tap(large.key)
+      await sleep(6000)
+      await pic(harness + "-model-changed")
+      say(nodes(), /^chat-(runs|context)-/)
+    } else if (has(nodes(), /^chat-models$/)) {
+      await tap("chat-models")
+      await type("large")
+      await pic(harness + "-models-search")
+      await enter()
       await sleep(6000)
       await pic(harness + "-model-changed")
       say(nodes(), /^chat-(runs|context)-/)

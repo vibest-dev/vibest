@@ -63,6 +63,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
   const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
   const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
   const contents = new Map<string, readonly (typeof File.Type)[]>()
+  const answers = new Map<string, number>()
   let count = 100
 
   const nextId = () => {
@@ -88,15 +89,14 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     return () => all.delete(read)
   }
 
-  const writeOut = (story: Story, text: string, done: () => void, words = 1) => {
-    const turn = story.turns.at(-1)
+  const writeOut = (story: Story, text: string, goesOn: () => boolean, done: () => void, words = 1) => {
     const all = text.split(" ")
 
-    if (turn === undefined || turn.endedAt !== null) return
+    if (!goesOn()) return
 
     if (words > all.length) return done()
     write(story.info.sessionId, [{ type: "text", text: all.slice(0, words).join(" ") }])
-    setTimeout(() => writeOut(story, text, done, words + 1), WORD_TAKES)
+    setTimeout(() => writeOut(story, text, goesOn, done, words + 1), WORD_TAKES)
   }
 
   const busy = ({ info }: Story) => statusOf(info.sessionId) === "working" || statusOf(info.sessionId) === "blocked"
@@ -145,7 +145,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     setNeeds(sessionId, null)
     setStatus(sessionId, "working")
     changed("session.transcript.changed", sessionId)
-    later(() => finish(story, prompt))
+    finishLater(story, prompt)
   }
 
   const add = (story: Story, block: ReturnType<Storyteller["say"]>) => {
@@ -159,18 +159,26 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     })
   }
 
-  const finish = (story: Story, prompt: string) => {
+  const finish = (story: Story, prompt: string, goesOn: () => boolean) => {
     const turn = story.turns.at(-1)
     const answer = `Done: ${prompt}`
 
-    if (turn === undefined || turn.endedAt !== null) return
+    if (turn === undefined || !goesOn()) return
     add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
     turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
     changed("session.transcript.changed", story.info.sessionId)
-    writeOut(story, answer, () => {
+    writeOut(story, answer, goesOn, () => {
       add(story, tell.say(answer))
       end(story, "completed", "look")
     })
+  }
+
+  const finishLater = (story: Story, prompt: string) => {
+    const { sessionId } = story.info
+    const answer = nextId()
+
+    answers.set(sessionId, answer)
+    later(() => finish(story, prompt, () => answers.get(sessionId) === answer && story.turns.at(-1)?.endedAt === null))
   }
 
   const takeWaiting = (story: Story) => {
@@ -218,11 +226,11 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
         parts: [{ type: "text", text }],
       })
       changed("session.transcript.changed", sessionId)
-      later(() => finish(story, text))
+      finishLater(story, text)
     } else {
       story.waiting.push({ ...message, delivery })
       changed("session.transcript.changed", sessionId)
-      later(() => finish(story, "the work before your message"))
+      finishLater(story, "the work before your message")
     }
 
     return ACK(story)
@@ -256,7 +264,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     else if (story.requests.length === 0) {
       setNeeds(story.info.sessionId, null)
       setStatus(story.info.sessionId, "working")
-      later(() => finish(story, answerText(request, answer)))
+      finishLater(story, answerText(request, answer))
     }
 
     changed("session.request.changed", story.info.sessionId)

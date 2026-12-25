@@ -1,0 +1,22 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- tapOn:
+    id: settings
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-models
+- tapOn:
+    text: ${MODEL}
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-model-chosen
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: The model is another one now
+- extendedWaitUntil:
+    visible: 'Understood: .The model is another.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-model-after

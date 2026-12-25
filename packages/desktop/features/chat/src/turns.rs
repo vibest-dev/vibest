@@ -175,6 +175,16 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
         execution = id;
         turns.push(with(last, message, time));
     }
+    for turn in turns.iter_mut().filter(|turn| turn.outcome == Outcome::Stopped) {
+        // What the person stopped did not fail, though some harnesses end it with an error.
+        let last = turn.items.iter_mut().rev().find_map(|item| match item {
+            Item::Step(step) if !step.is_own => Some(step),
+            _ => None,
+        });
+        if let Some(step) = last.filter(|step| step.state == StepState::Failed && step.exit_code.is_none()) {
+            step.state = StepState::Stopped;
+        }
+    }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
     let is_known = execution.is_some_and(|id| facts.contains_key(&id));
     if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {

@@ -75,12 +75,10 @@ const groupTitle = (steps: readonly Step[]) => {
   return title.charAt(0).toUpperCase() + title.slice(1)
 }
 
-const tookOf = ({ outcome }: Turn, took: string, says: boolean) => {
-  if (outcome === "failed") return `Failed after ${took}`
-
-  if (outcome === "stopped") return `Stopped after ${took}`
-
-  return says ? took : null
+const WENT: Readonly<Record<Turn["outcome"], string>> = {
+  done: "Worked for",
+  failed: "Failed after",
+  stopped: "Stopped after",
 }
 
 export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] => {
@@ -105,7 +103,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
       rows.push({
         key: worked,
         inside: false,
-        line: { type: "worked", title: `Worked for ${took} · ${count(steps, "step")}` },
+        line: { type: "worked", title: `${WENT[turn.outcome]} ${took} · ${count(steps, "step")}` },
       })
 
     if (folds && belongs(item, at) && !open.has(worked)) {
@@ -148,9 +146,10 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
 
   if (took === null) return rows
 
-  const says = tookOf(turn, took, steps === 0 && answer !== undefined)
+  const alone = turn.outcome === "done" ? (answer === undefined ? null : took) : `${WENT[turn.outcome]} ${took}`
+  const says = folds ? null : alone
 
-  if (says !== null || answer !== undefined || result.files + result.commands > 0)
+  if (says !== null || answer !== undefined || result.files > 0)
     rows.push({
       key: `${turn.id}/end`,
       inside: false,

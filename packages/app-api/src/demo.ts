@@ -265,6 +265,8 @@ export const makeDemo = () => {
             lastOutcome: "fired",
           })
 
+        if (action === "run-now" && automation.actor.type === "session") setNeeds(automation.actor.sessionId, "answer")
+
         return [200, automation]
       }
 

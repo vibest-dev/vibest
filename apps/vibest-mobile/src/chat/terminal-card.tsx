@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
 import { useState } from "react"
-import { ActivityIndicator, ScrollView } from "react-native"
+import { ScrollView } from "react-native"
 
 import { ICONS } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { plainText } from "./ansi.ts"
 import { DockCard } from "./card.tsx"
+import { Spinner } from "./spinner.tsx"
 
 const LINES = 40
 
@@ -51,7 +52,7 @@ export function TerminalCard({
       open={open}
       title={`${agent} waits for you in its terminal`}
     >
-      {data === undefined && !isError ? <ActivityIndicator size="small" /> : null}
+      {data === undefined && !isError ? <Spinner /> : null}
       {data === undefined ? null : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Txt kind="mono" maxFontSizeMultiplier={1.6} selectable>

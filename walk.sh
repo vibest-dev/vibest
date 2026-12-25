@@ -5,7 +5,7 @@ pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --no-wra
 bash trial/world.sh packages/cli/dist/github/vibest-linux-x64.tar.gz
 export PATH="$HOME/.local/bin:$PATH" SOCKET=/tmp/desktop.sock
 cp apps/vibest-web/public/icon-192.png "$OUT/plant.png"
-(cd "$OUT" && setsid nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" --realtime --inspect-socket $SOCKET --size 1280x800 --scale 2 --theme light > "$OUT/desktop.log" 2>&1 < /dev/null &)
+(cd "$OUT" && setsid nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" --realtime --inspect-socket $SOCKET --size 1800x1000 --scale 2 --theme light > "$OUT/desktop.log" 2>&1 < /dev/null &)
 for _ in $(seq 100); do rune inspect wait --socket $SOCKET --idle --timeout 10 --compact > /dev/null 2>&1 && break; sleep 0.3; done
 node walk.mjs
 code=$?

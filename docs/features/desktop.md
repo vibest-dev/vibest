@@ -111,9 +111,9 @@ commits, checks and reviews.
 Attention lists every open item of every project, and beside the list the chosen one: its issue, which a click opens, the
 session that asks and its form. The field and the buttons that a form ends with stay in sight while its text scrolls. A
 button that still lacks something says what when it is pressed. An answer sent there resolves the item. One that is
-closed elsewhere while you fill it in says so, and stays with what you wrote until you go to another. An item of a
-disconnected machine stays, and takes no answer. Automation lists every automation with its next run, and one can be
-paused, resumed or run at once.
+closed elsewhere while you fill it in says so, and stays with what you wrote until you go to another or leave the page.
+An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next run, and
+one can be paused, resumed or run at once.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
