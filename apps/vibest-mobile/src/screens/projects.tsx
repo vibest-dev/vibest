@@ -6,6 +6,7 @@ import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
+import { isConnecting } from "../computer-state.ts"
 import type { Home } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -62,7 +63,7 @@ export function ProjectsScreen() {
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
-      {groups.length === 0 && state.note !== "" ? <Loading /> : null}
+      {groups.length === 0 && state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
       {groups.length === 0 && state.note === "" ? (
         <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />
       ) : null}
