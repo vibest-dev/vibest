@@ -47,9 +47,11 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      const { exitCode } = part.callProviderMetadata.vibest
+      const stopped = execution.outcome === "interrupted" && exitCode === undefined
       commands.total++
 
-      if (part.state === "output-error") commands.failed++
+      if (part.state === "output-error" && !stopped) commands.failed++
     }
   }
 

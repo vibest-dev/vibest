@@ -250,17 +250,22 @@ describe("transcript decoders", () => {
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
       record(3, "user", "<command-name>/model</command-name>\n<command-args>opus</command-args>"),
       record(4, "user", "<local-command-stdout>Set model to opus</local-command-stdout>"),
+      record(4, "user", "<command-name>/compact</command-name>\n<command-args></command-args>"),
       record(5, "user", "Run the tests"),
       call(6, "t1", "Bash", { command: "pnpm test\necho done", description: "Run the tests" }),
       failed(9, "t1", "Exit code 2\n1 failed"),
       record(10, "user", [{ type: "text", text: "[Request interrupted by user]" }]),
+      call(11, "t2", "Grep", { path: "src", pattern: "inStock" }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:!git status", "tool:Bash:output-available:clean:git status"]],
       ["user", ["text:/model opus"]],
       ["user", ["text:Run the tests"]],
-      ["assistant", ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests"]],
+      [
+        "assistant",
+        ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests", "tool:Grep:input-available::inStock"],
+      ],
     ])
 
     const [command] = messages[3]!.parts

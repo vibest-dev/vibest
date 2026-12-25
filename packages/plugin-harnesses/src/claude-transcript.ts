@@ -224,6 +224,7 @@ export const claudeTranscript: T.Decode = (lines) => {
         return
       case "command-name":
       case "command-message": {
+        if (within(text, "command-name") === "/compact") return
         const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
 
         return transcript.user(ref, at, [{ type: "text", text: command }])
