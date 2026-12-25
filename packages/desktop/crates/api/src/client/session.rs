@@ -123,6 +123,16 @@ impl Client {
         self.post("/api/session/launch".into(), target, Some(input)).await
     }
 
+    pub async fn session_handoff(
+        &self,
+        target: &Target,
+        session_id: &str,
+        input: &SessionHandoffInput,
+    ) -> Result<SessionAck, Error> {
+        let path = format!("/api/session/{}/handoff", encode(session_id));
+        self.post(path, target, Some(input)).await
+    }
+
     pub async fn session_send(
         &self,
         target: &Target,

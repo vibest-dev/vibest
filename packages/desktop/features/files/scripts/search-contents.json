@@ -1,0 +1,39 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    { "words": ["files", "/work/"], "stdout": "f\u0000README.md\u0000f\u0000notes.txt\u0000" },
+    { "words": ["files", "/work/README.md"], "once": true, "stdout": "# Cards\n\nShuffle the deck\n" },
+    { "words": ["files", "/work/README.md"], "stdout": "# Cards\n\nNew line\nShuffle the deck\n" },
+    { "words": ["search", "de"], "afterMs": 1000, "stdout": "old.txt\u00001\u0000delayed\n" },
+    {
+      "words": ["search", "deck"],
+      "once": true,
+      "stdout": "README.md\u00003\u0000Shuffle the deck\nnotes.txt\u00001\u0000A deck\n"
+    },
+    {
+      "words": ["search", "deck"],
+      "stdout": "README.md\u00004\u0000Shuffle the deck\nnotes.txt\u00001\u0000A deck\nnotes.txt\u00002\u0000Another deck\n"
+    }
+  ],
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    { "t": 0.6, "type": "tap", "key": "panel-add-button", "wait_s": 2 },
+    { "t": 1.1, "type": "tap", "key": "panel-add-item2", "wait_s": 2 },
+    { "t": 1.6, "type": "tap", "key": "files-search", "wait_s": 2 },
+    { "t": 2.1, "type": "tap", "key": "files-search-Contents" },
+    { "t": 2.6, "type": "type", "text": "de" },
+    { "t": 3.1, "type": "type", "text": "ck" },
+    { "t": 3.6, "type": "tap", "key": "files-hit-0", "wait_s": 3 },
+    { "t": 4.1, "type": "move", "key": "file-code", "wait_s": 2 },
+    { "t": 4.6, "type": "tap", "key": "files-refresh", "wait_s": 2 },
+    { "t": 5.1, "type": "move", "key": "files-hit-2", "wait_s": 3 }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"file-code\")",
+    "any(.elements[]; .key == \"input\" and .label == \"README.md, line 4\" and (.text | contains(\"New line\")))",
+    "any(.elements[]; .key == \"files-hit-0\" and .itemSelected and .label == \"README.md:4 Shuffle the deck\")",
+    "any(.elements[]; .key == \"files-hit-2\" and .label == \"notes.txt:2 Another deck\")",
+    "[.elements[] | select(.text == \"notes.txt\")] | length == 1",
+    "all(.elements[]; .text != \"old.txt\")"
+  ]
+}

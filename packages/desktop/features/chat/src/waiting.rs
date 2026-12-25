@@ -37,7 +37,7 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
         .flex_wrap()
         .gap(INLINE_GAP)
         .center_y()
-        .child(words.flex_basis(WORDS_MIN).grow(1.0).shrink().min_w(0.0));
+        .child(words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0));
     let whole = col().key(format!("chat-message-{id}")).w_full();
     let from = match sender(message.sender.as_ref()) {
         Sender::Person => None,
