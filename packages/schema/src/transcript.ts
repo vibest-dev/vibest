@@ -2,12 +2,14 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
-import { InboxActor } from "./session.ts"
+import { Delivery, InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
+
+export const refAt = (key: string, offset: number) => `${key}:${offset}`
 
 export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"]).annotate({
   identifier: "SessionStepKind",
@@ -73,9 +75,23 @@ export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
 
 export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
 
-export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, LaunchPart, NoticePart]).annotate({
-  identifier: "SessionTranscriptPart",
+export const FilePart = Schema.Struct({
+  type: Schema.Literal("file"),
+  mediaType: Schema.String,
+  filename: Schema.optionalKey(Schema.String),
+  url: Schema.String.annotate({ description: "A data: URL; empty on a page, its part answers it" }),
+  providerMetadata: Schema.Struct({ vibest: Ref }),
 })
+
+export const Part = Schema.Union([
+  TextPart,
+  ReasoningPart,
+  ToolPart,
+  EditPart,
+  LaunchPart,
+  NoticePart,
+  FilePart,
+]).annotate({ identifier: "SessionTranscriptPart" })
 
 export type Part = typeof Part.Type
 
@@ -84,6 +100,13 @@ export const InboxMessage = Schema.Struct({
   text: Schema.String,
   sender: Schema.optionalKey(InboxActor.annotate({ identifier: "SessionTranscriptActor" })).annotate({
     description: "Who sent it; absent for the person",
+  }),
+  files: Schema.optionalKey(Schema.Array(FilePart)).annotate({
+    description: "The files the person sent with it, by name: the content is empty here, part answers it",
+  }),
+  delivery: Schema.optionalKey(Delivery).annotate({
+    description:
+      "Only while the person can take it back (experimental.session.takeBack), also when it failed: queue waits for the end of the turn, steer for the next step",
   }),
   failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
 }).annotate({ identifier: "SessionInboxMessage" })
@@ -208,6 +231,23 @@ export const reasoning = (ref: string, text: string): Part => ({
   providerMetadata: { vibest: { ref, size: text.length } },
 })
 
+export interface Attached {
+  readonly mediaType: string
+  readonly url: string
+  readonly filename?: string | undefined
+}
+
+const bytesOf = (dataUrl: string) =>
+  Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
+
+export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
+  type: "file",
+  mediaType,
+  ...(filename !== undefined && { filename }),
+  url,
+  providerMetadata: { vibest: { ref, size: bytesOf(url) } },
+})
+
 export interface ToolCall {
   readonly ref: string
   readonly toolCallId: string
@@ -290,6 +330,8 @@ export const summary = (part: Part): Part => {
   switch (part.type) {
     case "reasoning":
       return { ...part, text: "" }
+    case "file":
+      return { ...part, url: "" }
     case "dynamic-tool": {
       const input = summaryInput(part.input)
 
@@ -310,6 +352,7 @@ export const summary = (part: Part): Part => {
 export const refOf = (part: Part) => {
   switch (part.type) {
     case "reasoning":
+    case "file":
       return part.providerMetadata.vibest.ref
     case "dynamic-tool":
       return part.callProviderMetadata.vibest.ref
