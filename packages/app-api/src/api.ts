@@ -158,6 +158,8 @@ export const remoteLayer = (
 
 const LIMIT = 500
 
+const RUNTIME = "hc"
+
 interface Page<T> {
   readonly data: readonly T[]
   readonly cursor: { readonly next?: string | undefined }
@@ -372,23 +374,29 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
-    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> =>
-      run(
+    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> => {
+      const launchIn = (runtime?: string) =>
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.launch"]({
             headers: {},
             payload: {
               harness,
               focus: false,
+              ...(runtime !== undefined && { runtime }),
               ...(agent !== undefined && { agent }),
               ...(prompt !== undefined && { prompt }),
             },
           }),
-        ).pipe(
+        )
+
+      return run(
+        launchIn().pipe(
+          Effect.catchTag("NoRuntime", () => launchIn(RUNTIME)),
           Effect.map(({ sessionId }) => sessionId),
           on(target(environmentId, projectId)),
         ),
-      ),
+      )
+    },
     sendToSession: ({ sessionId, environmentId, text, files = [], delivery }: SendRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>

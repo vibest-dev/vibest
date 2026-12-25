@@ -87,6 +87,7 @@ describe("phone app", () => {
     const user = userEvent.setup()
     const list = app.show(<AttentionScreen />)
 
+    await button("Publish the package")
     await user.click(await button("Approve the web UI spec?"))
     expect(app.pushed).toEqual([`/ask/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.ask}`])
     list.unmount()
