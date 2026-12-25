@@ -6,12 +6,6 @@ name: Desktop app
 on:
   push:
     branches: [main, desktop/rune, trial/desktop-earlier]
-    paths:
-      - packages/desktop/**
-      - .gitmodules
-      - packages/herdr-core-sdk/schema/hc-version.json
-      - packages/protocol/openapi.json
-      - .github/workflows/desktop-app.yml
   # trial.yml builds it together with everything else.
   workflow_call:
 
