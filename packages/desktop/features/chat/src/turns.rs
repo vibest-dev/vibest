@@ -233,7 +233,8 @@ fn texts(parts: &[Part]) -> String {
     texts.collect::<Vec<_>>().join("\n\n")
 }
 
-fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
+/// Who a message is from. One without a sender is the person's.
+pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     match sender {
         None | Some(SessionTranscriptActor::User(_)) => Sender::Person,
         Some(SessionTranscriptActor::Session(session)) => {

@@ -14,7 +14,7 @@ use vibest_ui::style::{EDGE, GAP, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::pane_head::{self, Head};
-use crate::{PANES, close, focus, peek, terminal};
+use crate::{PANES, close, contents, focus, peek};
 
 const ROOM: &str = "panes";
 /// A press that moves less than this is a click.
@@ -131,8 +131,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
         // It stands in the look over the window while there is one into it.
         let is_here = looked_into.as_deref() != Some(pane);
-        let screen = is_here.then(|| terminal(app, cx, pane, size)).flatten();
-        let terminal = el().size(size.0, size.1).children(screen).children(faded);
+        let contents = is_here.then(|| contents(app, cx, pane, size));
+        let contents = el().size(size.0, size.1).children(contents).children(faded);
         let chosen = pane.to_string();
         let whole = col()
             .key(format!("pane-{pane}"))
@@ -144,7 +144,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                     app[&STORE].arrange_panes(|layout| layout.focus(&chosen));
                 }
             });
-        parts.push(whole.children(head).child(terminal));
+        parts.push(whole.children(head).child(contents));
     }
     let can_move = is_split && layout.zoomed().is_none();
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();

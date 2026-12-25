@@ -17,7 +17,7 @@ use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
 use vibest_client::store::{Event, STORE, Store};
-use vibest_feature_panes::Terminals;
+use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
 use vibest_ui::look::{self, Look};
@@ -82,7 +82,11 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         wait: panes::wait,
         is_waiting: panes::is_waiting,
     };
-    vibest_feature_panes::join(&mut app, terminals, vibest_feature_hub::show_ask);
+    let chats = Chats {
+        view: vibest_feature_chat::view,
+        choose: vibest_feature_chat::choose,
+    };
+    vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
     panes::join(&mut app, vibest_feature_panes::look_into);
     vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
     window

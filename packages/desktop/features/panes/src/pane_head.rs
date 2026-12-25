@@ -20,11 +20,14 @@ use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICO
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
-use crate::{MenuOf, PANES, opens, split, tabs};
+use crate::{MenuOf, PANES, opens, split, switch, tabs};
 
 /// Seconds between two questions to git.
 const REFRESH: f64 = 10.0;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6272_6368);
+
+/// A narrower pane has no room for "Terminal | Chat" beside its name. The menu bar does the same there.
+const SWITCH_FROM: f32 = 280.0;
 
 /// A folder, and its machine as herdr-core knows it.
 type Folder = (String, Option<String>);
@@ -205,7 +208,12 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
             .on_press(move |app: &mut App| split::close_pane(app, Some(&closed)));
         button.build(k).key(format!("pane-close-{pane}"))
     });
+    let area = head.layout.shown().into_iter().find(|(shown, _)| *shown == pane);
+    let width = area.map_or(0.0, |(_, area)| area.width * app[&PANES].room.0);
+    let switch = (width >= SWITCH_FROM).then(|| switch(app, pane, k)).flatten();
     let buttons = row()
+        .center_y()
+        .children(switch.map(|switch| row().pr(INLINE_GAP_TIGHT).child(switch)))
         .child(beside(
             &icons::SPLIT_RIGHT,
             "Split right",

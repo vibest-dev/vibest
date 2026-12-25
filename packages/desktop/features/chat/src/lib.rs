@@ -15,7 +15,7 @@ mod turns;
 use vibest_kernel::Builder;
 
 pub use conversation::view;
-pub use field::dock;
+pub use field::{choose, dock};
 pub use request::card;
 pub use stories::STORIES;
 

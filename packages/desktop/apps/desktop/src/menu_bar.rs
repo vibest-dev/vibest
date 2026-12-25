@@ -40,6 +40,7 @@ const MENUS: &[(&str, &[&str])] = &[
             "sidebar.toggle",
             "panel.toggle",
             "pane.zoom",
+            "pane.toggle-chat",
             LINE,
             "zoom.reset",
             "zoom.in",
