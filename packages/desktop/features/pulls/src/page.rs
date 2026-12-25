@@ -24,7 +24,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, card, with_page};
+use crate::{PULLS, ROW, card, next, with_page};
 
 pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
@@ -68,6 +68,7 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
+        .children(next::line(app, page, k, p))
         .child(tabs(Some(detail), page.section, p))
         .child(part(app, pull, page, detail, k, p))
 }
