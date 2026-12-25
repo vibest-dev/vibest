@@ -1,5 +1,6 @@
 //! The dock at the lower edge of a conversation: what the agent asks, the messages it has not taken yet, and the field to
-//! write in, with the files that go with the words and what the agent runs with.
+//! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
+//! agent that is still to start.
 
 use std::collections::HashMap;
 
@@ -10,7 +11,9 @@ use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter};
+use vibest_state::start::is_start;
 use vibest_ui::icons;
+use vibest_ui::parts::working_mark;
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 
@@ -24,6 +27,8 @@ const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
 /// The kit's inset of a text and one line of it leave this above and below.
 const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
+/// The lines of the field on the start page, which is about a task.
+const TASK_ROWS: usize = 3;
 /// The least room for the words beside the buttons.
 const WORDS_MIN: f32 = 80.0;
 /// The files stand clear of the round corners.
@@ -46,7 +51,7 @@ pub struct Draft {
 
 #[derive(Default)]
 pub struct Drafts {
-    /// By the key of the pane.
+    /// By the key of the pane, or of a project's start page.
     pub by_pane: HashMap<String, Draft>,
     /// Why files did not go with their message, as long as that was not said.
     pub refusals: Vec<String>,
@@ -90,11 +95,6 @@ impl Draft {
         self.is_shut &= self.edit.text.starts_with('/');
     }
 
-    /// Whether there is something to send, and all of it is there.
-    fn can_go(&self) -> bool {
-        self.reading.is_empty() && !self.is_empty()
-    }
-
     fn is_empty(&self) -> bool {
         self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
@@ -103,8 +103,8 @@ impl Draft {
 pub fn register(app: &mut Builder) {
     let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
     drafts.on_poll(|app, _, tx| {
-        let is_new = attach::poll(app, tx);
-        take_returned(app) || is_new
+        let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
+        is_new.contains(&true)
     });
 }
 
@@ -119,8 +119,17 @@ fn take_returned(app: &mut App) -> bool {
     true
 }
 
-fn key(pane: &str) -> String {
-    format!("chat-field-{pane}")
+/// Puts what the start page was opened for into its field, which takes the keyboard.
+fn take_task(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(pane) = app[&STORE].start_key().filter(|_| app[&STORE].has_task()) else {
+        return false;
+    };
+    let written = app[&DRAFTS].of(&pane).edit.text.clone();
+    if let Some(words) = app[&STORE].take_task(&written) {
+        app[&DRAFTS].of(&pane).write(words);
+        choose(&pane, tx);
+    }
+    true
 }
 
 /// The key of what stands around the words, the files and the buttons.
@@ -128,9 +137,35 @@ pub fn frame(pane: &str) -> String {
     format!("chat-frame-{pane}")
 }
 
-/// Gives the keyboard to the field of a conversation, as soon as it is drawn.
+/// The key of a part of a field. The start pages have the same ones, so that the keyboard stays in the field from one
+/// project to the next.
+fn name(part: &str, pane: &str) -> String {
+    match is_start(pane) {
+        true => format!("start-{part}"),
+        false => format!("chat-{part}-{pane}"),
+    }
+}
+
+/// Gives the keyboard to the field of a conversation or of a start page, as soon as it is drawn.
 pub fn choose(pane: &str, tx: &mut Tx) {
-    tx.focus_when_shown(key(pane), false);
+    tx.focus_when_shown(name("field", pane), false);
+}
+
+/// Whether what is in the field can go: all of it is there, and an agent to take it. One also starts without words.
+fn can_go(app: &App, pane: &str) -> bool {
+    let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
+    let is_read = draft.is_none_or(|draft| draft.reading.is_empty());
+    is_read
+        && match is_start(pane) {
+            true => store.starting().is_none() && store.start_harness().is_some(),
+            false => draft.is_some_and(|draft| !draft.is_empty()),
+        }
+}
+
+/// The field for the task of an agent that is still to start.
+pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
+    let k = cx.kit();
+    field(app, pane, &k, &k.ext::<Palette>())
 }
 
 /// What the agent asks, the messages that wait and the field to write in, as wide as the conversation.
@@ -159,15 +194,16 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
+    let (label, asks, rows) = match (is_start(pane), is_new) {
+        (true, _) => ("Task", "What should the agent do?", TASK_ROWS),
+        (_, true) => ("Message", "Ask, or describe a task", 1),
+        _ => ("Message", "Send a follow-up", 1),
+    };
     let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
     let area = TextArea::new(&draft.edit)
-        .label("Message")
-        .placeholder(if is_new {
-            "Ask, or describe a task"
-        } else {
-            "Send a follow-up"
-        })
-        .auto_grow(1, MAX_ROWS)
+        .label(label)
+        .placeholder(asks)
+        .auto_grow(rows, MAX_ROWS)
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
@@ -203,7 +239,11 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
             }
         })
         .build(k)
-        .key(key(pane));
+        .key(name("field", pane));
+    let go = match is_start(pane) && store.starting().is_some() {
+        true => IconButton::from_el(working_mark(p)),
+        false => IconButton::new(&icons::ARROW_UP),
+    };
     let button = match draft.is_empty() && store.is_busy(pane) {
         true => IconButton::new(&icons::SQUARE)
             .help("Stop")
@@ -211,16 +251,16 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
                 app[&STORE].stop_turn(&pressed);
                 choose(&pressed, tx);
             }),
-        false => IconButton::new(&icons::ARROW_UP)
+        false => go
             .help("Send")
-            .disabled(!draft.can_go())
+            .disabled(!can_go(app, pane))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 send(app, &pressed, tx);
                 choose(&pressed, tx);
             }),
     };
     let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
-    let button = button.radius(BUTTON / 2.0).key(format!("chat-button-{pane}"));
+    let button = button.radius(BUTTON / 2.0).key(name("button", pane));
     let words = el().py(TEXT_INSET).grow(1.0).shrink().min_w(WORDS_MIN);
     let runs = model::button(app, pane, k, p);
     let line = row()
@@ -247,11 +287,10 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
 /// is no session to send it to.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
-    let draft = app[&DRAFTS].of(pane);
-    if !draft.can_go() {
+    if !can_go(app, pane) {
         return;
     }
-    let letter = draft.take();
+    let letter = app[&DRAFTS].of(pane).take();
     match app[&STORE].send_chat(pane, letter) {
         Ok(()) => tx.scroll_to_bottom(list_key(pane)),
         Err(letter) => app[&DRAFTS].of(pane).put_back(letter),

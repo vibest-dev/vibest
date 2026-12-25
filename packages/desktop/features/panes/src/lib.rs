@@ -28,7 +28,6 @@ use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
-use start::Start;
 use tab_menu::Stopping;
 
 /// The control "Terminal | Chat".
@@ -56,6 +55,10 @@ pub struct Chats {
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to its field, as soon as that is drawn.
     pub choose: fn(&str, &mut Tx),
+    /// The same field for the task of an agent that is still to start, by the key of the start page.
+    pub task: fn(&App, &mut Cx<App>, &str) -> El,
+    /// Takes the files that are dropped on a page into its field.
+    pub drops: fn(El, &str) -> El,
 }
 
 /// What the open menu is of.
@@ -79,6 +82,7 @@ pub(crate) enum MenuOf {
     Agent(String, f32, f32),
     /// The start page's choices.
     Harness,
+    Role,
     Machine,
 }
 
@@ -88,7 +92,8 @@ pub(crate) struct Panes {
     menu_of: Option<MenuOf>,
     /// The project and the tab that were last brought into view.
     shown: Option<(String, String)>,
-    start: Start,
+    /// The project whose start page is on screen.
+    start: Option<String>,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
     chats: Option<Chats>,
@@ -198,8 +203,10 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
-    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
-        tx.focus_when_shown(start::TASK, false);
+    } else if let Some(start) = app[&STORE].start_key().filter(|_| app[&PANES].peek.is_none()) {
+        if let Some(chats) = app[&PANES].chats {
+            (chats.choose)(&start, tx);
+        }
     } else if let Some(pane) = typed_into(app) {
         match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
             Some(chats) => (chats.choose)(&pane, tx),
@@ -336,6 +343,7 @@ fn menu(of: &MenuOf) -> Menu {
         }),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => Menu::new("start-harness-menu"),
+        MenuOf::Role => Menu::new("start-role-menu"),
         MenuOf::Machine => Menu::new("start-place-menu"),
     }
 }
@@ -366,6 +374,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),
+        MenuOf::Role => start::roles(app),
         MenuOf::Machine => start::machines(app),
     };
     let menu = entries.into_iter().fold(menu(of), |menu, entry| match entry {

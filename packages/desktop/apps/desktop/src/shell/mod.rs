@@ -85,6 +85,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     let chats = Chats {
         view: vibest_feature_chat::view,
         choose: vibest_feature_chat::choose,
+        task: vibest_feature_chat::task,
+        drops: vibest_feature_chat::drops,
     };
     vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
     panes::join(&mut app, vibest_feature_panes::look_into);
