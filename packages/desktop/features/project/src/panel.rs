@@ -161,7 +161,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children(conversation)
         .children(tabs)
         .children((count > 0).then(|| unseen.line(stride, wide, &p)).flatten());
-    let strip = scrolls(strip, &strip_key, count, stride, Some(chosen(store, place)));
+    let chosen = selected.map(|at| (chosen(store, place), at));
+    let strip = scrolls(strip, &strip_key, count, stride, chosen);
     let bar_key = named("panel-bar", id);
     let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
     let combined = movable && bar_width < 320.;

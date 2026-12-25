@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::collections::HashMap;
 
-use rune::{El, PayloadHover, PointerEvent, ScrollPos, Tx, el};
+use rune::{El, PayloadHover, PointerEvent, ScrollPos, ScrollSource, Tx, el};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
@@ -30,7 +30,7 @@ pub fn short_tabs(room: f32, tabs: usize, usual: f32) -> (f32, f32) {
 }
 
 /// How a row is scrolled, and what of it is out of sight.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Unseen {
     /// How many tabs are out of sight before and after what shows of the row.
     tabs: (usize, usize),
@@ -38,6 +38,9 @@ pub struct Unseen {
     left: f32,
     width: f32,
     offset: f32,
+    /// The chosen tab when the person has scrolled it out of sight, of how many tabs it was one, and the place of the
+    /// first one that shows instead.
+    passed: Option<(String, usize, usize)>,
     /// What is dragged now goes before the tab at this place.
     gap: Option<usize>,
 }
@@ -47,7 +50,7 @@ pub(crate) static ROWS: Slot<HashMap<String, Unseen>> = Slot::new();
 
 /// How the row with this key is scrolled.
 pub fn unseen(app: &App, key: &str) -> Unseen {
-    app[&ROWS].get(key).copied().unwrap_or_default()
+    app[&ROWS].get(key).cloned().unwrap_or_default()
 }
 
 impl Unseen {
@@ -97,21 +100,37 @@ pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> 
     (count > 0).then(|| button.build(k).key(name).label(named))
 }
 
-/// Makes the row with this key scroll. Tab after tab stands `step` further.
-pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<String>) -> El {
+/// Makes the row with this key scroll. Tab after tab stands `step` further. `chosen` is the key and the place of the tab
+/// that stays in view.
+pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<(String, usize)>) -> El {
     let (scrolled, laid_out) = (key.to_string(), key.to_string());
+    let stays = chosen.clone();
     row.key(key)
         .scroll_x()
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let now = out_of_sight(tabs, step, at.viewport[0], at.offset[0]);
             let row = app[&ROWS].entry(scrolled.clone()).or_default();
             row.offset = at.offset[0];
+            // The row is about to be laid out with another width.
+            if row.width != at.viewport[0] {
+                return tx.live_only();
+            }
+            let passed = stays.as_ref().filter(|(_, tab)| *tab < now.0 || *tab + now.1 >= tabs);
+            match at.source {
+                ScrollSource::Direct | ScrollSource::Momentum => {
+                    row.passed = passed.map(|(tab, _)| (tab.clone(), tabs, now.0))
+                }
+                ScrollSource::Programmatic if passed.is_none() => row.passed = None,
+                _ => {}
+            }
             match row.tabs == now {
                 true => tx.live_only(),
                 false => row.tabs = now,
             }
         })
-        // The chosen tab stays in view when the row gets narrower. What is dragged along the row scrolls it on its own.
+        // The chosen tab stays in view when the row gets narrower. After the person has scrolled it out of sight the tabs
+        // that show stay instead: the lists beside the row come and go then, and the room for it with them. What is
+        // dragged along the row scrolls it on its own.
         .on_layout_tx(move |app: &mut App, [left, _, width, _], tx: &mut Tx| {
             let row = app[&ROWS].entry(laid_out.clone()).or_default();
             row.left = left;
@@ -119,9 +138,16 @@ pub fn scrolls(row: El, key: &str, tabs: usize, step: f32, chosen: Option<String
                 return tx.live_only();
             }
             row.width = width;
-            if let Some(tab) = chosen.as_ref().filter(|_| row.gap.is_none()) {
-                tx.scroll_into_view_in(laid_out.as_str(), tab.as_str());
+            let chosen = chosen.as_ref().map(|(tab, _)| tab).filter(|_| row.gap.is_none());
+            match (&row.passed, chosen) {
+                (Some((passed, of, first)), Some(tab)) if passed == tab && *of == tabs => {
+                    row.offset = *first as f32 * step;
+                    tx.scroll_to_x(laid_out.as_str(), row.offset);
+                }
+                (_, Some(tab)) => tx.scroll_into_view_in(laid_out.as_str(), tab.as_str()),
+                _ => {}
             }
+            row.tabs = out_of_sight(tabs, step, width, row.offset);
         })
 }
 
