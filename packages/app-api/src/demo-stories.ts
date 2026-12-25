@@ -209,11 +209,11 @@ const MARKDOWN = `## Three ways to take payments
 
 All three work in your countries. They differ in **price**, in *how much we build* and in who keeps the card.
 
-| | Fee | Time to build | Refunds |
-| :-- | --: | :-: | --- |
-| Hosted page | 1.4 % | 1 day | by hand |
-| Card field | 1.4 % | 4 days | through the API |
-| Own form | 0.9 % | 3 weeks | through the API, with a check of our own |
+| | Fee | Refunds |
+| :-- | --: | --- |
+| Hosted page | 1.4 % | by hand |
+| Card field | 1.4 % | through the API |
+| Own form | 0.9 % | through the API, with a check of our own |
 
 ### What I would do
 
