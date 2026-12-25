@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { LaunchRequest } from "@vibest/app-api/api"
-import { tooLarge } from "@vibest/app-api/chat"
+import { modelSetting, tooLarge } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
+import type { Chat } from "@vibest/schema/chat"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
 import { chosenHarness, usable } from "@vibest/state/start"
@@ -14,6 +15,7 @@ import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
+import { Choices } from "../chat/settings-sheet.tsx"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
@@ -57,7 +59,7 @@ const placeOf = ({ member }: ProjectPlace): Place => ({
   projectId: member.project.project.projectId,
 })
 
-type Open = "project" | "program" | "role" | "files" | null
+type Open = "project" | "program" | "role" | "model" | "files" | null
 
 const NOT_SENT = "The agent started, but your task did not reach it"
 
@@ -76,6 +78,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const [picked, setPicked] = useState<Place | null>(given)
   const [harnessId, setHarnessId] = useState(preferences.harness)
   const [roleId, setRoleId] = useState(GENERAL)
+  const [chosen, setChosen] = useState<{ of: string; model: Chat.Info["model"] } | null>(null)
   const [task, setTask] = useState("")
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
@@ -91,16 +94,38 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   if (picked === null && place !== undefined) setPicked(placeOf(place))
 
   const environmentId = place?.member.environmentId ?? ""
+  const online = !isDisconnected(state, environmentId)
   const view = harnessView(state, state.harnesses, environmentId)
 
   const roles = useQuery({
     queryKey: ["roles", environmentId],
     queryFn: () => api.roles(environmentId),
-    enabled: place !== undefined,
+    enabled: place !== undefined && online,
   })
 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
   const harness = chosenHarness(view.harnesses, harnessId)
+
+  const models = useQuery({
+    queryKey: ["models", environmentId, harness?.id, null],
+    queryFn: () => api.models({ harness: harness?.id ?? "", provider: null, environmentId }),
+    enabled: harness !== null && online,
+  })
+
+  const program = `${environmentId}:${harness?.id}`
+  const model = chosen?.of === program ? chosen.model : null
+  const usual = models.data?.find((each) => each.default)
+
+  const ofRole =
+    role?.model === undefined || role.harness !== harness?.id
+      ? null
+      : { provider: role.provider ?? null, model: role.model }
+
+  const setting = modelSetting(
+    model ?? ofRole ?? (usual === undefined ? null : { provider: usual.provider ?? null, model: usual.modelId }),
+    models.data ?? [],
+  )
+
   const prompt = task.trim()
   const large = tooLarge(files)
 
@@ -143,9 +168,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
   const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the computer"
-
-  const ready =
-    harness !== null && (prompt !== "" || files.length > 0) && large === null && !isDisconnected(state, environmentId)
+  const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null && online
 
   return (
     <>
@@ -179,6 +202,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                       environmentId,
                       harness: harness.id,
                       ...(role && { agent: role.agentId }),
+                      model,
                     })
                   }
                   testID="start-agent"
@@ -251,6 +275,15 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               testID="role"
               title="Role"
             />
+            <ListRow
+              chevron
+              detail={setting.value ?? "Default"}
+              disabled={launched !== null || setting.options.length === 0}
+              leading={<RowIcon name={ICONS.model} />}
+              onPress={() => setOpen("model")}
+              testID="model"
+              title="Model"
+            />
           </Section>
         </View>
         <Sheet onClose={close} open={open === "program"} title="Program">
@@ -320,6 +353,20 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               />
             ))}
           </Section>
+        </Sheet>
+        <Sheet
+          onClose={close}
+          open={open === "model"}
+          tall="whole"
+          title={harness === null ? "" : harnessName(harness.id)}
+        >
+          <Choices
+            onChoose={(control) => {
+              if (control.type === "model") setChosen({ of: program, model: control })
+              close()
+            }}
+            setting={setting}
+          />
         </Sheet>
         <AttachSheet
           onChosen={(chosen) => setFiles([...files, ...chosen])}

@@ -41,6 +41,7 @@ export const ICONS = {
   laptop: { ios: "laptopcomputer", android: "laptop_mac", web: "laptop_mac" },
   leave: { ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" },
   link: { ios: "arrow.up.right", android: "open_in_new", web: "open_in_new" },
+  model: { ios: "cpu", android: "memory", web: "memory" },
   now: { ios: "bolt", android: "bolt", web: "bolt" },
   offline: { ios: "wifi.slash", android: "wifi_off", web: "wifi_off" },
   open: { ios: "circle", android: "radio_button_unchecked", web: "radio_button_unchecked" },

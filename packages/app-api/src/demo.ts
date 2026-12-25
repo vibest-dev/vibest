@@ -44,6 +44,8 @@ const Body = Schema.Struct({
   prompt: Schema.optionalKey(Schema.String),
   harness: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
+  provider: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(Schema.String),
 })
 
@@ -158,7 +160,11 @@ export const makeDemo = () => {
       agent: body.agent ?? "general",
     })
 
-    stories.push(storyOf(started, "idle", { chat: chatOf(started.harness, 0) }))
+    const usual = chatOf(started.harness, 0)
+
+    const model = body.model === undefined ? usual.model : { provider: body.provider ?? null, model: body.model }
+
+    stories.push(storyOf(started, "idle", { chat: { ...usual, model } }))
     statuses.set(sessionId, "idle")
     push(place.environmentId, { type: "session.updated", data: { session: { ...started } } })
 

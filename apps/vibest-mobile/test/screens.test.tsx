@@ -1,6 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api } from "@vibest/app-api/api"
+import type { Api, LaunchRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks } from "@vibest/app-api/demo-data"
 import { afterEach, describe, expect, it } from "vitest"
@@ -259,6 +259,42 @@ describe("phone app", () => {
     await user.click(await button("Pi"))
     await user.click(await button("Start agent"))
     await waitFor(() => expect(programs).toEqual(["opencode", "pi"]))
+  })
+
+  it("starts with the chosen model, and forgets it with another program", async () => {
+    const launches: LaunchRequest[] = []
+
+    const app = open({
+      launch: async (request) => {
+        launches.push(request)
+
+        if (launches.length === 1) throw new Error("The request timed out.")
+
+        return DEMO.bench
+      },
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Read the last change")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Claude Code"))
+    await screen.findByText("Opus 5.6")
+    await user.click(await screen.findByTestId("model"))
+    await user.click(await button("Haiku 5.5"))
+    expect((await screen.findByTestId("model")).textContent).toContain("Haiku 5.5")
+    await user.click(await button("Start agent"))
+    await screen.findByText("Couldn't start the agent")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Grok Build"))
+    await screen.findByText("Grok 4.7")
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(launches).toHaveLength(2))
+    expect(launches.map(({ harness, model }) => [harness, model?.model])).toEqual([
+      ["claude", "claude-haiku-5-5"],
+      ["grok", undefined],
+    ])
   })
 
   it("does not count what a sleeping computer asked before", async () => {

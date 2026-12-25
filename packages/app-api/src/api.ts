@@ -218,6 +218,7 @@ export interface LaunchRequest {
   readonly environmentId: string
   readonly harness: string
   readonly agent?: string
+  readonly model?: Chat.Info["model"]
   readonly prompt?: string
 }
 
@@ -390,7 +391,7 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
-    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> => {
+    launch: ({ projectId, environmentId, harness, agent, model, prompt }: LaunchRequest): Promise<string> => {
       const launchIn = (runtime?: string) =>
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.launch"]({
@@ -400,6 +401,8 @@ export const promiseApi = (
               focus: false,
               ...(runtime !== undefined && { runtime }),
               ...(agent !== undefined && { agent }),
+              ...(model && { model: model.model }),
+              ...(model && model.provider !== null && { provider: model.provider }),
               ...(prompt !== undefined && { prompt }),
             },
           }),
