@@ -18,9 +18,7 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
-use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, META_MEDIUM, RADIUS, SECTION, SIDEBAR_FOOTER,
-};
+use vibest_ui::style::{BODY, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, SECTION_MEDIUM, SIDEBAR_FOOTER};
 use vibest_ui::theme::Palette;
 
 const ROW: f32 = 32.0;
@@ -136,7 +134,7 @@ fn line(on: bool, p: &Palette) -> El {
 
 fn name(words: &str, p: &Palette) -> El {
     text(words)
-        .font(BODY_MEDIUM)
+        .font(BODY)
         .color(p.foreground)
         .truncate()
         .shrink()
@@ -151,11 +149,11 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
         _ => ("automation", &icons::AUTOMATION),
     };
     // What waits in Attention waits for the person.
-    let (font, tone) = match page {
-        Page::Attention => (META_MEDIUM, p.foreground),
-        _ => (META, p.dim),
+    let tone = match page {
+        Page::Attention => p.foreground,
+        _ => p.dim,
     };
-    let count = (count > 0).then(|| text(count.to_string()).font(font).color(tone));
+    let count = (count > 0).then(|| text(count.to_string()).font(META).color(tone));
     line(on, p)
         .key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
@@ -175,7 +173,7 @@ fn heading(note: &str, k: &Kit) -> El {
         .pr(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .child(text("Projects").font(SECTION).color(p.muted))
+        .child(text("Projects").font(SECTION_MEDIUM).color(p.muted))
         .child(
             row()
                 .grow(1.0)

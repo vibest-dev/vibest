@@ -42,6 +42,7 @@ const SEMIBOLD: f32 = 600.0;
 pub const TITLE: TextStyle = TextStyle::new(18.0, SEMIBOLD).lh(24.0);
 /// The heading of a part of a page.
 pub const SECTION: TextStyle = TextStyle::new(13.0, SEMIBOLD).lh(18.0);
+pub const SECTION_MEDIUM: TextStyle = TextStyle::new(13.0, MEDIUM).lh(18.0);
 /// The heading of a dialog.
 pub const HEADING: TextStyle = TextStyle::new(16.0, SEMIBOLD).lh(24.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0);
