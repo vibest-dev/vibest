@@ -2,12 +2,10 @@ import type { Fill } from "@vibest/app-api/chat"
 import { Pressable, StyleSheet } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 
-import { type Theme, useTheme } from "../theme.ts"
+import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 
 const NEARLY = 70
-
-const FULL = 90
 
 const SIZE = 20
 
@@ -17,15 +15,9 @@ const RADIUS = (SIZE - WIDTH) / 2
 
 const AROUND = 2 * Math.PI * RADIUS
 
-export const fillColor = (percent: number, theme: Theme) => {
-  if (percent >= FULL) return theme.destructive
-
-  return percent >= NEARLY ? theme.warning : theme.mutedForeground
-}
-
 export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPress: () => void }) {
   const theme = useTheme()
-  const color = fillColor(percent, theme)
+  const color = percent >= NEARLY ? theme.warning : theme.mutedForeground
 
   return (
     <Pressable
@@ -37,7 +29,7 @@ export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPres
     >
       {percent < NEARLY ? null : (
         <Txt color={color} kind="caption" maxFontSizeMultiplier={1.4} style={styles.number}>
-          {percent} %
+          {percent}%
         </Txt>
       )}
       <Svg height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE}>

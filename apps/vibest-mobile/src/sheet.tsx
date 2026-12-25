@@ -19,7 +19,7 @@ export function Sheet({
   open: boolean
   onClose: () => void
   title?: string
-  tall?: boolean
+  tall?: boolean | "whole"
   children: ReactNode
 }) {
   const theme = useTheme()
@@ -48,7 +48,7 @@ export function Sheet({
     <BottomSheet
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
-      index={open ? 0 : -1}
+      index={open ? (tall === "whole" ? 1 : 0) : -1}
       onClose={closed}
       snapPoints={tall ? HALF_THEN_FULL : undefined}
     >

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react"
+import { count } from "@vibest/app-api/rows"
+import { type ReactNode, useState } from "react"
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useKeyboardState } from "react-native-keyboard-controller"
 
@@ -8,9 +9,17 @@ import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
 
-const PART = 0.4
+const PART = 0.5
 
 const PART_OVER_KEYBOARD = 0.2
+
+const PEEK = space.xs
+
+export const cutOf = (edges: readonly number[], limit: number) => {
+  const whole = edges.findLast((edge) => edge + PEEK <= limit)
+
+  return whole === undefined || whole === edges.at(-1) ? limit : whole + PEEK
+}
 
 export function DockCard({
   icon,
@@ -19,6 +28,7 @@ export function DockCard({
   open,
   onToggle,
   actions,
+  answers = [],
   children,
 }: {
   icon: IconName
@@ -27,12 +37,18 @@ export function DockCard({
   open: boolean
   onToggle: () => void
   actions?: ReactNode
+  answers?: readonly ReactNode[]
   children: ReactNode
 }) {
   const theme = useTheme()
   const { height } = useWindowDimensions()
   const typing = useKeyboardState((state) => state.isVisible)
   const { text } = theme.tones["needs-you"]
+  const [ends, setEnds] = useState<ReadonlyMap<number, number>>(new Map())
+  const [moved, setMoved] = useState(false)
+  const edges = [...ends.values()].toSorted((a, b) => a - b)
+  const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : PART))
+  const below = moved ? 0 : edges.filter((edge) => edge > cut).length
 
   return (
     <Surface>
@@ -65,10 +81,28 @@ export function DockCard({
           <ScrollView
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
-            style={{ maxHeight: height * (typing ? PART_OVER_KEYBOARD : PART) }}
+            onScrollBeginDrag={() => setMoved(true)}
+            persistentScrollbar
+            style={{ maxHeight: cut }}
           >
             {children}
+            {answers.map((answer, n) => (
+              <View
+                key={n}
+                onLayout={({ nativeEvent: { layout } }) =>
+                  setEnds((now) => new Map([...now, [n, layout.y + layout.height]]))
+                }
+                style={styles.answer}
+              >
+                {answer}
+              </View>
+            ))}
           </ScrollView>
+          {below === 0 ? null : (
+            <Txt color={theme.mutedForeground} kind="footnote" style={styles.below}>
+              {count(below, "more answer")} below
+            </Txt>
+          )}
           {actions === undefined || typing ? null : <View style={styles.actions}>{actions}</View>}
         </>
       ) : null}
@@ -83,5 +117,7 @@ const styles = StyleSheet.create({
   detail: { fontVariant: ["tabular-nums"] },
   turned: { transform: [{ rotate: "180deg" }] },
   body: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md },
+  answer: { marginTop: -space.xs },
+  below: { textAlign: "center", paddingTop: space.sm },
   actions: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg },
 })
