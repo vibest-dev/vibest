@@ -21,7 +21,7 @@ use vibest_kernel::Builder;
 
 pub use attach::drops;
 pub use conversation::view;
-pub use field::{choose, dock, task};
+pub use field::{choose, dock, keep_unsent, task};
 pub use request::card;
 pub use stories::STORIES;
 

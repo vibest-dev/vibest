@@ -2,10 +2,11 @@
 //! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
 //! agent that is still to start.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
+use serde_json::{Value, json};
 use vibest_client::attached::Read;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
@@ -59,9 +60,27 @@ pub struct Drafts {
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
 
+/// The words that were not sent, in what the store keeps over a restart.
+const UNSENT: &str = "unsent";
+
 impl Drafts {
     pub fn of(&mut self, pane: &str) -> &mut Draft {
         self.by_pane.entry(pane.into()).or_default()
+    }
+
+    /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
+    fn unsent(&self) -> BTreeMap<&str, &str> {
+        let words = self
+            .by_pane
+            .iter()
+            .map(|(pane, draft)| (&**pane, draft.edit.text.trim()));
+        words.filter(|(_, words)| !words.is_empty()).collect()
+    }
+
+    fn restore(&mut self, unsent: BTreeMap<String, String>) {
+        for (pane, words) in unsent {
+            self.of(&pane).write(words);
+        }
     }
 }
 
@@ -107,10 +126,22 @@ impl Draft {
 
 pub fn register(app: &mut Builder) {
     let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
+    drafts.on_start(|app, _| {
+        let unsent = app[&STORE].kept(UNSENT).unwrap_or_default();
+        app[&DRAFTS].restore(unsent);
+    });
     drafts.on_poll(|app, _, tx| {
         let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
         is_new.contains(&true)
     });
+}
+
+/// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
+pub fn keep_unsent(app: &mut App) {
+    let unsent = json!(app[&DRAFTS].unsent());
+    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!({})) != unsent {
+        app[&STORE].keep(UNSENT, unsent);
+    }
 }
 
 /// Puts the messages that came back into their fields. The keyboard stays where it is: a command can come back late.
@@ -309,5 +340,23 @@ fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     match app[&STORE].send_chat(pane, letter) {
         Ok(()) => tx.scroll_to_bottom(list_key(pane)),
         Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
+        let mut drafts = Drafts::default();
+        drafts.of("one").write("Look at @src".into());
+        drafts.of("two").write(" ".into());
+        drafts.of("start:shop").write("Fix the tests".into());
+        let kept = serde_json::to_value(drafts.unsent()).unwrap_or_default();
+        assert_eq!(kept, json!({ "one": "Look at @src", "start:shop": "Fix the tests" }));
+        let mut after = Drafts::default();
+        after.restore(serde_json::from_value(kept).unwrap_or_default());
+        assert_eq!(after.unsent(), drafts.unsent());
     }
 }
