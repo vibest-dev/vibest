@@ -53,6 +53,7 @@ vibest-terminal = { path = "crates/terminal" }
 vibest-ui = { path = "crates/ui" }
 vibest-feature-alerts = { path = "features/alerts" }
 vibest-feature-changes = { path = "features/changes" }
+vibest-feature-chat = { path = "features/chat" }
 vibest-feature-files = { path = "features/files" }
 vibest-feature-finder = { path = "features/finder" }
 vibest-feature-hub = { path = "features/hub" }
