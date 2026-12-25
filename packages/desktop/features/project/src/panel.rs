@@ -25,7 +25,7 @@ use crate::{agents, change_panel, issues, notes, overview};
 const CLOSE_SLOT: f32 = 16.0;
 const FADE: f32 = 12.0;
 /// A narrower tab has no room for its name.
-const NAMED: f32 = 88.0;
+const NAMED: f32 = 72.0;
 const STRIP: &str = "panel-tab-strip";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
