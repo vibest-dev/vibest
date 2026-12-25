@@ -9,15 +9,15 @@
 #![forbid(unsafe_code)]
 
 mod commands;
-pub mod keys;
+mod keys;
 mod slots;
 
 use std::ops::{Index, IndexMut};
 use std::rc::Rc;
 
-use rune::{Cx, El, Mods, Tracked, Tx, Waker};
+use rune::{Cx, El, Tracked, Tx, Waker};
 
-pub use commands::{Args, Command, Family};
+pub use commands::Command;
 pub use slots::Slot;
 use slots::StateSlots;
 
@@ -28,7 +28,6 @@ pub enum Layer {
     /// A page of its own over the page, under the questions it asks.
     Sheet,
     Dialog,
-    Switcher,
     Menu,
     Message,
 }
@@ -43,17 +42,12 @@ pub type Poll = fn(&mut App, f64, &mut Tx) -> bool;
 /// Runs once, when the window opens. The waker asks for a frame from any thread.
 pub type Start = fn(&mut App, Waker);
 
-/// Runs each time the person holds or lets go of a modifier key, whatever has the keyboard.
-pub type Modifiers = fn(&mut App, Mods, &mut Tx);
-
 #[derive(Default)]
 struct Parts {
     commands: Vec<Command>,
-    families: Vec<Family>,
     layers: Vec<(Layer, Draw)>,
     starts: Vec<Start>,
     polls: Vec<Poll>,
-    modifiers: Vec<Modifiers>,
 }
 
 /// What the parts of the app add themselves to.
@@ -76,11 +70,6 @@ impl Builder {
         self
     }
 
-    pub fn family(&mut self, family: Family) -> &mut Self {
-        self.parts.families.push(family);
-        self
-    }
-
     /// Adds something drawn over the page. In one layer the last one added is on top.
     pub fn layer(&mut self, layer: Layer, draw: Draw) -> &mut Self {
         self.parts.layers.push((layer, draw));
@@ -96,22 +85,16 @@ impl Builder {
         self.parts.polls.push(poll);
         self
     }
-
-    pub fn on_modifiers(&mut self, hear: Modifiers) -> &mut Self {
-        self.parts.modifiers.push(hear);
-        self
-    }
 }
 
 /// The app: the state of all its parts and what they can do.
 pub struct App {
     slots: StateSlots,
     parts: Rc<Parts>,
-    keys: Tracked<keys::Bound>,
 }
 
 impl App {
-    /// Puts the app together from its parts. The commands have their usual keys.
+    /// Puts the app together from its parts.
     pub fn new(features: &[fn(&mut Builder)]) -> Self {
         let mut builder = Builder::default();
         for register in features {
@@ -119,13 +102,10 @@ impl App {
         }
         let Builder { slots, mut parts } = builder;
         parts.layers.sort_by_key(|(layer, _)| *layer);
-        let mut app = Self {
+        Self {
             slots,
             parts: Rc::new(parts),
-            keys: Tracked::default(),
-        };
-        app.bind(&keys::Keys::new());
-        app
+        }
     }
 
     pub fn start(&mut self, waker: Waker) {
@@ -140,12 +120,6 @@ impl App {
             .polls
             .iter()
             .fold(false, |changed, poll| poll(self, now, tx) | changed)
-    }
-
-    pub fn modifiers(&mut self, held: Mods, tx: &mut Tx) {
-        for hear in &self.parts.clone().modifiers {
-            hear(self, held, tx);
-        }
     }
 
     /// Adds a piece of state that has no default, before the window opens.

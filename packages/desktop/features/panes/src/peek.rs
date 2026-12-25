@@ -20,7 +20,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::tab_menu::{self, keep_label, open_label};
-use crate::{PANES, tabs, terminal};
+use crate::{PANES, contents, tabs};
 
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
@@ -113,18 +113,13 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
     let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
     let inside = (width - 4.0 * EDGE, height - above - 4.0 * EDGE);
-    let terminal = terminal(app, cx, &pane, inside);
-    let terminal = el().size(inside.0, inside.1).children(terminal);
-    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
+    let contents = contents(app, cx, &pane, inside);
+    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(contents);
     let sheet = col()
         .size(width, height)
         .child(bar)
         .children(question)
         .child(col().padding(EDGE).child(page))
-        .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
-            close(app);
-            true
-        })
         .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
             let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
             if !is_inside {

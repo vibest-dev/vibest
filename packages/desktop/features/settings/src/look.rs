@@ -7,7 +7,7 @@ use rune::text::installed_families;
 use rune_kit::Kit;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{
-    CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, Marks, SCROLL_SPEED, ThemeName,
+    CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, Marks, OptionKey, SCROLL_SPEED, ThemeName,
 };
 use vibest_kernel::App;
 use vibest_ui::look::{MONO, SANS};
@@ -48,7 +48,7 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
                 s.theme = ThemeName::ByMode { light, dark };
             },
         ),
-        zoom(app).about("Everything in the window. ⌘+ and ⌘− change it too, ⌘0 takes it back."),
+        zoom(app).about("Everything in the window."),
         named(
             app,
             "Interface font",
@@ -156,6 +156,20 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
             |s| s.clipboard_write,
             |s, on| s.clipboard_write = on,
         ),
+        choice(
+            app,
+            "Option key as Alt",
+            &[
+                (OptionKey::On, "Both"),
+                (OptionKey::Left, "Left"),
+                (OptionKey::Right, "Right"),
+                (OptionKey::Off, "Neither"),
+                (OptionKey::Auto, "By keyboard layout"),
+            ],
+            |s| s.option_key,
+            |s, key| s.option_key = key,
+        )
+        .about("Programs in a terminal get Alt; an Option key that isn't Alt types characters."),
     ];
     vec![
         ("Appearance", appearance),
@@ -164,7 +178,7 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
     ]
 }
 
-/// In tenths, as the keys change it.
+/// In tenths, as the menu bar changes it.
 fn zoom(app: &App) -> Row {
     let percent = |zoom: f64| format!("{}%", (zoom * 100.).round());
     named(

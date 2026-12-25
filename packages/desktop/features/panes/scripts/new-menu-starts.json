@@ -14,10 +14,7 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
@@ -26,8 +23,8 @@
     },
     {
       "t": 1.6,
-      "type": "key",
-      "name": "1"
+      "type": "tap",
+      "key": "harness-pi"
     }
   ],
   "expect": [
