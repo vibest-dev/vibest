@@ -48,7 +48,7 @@ export const check = Effect.fn("Guard.check")(function* (
     return yield* Effect.fail(new Error("tool_input.cwd is not a string"))
   const ownPath = own ? yield* toolPath(own, base, yield* Config.String("HOME")) : base
 
-  if (ownPath === undefined) return yield* Effect.fail(new Error("tool_input.cwd is a file URL Vibest cannot read"))
+  if (ownPath === undefined) return yield* Effect.fail(new Error("tool_input.cwd is a file URL vibest cannot read"))
   const plugins = yield* Plugins.Service
 
   return yield* plugins.guard({
