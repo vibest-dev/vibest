@@ -21,7 +21,7 @@
     },
     {
       "words": ["gh", "repos/acme/vibest/pulls/31"],
-      "stdout": "diff --git a/app/cart.go b/app/cart.go\nindex 1111111..2222222 100644\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1,3 +1,3 @@\n package app\n \n-var total = sum(items)\n+var total = sum(items) - sum(discounts)\ndiff --git a/app/cart_test.go b/app/cart_test.go\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/app/cart_test.go\n@@ -0,0 +1,1 @@\n+package app\n"
+      "stdout": "diff --git a/app/cart.go b/app/cart.go\nindex 1111111..2222222 100644\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1,3 +1,4 @@\n package app\n \n-var total = sum(items)\n+var total = sum(items) - sum(discounts)\n+var freeDelivery = subtotalAfterDiscounts(items, discounts) >= 25\ndiff --git a/app/cart_test.go b/app/cart_test.go\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/app/cart_test.go\n@@ -0,0 +1,1 @@\n+package app\n"
     },
     {
       "words": ["worktree", "list"],
@@ -67,7 +67,8 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"pull-files-card\")",
-    "any(.elements[]; (.text // \"\") | contains(\"sum(discounts)\"))",
+    "any(.elements[]; (.text // \"\") | gsub(\"\\u200b\"; \"\") | contains(\"sum(discounts)\"))",
+    "any(.elements[]; ((.text // \"\") | contains(\">= 25\")) and .rect[3] > 25)",
     "any(.elements[]; (.text // \"\") | contains(\"app/cart_test.go\"))"
   ]
 }

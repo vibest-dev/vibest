@@ -48,6 +48,7 @@ impl Shown {
         let mut files = parse(&shown);
         files.retain(|file| !file.binary);
         self.diff.set_files(files);
+        self.diff.set_wrap(true);
         self.lines = Rc::new(shown_lines(&shown));
         self.patch = patch.into();
         self.more = more;

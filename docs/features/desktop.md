@@ -116,8 +116,9 @@ keep in the project's folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. A picture
-shows as it is now. What is staged is committed with a message. Comments on lines go in one message to the agent whose
+it. Long lines wrap to the pane width here and in a pull request. A change shows its lines with colours, hidden ones
+open with a click, and a file can be marked as seen. A picture shows as it is now. What is staged is committed with a
+message. Comments on lines go in one message to the agent whose
 changes are open. When git refuses something, the page says what git said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
