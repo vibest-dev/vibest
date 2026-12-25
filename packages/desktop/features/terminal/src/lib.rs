@@ -32,7 +32,7 @@ use rune::{
     PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
-use vibest_client::store::{PanelMode, STORE};
+use vibest_client::store::PanelMode;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_terminal::drag_paths::DraggedPaths;
@@ -344,8 +344,8 @@ fn tell(app: &App, command: Command) {
     }
 }
 
-/// The terminal in a pane of this size.
-pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
+/// The terminal in a pane of this size, beside the sidebar, open or not, and the panel.
+pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: (bool, PanelMode)) -> El {
     let terminals = &app[&TERMINALS];
     let room = el().size(size.0, size.1).clip_soft(0.0);
     let Some(pane) = terminals.open.get(id) else {
@@ -356,12 +356,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
     let p = k.ext::<Palette>();
     let colors = Colors::new(&p);
     let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
-    let store = &app[&STORE];
-    pane.show(
-        settings.look(&p),
-        layout.fit,
-        (store.sidebar_open(), store.panel_mode()),
-    );
+    pane.show(settings.look(&p), layout.fit, beside_it);
     let now = pane.terminal.peek();
     pane.beside.replace(Some(beside(&now)));
 
