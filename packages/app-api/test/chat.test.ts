@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { endedOf, enteredOf, fillOf, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { enteredOf, fillOf, mediaTypeOf, saidOf, settingsOf, settled, tooLarge } from "../src/chat.ts"
 import { chatOf, modelsOf } from "../src/demo-stories.ts"
 import { joined } from "../src/draft.ts"
 
@@ -35,16 +35,17 @@ describe("the field of the chat", () => {
   })
 
   it("puts a command back that failed or that vibestd forgot while it waited", () => {
-    const typed = [{ controlId: "ctl_1", text: "/review" }]
     const control = { type: "command", name: "review", args: "" } as const
     const asked = (status: "waiting" | "done" | "failed") => [{ controlId: "ctl_1", control, status, text: null }]
-    const seen = new Set(["ctl_1"])
+    const typed = (waited: boolean) => [{ controlId: "ctl_1", text: "/review", waited }]
+    const kept = (waited: boolean) => ({ text: "Then", files: [], typed: typed(waited) })
+    const back = { text: "/review\n\nThen", files: [], typed: [] }
 
-    expect(endedOf(typed, [], new Set())).toEqual({ ended: [], back: [] })
-    expect(endedOf(typed, asked("waiting"), seen)).toEqual({ ended: [], back: [] })
-    expect(endedOf(typed, asked("done"), seen)).toEqual({ ended: typed, back: [] })
-    expect(endedOf(typed, asked("failed"), new Set())).toEqual({ ended: typed, back: ["/review"] })
-    expect(endedOf(typed, [], seen)).toEqual({ ended: typed, back: ["/review"] })
+    expect(settled(kept(false), [])).toEqual(kept(false))
+    expect(settled(kept(false), asked("waiting"))).toEqual(kept(true))
+    expect(settled(kept(true), asked("done"))).toEqual({ text: "Then", files: [], typed: [] })
+    expect(settled(kept(false), asked("failed"))).toEqual(back)
+    expect(settled(kept(true), [])).toEqual(back)
   })
 
   it("says no effort when none is chosen", () => {
