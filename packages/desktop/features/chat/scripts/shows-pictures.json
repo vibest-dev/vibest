@@ -213,8 +213,5 @@
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
   ],
-  "expect": [
-    "any(.elements[]; .key == \"chat-picture-c41:9\")",
-    "any(.elements[]; .key == \"chat-file-c41:3\")"
-  ]
+  "expect": ["any(.elements[]; .key == \"chat-picture-c41:9\")", "any(.elements[]; .key == \"chat-file-c41:3\")"]
 }

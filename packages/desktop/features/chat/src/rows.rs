@@ -299,6 +299,40 @@ mod tests {
     }
 
     #[test]
+    fn the_step_that_was_stopped_did_not_fail() {
+        let message = |id: &str, role: &str, parts: Value| json!({ "id": id, "role": role, "metadata": { "harness": "grok", "executionId": 1 }, "parts": parts });
+        let messages = [
+            message(
+                "a",
+                "assistant",
+                json!([
+                    tool("s1", "read", "gone.rs", "output-error"),
+                    tool("s2", "command", "sleep 120", "output-error"),
+                ]),
+            ),
+            message(
+                "b",
+                "user",
+                json!([{ "type": "text", "text": "!git status" }, tool("b", "command", "git status", "output-error")]),
+            ),
+        ];
+        let turns = read(json!({
+            "messages": messages,
+            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": 9, "outcome": "interrupted", "failure": null,
+                "files": [], "commands": { "total": 1, "failed": 0 } }],
+            "cursor": { "before": null, "after": null }, "replaced": false,
+        }));
+        let states = turns[0].items.iter().filter_map(|item| match item {
+            Item::Step(step) => Some(step.state),
+            _ => None,
+        });
+        assert_eq!(
+            states.collect::<Vec<_>>(),
+            [StepState::Failed, StepState::Stopped, StepState::Failed]
+        );
+    }
+
+    #[test]
     fn a_command_of_the_person_stands_under_their_message_and_files_with_what_they_came_with() {
         let file = |name: &str| {
             let of = json!({ "vibest": { "ref": name, "size": 1 } });
