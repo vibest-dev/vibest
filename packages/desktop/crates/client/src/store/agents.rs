@@ -90,12 +90,7 @@ impl Store {
     /// Shows the agent `by` places after the one on screen.
     pub fn step_agent(&mut self, by: isize) {
         let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
-        self.show_agent(next);
-    }
-
-    /// Shows the agent at this place, from 0.
-    pub fn show_agent(&mut self, at: usize) {
-        let agent = self.agents().get(at).copied().cloned();
+        let agent = self.agents().get(next).copied().cloned();
         if let Some(agent) = agent {
             self.open_session(agent.environment_id(), agent.id());
         }

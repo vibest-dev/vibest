@@ -19,6 +19,7 @@ pub mod place;
 pub mod pointer;
 mod publish;
 pub mod session;
+mod slide;
 pub mod sprite;
 mod title;
 pub mod vt;

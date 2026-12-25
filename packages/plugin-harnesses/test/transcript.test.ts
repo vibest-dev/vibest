@@ -1,9 +1,10 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
+import { fileInfo } from "@vibest/core/fakes/files"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
-import { Effect, FileSystem, Schema, Stream } from "effect"
+import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 
 import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
@@ -120,7 +121,7 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
-  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background and one that was stopped", () => {
+  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background, one that was stopped, and to-dos", () => {
     const record = (step_index: number, type: string, value: Schema.JsonObject) => ({
       ref: `k:${step_index}`,
       text: JSON.stringify({ step_index, type, created_at: "2026-12-25T10:00:00Z", ...value }),
@@ -134,6 +135,12 @@ describe("transcript decoders", () => {
 
     const times = "Created At: 2026-12-25T10:00:00Z\n"
 
+    const steps = [
+      { status: "done", title: "Read" },
+      { status: "in_progress", title: "Change" },
+      { status: "pending", title: "Tell" },
+    ]
+
     const task =
       'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
 
@@ -145,6 +152,8 @@ describe("transcript decoders", () => {
       record(4, "SYSTEM_MESSAGE", { content: `timestamp=2026-12-25T10:00:15Z content=${task}\nLog: file:///x` }),
       record(5, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 120", toolSummary: "Watch" })),
       record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
+      record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
+      record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -155,31 +164,34 @@ describe("transcript decoders", () => {
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:no:Wait",
           "tool:run_command:output-error:Step was canceled:Watch",
+          "tool:update_steps:output-available:✓ Read\n▸ Change\n○ Tell:To-dos",
         ],
       ],
     ])
   })
 
-  it.effect("agy: a picture a tool read is taken from the file its record names; a missing one is left out", () =>
-    Effect.gen(function* () {
-      const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
-      const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
+  it.effect(
+    "agy: a picture a tool read is the file its record names, read only when asked for; a missing one is left out",
+    () =>
+      Effect.gen(function* () {
+        const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+        const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
 
-      const written = [
-        line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
-        line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
-      ].join("")
+        const written = [
+          line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
+          line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
+        ].join("")
 
-      const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
-      const picture = { readFile: () => Effect.succeed(new TextEncoder().encode("hi")) }
-      const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
-      const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+        const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
+        const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
+        const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
+        const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
 
-      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop({ ...files, ...picture }))), [
-        ["assistant", [step, "file:image/png:data:image/png;base64,aGk="]],
-      ])
-      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
-    }),
+        const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
+        assert.deepStrictEqual(conversation(messages), [["assistant", [step, "file:image/png:/brain/logo.png"]]])
+        assert.deepInclude(messages[0]!.parts[1], { providerMetadata: { vibest: { ref: "k:0.0.file0", size: 2 } } })
+        assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
+      }),
   )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {

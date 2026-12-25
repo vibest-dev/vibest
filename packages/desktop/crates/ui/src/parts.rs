@@ -5,13 +5,12 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, MenuItem,
-};
+use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
@@ -69,25 +68,11 @@ pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
         .offset_motion(motion::glide(motion::MEDIUM))
 }
 
-/// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
+/// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
     (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
-}
-
-/// The bar at the window's upper left corner, with the button that hides or shows the sidebar beside the traffic lights.
-/// It is the sidebar's, and the first pane's while the sidebar is hidden: the button stays in its place when it is
-/// pressed.
-pub fn corner_bar(cx: &Cx<App>, is_open: bool) -> El {
-    let (glyph, label, key) = match is_open {
-        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar", "hide-sidebar"),
-        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar", "show-sidebar"),
-    };
-    let toggle = icon_button(glyph, label, false).on_press(|app: &mut App, tx: &mut Tx| {
-        app.run("sidebar.toggle", tx);
-    });
-    bar().pl(beside_lights(cx)).child(toggle.build(&cx.kit()).key(key))
 }
 
 /// A square button with an icon in it; `on` shows it pressed.
@@ -235,7 +220,26 @@ pub fn hover_fill(p: &Palette) -> Color {
 
 /// An issue status's icon in its colour.
 pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
-    let (glyph, tone) = match status {
+    let (glyph, tone) = status_look(status, p);
+    icon(glyph, size).color(tone)
+}
+
+/// An issue status's icon and name on a ground of its colour.
+pub fn status_pill(status: IssueStatus, p: &Palette) -> El {
+    let (glyph, tone) = status_look(status, p);
+    row()
+        .h(ROW_HEIGHT)
+        .px(CARD_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .radius(ROW_HEIGHT / 2.0)
+        .fill(tone.alpha(0.12))
+        .child(icon(glyph, INLINE_ICON).color(tone))
+        .child(text(issue_label(status)).font(META_MEDIUM).color(tone))
+}
+
+fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
+    match status {
         IssueStatus::Backlog => (&icons::STATUS_BACKLOG, p.issue_backlog),
         IssueStatus::Todo => (&icons::STATUS_TODO, p.issue_todo),
         IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
@@ -243,8 +247,7 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
         IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
         IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
         IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
-    };
-    icon(glyph, size).color(tone)
+    }
 }
 
 /// A colour the shared state names, such as a file kind's.

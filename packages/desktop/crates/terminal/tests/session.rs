@@ -106,13 +106,17 @@ fn pane(host: &Host) -> Pane {
     });
     let terminal = Terminal::new(place, Cores::new(|_| None), look, wake).unwrap();
     terminal.send(Command::Shown(true));
-    terminal.send(Command::Fit(Fit {
-        cols: 100,
+    terminal.send(Command::Fit(fit(100), None));
+    Pane { terminal, woken }
+}
+
+fn fit(cols: u16) -> Fit {
+    Fit {
+        cols,
         rows: 30,
         cell: (10.0, 20.0),
         scale: 2.0,
-    }));
-    Pane { terminal, woken }
+    }
 }
 
 impl Pane {
@@ -220,6 +224,26 @@ fn what_is_typed_before_a_terminal_is_attached_reaches_its_program_after() {
     for typed in ["l", "s", "\r"] {
         assert_eq!(next(&core), (hc::DATA, typed.as_bytes().to_vec()));
     }
+}
+
+#[test]
+fn the_last_picture_stays_in_a_pane_that_slides_until_the_program_has_drawn_for_its_new_size() {
+    let host = host("slide", &[], attached);
+    let pane = pane(&host);
+    let core = host.core();
+    core.send(5, hc::DATA, b"before");
+    pane.shows("before");
+    // It never gets there by itself, so that only the program can end the wait.
+    pane.terminal.send(Command::Fit(fit(120), Some(WAIT * 10)));
+    assert_eq!(
+        next(&core),
+        (hc::RESIZE, vec![120, 0, 30, 0]),
+        "the program hears it at once"
+    );
+    core.send(5, hc::DATA, b"\x1b[2J");
+    core.send(5, hc::DATA, b"\x1b[Hafter");
+    let screen = pane.until(|screen| first_row(screen) != "before");
+    assert_eq!((first_row(&screen).as_str(), screen.cols), ("after", 120));
 }
 
 #[test]
