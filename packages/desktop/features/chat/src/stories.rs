@@ -528,6 +528,20 @@ pub const STORIES: &[Story] = &[
         );
         asks(app, json!({ "type": "question", "questions": [wait, where_] }), 1, None);
     }),
+    ("chat-asks-choice", |app| {
+        let mut one = question(
+            "Settings",
+            "Overwrite the settings of this project?",
+            &[("Yes", ""), ("No", "")],
+            false,
+        );
+        one["ownWords"] = json!(false);
+        asks(app, json!({ "type": "question", "questions": [one] }), 1, None);
+    }),
+    ("chat-asks-words", |app| {
+        let name = question("Release", "What is the release called?", &[], false);
+        asks(app, json!({ "type": "question", "questions": [name] }), 1, None);
+    }),
     ("chat-asks-plan", |app| {
         let options = json!([
             { "optionId": "edits", "label": "Yes, and accept edits", "effect": "allow_always" },

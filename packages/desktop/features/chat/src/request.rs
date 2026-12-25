@@ -514,6 +514,7 @@ impl Drawn<'_> {
             move |app: &mut App| choose(app, &pane, choice)
         };
         let options = question.options.iter().enumerate();
+        let has_options = !question.options.is_empty();
         let choices = match question.multiple {
             true => col().w_full().gap(INLINE_GAP).children(options.map(|(at, option)| {
                 let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
@@ -543,7 +544,11 @@ impl Drawn<'_> {
         let [edited, sent, on, back] = std::array::from_fn(|_| self.pane.to_owned());
         let words = TextInput::new(own)
             .label("Your own answer")
-            .placeholder("Or in your own words")
+            .placeholder(if has_options {
+                "Or in your own words"
+            } else {
+                "Your answer"
+            })
             .width(None)
             .on_edit_opt(move |app: &mut App| {
                 let card = app[&CARDS].open.get_mut(&edited)?;
@@ -552,6 +557,8 @@ impl Drawn<'_> {
             .on_submit(move |app: &mut App, tx: &mut Tx| go_on(app, &sent, tx))
             .build(k)
             .key(self.name(&format!("own-{at}")));
+        // Some programs take one of the choices only.
+        let words = question.own_words.unwrap_or(true).then_some(words);
         let back = (at > 0).then(|| {
             let back = pill("Back", false).on_press(move |app: &mut App, tx: &mut Tx| turn(app, &back, -1, tx));
             back.build(k).key(self.name("back"))
@@ -567,7 +574,9 @@ impl Drawn<'_> {
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place);
         let question = self.title(&question.question);
-        header.into_iter().chain([question, choices, words, foot]).collect()
+        let choices = has_options.then_some(choices);
+        let parts = [header, Some(question), choices, words, Some(foot)];
+        parts.into_iter().flatten().collect()
     }
 }
 
