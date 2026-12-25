@@ -26,9 +26,9 @@ frames) # <app>: why it draws, from Rune's own log: eight that print; the same w
   part() { local from; from=$(wc -l < $log); "${@:2}"; echo "== $a, $1"; python3 -I $K/frames.py $log "$from" "$(wc -l < $log)"; }
   clean; typing $a; part "typing in a quiet terminal" speed seen "$pid" 30 400
   eight $a; part "eight that print" sleep 10; part "typing beside eight that print" speed seen "$pid" 40 300; tail -n 1 $log
-  shut; clean; alone $a python3 -I $K/thinks.py; sleep 8; part "one that works and prints nothing" sleep 8;;
+  shut; clean; thinks $a; sleep 8; part "one that works and prints nothing" sleep 8;;
 mark) # <round>: one agent that works and prints nothing, as while it thinks.
-  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a python3 -I $K/thinks.py; sleep 5; shot mark-$a; speed pictures "$pid" 5
+  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; thinks $a; sleep 5; shot mark-$a; speed pictures "$pid" 5
     use "one that works and prints nothing, in view" 20; done;;
 rest) # <round>: with one shell that waits.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a /bin/zsh -i; sleep 10; use "at rest, in view" 20
@@ -59,7 +59,7 @@ profile) # what Vibest does meanwhile: <typing|busy|mark|scroll|file|diff|rest>,
   case $1 in
     typing) typing $a; speed seen "$pid" 15 400 & ;;
     busy) typing $a; eight $a; speed seen "$pid" 15 500 & ;;
-    mark) clean; alone $a python3 -I $K/thinks.py; sleep 5; sleep 1 & ;;
+    mark) clean; thinks $a; sleep 5; sleep 1 & ;;
     scroll) clean; alone vibest python3 -I $K/lines.py 12; sleep 14; speed scroll "$pid" 700 450 40 5 1 & ;;
     file) clean; preset shop split; launch vibest; project shop; speed scroll "$pid" 1150 500 -40 5 1 & ;;
     diff) clean; preset docs split; launch vibest; project docs; speed scroll "$pid" 1150 600 -40 5 1 & ;;

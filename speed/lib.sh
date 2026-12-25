@@ -72,3 +72,6 @@ eight() { local a b c d e; if [ "$1" != herdr ]; then
 look() { rune inspect tree --socket $SOCK --compact | jq -r '.tree.accessibility | recurse(.children[]?) | [.role, .key, .name, (.bounds | map(round) | join(","))] | map(. // "") | @tsv'; }
 hide() { front "$pid"; key cmd+4; sleep 3; }
 rate() { local a b; a=$(lines); sleep 5; b=$(lines); echo "  the others print $(( (b - a) / 5 )) lines a second in all"; }
+# thinks <vibest|herdr>: an agent that works and prints nothing, beside a shell: only two or more have the line that says Working.
+thinks() { alone "$1" python3 -I $K/thinks.py
+  if [ "$1" != herdr ]; then key cmd+2; else herdr pane.split --direction right --argv '["/bin/zsh","-i"]' > /dev/null; fi; sleep 3; }
