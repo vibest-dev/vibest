@@ -154,7 +154,7 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
             .focusable(true)
             .focus_selected(is_on)
             .h(ROW)
-            .px(CONTROL_INSET_X)
+            .px(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .radius(RADIUS)
