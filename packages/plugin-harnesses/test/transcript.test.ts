@@ -287,7 +287,7 @@ describe("transcript decoders", () => {
       ["user", ["text:!git status", "tool:Bash:output-available:clean:git status"]],
       ["user", ["text:/model opus"]],
       ["user", ["text:Run the tests"]],
-      ["assistant", ["tool:Bash:output-error:1 failed:Run the tests"]],
+      ["assistant", ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests"]],
     ])
 
     const [command] = messages[3]!.parts

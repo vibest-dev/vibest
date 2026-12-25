@@ -145,7 +145,7 @@ export const layer = Layer.effect(
       all: Messages,
       { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
     ) {
-      const since = all.slice(start).find((m) => m.metadata.time !== undefined)?.metadata.time
+      const since = all.find((m) => m.metadata.time !== undefined)?.metadata.time
       const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
       const placed = inTurns(all, executions)
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
@@ -174,7 +174,13 @@ export const layer = Layer.effect(
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
         const { harness, reader, file } = yield* source(sessionId)
 
-        if (reader === undefined) return unsupported(harness)
+        if (reader === undefined) {
+          const undelivered = yield* inboxStore.undeliveredTo(sessionId)
+          const waiting = undelivered.filter(({ status }) => status !== "delivered")
+
+          return { ...unsupported(harness), waiting: waitingIn(waiting, []) }
+        }
+
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
 
         if (from !== undefined && query.before === undefined) {

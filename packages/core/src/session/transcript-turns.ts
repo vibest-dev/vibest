@@ -21,7 +21,8 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
 
     if (time !== undefined) {
       const open = executions.find(({ endedAt }) => endedAt === null || endedAt >= time)
-      executionId = open !== undefined && open.allocatedAt - TYPED_BEFORE <= time ? open.executionId : undefined
+      const early = message.role === "user" ? TYPED_BEFORE : 0
+      executionId = open !== undefined && open.allocatedAt - early <= time ? open.executionId : undefined
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
