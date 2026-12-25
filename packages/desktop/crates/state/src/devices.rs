@@ -14,7 +14,7 @@ pub fn about(device: &DeviceInfo, now: i64) -> String {
     let used = match (now - millis(&device.used_at) as i64) / DAY {
         ..1 => "Used today".into(),
         1 => "Used yesterday".into(),
-        days => format!("Used {days} days ago"),
+        days => format!("Used {days}d ago"),
     };
     format!("{paired} · {used}")
 }
@@ -50,7 +50,7 @@ mod tests {
         };
         assert_eq!(device(3, 0), "Paired 3d ago · Used today");
         assert_eq!(device(3, 1), "Paired 3d ago · Used yesterday");
-        assert_eq!(device(9, 4), "Paired 9d ago · Used 4 days ago");
+        assert_eq!(device(9, 4), "Paired 9d ago · Used 4d ago");
     }
 
     #[test]
