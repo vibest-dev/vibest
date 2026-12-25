@@ -50,6 +50,8 @@ pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 pub(crate) struct Attention {
     /// The item last shown, picked or not.
     selected: Option<AskKey>,
+    /// The project the person comes from, until an item is chosen on the page.
+    from: Option<String>,
     sent: Vec<Sent>,
     pub forms: HashMap<AskKey, Form>,
     /// The last reply of the session the selected item asks from.
@@ -69,6 +71,7 @@ struct Sent {
 impl Attention {
     fn select(&mut self, ask: AskKey) {
         self.selected = Some(ask);
+        self.from = None;
         self.followed = None;
     }
 
@@ -97,9 +100,16 @@ impl Attention {
         self.forms.values_mut().for_each(Form::take);
         self.reply.take();
         if *store.page() != Page::Attention {
+            self.from = store.group().map(|group| group.key.clone());
             return;
         }
         let open = store.open_asks();
+        // Opened from a project, the page begins with an item of that one.
+        if let Some(from) = self.from.take() {
+            let own: Vec<OpenAsk> = open.iter().filter(|ask| ask.group.key == from).copied().collect();
+            let own = chosen(&own, self.selected.as_ref()).map(key_of);
+            self.selected = own.or(self.selected.take());
+        }
         self.forms.retain(|key, _| open.iter().any(|ask| key_of(ask) == *key));
         let Some(ask) = chosen(&open, self.selected.as_ref()) else {
             return;
@@ -345,6 +355,7 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
 
     let form = answering(store, ask).filter(|_| info.ui.is_some());
     let form = form.and_then(|_| form::view(app, &key_of(ask), info.project_id.as_str(), k));
+    let has_label = form.is_none();
     let answer = form.unwrap_or_else(|| {
         let words = match info.session_id {
             _ if is_away => format!("{machine} is disconnected. Answer when it is back."),
@@ -363,7 +374,10 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         .child(head)
         .children(issue)
         .children(asked)
-        .child(part("Your answer", answer, &p))
+        .child(match has_label {
+            true => part("Your answer", answer, &p),
+            false => answer,
+        })
 }
 
 /// Who asks, and without a form what it works on and what it said last.

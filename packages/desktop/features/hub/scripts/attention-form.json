@@ -288,6 +288,8 @@
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-go\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-wait\")",
     "any(.elements[]; .text == \"Write a note first\")",
+    "all(.elements[]; .text != \"Your answer\")",
+    "(first(.elements[] | select(.text == \"Both are ready.\") | .rect) | .[1] + .[3] + 16) as $next | any(.elements[]; .text == \"Note\" and (.rect[1] - $next | fabs) < 1)",
     "any(.elements[]; .key == \"attention-open-att_000000000002FixtureFixture\")",
     "any(.elements[]; (.text // \"\") | contains(\"· Asker\"))",
     "all(.elements[]; .text != \"Working on\" and .text != \"Last message\")"
