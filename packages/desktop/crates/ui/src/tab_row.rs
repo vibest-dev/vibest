@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::collections::HashMap;
 
-use rune::{El, PayloadHover, PointerEvent, ScrollPos, ScrollSource, Tx, el};
+use rune::{El, PayloadHover, PayloadHoverPhase, PointerEvent, ScrollPos, ScrollSource, Tx, el};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
@@ -161,9 +161,10 @@ pub fn takes_between<T: Any + Send + Sync>(
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let row = unseen(app, &hovered);
             let gap = hover.point().map(|at| row.gap_at(at.window_x, tabs, step));
-            match row.gap == gap {
-                true => tx.live_only(),
-                false => app[&ROWS].entry(hovered.clone()).or_default().gap = gap,
+            if row.gap != gap {
+                app[&ROWS].entry(hovered.clone()).or_default().gap = gap;
+            } else if hover.phase() == PayloadHoverPhase::Over {
+                tx.live_only();
             }
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
