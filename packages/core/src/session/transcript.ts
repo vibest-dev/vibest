@@ -5,6 +5,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
+import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { SessionStore } from "./store.ts"
 
@@ -120,6 +121,7 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const sessionStore = yield* SessionStore.Service
     const harnesses = yield* Harnesses.Service
+    const harnessHost = yield* Harness.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
@@ -131,7 +133,13 @@ export const layer = Layer.effect(
       const key = row.harnessSessionId
 
       if (key === null) return { harness, reader, file: undefined }
-      const path = reader.path({ userHome, directory: row.directory, harnessSessionId: key })
+      const at = { userHome, directory: row.directory, harnessSessionId: key }
+
+      const configDir = reader.configDirEnv === undefined ? undefined : yield* harnessHost.loginEnv(reader.configDirEnv)
+
+      const configured = reader.path({ ...at, configDir })
+      const written = yield* fs.exists(configured).pipe(Effect.orElseSucceed(() => false))
+      const path = written ? configured : reader.path(at)
 
       return { harness, reader, file: { key, path, directory: row.directory } }
     })
@@ -218,5 +226,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, PlatformNode.fileSystem],
+  deps: [SessionStore.node, Harnesses.node, Harness.node, PlatformNode.fileSystem],
 })

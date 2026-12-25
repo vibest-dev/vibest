@@ -7,7 +7,7 @@ import { type UIMessage, validateUIMessages } from "ai"
 import { Schema } from "effect"
 
 import { agyTranscript } from "../src/agy-transcript.ts"
-import { claudeTranscript } from "../src/claude-transcript.ts"
+import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 
 const resultOf = (part: T.ToolPart) => {
   switch (part.state) {
@@ -90,6 +90,16 @@ describe("transcript decoders", () => {
     assert.deepStrictEqual(messages[0]!.metadata, { harness: "claude", time: Date.parse("2026-12-19T10:00:00.000Z") })
     assert.lengthOf(await validated(messages), messages.length)
     assert.lengthOf(await validated(messages.map((m) => ({ ...m, parts: m.parts.map(T.summary) }))), messages.length)
+  })
+
+  it("Claude: the transcript is under ~/.claude, or under the config folder the user chose", () => {
+    const source = { userHome: "/home/u", directory: "/work/my.repo", harnessSessionId: "c0ffee" }
+
+    assert.strictEqual(claudeTranscriptPath(source), "/home/u/.claude/projects/-work-my-repo/c0ffee.jsonl")
+    assert.strictEqual(
+      claudeTranscriptPath({ ...source, configDir: "/home/u/claude-work" }),
+      "/home/u/claude-work/projects/-work-my-repo/c0ffee.jsonl",
+    )
   })
 
   it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {

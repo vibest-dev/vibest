@@ -4,7 +4,7 @@ Implementation notes for the Pi [harness adapter](../../docs/design/architecture
 
 `pi -e <dir>/extension.mjs` loads `src/extension.ts` bundled with everything it imports except
 Pi's own packages, which Pi resolves for the extensions it loads. With `VIBEST_SESSION_ID` it
-serves the session (inbox rows taken in process and delivered as custom messages: the model gets the full text as Pi's `content`, and the TUI shows the two-line form from `details.detail` — Pi's own `display` boolean only means the pane shows the message: an
+serves the session (inbox rows taken in process and delivered as custom messages: the model gets the full text as Pi's `content`, and the TUI shows the lines `formatDelivery` makes from `details.detail`: a session's message its header alone, any other its header and first line — Pi's own `display` boolean only means the pane shows the message: an
 execution starts when Pi is idle; while it works only steered rows are taken and sent with `deliverAs: "steer"`, read
 before its next model request; a person's prompt takes nothing; execution starts and ends are sent); without it it does
 nothing. The `tool_call` listener calls `hook.guard`, which runs the pre-tool plugin hooks in vibestd. Only the TUI session
@@ -25,4 +25,4 @@ extensions keep their prompt sections and tools. A user prompt is Pi's
 `--model`, so a login chosen without a model is dropped and Pi starts on its own default (a known ceiling: pick that
 provider's default model when quota routing on Pi matters).
 
-The extension registers Pi's message renderer for the custom type `vibest`, which is that two-line form. It does not change how Pi draws its own tool calls or user messages.
+The extension registers Pi's message renderer for the custom type `vibest`, which draws those lines. It does not change how Pi draws its own tool calls or user messages.

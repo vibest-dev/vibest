@@ -23,10 +23,10 @@ const late: HarnessPlugin.HarnessDefinition = {
 
 const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late]) => {
   const files = new Map<string, number>([["/shipped/late", 0]])
-  const login = { path: "/login/bin:/bin" }
+  const login = { path: "/login/bin:/bin", other: "" }
 
   const spawner = FakeSpawner.make((call) => {
-    if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\nPATH=${login.path}\n` }
+    if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\n${login.other}PATH=${login.path}\n` }
 
     if (call.command === "/login/bin/late") return { stdout: "late 1.2.0\n" }
 
@@ -55,6 +55,9 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     install: (dir: string) => files.set(`${dir}/late`, 0),
     loginPath: (path: string) => {
       login.path = path
+    },
+    loginVariable: (line: string) => {
+      login.other = `${line}\n`
     },
     shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
@@ -123,6 +126,19 @@ describe("harness lookup", () => {
       yield* startable("late", null)
       assert.strictEqual(w.shells(), 2)
       assert.strictEqual((yield* harnessList)[0]!.status.type, "available")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("answers another variable of the login shell from the one start that read its PATH", () => {
+    const w = world()
+    w.loginVariable("CLAUDE_CONFIG_DIR=/home/work = claude")
+
+    return Effect.gen(function* () {
+      yield* harnessList
+      const harness = yield* Harness.Service
+      assert.strictEqual(yield* harness.loginEnv("CLAUDE_CONFIG_DIR"), "/home/work = claude")
+      assert.isUndefined(yield* harness.loginEnv("CONFIG_DIR"))
+      assert.strictEqual(w.shells(), 1)
     }).pipe(Effect.provide(w.layer))
   })
 
