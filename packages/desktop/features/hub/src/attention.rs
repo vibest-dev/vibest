@@ -406,7 +406,9 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, k: &Kit) -> El {
         let widest = TEXT_WIDTH + 2.0 * (TEXT_X - ANSWER_X);
         let answer = col().key(answer_key).w_full().max_w(widest).child(answer);
         row()
-            .pin(Some(ANSWER_X), None, Some(ANSWER_X), Some(ANSWER_BOTTOM))
+            .key(messages::FOOT)
+            .pin(Some(ANSWER_X), None, Some(ANSWER_X), Some(0.0))
+            .pb(ANSWER_BOTTOM)
             .child(answer)
     });
     let words = col()

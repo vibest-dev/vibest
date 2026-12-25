@@ -29,6 +29,8 @@ const WIDTH: f32 = 340.0;
 /// From the window's right and bottom edge.
 const INSET: f32 = 16.0;
 const PADDING: f32 = 12.0;
+/// The key of what stands at the lower edge of a page, with the room under it: every message stands above it.
+pub const FOOT: &str = "messages-foot";
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6d73_6773);
 
 const MOVE: Anim = Anim::new(Curve::tween(MOVE_SECS, Easing::cubic(0.2, 0.0, 0.0, 1.0)));
@@ -244,7 +246,11 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .transition(comes());
         stack = stack.child(card);
     }
-    let feet = messages.entries().iter().filter_map(|entry| entry.options.foot);
+    let feet = messages
+        .entries()
+        .iter()
+        .filter_map(|entry| entry.options.foot)
+        .chain([FOOT]);
     let foot = feet.filter_map(|key| cx.layout_size(key)).map(|[_, height]| height);
     let foot = foot.fold(0.0, f32::max);
     over.push(stack.h(reach).pin(None, None, Some(INSET), Some(INSET + foot)).raise());

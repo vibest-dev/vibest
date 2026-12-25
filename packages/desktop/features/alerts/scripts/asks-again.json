@@ -64,5 +64,9 @@
       "key": "resolve-att_000000000002FixtureFixture"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"message-1\")", "any(.elements[]; .text == \"Runner needs you\")"]
+  "expect": [
+    "any(.elements[]; .key == \"message-1\")",
+    "any(.elements[]; .text == \"Runner needs you\")",
+    "(first(.elements[] | select(.key == \"message-1\") | .rect)) as $message | first(.elements[] | select((.key // \"\") | startswith(\"attention-answer-att_\")) | .rect) as $answer | $message[1] + $message[3] <= $answer[1]"
+  ]
 }
