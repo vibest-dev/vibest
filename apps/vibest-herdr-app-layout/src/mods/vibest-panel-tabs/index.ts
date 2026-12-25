@@ -15,6 +15,7 @@ import {
   PINNED_TAB,
   tabClosable,
 } from "@vibest/state/panel-tabs"
+import { hasRepositories } from "@vibest/state/project-groups"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import {
   type AsyncContext,
@@ -356,10 +357,12 @@ export default class PanelTabs extends View {
     const state = readPanel(key)
     const { files, badges } = state
     const github = githubRepositories(member?.project.project.repositories ?? []).length > 0
-    const open = state.open.filter((tab) => tab !== PINNED_TAB && (github || tab !== "prs"))
+    const git = hasRepositories(member)
+    const offered = (tab: PanelTab) => (tab === "prs" ? github : tab !== "changes" || git)
+    const open = state.open.filter((tab) => tab !== PINNED_TAB && offered(tab))
     const pinned = !chat && state.active === PINNED_TAB
     const child = panelChild(state.active)
-    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab) && (github || tab !== "prs"))
+    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab) && offered(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleDoc(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key

@@ -1,6 +1,7 @@
 //! Conversations with made-up messages, for `--scene`. Their times are so long ago as they are when somebody looks.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rune::{Cx, El, col, el};
 use rune_kit::KitCx as _;
@@ -18,7 +19,6 @@ use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::EDGE;
-use vibest_ui::tile::picture;
 
 use crate::conversation::{CHATS, Page, view};
 use crate::request::put;
@@ -124,6 +124,7 @@ fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, 
     page.open.extend(open.iter().map(|key| key.to_string()));
     page.lay(chat, live, chat.doing(status));
     let parts: HashMap<String, SessionTranscriptPart> = sent(parts);
+    let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();
     page.take_parts(|part| parts.get(part));
     app[&CHATS].pages.insert(pane(), page);
@@ -299,20 +300,20 @@ fn ended(app: &mut App) {
     play(app, &chat(messages, turns), AgentStatus::Idle, &open, json!({}));
 }
 
-/// A picture of this size, which is read when its name is a colour.
+/// A picture that is not read yet.
 fn file(name: &str) -> Value {
     json!({ "type": "file", "mediaType": "image/svg+xml", "filename": name, "url": "",
         "providerMetadata": { "vibest": { "ref": name, "size": 1 } } })
 }
 
-/// Pictures and files of the person and of the agent. One is not read yet.
+/// Pictures and files of the person and of the agent, as they stand before the pictures are read.
 fn files(app: &mut App) {
     let mut table = file("sales.csv");
     table["mediaType"] = json!("text/csv");
     let mut asked = given(1, 1, 400, "Make the mark on the wide one as on the high one.", person());
-    asked["metadata"]["delivered"][0]["files"] = json!([file("teal 640 200"), file("tomato 120 300"), table.clone()]);
+    asked["metadata"]["delivered"][0]["files"] = json!([file("wide.svg"), file("high.svg"), table.clone()]);
     let mut alone = given(2, 2, 200, "", person());
-    alone["metadata"]["delivered"][0]["files"] = json!([file("later")]);
+    alone["metadata"]["delivered"][0]["files"] = json!([file("page.svg")]);
     let messages = json!([
         asked,
         message(
@@ -320,7 +321,7 @@ fn files(app: &mut App) {
             "assistant",
             1,
             390,
-            json!([says("Both have it now."), file("slateblue 32 32"), table])
+            json!([says("Both have it now."), file("both.svg"), table])
         ),
         alone,
         message("b", "assistant", 2, 190, json!([says("I see nothing wrong in it.")])),
@@ -330,18 +331,6 @@ fn files(app: &mut App) {
         turn(2, 200, Some(180), json!("completed"))
     ]);
     play(app, &chat(messages, turns), AgentStatus::Idle, &[], json!({}));
-    let Some(mut page) = app[&CHATS].pages.remove(&pane()) else {
-        return;
-    };
-    page.unread_pictures(|_| true);
-    page.take_pictures(|name| {
-        let [fill, wide, high] = name.split(' ').collect::<Vec<_>>().try_into().ok()?;
-        let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}"><rect width="100%" height="100%" fill="{fill}"/><circle cx="50%" cy="50%" r="12" fill="white"/></svg>"#
-        );
-        picture(app, svg.into_bytes().into())
-    });
-    app[&CHATS].pages.insert(pane(), page);
 }
 
 /// The agent writes: what it thinks is open, and its words end in the middle of a block of code. Before that the person

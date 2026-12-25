@@ -1,14 +1,18 @@
-//! What the person changes about an agent from its chat: what it runs with, and the messages it has not taken yet.
+//! What the person changes about an agent from its chat: what it runs with, the commands of its program, and the
+//! messages it has not taken yet.
+
+use std::collections::HashMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use vibest_api::Error;
 use vibest_api::types::{
-    HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatControl,
-    SessionSendInputDelivery, SessionTakenBack,
+    HarnessModel, HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatCommand,
+    SessionChatControl, SessionSendInputDelivery, SessionTakenBack,
 };
+use vibest_api::{Error, Target};
+use vibest_state::commands::{self, Entered};
 use vibest_state::composer::{Attached, Letter};
-use vibest_state::runs::{Runs, Used, runs, used};
+use vibest_state::runs::{Offers, Runs, Used, offers, runs, used};
 
 use super::Store;
 
@@ -19,14 +23,35 @@ pub(super) struct Running {
     chat: Option<SessionChat>,
     /// The changes that were asked for here and are not made yet, by their ids.
     asked: Vec<String>,
+    /// The commands that were given here since the last message, by their ids.
+    given: Vec<String>,
+    /// What was typed for those that its program has not done yet, by their ids.
+    typed: HashMap<String, Letter>,
 }
 
 impl Store {
-    /// What the agent in a pane runs with, and what can be chosen; None as long as that is not known.
+    /// What the agent in a pane runs with; None as long as that is not known.
     pub fn runs(&self, pane: &str) -> Option<Runs> {
+        if self.is_start(pane) {
+            return Some(self.starts()?.0);
+        }
+        let (chat, models) = self.running(pane)?;
+        Some(runs(chat, models))
+    }
+
+    /// What can be chosen in its place.
+    pub fn run_offers(&self, pane: &str) -> Option<Offers> {
+        if self.is_start(pane) {
+            return Some(self.starts()?.1);
+        }
+        let (chat, models) = self.running(pane)?;
+        Some(offers(chat, models))
+    }
+
+    fn running(&self, pane: &str) -> Option<(&SessionChat, &[HarnessModel])> {
         let chat = self.reading(pane)?.running.chat.as_ref()?;
         let models = self.models.get(&self.models_key(pane)?);
-        Some(runs(chat, models.map_or(&[], Vec::as_slice)))
+        Some((chat, models.map_or(&[], Vec::as_slice)))
     }
 
     /// How much of its context the agent in a pane uses; None as long as that is not known.
@@ -34,8 +59,84 @@ impl Store {
         used(self.reading(pane)?.running.chat.as_ref()?)
     }
 
-    /// Asks the agent in a pane for another model or effort.
+    /// Asks the agent in a pane for another model or effort. One that is not started yet will start with it.
     pub fn control(&mut self, pane: &str, control: SessionChatControl) {
+        if self.is_start(pane) {
+            if let SessionChatControl::Model(chosen) = control {
+                self.choose_start_model(chosen.provider, chosen.model);
+            }
+            return;
+        }
+        self.order(
+            pane,
+            control,
+            |running, id| running.asked.push(id),
+            |store, _, why| store.fail(NOT_CHANGED, why),
+        );
+    }
+
+    /// The commands of the agent's program to choose from while the name of one is typed.
+    pub fn commands(&self, pane: &str, typed: &str) -> Vec<&SessionChatCommand> {
+        let chat = self.reading(pane).and_then(|reading| reading.running.chat.as_ref());
+        chat.map_or(vec![], |chat| commands::offered(typed, chat))
+    }
+
+    /// What became of the commands that were given since the last message.
+    pub fn said(&self, pane: &str) -> Vec<String> {
+        let Some(running) = self.reading(pane).map(|reading| &reading.running) else {
+            return vec![];
+        };
+        let controls = running.chat.iter().flat_map(|chat| &chat.controls);
+        let given = controls.filter(|asked| running.given.contains(&asked.control_id));
+        given.filter_map(commands::said).collect()
+    }
+
+    /// Sends the agent a message, which shows at once, or gives its program the command that it is. It comes back when
+    /// it cannot go, and a command also when the program fails to do it.
+    pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
+        if self.is_start(pane) {
+            return self.start_agent(letter);
+        }
+        let chat = self.reading(pane).and_then(|reading| reading.running.chat.as_ref());
+        let command = match chat.map_or(Entered::Message, |chat| commands::entered(&letter, chat)) {
+            Entered::Message => None,
+            Entered::Command(control) => Some(control),
+            Entered::Refused(why) => {
+                self.fail(NOT_SENT, why);
+                return Err(letter);
+            }
+        };
+        if let Some(reading) = self.reading_mut(pane) {
+            let Running { given, typed, .. } = &mut reading.running;
+            given.retain(|id| typed.contains_key(id));
+        }
+        let Some(control) = command else {
+            return self.send_letter(pane, letter, None);
+        };
+        let typed = letter.clone();
+        self.order(
+            pane,
+            control,
+            |running, id| {
+                running.given.push(id.clone());
+                running.typed.insert(id, typed);
+            },
+            move |store, pane, why| {
+                store.fail(NOT_SENT, why);
+                store.give_back(pane, letter);
+            },
+        );
+        Ok(())
+    }
+
+    /// Hands a change to the harness of an agent. `keep` gets its id.
+    fn order(
+        &mut self,
+        pane: &str,
+        control: SessionChatControl,
+        keep: impl FnOnce(&mut Running, String) + Send + 'static,
+        failed: impl FnOnce(&mut Self, &str, String) + Send + 'static,
+    ) {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
@@ -44,14 +145,14 @@ impl Store {
         let take = move |store: &mut Self, answer: Result<SessionChatAsked, Error>| match answer {
             Ok(asked) => {
                 if let Some(reading) = store.reading_mut(&pane) {
-                    reading.running.asked.push(asked.control_id.clone());
+                    keep(&mut reading.running, asked.control_id.clone());
                     if let Some(chat) = &mut reading.running.chat {
                         chat.controls.push(asked);
                     }
                 }
                 store.read_runs(&pane);
             }
-            Err(error) => store.fail(NOT_CHANGED, error.message()),
+            Err(error) => failed(store, &pane, error.message()),
         };
         self.after(answer, take).detach();
     }
@@ -77,24 +178,28 @@ impl Store {
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
             };
-            for why in reading.running.take(chat) {
+            let (whys, letters) = reading.running.take(chat);
+            for why in whys {
                 store.fail(NOT_CHANGED, why);
             }
-            store.read_models(&pane);
+            for letter in letters {
+                store.give_back(&pane, letter);
+            }
+            if let Some(key) = store.models_key(&pane) {
+                store.read_models(key);
+            }
         };
         self.after(answer, take).detach();
     }
 
-    /// Reads once which models the harness of a session has.
-    fn read_models(&mut self, pane: &str) {
-        let Some(key) = self.models_key(pane).filter(|key| !self.models.contains_key(key)) else {
+    /// Reads once which models a harness has.
+    pub(super) fn read_models(&mut self, key: ModelsOf) {
+        if self.models.contains_key(&key) {
             return;
-        };
-        let Some((client, target, _)) = self.session_call(pane) else {
-            return;
-        };
+        }
         self.models.insert(key.clone(), vec![]);
-        let (_, harness, provider) = key.clone();
+        let (on, harness, provider) = key.clone();
+        let (client, target) = (self.client.clone(), Target::environment(&on));
         let answer = async move { client.harness_models(&target, &harness, provider.as_deref()).await };
         let take = move |store: &mut Self, answer: Result<HarnessModelPage, Error>| match answer {
             Ok(page) => drop(store.models.insert(key, page.data)),
@@ -125,7 +230,7 @@ impl Store {
         });
     }
 
-    fn give_back(&mut self, pane: &str, letter: Letter) {
+    pub(super) fn give_back(&mut self, pane: &str, letter: Letter) {
         self.returned.push((pane.into(), letter));
     }
 
@@ -173,13 +278,14 @@ impl Store {
 }
 
 const NOT_CHANGED: &str = "Couldn't change what the agent runs with";
+pub(super) const NOT_SENT: &str = "Couldn't send the message";
 
 /// A harness on a machine, with the provider it was started with.
 pub(super) type ModelsOf = (String, String, Option<String>);
 
 impl Running {
-    /// Keeps what vibestd says now, and gives why changes failed that were asked for here.
-    fn take(&mut self, chat: SessionChat) -> Vec<String> {
+    /// Keeps what vibestd says now. Gives why changes failed that were asked for here, and the commands that failed.
+    fn take(&mut self, chat: SessionChat) -> (Vec<String>, Vec<Letter>) {
         let mut whys = vec![];
         self.asked.retain(|id| {
             let Some(asked) = chat.controls.iter().find(|asked| asked.control_id == *id) else {
@@ -190,8 +296,15 @@ impl Running {
             }
             asked.status == SessionChatAskedStatus::Waiting
         });
+        let mut letters = vec![];
+        for asked in &chat.controls {
+            if asked.status != SessionChatAskedStatus::Waiting {
+                let typed = self.typed.remove(&asked.control_id);
+                letters.extend(typed.filter(|_| asked.status == SessionChatAskedStatus::Failed));
+            }
+        }
         self.chat = Some(chat);
-        whys
+        (whys, letters)
     }
 }
 

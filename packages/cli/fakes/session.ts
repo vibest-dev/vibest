@@ -61,6 +61,7 @@ import { Stop } from "@vibest/server/stop"
 import { Tailscale } from "@vibest/server/tailscale"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Upgrade } from "@vibest/server/upgrade"
+import { WebLogin } from "@vibest/server/web-login"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
@@ -286,6 +287,7 @@ const noTailscale: Tailscale.Interface = {
   name: Effect.fail(new TailscaleUnavailable({ reason: "not_installed" })),
   served: () => Effect.succeed(undefined),
   serve: () => Effect.void,
+  off: () => Effect.void,
 }
 
 const sessionsDecorated = (
@@ -395,6 +397,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       UpdateCheck.node,
       Upgrade.node,
       HeapDump.node,
+      WebLogin.node,
       Devices.node,
       WorktreeLocation.node,
       plugins.host,

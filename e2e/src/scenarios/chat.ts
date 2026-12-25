@@ -7,9 +7,12 @@ import type { Transcript } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
+import { type Message, reply, sseHeaders, text } from "../fake-model.ts"
 import { sessionChat } from "../session-chat.ts"
-import { expect, until, type World } from "../world.ts"
+import { expect, needs, row, runId, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
+import { isolatedCore } from "./hc.ts"
+import { project } from "./inbox.ts"
 import { statusCore, type StatusCore, type StatusHarness } from "./terminal-status.ts"
 
 const seesAndThinks = {
@@ -110,7 +113,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const keep = async (name: string, value: Schema.Json) => {
         known[name] = value
-        await w.writeEvidence(path.join(evidence, `${id}.json`), JSON.stringify(known, null, 2))
+        await w.writeEvidence(path.join(evidence, `${id}-files.json`), JSON.stringify(known, null, 2))
       }
 
       const send = async (input: Schema.JsonObject) => {
@@ -130,6 +133,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       const picture = photo(1_500)
       const notes = Buffer.from("NOTES-OF-THE-PERSON")
       const files = { photo: picture.toString("base64"), notes: notes.toString("base64") }
+      const { directory } = (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session
 
       await until("the agent at work", () => model.waiting.length > 0, 60_000)
       await send({
@@ -156,8 +160,8 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(now.files[0]?.content === files.photo, "the photo came back whole")
       await send({ ...now, delivery: "steer" })
 
-      await fs.writeFile(path.join(w.repository, "own.txt"), "OWN-FILE")
-      await model.next(reading[harness](path.join(w.repository, "own.txt")))
+      await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
+      await model.next(reading[harness](path.join(directory, "own.txt")))
       await until("the message sent now at the model", () => model.requests.at(-1)!.includes("SEND-ME-NOW"), 60_000)
 
       const told = (name: string) =>
@@ -206,6 +210,144 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
     }),
 })
+
+const grokModel = () => {
+  const asked: Array<{ readonly text: string; readonly answer: (words: string) => void }> = []
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    fetch: async (req) => {
+      if (req.method !== "POST") return new Response(null, { status: 404 })
+      const body = (await req.json()) as { messages?: Array<Message>; tools?: Array<Schema.JsonObject> }
+
+      if (!body.tools?.length) return new Response(reply("ok"), { headers: sseHeaders })
+      const words = await new Promise<string>((answer) => asked.push({ text: text(body.messages?.at(-1)), answer }))
+
+      return new Response(reply(words), { headers: sseHeaders })
+    },
+  })
+
+  const works = (on: string) => until(`Grok at work on ${on}`, () => asked.at(-1)?.text.includes(on) === true, 60_000)
+
+  return {
+    config: `[models]
+default = "local"
+[model.local]
+model = "local"
+name = "Local"
+base_url = "http://127.0.0.1:${server.port}/v1"
+api_key = "none"
+api_backend = "chat_completions"
+`,
+    works,
+    answers: async (on: string) => {
+      await works(on)
+      asked.at(-1)!.answer(`ANSWER-TO-${on}`)
+    },
+    stop: () => server.stop(true),
+  }
+}
+
+const grokSent: Check = {
+  id: "S95-grok",
+  covers: ["S95"],
+  title:
+    "a real Grok Build (fake model) works longer than vibest waits for a start, twice: what was sent stands in its conversation and waits no more, a message sent now stops it and is answered, and the messages after that arrive too",
+  run: async (w, evidence) => {
+    needs("hc", "grok", "pi")
+    const model = grokModel()
+    const home = path.join(w.root, "grok-home")
+    await fs.mkdir(home, { recursive: true })
+    await fs.writeFile(path.join(home, "config.toml"), model.config)
+    const repo = await project(w, "grok-sending")
+    await w.stopServer()
+    const core = await isolatedCore(w, w.config.pi, "groksend")
+    w.ownRuntimes.add("hc")
+    const seen: Array<Schema.Json> = []
+
+    try {
+      await w.entry({
+        cwd: repo,
+        runtime: "hc",
+        extra: ["--runtime", "hc"],
+        hc: { run: core.hc },
+        name: "groksend-entry",
+      })
+
+      const id = await runId(
+        w,
+        {
+          harness: "grok",
+          flags: ["--runtime", "hc", "--env", `GROK_HOME=${home}`, "--env", "GROK_DISABLE_AUTOUPDATER=1"],
+          prompt: "BEGIN-HERE",
+        },
+        { cwd: repo, timeoutMs: 120_000 },
+      )
+
+      const at = { cwd: repo, env: {} }
+
+      const send = (words: string, delivery: "queue" | "steer") =>
+        w.ok(["api", "session.send", "--session-id", id, "--text", words, "--delivery", delivery], at)
+
+      const waits = async () => {
+        const page = await w.json<typeof Transcript.Page.Encoded>(
+          ["api", "experimental.session.transcript", "--session-id", id],
+          at,
+        )
+
+        const waiting = page.waiting ?? []
+        seen.push({ at: Date.now(), waiting, screen: await core.screens() })
+
+        return waiting
+      }
+
+      const settled = async (words: string) => {
+        await model.answers(words)
+        await until(`nothing waits after ${words}`, async () => (await waits()).length === 0, 30_000)
+      }
+
+      await settled("BEGIN-HERE")
+
+      for (const round of ["ONE", "TWO"]) {
+        await send(`WORK-LONG-${round}`, "queue")
+        await model.works(`WORK-LONG-${round}`)
+        await Bun.sleep(12_000)
+        await send(`AND-THIS-${round}`, "queue")
+        const [next] = (await waits()).filter(({ delivery }) => delivery !== undefined)
+
+        const { text: back } = await w.json<typeof Session.TakenBack.Encoded>(
+          ["api", "experimental.session.takeBack", "--session-id", id, "--message-id", String(next?.messageId)],
+          at,
+        )
+
+        await send(back, "steer")
+        await settled(`AND-THIS-${round}`)
+      }
+
+      await send("ONE-MORE", "queue")
+      await settled("ONE-MORE")
+
+      const missed = row<{ n: number }>(
+        w,
+        "SELECT count(*) AS n FROM execution WHERE session_id = ? AND started_at IS NULL AND typed IS NULL",
+        id,
+      )
+
+      expect(missed?.n === 0, `${missed?.n} messages Grok took were not recorded as taken`)
+    } finally {
+      await w.writeEvidence(path.join(evidence, "S95-grok-waiting.json"), JSON.stringify(seen, null, 2))
+      await w.writeEvidence(
+        path.join(evidence, "S95-grok-vibestd.log"),
+        await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(String),
+      )
+      await w.stopServer()
+      await core.stop()
+      model.stop()
+    }
+  },
+}
 
 const requestOf = (body: string | undefined) =>
   JSON.parse(body ?? "{}") as {
@@ -313,6 +455,35 @@ const claudeControls: Check = {
     }),
 }
 
+const afterNew = async (
+  { hc, terminal, model }: StatusCore,
+  { chat, record, works }: ReturnType<typeof controlled>,
+) => {
+  await hc("send", terminal(), "/new")
+  await until(
+    "the start screen after /new",
+    async () => {
+      if (!/Go on|on the new model/.test(await hc("read", terminal()))) return true
+      await hc("keys", terminal(), "enter")
+      await Bun.sleep(1_000)
+
+      return false
+    },
+    30_000,
+  )
+  await Bun.sleep(1_000)
+  const back = await record("after /new", chat.outcome({ type: "model", provider: "fake", model: "m" }))
+  await chat.until("the model of the new conversation", (known) => known.model?.model === "m")
+  const asked = await works("A fresh start.")
+  const request = model.requests.at(-1) ?? ""
+  await model.next("a new conversation")
+  expect(back?.status === "done", `a change after /new: ${JSON.stringify(back)}`)
+  expect(
+    asked.model === "m" && request.includes("A fresh start.") && !request.includes("Go on."),
+    `the turn after /new: ${request.slice(0, 2_000)}`,
+  )
+}
+
 const otherControls = (harness: "pi" | "opencode", title: string, tooShort: string): Check => ({
   id: `S98-${harness}`,
   covers: ["S98"],
@@ -322,7 +493,8 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
       const { model } = core
       const agent = await started[harness](w, core)
 
-      const { chat, record, works } = controlled(w, core, agent, path.join(evidence, `S98-${harness}-changes.json`))
+      const control = controlled(w, core, agent, path.join(evidence, `S98-${harness}-changes.json`))
+      const { chat, record, works } = control
 
       const compact = (args: string) => ({ type: "command", name: "compact", args }) as const
       await model.next("ready")
@@ -353,7 +525,11 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
 
       const ran = await record(
         "command",
-        chat.afterTurn(command, () => model.next("on the new model")),
+        chat.afterTurn(command, async () => {
+          await model.next("on the new model")
+
+          if (harness === "opencode") await model.next("## Objective\n- Go on")
+        }),
       )
 
       if (harness === "pi") await model.next("the skill is read")
@@ -365,6 +541,8 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
         `the next turn: ${asked.model} ${asked.reasoning_effort}`,
       )
       expect(ran?.status === "done", `the command after the turn: ${JSON.stringify(ran)}`)
+
+      if (harness === "opencode") await afterNew(core, control)
     }),
 })
 
@@ -375,6 +553,7 @@ const checks: ReadonlyArray<Check> = [
   sent("S95", "claude", `a real Claude ${FILES}`),
   sent("S95-pi", "pi", `a real Pi ${FILES}`),
   sent("S95-opencode", "opencode", `a real OpenCode ${FILES}`),
+  grokSent,
   claudeControls,
   otherControls(
     "pi",
@@ -383,7 +562,7 @@ const checks: ReadonlyArray<Check> = [
   ),
   otherControls(
     "opencode",
-    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn",
+    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation",
     "the plan",
   ),
 ]

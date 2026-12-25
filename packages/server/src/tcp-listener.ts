@@ -42,7 +42,9 @@ import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
+import { TailnetDoor } from "./tailnet-door.ts"
 import { WebAssets } from "./web-assets.ts"
+import { sameToken, WebLogin } from "./web-login.ts"
 import { Web } from "./web.ts"
 
 const KEPT_STANDARD = ["content-type", "accept", "range", "if-range", "if-none-match"]
@@ -96,10 +98,9 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(tcpCaller)),
 )
 
-export class ListenerLayer extends Context.Service<
-  ListenerLayer,
-  (port: number) => Layer.Layer<HttpServer.HttpServer, ServeError>
->()("@vibest/server/ListenerLayer") {}
+export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
+  "@vibest/server/ListenerLayer",
+) {}
 
 export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
@@ -107,42 +108,42 @@ const listener = Layer.unwrap(
   Effect.gen(function* () {
     const listen = yield* ListenerLayer
     const random = yield* SecureRandom.SecureRandom
+    const webLogin = yield* WebLogin.Service
     const devices = yield* Devices.Service
     const assets = yield* WebAssets.Service
     const token = Hex.encode(yield* random.randomBytes(32))
-    const stored = yield* devices.port
     let closing = false
-    let port = 0
+    let host = ""
+    let cookie = ""
 
     const authLayer = HttpRouter.middleware(
       (effect) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
           const url = new URL(`http://127.0.0.1${request.url}`)
+          const path = url.pathname
 
-          if (url.pathname === Web.ENTER) yield* HttpMiddleware.withLoggerDisabled(Effect.void)
-          const method = `${request.method} ${url.pathname}`
+          if (path === Web.ENTER) yield* HttpMiddleware.withLoggerDisabled(Effect.void)
+          const method = `${request.method} ${path}`
 
           if (closing) return HttpServerResponse.jsonUnsafe(new ServerStopping({ method }), { status: 503 })
 
           const read = (name: string) => Option.getOrUndefined(Headers.get(request.headers, name))
-          const door = Web.doorOf(read, port, devices.tailnet())
           const bearer = bearerToken(read(AUTHORIZATION_HEADER))
-          const own = Web.onLoopback(read) && Devices.sameToken(token, bearer)
-          const sent = bearer ?? (door === undefined ? undefined : request.cookies[door.cookie])
+          const outside = TailnetDoor.proxied(read)
+          const tailnet = devices.tailnet()
+          const device = outside && bearer !== undefined ? yield* devices.admit(bearer) : undefined
 
-          const device =
-            own || door === undefined || sent === undefined ? undefined : yield* devices.admit(sent, door.via)
-
-          const admitted = Web.admission({
-            method: request.method,
-            path: url.pathname,
-            port,
-            door,
-            read,
-            bearer: own || (device !== undefined && bearer !== undefined),
-            cookie: device !== undefined && bearer === undefined,
-          })
+          const admitted = outside
+            ? TailnetDoor.admission({ method: request.method, path, tailnet, read, device: device !== undefined })
+            : Web.admission({
+                method: request.method,
+                path,
+                host,
+                read,
+                bearer: TailnetDoor.onLoopback(read) && sameToken(token, bearer),
+                cookie: webLogin.admits(request.cookies[cookie]),
+              })
 
           if (admitted.type === "refused") {
             const answer =
@@ -153,42 +154,24 @@ const listener = Layer.unwrap(
                     headers: { "www-authenticate": "Bearer" },
                   })
 
-            return Web.isPage(request.method, url.pathname) ? Web.secured(answer) : answer
+            return Web.isPage(request.method, path) ? Web.secured(answer) : answer
           }
 
-          const answered = (response: HttpServerResponse.HttpServerResponse) => {
-            if (device === undefined) return response
+          if (admitted.type === "link")
+            return TailnetDoor.linkPage(tailnet ?? "", String(HttpServerRequest.searchParamsFromURL(url)["code"] ?? ""))
 
-            const kept =
-              device.renewed && bearer === undefined && door !== undefined
-                ? Web.withCookie(door, sent!)(response)
-                : response
-
-            return Predicate.isTagged(kept.body, "Stream")
-              ? HttpServerResponse.setBody(
-                  kept,
-                  HttpBody.stream(
-                    kept.body.stream.pipe(Stream.interruptWhen(devices.signedOut(device.deviceId))),
-                    kept.body.contentType,
-                    kept.body.contentLength,
-                  ),
-                )
-              : kept
-          }
-
-          if (admitted.type === "page" && door !== undefined)
+          if (admitted.type === "page")
             return yield* Web.page(
               {
                 method: request.method,
-                path: url.pathname,
+                path,
                 query: HttpServerRequest.searchParamsFromURL(url),
                 read,
-                door,
-                signedIn: device !== undefined,
+                cookie,
               },
-              devices,
+              webLogin,
               assets,
-            ).pipe(Effect.map(answered))
+            )
 
           const kept: Array<readonly [string, string]> = []
 
@@ -203,8 +186,18 @@ const listener = Layer.unwrap(
               HttpServerRequest.HttpServerRequest,
               request.modify({ headers: Headers.fromInput(kept) }),
             ),
-            Effect.provideService(Devices.CurrentDoor, door?.via),
-            Effect.map(answered),
+            Effect.map((response) =>
+              device !== undefined && Predicate.isTagged(response.body, "Stream")
+                ? HttpServerResponse.setBody(
+                    response,
+                    HttpBody.stream(
+                      response.body.stream.pipe(Stream.interruptWhen(devices.signedOut(device))),
+                      response.body.contentType,
+                      response.body.contentLength,
+                    ),
+                  )
+                : response,
+            ),
           )
         }),
       { global: true },
@@ -239,8 +232,11 @@ const listener = Layer.unwrap(
           }),
         )
 
-        port = server.address.port
-        yield* devices.listen(port)
+        const port = server.address.port
+        host = `127.0.0.1:${port}`
+        cookie = Web.cookieName(port)
+        yield* webLogin.listen(`http://${host}`)
+        yield* devices.listen(`http://${host}`)
 
         return {
           url: `http://127.0.0.1:${port}`,
@@ -262,18 +258,7 @@ const listener = Layer.unwrap(
     return endpoint.pipe(
       Layer.provideMerge(serve),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-      Layer.provide(
-        listen(stored).pipe(
-          Layer.catchCause(() =>
-            Layer.unwrap(
-              Effect.as(
-                Effect.logWarning(`port ${stored} is taken; the web UI and the Tailscale address move`),
-                listen(0),
-              ),
-            ),
-          ),
-        ),
-      ),
+      Layer.provide(listen),
     )
   }),
 )

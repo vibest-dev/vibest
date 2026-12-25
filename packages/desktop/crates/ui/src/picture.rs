@@ -7,6 +7,8 @@ use rune::{Cx, El, Image, Tx, el};
 use rune_kit::{ImageZoom, KitCx as _, Preview};
 use vibest_kernel::{App, Slot};
 
+use crate::theme::Palette;
+
 pub(crate) static OPEN: Slot<Zoomed> = Slot::new();
 
 #[derive(Default)]
@@ -43,5 +45,12 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let picture = Preview::new(|app: &mut App| &mut app[&OPEN].zoom, size, el().pixels(image.pixels()))
         .label("Picture")
         .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
-    over.push(picture.build(&open.zoom, &cx.kit(), [wide, high], still));
+    let k = cx.kit();
+    // Thicker than the scrim of a dialog: what is below would be read as part of the picture.
+    over.push(
+        el().absolute(0.0, 0.0)
+            .size(wide, high)
+            .fill(k.ext::<Palette>().background.alpha(0.9)),
+    );
+    over.push(picture.build(&open.zoom, &k, [wide, high], still));
 }

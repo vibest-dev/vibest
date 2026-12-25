@@ -263,7 +263,7 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
         .data()
         .answers
         .insert(read.clone(), runs("opus", json!([asked("failed")])));
-    let haiku = store.runs(&pane).unwrap().models.remove(1);
+    let haiku = store.run_offers(&pane).unwrap().models.remove(1);
     store.take_events();
     store.control(&pane, haiku.control);
     let mut events = vec![];
@@ -279,6 +279,69 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
     );
     assert!(matches!(&events[0], Event::Failed { title, .. } if title.starts_with("Couldn't change")));
     assert_eq!(model(&store).as_deref(), Some("Opus"));
+}
+
+#[tokio::test]
+async fn a_command_goes_to_the_program_of_the_agent_and_says_what_came_of_it() {
+    let read = format!("GET {CHAT}/chat");
+    let control = json!({ "type": "command", "name": "compact", "args": "keep the plan" });
+    let asked =
+        |status: &str, text: Value| json!({ "controlId": "c1", "control": control, "status": status, "text": text });
+    let chat = |controls: Value| {
+        json!({
+            "model": null, "effort": null, "efforts": [], "context": null, "terminalCommands": ["login"],
+            "commands": [{ "name": "compact", "description": "Compact the conversation" }],
+            "changes": null, "controls": controls,
+        })
+    };
+    let mut knows = fixture();
+    knows["answers"][&read] = chat(json!([]));
+    let (vibestd, mut store, woken, pane) = store_over(&knows).await;
+    until(&woken, || {
+        store.poll();
+        store.commands(&pane, "/com").len() == 1
+    })
+    .await;
+    store.take_events();
+    assert_eq!(store.send_chat(&pane, letter("/login")), Err(letter("/login")));
+    assert!(matches!(&store.take_events()[0], Event::Failed { title, .. } if title == "Couldn't send the message"));
+
+    let give = format!("POST {CHAT}/chat");
+    vibestd
+        .data()
+        .answers
+        .insert(give.clone(), asked("waiting", json!(null)));
+    let done = asked("done", json!("84k became 12k"));
+    vibestd.data().answers.insert(read.clone(), chat(json!([done])));
+    assert!(store.said(&pane).is_empty());
+    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.said(&pane) == ["/compact: 84k became 12k"]
+    })
+    .await;
+    assert_eq!(vibestd.asked(&give)[0].body, Some(control.clone()));
+    assert_eq!(
+        waiting(&store, &pane),
+        ["Then open a pull request."],
+        "it is no message"
+    );
+    store.send_chat(&pane, letter("Go on")).unwrap();
+    assert!(store.said(&pane).is_empty(), "the next message goes on from there");
+
+    let failed = asked("failed", json!("Nothing to compact"));
+    vibestd.data().answers.insert(read, chat(json!([failed])));
+    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    assert_eq!(
+        store.take_returned(),
+        [(pane.clone(), letter("/compact keep the plan"))]
+    );
+    assert_eq!(store.said(&pane), ["/compact failed: Nothing to compact"]);
 }
 
 #[tokio::test]
@@ -347,6 +410,15 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     vibestd.stream(&live, &words);
     store.poll();
     assert_eq!(written(&store, &pane), None, "nobody sees it");
+
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        written(&store, &pane).is_some()
+    })
+    .await;
+    let again = store.chat_live(&pane).next().map(|writing| writing.id);
+    assert_eq!(again, Some(2), "it is not the text from before");
 }
 
 #[tokio::test]

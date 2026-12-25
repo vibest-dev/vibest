@@ -45,10 +45,6 @@ pub struct Letter {
 }
 
 impl Letter {
-    pub fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() && self.files.is_empty()
-    }
-
     /// This one, which came back into the field, and after it what was written there since.
     #[must_use]
     pub fn before(mut self, since: Self) -> Self {
@@ -85,12 +81,6 @@ mod tests {
             letter("", &["a.png"]).before(letter("See", &[])),
             letter("See", &["a.png"])
         );
-    }
-
-    #[test]
-    fn a_file_alone_can_be_sent() {
-        assert!(letter(" \n", &[]).is_empty());
-        assert!(!letter("", &["a.png"]).is_empty());
     }
 
     #[test]

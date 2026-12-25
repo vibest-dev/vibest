@@ -1,11 +1,11 @@
-//! The Phones page: a code that signs a phone or a browser in, those that are signed in, and what this computer lacks for
-//! it. vibestd makes the code and says what is missing.
+//! The Phones page: a code that signs a phone in, those that are signed in, and what this computer lacks for it.
+//! vibestd makes the code and says what is missing.
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Shape, Tx, WakeKey, el, row};
 use rune_kit::Kit;
 use vibest_api::Error;
-use vibest_api::types::{DeviceInfo, DeviceInvite, DeviceVia};
+use vibest_api::types::{DeviceInfo, DeviceInvite};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
@@ -76,29 +76,32 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
         Some(Ok(devices)) if devices.is_empty() => vec![Row::own("no-phones", "None yet", el())],
         Some(Ok(devices)) => devices.iter().map(|device| device_row(phones, device, k)).collect(),
     };
-    let mut groups = vec![(NAME, pairing(app, k))];
+    let mut groups = vec![(NAME, sign_in(app, k))];
     if !rows.is_empty() {
-        groups.push(("Paired", rows));
+        groups.push(("Signed in", rows));
     }
     groups
 }
 
 /// The button that makes a code, and under it the code, or what is missing.
-fn pairing(app: &App, k: &Kit) -> Vec<Row> {
+fn sign_in(app: &App, k: &Kit) -> Vec<Row> {
     let phones = &app[&PHONES];
     let is_code = matches!(phones.shown, Some(Shown::Code { .. }));
     let make = pill(if is_code { "New code" } else { "Show code" }, !is_code)
         .disabled(phones.making.is_some())
         .on_press(|app: &mut App| make(app, None));
-    let pair = Row::own("pair-phone", "Pair a phone", make.build(k).key("show-code"));
-    let pair = pair.about("It reaches this computer through your own Tailscale network, from anywhere.");
+    let new = Row::own("new-phone", "Sign a phone in", make.build(k).key("show-code"));
+    let new = new.about(
+        "It reaches this computer through your own Tailscale network, from anywhere.\n\
+         Tailscale puts this computer's name on a public list of certificates.",
+    );
     let under = match &phones.shown {
         None => None,
         Some(Shown::Code { url, .. }) => {
             let copy = copy_button(app, "copy-link", "Copy link", url.clone(), k);
             let control = row().center_y().gap(INLINE_GAP).child(copy).children(code(url));
             let words = "With the phone's camera or in the Vibest app. It works once, within five minutes.\n\
-                         On another computer, open the link in a browser.";
+                         Or paste the link in the app.";
             Some(Row::own("phone-code", "Scan this code", control).about(words))
         }
         Some(Shown::TooOld) => {
@@ -115,13 +118,15 @@ fn pairing(app: &App, k: &Kit) -> Vec<Row> {
                 false => help(advice).map(|help| helps(app, help, k)),
             };
             let row = Row::own("phone-missing", what, control.unwrap_or_else(el));
-            Some(match is_port_taken {
-                true => row,
-                false => row.about(advice),
+            let has_phones = matches!(&phones.devices, Some(Ok(devices)) if !devices.is_empty());
+            Some(match (is_port_taken, has_phones) {
+                (true, true) => row.about("The phones below have to sign in again then."),
+                (true, false) => row,
+                (false, _) => row.about(advice),
             })
         }
     };
-    std::iter::once(pair).chain(under).collect()
+    std::iter::once(new).chain(under).collect()
 }
 
 /// What leads to the thing that is missing.
@@ -180,7 +185,7 @@ fn make(app: &mut App, port: Option<u16>) {
 }
 
 fn ask_remove(app: &mut App, id: String, name: String) {
-    let words = "It is signed out at once. To use it again, pair it again.";
+    let words = "It is signed out at once. A new code signs it in again.";
     confirm(app, format!("Remove {name}?"), words, "Remove", move |app, _| {
         let client = app[&STORE].client().clone();
         let job = app[&STORE].work().start(async move { client.device_remove(&id).await });
@@ -220,15 +225,10 @@ pub(crate) fn poll(app: &mut App, at: f64, tx: &mut Tx) -> bool {
     if app[&PHONES].reading.as_ref().is_some_and(Job::is_ready) {
         let phones = &mut app[&PHONES];
         let read = phones.reading.take().and_then(|mut job| job.take());
-        // The browsers of this computer are not what the page is about.
-        let paired = |mut devices: Vec<DeviceInfo>| {
-            devices.retain(|device| device.via == DeviceVia::Tailscale);
-            devices
-        };
-        phones.devices = read.map(|read| read.map(paired).map_err(|error| error.message()));
+        phones.devices = read.map(|read| read.map_err(|error| error.message()));
         if let Some(name) = phones.used_by() {
             phones.shown = None;
-            messages::done(app, format!("{name} is paired"), tx);
+            messages::done(app, format!("{name} is signed in"), tx);
         }
         has_changed = true;
     }
@@ -264,7 +264,10 @@ fn shown(made: Result<DeviceInvite, Error>, devices: &[DeviceInfo]) -> Shown {
         Err(error) => {
             let what = error.message();
             let (advice, is_port_taken) = match error {
-                Error::Api { action, tag, .. } => (action.unwrap_or_default(), tag == "TailscalePortTaken"),
+                Error::Api { action, tag, .. } => {
+                    let advice = action.map(|action| format!("{action} Then show the code."));
+                    (advice.unwrap_or_default(), tag == "TailscalePortTaken")
+                }
                 _ => (String::new(), false),
             };
             Shown::Missing {
@@ -294,7 +297,7 @@ pub fn story(app: &mut App) {
     app[&PHONES].again = f64::MAX;
     app[&PHONES].devices = Some(Ok(vec![]));
     app[&PHONES].shown = Some(Shown::Code {
-        url: "https://mac.tail1234.ts.net/#code=8f3b2c9d4e5f60718293a4b5".into(),
+        url: "https://mac.tail1234.ts.net/auth/enter?code=8f3b2c9d4e5f60718293a4b5".into(),
         ends: now() + 5 * 60_000 - 1,
         known: vec![],
     });

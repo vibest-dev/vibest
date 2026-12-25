@@ -65,6 +65,7 @@ import { services } from "./services.ts"
 import { Stop } from "./stop.ts"
 import { UpdateCheck } from "./update-check.ts"
 import { Upgrade } from "./upgrade.ts"
+import { WebLogin } from "./web-login.ts"
 
 export * as Server from "./server.ts"
 
@@ -152,6 +153,7 @@ export const handlerDeps = [
   UpdateCheck.node,
   Upgrade.node,
   HeapDump.node,
+  WebLogin.node,
   Devices.node,
   App.node,
   Identity.node,

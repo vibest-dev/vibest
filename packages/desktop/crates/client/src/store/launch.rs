@@ -20,21 +20,23 @@ const RUNTIME: &str = "hc";
 
 /// The start page of the project on screen, or a session that was started without it.
 pub(super) struct Start {
-    request: StartRequest,
+    pub(super) request: StartRequest,
     place: StartPlace,
     /// Not when the person closed the page, nor for a session started from a menu.
     open: bool,
     /// The harness that starts, until its session is listed.
     starting: Option<String>,
-    /// What to put into the box, until the page has it.
-    task: Option<Task>,
+    /// What to put into the field, until the page has it.
+    pub(super) task: Option<Task>,
     /// The name of the tab it gives way to, when that is not its session's title.
-    name: Option<String>,
+    pub(super) name: Option<String>,
+    /// The harness that did not start here, and why.
+    pub(super) refused: Option<(String, String)>,
 }
 
 /// What a start page begins with.
 #[derive(Clone)]
-pub struct Task {
+pub(super) struct Task {
     /// What it is about, I-12, #12 or a branch, and its title: the name of the tab.
     pub name: String,
     pub words: String,
@@ -72,6 +74,7 @@ impl Start {
             starting: None,
             task: None,
             name: None,
+            refused: None,
         }
     }
 }
@@ -139,7 +142,7 @@ impl Store {
         self.derive_project();
     }
 
-    /// Opens the start page of the project on screen with a task in its box: for an issue, a pull request or a branch.
+    /// Opens the start page of the project on screen with a task in its field: for an issue, a pull request or a branch.
     pub fn open_start_with(&mut self, name: String, words: String, issue: Option<&IssueInfo>) {
         let Some((group, data)) = self.group().zip(self.project()) else {
             return;
@@ -150,16 +153,6 @@ impl Store {
         if let Some(start) = &mut self.start {
             start.task = Some(Task { name, words, issue });
         }
-    }
-
-    pub fn has_task(&self) -> bool {
-        self.start().is_some() && self.start.as_ref().is_some_and(|start| start.task.is_some())
-    }
-
-    /// The task that is not in the box of the start page yet.
-    pub fn take_task(&mut self) -> Option<Task> {
-        self.start()?;
-        self.start.as_mut()?.task.take()
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
@@ -195,38 +188,13 @@ impl Store {
         }
     }
 
-    /// Starts a session of a project, linked to the issue of the task it begins with, and answers why it could not. Its
-    /// tab shows once vibestd lists it, with the task's name, unless the person went on to something else. The session
-    /// starts also when nobody waits for the answer.
-    pub fn launch(
+    /// Starts a session of a project. Its tab shows once vibestd lists it, unless the person went on to something else.
+    /// The session starts also when nobody waits for the answer.
+    pub(super) fn launch_then<A: Send + 'static>(
         &mut self,
         project: &str,
         environment_id: &str,
-        harness: &str,
-        prompt: &str,
-        task: Option<Task>,
-    ) -> Option<Job<Result<(), Error>>> {
-        let on = environment_id.to_string();
-        let (name, issue) = task.map(|task| (task.name, task.issue)).unzip();
-        let job = self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
-            let launched = answer?;
-            if let Some((target, issue)) = issue.flatten() {
-                store.link_issue(target, &issue, &on, &launched.session_id);
-            }
-            Ok(())
-        })?;
-        if let Some(start) = &mut self.start {
-            start.name = name;
-        }
-        Some(job)
-    }
-
-    fn launch_then<A: Send + 'static>(
-        &mut self,
-        project: &str,
-        environment_id: &str,
-        harness: &str,
-        prompt: &str,
+        input: EntryLaunchInput,
         then: impl FnOnce(&mut Self, Result<EntryLaunched, Error>) -> A + Send + 'static,
     ) -> Option<Job<A>> {
         let place = self.start_place(project, Some(environment_id))?;
@@ -237,11 +205,11 @@ impl Store {
         let open = self.start().is_some();
         self.start = Some(Start {
             open,
-            starting: Some(harness.into()),
+            starting: input.harness.clone(),
             ..Start::new(project, place, true)
         });
         self.derive_project();
-        let answer = self.ask_to_launch(to.clone(), harness, prompt);
+        let answer = self.ask_to_launch(to.clone(), input);
         Some(self.after(answer, move |store, answer| {
             store.launched(&to, answer.as_ref().ok());
             then(store, answer)
@@ -258,6 +226,10 @@ impl Store {
         to: Option<Beside>,
         failed: String,
     ) {
+        let input = EntryLaunchInput {
+            harness: Some(harness.into()),
+            ..EntryLaunchInput::default()
+        };
         let tell = move |store: &mut Self, answer: Result<(), Error>| {
             if let Err(error) = answer {
                 store.fail(failed, error.message());
@@ -265,7 +237,7 @@ impl Store {
         };
         let Some(to) = to else {
             let told = move |store: &mut Self, answer: Result<EntryLaunched, Error>| tell(store, answer.map(|_| ()));
-            if let Some(asked) = self.launch_then(project, environment_id, harness, "", told) {
+            if let Some(asked) = self.launch_then(project, environment_id, input, told) {
                 self.opens();
                 asked.detach();
             }
@@ -277,7 +249,7 @@ impl Store {
         self.show_place(&to);
         let at = Target::project(&place.environment_id, &place.project_id);
         self.opens();
-        let answer = self.ask_to_launch(at, harness, "");
+        let answer = self.ask_to_launch(at, input);
         let seat = move |store: &mut Self, answer: Result<EntryLaunched, Error>| {
             let answer = answer.map(|launched| {
                 if !std::mem::take(&mut store.given_up) {
@@ -294,17 +266,14 @@ impl Store {
     fn ask_to_launch(
         &self,
         to: Target,
-        harness: &str,
-        prompt: &str,
+        input: EntryLaunchInput,
     ) -> impl Future<Output = Result<EntryLaunched, Error>> + Send + 'static + use<> {
         let input = EntryLaunchInput {
-            harness: Some(harness.into()),
             harness_session: Some(EntryHarnessSession::New),
             runtime: Some(RUNTIME.into()),
             // The terminal shows here, not in another window of the machine.
             focus: Some(false),
-            prompt: Some(prompt.into()).filter(|prompt: &String| !prompt.is_empty()),
-            ..EntryLaunchInput::default()
+            ..input
         };
         let client = self.client.clone();
         async move { client.session_launch(&to, &input).await }

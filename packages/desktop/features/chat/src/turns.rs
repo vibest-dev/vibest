@@ -31,6 +31,8 @@ pub struct Turn {
 pub enum Outcome {
     #[default]
     Done,
+    /// The person said something more, and it goes on below that.
+    Continued,
     Failed,
     Stopped,
 }
@@ -175,6 +177,16 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
         execution = id;
         turns.push(with(last, message, time));
     }
+    for turn in turns.iter_mut().filter(|turn| turn.outcome == Outcome::Stopped) {
+        // What the person stopped did not fail, though some harnesses end it with an error.
+        let last = turn.items.iter_mut().rev().find_map(|item| match item {
+            Item::Step(step) if !step.is_own => Some(step),
+            _ => None,
+        });
+        if let Some(step) = last.filter(|step| step.state == StepState::Failed && step.exit_code.is_none()) {
+            step.state = StepState::Stopped;
+        }
+    }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
     let is_known = execution.is_some_and(|id| facts.contains_key(&id));
     if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {
@@ -187,7 +199,55 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
             }
         }
     }
-    turns
+    turns.into_iter().flat_map(parts).collect()
+}
+
+/// A message the person sent while the agent worked starts a part of its own, so that an answer stands under what it
+/// answers. How the turn went is said below the last thing the agent did.
+fn parts(turn: Turn) -> Vec<Turn> {
+    let did = |part: &Turn| part.items.iter().any(|item| !matches!(item, Item::Message(_)));
+    let mut parts = vec![];
+    let mut part = Turn {
+        id: turn.id.clone(),
+        started_at: turn.started_at,
+        ended_at: turn.ended_at,
+        ..Turn::default()
+    };
+    for item in turn.items {
+        if let Item::Message(Message {
+            id,
+            from: Sender::Person,
+            sent_at,
+            ..
+        }) = &item
+            && did(&part)
+        {
+            // Some harnesses say when it was sent, not that the agent took it only after its step.
+            let steps = part.items.iter().filter_map(|item| match item {
+                Item::Step(step) => step.ended_at,
+                _ => None,
+            });
+            let next = Turn {
+                id: format!("{}/{id}", turn.id),
+                started_at: steps.max().max(*sent_at).unwrap_or(part.started_at),
+                ended_at: turn.ended_at,
+                ..Turn::default()
+            };
+            part.ended_at = Some(next.started_at);
+            part.outcome = Outcome::Continued;
+            parts.push(std::mem::replace(&mut part, next));
+        }
+        part.items.push(item);
+    }
+    parts.push(part);
+    let last = match turn.ended_at {
+        Some(_) => parts.iter().rposition(did).unwrap_or(0),
+        None => parts.len() - 1,
+    };
+    let last = &mut parts[last];
+    last.ended_at = turn.ended_at;
+    (last.outcome, last.error, last.result) = (turn.outcome, turn.error, turn.result);
+    parts
 }
 
 fn of(facts: &SessionTranscriptTurn) -> Turn {

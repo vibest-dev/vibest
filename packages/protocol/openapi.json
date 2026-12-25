@@ -3,7 +3,7 @@
   "info": {
     "title": "vibest HttpApi",
     "version": "75",
-    "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port> or the address Tailscale serves, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
+    "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
     "x-vibest-generation": 44
   },
   "paths": {
@@ -32786,7 +32786,7 @@
           }
         },
         "description": "Has Tailscale serve this vibestd to the user's own Tailscale network (tailscale serve) when it does not yet, and makes a link that works once, within five minutes. An error says in plain words what is missing",
-        "summary": "Make the one-time link that signs in a phone or a browser through Tailscale",
+        "summary": "Make the one-time link that signs in the Vibest phone app through Tailscale",
         "requestBody": {
           "content": {
             "application/json": {
@@ -32956,12 +32956,12 @@
             }
           }
         },
-        "summary": "List the phones and browsers that are signed in",
+        "summary": "List the phones that are signed in",
         "x-vibest-access": "user",
         "x-cli": {
           "command": "device ls",
           "output": "page",
-          "about": "The phones and browsers that are signed in to this vibestd, the last used first"
+          "about": "The phones that are signed in to this vibestd, the last used first"
         },
         "x-vibest-here": "process"
       }
@@ -33119,7 +33119,7 @@
             }
           }
         },
-        "summary": "Sign a phone or a browser out at once",
+        "summary": "Sign a phone out at once",
         "x-vibest-access": "user",
         "x-cli": {
           "command": "device remove",
@@ -33127,7 +33127,7 @@
             "rm"
           ],
           "output": "none",
-          "about": "Sign a phone or a browser out at once",
+          "about": "Sign a phone out at once",
           "args": [
             "deviceId"
           ],
@@ -35632,10 +35632,7 @@
           },
           "name": {
             "type": "string",
-            "description": "The phone's own name, or the browser and system"
-          },
-          "via": {
-            "$ref": "#/components/schemas/DeviceVia"
+            "description": "The phone's own name"
           },
           "createdAt": {
             "anyOf": [
@@ -35671,19 +35668,10 @@
         "required": [
           "deviceId",
           "name",
-          "via",
           "createdAt",
           "usedAt"
         ],
         "additionalProperties": false
-      },
-      "DeviceVia": {
-        "type": "string",
-        "enum": [
-          "local",
-          "tailscale"
-        ],
-        "description": "local: on this computer, at 127.0.0.1; tailscale: from another device in the user's Tailscale network"
       },
       "TailscalePortTakenEncoded": {
         "type": "object",
@@ -35755,7 +35743,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "The one-time link to show as a QR code. Opened in a browser it signs that browser in; the phone app takes it as its sign-in"
+            "description": "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in; a browser that opens it is only led to the app"
           },
           "expiresAt": {
             "anyOf": [
@@ -35786,7 +35774,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 65535,
-            "description": "The port Tailscale serves Vibest on (default 443, or the one used before)"
+            "description": "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it"
           }
         },
         "additionalProperties": false
@@ -49723,13 +49711,13 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Bearer token, required on the TCP listener and not used on the Unix socket: the one vibestd wrote at its start, on 127.0.0.1 only, or the token of a signed-in device (401 Unauthorized, WWW-Authenticate: Bearer)"
+        "description": "Bearer token, required on the TCP listener and not used on the Unix socket: the one vibestd wrote at its start, on 127.0.0.1 only, or the token of a signed-in phone, through Tailscale only (401 Unauthorized, WWW-Authenticate: Bearer)"
       },
       "cookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "vibest_web_<port>",
-        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with the one-time code of a link from web.open or experimental.device.add (HttpOnly, SameSite=Strict, Secure on the Tailscale address, ends after 30 days without use)"
+        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
       }
     }
   },
@@ -49845,7 +49833,7 @@
     },
     {
       "name": "device",
-      "description": "Phones and browsers that are signed in to this vibestd: add, list, remove"
+      "description": "Phones that are signed in to this vibestd: add, list, remove"
     },
     {
       "name": "server",

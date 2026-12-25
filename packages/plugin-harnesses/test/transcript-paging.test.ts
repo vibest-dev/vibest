@@ -14,7 +14,8 @@ import { Harness } from "@vibest/schema/harness"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
 
-import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { claudeReader, claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { linesOf } from "../src/transcript-file.ts"
 
 const HOME = "/home/u"
 const DIRECTORY = "/work/repo"
@@ -42,26 +43,24 @@ const result =
   record("r-run", "a-run", "user", [{ type: "tool_result", tool_use_id: "toolu_run", content: "1 passed" }]) +
   record("a-done", "r-run", "assistant", [{ type: "text", text: "All green." }])
 
-const noop = FileSystem.makeNoop({})
-
 const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
   options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
+
+const fileSystem = FileSystem.makeNoop({
+  exists: (path) => Effect.succeed(path === FILE),
+  stream: (_, options) => Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options))),
+})
 
 const claude: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("claude"),
-  transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
+  transcript: claudeReader(fileSystem),
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({
-        stream: (path, options) =>
-          path === FILE
-            ? Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options)))
-            : noop.stream(path),
-      }),
+      Layer.succeed(FileSystem.FileSystem, fileSystem),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         executionsSince: () => Effect.succeed([]),
@@ -115,7 +114,7 @@ describe("Claude transcript paging", () => {
         }
 
         const whole = new TextEncoder().encode(history + call)
-        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION))
+        const decoded = claudeTranscript(linesOf(whole, CONVERSATION))
         assert.deepStrictEqual(
           seen.map((m) => m.id),
           decoded.map((m) => m.id),

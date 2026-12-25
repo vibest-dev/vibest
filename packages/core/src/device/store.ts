@@ -6,30 +6,28 @@ import { Database } from "../database/database.ts"
 
 export * as DeviceStore from "./store.ts"
 
-export type Setting = "web_port" | "tailscale_host" | "tailscale_port"
+export type Setting = "tailscale_https_port" | "tailscale_target"
 
 const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
 
   return {
     insert: Effect.fn("DeviceStore.insert")(function* (
-      device: Pick<Device.Info, "deviceId" | "name" | "via"> & { readonly tokenHash: string },
+      device: Pick<Device.Info, "deviceId" | "name"> & { readonly tokenHash: string },
     ) {
       const now = yield* Clock.currentTimeMillis
-      yield* sql`INSERT INTO device (id, name, via, token_hash, created_at, used_at)
-        VALUES (${device.deviceId}, ${device.name}, ${device.via}, ${device.tokenHash}, ${now}, ${now})`.pipe(
-        Effect.orDie,
-      )
+      yield* sql`INSERT INTO device (id, name, token_hash, created_at, used_at)
+        VALUES (${device.deviceId}, ${device.name}, ${device.tokenHash}, ${now}, ${now})`.pipe(Effect.orDie)
     }),
 
     byTokenHash: Effect.fn("DeviceStore.byTokenHash")((tokenHash: string) =>
-      sql<Device.Info>`SELECT id AS device_id, name, via, created_at, used_at FROM device WHERE token_hash = ${tokenHash}`.pipe(
+      sql<Device.Info>`SELECT id AS device_id, name, created_at, used_at FROM device WHERE token_hash = ${tokenHash}`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
     ),
 
-    list: sql<Device.Info>`SELECT id AS device_id, name, via, created_at, used_at FROM device ORDER BY used_at DESC, id DESC`.pipe(
+    list: sql<Device.Info>`SELECT id AS device_id, name, created_at, used_at FROM device ORDER BY used_at DESC, id DESC`.pipe(
       Effect.orDie,
     ),
 
@@ -58,6 +56,10 @@ const make = Effect.gen(function* () {
     set: Effect.fn("DeviceStore.set")(function* (key: Setting, value: string) {
       yield* sql`INSERT INTO kv (key, value) VALUES (${key}, ${value})
         ON CONFLICT (key) DO UPDATE SET value = excluded.value`.pipe(Effect.orDie)
+    }),
+
+    unset: Effect.fn("DeviceStore.unset")(function* (key: Setting) {
+      yield* sql`DELETE FROM kv WHERE key = ${key}`.pipe(Effect.orDie)
     }),
   }
 })

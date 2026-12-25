@@ -15,6 +15,7 @@ pub mod automations;
 pub mod branch;
 pub mod changes;
 pub mod chat;
+pub mod commands;
 pub mod comments;
 pub mod composer;
 pub mod confirm_text;

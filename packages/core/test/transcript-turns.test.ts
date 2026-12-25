@@ -17,7 +17,7 @@ import { Harness } from "@vibest/schema/harness"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -29,8 +29,9 @@ const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
 const pi: LoadedHarness = {
   ...unread,
   transcript: {
-    path: () => "/record",
-    decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
+    file: () => Effect.succeed("/record"),
+    read: (_file, key, from) =>
+      Effect.sync(() => record.slice(from).map((message, n) => ({ ...message, id: T.refAt(key, from + n) }))),
   },
 }
 
@@ -49,16 +50,7 @@ const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
     Layer.provideMerge(databaseWithSql(memorySqlOnly)),
     Layer.provide([
-      FileSystem.layerNoop({
-        stream: (_path, options) => {
-          const at =
-            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
-
-          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
-
-          return Stream.make(new TextEncoder().encode(text).subarray(at))
-        },
-      }),
+      FileSystem.layerNoop({ exists: () => Effect.succeed(true) }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
       attachments,
@@ -276,34 +268,38 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a message waits on the page until the conversation has it; one that failed says why until the next", () =>
-    Effect.gen(function* () {
-      const { store, inbox, transcript, execution, send, deliver } = yield* start
-      const task = (yield* inbox.untakenTask(S))!
+  it.effect(
+    "a message waits on the page until the conversation has it; one that failed says why until the next arrives, the person's own also after",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, execution, send, deliver } = yield* start
+        const task = (yield* inbox.untakenTask(S))!
 
-      const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
-        page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
-      )
+        const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
+          page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
+        )
 
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
 
-      yield* deliver([task.id])
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+        yield* deliver([task.id])
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
 
-      say("user", 100_500, text("Fix the test"))
-      const push = yield* send("Then push")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
+        say("user", 100_500, text("Fix the test"))
+        const push = yield* send("Then push")
+        assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
 
-      yield* store.closeExecution(S, execution, "completed")
-      yield* inbox.setInboxStatus(S, [push.id], "failed", "pending", undefined, "the terminal closed")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", "the terminal closed"]])
+        yield* store.closeExecution(S, execution, "completed")
+        const note = (yield* inbox.sendOnce(S, "A note", { type: "plugin", plugin: "reminder" }))!.row!
+        yield* inbox.setInboxStatus(S, [push.id, note.id], "failed", "pending", undefined, "the terminal closed")
+        const own = [push.id, "Then push", "the terminal closed"]
+        assert.deepStrictEqual(yield* waiting, [own, [note.id, "A note", "the terminal closed"]])
 
-      const next = yield* send("Go on")
-      const { execution: second } = yield* store.startExecution(S, 300_000)
-      yield* deliver([next.id], second)
-      say("user", 300_500, text("Go on"))
-      assert.deepStrictEqual(yield* waiting, [])
-    }).pipe(Effect.provide(layer)),
+        const next = yield* send("Go on")
+        const { execution: second } = yield* store.startExecution(S, 300_000)
+        yield* deliver([next.id], second)
+        say("user", 300_500, text("Go on"))
+        assert.deepStrictEqual(yield* waiting, [own])
+      }).pipe(Effect.provide(layer)),
   )
 
   it.effect("a file the person sent is named with their message, without the line that names its path", () =>

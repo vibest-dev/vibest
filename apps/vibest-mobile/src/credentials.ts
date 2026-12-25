@@ -1,6 +1,7 @@
-import type { Computer } from "@vibest/app-api/pairing"
+import { type Computer, signOut } from "@vibest/app-api/pairing"
 import { Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
+import { Alert } from "react-native"
 
 const LIST = "vibest.computers"
 
@@ -30,15 +31,27 @@ export interface ComputerStore {
 const ids = async (): Promise<readonly string[]> =>
   Schema.decodeUnknownSync(Ids)((await SecureStore.getItemAsync(LIST)) ?? "[]")
 
+const saved = async (id: string): Promise<readonly Computer[]> => {
+  const text = await SecureStore.getItemAsync(keyOf(id))
+
+  return text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]
+}
+
+const leave = async (computer: Computer) => {
+  if (!computer.url.startsWith("http") || (await signOut(computer))) return
+  Alert.alert(
+    "Removed on this phone only",
+    `${computer.name} did not answer, so it still lists this phone. Remove it there too: run vibest device ls, then vibest device remove with the id of this phone.`,
+  )
+}
+
 export const deviceStore: ComputerStore = {
   demoOnly: false,
-  read: async () => {
-    const saved = await Promise.all((await ids()).map((id) => SecureStore.getItemAsync(keyOf(id))))
-
-    return saved.flatMap((text) => (text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]))
-  },
+  read: async () => (await Promise.all((await ids()).map(saved))).flat(),
   add: async (computer) => {
     const known = await ids()
+
+    for (const before of await saved(computer.id)) void signOut(before)
 
     await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
 
@@ -46,7 +59,11 @@ export const deviceStore: ComputerStore = {
       await SecureStore.setItemAsync(LIST, JSON.stringify([...known, computer.id]), options)
   },
   remove: async (id) => {
+    const removed = await saved(id)
+
     await SecureStore.setItemAsync(LIST, JSON.stringify((await ids()).filter((each) => each !== id)), options)
     await SecureStore.deleteItemAsync(keyOf(id))
+
+    for (const computer of removed) void leave(computer)
   },
 }

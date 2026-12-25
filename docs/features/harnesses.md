@@ -89,6 +89,10 @@ text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
 with `agy --conversation`.
 
+agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
+as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
+within 10 seconds the turn may still be running, so the execution stays open and the command says so.
+
 ## H11. agy runs on herdr-core
 
 On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
@@ -177,7 +181,10 @@ default model and a resumed session keeps the model it already has. Prompts of O
 
 A draft typed in OpenCode's input box stays there, unsent, while a `vibest send` is delivered as its own execution, because
 the plugin hands messages to OpenCode's session queue, not to the input box; a steered message goes in with OpenCode's
-`steer` delivery while it works (S85). A subagent's child session finishing does not end
+`steer` delivery while it works (S85). A message goes to the conversation the terminal shows, which the plugin's TUI part tells
+its server part. On OpenCode's start screen, before the first prompt or after `/new`, the plugin creates a conversation with the
+model chosen there, the message is its first prompt, and the terminal opens it; a draft on the start screen is back at the next
+`/new`. A new model, effort or command given through the api (S98) goes there too. A turn that still runs when the person leaves its conversation keeps taking the steered messages. A subagent's child session finishing does not end
 the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
