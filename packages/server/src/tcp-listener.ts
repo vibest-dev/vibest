@@ -13,14 +13,25 @@ import { protocolMismatch } from "@vibest/protocol/protocol"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Option, Schema } from "effect"
+import { Context, Data, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
-import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
+import {
+  Etag,
+  Headers,
+  HttpBody,
+  HttpMiddleware,
+  HttpPlatform,
+  HttpRouter,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
+import { Devices } from "./devices.ts"
 import { Forward } from "./environment/forward.ts"
 import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
@@ -32,7 +43,6 @@ import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
 import { WebAssets } from "./web-assets.ts"
-import { sameToken, WebLogin } from "./web-login.ts"
 import { Web } from "./web.ts"
 
 const KEPT_STANDARD = ["content-type", "accept", "range", "if-range", "if-none-match"]
@@ -86,9 +96,10 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(tcpCaller)),
 )
 
-export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "@vibest/server/ListenerLayer",
-) {}
+export class ListenerLayer extends Context.Service<
+  ListenerLayer,
+  (port: number) => Layer.Layer<HttpServer.HttpServer, ServeError>
+>()("@vibest/server/ListenerLayer") {}
 
 export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
@@ -96,42 +107,47 @@ const listener = Layer.unwrap(
   Effect.gen(function* () {
     const listen = yield* ListenerLayer
     const random = yield* SecureRandom.SecureRandom
-    const webLogin = yield* WebLogin.Service
+    const devices = yield* Devices.Service
     const assets = yield* WebAssets.Service
     const token = Hex.encode(yield* random.randomBytes(32))
+    const stored = yield* devices.port
     let closing = false
-    let host = ""
-    let cookie = ""
+    let port = 0
 
     const authLayer = HttpRouter.middleware(
       (effect) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
+          const url = new URL(`http://127.0.0.1${request.url}`)
 
-          if (closing)
-            return HttpServerResponse.jsonUnsafe(new ServerStopping({ method: `${request.method} ${request.url}` }), {
-              status: 503,
-            })
+          if (url.pathname === Web.ENTER) yield* HttpMiddleware.withLoggerDisabled(Effect.void)
+          const method = `${request.method} ${url.pathname}`
+
+          if (closing) return HttpServerResponse.jsonUnsafe(new ServerStopping({ method }), { status: 503 })
 
           const read = (name: string) => Option.getOrUndefined(Headers.get(request.headers, name))
-          const url = new URL(`http://127.0.0.1${request.url}`)
+          const door = Web.doorOf(read, port, devices.tailnet())
+          const bearer = bearerToken(read(AUTHORIZATION_HEADER))
+          const own = Web.onLoopback(read) && Devices.sameToken(token, bearer)
+          const sent = bearer ?? (door === undefined ? undefined : request.cookies[door.cookie])
+
+          const device =
+            own || door === undefined || sent === undefined ? undefined : yield* devices.admit(sent, door.via)
 
           const admitted = Web.admission({
             method: request.method,
             path: url.pathname,
-            host,
+            port,
+            door,
             read,
-            bearer: sameToken(token, bearerToken(read(AUTHORIZATION_HEADER))),
-            cookie: webLogin.admits(request.cookies[cookie]),
+            bearer: own || (device !== undefined && bearer !== undefined),
+            cookie: device !== undefined && bearer === undefined,
           })
 
           if (admitted.type === "refused") {
             const answer =
               admitted.status === 403
-                ? HttpServerResponse.jsonUnsafe(
-                    new Forbidden({ method: `${request.method} ${request.url}`, message: admitted.message }),
-                    { status: 403 },
-                  )
+                ? HttpServerResponse.jsonUnsafe(new Forbidden({ method, message: admitted.message }), { status: 403 })
                 : HttpServerResponse.jsonUnsafe(new Unauthorized({ message: admitted.message }), {
                     status: 401,
                     headers: { "www-authenticate": "Bearer" },
@@ -140,18 +156,39 @@ const listener = Layer.unwrap(
             return Web.isPage(request.method, url.pathname) ? Web.secured(answer) : answer
           }
 
-          if (admitted.type === "page")
+          const answered = (response: HttpServerResponse.HttpServerResponse) => {
+            if (device === undefined) return response
+
+            const kept =
+              device.renewed && bearer === undefined && door !== undefined
+                ? Web.withCookie(door, sent!)(response)
+                : response
+
+            return Predicate.isTagged(kept.body, "Stream")
+              ? HttpServerResponse.setBody(
+                  kept,
+                  HttpBody.stream(
+                    kept.body.stream.pipe(Stream.interruptWhen(devices.signedOut(device.deviceId))),
+                    kept.body.contentType,
+                    kept.body.contentLength,
+                  ),
+                )
+              : kept
+          }
+
+          if (admitted.type === "page" && door !== undefined)
             return yield* Web.page(
               {
                 method: request.method,
                 path: url.pathname,
                 query: HttpServerRequest.searchParamsFromURL(url),
                 read,
-                cookie,
+                door,
+                signedIn: device !== undefined,
               },
-              webLogin,
+              devices,
               assets,
-            )
+            ).pipe(Effect.map(answered))
 
           const kept: Array<readonly [string, string]> = []
 
@@ -166,6 +203,8 @@ const listener = Layer.unwrap(
               HttpServerRequest.HttpServerRequest,
               request.modify({ headers: Headers.fromInput(kept) }),
             ),
+            Effect.provideService(Devices.CurrentDoor, door?.via),
+            Effect.map(answered),
           )
         }),
       { global: true },
@@ -200,10 +239,8 @@ const listener = Layer.unwrap(
           }),
         )
 
-        const port = server.address.port
-        host = `127.0.0.1:${port}`
-        cookie = Web.cookieName(port)
-        yield* webLogin.listen(`http://${host}`)
+        port = server.address.port
+        yield* devices.listen(port)
 
         return {
           url: `http://127.0.0.1:${port}`,
@@ -225,7 +262,18 @@ const listener = Layer.unwrap(
     return endpoint.pipe(
       Layer.provideMerge(serve),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-      Layer.provide(listen),
+      Layer.provide(
+        listen(stored).pipe(
+          Layer.catchCause(() =>
+            Layer.unwrap(
+              Effect.as(
+                Effect.logWarning(`port ${stored} is taken; the web UI and the Tailscale address move`),
+                listen(0),
+              ),
+            ),
+          ),
+        ),
+      ),
     )
   }),
 )
