@@ -41,7 +41,7 @@ pub(super) struct Reading {
     pub(super) chat: Option<Chat>,
     pub(super) running: Running,
     /// The whole steps that were opened, by the `ref` of the step.
-    parts: HashMap<String, SessionTranscriptPart>,
+    parts: HashMap<String, Arc<SessionTranscriptPart>>,
     /// The pictures that were read, by the `ref` of their part.
     files: HashMap<String, Arc<[u8]>>,
     /// What the agent is writing.
@@ -95,7 +95,7 @@ impl Store {
     }
 
     /// A whole step that was read, by its `ref`.
-    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&SessionTranscriptPart> {
+    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&Arc<SessionTranscriptPart>> {
         self.reading(pane)?.parts.get(part)
     }
 
@@ -146,7 +146,7 @@ impl Store {
         if let Some(reading) = self.reading_mut(pane) {
             reading.hears = None;
             reading.writes = None;
-            reading.live = Live::default();
+            reading.live.stop();
         }
         let hidden = self.chats.iter().filter(|reading| reading.hears.is_none()).count();
         let oldest = self.chats.iter().position(|reading| reading.hears.is_none());
@@ -179,7 +179,7 @@ impl Store {
                 if let SessionTranscriptPart::File(file) = &content.part {
                     reading.files.extend(bytes_of(&file.url).map(|bytes| (part, bytes)));
                 } else {
-                    reading.parts.insert(part, content.part);
+                    reading.parts.insert(part, Arc::new(content.part));
                 }
             }
             Ok(SessionTranscriptAnswer::Variant0(_)) => {}
