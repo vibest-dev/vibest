@@ -64,6 +64,7 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.chats.retry)
+    await user.click(await button("1 more waiting"))
     await user.click(await button("Edit the waiting message"))
 
     const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Fix the retry test")
@@ -152,7 +153,7 @@ describe("the conversation of an agent", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo.jpg" })).toBeNull())
 
     await user.click(await button("GLM 5.4 · high"))
-    await user.click(await button("GPT-6.3"))
+    await user.click(await button("openai / GPT-6.3"))
     expect(await button("GPT-6.3 · high")).toBeTruthy()
   })
 
