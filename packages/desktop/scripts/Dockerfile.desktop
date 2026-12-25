@@ -27,7 +27,7 @@ RUN git clone -q --depth 1 --branch desktop/rune --recurse-submodules --shallow-
   && cd vibest && mise install && pnpm install --frozen-lockfile
 RUN cd vibest \
   && curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
-  && zig=$(sed -n 's/^ *ZIG_VERSION: //p' .github/workflows/desktop-rune.yml) \
+  && zig=$(sed -n 's/^ *ZIG_VERSION: //p' .github/workflows/ci.yml) \
   && curl -fsSL "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz" | tar xJ -C ~/tools/zig --strip-components 1 \
   && hc=$(sed -n 's/^[[:space:]]*hcInstallVersion[[:space:]]*= "\(.*\)"$/\1/p' go/cli/runtimes.go) \
   && curl -fsSL "https://releases.herdr.dev/core/$hc/herdr-core-linux-x86_64.tar.gz" | tar xz -C ~/tools/hc && ln -s ~/tools/hc/herdr-core ~/.local/bin/hc \
