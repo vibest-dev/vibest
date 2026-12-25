@@ -605,11 +605,13 @@ const checks: ReadonlyArray<Check> = [
 
         const own = await agent("p17worktree")
         expect(own.directory.startsWith(w.vibestHome), `vibest run after git init works in ${own.directory}`)
+
         const recorded = row<{ id: string }>(
           w,
           "SELECT project_id AS id FROM project_repository WHERE path = ?",
           folder,
         )
+
         expect(recorded?.id === added.projectId, `the repository is recorded for ${recorded?.id}`)
         const again = await w.json<Added>(["project", "add"], cwd)
         expect(
