@@ -1,6 +1,7 @@
 import net from "node:net"
 
 import { assert, describe, it } from "@effect/vitest"
+import { asCli, client } from "@vibest/cli/fakes/rpc-helpers"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
@@ -14,8 +15,9 @@ import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import * as Server from "@vibest/server/server"
-import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -721,6 +723,31 @@ describe("pi-vibest", () => {
         }>`SELECT outcome FROM execution WHERE session_id = ${id2} AND id = ${initial}`)[0]?.outcome,
         "lost",
       )
+    }),
+  )
+
+  test(
+    "the text Pi writes is live until its turn ends, also when a message sent meanwhile keeps Pi going",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_ffffffffffff0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const seen: Array<Transcript.Live["parts"]> = []
+      const written = yield* user["experimental.session.live"]({ params: { sessionId: id } })
+      yield* written.pipe(
+        Stream.runForEach(({ parts }) => Effect.sync(() => seen.push(parts))),
+        Effect.forkScoped,
+      )
+      const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
+      const count = Effect.sync(() => seen.length)
+      const message = { role: "assistant", content: [{ type: "text", text: "the first answer" }] }
+
+      yield* s.emit("message_update", { message }, tuiStart)
+      yield* until(count, (n) => n === 2)
+      yield* s.emit("turn_end", { message, toolResults: [] }, tuiStart)
+      yield* until(count, (n) => n === 3)
+      assert.deepStrictEqual(seen, [[], [{ type: "text", text: "the first answer" }], []])
     }),
   )
 

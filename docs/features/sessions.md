@@ -412,3 +412,16 @@ request is back. What may run without asking stays Claude's own setting.
 
 These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
 whatever another harness asks.
+
+## S97. Text while it is written
+
+`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent is writing
+and the transcript does not have yet. The first item comes at once, so a client that opens the session midway gets what
+is there. Each item holds all of it and takes the place of the last one, about five times a second. An item without parts
+says that the transcript has the text now: the client reads on and drops what it showed. A harness may write its record a
+moment after it says it is done, so vibestd reads the transcript first and sends that item once the text is there, after
+two seconds at the latest. A turn that ends in any other way, such as a closed terminal, empties it too.
+
+Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
+only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
+instead. What a subagent inside the harness writes is not part of it.
