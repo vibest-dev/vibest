@@ -325,9 +325,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         (None, None) => opening(column, &p),
         (None, Some(_)) => empty(app, pane, &k, &p).pb(room),
     };
-    el().size(width, height)
+    let page = el()
+        .size(width, height)
         .child(body)
-        .child(along_the_end(SIDE / 2.0, dock))
+        .child(along_the_end(SIDE / 2.0, dock));
+    crate::attach::drops(page, pane)
 }
 
 /// The key of what scrolls.

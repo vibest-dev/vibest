@@ -1,53 +1,112 @@
 //! The dock at the lower edge of a conversation: what the agent asks, the messages it has not taken yet, and the field to
-//! write in.
+//! write in, with the files that go with the words and what the agent runs with.
 
 use std::collections::HashMap;
 
-use rune::{Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row, text};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
-use vibest_api::types::SessionInboxMessage;
+use vibest_client::attached::Read;
 use vibest_client::store::STORE;
+use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::attention::one_line;
+use vibest_state::composer::{Attached, Letter};
 use vibest_ui::icons;
-use vibest_ui::parts::{card, pill};
-use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
-use crate::request;
-use crate::turns::{Sender, sender};
+use crate::{attach, model, request, waiting};
 
 /// The field with one line. More lines keep its corners.
 const HEIGHT: f32 = 44.0;
-const BUTTON: f32 = 28.0;
+pub const BUTTON: f32 = 28.0;
 const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
 /// The kit's inset of a text and one line of it leave this above and below.
 const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
+/// The least room for the words beside the buttons.
+const WORDS_MIN: f32 = 80.0;
+/// The files stand clear of the round corners.
+const FILES_INSET: f32 = 6.0;
 
-/// What was typed for a conversation and not sent, by the key of its pane.
+/// What was written for a conversation and not sent.
 #[derive(Default)]
-struct Drafts(HashMap<String, TextEdit>);
+pub struct Draft {
+    pub edit: TextEdit,
+    pub files: Vec<Attached>,
+    /// The files that are being read.
+    pub reading: Vec<Job<Read>>,
+    /// Files are held over the conversation.
+    pub is_over: bool,
+}
 
-static DRAFTS: Slot<Drafts> = Slot::new();
+#[derive(Default)]
+pub struct Drafts {
+    /// By the key of the pane.
+    pub by_pane: HashMap<String, Draft>,
+    /// Why files did not go with their message, as long as that was not said.
+    pub refusals: Vec<String>,
+}
+
+pub static DRAFTS: Slot<Drafts> = Slot::new();
 
 impl Drafts {
-    fn of(&mut self, pane: &str) -> &mut TextEdit {
-        self.0.entry(pane.into()).or_default()
+    pub fn of(&mut self, pane: &str) -> &mut Draft {
+        self.by_pane.entry(pane.into()).or_default()
+    }
+}
+
+impl Draft {
+    /// Empties the field, which keeps the keyboard.
+    fn take(&mut self) -> Letter {
+        let letter = Letter {
+            text: self.edit.text.trim().into(),
+            files: std::mem::take(&mut self.files),
+        };
+        self.write(String::new());
+        letter
     }
 
-    /// Puts words in the field in place of what is there. It keeps the keyboard.
-    fn write(&mut self, pane: &str, words: String) {
-        let edit = self.of(pane);
-        let focused = edit.focused;
-        *edit = TextEdit::new(words);
-        edit.focused = focused;
+    /// Puts a message that came back before what was written since.
+    fn put_back(&mut self, letter: Letter) {
+        let Letter { text, files } = letter.before(self.take());
+        self.write(text);
+        self.files = files;
+    }
+
+    fn write(&mut self, words: String) {
+        let focused = self.edit.focused;
+        self.edit = TextEdit::new(words);
+        self.edit.focused = focused;
+    }
+
+    /// Whether there is something to send, and all of it is there.
+    fn can_go(&self) -> bool {
+        self.reading.is_empty() && !(self.files.is_empty() && self.edit.text.trim().is_empty())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&DRAFTS);
+    app.slot(&DRAFTS).on_poll(|app, _, tx| {
+        let is_new = attach::poll(app, tx);
+        take_returned(app, tx) || is_new
+    });
+}
+
+/// Puts the messages that came back into their fields.
+fn take_returned(app: &mut App, tx: &mut Tx) -> bool {
+    if !app[&STORE].has_returned() {
+        return false;
+    }
+    for (pane, letter) in app[&STORE].take_returned() {
+        app[&DRAFTS].of(&pane).put_back(letter);
+        choose(&pane, tx);
+    }
+    true
 }
 
 fn key(pane: &str) -> String {
@@ -67,80 +126,25 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
         .w_full()
         .gap(INLINE_GAP)
         .children(crate::card(app, cx, pane))
-        .children(queue(app, pane, &k, &p))
-        .child(field(app, pane, &k, &p))
-}
-
-/// The messages that the agent has not taken yet, the next one on top.
-fn queue(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let waiting = &app[&STORE].chat(pane)?.waiting;
-    let rows = waiting.iter().map(|each| message(pane, each, k, p));
-    let list = card(p)
-        .key(format!("chat-waiting-{pane}"))
-        .w_full()
-        .gap(INLINE_GAP_TIGHT);
-    (!waiting.is_empty()).then(|| list.children(rows))
-}
-
-/// One of somebody else says whose it is. One that was not delivered says why, and the person's own goes back into the
-/// field.
-fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
-    let id = message.message_id;
-    let words = text(one_line(&message.text)).font(BODY).color(p.muted).truncate();
-    let line = row()
-        .w_full()
-        .h(ROW_HEIGHT)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(words.grow(1.0).shrink().min_w(0.0));
-    let whole = col().key(format!("chat-message-{id}")).w_full();
-    let from = match sender(message.sender.as_ref()) {
-        Sender::Person => None,
-        Sender::Session { title, .. } | Sender::System(title) => Some(title),
-    };
-    let fact = |words: String| text(words).font(META).color(p.dim);
-    let Some(why) = &message.failed else {
-        let waits = from.map_or("Waiting".into(), |from| format!("{from} · Waiting"));
-        return whole.child(line.child(fact(waits)));
-    };
-    let end = from.map_or_else(
-        || {
-            let pane = pane.to_string();
-            let edit = pill("Edit", false);
-            let edit = edit.on_press(move |app: &mut App, tx: &mut Tx| edit_again(app, &pane, id, tx));
-            edit.build(k).key(format!("chat-edit-{id}"))
-        },
-        fact,
-    );
-    let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked).wrap();
-    whole.child(line.child(end)).child(why.w_full())
-}
-
-/// Takes a message that was not delivered back into the field, before what was typed since.
-fn edit_again(app: &mut App, pane: &str, message_id: i64, tx: &mut Tx) {
-    let Some(words) = app[&STORE].take_back(pane, message_id) else {
-        return;
-    };
-    let typed = app[&DRAFTS].of(pane).text.trim().to_string();
-    let words = if typed.is_empty() {
-        words
-    } else {
-        format!("{words}\n\n{typed}")
-    };
-    app[&DRAFTS].write(pane, words);
-    choose(pane, tx);
+        .children(waiting::view(app, pane, &k, &p))
+        .child(
+            col()
+                .w_full()
+                .gap(INLINE_GAP_TIGHT)
+                .child(field(app, pane, &k, &p))
+                .children(model::context(app, pane, &k, &p)),
+        )
 }
 
 fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
-    let fresh = TextEdit::default();
-    let edit = app[&DRAFTS].0.get(pane).unwrap_or(&fresh);
-    let is_empty = edit.text.trim().is_empty();
+    let fresh = Draft::default();
+    let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
-    let [edits, submits, hears, pressed] = std::array::from_fn(|_| pane.to_string());
-    let words = TextArea::new(edit)
+    let [edits, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
+    let area = TextArea::new(&draft.edit)
         .label("Message")
         .placeholder(if is_new {
             "Ask, or describe a task"
@@ -150,7 +154,10 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .auto_grow(1, MAX_ROWS)
         .plain()
         .width(None)
-        .on_edit(move |app: &mut App| app[&DRAFTS].of(&edits))
+        .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
+        .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+            attach::paste(app, &pastes, content)
+        })
         .on_submit(move |app: &mut App, tx: &mut Tx| send(app, &submits, tx))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::default() {
@@ -175,8 +182,9 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
                 _ => false,
             }
         })
-        .build(k);
-    let button = match is_empty && store.is_busy(pane) {
+        .build(k)
+        .key(key(pane));
+    let button = match draft.is_empty() && store.is_busy(pane) {
         true => IconButton::new(&icons::SQUARE)
             .help("Stop")
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -185,7 +193,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
             }),
         false => IconButton::new(&icons::ARROW_UP)
             .help("Send")
-            .disabled(is_empty)
+            .disabled(!draft.can_go())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 send(app, &pressed, tx);
                 choose(&pressed, tx);
@@ -193,30 +201,38 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     };
     let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
     let button = button.radius(BUTTON / 2.0).key(format!("chat-button-{pane}"));
-    let field = row()
+    let words = el().py(TEXT_INSET).grow(1.0).shrink().min_w(WORDS_MIN);
+    let runs = model::button(app, pane, k, p);
+    let line = row()
         .w_full()
         .items_end()
+        .gap(INLINE_GAP_TIGHT)
+        .child(el().py(BUTTON_INSET).child(attach::button(pane, k)))
+        .child(words.child(area))
+        .children(runs.map(|runs| row().py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
+        .child(el().py(BUTTON_INSET).child(button));
+    let files = attach::files(app, pane, &draft.files, k, p);
+    let field = col()
+        .w_full()
         .px(BUTTON_INSET)
         .radius(HEIGHT / 2.0)
-        .border(1.0, p.border)
+        .border(1.0, if draft.is_over { p.accent } else { p.border })
         .fill(p.raised)
-        .child(
-            el().py(TEXT_INSET)
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .child(words.key(key(pane))),
-        )
-        .child(el().py(BUTTON_INSET).child(button));
+        .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
+        .child(line);
     k.elevate(field, &k.elevation.raised)
 }
 
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
 /// is no session to send it to.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
-    let words = app[&DRAFTS].of(pane).text.trim().to_string();
-    if !words.is_empty() && app[&STORE].send_chat(pane, words) {
-        app[&DRAFTS].write(pane, String::new());
-        tx.scroll_to_bottom(list_key(pane));
+    let draft = app[&DRAFTS].of(pane);
+    if !draft.can_go() {
+        return;
+    }
+    let letter = draft.take();
+    match app[&STORE].send_chat(pane, letter) {
+        Ok(()) => tx.scroll_to_bottom(list_key(pane)),
+        Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
     }
 }

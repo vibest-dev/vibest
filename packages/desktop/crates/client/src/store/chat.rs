@@ -5,18 +5,23 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use tokio::sync::broadcast::{self, error::RecvError};
 use vibest_api::types::{
-    SessionRequestAnswer, SessionRequests, SessionSendInput, SessionTranscriptAnswer, SessionTranscriptPart,
+    SessionRequestAnswer, SessionRequests, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem,
+    SessionTranscriptAnswer, SessionTranscriptPart,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::agents::agent_status;
-use vibest_state::chat::{Chat, Doing};
+use vibest_state::chat::{Chat, Doing, file_ref};
+use vibest_state::composer::Letter;
 use vibest_state::live::Live;
 use vibest_state::model::AgentStatus;
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::News;
 
+use super::chat_controls::Running;
 use super::chat_live::bytes_of;
 use super::{Event, Store};
 use crate::live::now;
@@ -33,7 +38,8 @@ pub(super) struct Reading {
     /// The key of its pane.
     pane: String,
     /// None until the first page came, or did not.
-    chat: Option<Chat>,
+    pub(super) chat: Option<Chat>,
+    pub(super) running: Running,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, SessionTranscriptPart>,
     /// The pictures that were read, by the `ref` of their part.
@@ -124,6 +130,7 @@ impl Store {
         if self.chat(pane).is_some() {
             self.read_requests(pane);
         }
+        self.read_runs(pane);
         self.refresh_chat(pane);
         self.follow_live(pane);
     }
@@ -181,24 +188,41 @@ impl Store {
         self.after(answer, take).detach();
     }
 
-    /// Sends the agent a message, which shows at once. False when there is no session to send it to.
-    #[must_use = "a message that is not sent stays in the field"]
-    pub fn send_chat(&mut self, pane: &str, text: String) -> bool {
+    /// Sends the agent a message, which shows at once. It comes back when there is no session to send it to.
+    pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
+        self.send_letter(pane, letter, None)
+    }
+
+    pub(super) fn send_letter(
+        &mut self,
+        pane: &str,
+        letter: Letter,
+        delivery: Option<SessionSendInputDelivery>,
+    ) -> Result<(), Letter> {
         let Some((client, target, session_id)) = self.session_call(pane) else {
-            return false;
+            return Err(letter);
         };
         let rests = !self.is_busy(pane);
         let Some(reading) = self.reading_mut(pane) else {
-            return false;
+            return Err(letter);
         };
-        let id = reading.chat.get_or_insert_default().send(text.clone(), now(), rests);
+        let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
+        let files = letter.files.iter().enumerate();
+        reading
+            .files
+            .extend(files.map(|(at, file)| (file_ref(id, at), file.bytes.clone())));
         reading.sending += 1;
         let answer = async move {
+            let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {
+                name: file.name,
+                content: STANDARD.encode(file.bytes),
+            });
+            let files: Vec<_> = files.collect();
             let input = SessionSendInput {
-                text,
+                text: letter.text,
                 actor: None,
-                delivery: None,
-                files: None,
+                delivery,
+                files: (!files.is_empty()).then_some(files),
                 request_id: None,
             };
             client.session_send(&target, &session_id, &input).await
@@ -215,12 +239,7 @@ impl Store {
             store.refresh_chat(&pane);
         };
         self.after(answer, take).detach();
-        true
-    }
-
-    /// Takes a message that was not delivered back, for the field.
-    pub fn take_back(&mut self, pane: &str, message_id: i64) -> Option<String> {
-        self.reading_mut(pane)?.chat.as_mut()?.take_back(message_id)
+        Ok(())
     }
 
     /// Stops what the agent in a pane does. What waits for it comes next.
@@ -266,6 +285,7 @@ impl Store {
         let shown: Vec<String> = shown.map(|reading| reading.pane.clone()).collect();
         for pane in shown {
             // Its session may be listed only now.
+            self.know_runs(&pane);
             self.read_chat(&pane);
             self.pace_chat(&pane);
             self.follow_live(&pane);
@@ -293,34 +313,28 @@ impl Store {
         let pane = pane.to_string();
         self.work.start(async move {
             loop {
-                let (is_said, is_asked) = match news.recv().await {
-                    Ok(News::Said(of)) => (of == pane, false),
-                    Ok(News::Asked(of)) => (false, of == pane),
-                    Ok(News::Connected(on)) => {
-                        let is_here = environment_of(&pane) == Some(on.as_str());
-                        (is_here, is_here)
-                    }
-                    Err(RecvError::Lagged(_)) => (true, true),
+                let read: fn(&mut Self, &str) = match news.recv().await {
+                    Ok(News::Said(of)) if of == pane => Self::refresh_chat,
+                    Ok(News::Asked(of)) if of == pane => Self::read_requests,
+                    Ok(News::Runs(of)) if of == pane => Self::read_runs,
+                    Ok(News::Connected(on)) if environment_of(&pane) == Some(on.as_str()) => Self::read_all,
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(_)) => Self::read_all,
                     Err(RecvError::Closed) => return,
                 };
-                if !is_said && !is_asked {
-                    continue;
-                }
                 let pane = pane.clone();
-                let read = move |store: &mut Self| {
-                    if is_said {
-                        store.refresh_chat(&pane);
-                    }
-                    if is_asked {
-                        store.read_requests(&pane);
-                    }
-                };
-                if change.send(Box::new(read)).await.is_err() {
+                if change.send(Box::new(move |store| read(store, &pane))).await.is_err() {
                     return;
                 }
                 wake();
             }
         })
+    }
+
+    fn read_all(&mut self, pane: &str) {
+        self.refresh_chat(pane);
+        self.read_requests(pane);
+        self.read_runs(pane);
     }
 
     /// Reads the messages that came or changed.

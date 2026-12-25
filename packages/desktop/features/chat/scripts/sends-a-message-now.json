@@ -1,0 +1,43 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/9": {
+      "text": "Then open a pull request.",
+      "files": []
+    },
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-now-9"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Then open a pull request.\")",
+    "any(.elements[]; .text == \"Waiting\")",
+    "all(.elements[]; .key != \"chat-now-9\")",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+  ]
+}

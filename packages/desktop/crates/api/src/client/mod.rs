@@ -3,6 +3,7 @@
 
 mod attention;
 mod automation;
+mod device;
 mod environment;
 mod event;
 mod files;

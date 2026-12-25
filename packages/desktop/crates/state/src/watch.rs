@@ -383,8 +383,8 @@ pub fn environment_of(event: &Event) -> &str {
         SessionRemoved,
         SessionStatus,
         SessionTranscriptChanged,
-        SessionRequestChanged,
         SessionChatChanged,
+        SessionRequestChanged,
         EnvironmentUpdated,
         RuntimeStatus,
         HarnessUpdated,
@@ -425,6 +425,8 @@ pub enum News {
     Said(String),
     /// What the agent in this pane asks.
     Asked(String),
+    /// What the agent in this pane runs with.
+    Runs(String),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
 }
@@ -435,6 +437,9 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
         Event::SessionRequestChanged(e) => {
             return Some(News::Asked(session_tab_key(&e.environment_id, &e.data.session_id)));
+        }
+        Event::SessionChatChanged(e) => {
+            return Some(News::Runs(session_tab_key(&e.environment_id, &e.data.session_id)));
         }
         Event::SessionTranscriptChanged(e) => e.data.session_id.as_str(),
         Event::SessionInboxEnqueued(e) => &e.data.session_id,
