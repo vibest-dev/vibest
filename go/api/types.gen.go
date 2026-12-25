@@ -54,6 +54,10 @@ var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.
 var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", Method: "POST", Path: "/api/experimental/workflow", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
+var EndpointExperimentalWorkflowGet = Endpoint{ID: "experimental.workflow.get", Method: "GET", Path: "/api/experimental/workflow/{workflowRunId}", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowStop = Endpoint{ID: "experimental.workflow.stop", Method: "POST", Path: "/api/experimental/workflow/{workflowRunId}/stop", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
 var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
@@ -63,6 +67,7 @@ var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST",
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
+var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -178,6 +183,10 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequestReply,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
+	EndpointExperimentalWorkflowRun,
+	EndpointExperimentalWorkflowSubmit,
+	EndpointExperimentalWorkflowGet,
+	EndpointExperimentalWorkflowStop,
 	EndpointFsFind,
 	EndpointFsRead,
 	EndpointHarnessList,
@@ -187,6 +196,7 @@ var AllEndpoints = []Endpoint{
 	EndpointHookGuard,
 	EndpointHookPrompt,
 	EndpointHookReady,
+	EndpointHookRequest,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -297,6 +307,9 @@ var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{Endpoint
 var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
+var RouteExperimentalWorkflowRun = Route[ExperimentalWorkflowRunResponse]{EndpointExperimentalWorkflowRun}
+var RouteExperimentalWorkflowGet = Route[ExperimentalWorkflowGetResponse]{EndpointExperimentalWorkflowGet}
+var RouteExperimentalWorkflowStop = Route[ExperimentalWorkflowStopResponse]{EndpointExperimentalWorkflowStop}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
@@ -304,6 +317,7 @@ var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
 var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
 var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
 var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
+var RouteHookRequest = Route[HookRequestResponse]{EndpointHookRequest}
 var RouteInboxTake = Route[InboxTakeResponse]{EndpointInboxTake}
 var RouteInboxWait = Route[InboxWaitResponse]{EndpointInboxWait}
 var RouteIntegrationList = Route[IntegrationListResponse]{EndpointIntegrationList}
@@ -444,6 +458,12 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
+	case "experimental.workflow.run":
+		return true, RouteExperimentalWorkflowRun.Decode(data)
+	case "experimental.workflow.get":
+		return true, RouteExperimentalWorkflowGet.Decode(data)
+	case "experimental.workflow.stop":
+		return true, RouteExperimentalWorkflowStop.Decode(data)
 	case "fs.find":
 		return true, RouteFsFind.Decode(data)
 	case "harness.list":
@@ -458,6 +478,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteHookPrompt.Decode(data)
 	case "hook.ready":
 		return true, RouteHookReady.Decode(data)
+	case "hook.request":
+		return true, RouteHookRequest.Decode(data)
 	case "inbox.take":
 		return true, RouteInboxTake.Decode(data)
 	case "inbox.wait":
@@ -4909,6 +4931,37 @@ func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InvalidWorkflowEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	CodeFile string         `json:"codeFile"`
+}
+
+func (v InvalidWorkflowEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidWorkflowEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type InvalidWorkflowOutputEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v InvalidWorkflowOutputEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidWorkflowOutputEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IssueCreateInput struct {
 	Title     string       `json:"title"`
 	Status    *IssueStatus `json:"status,omitzero"`
@@ -6000,6 +6053,21 @@ func (v NoHarnessChosenEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *NoHarnessChosenEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type NoOpenWorkflowStepEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v NoOpenWorkflowStepEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *NoOpenWorkflowStepEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9077,6 +9145,101 @@ func (v *WebOpened) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WorkflowRun struct {
+	WorkflowRunId    string          `json:"workflowRunId"`
+	CreatorSessionId string          `json:"creatorSessionId"`
+	Title            *string         `json:"title" vibest:"nullable"`
+	Status           WorkflowStatus  `json:"status"`
+	Output           json.RawMessage `json:"output,omitzero"`
+	Error            *string         `json:"error,omitzero"`
+	CreatedAt        Float           `json:"createdAt"`
+	UpdatedAt        Float           `json:"updatedAt"`
+	Steps            []WorkflowStep  `json:"steps"`
+}
+
+func (v WorkflowRun) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRun) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowRunInput struct {
+	CodeFile CodeFile `json:"codeFile"`
+}
+
+func (v WorkflowRunInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRunInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowRunNotFoundEncoded struct {
+	Tag           string         `json:"_tag"`
+	Message       *string        `json:"message,omitzero"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	WorkflowRunId string         `json:"workflowRunId"`
+}
+
+func (v WorkflowRunNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRunNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowStatus string
+
+const WorkflowStatusRunning WorkflowStatus = "running"
+const WorkflowStatusCompleted WorkflowStatus = "completed"
+const WorkflowStatusFailed WorkflowStatus = "failed"
+const WorkflowStatusStopped WorkflowStatus = "stopped"
+
+func (v WorkflowStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorkflowStatus", variants: []string{"running", "completed", "failed", "stopped"}}
+}
+
+func (v *WorkflowStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowStep struct {
+	WorkflowStepId string          `json:"workflowStepId"`
+	SessionId      *string         `json:"sessionId,omitzero"`
+	Title          *string         `json:"title,omitzero"`
+	Task           *string         `json:"task,omitzero"`
+	Status         WorkflowStatus  `json:"status"`
+	Output         json.RawMessage `json:"output,omitzero"`
+	Error          *string         `json:"error,omitzero"`
+	CreatedAt      Float           `json:"createdAt"`
+	UpdatedAt      Float           `json:"updatedAt"`
+}
+
+func (v WorkflowStep) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowStep) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowSubmitInput struct {
+	Output string `json:"output"`
+}
+
+func (v WorkflowSubmitInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowSubmitInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
@@ -11755,6 +11918,16 @@ type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
 
 type ExperimentalUsageListResponse = UsagePage
 
+type ExperimentalWorkflowRunRequest = WorkflowRunInput
+
+type ExperimentalWorkflowRunResponse = WorkflowRun
+
+type ExperimentalWorkflowSubmitRequest = WorkflowSubmitInput
+
+type ExperimentalWorkflowGetResponse = WorkflowRun
+
+type ExperimentalWorkflowStopResponse = WorkflowRun
+
 type FsFindQueryType string
 
 const FsFindQueryTypeFile FsFindQueryType = "file"
@@ -11838,6 +12011,8 @@ func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 type HookReadyRequest = HookReadyInput
 
 type HookReadyResponse = HookReady
+
+type HookRequestResponse = json.RawMessage
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`

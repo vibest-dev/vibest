@@ -27,6 +27,7 @@ import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
 import { VcsGroup, type VcsEndpoint } from "./groups/vcs.ts"
 import { WebGroup, type WebEndpoint } from "./groups/web.ts"
+import { WorkflowGroup, type WorkflowEndpoint } from "./groups/workflow.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 import { withContract } from "./openapi.ts"
@@ -44,6 +45,7 @@ const api = HttpApi.make("server")
   .add(McpGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(CodeModeGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(WorkflowGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IntegrationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(CredentialGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SecretGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -100,4 +102,5 @@ export type DefinedEndpoint =
   | UsageEndpoint
   | VcsEndpoint
   | WebEndpoint
+  | WorkflowEndpoint
   | WorktreeEndpoint

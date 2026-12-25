@@ -74,7 +74,7 @@ export type Verdict =
   | { readonly kind: "unaccepted" }
   | { readonly kind: "unmatched" }
   | { readonly kind: "duplicate"; readonly active: boolean }
-  | { readonly kind: "typed"; readonly execution: number; readonly allocated: boolean }
+  | { readonly kind: "typed"; readonly execution: number }
   | { readonly kind: "ended"; readonly execution: number; readonly current: boolean }
   | {
       readonly kind: "watching"
@@ -185,7 +185,7 @@ const typed = (
           at: undefined,
         },
       ],
-      verdict: { kind: "typed", execution: open.id, allocated: false },
+      verdict: { kind: "typed", execution: open.id },
     }
   const executionId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
 
@@ -202,7 +202,7 @@ const typed = (
         at: input.at,
       },
     ],
-    verdict: { kind: "typed", execution: executionId, allocated: true },
+    verdict: { kind: "typed", execution: executionId },
   }
 }
 
@@ -217,12 +217,12 @@ const personTurn = (
 
   if (open !== undefined)
     return open.started
-      ? nothing({ kind: "typed", execution: open.id, allocated: false })
+      ? nothing({ kind: "typed", execution: open.id })
       : {
           facts: [
             { event: SessionEvent.ExecutionStarted, data: { sessionId, executionId: open.id, ...processId }, at },
           ],
-          verdict: { kind: "typed", execution: open.id, allocated: false },
+          verdict: { kind: "typed", execution: open.id },
         }
   const executionId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
   const data = { sessionId, executionId, ...processId }
@@ -232,7 +232,7 @@ const personTurn = (
       { event: SessionEvent.ExecutionAllocated, data, at },
       { event: SessionEvent.ExecutionStarted, data, at },
     ],
-    verdict: { kind: "typed", execution: executionId, allocated: true },
+    verdict: { kind: "typed", execution: executionId },
   }
 }
 

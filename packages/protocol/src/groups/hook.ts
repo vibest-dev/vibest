@@ -45,6 +45,22 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .middleware(CallerMiddleware)
     .middleware(ProtocolMiddleware)
     .pipe(described("Check harness tool call guard", "session", { here: "process", raw: false })),
+  HttpApiEndpoint.post("hook.request", "/api/hook/:harness/request", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: Hook.Report.pipe(HttpApiSchema.asText()),
+    success: [Hook.RequestAnswer, HttpApiSchema.NoContent],
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(AgentMiddleware)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(
+      described(
+        "Report what the harness asks the person and wait for the answer; no content when its terminal answered",
+        "session",
+        { here: "process", raw: false },
+      ),
+    ),
 )
 
 export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
@@ -52,6 +68,7 @@ export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const HookGroup = endpoints.annotateMerge(
   OpenApi.annotations({
     title: "hook",
-    description: "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard",
+    description:
+      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, requests to the person",
   }),
 )

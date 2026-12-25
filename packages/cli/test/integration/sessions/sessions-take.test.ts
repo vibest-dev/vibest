@@ -256,7 +256,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, inboxStore, entryId, sender } = yield* entryAsked
       const [row] = yield* inboxStore.pendingInbox(entryId)
-      const { execution } = (yield* sessionStore.startObserved(entryId, "a question", 1))!
+      const execution = (yield* sessionStore.startObserved(entryId, "a question", 1))!
       assert.deepStrictEqual(yield* inboxStore.claim(entryId, [row!.id], execution), [row!.id])
       yield* sessionStore.closeExecution(entryId, execution, "completed", {})
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])

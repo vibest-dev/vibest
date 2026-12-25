@@ -18,6 +18,8 @@ export default Plugin.define({
       Effect.gen(function* () {
         if (session === undefined || session.parentSessionId === null) return
 
+        if ((yield* ctx.session.workflowStatus(session.sessionId)) !== undefined) return
+
         if ((yield* ctx.session.sentIn(session.sessionId, execution)) === 0) yield* remind(session, execution)
       })
 
