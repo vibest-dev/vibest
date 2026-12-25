@@ -133,9 +133,9 @@ export const make = Effect.gen(function* () {
 
     typedByVibest.set(session.id, execution)
 
-    const send = Ref.set(r.prompting, true).pipe(
+    const send = Ref.set(r.typing, text).pipe(
       Effect.andThen(h.send(terminal, { text })),
-      Effect.ensuring(Ref.set(r.prompting, false)),
+      Effect.ensuring(Ref.set(r.typing, undefined)),
     )
 
     yield* send.pipe(
