@@ -66,6 +66,7 @@ setInterval(() => {}, 1e9)' > /tmp/split-model.log 2>&1 < /dev/null &)
     client dark; python3 "$HERE/trial.py"; client light keep; python3 "$HERE/trial.py" again $LEFT
     ;;
   one) client light ;;
+  who) client dark; python3 "$HERE/who.py" ;;
   looks)
     asks=$(slot repos/shop vibest --harness pi --runtime hc --detach | grep -o 'ses_[0-9A-Za-z]*' | head -1); echo "asks: $asks"
     slot repos/shop env "VIBEST_SESSION_ID=$asks" vibest attention open "Which plan for the orders table?" --ui "$HERE/choice.a2ui" > /dev/null
