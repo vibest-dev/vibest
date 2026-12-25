@@ -571,34 +571,6 @@ export function register(on: On) {
     })
   }
 
-  const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
-    const input = JSON.stringify(request.tool_input)
-
-    return [...subagentCalls].find(([id, { agentId }]) => {
-      const call = asked.get(id)
-
-      return (
-        agentId === request.agent_id &&
-        call?.tool_name === request.tool_name &&
-        JSON.stringify(call.tool_input) === input
-      )
-    })?.[1]
-  }
-
-  const answerable = async <T>(agentId: string, toolUseId: string, run: () => Promise<T>) => {
-    let answer = (_decision: PermissionRequestDecision) => {}
-    const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
-    const call: SubagentCall = { agentId, answer }
-    subagentCalls.set(toolUseId, call)
-    const inTerminal = run()
-    const decision = await Promise.race([answered, inTerminal.then(() => undefined)])
-
-    if (decision === undefined) return inTerminal
-    call.decision = decision
-
-    return run()
-  }
-
   const liveFrom = (host: Host) =>
     liveText(
       async (written) => {
@@ -680,6 +652,34 @@ export function register(on: On) {
         return next(e)
       })
     } catch {}
+  }
+
+  const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
+    const input = JSON.stringify(request.tool_input)
+
+    return [...subagentCalls].find(([id, { agentId }]) => {
+      const call = asked.get(id)
+
+      return (
+        agentId === request.agent_id &&
+        call?.tool_name === request.tool_name &&
+        JSON.stringify(call.tool_input) === input
+      )
+    })?.[1]
+  }
+
+  const answerable = async <T>(agentId: string, toolUseId: string, run: () => Promise<T>) => {
+    let answer = (_decision: PermissionRequestDecision) => {}
+    const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
+    const call: SubagentCall = { agentId, answer }
+    subagentCalls.set(toolUseId, call)
+    const inTerminal = run()
+    const decision = await Promise.race([answered, inTerminal.then(() => undefined)])
+
+    if (decision === undefined) return inTerminal
+    call.decision = decision
+
+    return run()
   }
 
   on("session.start", async ($, e, next) => {
