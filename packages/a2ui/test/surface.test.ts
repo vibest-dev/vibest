@@ -1,7 +1,7 @@
-import { compile } from "@vibest/a2ui/compile"
 import { describe, expect, it } from "vitest"
 
-import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
+import { compile } from "../src/compile.ts"
+import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "../src/surface.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
