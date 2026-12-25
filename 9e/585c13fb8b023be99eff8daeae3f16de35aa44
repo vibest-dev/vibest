@@ -1,0 +1,40 @@
+docs/features/desktop.md
+  s_028789e3bfa56f::t_2891053ee0e7d7 62-67
+packages/desktop/features/panes/scripts/handoff.json
+  s_028789e3bfa56f::t_0a94c35b5eeeeb 19-30,43-57
+  s_028789e3bfa56f::t_54cd472f3f97da 18,31,35-38,42,69-70,77-84
+packages/desktop/features/panes/scripts/handoff-refused.json
+  s_028789e3bfa56f::t_c06d7be3d70474 35-38
+packages/desktop/crates/state/src/harness.rs
+  s_028789e3bfa56f::t_9e036c315738e0 4,47,80-83
+packages/desktop/crates/state/src/handoff.rs
+  s_028789e3bfa56f::t_14871b0cc27d46 141
+  s_028789e3bfa56f::t_b6c003a0c502fe 123,127-129,131-140,142-143,148-151,193,195,207,210,212,215-229,231-237
+  s_028789e3bfa56f::t_caca3da95b2fba 6-7
+  s_028789e3bfa56f::t_3cc9c4c690f6b9 230,238
+packages/desktop/features/panes/src/handoff.rs
+  s_028789e3bfa56f::t_dbaf3ba616c181 140,151-155,168
+  s_028789e3bfa56f::t_0a94c35b5eeeeb 135,138-139,141-142,144
+  s_028789e3bfa56f::t_0034f7a72158d3 9,28-29,34-35,38,66,68-71,79,96-99,101-102,104,106,108,113-118,123-127,129,133,159-163,165-167,235-238,247-259
+  s_028789e3bfa56f::t_c3b93a1d42e66f 2,27,33,58,85,150
+  s_028789e3bfa56f::t_eedd0d72200616 67
+  s_028789e3bfa56f::t_819e077ee735ac 107
+packages/desktop/features/project/scripts/agent-failed.json
+  s_028789e3bfa56f::t_6322ad086da970 4,93-95,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9e585c13fb8b023be99eff8daeae3f16de35aa44",
+  "prompts": {},
+  "sessions": {
+    "s_028789e3bfa56f": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "f2420b77-6a81-4754-907a-9858e2c5db62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
