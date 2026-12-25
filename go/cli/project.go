@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -16,11 +15,11 @@ func projectCommand() *Command {
 	return &Command{
 		Name:      "project",
 		About:     "Projects: create, clone, add, move, archive, ls",
-		LongAbout: "This repository's project folder (agents find its path in their Session section): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
+		LongAbout: "This project's folder (agents find its path in their Session section): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
 		Subcommands: []*Command{
 			{
 				Name:  "create",
-				About: "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin",
+				About: "For working on several repositories together. One folder, a git repository or not, is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin",
 				Args: []*Arg{
 					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "directory", Required: true},
 					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "from", Action: Append, Required: true},
@@ -41,7 +40,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "add",
-				About: "Record a checkout as a project without opening a session, so another environment can run agents in it (the project.add operation)",
+				About: "Record a folder as a project without opening a session; another environment can run agents in it when it is a checkout of the same git repository (the project.add operation)",
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
@@ -50,7 +49,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "move",
-				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's",
+				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it in the project's directory at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's",
 				Args: []*Arg{
 					{ID: "old_directory", ValueName: "old-directory", Required: true},
 				},
@@ -59,7 +58,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "archive",
-				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first",
+				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its files and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first",
 				Args: []*Arg{
 					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "project", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
@@ -234,7 +233,7 @@ func locateProject(directory string) (string, error) {
 		return "", errors.New(rawErrorLine(apiErr))
 	}
 	var found api.ProjectLocateResponse
-	if err := json.Unmarshal(response.Body, &found); err != nil {
+	if err := api.Decode(response.Body, &found); err != nil {
 		return "", errors.New(malformedResponse)
 	}
 	return found.ProjectId, nil
@@ -249,7 +248,7 @@ func projectArchive(m *Matches) int {
 		}
 		found, err := locateProject(resolved)
 		if err == nil && found == "" {
-			err = errors.New("ProjectNotFound: " + resolved + " is in no git repository")
+			err = errors.New("ProjectNotFound: " + resolved + " is in no project")
 		}
 		if err != nil {
 			return exitWith(err)

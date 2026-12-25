@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod commands;
+mod handoff;
 mod new_menu;
 mod pane_head;
 mod peek;
@@ -25,6 +26,7 @@ use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
+pub use handoff::{STORIES, open as handoff};
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
@@ -67,6 +69,8 @@ pub(crate) enum MenuOf {
     /// The tabs out of sight at the start and at the end of the row.
     Before,
     After,
+    /// Both, where one button stands for them.
+    Hidden,
     /// The tabs that were put away.
     Away,
     /// A right-click on the tab with this key.
@@ -113,6 +117,7 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, menus)
         .on_poll(poll);
     commands::register(app);
+    handoff::register(app);
 }
 
 /// Hands over what panes show and the way to an item of Attention, before the window opens.
@@ -300,6 +305,7 @@ fn menu(project: &str, of: &MenuOf) -> Menu {
         MenuOf::New => named("new-session"),
         MenuOf::Before => named("tabs-before"),
         MenuOf::After => named("tabs-after"),
+        MenuOf::Hidden => named("tabs-hidden"),
         MenuOf::Away => named("tabs-away"),
         MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
         MenuOf::Pane(_, x, y) => Menu::new("pane-menu").at(*x, *y),
@@ -333,7 +339,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
     let entries = match of {
         MenuOf::New => new_menu::entries(app, project, None, &k),
-        MenuOf::Before | MenuOf::After | MenuOf::Away => tabs::listed(app, of, &k),
+        MenuOf::Before | MenuOf::After | MenuOf::Hidden | MenuOf::Away => tabs::listed(app, of, &k),
         MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab, &k),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),

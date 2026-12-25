@@ -28,10 +28,9 @@ use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
-use vibest_state::split_layout::Side as Way;
 use vibest_state::worktrees::{Place, Repository};
 
 use playing::{store_running, until, work};
@@ -204,7 +203,7 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
     assert!(store.panel().md_source);
-    assert_eq!(store.take_lines(&file), Some(3..=3));
+    assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 
 #[tokio::test]
@@ -258,88 +257,6 @@ async fn the_window_comes_back_as_it_was() {
     assert_eq!(after.page(), &Page::Project(last));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());
-}
-
-#[tokio::test]
-async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were() {
-    let mut store = store().await;
-    let shown = |store: &Store| {
-        let projects = store.shown_projects().unwrap();
-        let places = projects.shown().into_iter().map(|(project, _)| project.to_string());
-        (places.collect::<Vec<_>>(), store.group().unwrap().key.clone())
-    };
-    let of = |projects: &[&str], used: &str| {
-        (
-            projects.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            used.to_string(),
-        )
-    };
-    store.open(Page::Project("h/cards".into()));
-    assert_eq!(store.main_share(), (0.5, 0.));
-    store.put_project("h/focus", "h/cards", Some(Way::Right));
-    store.put_project("h/idle", "h/focus", Some(Way::Down));
-    let all = ["h/cards", "h/focus", "h/idle"];
-    assert_eq!(shown(&store), of(&all, "h/idle"));
-    // The panel follows the one in use, and its edge belongs to all of them.
-    store.use_project("h/cards");
-    assert_eq!(shown(&store), of(&all, "h/cards"));
-    assert_eq!(
-        store.project().unwrap().member.project.id(),
-        "prj_00000000000bFixtureFixture"
-    );
-    assert_eq!(store.main_share(), (0.5, 812.));
-    store.set_main_share(0.7);
-    store.open(Page::Project("h/quiet".into()));
-    assert_eq!(shown(&store), of(&["h/quiet"], "h/quiet"));
-    assert_eq!(store.main_share(), (0.5, 0.));
-    let mut after = self::store().await;
-    after.restore(store.saved());
-    after.open(Page::Project("h/focus".into()));
-    assert_eq!(shown(&after), of(&all, "h/focus"));
-    assert_eq!(after.main_share(), (0.7, 0.));
-    after.take_out_project("h/focus");
-    assert_eq!(shown(&after), of(&["h/cards", "h/idle"], "h/cards"));
-}
-
-#[tokio::test]
-async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_session() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/focus".into()));
-    store.put_project("h/cards", "h/focus", Some(Way::Left));
-    store.open_start("h/cards", None);
-    let on = store.start().unwrap().environment_id.clone();
-    // The new session is one that is listed already.
-    let started = store.group().unwrap().tops[1].id().to_string();
-    let launched = json!({
-        "sessionId": started,
-        "projectId": "prj_00000000000bFixtureFixture",
-        "runtime": "hc",
-        "terminal": { "address": "t99" },
-        "location": "t99",
-        "attach": null,
-    });
-    vibestd
-        .data()
-        .answers
-        .insert("POST /api/session/launch".into(), launched);
-    let _job = store.launch("h/cards", &on, "pi", "Work on it", None);
-    store.use_project("h/focus");
-    assert_eq!(store.starting_in("h/cards"), Some("pi"));
-    until(&woken, || {
-        store.poll();
-        store.start_in("h/cards").is_none()
-    })
-    .await;
-    assert_eq!(store.group().unwrap().key, "h/focus");
-    let tab = store.tab_in("h/cards").map(TabEntry::key).unwrap();
-    assert!(tab.ends_with(&started), "{tab}");
-    // Opened by its tab, a project shows that and not its start page.
-    store.open_start("h/focus", None);
-    store.use_project("h/cards");
-    assert!(store.start_in("h/focus").is_some());
-    store.open(Page::Project("h/focus".into()));
-    assert!(store.start().is_none());
 }
 
 #[tokio::test]
@@ -437,6 +354,98 @@ async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dra
     assert_eq!(restored(0.6), 0.6);
     // Nobody dragged it in a version that began with another width.
     assert_eq!(restored(1. / 2.4), 0.5);
+}
+
+#[tokio::test]
+async fn a_remote_search_failure_is_not_an_empty_result() {
+    use vibest_client::content_search::Search;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let programs = json!([
+        { "words": ["search", "absent"], "code": 1 },
+        { "words": ["search", "broken"], "code": 2 },
+    ]);
+    let (store, woken) = store_over(&vibestd, &programs).await;
+    let root = TreeRoot {
+        on: Some("mini".into()),
+        cwd: Some("/work".into()),
+        ..TreeRoot::default()
+    };
+    let mut empty = Search::start(&store, &root, "absent", None);
+    let mut failed = Search::start(&store, &root, "broken", None);
+    until(&woken, || empty.has_news() && failed.has_news()).await;
+    empty.poll();
+    failed.poll();
+    assert!(matches!(empty, Search::Done(Ok(found)) if found.hits.is_empty()));
+    assert!(matches!(failed, Search::Done(Err(_))));
+}
+
+#[tokio::test]
+async fn a_remote_edit_with_the_same_listing_refreshes_hits_without_blanking_them() {
+    use vibest_client::content_search::Search;
+    use vibest_client::files_page::FilesPage;
+    use vibest_state::panel_tabs::FileProject;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let searches = AtomicUsize::new(0);
+    let exec = Exec::fake(move |command| {
+        let stdout = if command.argv.last().is_some_and(|arg| arg == "/work/") {
+            "f\0notes.md\0".to_string()
+        } else if command.argv.iter().any(|arg| arg == "search") {
+            let line = searches.fetch_add(1, Ordering::Relaxed) + 1;
+            format!("notes.md\0{line}\0word\n")
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_file(
+        PanelFile {
+            on: Some("mini".into()),
+            path: "/work/notes.md".into(),
+            project: Some(FileProject {
+                directory: "/work".into(),
+                label: "work".into(),
+            }),
+            ..PanelFile::default()
+        },
+        None,
+    );
+    let mut page = FilesPage::default();
+    page.poll(&store);
+    page.search_contents(&store, "word".into());
+    let line = |page: &FilesPage| {
+        let found = page.search.as_ref()?.result()?.as_ref().ok()?;
+        Some(found.hits.first()?.line)
+    };
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(1)
+    })
+    .await;
+    // Unlike other window events, the unwatched folder's timer takes ten seconds.
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        while matches!(page.search, Some(Search::Done(_))) {
+            woken.notified().await;
+            page.poll(&store);
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(line(&page), Some(1));
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(2)
+    })
+    .await;
+    page.search_contents(&store, "different".into());
+    assert_eq!(line(&page), None);
 }
 
 #[tokio::test]

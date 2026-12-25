@@ -26,6 +26,7 @@ fn session(number: u8, started_by: Option<u8>) -> Session {
     });
     Session {
         session: serde_json::from_value(info).unwrap(),
+        limit: None,
         local: true,
         parent: started_by.map(id),
         address: None,
@@ -43,6 +44,7 @@ fn group(key: &str, tops: &[u8], helpers: &[(u8, u8)]) -> ProjectGroup {
         name: key.into(),
         machine: None,
         members: vec![],
+        earlier: vec![],
         sessions: tops.iter().cloned().chain(helpers).collect(),
         tops,
     }

@@ -106,7 +106,7 @@ impl Store {
     /// The project of a session and its tab there, which may be a new one. In a tab with others it gets the keyboard.
     pub(super) fn reveal_session(&mut self, environment_id: &str, session_id: &str) -> Option<(String, TabEntry)> {
         let (group, session) = self.groups.iter().find_map(|group| {
-            let session = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
+            let session = group.listed().find(|s| s.is(environment_id, session_id))?;
             Some((group, session))
         })?;
         let entry = TabEntry::Session {
@@ -115,9 +115,12 @@ impl Store {
             title: session.session.title.clone(),
             name: None,
             top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
-            running: true,
+            running: session.is_live(),
         };
         let (project, key) = (group.key.clone(), entry.key());
+        if !session.is_live() {
+            self.views.show(&key, true);
+        }
         let tab = self.splits.reveal(&key).filter(|tab| *tab != key);
         let open = |tab| self.tabs.by_project.get(&project)?.entry(tab).cloned();
         let entry = match tab {

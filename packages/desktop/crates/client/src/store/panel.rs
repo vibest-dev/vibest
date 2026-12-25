@@ -2,7 +2,6 @@
 //!
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
-use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use serde_json::json;
@@ -10,7 +9,7 @@ use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -66,6 +65,16 @@ impl Store {
         let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
         let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
+    }
+
+    /// The remote of a repository of a place, such as `github.com/owner/name`; None without one.
+    pub fn remote_of(&self, place: &Place, repository: &str) -> Option<&str> {
+        let mut members = self.group()?.members.iter();
+        let is_there = |member: &&ProjectMember| {
+            member.place.environment_id == place.environment_id && member.project.id() == place.project_id
+        };
+        let mut repositories = members.find(is_there)?.project.project.repositories.iter();
+        repositories.find(|each| *each.path == *repository)?.identity.as_deref()
     }
 
     /// The panel of the project on screen.
@@ -128,7 +137,11 @@ impl Store {
     }
 
     /// Opens a file at these lines.
-    pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>) {
+    pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
+        file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
+        if lines.is_some() && crate::preview::is_markdown(&file.path) {
+            self.change_panel(|panel| panel.md_source = true);
+        }
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
     }
@@ -159,7 +172,7 @@ impl Store {
     }
 
     /// The lines this file was opened at, told once.
-    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<FileMark> {
         let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
         Some(lines.1)
     }

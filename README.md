@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 **The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
 
-Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each agent started this way has its own terminal, inbox and Git worktree, so many can work in parallel without editing the same checkout, and you can open any of them and step in. A running task can move to a different coding agent with its messages and its worktree, and agents can run on your other machines.
+Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each has its own terminal and inbox, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run on your other machines.
 
 Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
 
@@ -39,7 +39,7 @@ npm i -g @vibest/cli
 bun add -g @vibest/cli
 ```
 
-Then, in a Git repository with at least one commit:
+Then, in the folder you want to work in:
 
 ```sh
 vibest
@@ -48,10 +48,10 @@ vibest
 Press Enter at each question; if it asks which coding agent to open, pick yours. When it opens, tell it:
 
 ```text
-Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.
 ```
 
-Agents run shell commands without asking you first, and there is no sandbox: pick a repository where you would let an agent work alone. The [getting started guide](docs/getting-started.md) says what you will see and what to do next.
+Agents run shell commands without asking you first, and there is no sandbox: pick a folder where you would let an agent work alone. In a Git repository, you need at least one commit to start helpers. Each gets its own worktree by default. Outside Git, you and the agents share the same files. The [getting started guide](docs/getting-started.md) says what you will see and what to do next.
 
 ### Or let your coding agent install it
 
@@ -81,11 +81,11 @@ Agents direct each other with the same `vibest` command you use:
 vibest run --harness grok --title 'Fix flaky login' -- 'Find out why the login test is flaky and fix it'
 vibest send ses_7f3a -- 'It only fails on Linux'
 vibest result ses_7f3a
-vibest handoff ses_7f3a --harness claude   # same session, same worktree, another coding agent
+vibest handoff ses_7f3a --harness claude   # same session, same folder, another coding agent
 ```
 
 - **Inbox.** A message to a busy agent waits until its current turn ends.
-- **Isolated work.** Each agent that another agent starts gets its own worktree, so parallel agents do not edit the same checkout.
+- **Parallel work.** In a Git repository, helpers work in separate worktrees by default. In a plain folder, give each writer different files.
 - **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
 

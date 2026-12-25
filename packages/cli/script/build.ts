@@ -15,7 +15,6 @@ import {
   PLATFORM_TARGETS,
   type PlatformTarget,
 } from "./platform-target.ts"
-import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 const repoDir = path.resolve(cliDir, "../..")
@@ -110,10 +109,9 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
       .map((rel) => rel.split(path.sep).join("/"))
       .filter((rel) => fs.statSync(path.join(targetHarnessesDir, rel)).isFile())
 
-    const archive = packFiles([
-      ...harnessFiles.map((rel) => ({ path: `harnesses/${rel}`, file: path.join(targetHarnessesDir, rel) })),
-      ...skillFiles().map(({ rel, file }) => ({ path: `skills/${rel}`, file })),
-    ])
+    const archive = packFiles(
+      harnessFiles.map((rel) => ({ path: `harnesses/${rel}`, file: path.join(targetHarnessesDir, rel) })),
+    )
 
     const hash = new Bun.CryptoHasher("sha256").update(archive).digest("hex").slice(0, 16)
     const archivePath = path.join(cliDir, "dist", `vibest-assets-${hash}.bin`)

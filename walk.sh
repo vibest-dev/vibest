@@ -13,4 +13,11 @@ part logic cargo test --locked --no-fail-fast -p vibest-state -p vibest-client -
 part test cargo test --locked --no-fail-fast
 part play bash scripts/play.sh
 cp -R captures "$out/" 2>/dev/null
+# Without the arm that keeps a scrolled row where it is, its script has to fail.
+perl -0pi -e 's/ {16}\(Some\(\(passed, of, first\)\).*?\n {16}\}\n//s' crates/ui/src/tab_row.rs
+git diff --stat
+if bash scripts/play.sh features/panes/scripts/tabs-stay-where-scrolled.json >"$out/without.log" 2>&1; then
+  failed=1; echo "== the script passes without the arm"
+fi
+tail -5 "$out/without.log"
 exit $failed
