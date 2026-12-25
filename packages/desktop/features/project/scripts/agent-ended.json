@@ -67,7 +67,10 @@
       "t": 0.6,
       "type": "tap",
       "key": "tab-agents"
-    }
+    },
+    { "t": 1.1, "type": "tap", "key": "agents-earlier" },
+    { "t": 1.4, "type": "tap", "key": "agents-search" },
+    { "t": 1.7, "type": "type", "text": "helper a" }
   ],
   "expect": [
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",

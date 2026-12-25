@@ -496,7 +496,7 @@ impl Store {
         chosen.or_else(|| active_project_member(group, self.followed()))
     }
 
-    /// What the tabs follow. Every listed session runs until its agent was left.
+    /// What the tabs follow.
     fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
@@ -504,8 +504,7 @@ impl Store {
             let is_top = |s: &Session| group.tops.iter().any(|top| top.key() == s.key());
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
-            let runs = |s: &&Session| !self.has_ended(&pane_of(s));
-            for session in group.tops.iter().chain(others).filter(runs) {
+            for session in group.tops.iter().chain(others) {
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),

@@ -97,6 +97,9 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
         let asked = vibestd.asked(&format!("GET /api/{listing}")).len();
         assert_eq!(asked, 2, "one {listing} listing per machine");
     }
+    for request in vibestd.asked("GET /api/session") {
+        assert!(request.path.contains("stopped=true"));
+    }
     assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
 }
 

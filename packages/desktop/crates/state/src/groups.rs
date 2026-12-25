@@ -2,6 +2,7 @@
 //! are called the same in its own way.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, session_key};
 use crate::project_card::folder_end;
@@ -13,6 +14,10 @@ pub struct ProjectMember {
 }
 
 impl ProjectMember {
+    fn holds(&self, s: &Session) -> bool {
+        self.place.environment_id == s.environment_id() && self.project.id() == s.session.project_id.as_str()
+    }
+
     /// Whether git has something to say of it. A project can also be a plain folder.
     pub fn has_repositories(&self) -> bool {
         !self.project.project.repositories.is_empty()
@@ -31,9 +36,14 @@ pub struct ProjectGroup {
     /// The sessions no listed session started.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
+    pub earlier: Vec<Arc<Session>>,
 }
 
 impl ProjectGroup {
+    pub fn listed(&self) -> impl Iterator<Item = &Session> {
+        self.sessions.iter().chain(self.earlier.iter().map(AsRef::as_ref))
+    }
+
     /// The label with the machine, for a line of text.
     pub fn full_name(&self) -> String {
         match &self.machine {
@@ -107,6 +117,16 @@ fn by_recent(a: &Session, b: &Session) -> std::cmp::Ordering {
         .unwrap_or(std::cmp::Ordering::Equal)
 }
 
+/// Earlier agents across projects, most recently active first.
+pub fn earlier_agents(groups: &[ProjectGroup]) -> Vec<(&ProjectGroup, &Session)> {
+    let mut agents: Vec<_> = groups
+        .iter()
+        .flat_map(|group| group.earlier.iter().map(move |s| (group, s.as_ref())))
+        .collect();
+    agents.sort_by(|a, b| by_recent(a.1, b.1));
+    agents
+}
+
 /// This machine first, then the others by id.
 fn by_machine(a: &Session, b: &Session) -> std::cmp::Ordering {
     b.local
@@ -133,11 +153,8 @@ pub fn main_session<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Opti
 
 /// The part of the project on the machine of the selected session, else the first.
 pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Session>) -> Option<&'a ProjectMember> {
-    let holds = |member: &&ProjectMember, s: &Session| {
-        member.place.environment_id == s.environment_id() && member.project.id() == s.session.project_id.as_str()
-    };
     selected
-        .and_then(|s| group.members.iter().find(|member| holds(member, s)))
+        .and_then(|s| group.members.iter().find(|member| member.holds(s)))
         .or(group.members.first())
 }
 
@@ -157,19 +174,12 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             gathered.len() - 1
         });
         let (_, members, sessions) = &mut gathered[index];
-        members.push(ProjectMember {
+        let member = ProjectMember {
             place: environment_place(state, &project.environment_id),
             project: project.clone(),
-        });
-        sessions.extend(
-            state
-                .sessions
-                .iter()
-                .filter(|s| {
-                    s.environment_id() == project.environment_id && s.session.project_id.as_str() == project.id()
-                })
-                .cloned(),
-        );
+        };
+        sessions.extend(state.sessions.iter().filter(|s| member.holds(s)).cloned());
+        members.push(member);
     }
     let mut groups: Vec<ProjectGroup> = gathered
         .into_iter()
@@ -183,6 +193,13 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             let mut tops: Vec<Session> = sessions.iter().filter(|s| !started_by_listed(s)).cloned().collect();
             tops.sort_by(steady);
             sessions.sort_by(by_recent);
+            let mut earlier: Vec<_> = state
+                .earlier
+                .values()
+                .filter(|s| members.iter().any(|m| m.holds(s)))
+                .cloned()
+                .collect();
+            earlier.sort_by(|a, b| by_recent(a, b));
             let label = label_of(&key, &members[0].project);
             ProjectGroup {
                 key,
@@ -192,6 +209,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 members,
                 tops,
                 sessions,
+                earlier,
             }
         })
         .collect();
