@@ -82,7 +82,7 @@ impl Store {
             };
             store.open_file(file, lines);
             if let Some(project) = store.group().map(|group| group.key.clone()).filter(|_| as_source) {
-                store.update_panel(&project, |panel| panel.md_source = true);
+                store.update_panel(&project, |panel| panel.focused_mut().md_source = true);
             }
             store.events.push(Event::LinkOpened);
         };

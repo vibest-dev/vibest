@@ -3,15 +3,25 @@ use vibest_state::panel_state::{PanelItem, PanelState, panel_child, project_pane
 
 use crate::input::{arg, text};
 
+// The shared fixtures describe a single row, before panels could split.
+fn single(panel: &PanelState) -> Value {
+    let row = panel.focused();
+    let tabs = row.tabs.iter().filter(|tab| tab.file().is_none()).collect::<Vec<_>>();
+    let files = row.tabs.iter().filter_map(PanelItem::file).collect::<Vec<_>>();
+    json!({"badges": panel.badges, "open": tabs, "files": files, "preview": panel.preview,
+        "active": row.active(), "issuesView": panel.issues_view, "flipped": panel.flipped,
+        "filesTreeOpen": row.files_tree_open, "mdSource": row.md_source})
+}
+
 pub fn answer(call: &str, input: &Value) -> Value {
     let item = || arg::<PanelItem>(input, "item");
     let changed = |change: &dyn Fn(&mut PanelState)| {
         let mut panel: PanelState = arg(input, "panel");
         change(&mut panel);
-        json!(panel)
+        single(&panel)
     };
     match call {
-        "projectPanel" => json!(project_panel(&arg(input, "panels"), text(input, "project"))),
+        "projectPanel" => single(project_panel(&arg(input, "panels"), text(input, "project"), false)),
         "panelChild" => json!(panel_child(&item())),
         "openItem" => changed(&|panel| panel.open_item(item(), arg(input, "keep"))),
         "closeItem" => changed(&|panel| panel.close_item(&item())),
