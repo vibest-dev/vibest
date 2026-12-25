@@ -6,9 +6,9 @@ const SCRIPTS = {
   "spawn-helper": [run("vibest run --harness agy --runtime hc -- helper-wait")],
   "helper-wait": [{ mail: true }],
   "helper-mail": [run("echo mail > /tmp/mail.txt")],
-  "plan-review": [{ plan: "1. Ask for all stock at once." }],
-  "plan-again": [{ plan: "1. Ask for all stock at once.\n2. Cache it for a minute." }],
-  "plan-third": [{ plan: "1. Ask for all stock at once.\n2. Cache it for a minute.\n3. Log each miss." }],
+  "plan-review": [{ plan: "1. Ask for all stock at once.", file: "implementation_plan.md" }],
+  "plan-again": [{ plan: "1. Cache the stock for a minute.", file: "cache_plan.md" }],
+  "plan-third": [{ plan: "1. Log each miss.", file: "log_plan.md" }],
   "go-ahead": [run("echo go > /tmp/go.txt")],
   "go-again": [run("echo go > /tmp/go2.txt")],
   "go-third": [run("echo go > /tmp/go3.txt")],
@@ -38,7 +38,7 @@ const next = async (body) => {
   }
   if (step.plan) {
     const brain = /\/[^"\s\\]*antigravity-cli\/brain\/[0-9a-f-]{36}/.exec(all)?.[0]
-    return { ...seen, call: { name: "write_file", args: { Path: brain + "/implementation_plan.md", Content: "# Plan\n\n" + step.plan + "\n", ArtifactMetadata: { Summary: "The plan", UserFacing: true, RequestFeedback: true } } } }
+    return { ...seen, call: { name: "write_file", args: { Path: brain + "/" + step.file, Content: "# Plan\n\n" + step.plan + "\n", ArtifactMetadata: { Summary: "The plan", UserFacing: true, RequestFeedback: true } } } }
   }
   return { ...seen, call: step }
 }
