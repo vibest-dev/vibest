@@ -1,7 +1,8 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { HARNESS_HEADER } from "@vibest/schema/headers"
 import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
-import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
+import type { EngineInterface, On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
 declare const VIBEST_VERSION: string
@@ -15,6 +16,10 @@ export const GUARD_BACKOFF_MS = [100, 300, 900] as const
 export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
+const ANSWERED = "Answered in a Vibest client."
+
+const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
+
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
@@ -51,6 +56,14 @@ function nativeHost($: EngineInterface) {
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
+    askClients: async (request: string) => {
+      let answer = ""
+
+      for await (const { stream, text } of $.process.spawn({ argv: ["sh", "-c", ASK_CLIENTS], input: request }))
+        if (stream === "stdout") answer += text
+
+      return answer
+    },
     claudeCodePid: async () => {
       const pid = Number((await $.process.run(["sh", "-c", 'echo "$PPID"'])).stdout.trim())
 
@@ -109,6 +122,18 @@ const errorOf = (body: Json | undefined) => {
   return Predicate.isString(error) ? error : undefined
 }
 
+const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
+  member(value, "behavior") === "allow" || member(value, "behavior") === "deny"
+
+type Asked = { readonly tool_name: string; readonly tool_input: unknown }
+
+type SubagentCall = {
+  readonly agentId: string
+  readonly answer: (decision: PermissionRequestDecision) => void
+  decision?: PermissionRequestDecision
+  ran?: true
+}
+
 type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
 
 const LAUNCH_TURN = "launch"
@@ -126,10 +151,12 @@ export function register(on: On) {
   let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
+  let begun: "prompted" | "own" | undefined
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
-  const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
+  const asked = new Map<string, Asked>()
+  const subagentCalls = new Map<string, SubagentCall>()
   let live: ReturnType<typeof liveText> | undefined
   let initialPending: number | undefined
   let launchOpen = true
@@ -151,6 +178,7 @@ export function register(on: On) {
     if (!launchOpen || execution === undefined || bound !== undefined) return
     launchOpen = false
     bound = execution
+    begun = "prompted"
     initialPending = execution
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
@@ -371,7 +399,6 @@ export function register(on: On) {
 
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
-      const typed = origin === "composer" || origin === "bridge"
       launchOpen = false
 
       if (origin === "composer" && initialPending !== undefined) {
@@ -381,10 +408,17 @@ export function register(on: On) {
       }
 
       bound = undefined
+      begun = "prompted"
 
-      return typed
-        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
-        : Promise.resolve()
+      return report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
+    })
+
+  const reportOwnTurn = (host: Host) =>
+    inOrder(() => {
+      if (begun !== undefined) return Promise.resolve()
+      begun = "own"
+
+      return report(host, hookRoute("claude", "prompt"), { type: "started" }, bind(host))
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
@@ -393,6 +427,7 @@ export function register(on: On) {
 
     return inOrder(() => {
       bound = undefined
+      begun = "prompted"
 
       return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.messageIds }, bind(host))
     })
@@ -408,6 +443,34 @@ export function register(on: On) {
       ...call,
       ...(agentId !== undefined && { agent_id: agentId }),
     })
+  }
+
+  const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
+    const input = JSON.stringify(request.tool_input)
+
+    return [...subagentCalls].find(([id, { agentId }]) => {
+      const call = asked.get(id)
+
+      return (
+        agentId === request.agent_id &&
+        call?.tool_name === request.tool_name &&
+        JSON.stringify(call.tool_input) === input
+      )
+    })?.[1]
+  }
+
+  const answerable = async <T>(agentId: string, toolUseId: string, run: () => Promise<T>) => {
+    let answer = (_decision: PermissionRequestDecision) => {}
+    const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
+    const call: SubagentCall = { agentId, answer }
+    subagentCalls.set(toolUseId, call)
+    const inTerminal = run()
+    const decision = await Promise.race([answered, inTerminal.then(() => undefined)])
+
+    if (decision === undefined) return inTerminal
+    call.decision = decision
+
+    return run()
   }
 
   const liveFrom = (host: Host) =>
@@ -457,26 +520,28 @@ export function register(on: On) {
 
   on("turn.start", async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
+    const host = nativeHost($)
     turnSeen = true
     running = e.turnId
-    void abortInterrupted(nativeHost($))
+    void abortInterrupted(host)
 
     if (woke) {
       woke = false
-      void ask(nativeHost($))
+      void ask(host)
     }
 
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {
-      const host = nativeHost($)
       queued.splice(0, queued.length, ...queued.filter((q) => !started.includes(q)))
       initialPending = undefined
-
-      if (await identity(host).catch(() => undefined))
-        for (const q of started)
-          void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
     }
+
+    if (!(await identity(host).catch(() => undefined))) return next(e)
+
+    for (const q of started)
+      void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
+    void reportOwnTurn(host)
 
     return next(e)
   })
@@ -537,7 +602,9 @@ export function register(on: On) {
       if (who) {
         void inOrder(async () => {
           const executionId = bound
+          const own = begun === "own"
           bound = undefined
+          begun = undefined
           initialPending = undefined
           launchOpen = false
           const rateLimits = await host.rateLimits().catch(() => undefined)
@@ -553,6 +620,7 @@ export function register(on: On) {
                 : "error: the execution ended on an API error",
             }),
             ...(executionId !== undefined && { executionId }),
+            ...(own && { own }),
             ...(rateLimits !== undefined && { rateLimits }),
           })
         })
@@ -614,11 +682,11 @@ export function register(on: On) {
         return next(event)
       }
 
-      if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
+      if (event.origin.kind !== "composer" && event.origin.kind !== "bridge") return next(event)
+      initialPending = undefined
 
       if (!(await identity(host).catch(() => undefined))) return next(event)
-      const typed = event.origin.kind === "composer" || event.origin.kind === "bridge"
-      const wake = typed ? WAKE.exec(event.text.trim())?.[1] : undefined
+      const wake = WAKE.exec(event.text.trim())?.[1]
 
       const woken =
         wake === undefined ? undefined : await post(host, TAKE_ROUTE, { wake }, REPORT_TRY_MS).catch(() => undefined)
@@ -658,8 +726,35 @@ export function register(on: On) {
     return verdict
   })
 
-  on("tool.run", ($, event, next) => {
+  on("classic.PermissionRequest", async ($, event, next) => {
+    const call = subagentCallOf(event)
+
+    if (call === undefined) return next(event)
+
+    if (call.decision !== undefined) return { decision: call.decision }
+
+    void nativeHost($)
+      .askClients(JSON.stringify({ ...event, type: "asked" }))
+      .then(
+        (answer) => {
+          const decision = member(member(parse(answer), "hookSpecificOutput"), "decision")
+
+          if (isDecision(decision)) call.answer(decision)
+        },
+        () => {},
+      )
+
+    return next(event)
+  })
+
+  on("tool.run", async ($, event, next) => {
     settled(nativeHost($), event)
+    const call = subagentCalls.get(event.tool_use_id)
+
+    if (call?.decision === undefined) return next(event)
+
+    if (call.ran) return { deny: ANSWERED }
+    call.ran = true
 
     return next(event)
   })
@@ -679,7 +774,15 @@ export function register(on: On) {
         if (r.status === 200) {
           const deny = member(r.body, "deny")
 
-          return Predicate.isString(deny) ? { deny } : next(event).finally(() => settled(host, event))
+          if (Predicate.isString(deny)) return { deny }
+          const run = () => next(event)
+
+          const ran = event.agentId === undefined ? run() : answerable(event.agentId, event.tool_use_id, run)
+
+          return ran.finally(() => {
+            subagentCalls.delete(event.tool_use_id)
+            settled(host, event)
+          })
         }
 
         if (r.status < 500) return { deny: `vibest refused the tool call: ${errorOf(r.body) ?? `status ${r.status}`}` }
