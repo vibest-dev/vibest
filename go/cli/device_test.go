@@ -6,7 +6,7 @@ import (
 )
 
 func TestDeviceAddPrintsTheLinkOfTheAnswer(t *testing.T) {
-	link := "https://mini.tail1.ts.net/auth/enter?code=c&next=%2F"
+	link := "https://mini.tail1.ts.net/auth/enter?code=c"
 	for _, c := range []struct {
 		args []string
 		body string
@@ -28,7 +28,7 @@ func TestDeviceAddPrintsTheLinkOfTheAnswer(t *testing.T) {
 }
 
 func TestQRTextDrawsSquareRowsOfOneWidth(t *testing.T) {
-	drawn, err := qrText("https://mini.tail1.ts.net/auth/enter?code=0123456789abcdef0123456789abcdef&next=%2F")
+	drawn, err := qrText("https://mini.tail1.ts.net/auth/enter?code=0123456789abcdef0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
