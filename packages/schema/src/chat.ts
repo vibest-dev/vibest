@@ -13,7 +13,7 @@ export const Facts = Schema.Struct({
     description: "What effort can be set to; null when only the harness's list of models tells it",
   }),
   context: Schema.NullOr(
-    Schema.Struct({ tokens: Schema.NullOr(Schema.Number), window: Schema.Number }).annotate({
+    Schema.Struct({ tokens: Schema.NullOr(Schema.Int), window: Schema.Int }).annotate({
       identifier: "SessionChatContext",
     }),
   ),
