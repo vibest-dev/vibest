@@ -23,6 +23,8 @@ git sparse-checkout set --no-cone /Cargo.toml /LICENSE "/$crate/"
 git fetch --quiet --depth 1 --filter=blob:none "$url" "$rev"
 git -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 git apply ../rune.patch
+# Cargo would read this repository for the list of files, and most of its files are not here.
+rm -rf .git
 # What the crate uses of Rune comes from the same revision as everywhere else.
 sed -E "s#\{ path = \"crates/[^\"]+\"#{ git = \"$url\", rev = \"$rev\"#" Cargo.toml > Cargo.toml.new
 mv Cargo.toml.new Cargo.toml
