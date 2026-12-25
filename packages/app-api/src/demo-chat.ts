@@ -26,7 +26,7 @@ const PAGE = 40
 
 const TAKES = 1500
 
-const WORD_TAKES = 60
+const WORD_TAKES = 200
 
 const File = Schema.Struct({ name: Schema.String, content: Schema.String })
 
@@ -96,7 +96,9 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
     if (words > all.length) return done()
     write(story.info.sessionId, [{ type: "text", text: all.slice(0, words).join(" ") }])
-    setTimeout(() => writeOut(story, text, goesOn, done, words + 1), WORD_TAKES)
+    const big = words === 1 || words === 91
+
+    setTimeout(() => writeOut(story, text, goesOn, done, words + (big ? 33 : 3)), big ? 2000 : 200)
   }
 
   const busy = ({ info }: Story) => statusOf(info.sessionId) === "working" || statusOf(info.sessionId) === "blocked"
@@ -170,12 +172,9 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
   const finish = (story: Story, prompt: string, goesOn: () => boolean) => {
     const turn = story.turns.at(-1)
-    const answer = `Done: ${prompt}`
+    const answer = Array.from({ length: 28 }, (_, i) => `${i + 1}. The cart asks for plant ${i + 1} and waits for its answer before it goes on.`).join("\n") + `\n\nDone: ${prompt}`
 
     if (turn === undefined || !goesOn()) return
-    add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
-    turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
-    changed("session.transcript.changed", story.info.sessionId)
     writeOut(story, answer, goesOn, () => {
       add(story, tell.say(answer))
       end(story, "completed", "look")
