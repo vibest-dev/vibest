@@ -42,7 +42,10 @@ impl<T> Index<PageId> for Pages<T> {
 
 impl<T> IndexMut<PageId> for Pages<T> {
     fn index_mut(&mut self, id: PageId) -> &mut T {
-        &mut self.entries.get_mut(&id).unwrap().view
+        match self.entries.get_mut(&id) {
+            Some(entry) => &mut entry.view,
+            None => panic!("page {} is not open", id.0),
+        }
     }
 }
 
@@ -122,7 +125,10 @@ impl<T: Default + 'static> Pages<T> {
 
     pub fn place<'a>(&self, store: &'a Store, id: PageId) -> &'a Place {
         let panel = store.panel();
-        let key = panel.place_of(&self.entries[&id].item).unwrap();
-        &panel.layout.places[key]
+        let item = &self.entries[&id].item;
+        match panel.place_of(item) {
+            Some(key) => &panel.layout.places[key],
+            None => panic!("page {} has no place in this project", id.0),
+        }
     }
 }

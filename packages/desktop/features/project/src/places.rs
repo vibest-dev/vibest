@@ -1,6 +1,6 @@
 //! A project's panel. The window supplies its first bar and dispatches the selected pages.
 
-use rune::{Cx, El, PointerButton, PointerEvent, Tx, el, spacer};
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, spacer};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
@@ -53,7 +53,16 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
         );
         let active = layout.places[id].active();
         let place = id.to_owned();
-        let body = page(app, cx, active);
+        let body = page(app, cx, active).map(|page| {
+            let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+            col()
+                .key(format!("content-{project}"))
+                .w_full()
+                .grow(1.)
+                .shrink()
+                .min_h(0.)
+                .child(page)
+        });
         let frame = pane(&p)
             .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 if (0.0..at.w).contains(&at.x)

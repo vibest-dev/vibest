@@ -130,7 +130,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         col().w_full().child(head).children(rows)
     });
     let page = col()
-        .key("library")
         .w_full()
         .grow(1.0)
         .shrink()
@@ -145,7 +144,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none());
-    k.scroll_bar(page)
+    let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+    k.scroll_bar(vibest_ui::reading::remember(page, project, "library"))
 }
 
 /// One of the newest files, as a small page.

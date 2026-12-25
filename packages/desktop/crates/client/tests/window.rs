@@ -21,13 +21,15 @@ use vibest_client::checkout::Checkout;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
+use vibest_client::panel_pages::Pages;
 use vibest_client::pulls_page::{Patch, PullsPage, Section};
-use vibest_client::store::{Event, Page, Store};
+use vibest_client::store::{Event, Page, STORE, Store};
+use vibest_kernel::{App, Slot};
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
-use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
@@ -246,6 +248,42 @@ async fn changes_are_those_of_the_repository_a_terminal_is_in() {
 }
 
 #[tokio::test]
+async fn two_open_files_keep_their_own_views_across_projects() {
+    static FILES: Slot<Pages<String>> = Slot::new();
+    let mut app = App::new(&[|builder| {
+        builder.slot(&FILES);
+    }]);
+    app.put(&STORE, store().await);
+    let projects = app[&STORE].groups();
+    let (one, two) = (projects[0].key.clone(), projects[1].key.clone());
+    let file = |path: &str| {
+        PanelItem::File(PanelFile {
+            path: path.into(),
+            ..PanelFile::default()
+        })
+    };
+    let (a, b) = (file("/work/a.rs"), file("/work/b.rs"));
+    app[&STORE].open(Page::Project(one.clone()));
+    app[&STORE].open_item(a.clone(), true);
+    app[&STORE].change_panel(|panel| panel.move_tab(&a, FIRST, TabDrop::Edge(vibest_state::split_layout::Side::Right)));
+    app[&STORE].show_tab(PanelTab::Overview);
+    app[&STORE].open_item(b.clone(), true);
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    let first = app[&FILES].id(&a).unwrap();
+    let second = app[&FILES].id(&b).unwrap();
+    app[&FILES][first] = "find type".into();
+    app[&FILES][second] = "find enum".into();
+    app[&STORE].open(Page::Project(two));
+    app[&STORE].open_item(a.clone(), true);
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    assert!(app[&FILES][app[&FILES].id(&a).unwrap()].is_empty());
+    app[&STORE].open(Page::Project(one));
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    assert_eq!(app[&FILES][app[&FILES].id(&a).unwrap()], "find type");
+    assert_eq!(app[&FILES][app[&FILES].id(&b).unwrap()], "find enum");
+}
+
+#[tokio::test]
 async fn the_window_comes_back_as_it_was() {
     let mut before = store().await;
     let last = before.groups().last().unwrap().key.clone();
@@ -254,8 +292,8 @@ async fn the_window_comes_back_as_it_was() {
     before.change_panel(|panel| {
         panel.move_tab(
             &PanelItem::Tab(PanelTab::Agents),
-            vibest_state::panel_state::FIRST,
-            vibest_state::panel_state::TabDrop::Edge(vibest_state::split_layout::Side::Down),
+            FIRST,
+            TabDrop::Edge(vibest_state::split_layout::Side::Down),
         )
     });
     assert!(before.shows(PanelTab::Agents) && before.shows(PanelTab::Overview));

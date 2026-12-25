@@ -172,14 +172,18 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
                 .key(format!("file-{path}"))
                 .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
             let page = col()
-                .key("file-document")
                 .w_full()
                 .h_full()
                 .px(20.0)
                 .py(16.0)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(words.render(&markdown_look(k)));
-            k.scroll_bar(page)
+            k.scroll_bar(vibest_ui::reading::remember(
+                page,
+                "files",
+                &id.key("file-document-scroll"),
+            ))
+            .key("file-document")
         }
         Content::Text { .. } => code(app, id, cx, k, p),
     }

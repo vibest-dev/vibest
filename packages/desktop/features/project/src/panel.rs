@@ -461,8 +461,7 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
         .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
             app[&TABS].open_menu(MenuOf::Tab(clicked.clone(), press.x, press.y));
         });
-    let tab = row().key(format!("place-{name}")).child(body);
-    movable(tab, Moved::Tab(item), &label.title)
+    movable(body, Moved::Tab(item), &label.title)
 }
 
 /// The number of a tab, which gives way to the button that closes it.

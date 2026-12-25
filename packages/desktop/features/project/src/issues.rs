@@ -370,7 +370,12 @@ fn list(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
             rows.extend(group.rows.iter().map(|row| card(&app[&ISSUES], row, false, k, p)));
         }
     }
-    scrolls(col().key("issues-list").label("Issues").gap(LIST_GAP).children(rows), k)
+    scrolls(
+        app,
+        "issues-list",
+        col().label("Issues").gap(LIST_GAP).children(rows),
+        k,
+    )
 }
 
 fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {

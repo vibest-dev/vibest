@@ -69,6 +69,16 @@
     },
     {
       "t": 3.6,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 4.1,
+      "type": "tap",
+      "key": "tab-file-:/work/src/main.rs"
+    },
+    {
+      "t": 4.6,
       "type": "drag",
       "key": "file-code",
       "dx": 60,

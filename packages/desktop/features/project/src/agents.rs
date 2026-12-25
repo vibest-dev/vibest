@@ -42,11 +42,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let start_folded = app[&FILES].settings().helpers == Helpers::Folded;
     let is_folded = |s: &Session| folds.is_folded(s, start_folded);
     let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
-    let mut list = col()
-        .key("agents")
-        .label("Agents")
-        .padding(PANEL_INSET)
-        .gap(CARD_STACK_GAP);
+    let mut list = col().label("Agents").padding(PANEL_INSET).gap(CARD_STACK_GAP);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
         let empty = rows.is_empty().then(|| {
@@ -79,7 +75,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(scrolls(list, &k))
+        .child(scrolls(app, "agents", list, &k))
         .children(note)
 }
 
