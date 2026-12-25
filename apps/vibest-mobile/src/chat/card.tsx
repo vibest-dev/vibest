@@ -9,7 +9,9 @@ import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
 
-const PART = 0.5
+const PART = 0.45
+
+const PART_WITH_ANSWERS = 0.5
 
 const PART_OVER_KEYBOARD = 0.2
 
@@ -47,7 +49,8 @@ export function DockCard({
   const [ends, setEnds] = useState<ReadonlyMap<number, number>>(new Map())
   const [moved, setMoved] = useState(false)
   const edges = [...ends.values()]
-  const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : PART))
+  const part = answers.length === 0 ? PART : PART_WITH_ANSWERS
+  const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : part))
   const below = moved ? 0 : edges.filter((edge) => edge > cut).length
 
   return (
