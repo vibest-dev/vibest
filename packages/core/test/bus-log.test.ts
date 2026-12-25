@@ -52,6 +52,12 @@ describe("log", () => {
       const rest = yield* bus.logPage(MAIN, 2, 10)
       assert.deepStrictEqual([first.events.map((e) => e.durable.seq), first.more], [[1, 2], true])
       assert.deepStrictEqual([rest.events.map((e) => e.durable.seq), rest.more], [[3, 4, 5], false])
+
+      const renamed = yield* bus.storedOf(MAIN, [SessionEvent.Renamed])
+      assert.deepStrictEqual(
+        renamed.map(({ data }) => data.title),
+        ["a", "b", "c", "d"],
+      )
     }).pipe(Effect.provide(memory())),
   )
 })

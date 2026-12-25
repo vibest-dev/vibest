@@ -4,7 +4,6 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
-import { AttentionStore } from "../attention/store.ts"
 import { Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -45,8 +44,6 @@ export const unreachable = (session: SessionRow) => (e: { readonly message: stri
   Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: e.message }))
 
 export const make = Effect.gen(function* () {
-  const bus = yield* Bus.Service
-  const attentionStore = yield* AttentionStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
@@ -210,17 +207,7 @@ export const make = Effect.gen(function* () {
 
     if (prompting || text?.trim() === "") return undefined
 
-    return yield* bus
-      .transaction(
-        Effect.gen(function* () {
-          const started = yield* sessionStore.startObserved(id, text, now, process, newTurn)
-
-          if (started?.allocated) yield* attentionStore.replied(id)
-
-          return started?.execution
-        }),
-      )
-      .pipe(Effect.orDie)
+    return yield* sessionStore.startObserved(id, text, now, process, newTurn)
   })
 
   const refused = Effect.fn("Delivery.refused")(function* (id: Session.Id, ids: ReadonlyArray<number>, draft = false) {
@@ -260,7 +247,6 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
-    AttentionStore.node,
     Bus.node,
     SessionStore.node,
     InboxStore.node,

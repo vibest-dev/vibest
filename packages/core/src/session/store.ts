@@ -854,7 +854,7 @@ export const make = Effect.gen(function* () {
             if (verdict.kind !== "typed") return undefined
             yield* markSeen(sql, publish, id)
 
-            return { execution: verdict.execution, allocated: verdict.allocated }
+            return verdict.execution
           }),
         ).pipe(Effect.orDie),
     ),

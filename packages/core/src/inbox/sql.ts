@@ -69,6 +69,28 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
       AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
   )
 
+export const undeliveredTo = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  bus: Bus.Interface,
+  sessionId: string,
+) {
+  const lastDelivered = sql`coalesce((SELECT max(id) FROM inbox
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivered'), 0)`
+
+  const rows = yield* inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending'
+      OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
+      OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
+      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND ended_at IS NULL))`,
+  )
+
+  const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
+  const failed = new Map(failures.map(({ data }) => [data.messageId, data.reason]))
+
+  return rows.map((row) => ({ ...row, failed: failed.get(row.id) ?? null }))
+})
+
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ id: number; text: string }>`SELECT i.id, i.text FROM inbox i
     JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id
@@ -261,8 +283,6 @@ export const queueSend = (
 
     if (answers !== undefined)
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
-    else if (sender.type === "user")
-      yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
 
     if (sender.type === "user") yield* markSeen(sql, publish, recipient)
 
@@ -281,28 +301,26 @@ const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], r
     return true
   })
 
-const ENDED = {
-  dismissed: (id: string, summary: string, actor: Actor) =>
-    `${actor.type === "session" ? `Session ${actor.sessionId}` : "The user"} dismissed your attention item ${id} ("${summary}") without an answer.`,
-  issue_closed: (id: string, summary: string) =>
-    `Your attention item ${id} ("${summary}") ended without an answer: its issue was closed.`,
-}
-
-export const endUnanswered = (
+export const dismissAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
   where: Statement.Fragment,
-  reason: keyof typeof ENDED,
   actor: Actor,
 ) =>
   Effect.gen(function* () {
-    const ended = yield* resolveOpenAttention(sql, publish, where, reason, actor)
+    const ended = yield* resolveOpenAttention(sql, publish, where, "dismissed", actor)
 
     const own = localSessionOf(actor, yield* pinnedOwner(sql))
+    const by = actor.type === "session" ? `Session ${actor.sessionId}` : "The user"
 
     for (const item of ended)
       if (item.sessionId !== null && item.sessionId !== own)
-        yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary, actor))
+        yield* noticeTo(
+          sql,
+          publish,
+          item.sessionId,
+          `${by} dismissed your attention item ${item.id} ("${item.summary}") without an answer.`,
+        )
 
     return ended
   })
