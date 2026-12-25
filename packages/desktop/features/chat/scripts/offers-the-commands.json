@@ -67,6 +67,7 @@
   ],
   "expect": [
     "[.elements[] | select(.key // \"\" | startswith(\"chat-commands-option-\")) | .key] == [\"chat-commands-option-compact\", \"chat-commands-option-context\", \"chat-commands-option-vibest:core\"]",
-    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "first(.elements[] | select(.key == \"chat-commands-option-context\") | .fill) as $chosen | $chosen != \"#ffffffff\" and $chosen != \"#00000000\""
   ]
 }

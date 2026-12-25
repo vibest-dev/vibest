@@ -98,5 +98,5 @@ pub fn said(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .max_h(HEIGHT)
         .scroll(ScrollSpec::default())
         .children(lines);
-    Some(card(p).w_full().child(k.scroll_bar(lines)))
+    Some(card(p).key("said").w_full().child(k.scroll_bar(lines)))
 }
