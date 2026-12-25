@@ -24,6 +24,7 @@ pub mod find;
 pub mod focus;
 pub mod git_refs;
 pub mod groups;
+pub mod handoff;
 pub mod harness;
 pub mod issue_search;
 pub mod issues;
