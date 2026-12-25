@@ -8,37 +8,24 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
-      "type": "key",
-      "name": "1",
-      "logo": true
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     },
     {
       "t": 1.6,
-      "type": "key",
-      "name": "}",
-      "logo": true,
-      "shift": true
+      "menu": "tab.next"
     },
     {
       "t": 2.1,
-      "type": "key",
-      "name": "}",
-      "logo": true,
-      "shift": true
+      "menu": "tab.next"
     },
     {
       "t": 2.6,
-      "type": "key",
-      "name": "{",
-      "logo": true,
-      "shift": true
+      "menu": "tab.previous"
     }
   ],
   "expect": [

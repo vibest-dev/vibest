@@ -74,7 +74,7 @@ pub fn names(text: &str, what: &str) -> bool {
     })
 }
 
-/// The key that starts the nth usable row: 1 to 9, then none.
+/// The number herdr-app's layout starts the nth usable row by: 1 to 9, then none.
 fn shortcut(nth: usize) -> String {
     if nth <= 9 { nth.to_string() } else { String::new() }
 }
@@ -83,7 +83,7 @@ fn shortcut(nth: usize) -> String {
 pub struct HarnessRow {
     pub harness: String,
     pub enabled: bool,
-    /// The number that starts it, or why it cannot start.
+    /// Why it cannot start, or the number that starts it in herdr-app's layout.
     pub hint: String,
 }
 

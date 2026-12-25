@@ -4,14 +4,12 @@
 //! The commands of the tabs, of their panes and of the agents in them.
 
 use vibest_client::store::STORE;
-use vibest_kernel::{App, Args, Builder, Command, Family};
+use vibest_kernel::{App, Builder, Command};
 use vibest_state::split_layout::Side;
 
 use crate::{close, is_awaited, new_menu, split, tabs, typed_into};
 
-/// The tabs a key shows: Command with their number.
-const NUMBERED: usize = 9;
-/// How far a key moves a divider.
+/// How far a command moves a divider.
 const RESIZE: f32 = 40.0;
 
 pub fn register(app: &mut Builder) {
@@ -24,7 +22,6 @@ pub fn register(app: &mut Builder) {
                 app[&STORE].open_start(&project, None);
             }
         })
-        .keys(&["cmd-t", "cmd-n"])
         .when(has_project),
         Command::new("tab.new-terminal", "New terminal", |app, _| {
             if let Some(project) = shown_project(app) {
@@ -42,20 +39,14 @@ pub fn register(app: &mut Builder) {
                 close(app, closing);
             }
         })
-        .keys(&["cmd-w"])
         .when(has_project),
-        Command::new("tab.next", "Next tab", |app, _| app[&STORE].step_tab(1))
-            .keys(&["cmd-}"])
-            .when(has_project),
-        Command::new("tab.previous", "Previous tab", |app, _| app[&STORE].step_tab(-1))
-            .keys(&["cmd-{"])
-            .when(has_project),
+        Command::new("tab.next", "Next tab", |app, _| app[&STORE].step_tab(1)).when(has_project),
+        Command::new("tab.previous", "Previous tab", |app, _| app[&STORE].step_tab(-1)).when(has_project),
         Command::new("tab.rename", "Rename tab", |app, _| {
             if let Some((project, tab)) = shown_project(app).zip(shown_tab(app)) {
                 tabs::rename(app, &project, &tab);
             }
         })
-        .keys(&["f2"])
         .when(has_tab),
         Command::new("tab.put-away", "Put tab away", |app, _| {
             if let Some((project, tab)) = shown_project(app).zip(shown_tab(app)) {
@@ -65,59 +56,26 @@ pub fn register(app: &mut Builder) {
         .when(has_tab),
         move_by("tab.move:left", "Move tab left", -1).when(has_tab),
         move_by("tab.move:right", "Move tab right", 1).when(has_tab),
-        Command::new("agent.next", "Next agent", |app, _| app[&STORE].step_agent(1))
-            .keys(&["cmd-]"])
-            .when(has_agents),
-        Command::new("agent.previous", "Previous agent", |app, _| app[&STORE].step_agent(-1))
-            .keys(&["cmd-["])
-            .when(has_agents),
+        Command::new("agent.next", "Next agent", |app, _| app[&STORE].step_agent(1)).when(has_agents),
+        Command::new("agent.previous", "Previous agent", |app, _| app[&STORE].step_agent(-1)).when(has_agents),
     ];
     for command in commands {
         app.command(command);
     }
     panes(app);
-    for at in 1..=NUMBERED {
-        app.command(select(at).keys(&[&format!("cmd-{at}")]).when(has_project));
-    }
-    app.family(Family {
-        name: "tab.select",
-        takes: &["index"],
-        read: |args: &Args| place(args).map(select),
-    });
-    app.family(Family {
-        name: "tab.move",
-        takes: &["by"],
-        read: |args: &Args| {
-            let by = isize::try_from(args.whole("by")?).ok()?;
-            (by != 0).then(|| move_by(format!("tab.move:{by}"), "Move tab", by))
-        },
-    });
-    app.family(Family {
-        name: "agent.select",
-        takes: &["index"],
-        read: |args: &Args| {
-            let at = place(args)?;
-            Some(Command::new(
-                format!("agent.select:{at}"),
-                format!("Go to agent {at}"),
-                move |app, _| app[&STORE].show_agent(at - 1),
-            ))
-        },
-    });
 }
 
 /// The commands of the panes of the tab on screen.
 fn panes(app: &mut Builder) {
     let has_tab = |app: &App| app[&STORE].shown_layout().is_some();
     let close = Command::new("pane.close", "Close pane", |app, _| split::close_pane(app, None));
-    app.command(close.keys(&["cmd-shift-w"]).when(has_tab));
+    app.command(close.when(has_tab));
     let has_pane = |app: &App| !is_awaited(app) && app[&STORE].shown_layout().is_some();
     let commands = [
         Command::new("pane.split-right", "Split right", |app, _| {
             app[&STORE].split(Side::Right)
-        })
-        .keys(&["cmd-d"]),
-        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).keys(&["cmd-shift-d"]),
+        }),
+        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)),
         Command::new(new_menu::RIGHT_WITH, "Split right with…", |app, _| {
             new_menu::split_with(app, Side::Right);
         }),
@@ -142,40 +100,34 @@ fn panes(app: &mut Builder) {
         }
     });
     app.command(send_back.when(|app| shown_helper(app).is_some()));
-    // In a tab with one pane their keys go on to the program.
     let is_split = |app: &App| !is_awaited(app) && split::layout(app).is_some();
     let zoom = Command::new("pane.zoom", "Zoom pane", |app, tx| {
         if let Some(layout) = split::layout(app) {
             split::zoom(app, layout.focused(), tx);
         }
     });
-    app.command(zoom.keys(&["cmd-shift-enter"]).when(is_split));
+    app.command(zoom.when(is_split));
     for (side, name, there) in SIDES {
         let label = format!("Go to the pane {there}");
         let go = Command::new(format!("pane.{name}"), label, move |app, tx| {
             split::go(app, side, false, tx);
         });
-        app.command(go.keys(&[&format!("cmd-alt-{name}")]).when(is_split));
+        app.command(go.when(is_split));
     }
     for (side, name, there) in SIDES {
         let label = format!("Swap with the pane {there}");
         let swap = Command::new(format!("pane.swap-{name}"), label, move |app, tx| {
             split::go(app, side, true, tx);
         });
-        app.command(swap.keys(&[&format!("cmd-alt-shift-{name}")]).when(is_split));
+        app.command(swap.when(is_split));
     }
     for (side, name, _) in SIDES {
-        app.command(resize(side, name, RESIZE).when(is_split));
+        let label = format!("Resize pane {name}");
+        let resize = Command::new(format!("pane.resize:{name}"), label, move |app, _| {
+            split::resize(app, side, RESIZE);
+        });
+        app.command(resize.when(is_split));
     }
-    app.family(Family {
-        name: "pane.resize",
-        takes: &["direction", "px"],
-        read: |args: &Args| {
-            let direction = args.text("direction")?;
-            let (side, name, _) = SIDES.into_iter().find(|(_, name, _)| *name == direction)?;
-            Some(resize(side, name, args.number("px")? as f32))
-        },
-    });
 }
 
 /// The pane with the keyboard, when it shows a session.
@@ -198,33 +150,7 @@ const SIDES: [(Side, &str, &str); 4] = [
     (Side::Down, "down", "below"),
 ];
 
-fn resize(side: Side, name: &str, px: f32) -> Command {
-    Command::new(
-        format!("pane.resize:{name}"),
-        format!("Resize pane {name}"),
-        move |app, _| {
-            split::resize(app, side, px);
-        },
-    )
-}
-
-/// A place in a row, from 1.
-fn place(args: &Args) -> Option<usize> {
-    usize::try_from(args.whole("index")?).ok().filter(|at| *at > 0)
-}
-
-/// Shows a tab by its place in the row, from 1.
-fn select(at: usize) -> Command {
-    Command::new(format!("tab.select:{at}"), format!("Go to tab {at}"), move |app, _| {
-        let Some(project) = shown_project(app) else { return };
-        let tab = app[&STORE].tabs(&project).get(at - 1).map(|tab| tab.key());
-        if let Some(tab) = tab {
-            app[&STORE].select_tab(&project, &tab);
-        }
-    })
-}
-
-fn move_by(name: impl Into<String>, label: &str, by: isize) -> Command {
+fn move_by(name: &str, label: &str, by: isize) -> Command {
     Command::new(name, label, move |app, _| {
         app[&STORE].move_tab(by);
         tabs::keep_in_view(app);

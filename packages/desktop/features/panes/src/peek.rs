@@ -120,10 +120,6 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(bar)
         .children(question)
         .child(col().padding(EDGE).child(page))
-        .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
-            close(app);
-            true
-        })
         .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
             let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
             if !is_inside {

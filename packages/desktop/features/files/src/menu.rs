@@ -89,9 +89,16 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
         let item = MenuItem::new(label).icon(&icons::LAYERS);
         menu = menu.item(item.on_select(|app: &mut App| app[&PAGE].preview.toggle_wrap()));
     }
-    let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
-    menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()))
-        .separator()
+    let has_repositories = app[&STORE].has_repositories();
+    if has_repositories {
+        let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
+        menu = menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()));
+    }
+    // A text has an item above.
+    match has_repositories || is_text {
+        true => menu.separator(),
+        false => menu,
+    }
 }
 
 fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<&str>, label: &str) -> Menu {

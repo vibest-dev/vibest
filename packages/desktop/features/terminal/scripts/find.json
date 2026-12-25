@@ -9,9 +9,7 @@
     },
     {
       "t": 0.3,
-      "type": "key",
-      "name": "f",
-      "logo": true
+      "menu": "terminal.find"
     },
     {
       "t": 0.6,

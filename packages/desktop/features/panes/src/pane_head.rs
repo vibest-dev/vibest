@@ -26,7 +26,7 @@ use crate::{MenuOf, PANES, opens, split, switch, tabs};
 const REFRESH: f64 = 10.0;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6272_6368);
 
-/// A narrower pane has no room for "Terminal | Chat" beside its name. The key does the same there.
+/// A narrower pane has no room for "Terminal | Chat" beside its name. The menu bar does the same there.
 const SWITCH_FROM: f32 = 280.0;
 
 /// A folder, and its machine as herdr-core knows it.

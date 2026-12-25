@@ -161,7 +161,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nDefault agent: general · Default harness: not set · Default runtime: herdr-core\n",
-		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi. Fix: vibest harness upgrade pi\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: not installed (optional)\n",
+		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (optional). Fix: vibest harness upgrade pi\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: not installed (optional)\n",
 		"\nRuntimes\n- herdr-core 0.1.22: online\n- rex: not running (optional)\n",
 		"\nAgents: general\n- broken: unknown key color. Fix: fix or remove /tmp/broken.md\n",
 		"\nPlugins: 1 built-in\n- vibest.json key \"logLevel\" is unknown and ignored. Fix: edit " + h.home + "/vibest.json\n",
@@ -176,15 +176,15 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	if strings.Contains(out.Stdout, "Requests since") || strings.Count(out.Stdout, "rex") != 1 {
 		t.Fatal(out.Stdout)
 	}
-	if !strings.HasSuffix(out.Stdout, "\n\n✘ 7 issues: pi is outdated; grok cannot list its models; agent broken is invalid; vibest.json has problems; a concurrency rule in vibest.json; mcp.json has problems; codemode.vibest has problems. Run the Fix lines above.\n") {
+	if !strings.HasSuffix(out.Stdout, "\n\n✘ 6 issues: grok cannot list its models; agent broken is invalid; vibest.json has problems; a concurrency rule in vibest.json; mcp.json has problems; codemode.vibest has problems. Run the Fix lines above.\n") {
 		t.Fatal(out.Stdout)
 	}
-	if out.Stderr != "Failed: vibest doctor found 7 issues\nvibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
+	if out.Stderr != "Failed: vibest doctor found 6 issues\nvibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
 	}
 
 	verbose := h.run(t, []string{"doctor", "--verbose"}, "PATH=/usr/bin:/bin")
-	if !strings.Contains(verbose.Stdout, "\n- rex: not running (optional)\n    ✘ no Rex server answers\n") || !strings.Contains(verbose.Stdout, "\n\nRequests since vibestd started (most frequent)\n   1200  POST /api/inbox/take 204\n      3  GET /api/session/:id 404\n\n✘ 7 issues") {
+	if !strings.Contains(verbose.Stdout, "\n- rex: not running (optional)\n    ✘ no Rex server answers\n") || !strings.Contains(verbose.Stdout, "\n\nRequests since vibestd started (most frequent)\n   1200  POST /api/inbox/take 204\n      3  GET /api/session/:id 404\n\n✘ 6 issues") {
 		t.Fatal(verbose.Stdout)
 	}
 
@@ -203,13 +203,13 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	if err := json.Unmarshal([]byte(asJSON.Stdout), &report); err != nil || asJSON.Code != 1 {
 		t.Fatalf("%v %+v", err, asJSON)
 	}
-	if report.OK || len(report.Issues) != 7 || report.Issues[0] != (doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi", Fix: "vibest harness upgrade pi"}) {
+	if report.OK || len(report.Issues) != 6 || report.Issues[0] != (doctorIssue{Subject: "grok", Message: "Error: offline", Fix: "run grok once and check that it starts"}) {
 		t.Fatalf("%+v", report)
 	}
 	if *report.Defaults["agent"] != "general" || report.Defaults["harness"] != nil || report.Plugins.Builtin != 1 || len(report.Plugins.Yours) != 0 {
 		t.Fatalf("%+v", report)
 	}
-	if report.Harnesses[0]["defaultModel"] != "sonnet" || report.Harnesses[0]["models"] != float64(1) || report.Runtimes[1]["optional"] != true {
+	if report.Harnesses[0]["defaultModel"] != "sonnet" || report.Harnesses[0]["models"] != float64(1) || report.Harnesses[1]["state"] != "outdated" || report.Harnesses[1]["fix"] != "vibest harness upgrade pi" || report.Runtimes[1]["optional"] != true {
 		t.Fatalf("%+v %+v", report.Harnesses, report.Runtimes)
 	}
 }
@@ -279,6 +279,32 @@ func TestDoctorKeepsTheIssueOfAMissingHarnessThatIsTheSavedDefault(t *testing.T)
 	}
 	if got := report.verdict(); got != "✘ 1 issue: claude is not installed. Run the Fix lines above." {
 		t.Fatal(got)
+	}
+}
+
+func TestDoctorCountsAnOutdatedHarnessOnlyWhenItIsTheSavedDefault(t *testing.T) {
+	routes := map[string]string{
+		"/api/harness":              `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}],"cursor":{}}`,
+		"/api/harness/claude/model": `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
+	}
+	dir := testkit.TempDir(t)
+	client := userClient(startScriptedServer(t, dir, func(_, path, _ string) (int, string) { return 200, routes[path] }))
+	for _, c := range []struct {
+		saved         *string
+		line, verdict string
+	}{
+		{nil, "- pi: pi 0.1.0 is too old (optional). Fix: vibest harness upgrade pi", "✔ No issues found."},
+		{new("pi"), "- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi. Fix: vibest harness upgrade pi", "✘ 1 issue: pi is outdated. Run the Fix lines above."},
+	} {
+		report := newDoctorReport(unitHome)
+		report.Defaults.Harness = c.saved
+		report.checkHarnesses(client, nil, true)
+		if got := strings.Join(report.harnessLines, "\n"); got != "- claude: ready (1 model, default m)\n"+c.line {
+			t.Fatal(got)
+		}
+		if got := report.verdict(); got != c.verdict {
+			t.Fatal(got)
+		}
 	}
 }
 

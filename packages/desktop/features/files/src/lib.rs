@@ -19,7 +19,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuState};
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
-use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
@@ -56,6 +56,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
+        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
         .layer(Layer::Dialog, picture::over)
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);
@@ -171,19 +172,23 @@ fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
         }
     };
     let actions = match file {
-        Some(_) => Menu::new(menu::ACTIONS)
-            .trigger(
-                icon_button(&icons::ELLIPSIS, "File actions", false)
-                    .build(k)
-                    .key("files-more-actions"),
-            )
-            .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
-            .on_toggle(|app: &mut App| menu::toggle_actions(&mut app[&PAGE]))
-            .build_trigger(k),
-        None => icon_button(&icons::GIT_COMPARE, "Show changes", false)
-            .on_press(|app: &mut App| app[&STORE].show_changes())
-            .build(k)
-            .key("files-show-changes"),
+        Some(_) => {
+            let actions = Menu::new(menu::ACTIONS)
+                .trigger(
+                    icon_button(&icons::ELLIPSIS, "File actions", false)
+                        .build(k)
+                        .key("files-more-actions"),
+                )
+                .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
+                .on_toggle(|app: &mut App| menu::toggle_actions(&mut app[&PAGE]));
+            Some(actions.build_trigger(k))
+        }
+        None => app[&STORE].has_repositories().then(|| {
+            icon_button(&icons::GIT_COMPARE, "Show changes", false)
+                .on_press(|app: &mut App| app[&STORE].show_changes())
+                .build(k)
+                .key("files-show-changes")
+        }),
     };
     let search = icon_button(&icons::SEARCH, "Search files", false)
         .on_press(tree::search)
@@ -214,7 +219,7 @@ fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
         .child(title)
         .children(machine.map(|machine| text(machine).font(META).color(p.muted).truncate().max_w(MACHINE)))
         .children(modes.into_iter().filter(|_| is_document))
-        .child(actions)
+        .children(actions)
         .child(search.key("files-search"))
         .children(toggle)
 }
