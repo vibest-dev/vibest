@@ -242,7 +242,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         .child(along_the_end(SIDE / 2.0, dock))
 }
 
-fn list_key(pane: &str) -> String {
+/// The key of what scrolls.
+pub fn list_key(pane: &str) -> String {
     format!("chat-{pane}")
 }
 
