@@ -1,6 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
+import { Base64 } from "effect/encoding"
 
 import { type FileChange, type Hunk, replacing } from "./patch.ts"
 import { readFile } from "./transcript-file.ts"
@@ -15,6 +16,7 @@ const Step = Schema.Struct({
   error: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
   exit_code: Schema.optional(Schema.Int),
+  media: Schema.optional(Schema.Array(Schema.Struct({ mime_type: Schema.String, uri: Schema.String }))),
   tool_calls: Schema.optional(
     Schema.Array(
       Schema.Struct({ name: Schema.String, args: Schema.optional(Schema.Record(Schema.String, Schema.Json)) }),
@@ -175,10 +177,14 @@ export const agyTranscript: T.Decode = (lines) => {
         else
           transcript.resolve(
             toolCallId,
-            step.status === "ERROR"
+            step.status === "ERROR" || step.status === "CANCELED"
               ? { error: step.error ?? outputOf(step.content) }
               : { output: outputOf(step.content) },
-            { at, exitCode: step.exit_code },
+            {
+              at,
+              exitCode: step.exit_code,
+              files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
+            },
           )
 
         break
@@ -211,7 +217,21 @@ export const agyTranscript: T.Decode = (lines) => {
 export const agyTranscriptPath = (source: { readonly userHome: string; readonly harnessSessionId: string }) =>
   `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs/transcript.jsonl`
 
+const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
+  Effect.forEach(message.parts, (part) =>
+    part.type === "file"
+      ? fs.readFile(part.url).pipe(
+          Effect.map((bytes) => `data:${part.mediaType};base64,${Base64.encode(bytes)}`),
+          Effect.map((url) => [T.file(part.providerMetadata.vibest.ref, { ...part, url })]),
+          Effect.orElseSucceed((): Array<T.Part> => []),
+        )
+      : Effect.succeed([part]),
+  ).pipe(Effect.map((parts) => ({ ...message, parts: parts.flat() })))
+
 export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
   file: (source) => Effect.succeed(agyTranscriptPath(source)),
-  read: readFile(fs, agyTranscript),
+  read: (file, conversation, from) =>
+    Effect.flatMap(readFile(fs, agyTranscript)(file, conversation, from), (messages) =>
+      Effect.forEach(messages, withPictures(fs)),
+    ),
 })
