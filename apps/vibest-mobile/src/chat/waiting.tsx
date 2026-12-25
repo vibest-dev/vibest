@@ -1,14 +1,17 @@
 import { waitsFor } from "@vibest/app-api/transcript"
 import type { Transcript } from "@vibest/schema/transcript"
 import { useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
+import { LARGE_TYPE } from "./card.tsx"
 import { Surface } from "./surface.tsx"
 
 const FEW = 2
+
+const PART = 0.3
 
 const UNDELIVERED = "Edit the message that was not delivered"
 
@@ -20,12 +23,13 @@ export interface WaitingActions {
 
 function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { message: Transcript.InboxMessage }) {
   const theme = useTheme()
+  const large = useWindowDimensions().fontScale > LARGE_TYPE
   const { messageId, text, files = [], delivery, failed, sender } = message
   const names = files.map(({ filename = "File" }) => filename).join(", ")
 
   return (
-    <View style={styles.message}>
-      <View style={styles.words}>
+    <View style={[styles.message, large ? null : styles.across]}>
+      <View style={large ? null : styles.words}>
         <Txt kind="subhead" numberOfLines={2}>
           {[text, names].filter(Boolean).join(" · ")}
         </Txt>
@@ -45,7 +49,7 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
         </View>
       </View>
       {delivery === undefined ? null : (
-        <>
+        <View style={styles.actions}>
           <Button
             kind="plain"
             label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
@@ -59,7 +63,7 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
               Send now
             </Button>
           ) : null}
-        </>
+        </View>
       )}
       {failed === undefined || sender !== undefined || delivery !== undefined ? null : (
         <Button kind="secondary" label={UNDELIVERED} onPress={() => onReuse(text)} small>
@@ -72,37 +76,35 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
 
 export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly Transcript.InboxMessage[] }) {
   const theme = useTheme()
+  const { height } = useWindowDimensions()
   const [all, setAll] = useState(false)
   const more = messages.length - FEW
 
   if (messages.length === 0) return null
 
   return (
-    <Surface>
-      {more <= 0 ? null : (
-        <Button kind="plain" onPress={() => setAll(!all)} small>
-          {all ? "Show less" : `${more} more waiting`}
-        </Button>
-      )}
-      {(all ? messages : messages.slice(-FEW)).map((message, n) => (
-        <View key={message.messageId}>
-          {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
-          <WaitingMessage message={message} {...actions} />
-        </View>
-      ))}
+    <Surface shrinks>
+      <ScrollView keyboardShouldPersistTaps="handled" persistentScrollbar style={{ maxHeight: height * PART }}>
+        {more <= 0 ? null : (
+          <Button kind="plain" onPress={() => setAll(!all)} small>
+            {all ? "Show less" : `${more} more waiting`}
+          </Button>
+        )}
+        {(all ? messages : messages.slice(-FEW)).map((message, n) => (
+          <View key={message.messageId}>
+            {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
+            <WaitingMessage message={message} {...actions} />
+          </View>
+        ))}
+      </ScrollView>
     </Surface>
   )
 }
 
 const styles = StyleSheet.create({
-  message: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.xs,
-    paddingLeft: space.lg,
-    paddingRight: space.md,
-    paddingVertical: 10,
-  },
+  message: { gap: space.xs, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
+  across: { flexDirection: "row", alignItems: "center" },
+  actions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   words: { flex: 1 },
   state: { flexDirection: "row", alignItems: "center", gap: 5, paddingTop: 2 },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
