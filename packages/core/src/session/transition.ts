@@ -280,12 +280,14 @@ const ended = (
       : nothing({ kind: "unmatched" })
   }
 
+  const reported = active.started || active.typed !== null
+
   const unresolved = (row: ExecutionRow) =>
-    row.id !== active.id && !confirmed(row.outcome) && !(active.started && row.outcome === "not_started")
+    row.id !== active.id && !confirmed(row.outcome) && !(reported && row.outcome === "not_started")
 
   if (mine.some(unresolved)) return nothing({ kind: "unmatched" })
 
-  if (!active.started && active.typed === null && input.needsReady) return nothing({ kind: "unaccepted" })
+  if (!reported && input.needsReady) return nothing({ kind: "unaccepted" })
 
   return settle(active, true)
 }

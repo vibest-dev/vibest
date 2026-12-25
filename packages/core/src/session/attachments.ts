@@ -52,8 +52,8 @@ const attachmentNames = (names: ReadonlyArray<string>) => {
     const extension = dot > 0 ? name.slice(dot) : ""
     let unique = name
 
-    for (let n = 2; taken.has(unique); n++) unique = `${stem}-${n}${extension}`
-    taken.add(unique)
+    for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${stem}-${n}${extension}`
+    taken.add(unique.toLowerCase())
 
     return unique
   })
