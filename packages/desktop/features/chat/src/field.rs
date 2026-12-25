@@ -14,6 +14,8 @@ use vibest_ui::parts::{card, pill};
 use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
+use crate::turns::{Sender, sender};
+
 /// The field with one line. More lines keep its corners.
 const HEIGHT: f32 = 44.0;
 const BUTTON: f32 = 28.0;
@@ -78,7 +80,8 @@ fn queue(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     (!waiting.is_empty()).then(|| list.children(rows))
 }
 
-/// One that was not delivered says why, and goes back into the field.
+/// One of somebody else says whose it is. One that was not delivered says why, and the person's own goes back into the
+/// field.
 fn message(pane: &str, message: &SessionTranscriptWaiting, k: &Kit, p: &Palette) -> El {
     let id = message.message_id;
     let words = text(one_line(&message.text)).font(BODY).color(p.muted).truncate();
@@ -89,14 +92,26 @@ fn message(pane: &str, message: &SessionTranscriptWaiting, k: &Kit, p: &Palette)
         .center_y()
         .child(words.grow(1.0).shrink().min_w(0.0));
     let whole = col().key(format!("chat-message-{id}")).w_full();
-    let Some(why) = &message.failed else {
-        return whole.child(line.child(text("Waiting").font(META).color(p.dim)));
+    let from = match sender(message.sender.as_ref()) {
+        Sender::Person => None,
+        Sender::Session { title, .. } | Sender::System(title) => Some(title),
     };
-    let pane = pane.to_string();
-    let edit = pill("Edit", false).on_press(move |app: &mut App, tx: &mut Tx| edit_again(app, &pane, id, tx));
-    let edit = edit.build(k).key(format!("chat-edit-{id}"));
+    let fact = |words: String| text(words).font(META).color(p.dim);
+    let Some(why) = &message.failed else {
+        let waits = from.map_or("Waiting".into(), |from| format!("{from} · Waiting"));
+        return whole.child(line.child(fact(waits)));
+    };
+    let end = from.map_or_else(
+        || {
+            let pane = pane.to_string();
+            let edit = pill("Edit", false);
+            let edit = edit.on_press(move |app: &mut App, tx: &mut Tx| edit_again(app, &pane, id, tx));
+            edit.build(k).key(format!("chat-edit-{id}"))
+        },
+        fact,
+    );
     let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked).wrap();
-    whole.child(line.child(edit)).child(why.w_full())
+    whole.child(line.child(end)).child(why.w_full())
 }
 
 /// Takes a message that was not delivered back into the field, before what was typed since.
