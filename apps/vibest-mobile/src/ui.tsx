@@ -584,11 +584,15 @@ export function Button({
   testID?: string
 }) {
   const theme = useTheme()
-  const colors = buttonColors(theme, kind)
+
+  const colors = disabled
+    ? { back: kind === "plain" ? "transparent" : theme.fill, text: theme.faint }
+    : buttonColors(theme, kind)
+
   const off = disabled === true || busy === true
 
   return (
-    <View style={[styles.button, { backgroundColor: colors.back, opacity: disabled ? 0.38 : 1 }]}>
+    <View style={[styles.button, { backgroundColor: colors.back }]}>
       <Pressable
         accessibilityLabel={label ?? children}
         accessibilityRole="button"
@@ -859,7 +863,7 @@ const styles = StyleSheet.create({
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   chip: {
     borderRadius: IOS ? radius.pill : 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: IOS ? StyleSheet.hairlineWidth : 1,
     overflow: "hidden",
     alignSelf: "flex-start",
   },

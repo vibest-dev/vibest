@@ -10,8 +10,8 @@ import {
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect, useState } from "react"
+import { useRouter } from "expo-router"
+import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
@@ -20,6 +20,7 @@ import { askKey, lineOf } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
+import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { issueHref, newAgentHref } from "../routes.ts"
 import { space, type ToneName, useTheme } from "../theme.ts"
@@ -162,16 +163,10 @@ const TABS = [
 export function ProjectScreen({ projectId, environmentId }: { projectId: string; environmentId: string }) {
   const theme = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
   const refresh = useRefresh()
   const [tab, setTab] = useState("agents")
-  const label = found?.group.label
-
-  useEffect(() => {
-    if (label !== undefined) navigation.setOptions({ title: label })
-  }, [navigation, label])
 
   if (found === null) {
     return (
@@ -188,7 +183,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
 
   return (
     <>
-      <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} />
+      {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
       <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />

@@ -13,6 +13,7 @@ import { HeaderActions } from "../header-actions"
 import { type AgentLine, homeOf } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
+import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
 import { Button, Callout, EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
@@ -42,7 +43,7 @@ export function HomeScreen() {
     <>
       <HeaderActions
         left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
-        right={{ label: "New agent", icon: ICONS.add, onPress: start }}
+        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start } : undefined}
       />
       <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
         <ComputerStrip />
