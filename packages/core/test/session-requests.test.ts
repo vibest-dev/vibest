@@ -3,6 +3,7 @@ import { Bus } from "@vibest/core/bus"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
+import type { Harness } from "@vibest/plugin/builtin"
 import type { Request } from "@vibest/schema/request"
 import { Session } from "@vibest/schema/session"
 import { Effect, Fiber, Layer } from "effect"
@@ -44,6 +45,15 @@ const command: Request.Asked = {
   ],
 }
 
+const asks = (call: string, asked: Request.Asked, subagent?: string): Harness.HarnessRequest => ({
+  call,
+  asks: {
+    asked,
+    ...(subagent !== undefined && { subagent }),
+    answer: (answer) => ({ answered: JSON.stringify(answer) }),
+  },
+})
+
 const question: Request.Asked = {
   type: "question",
   questions: [{ question: "Which one?", options: [{ label: "A" }, { label: "B" }], multiple: false }],
@@ -54,8 +64,8 @@ describe("what a session's harness asks the person", () => {
     Effect.gen(function* () {
       const service = yield* SessionRequests.Service
       changes.length = 0
-      const first = yield* Effect.forkScoped(service.ask(LEAD, { asked: command }))
-      const second = yield* Effect.forkScoped(service.ask(LEAD, { subagent: "Explore", asked: question }))
+      const first = yield* Effect.forkScoped(service.report(LEAD, asks("Bash", command)))
+      const second = yield* Effect.forkScoped(service.report(LEAD, asks("AskUserQuestion", question, "Explore")))
       yield* Effect.yieldNow
 
       const open = yield* service.list(LEAD)
@@ -70,8 +80,10 @@ describe("what a session's harness asks the person", () => {
 
       yield* service.reply(LEAD, open[0]!.requestId, { type: "option", optionId: "deny", text: "Use bun" })
       yield* service.reply(LEAD, open[1]!.requestId, { type: "choices", choices: [["B"]] })
-      assert.deepStrictEqual(yield* Fiber.join(first), { type: "option", optionId: "deny", text: "Use bun" })
-      assert.deepStrictEqual(yield* Fiber.join(second), { type: "choices", choices: [["B"]] })
+      assert.deepStrictEqual(yield* Fiber.join(first), {
+        answered: '{"type":"option","optionId":"deny","text":"Use bun"}',
+      })
+      assert.deepStrictEqual(yield* Fiber.join(second), { answered: '{"type":"choices","choices":[["B"]]}' })
       assert.deepStrictEqual(yield* service.list(LEAD), [])
       assert.deepStrictEqual(changes, [LEAD, LEAD, LEAD, LEAD])
     }).pipe(Effect.scoped, Effect.provide(requests)),
@@ -80,7 +92,7 @@ describe("what a session's harness asks the person", () => {
   it.effect("an answer the request does not offer, or for a request that is closed, is refused", () =>
     Effect.gen(function* () {
       const service = yield* SessionRequests.Service
-      const asking = yield* Effect.forkScoped(service.ask(LEAD, { asked: command }))
+      const asking = yield* Effect.forkScoped(service.report(LEAD, asks("Bash", command)))
       yield* Effect.yieldNow
       const { requestId } = (yield* service.list(LEAD))[0]!
       const reply = (answer: Request.Answer) => Effect.flip(service.reply(LEAD, requestId, answer))
@@ -90,6 +102,19 @@ describe("what a session's harness asks the person", () => {
       yield* service.reply(LEAD, requestId, { type: "option", optionId: "allow" })
       yield* Fiber.join(asking)
       assert.strictEqual((yield* reply({ type: "option", optionId: "allow" }))._tag, "RequestNotOpen")
+    }).pipe(Effect.scoped, Effect.provide(requests)),
+  )
+
+  it.effect("a request that the terminal answered closes without an answer, and the other one stays", () =>
+    Effect.gen(function* () {
+      const service = yield* SessionRequests.Service
+      const first = yield* Effect.forkScoped(service.report(LEAD, asks("one", question)))
+      yield* Effect.forkScoped(service.report(LEAD, asks("two", question)))
+      yield* Effect.yieldNow
+      const [, second] = yield* service.list(LEAD)
+      assert.isUndefined(yield* service.report(LEAD, { call: "one" }))
+      assert.isUndefined(yield* Fiber.join(first))
+      assert.deepStrictEqual(yield* service.list(LEAD), [second!])
     }).pipe(Effect.scoped, Effect.provide(requests)),
   )
 })

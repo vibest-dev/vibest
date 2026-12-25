@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import type { Request } from "@vibest/schema/request"
 import type { Session } from "@vibest/schema/session"
 import { Predicate, type Schema } from "effect"
 
@@ -438,6 +439,71 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(notices.length === 0, `notices about the subagent: ${JSON.stringify(notices)}`)
+      }),
+  },
+  {
+    id: "S96",
+    title:
+      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S96", "claude", async ({ env, model, hc, terminal, worker }) => {
+        const claude = await worker("claude")
+
+        const open = async () =>
+          (
+            await w.json<{ data: ReadonlyArray<Request.Info> }>(
+              ["api", "experimental.session.requestList", "--session-id", claude],
+              { env },
+            )
+          ).data
+
+        const questionShown = async () => (await hc("read", terminal())).includes("Do you want to proceed?")
+
+        const asks = async (name: string) => {
+          const made = path.join(w.root, name)
+          await model.next({ tool: "Bash", input: { command: `touch ${made}`, description: name } })
+          await until(
+            `${name} listed`,
+            async () => (await open()).some(({ asked }) => asked.type === "permission" && asked.detail.includes(made)),
+            60_000,
+          )
+          await until(`${name} asked in the terminal`, questionShown, 30_000)
+
+          return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
+        }
+
+        const inChat = await asks("answered-in-chat")
+        const [request] = await open()
+        await w.ok(
+          [
+            "api",
+            "experimental.session.requestReply",
+            "--session-id",
+            claude,
+            "--request-id",
+            request!.requestId,
+            "--data",
+            JSON.stringify({ type: "option", optionId: "allow" }),
+          ],
+          { env },
+        )
+        await inChat.ran()
+
+        const inTerminal = await asks("answered-in-terminal")
+        await until(
+          "the terminal took the answer",
+          async () => {
+            if (!(await questionShown())) return true
+            await hc("keys", terminal(), "enter")
+            await Bun.sleep(1_000)
+
+            return false
+          },
+          30_000,
+        )
+        await inTerminal.ran()
+        await until("no request left", async () => (await open()).length === 0, 30_000)
+        await model.next("done")
       }),
   },
 ]

@@ -20,10 +20,16 @@ var retryDelays = []time.Duration{100 * time.Millisecond, 300 * time.Millisecond
 
 const attemptTimeout = 5 * time.Second
 
+const (
+	personTimeout = 24 * time.Hour
+	personRetry   = time.Second
+)
+
 type attempt struct {
 	ok     bool
 	body   []byte
 	retry  bool
+	final  bool
 	reason string
 	detail string
 }
@@ -82,9 +88,11 @@ func postOnce(socketPath, route string, headers sock.Headers, body []byte, timeo
 			return attempt{ok: true, body: response.Body}
 		}
 		status := strconv.Itoa(response.Status)
-		return failed(response.Status == 503,
+		result := failed(response.Status == 503,
 			"vibest harness hook failed (HTTP "+status+")",
 			"http="+status+": "+lossyUTF8(response.Body))
+		result.final = response.Status < 500
+		return result
 	}
 	return failure(err)
 }
@@ -114,6 +122,16 @@ func postWithRetry(socketPath, route string, headers sock.Headers, body []byte, 
 		time.Sleep(delay)
 	}
 	return postOnce(socketPath, route, headers, body, timeout)
+}
+
+func askPerson(socketPath, route string, headers sock.Headers, body []byte, pause time.Duration) attempt {
+	for {
+		result := postOnce(socketPath, route, headers, body, personTimeout)
+		if result.ok || result.final {
+			return result
+		}
+		time.Sleep(pause)
+	}
 }
 
 func appendFailureLog(home string, headers sock.Headers, route, detail string) {
@@ -203,7 +221,13 @@ func invalidPrefixLen(data []byte) int {
 
 func runRoute(route string, headerLines []string, env hookEnv, body []byte, stdout, stderr io.Writer) int {
 	headers := buildHeaders(env, headerLines)
-	result := postWithRetry(sock.SocketPathIn(env.vibestHome), route, headers, body, retryDelays, attemptTimeout)
+	socketPath := sock.SocketPathIn(env.vibestHome)
+	var result attempt
+	if strings.HasSuffix(route, "/request") {
+		result = askPerson(socketPath, route, headers, body, personRetry)
+	} else {
+		result = postWithRetry(socketPath, route, headers, body, retryDelays, attemptTimeout)
+	}
 	if result.ok {
 		_, _ = stdout.Write(result.body)
 		return 0
