@@ -16,6 +16,7 @@ mod fonts;
 
 use rune::{AppSpec, Cx, El, Family, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
 use rune_kit::KitCx as _;
+use vibest_client::store::PanelMode;
 use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_terminal::cores::Cores;
@@ -33,10 +34,10 @@ struct Window {
 static WINDOW: Slot<Window> = Slot::new();
 
 const OPTIONS: [(&str, &str, OptionAsAlt); 4] = [
-    ("none", "cmd-1", OptionAsAlt::None),
-    ("left", "cmd-2", OptionAsAlt::Left),
-    ("right", "cmd-3", OptionAsAlt::Right),
-    ("both", "cmd-4", OptionAsAlt::Both),
+    ("none", "cmd+1", OptionAsAlt::None),
+    ("left", "cmd+2", OptionAsAlt::Left),
+    ("right", "cmd+3", OptionAsAlt::Right),
+    ("both", "cmd+4", OptionAsAlt::Both),
 ];
 
 fn window(app: &mut Builder) {
@@ -45,7 +46,7 @@ fn window(app: &mut Builder) {
         let words = "The agent in it is working. What it has not saved is lost.";
         dialog::confirm(app, "Stop this session?", words, "Stop", |_, _| {});
     });
-    app.command(ask.keys(&["cmd-d"]));
+    app.command(ask.keys(&["cmd+d"]));
     for (name, key, option_as_alt) in OPTIONS {
         let option = Command::new(format!("panes.option-{name}"), "Option is Alt", move |app, _| {
             let mut settings = settings();
@@ -116,7 +117,7 @@ fn page(app: &App, cx: &mut Cx<App>) -> El {
                 Some(at) => (EDGE + column + GAP, EDGE + at as f32 * (part + GAP), part),
             };
             let pane = el().absolute(x, y).size(column, tall).radius(RADIUS).clip_soft(0.0);
-            pane.child(view(app, cx, id, (column, tall)))
+            pane.child(view(app, cx, id, (column, tall), (true, PanelMode::Split)))
         });
         let panes: Vec<El> = panes.collect();
         let page = app.listen(el().size(width, height)).children(panes);

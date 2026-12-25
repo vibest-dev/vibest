@@ -116,7 +116,9 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
         }
         return room;
     };
-    let terminal = pane.id.as_ref().map(|id| crate::view(app, cx, id, size));
+    let store = &app[&STORE];
+    let beside_it = (store.sidebar_open(), store.panel_mode());
+    let terminal = pane.id.as_ref().map(|id| crate::view(app, cx, id, size, beside_it));
     let mark = el().key("drawn").retained(&pane.drawn, |_: &App, _: &mut Cx<App>| el());
     room.children(terminal)
         .children(still::view(app, cx, key, pane, size))
