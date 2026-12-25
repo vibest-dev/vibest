@@ -5,7 +5,7 @@ import {
   AllDurableDefinitions,
   decodeRow,
   DurableEvents,
-  encodeData,
+  encodeJson,
   PublicEvents,
   toPublic,
 } from "../src/durable-event-manifest.ts"
@@ -113,13 +113,18 @@ describe("event primitives and manifest", () => {
   for (const ms of [Number.NaN, Number.POSITIVE_INFINITY])
     it.effect(`encoding refuses data whose JSON does not read back (trace ms ${ms})`, () =>
       Effect.gen(function* () {
-        const exit = yield* encodeData(ProcessEvent.Started, {
+        const exit = yield* encodeJson(ProcessEvent.Started, {
           sessionId: "00000000-0000-4000-8000-000000000001",
           processId: 1,
           harness: "pi",
           runtime: "herdr",
           routing: { decisions: {}, trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: ms, changes: [] }] },
-        }).pipe(Effect.exit)
+        }).pipe(
+          Effect.flatMap((json) =>
+            Schema.decodeUnknownEffect(ProcessEvent.Started.data)(JSON.parse(json), { onExcessProperty: "error" }),
+          ),
+          Effect.exit,
+        )
 
         assert.isTrue(Exit.isFailure(exit))
       }),

@@ -8,7 +8,6 @@
     "lint": "cd ../.. && oxlint tools/oxlint"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
     "@vibest/vitest": "workspace:*",
     "effect": "catalog:",
     "vitest": "catalog:"

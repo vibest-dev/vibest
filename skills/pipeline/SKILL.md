@@ -7,6 +7,8 @@ description: Plan, implement, review, then open a pull request, with the user ap
 
 Plan → the user agrees → implement → review until the reviewer approves → pull request. Follow delegate: do not poll; each agent sends its message when it decides to; check it yourself. The user stays in the loop and may step into any pane. What they say overrides the next step.
 
+In a project that is not a git repository (your Session section says so) there is no branch, commit, push or pull request. Leave them out of the tasks below: the implementer sends the list of files it changed, the reviewer gets that list in its task and reads those files against the plan, and the pipeline ends when it approves.
+
 ## 1. Plan
 
 ```

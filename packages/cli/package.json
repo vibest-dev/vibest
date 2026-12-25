@@ -1,6 +1,6 @@
 {
   "name": "@vibest/cli",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "vibest: vibestd and the vibest CLI. Root sessions directing sessions in herdr panes.",
   "license": "Apache-2.0",
   "repository": {
@@ -41,7 +41,6 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "@effect/platform-bun": "catalog:",
-    "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@number0/iroh": "2.0.0",
@@ -51,7 +50,6 @@
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
-    "@vibest/docs": "workspace:*",
     "@vibest/harness-agy": "workspace:*",
     "@vibest/harness-build": "workspace:*",
     "@vibest/harness-claude": "workspace:*",
