@@ -359,7 +359,13 @@ fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit
 /// A command and its output, or text of another kind.
 pub fn output(name: &str, command: Option<&str>, log: &AnsiLog, earlier: usize, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let command = command.map(|command| text(command).font(SOURCE).color(p.foreground).wrap().selectable(true));
+    let command = command.map(|command| {
+        text(command)
+            .font(SOURCE)
+            .color(p.foreground)
+            .wrap_anywhere()
+            .selectable(true)
+    });
     let before = (earlier > 0).then(|| {
         let earlier = count(earlier, "earlier line", "earlier lines");
         text(format!("… {earlier}")).font(META).color(p.dim)
