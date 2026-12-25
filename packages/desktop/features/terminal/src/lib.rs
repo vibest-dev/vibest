@@ -353,16 +353,23 @@ fn tell(app: &App, command: Command) {
     }
 }
 
-/// The terminal in a pane of this size, beside the sidebar, open or not, and the panel. A covered one stays attached in
-/// its size and is not drawn.
-pub fn view(
-    app: &App,
-    cx: &mut Cx<App>,
-    id: &str,
-    size: (f32, f32),
-    beside_it: (bool, PanelMode),
-    is_covered: bool,
-) -> El {
+/// Keeps a terminal attached, in the size of its pane, while something else stands there. It draws nothing.
+pub fn cover(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: (bool, PanelMode)) -> El {
+    let terminals = &app[&TERMINALS];
+    let place = el().size(size.0, size.1);
+    let Some(pane) = terminals.open.get(id) else {
+        return place;
+    };
+    let settings = &terminals.settings;
+    let look = settings.look(&cx.kit().ext::<Palette>());
+    let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
+    pane.show(look, layout.fit, beside_it);
+    pane.covered.set(true);
+    place.child(el().retained(&pane.scrollbar, |_: &App, _: &mut Cx<App>| el()))
+}
+
+/// The terminal in a pane of this size, beside the sidebar, open or not, and the panel.
+pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: (bool, PanelMode)) -> El {
     let terminals = &app[&TERMINALS];
     let room = el().size(size.0, size.1).clip_soft(0.0);
     let Some(pane) = terminals.open.get(id) else {
@@ -374,10 +381,7 @@ pub fn view(
     let colors = Colors::new(&p);
     let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
     pane.show(settings.look(&p), layout.fit, beside_it);
-    pane.covered.set(is_covered);
-    if is_covered {
-        return room.child(el().retained(&pane.scrollbar, |_: &App, _: &mut Cx<App>| el()));
-    }
+    pane.covered.set(false);
     let now = pane.terminal.peek();
     pane.beside.replace(Some(beside(&now)));
 

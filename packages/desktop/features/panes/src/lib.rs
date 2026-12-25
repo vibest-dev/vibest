@@ -38,9 +38,9 @@ const SWITCH_HEIGHT: f32 = 20.0;
 /// without them.
 #[derive(Clone, Copy)]
 pub struct Terminals {
-    /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while it is
-    /// covered; its terminal is only attached then.
-    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32), bool) -> El,
+    /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while the
+    /// pane shows a conversation; its terminal is only attached then.
+    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
     pub choose: fn(&mut App, &str, &mut Tx),
@@ -224,7 +224,7 @@ pub(crate) fn typed_into(app: &App) -> Option<String> {
 fn contents(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
     let Panes { terminals, chats, .. } = &app[&PANES];
     let chats = chats.filter(|_| app[&STORE].is_chat(pane));
-    let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size, chats.is_some()));
+    let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
     let chat = chats.map(|chats| (chats.view)(app, cx, pane, size).absolute(0.0, 0.0));
     el().size(size.0, size.1).children(terminal).children(chat)
 }
