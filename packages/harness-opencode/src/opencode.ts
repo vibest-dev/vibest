@@ -13,6 +13,48 @@ export interface PromptEvent {
 export interface ModelRef {
   readonly providerID: string
   readonly id: string
+  readonly variant?: string
+}
+
+export interface ModelInfo extends ModelRef {
+  readonly variants: ReadonlyArray<{ readonly id: string }>
+  readonly limit: { readonly context: number }
+}
+
+export interface Tokens {
+  readonly input: number
+  readonly output: number
+  readonly reasoning: number
+  readonly cache: { readonly read: number; readonly write: number }
+}
+
+export interface ModelEvent {
+  readonly type: "session.model.selected"
+  readonly data: { readonly sessionID: string }
+}
+
+export interface CompactionEvent {
+  readonly type: "session.compaction.ended" | "session.compaction.failed"
+  readonly data: {
+    readonly sessionID: string
+    readonly reason: "auto" | "manual"
+    readonly error?: { readonly message: string }
+  }
+}
+
+interface Located {
+  readonly location: { readonly directory: string }
+}
+
+export interface Shown {
+  readonly session?: string
+  readonly model?: ModelRef
+}
+
+export interface ScreenDefinition {
+  readonly id: string
+  readonly methods: { readonly shown: { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject } }
+  readonly events: Readonly<Record<string, never>>
 }
 
 export interface ToolEvent {
@@ -30,10 +72,33 @@ export interface ExecutionEvent {
   }
 }
 
+export type WritingEvent =
+  | {
+      readonly type: "session.text.delta" | "session.reasoning.delta"
+      readonly data: { readonly sessionID: string; readonly ordinal: number; readonly delta: string }
+    }
+  | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
+
+export interface AskedForm {
+  readonly id: string
+  readonly sessionID: string
+  readonly title: string
+  readonly fields: ReadonlyArray<Schema.JsonObject>
+}
+
+export type FormEvent =
+  | { readonly type: "form.created"; readonly data: { readonly form: AskedForm } }
+  | { readonly type: "form.replied" | "form.cancelled"; readonly data: { readonly id: string } }
+
+export type FormAnswer = Readonly<Record<string, string | ReadonlyArray<string>>>
+
 export interface Message {
+  readonly id: string
   readonly type: string
   readonly metadata?: { readonly vibest?: Schema.Json }
+  readonly status?: string
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
+  readonly tokens?: Tokens
 }
 
 export interface SystemPart {
@@ -63,7 +128,8 @@ export interface Context {
     readonly prompt: (input: {
       readonly sessionID: string
       readonly text: string
-      readonly metadata: { readonly vibest: Schema.JsonObject }
+      readonly metadata?: { readonly vibest: Schema.JsonObject }
+      readonly skills?: ReadonlyArray<{ readonly id: string }>
       readonly delivery: "queue" | "steer"
     }) => Promise<void>
     readonly synthetic: (input: {
@@ -74,11 +140,50 @@ export interface Context {
       readonly delivery: "queue" | "steer"
     }) => Promise<object>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
-    readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
+    readonly get: (input: { readonly sessionID: string }) => Promise<{
+      readonly parentID?: string
+      readonly agent?: string
+      readonly model?: ModelRef
+      readonly revert?: { readonly messageID: string }
+    }>
+    readonly form: {
+      readonly reply: (input: {
+        readonly sessionID: string
+        readonly formID: string
+        readonly answer: FormAnswer
+      }) => Promise<void>
+    }
+    readonly command: (input: {
+      readonly sessionID: string
+      readonly name: string
+      readonly text: string
+      readonly delivery: "queue"
+    }) => Promise<void>
+    readonly compact: (input: { readonly sessionID: string; readonly delivery: "queue" }) => Promise<object>
+    readonly create: (input: {
+      readonly location: { readonly directory: string }
+      readonly model?: ModelRef
+      readonly metadata: { readonly vibest: Schema.JsonObject }
+    }) => Promise<{ readonly id: string }>
+  }
+  readonly rpc: {
+    readonly register: (
+      definition: ScreenDefinition,
+      handlers: { readonly shown: (input: Shown) => Promise<Schema.JsonObject> },
+    ) => Promise<Registration>
   }
   readonly model: {
-    readonly default: (input: { readonly location: { readonly directory: string } }) => Promise<{
-      readonly data?: ModelRef
+    readonly default: (input: Located) => Promise<{ readonly data?: ModelRef }>
+    readonly list: (input: Located) => Promise<{ readonly data: ReadonlyArray<ModelInfo> }>
+  }
+  readonly command: {
+    readonly list: (input: Located) => Promise<{
+      readonly data: ReadonlyArray<{ readonly name: string; readonly description?: string }>
+    }>
+  }
+  readonly skill: {
+    readonly list: (input: Located) => Promise<{
+      readonly data: ReadonlyArray<{ readonly id: string; readonly description?: string }>
     }>
   }
   readonly tool: {
@@ -88,7 +193,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent>
+    }) => AsyncIterable<ExecutionEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent>
   }
 }
 
@@ -103,6 +208,10 @@ export interface Location {
   readonly workspaceID?: string
 }
 
+export interface SessionCreated {
+  readonly data: { readonly sessionID: string; readonly metadata?: { readonly vibest?: Schema.Json } }
+}
+
 export interface TuiContext {
   readonly location: Location | undefined
   readonly renderer: {
@@ -113,7 +222,11 @@ export interface TuiContext {
     }
   }
   readonly keymap: { readonly dispatch: (command: "prompt.submit") => void }
+  readonly client: {
+    readonly rpc: (definition: ScreenDefinition) => { readonly shown: (input: Shown) => Promise<Schema.JsonObject> }
+  }
   readonly data: {
+    readonly on: (type: "session.created", handler: (event: SessionCreated) => void) => () => void
     readonly location: {
       readonly sync: (location: Location) => Promise<void>
       readonly agent: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
@@ -122,7 +235,14 @@ export interface TuiContext {
     }
   }
   readonly ui: {
-    readonly router: { readonly current: () => { readonly type: string; readonly sessionID?: string } }
-    readonly model: { readonly current: () => object | undefined }
+    readonly router: {
+      readonly current: () => { readonly type: string; readonly sessionID?: string }
+      readonly navigate: (to: { readonly type: "session"; readonly sessionID: string }) => void
+    }
+    readonly model: {
+      readonly current: () =>
+        | { readonly providerID: string; readonly modelID: string; readonly variant?: string }
+        | undefined
+    }
   }
 }

@@ -115,6 +115,7 @@ const PATH_PARAMETERS = new Set([
   "workflowRunId",
   "issueId",
   "attentionId",
+  "messageId",
   "requestId",
   "harness",
   "environmentId",

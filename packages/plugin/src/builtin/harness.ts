@@ -1,3 +1,4 @@
+import type { Chat } from "@vibest/schema/chat"
 import type { Request } from "@vibest/schema/request"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
@@ -28,6 +29,8 @@ export interface RawModel {
   readonly name?: string | undefined
   readonly description?: string | undefined
   readonly default: boolean
+  readonly resolved?: string | undefined
+  readonly efforts?: ReadonlyArray<string> | undefined
 }
 
 export interface ModelLister {
@@ -77,8 +80,9 @@ export interface TranscriptSource {
 
 export interface TranscriptReader {
   readonly configDirEnv?: string
-  readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
+  readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
+  readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
 export interface HarnessRequest {
@@ -92,7 +96,10 @@ export interface HarnessDefinition {
   readonly integration?: string
   readonly ownHarnessSessionId: boolean
   readonly systemPromptInPrompt: boolean
-  readonly interrupt: "integration" | { readonly keys: ReadonlyArray<string> }
+  readonly interrupt:
+    | "integration"
+    | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
+  readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
   readonly clearKeys?: ReadonlyArray<string>
@@ -115,6 +122,7 @@ export interface HarnessDefinition {
         readonly interrupted?: boolean
         readonly harnessSessionId?: string
         readonly executionId?: number
+        readonly own?: boolean
         readonly limits?: ReadonlyArray<SubscriptionLimit>
       }
     | undefined
@@ -123,12 +131,14 @@ export interface HarnessDefinition {
     event: HarnessEvent,
   ) =>
     | { readonly executionId: number }
+    | { readonly own: true }
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
   readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
+  readonly changes?: Chat.Changes
 }
 
 export interface HarnessEditor {
@@ -176,6 +186,8 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
     return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
   }
 
+  if (event.type === "started") return { own: true }
+
   if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
 
   return { text: event.text }
@@ -191,5 +203,6 @@ export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = 
             ? { interrupted: true }
             : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
           ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+          ...(event.own === true && { own: true }),
         },
   )

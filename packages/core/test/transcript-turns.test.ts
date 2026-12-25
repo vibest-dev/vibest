@@ -7,15 +7,17 @@ import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
-import { noticeEnvelope } from "@vibest/core/session/replies"
+import { Attachments } from "@vibest/core/session/attachments"
+import { noticeEnvelope, withAttachments } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Attention } from "@vibest/schema/attention"
 import { Harness } from "@vibest/schema/harness"
+import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -27,27 +29,31 @@ const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
 const pi: LoadedHarness = {
   ...unread,
   transcript: {
-    path: () => "/record",
-    decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
+    file: () => Effect.succeed("/record"),
+    read: (_file, key, from) =>
+      Effect.sync(() => record.slice(from).map((message, n) => ({ ...message, id: T.refAt(key, from + n) }))),
   },
 }
+
+const attachments = Attachments.layer.pipe(
+  Layer.provide([
+    FileSystem.layerNoop({
+      readFile: (path) =>
+        path === "/vibest/ses/files/2/shot.png" ? Effect.succeed(new Uint8Array([1, 2, 3])) : Effect.die(path),
+    }),
+    Path.layer,
+    Layer.succeed(Layout, { sessionFolder: () => "/vibest/ses" } as never),
+  ]),
+)
 
 const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
     Layer.provideMerge(databaseWithSql(memorySqlOnly)),
     Layer.provide([
-      FileSystem.layerNoop({
-        stream: (_path, options) => {
-          const at =
-            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
-
-          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
-
-          return Stream.make(new TextEncoder().encode(text).subarray(at))
-        },
-      }),
+      FileSystem.layerNoop({ exists: () => Effect.succeed(true) }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
+      attachments,
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ]),
   )
@@ -169,6 +175,14 @@ describe("Transcript turns", () => {
         assert.isFalse(newer.replaced)
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
+
+        say("assistant", 302_000, command("t5", { error: "Command aborted" }))
+        yield* TestClock.setTime(310_000)
+        yield* store.closeExecution(S, second, "interrupted")
+        say("user", 305_000, text("!git status"), command("t6", { output: "clean" }))
+        const stopped = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
+        assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
       }).pipe(Effect.provide(layer)),
   )
 
@@ -202,7 +216,7 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a harness whose conversation vibest cannot read still says what waits for it", () =>
+  it.effect("a harness whose conversation Vibest cannot read still says what waits for it", () =>
     Effect.gen(function* () {
       const { inbox, transcript, send, deliver } = yield* start
       yield* deliver([(yield* inbox.untakenTask(S))!.id])
@@ -210,9 +224,9 @@ describe("Transcript turns", () => {
       const page = yield* transcript.page(S, { limit: 50 })
 
       assert.deepStrictEqual(page.messages[0]?.parts, [
-        T.notice("unsupported", "vibest cannot read pi transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read pi transcripts yet"),
       ])
-      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push" }])
+      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push", delivery: "queue" }])
     }).pipe(Effect.provide(layerWith(unread))),
   )
 
@@ -242,6 +256,38 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      const steer = (yield* inbox.sendOnce(S, "Then push", { type: "user" }, undefined, "steer"))!.row!
+
+      say("user", 100_500, text("Fix the test"))
+      yield* deliver([steer.id])
+      yield* TestClock.setTime(200_000)
+      say("assistant", 199_000, text("Done."))
+      yield* store.closeExecution(S, execution, "completed")
+      yield* TestClock.setTime(200_100)
+      const { execution: next } = yield* store.startExecution(S, 200_100)
+
+      for (const written of [199_990, 200_200]) {
+        record.length = 2
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        say("assistant", 201_000, text("Pushed."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, next, next],
+        )
+
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Then push"]])
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: page.messages[2]!.id }))[0], [
+          [steer.id, undefined, "Then push"],
+        ])
+      }
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>
     Effect.gen(function* () {
       const { inbox, transcript, deliver } = yield* start
@@ -262,33 +308,70 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a message waits on the page until the conversation has it; one that failed says why until the next", () =>
+  it.effect(
+    "a message waits on the page until the conversation has it; one that failed says why until the next arrives, the person's own also after",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, execution, send, deliver } = yield* start
+        const task = (yield* inbox.untakenTask(S))!
+
+        const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
+          page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
+        )
+
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+
+        yield* deliver([task.id])
+        assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+
+        say("user", 100_500, text("Fix the test"))
+        const push = yield* send("Then push")
+        assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
+
+        yield* store.closeExecution(S, execution, "completed")
+        const note = (yield* inbox.sendOnce(S, "A note", { type: "plugin", plugin: "reminder" }))!.row!
+        yield* inbox.setInboxStatus(S, [push.id, note.id], "failed", "pending", undefined, "the terminal closed")
+        const own = [push.id, "Then push", "the terminal closed"]
+        assert.deepStrictEqual(yield* waiting, [own, [note.id, "A note", "the terminal closed"]])
+
+        const next = yield* send("Go on")
+        const { execution: second } = yield* store.startExecution(S, 300_000)
+        yield* deliver([next.id], second)
+        say("user", 300_500, text("Go on"))
+        assert.deepStrictEqual(yield* waiting, [own])
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a file the person sent is named with their message, without the line that names its path", () =>
     Effect.gen(function* () {
-      const { store, inbox, transcript, execution, send, deliver } = yield* start
-      const task = (yield* inbox.untakenTask(S))!
+      const { transcript, send, deliver } = yield* start
+      const sent = withAttachments("What is wrong here?", ["/vibest/ses/files/2/shot.png"])
+      const row = yield* send(sent)
 
-      const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
-        page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
-      )
+      const shown = {
+        messageId: row.id,
+        text: "What is wrong here?",
+        files: [
+          {
+            type: "file" as const,
+            mediaType: "image/png",
+            filename: "shot.png",
+            url: "",
+            providerMetadata: { vibest: { ref: "file:2/shot.png", size: 0 } },
+          },
+        ],
+      }
 
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+      assert.deepStrictEqual((yield* transcript.page(S, { limit: 50 })).waiting?.at(-1), {
+        ...shown,
+        delivery: "queue",
+      })
+      yield* deliver([row.id])
+      say("user", 100_500, text(sent))
+      assert.deepStrictEqual((yield* transcript.page(S, { limit: 50 })).messages[0]!.metadata.delivered, [shown])
 
-      yield* deliver([task.id])
-      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
-
-      say("user", 100_500, text("Fix the test"))
-      const push = yield* send("Then push")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
-
-      yield* store.closeExecution(S, execution, "completed")
-      yield* inbox.setInboxStatus(S, [push.id], "failed", "pending", undefined, "the terminal closed")
-      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", "the terminal closed"]])
-
-      const next = yield* send("Go on")
-      const { execution: second } = yield* store.startExecution(S, 300_000)
-      yield* deliver([next.id], second)
-      say("user", 300_500, text("Go on"))
-      assert.deepStrictEqual(yield* waiting, [])
+      const { part } = yield* transcript.part(S, "file:2/shot.png")
+      assert.strictEqual(part.type === "file" && part.url, "data:image/png;base64,AQID")
     }).pipe(Effect.provide(layer)),
   )
 

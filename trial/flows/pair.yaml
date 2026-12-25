@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest://connect?link=${LINK}
+- extendedWaitUntil:
+    visible: "Connect to mini.tail1.ts.net.*"
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: 05-asked
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible: ".*shop.*"
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: 06-signed-in

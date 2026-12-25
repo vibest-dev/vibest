@@ -1,0 +1,127 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999988000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Why does the retry test fail?"
+              }
+            ]
+          },
+          "parts": []
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999989000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I look at the newest one."
+            }
+          ]
+        }
+      ],
+      "turns": [
+        {
+          "executionId": 4,
+          "allocatedAt": 1799999988000,
+          "endedAt": null,
+          "outcome": null,
+          "failure": null,
+          "files": [],
+          "commands": {
+            "total": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "waiting": [],
+      "cursor": {
+        "before": "c41:0",
+        "after": "c41:612"
+      },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?before=c41%3A0": {
+      "messages": [
+        {
+          "id": "c40:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999000000,
+            "executionId": 3,
+            "delivered": [
+              {
+                "messageId": 6,
+                "text": "Where is the retry test?"
+              }
+            ]
+          },
+          "parts": []
+        },
+        {
+          "id": "c40:90",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999001000,
+            "executionId": 3
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "In test/retry.test.ts."
+            }
+          ]
+        }
+      ],
+      "turns": [
+        {
+          "executionId": 3,
+          "allocatedAt": 1799999000000,
+          "endedAt": 1799999002000,
+          "outcome": "completed",
+          "failure": null,
+          "files": [],
+          "commands": {
+            "total": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Where is the retry test?\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"I look at the newest one.\"))"
+  ]
+}
