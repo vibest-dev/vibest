@@ -4,13 +4,12 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type SessionRow, harnessIdOf } from "../database/rows.ts"
+import { type SessionRow, executionStateOf, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import * as Reactor from "../reactor.ts"
-import { nextBatch } from "../runtime/batch.ts"
 import { agentState, atRest, type Runtime, RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
@@ -29,6 +28,8 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
+
+const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -60,6 +61,15 @@ export const make = Effect.gen(function* () {
       }),
   )
 
+  const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {
+    const seen = yield* agentState(h, terminal)
+
+    const turnOver =
+      harnesses.find(harnessIdOf(session))?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+
+    return seen === "working" && turnOver ? ("idle" as const) : seen
+  })
+
   const awaitReady = Effect.fn("Typed.awaitReady")(
     (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: Session.Id, candidate?: number) =>
       Effect.gen(function* () {
@@ -68,10 +78,9 @@ export const make = Effect.gen(function* () {
         const screen = h.read(terminal, 0).pipe(Effect.orElseSucceed(() => ""))
 
         const look = Effect.gen(function* () {
-          const seen = yield* agentState(h, terminal)
-
-          const turned =
-            candidate === undefined && ((yield* sessionStore.getSession(id))?.lastExecution ?? null) !== null
+          const session = candidate === undefined ? yield* sessionStore.getSession(id) : undefined
+          const seen = yield* session === undefined ? agentState(h, terminal) : agentSeen(h, terminal, session)
+          const turned = (session?.lastExecution ?? null) !== null
 
           const ready =
             (yield* sessionStore.readyAt(id, candidate)) !== undefined ||
@@ -103,12 +112,10 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
+    kept: number | undefined,
     text: string,
-    onHandover: Effect.Effect<void> = Effect.void,
+    onHandover: Effect.Effect<void>,
   ) {
-    const kept = yield* sessionStore.openExecution(session.id)
-    const adapter = yield* harnesses.get(harnessIdOf(session))
-    yield* awaitReady(h, terminal, adapter, session.id)
     const open = yield* sessionStore.openExecution(session.id)
 
     if (open !== undefined && open !== kept) return Pickup.Unproved()
@@ -156,6 +163,14 @@ export const make = Effect.gen(function* () {
     return Pickup.Unproved()
   }, Effect.scoped)
 
+  const prepare = Effect.fn("Typed.prepare")(function* (h: Runtime, session: SessionRow, terminal: Terminal) {
+    const kept = yield* sessionStore.openExecution(session.id)
+    const adapter = yield* harnesses.get(harnessIdOf(session))
+    yield* awaitReady(h, terminal, adapter, session.id)
+
+    return (text: string, onHandover: Effect.Effect<void>) => prompt(h, session, terminal, kept, text, onHandover)
+  })
+
   const openFirst = Effect.fn("Typed.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
     const { execution } = yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(id, at))
     typedByVibest.set(id, execution)
@@ -181,17 +196,17 @@ export const make = Effect.gen(function* () {
 
   const hand = <E>(session: SessionRow, into: Into<E>) =>
     Effect.gen(function* () {
-      const pending = yield* inboxStore.pendingInbox(session.id)
+      const next = yield* inboxStore.nextPending(session.id)
+      const batch = next.rows
 
-      if (pending.length === 0) return
-      const batch = nextBatch(pending)
+      if (batch.length === 0) return
       const ids = batch.map((r) => r.id)
       const claimed: Array<number> = []
       let handedInto: number | undefined
       const claimedRows = () => batch.filter((r) => claimed.includes(r.id))
 
       yield* into(
-        yield* inbox.render(session, batch),
+        yield* inbox.render(session, next),
         Effect.flatMap(sessionStore.openExecution(session.id), (execution) =>
           inboxStore.claim(session.id, ids, execution).pipe(
             Effect.tap((got) =>
@@ -254,7 +269,7 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  return { awaitReady, prompt, openFirst, clearAfterInterrupt, hand }
+  return { agentSeen, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
 })
 
 export type Interface = Effect.Success<typeof make>

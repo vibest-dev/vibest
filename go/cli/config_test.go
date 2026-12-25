@@ -10,7 +10,23 @@ import (
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
 
-const setOne = "Set one: vibest config set <key> <value>"
+const setOne = "maxMessagesPerTurn    3\nSet a default: vibest config set <key> <value>"
+
+func TestConfigShowsMessageLimitAndNamesInvalidValues(t *testing.T) {
+	home := testkit.TempDir(t)
+	for _, value := range []string{"5", "0", "-1", "1.5", "\"3\"", "null", "true"} {
+		if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"maxMessagesPerTurn":`+value+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want := "maxMessagesPerTurn    3 (invalid value; expected a positive integer)"
+		if value == "5" {
+			want = "maxMessagesPerTurn    5"
+		}
+		if got := configLines(home)[4]; got != want {
+			t.Fatalf("%s: %q", value, got)
+		}
+	}
+}
 
 func configServer(t *testing.T, dir string) string {
 	return startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
