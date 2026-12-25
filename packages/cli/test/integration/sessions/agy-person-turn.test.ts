@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { runInput, test } from "@vibest/cli/fakes/sessions-helpers"
+import { test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY } from "@vibest/core/fakes/harnesses"
@@ -11,7 +11,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { Clock, Duration, Effect, Ref } from "effect"
+import { Clock, Duration, Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -96,20 +96,25 @@ describe.concurrent("agy person turn", () => {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
       const integration = yield* Integration.Service
-      yield* Ref.set(herdr.onStarted, (session) =>
-        herdr.updateAgent(session, (a) => ({ ...a, status: "blocked", registerPrompt: false })),
+      const terminal = "test/agy-pages"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "blocked", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
       )
-      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "agy"))
-      yield* until(sessionStore.getSession(id), (w) => (w?.process?.placedAt ?? null) !== null)
-      const first = yield* sessionStore.openExecution(id)
-      assert.isDefined(first)
+
+      const { execution: first } = yield* sessionStore.startExecution(id, yield* Clock.currentTimeMillis)
 
       for (let i = 0; i < 4; i++) {
         yield* TestClock.adjust("5 seconds")
         yield* sessions.check(id)
       }
 
-      yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working" }))
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "working" }))
       yield* sessions.check(id)
       assert.strictEqual(yield* sessionStore.openExecution(id), first)
       const who = { id, harness: AGY.id }
