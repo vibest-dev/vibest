@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
@@ -32,7 +33,12 @@ const decode: T.Decode = (lines) =>
             id: line.ref,
             role: "assistant",
             metadata: { harness: "fake" },
-            parts: [{ type: "data-vibest-edit", data: { path: line.text.slice(5), added: 1, removed: 0 } }],
+            parts: [
+              {
+                type: "data-vibest-edit",
+                data: { toolCallId: line.ref, path: line.text.slice(5), added: 1, removed: 0 },
+              },
+            ],
           }
         : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
@@ -72,6 +78,7 @@ const transcript = Transcript.layer.pipe(
               : undefined,
           ) as never,
       }),
+      Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ),
@@ -88,7 +95,7 @@ const texts = (p: T.Page) =>
 
 describe("Transcript", () => {
   it.effect(
-    "pages from the end, before reads older messages, after reads what was written since with the last message again (more than a page starts over), a partial last line is left out",
+    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over), a partial last line is left out",
     () =>
       Effect.gen(function* () {
         files.set(FILE, "one\nthink why\nthree\npart")
@@ -98,21 +105,21 @@ describe("Transcript", () => {
         const first = yield* page()
         assert.deepStrictEqual(texts(first), ["", "three"])
         assert.strictEqual(first.messages[0]!.parts[0]!.type, "reasoning")
-        assert.deepStrictEqual(first.cursor, { before: "c1:4", after: "c1:14:20" })
+        assert.deepStrictEqual(first.cursor, { before: "c1:4", after: "c1:14" })
         assert.isFalse(first.replaced)
 
         const older = yield* page({ before: first.cursor.before! })
         assert.deepStrictEqual(texts(older), ["one"])
         assert.isNull(older.cursor.before)
 
-        assert.deepStrictEqual((yield* page({ after: first.cursor.after! })).messages, [])
+        assert.deepStrictEqual(texts(yield* page({ after: first.cursor.after! })), ["three"])
 
         files.set(FILE, "one\nthink why\nthree\nfour\nfive\n")
         reads.length = 0
         const newer = yield* page({ after: first.cursor.after!, limit: 3 })
         assert.deepStrictEqual(reads, [14], "after reads from the last message on, not the whole file")
         assert.deepStrictEqual(texts(newer), ["three", "four", "five"])
-        assert.deepStrictEqual(newer.cursor, { before: null, after: "c1:25:30" })
+        assert.deepStrictEqual(newer.cursor, { before: null, after: "c1:25" })
         assert.isFalse(newer.replaced)
 
         const tooMany = yield* page({ after: first.cursor.after! })
@@ -146,7 +153,7 @@ describe("Transcript", () => {
       const listed = yield* page()
       assert.deepStrictEqual(listed.messages[0]!.parts[0], {
         type: "data-vibest-edit",
-        data: { path: "src/a.ts", added: 1, removed: 0 },
+        data: { toolCallId: "c1:0", path: "src/a.ts", added: 1, removed: 0 },
       })
       reads.length = 0
       assert.deepStrictEqual((yield* service.part("ses_a", "c1:20")).part, T.reasoning("c1:20", "the whole reason"))
@@ -161,7 +168,13 @@ describe("Transcript", () => {
       files.clear()
       state.conversation = "c1"
       state.harness = "fake"
-      assert.deepStrictEqual(yield* page(), { messages: [], cursor: { before: null, after: null }, replaced: false })
+      assert.deepStrictEqual(yield* page(), {
+        messages: [],
+        turns: [],
+        waiting: [],
+        cursor: { before: null, after: null },
+        replaced: false,
+      })
 
       state.harness = "other"
       const unsupported = yield* page()

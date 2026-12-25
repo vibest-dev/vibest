@@ -39,6 +39,7 @@ const noopBusLayer = Layer.succeed(
     transaction: (effect) => effect,
     afterCommit: () => Effect.undefined,
     logPage: () => Effect.die("unused"),
+    storedOf: () => Effect.die("unused"),
     project: () => Effect.undefined,
     rebuild: Effect.void,
   }),

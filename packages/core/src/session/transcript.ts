@@ -2,11 +2,13 @@ import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidCursor } from "@vibest/schema/page"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
+import { Config, Context, Effect, FileSystem, Layer, Stream } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
+import { deliveredIn, inTurns, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -27,25 +29,17 @@ const NEWLINE = 10
 
 const refAt = (key: string, offset: number) => `${key}:${offset}`
 
-const PART_REF = /^(.+):(\d+)(?:\.[^:]*)?$/
-
-const AFTER = /^(.+):(\d+):(\d+)$/
+const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
 
 const parseRef = (ref: string) => {
-  const match = PART_REF.exec(ref)
+  const match = REF.exec(ref)
 
   return match === null ? undefined : { key: match[1]!, offset: Number(match[2]) }
 }
 
-const parseAfter = (cursor: string) => {
-  const match = AFTER.exec(cursor)
-
-  return match === null ? undefined : { key: match[1]!, start: Number(match[2]), end: Number(match[3]) }
-}
-
 const offsetOf = (ref: string) => parseRef(ref)?.offset ?? 0
 
-export const linesOf = (bytes: Uint8Array, key: string, base = 0) => {
+export const linesOf = (bytes: Uint8Array, key: string, base = 0): ReadonlyArray<T.Line> => {
   const decoder = new TextDecoder()
   const lines: Array<T.Line> = []
   let start = 0
@@ -56,15 +50,21 @@ export const linesOf = (bytes: Uint8Array, key: string, base = 0) => {
       start = i + 1
     }
 
-  return { lines, end: base + start }
+  return lines
 }
 
-const relativeTo =
-  (directory: string) =>
-  (part: T.Part): T.Part =>
-    part.type === "data-vibest-edit" && part.data.path.startsWith(`${directory}/`)
-      ? { ...part, data: { ...part.data, path: part.data.path.slice(directory.length + 1) } }
-      : part
+const relativeTo = (directory: string) => {
+  const local = (path: string) => (path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : path)
+
+  return (part: T.Part): T.Part => {
+    if (part.type === "data-vibest-edit") return { ...part, data: { ...part.data, path: local(part.data.path) } }
+
+    if (part.type !== "dynamic-tool") return part
+    const { vibest } = part.callProviderMetadata
+
+    return { ...part, callProviderMetadata: { vibest: { ...vibest, title: local(vibest.title) } } }
+  }
+}
 
 const unsupported = (harness: string): T.Page => ({
   messages: [
@@ -79,46 +79,23 @@ const unsupported = (harness: string): T.Page => ({
   replaced: false,
 })
 
-const EMPTY: T.Page = { messages: [], cursor: { before: null, after: null }, replaced: false }
+type Messages = ReadonlyArray<T.Read>
 
-interface Decoded {
-  readonly key: string
-  readonly end: number
-  readonly messages: ReadonlyArray<T.Message>
+const lastTurnStart = (messages: ReadonlyArray<T.Message>) => {
+  const last = messages.at(-1)
+  const executionId = last?.metadata.executionId
+
+  return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
 }
 
-const afterOf = (decoded: Decoded, fallback: number) => {
-  const last = decoded.messages.at(-1)
-
-  return `${decoded.key}:${last === undefined ? fallback : offsetOf(last.id)}:${decoded.end}`
-}
-
-const pageOf = (decoded: Decoded, picked: ReadonlyArray<T.Message>, before: string | null, replaced: boolean) => ({
-  messages: picked.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
-  cursor: { before, after: afterOf(decoded, decoded.end) },
-  replaced,
-})
-
-export const latest = (decoded: Decoded, limit: number, replaced = false): T.Page => {
-  const picked = decoded.messages.slice(-limit)
-  const first = picked[0]
-
-  return pageOf(decoded, picked, first !== undefined && first !== decoded.messages[0] ? first.id : null, replaced)
-}
-
-export const older = (decoded: Decoded, offset: number, limit: number): T.Page => {
-  const earlier = decoded.messages.filter((m) => offsetOf(m.id) < offset)
-  const picked = earlier.slice(-limit)
-  const first = picked[0]
-
-  return pageOf(decoded, picked, first !== undefined && first !== earlier[0] ? first.id : null, false)
-}
+const summarized = (message: T.Message): T.Message => ({ ...message, parts: message.parts.map(T.summary) })
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const sessionStore = yield* SessionStore.Service
+    const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
@@ -136,65 +113,79 @@ export const layer = Layer.effect(
       return { harness, reader, file: { key, path, directory: row.directory } }
     })
 
-    const decodeFrom = (
-      file: { readonly key: string; readonly path: string; readonly directory: string },
+    const read = (
+      file: { readonly key: string; readonly path: string; readonly directory: string } | undefined,
       reader: PluginHarness.TranscriptReader,
       offset: number,
-    ) =>
-      fs.stream(file.path, { offset }).pipe(
-        Stream.runCollect,
-        Effect.map((chunks): Decoded => {
-          const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
-          chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
-          const { lines, end } = linesOf(bytes, file.key, offset)
-          const local = relativeTo(file.directory)
+    ): Effect.Effect<Messages> =>
+      file === undefined
+        ? Effect.succeed([])
+        : fs.stream(file.path, { offset }).pipe(
+            Stream.runCollect,
+            Effect.map((chunks): Messages => {
+              const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
+              chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
+              const local = relativeTo(file.directory)
 
-          return {
-            key: file.key,
-            end,
-            messages: reader.decode(lines).map((m) => ({ ...m, parts: m.parts.map(local) })),
-          }
-        }),
-        Effect.option,
+              return reader.decode(linesOf(bytes, file.key, offset)).map((m) => ({ ...m, parts: m.parts.map(local) }))
+            }),
+            Effect.orElseSucceed((): Messages => []),
+          )
+
+    const pageOf = Effect.fnUntraced(function* (
+      sessionId: string,
+      all: Messages,
+      { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
+    ) {
+      const since = all.slice(start).find((m) => m.metadata.time !== undefined)?.metadata.time
+      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
+      const placed = inTurns(all, executions)
+      const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
+      const turns = executions.filter(({ executionId }) => shown.has(executionId))
+
+      const handed = yield* Effect.forEach(turns, ({ executionId }) =>
+        Effect.map(inboxStore.handedIn(sessionId, executionId), (rows) => [executionId, rows] as const),
       )
+
+      const messages = deliveredIn(placed, new Map(handed))
+
+      return {
+        messages: messages.slice(start, end).map(summarized),
+        turns: turns.map((turn) => turnOf(placed, turn)),
+        ...(latest && { waiting: waitingIn(yield* inboxStore.undeliveredTo(sessionId), messages) }),
+        cursor: { before: (start > 0 && all[start]?.id) || null, after: lastTurnStart(placed)?.id ?? null },
+        replaced,
+      }
+    })
 
     return Service.of({
       page: Effect.fn("Transcript.page")(function* (sessionId, query) {
         const given = query.before ?? query.after
-        const before = query.before === undefined ? undefined : parseRef(query.before)
-        const after = query.after === undefined ? undefined : parseAfter(query.after)
+        const cursor = given === undefined ? undefined : parseRef(given)
 
-        if (given !== undefined && before === undefined && after === undefined)
-          return yield* new InvalidCursor({ cursor: given })
+        if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
         const { harness, reader, file } = yield* source(sessionId)
 
         if (reader === undefined) return unsupported(harness)
+        const from = cursor?.key === file?.key ? cursor?.offset : undefined
 
-        if (file === undefined) return EMPTY
-        const cursorKey = before?.key ?? after?.key
-        const replaced = cursorKey !== undefined && cursorKey !== file.key
+        if (from !== undefined && query.before === undefined) {
+          const tail = yield* read(file, reader, from)
 
-        if (after !== undefined && !replaced) {
-          const tail = yield* decodeFrom(file, reader, after.start)
-
-          if (Option.isNone(tail)) return EMPTY
-
-          if (tail.value.end <= after.end)
-            return { messages: [], cursor: { before: null, after: query.after ?? null }, replaced: false }
-
-          const anchored = tail.value.messages[0]?.id === refAt(file.key, after.start)
-
-          if (anchored && tail.value.messages.length <= query.limit)
-            return pageOf(tail.value, tail.value.messages, null, false)
+          if (tail[0] !== undefined && offsetOf(tail[0].id) === from && tail.length <= query.limit)
+            return yield* pageOf(sessionId, tail, { start: 0, end: tail.length, latest: true, replaced: false })
         }
 
-        const whole = yield* decodeFrom(file, reader, 0)
+        const all = yield* read(file, reader, 0)
+        const older = from !== undefined && query.before !== undefined
+        const end = older ? all.filter((m) => offsetOf(m.id) < from).length : all.length
 
-        if (Option.isNone(whole)) return EMPTY
-
-        return before !== undefined && !replaced
-          ? older(whole.value, before.offset, query.limit)
-          : latest(whole.value, query.limit, replaced || after !== undefined)
+        return yield* pageOf(sessionId, all, {
+          start: Math.max(0, end - query.limit),
+          end,
+          latest: !older,
+          replaced: cursor !== undefined && !older,
+        })
       }),
       part: Effect.fn("Transcript.part")(function* (sessionId, ref) {
         const at = parseRef(ref)
@@ -203,11 +194,8 @@ export const layer = Layer.effect(
         if (at === undefined || reader === undefined || file === undefined || at.key !== file.key)
           return yield* new T.PartNotFound({ part: ref })
 
-        const tail = yield* decodeFrom(file, reader, at.offset)
-
-        const part = Option.getOrUndefined(tail)
-          ?.messages.flatMap((m) => m.parts)
-          .find((p) => T.refOf(p) === ref)
+        const messages = yield* read(file, reader, at.offset)
+        const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
       }),
@@ -218,5 +206,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, PlatformNode.fileSystem],
+  deps: [SessionStore.node, InboxStore.node, Harnesses.node, PlatformNode.fileSystem],
 })

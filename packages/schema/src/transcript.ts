@@ -180,7 +180,11 @@ export interface Line {
   readonly text: string
 }
 
-export type Decode = (lines: ReadonlyArray<Line>) => ReadonlyArray<Message>
+export interface Read extends Message {
+  readonly given?: string
+}
+
+export type Decode = (lines: ReadonlyArray<Line>) => ReadonlyArray<Read>
 
 const SUMMARY_TEXT = 200
 
@@ -198,8 +202,10 @@ export interface ToolCall {
   readonly ref: string
   readonly toolCallId: string
   readonly toolName: string
+  readonly kind: ToolKind
   readonly title: string
   readonly input: Schema.Json
+  readonly startedAt?: number | undefined
 }
 
 export const toolCall = (call: ToolCall): ToolPart => ({
@@ -208,17 +214,35 @@ export const toolCall = (call: ToolCall): ToolPart => ({
   toolCallId: call.toolCallId,
   input: call.input,
   state: "input-available",
-  callProviderMetadata: { vibest: { ref: call.ref, size: lengthOf(call.input), title: call.title } },
+  callProviderMetadata: {
+    vibest: {
+      ref: call.ref,
+      size: lengthOf(call.input),
+      title: call.title,
+      kind: call.kind,
+      ...(call.startedAt !== undefined && { startedAt: call.startedAt }),
+    },
+  },
 })
 
-export const toolResult = (
-  part: ToolPart,
-  result: { readonly output: Schema.Json } | { readonly error: string },
-): ToolPart => {
+export type Result = { readonly output: string } | { readonly error: string }
+
+export interface ToolEnd {
+  readonly endedAt?: number | undefined
+  readonly exitCode?: number | undefined
+}
+
+export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }: ToolEnd = {}): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
-  const size = lengthOf(input) + ("output" in result ? lengthOf(result.output) : result.error.length)
-  const vibest = { ...callProviderMetadata.vibest, size }
+  const size = lengthOf(input) + ("output" in result ? result.output : result.error).length
+
+  const vibest = {
+    ...callProviderMetadata.vibest,
+    size,
+    ...(endedAt !== undefined && { endedAt }),
+    ...(exitCode !== undefined && { exitCode }),
+  }
 
   return "output" in result
     ? { ...base, state: "output-available", output: result.output, callProviderMetadata: { vibest } }
@@ -243,8 +267,6 @@ export const titleOf = (input: Schema.Json, keys: ReadonlyArray<string>) => {
 
   return value === undefined ? "" : cut(Text.firstLine(value, ""))
 }
-
-export const lineCount = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 
 const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
 
