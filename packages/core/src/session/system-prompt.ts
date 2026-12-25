@@ -198,6 +198,7 @@ export interface SystemPromptInput {
   readonly preferences: string
   readonly memory: string
   readonly checkout?: boolean | undefined
+  readonly folder?: boolean | undefined
   readonly earlier?: string | undefined
   readonly creator?:
     | {
@@ -243,11 +244,13 @@ const creatorLine = (creator: SystemPromptInput["creator"]) =>
       : `Started by: ${creator.id} (${creator.label}). It does not see your replies; report with \`${sendCommand(creator)}\`.`
 
 const directoryLine = (r: SystemPromptInput) =>
-  r.checkout
-    ? "Directory: the user's own checkout; do not change its files or its branch."
-    : r.earlier
-      ? `Directory: the one session ${r.earlier} started in.`
-      : "Directory: a worktree that only you use."
+  r.folder
+    ? "Directory: the project's own directory, shared with the user and the other sessions; it is not a git repository."
+    : r.checkout
+      ? "Directory: the user's own checkout; do not change its files or its branch."
+      : r.earlier
+        ? `Directory: the one session ${r.earlier} started in.`
+        : "Directory: a worktree that only you use."
 
 const subsection = (title: string, lines: ReadonlyArray<string>) =>
   `### ${title}\n${lines.map((line) => `- ${line}`).join("\n")}`

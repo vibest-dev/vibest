@@ -89,6 +89,14 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.notInclude(prompt, "Started by")
   })
 
+  it("a session in a project without git is told that it shares the directory", () => {
+    const line =
+      "- Directory: the project's own directory, shared with the user and the other sessions; it is not a git repository.\n"
+
+    assert.include(facts({ checkout: true, folder: true, earlier: "ses_e123456789ab4cde8f01234567" }), line)
+    assert.notInclude(facts({ checkout: true }), line)
+  })
+
   it("names the creator with the exact send command for the report", () => {
     const prompt = facts({
       id: "ses_756c38b6101c4da9b8bab6339a",
