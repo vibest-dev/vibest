@@ -33,8 +33,9 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_files::register,
     vibest_feature_pulls::register,
     vibest_feature_panes::register,
-    vibest_feature_chat::register,
     shell::register,
+    // After the shell takes what is new, so that a conversation has it in the same frame.
+    vibest_feature_chat::register,
     finder::register,
     hub::register,
     settings::register,
