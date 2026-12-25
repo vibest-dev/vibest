@@ -42,7 +42,29 @@ sed -i '2i echo "$(date +%s%3N) \${1:-} \${VIBEST_SESSION_ID:-none} $PPID" >>/tm
 vibest project add | tail -1
 vibest run --help | head -40
 nproc; echo "ready after $SECONDS s"
-timeout 3300 bun "$REPO/walk/hooks.mjs"
+# A person sets agy up once, with the API key; then nothing of Google is reached any more.
+hc run --bg --keep --name agy0 > /dev/null; hc send agy0 "cd ~/shop && agy" > /dev/null
+for _ in $(seq 14); do
+  sleep 3; seen=$(hc read agy0)
+  if grep -qi '? for shortcuts' <<< "$seen"; then break; fi
+  key=enter; if grep -qi 'enter Toggle' <<< "$seen"; then key=down; elif grep -Eq '>[[:space:]]+Previous' <<< "$seen"; then key=right; fi
+  hc keys agy0 "$key" > /dev/null
+done
+hc send --force agy0 /exit > /dev/null
+mkdir -p /tmp/ca; cd /tmp/ca
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout ca.key -out ca.pem -subj "/CN=Walk" 2> /dev/null
+openssl req -newkey rsa:2048 -nodes -keyout key.pem -out req.pem -subj "/CN=googleapis.com" 2> /dev/null
+printf 'subjectAltName=DNS:*.googleapis.com,DNS:*.sandbox.googleapis.com,DNS:*.google.com,DNS:*.mtls.googleapis.com' > ext
+openssl x509 -req -in req.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile ext -out cert.pem 2> /dev/null
+sudo cp ca.pem /usr/local/share/ca-certificates/walk.crt; sudo update-ca-certificates > /dev/null 2>&1
+for host in cloudcode-pa daily-cloudcode-pa aicode businessaicode aiplatform oauth2 www play sts iamcredentials cloudresourcemanager people discoveryengine generativelanguage firebaseinstallations aicode-webchannel; do echo "127.0.0.1 $host.googleapis.com"; done | sudo tee -a /etc/hosts > /dev/null
+for host in cloudcode-pa autopush-cloudcode-pa preprod-daily-cloudcode-pa; do echo "127.0.0.1 $host.sandbox.googleapis.com"; done | sudo tee -a /etc/hosts > /dev/null
+echo "127.0.0.1 accounts.google.com" | sudo tee -a /etc/hosts > /dev/null
+sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+(cd /tmp && setsid node "$REPO/walk/google.mjs" > /tmp/out/google.out 2>&1 < /dev/null &)
+sleep 1; cat /tmp/out/google.out; curl -sS https://cloudcode-pa.googleapis.com/v1internal:fetchAdminControls -d '{}' -H 'content-type: application/json'; echo
+cd "$REPO"
+timeout 3700 bun "$REPO/walk/policy.mjs"
 echo "tried after $SECONDS s"
 for name in hooks plugins json_configs; do cp ~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/$name.md /tmp/out/ 2>/dev/null; done
 find ~/.gemini -type f | grep -v /builtin/ | grep -v /brain/ | head -200 > /tmp/out/gemini-files.txt
