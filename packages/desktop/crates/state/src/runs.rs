@@ -65,7 +65,11 @@ impl Now<'_> {
                 type_: SessionChatControlModelType::Model,
             }),
         };
-        models.iter().map(offer).collect()
+        let mut offers: Vec<_> = models.iter().map(offer).collect();
+        // The provider in use comes first; some harnesses list dozens of models of others before it.
+        let own = self.model.and_then(|(provider, _)| provider);
+        offers.sort_by_key(|offer| offer.provider.as_deref() != own);
+        offers
     }
 }
 
@@ -270,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn a_model_is_told_from_one_of_another_provider() {
+    fn a_model_is_told_from_one_of_another_provider_and_the_one_in_use_comes_first() {
         let models = json!([
             { "modelId": "glm", "name": "GLM", "default": false, "provider": "one" },
             { "modelId": "glm", "name": "GLM", "default": false, "provider": "two" },
@@ -278,7 +282,8 @@ mod tests {
         let models: Vec<HarnessModel> = serde_json::from_value(models).unwrap();
         let two = chat(&json!({ "model": { "provider": "two", "model": "glm" } }));
         let offers = offers(&two, &models).models;
-        assert_eq!(offers.iter().map(|each| each.is_now).collect::<Vec<_>>(), [false, true]);
+        let offers = offers.iter().map(|each| (each.provider.as_deref(), each.is_now));
+        assert_eq!(offers.collect::<Vec<_>>(), [(Some("two"), true), (Some("one"), false)]);
     }
 
     #[test]
