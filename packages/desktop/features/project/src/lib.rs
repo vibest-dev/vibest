@@ -9,6 +9,7 @@ mod issues;
 mod notes;
 mod overview;
 mod panel;
+mod places;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
@@ -18,6 +19,7 @@ use vibest_state::model::Session;
 use vibest_state::panel_state::PanelState;
 
 pub use panel::{page, tabs};
+pub use places::{STORIES, view as places};
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;

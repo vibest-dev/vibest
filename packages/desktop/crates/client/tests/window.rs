@@ -251,10 +251,23 @@ async fn the_window_comes_back_as_it_was() {
     let last = before.groups().last().unwrap().key.clone();
     before.open(Page::Project(last.clone()));
     before.set_sidebar_width(300.);
+    before.change_panel(|panel| {
+        panel.move_tab(
+            &PanelItem::Tab(PanelTab::Agents),
+            vibest_state::panel_state::FIRST,
+            vibest_state::panel_state::TabDrop::Edge(vibest_state::split_layout::Side::Down),
+        )
+    });
+    assert!(before.shows(PanelTab::Agents) && before.shows(PanelTab::Overview));
+    let first = before.groups()[0].key.clone();
+    before.open(Page::Project(first));
+    assert!(!before.panel().layout.tree.is_split());
+    before.open(Page::Project(last.clone()));
     before.keep("agentFolds", ["a"]);
     let mut after = store().await;
     after.restore(before.saved());
     assert_eq!(after.page(), &Page::Project(last));
+    assert!(after.shows(PanelTab::Agents) && after.shows(PanelTab::Overview));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());
 }

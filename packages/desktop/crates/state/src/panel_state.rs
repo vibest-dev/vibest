@@ -200,6 +200,11 @@ pub fn project_panel<'a>(panels: &'a Panels, key: &str, has_repositories: bool) 
         .unwrap_or_else(|| if has_repositories { &REPO } else { &PLAIN })
 }
 
+pub enum Moved {
+    Tab(PanelItem),
+    Place(String),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum TabDrop {
     Edge(Side),
@@ -323,6 +328,26 @@ impl PanelState {
             self.close_item(&tab);
         }
         self.open_item(item, true);
+    }
+
+    pub fn accepts(&self, moved: &Moved, target: &str, side: Option<Side>) -> bool {
+        match moved {
+            Moved::Place(id) => id != target,
+            Moved::Tab(item) => {
+                self.place_of(item) != Some(target) || (side.is_some() && self.layout.places[target].tabs.len() > 1)
+            }
+        }
+    }
+
+    pub fn drop_on(&mut self, moved: &Moved, target: &str, side: Option<Side>) {
+        match (moved, side) {
+            (Moved::Place(id), Some(side)) => self.layout.tree.move_beside(id, target, side),
+            (Moved::Place(id), None) => self.layout.tree.swap(id, target),
+            (Moved::Tab(item), Some(side)) => self.move_tab(item, target, TabDrop::Edge(side)),
+            (Moved::Tab(item), None) => {
+                self.move_tab(item, target, TabDrop::Row(self.layout.places[target].tabs.len()))
+            }
+        }
     }
 
     pub fn move_tab(&mut self, item: &PanelItem, target: &str, drop: TabDrop) {

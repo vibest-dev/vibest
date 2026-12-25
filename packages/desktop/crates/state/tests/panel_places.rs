@@ -1,5 +1,5 @@
 use serde_json::json;
-use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Panels, TabDrop, project_panel};
+use vibest_state::panel_state::{FIRST, Moved, PanelItem, PanelState, Panels, TabDrop, project_panel};
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::split_layout::Side;
 
@@ -32,8 +32,8 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     let mut panel = PanelState::default();
     panel.move_tab(&AGENTS, FIRST, TabDrop::Edge(Side::Right));
     panel.move_tab(&ISSUES, "1", TabDrop::Edge(Side::Down));
-    panel.layout.tree.swap("1", "2");
-    panel.layout.tree.move_beside("2", FIRST, Side::Up);
+    panel.drop_on(&Moved::Place("1".into()), "2", None);
+    panel.drop_on(&Moved::Place("2".into()), FIRST, Some(Side::Up));
     assert_eq!(panel.focused().active(), &ISSUES);
     panel.layout.tree.toggle_zoom("1");
     assert_eq!(panel.visible().collect::<Vec<_>>(), [&AGENTS]);

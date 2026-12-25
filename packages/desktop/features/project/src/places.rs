@@ -1,0 +1,120 @@
+//! A project's panel. The window supplies its first bar and dispatches the selected pages.
+
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, el, spacer};
+use rune_kit::KitCx as _;
+use vibest_client::store::{Page, STORE};
+use vibest_kernel::App;
+use vibest_state::panel_state::{FIRST, Moved, PanelItem, TabDrop};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_state::split_layout::Side;
+use vibest_ui::parts::{bar, pane};
+use vibest_ui::split;
+use vibest_ui::stories::Story;
+use vibest_ui::style::{GAP, TAB_HEIGHT};
+use vibest_ui::theme::Palette;
+
+use crate::{change_panel, panel};
+
+const ROOM: &str = "panel-places";
+
+pub const STORIES: &[Story] = &[("split-content", |app| {
+    let store = &mut app[&STORE];
+    store.open(Page::Project("h/cards".into()));
+    store.set_main_share(0.36);
+    store.update_panel("h/cards", |panel| {
+        panel.move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
+        panel.open_item(PanelItem::Tab(PanelTab::Agents), true);
+    });
+})];
+
+pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<App>, &PanelItem) -> Option<El>) -> El {
+    let layout = &app[&STORE].panel().layout;
+    let p = cx.kit().ext::<Palette>();
+    let mut first_bar = Some(first_bar);
+    let room = el().h_full().min_w(0.).key(ROOM);
+    let shown = layout.tree.shown();
+    let last = shown
+        .iter()
+        .filter(|(_, area)| area.y == 0.)
+        .map(|(id, _)| *id)
+        .next_back();
+    let single = shown.len() == 1;
+    let size = cx.layout_size(ROOM).map(|[w, h]| (w + GAP, h + GAP));
+    let mut parts = Vec::new();
+    for (id, area) in shown {
+        let first = first_bar.is_some();
+        let heading = panel::tabs(
+            app,
+            cx,
+            first_bar.take().unwrap_or_else(bar),
+            id,
+            first,
+            Some(id) == last,
+        );
+        let active = layout.places[id].active();
+        let place = id.to_owned();
+        let body = page(app, cx, active);
+        let frame = pane(&p)
+            .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+                if (0.0..at.w).contains(&at.x)
+                    && (0.0..at.h).contains(&at.y)
+                    && app[&STORE].panel().layout.tree.focused() != place
+                {
+                    change_panel(app, |panel| panel.layout.tree.focus(&place));
+                }
+            })
+            .child(heading)
+            .children(body);
+        let frame = destination(app, frame, id, &p);
+        if single {
+            return frame;
+        }
+        if let Some(size) = size {
+            let (x, y, w, h) = split::place(area, size);
+            parts.push(frame.absolute(x, y).size(w.max(0.), h.max(0.)));
+        }
+    }
+    let Some(size) = size else { return room };
+    parts.extend(layout.tree.dividers().into_iter().map(|divider| {
+        split::divider("panel-divider", divider, size, |app, divider, to, room| {
+            change_panel(app, |panel| {
+                panel.layout.tree.place_divider(&divider.path, divider.after, to, room)
+            });
+        })
+    }));
+    room.child(el().absolute(-GAP / 2., -GAP / 2.).size(size.0, size.1).children(parts))
+}
+
+fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
+    let (over, target) = (id.to_owned(), id.to_owned());
+    split::takes(
+        app,
+        frame,
+        &format!("panel-place-{id}"),
+        p,
+        move |app, moved: &Moved, side| {
+            if !app[&STORE].panel().accepts(moved, &over, side) {
+                return None;
+            }
+            Some(match (moved, side) {
+                (Moved::Place(_), None) => "Swap",
+                (Moved::Tab(_), None) => "Move tab here",
+                (_, Some(_)) => "Split",
+            })
+        },
+        move |app, moved, side, _| change_panel(app, |panel| panel.drop_on(moved, &target, side)),
+    )
+}
+
+pub fn grip(id: &str, enabled: bool) -> El {
+    let grip = spacer().key(format!("panel-grip-{id}")).h(TAB_HEIGHT);
+    if enabled {
+        split::movable(
+            grip.min_w(TAB_HEIGHT).label("Move pane"),
+            Moved::Place(id.into()),
+            "Move pane",
+        )
+    } else {
+        grip
+    }
+}

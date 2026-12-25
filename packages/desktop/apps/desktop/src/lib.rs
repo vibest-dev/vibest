@@ -52,6 +52,7 @@ pub fn run() {
         scenes: [
             stories::STORIES,
             shell::STORIES,
+            vibest_feature_project::STORIES,
             finder::STORIES,
             hub::STORIES,
             settings::STORIES,
