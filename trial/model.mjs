@@ -56,16 +56,16 @@ const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 // Each has the words of the person, then what the model does after 0, 1, 2 … finished steps.
 const ASKS = [
-  [/read the project/i, [{ think: "I look at the files first.", shell: "cat README.md package.json" }, { shell: "ls src test" }, { say: "It is a small shop: a cart, a payment and a checkout, with two tests." }]],
-  [/change a file/i, [{ write: ["notes.md", "# Notes\n\n- Ask for all stock at once\n- Keep the session\n"] }, { say: "I wrote notes.md with the two decisions." }]],
+  [/read the project/i, [{ think: "I look at the files first.", shell: "cat README.md package.json", words: "Read the README" }, { shell: "ls src test", words: "List the source and the tests" }, { say: "It is a small shop: a cart, a payment and a checkout, with two tests." }]],
+  [/change a file/i, [{ write: ["notes.md", "# Notes\n\n- Ask for all stock at once\n- Keep the session\n"], words: "Write down the two decisions" }, { say: "I wrote notes.md with the two decisions." }]],
   [/ask me a question/i, [{ question: QUESTION }, { say: "Thank you, I go on with that." }]],
-  [/ask for permission/i, [{ shell: "mkdir -p build && date > build/stamp.txt" }, { say: "The build folder is there." }]],
+  [/ask for permission/i, [{ shell: "mkdir -p build && date > build/stamp.txt", words: "Make the build folder" }, { say: "The build folder is there." }]],
   [/write a long answer/i, [{ say: LONG, slow: true }]],
   [/show me everything/i, [{ think: "A list, code and a table show it best.", say: SAMPLE }]],
   [/what is in the picture/i, [{ say: "" }]],
-  [/open a form/i, [{ shell: `printf %s ${quote(FORM)} > /tmp/form.a2ui && vibest attention open 'How long should somebody stay signed in?' --ui /tmp/form.a2ui` }, { say: "I wait for your answer in Attention." }]],
-  [/start a helper/i, [{ shell: "vibest run --title 'Read the project' -- 'Read the project'" }, { say: "A helper reads the project now." }]],
-  [/wait a while/i, [{ shell: "node wait.mjs" }, { say: "The warehouse answered." }]],
+  [/open a form/i, [{ shell: `printf %s ${quote(FORM)} > /tmp/form.a2ui && vibest attention open 'How long should somebody stay signed in?' --ui /tmp/form.a2ui`, words: "Ask how long a sign-in lasts" }, { say: "I wait for your answer in Attention." }]],
+  [/start a helper/i, [{ shell: "vibest run --title 'Read the project' -- 'Read the project'", words: "Start a helper" }, { say: "A helper reads the project now." }]],
+  [/wait a while/i, [{ shell: "node wait.mjs", words: "Ask the warehouse" }, { say: "The warehouse answered." }]],
 ]
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
@@ -99,7 +99,7 @@ const next = (all) => {
     // vibest gives the file of a message as a path, the program opens it with its own tool.
     const file = /<attachment>(.+?)<\/attachment>/.exec(text(all[at]))?.[1]
 
-    if (file && done === 0) return { read: file }
+    if (file && done === 0) return { read: file, words: "Look at the picture" }
     return { say: /"(image|image_url|inlineData)"|Read image file/.test(JSON.stringify(all.slice(at))) ? "A picture came with your message, and I can see it." : "No picture came with your message." }
   }
 
@@ -113,14 +113,15 @@ const known = (tools) =>
 
     return { name: f.name, fields: schema.properties ?? {}, required: schema.required ?? [] }
   })
-const filled = (tool, given) =>
+// `words` say what a step is for, in the field a program has for that, as real models fill it.
+const filled = (tool, given, words = "Run a command") =>
   Object.fromEntries(
-    [...new Set([...Object.keys(given), ...tool.required])].map((name) => {
+    [...new Set([...Object.keys(given), ...tool.required, ...Object.keys(tool.fields).filter((name) => /^(description|toolSummary)$/.test(name))])].map((name) => {
       const type = String(tool.fields[name]?.type).toLowerCase()
 
       if (/^cwd$/i.test(name)) return [name, given[name] ?? process.env.PROJECT ?? process.cwd()]
 
-      return [name, given[name] ?? (type === "boolean" ? false : type === "number" || type === "integer" ? 60000 : type === "array" ? [] : "Run a command")]
+      return [name, given[name] ?? (type === "boolean" ? false : type === "number" || type === "integer" ? 60000 : type === "array" ? [] : words)]
     }),
   )
 const field = (tool, pattern) => Object.keys(tool.fields).find((name) => pattern.test(name))
@@ -148,20 +149,20 @@ const callOf = (step, tools) => {
     // A command that takes longer than this goes to the background, in Grok Build, or is ended.
     const patience = Object.fromEntries(Object.keys(tool?.fields ?? {}).filter((name) => /^(block_until_ms|timeout|WaitMsBeforeAsync)$/.test(name)).map((name) => [name, 240000]))
 
-    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }) }
+    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }, step.words) }
   }
   if (step.write !== undefined) {
     const tool = able.find((t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i))
 
-    if (tool === undefined) return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}` }, tools)
+    if (tool === undefined) return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}`, words: step.words }, tools)
     const absolute = process.env.PROJECT ? `${process.env.PROJECT}/${step.write[0]}` : step.write[0]
 
-    return { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: absolute, [field(tool, /content/i)]: step.write[1] }) }
+    return { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: absolute, [field(tool, /content/i)]: step.write[1] }, step.words) }
   }
   if (step.read !== undefined) {
     const tool = able.find((t) => /^(read|read_file|view_file)$/i.test(t.name))
 
-    return tool && { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: step.read }) }
+    return tool && { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: step.read }, step.words) }
   }
   if (step.question !== undefined) {
     const tool = able.find((t) => /question/i.test(t.name) && t.fields.questions)
