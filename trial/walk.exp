@@ -10,29 +10,27 @@ foreach line [split [read $f] "\n"] {
 close $f
 proc prompt {} {
   expect {
-    "trial notes % " {}
-    timeout { puts "\nNO TRIAL PROMPT"; exit 1 }
+    "owner % " {}
+    timeout { puts "\nNO PROMPT"; exit 1 }
     eof { puts "\nENDED EARLY"; exit 1 }
   }
 }
 spawn /bin/zsh -i
-sleep 2
-send -- "[lindex $lines 0]\r"
 prompt
-send -- "[lindex $lines 1]\r"
-set timeout 60
+send -- "[lindex $lines 0]\r"
+set timeout 90
 expect "never printed by anything" {} timeout {}
 send -- "\034"
 set timeout 60
 prompt
-send -- "[lindex $lines 2]\r"
-sleep 5
+exec sh trial/try.sh sh -c {ls -A; head -3 summary.md dates.md; vibest ls | jq -r ".data[] | .title + \"  \" + .harness + \"  \" + .directory"; hc ls} > seen.txt 2>@1
+send -- "[lindex $lines 1]\r"
 prompt
-send -- "[lindex $lines 3]\r"
+send -- "[lindex $lines 2]\r"
 expect {
   "Stopped and removed." {}
   timeout { puts "\nNOT STOPPED"; exit 1 }
 }
-sleep 2
+prompt
 send -- "exit\r"
 expect eof

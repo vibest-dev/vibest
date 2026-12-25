@@ -4,6 +4,7 @@ set -eu
 run=0
 sum=0
 trial=/tmp/vibest-folder-trial
+task="请让两个帮手同时做：一个根据 sources.md 写 summary.md，另一个把 plan.md 里的日期做成表格写进 dates.md。做完告诉我各自改了哪些文件。"
 archive=$trial/download/vibest-darwin-arm64.tar.gz
 
 if [ -n "${VIBEST_SESSION_ID:-}" ]; then
@@ -30,11 +31,10 @@ done
 unset BASH_ENV ENV XDG_RUNTIME_DIR
 
 export VIBEST_HOME="$trial/vibest" XDG_STATE_HOME="$trial/state" PI_CODING_AGENT_SESSION_DIR="$trial/pi-sessions"
-export ZDOTDIR="$trial/zsh" SHELL=/bin/zsh PS1='trial %1~ %# '
+export ZDOTDIR="$trial/zsh" SHELL=/bin/zsh
 export PATH="$trial/app/bin:$trial/tools:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
 cd "$trial/notes"
 hc server start > /dev/null
 
-[ $# -eq 0 ] || exec "$@"
-ls -A
-exec /bin/zsh -f -i
+[ $# -gt 0 ] || set -- vibest --runtime hc --harness pi --provider tcpa --model glm-5.4 --agent coordinator -- "$task"
+exec "$@"

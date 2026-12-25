@@ -42,12 +42,13 @@ jobs:
         run: |
           mkdir -p "$HOME/.local/bin" "$HOME/.pi/agent" "$HOME/.config/shell"
           sum=$(shasum -a 256 packages/cli/dist/github/vibest-darwin-arm64.tar.gz | cut -d' ' -f1)
-          sed -i '' -e "s/^run=.*/run=$GITHUB_RUN_ID/" -e "s/^sum=.*/sum=$sum/" trial/start.sh
+          sed -i '' -e "s/^run=.*/run=$GITHUB_RUN_ID/" -e "s/^sum=.*/sum=$sum/" trial/try.sh
           sed -i '' -e "s#sh /[^ ;]*/folder-projects-trial/#sh $PWD/trial/#" trial/steps.md
           printf '#!/bin/sh\necho "$@" >> "$HOME/installed-vibest-called"\n' > "$HOME/.local/bin/vibest"
           chmod +x "$HOME/.local/bin/vibest"
           echo "export PATH=\"$HOME/.local/bin:$PATH\" BASH_ENV=\"$HOME/.config/shell/env.sh\"" > "$HOME/.config/shell/env.sh"
           echo '. "$HOME/.config/shell/env.sh"' > "$HOME/.zshenv"
+          echo "PS1='owner %# '" > "$HOME/.zshrc"
           echo '{"providers":{"tcpa":{"baseUrl":"http://127.0.0.1:8787/v1","apiKey":"fake","api":"openai-completions","models":[{"id":"glm-5.4","contextWindow":100000,"maxTokens":1000}]}}}' > "$HOME/.pi/agent/models.json"
           bun trial/model.ts > model.txt 2>&1 &
           sleep 3
@@ -56,6 +57,7 @@ jobs:
           expect trial/walk.exp trial/steps.md > /dev/null || code=$?
           echo "=== walk ended with $code"
           perl -pe 's/\e\[[0-9;?<>=]*[ -\/]*[@-~]//g; s/\e[\]P_][^\a\e]*(\a|\e\\)//g; s/\r/\n/g' walk.txt | grep -v '^ *$' | uniq
+          echo "=== seen"; cat seen.txt || true
           echo "=== model"; cat model.txt
           echo "=== installed vibest called"; cat "$HOME/installed-vibest-called" || true
           echo "=== written in the home folder"
