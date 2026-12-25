@@ -35,6 +35,7 @@ function RoundButton({
         styles.round,
         { backgroundColor: theme.tint, opacity: disabled ? 0.3 : pressed ? 0.7 : 1 },
       ]}
+      testID="send-or-stop"
     >
       <Icon color={theme.onTint} name={icon} size={icon === ICONS.stop ? 15 : 18} />
     </Pressable>
@@ -89,6 +90,7 @@ export function MessageField({
             tools === undefined ? styles.inputInline : null,
             { color: theme.foreground, lineHeight: undefined },
           ]}
+          testID="message"
           value={value}
         />
         {tools === undefined ? button : null}

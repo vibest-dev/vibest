@@ -7,8 +7,8 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native"
 import { warn } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
-import { space, useTheme } from "../theme.ts"
-import { Txt } from "../ui.tsx"
+import { radius, space, useTheme } from "../theme.ts"
+import { StaleBanner, Txt } from "../ui.tsx"
 import { Composer } from "./composer.tsx"
 import { AskedCard } from "./request.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
@@ -48,6 +48,7 @@ export function Dock({
   onStop: () => void
   children?: ReactNode
 }) {
+  const theme = useTheme()
   const { session } = agent
   const { doing, requests = [], waiting } = conversation
   const [request] = requests
@@ -86,7 +87,11 @@ export function Dock({
     <View style={styles.dock}>
       {children}
       {[conversation.problem, ...chat.said].map((line) => (line === null ? null : <Says key={line}>{line}</Says>))}
-      {connected ? null : <Says>This computer is not connected. You see what was last read.</Says>}
+      {connected ? null : (
+        <View style={[styles.stale, { backgroundColor: theme.raised }]}>
+          <StaleBanner environmentId={session.environmentId} />
+        </View>
+      )}
       {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
       {doing?.type === "terminal" ? (
         <TerminalCard
@@ -123,6 +128,7 @@ export function Dock({
 
 const styles = StyleSheet.create({
   dock: { gap: space.sm },
+  stale: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
   words: { flex: 1 },
   says: {
     flexDirection: "row",

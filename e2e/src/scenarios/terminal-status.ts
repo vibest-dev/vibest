@@ -22,6 +22,7 @@ type Reply =
 
 const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
+  const requests: Array<string> = []
   const stages: Array<{ at: number; event: string }> = []
   let sequence = 0
 
@@ -147,6 +148,7 @@ const fakeModel = () => {
 
       if (JSON.stringify(body.messages?.at(-1)).includes("[SUGGESTION MODE:")) return answer("", openAI)
       stages.push({ at: Date.now(), event: "model waiting " + body.model })
+      requests.push(JSON.stringify(body))
 
       return answer(await new Promise<Reply>((resolve) => waiting.push(resolve)), openAI)
     },
@@ -155,6 +157,7 @@ const fakeModel = () => {
   return {
     url: "http://127.0.0.1:" + server.port,
     waiting,
+    requests,
     stages,
     next: async (reply: Reply) => {
       await until("next model request", () => waiting.length > 0, 30_000)
@@ -165,18 +168,22 @@ const fakeModel = () => {
   }
 }
 
-const statusCore = async (
+export type StatusHarness = "claude" | "pi" | "opencode"
+
+export interface StatusCore {
+  readonly env: Record<string, string | undefined>
+  readonly model: ReturnType<typeof fakeModel>
+  readonly hc: (...args: Array<string>) => Promise<string>
+  readonly terminal: () => string
+  readonly worker: (harness: string, flags?: Array<string>) => Promise<string>
+}
+
+export const statusCore = async (
   w: World,
   evidence: string,
   id: string,
-  harness: "claude" | "pi",
-  body: (t: {
-    readonly env: Record<string, string | undefined>
-    readonly model: ReturnType<typeof fakeModel>
-    readonly hc: (...args: Array<string>) => Promise<string>
-    readonly terminal: () => string
-    readonly worker: (harness: string, flags?: Array<string>) => Promise<string>
-  }) => Promise<void>,
+  harness: StatusHarness,
+  body: (core: StatusCore) => Promise<void>,
 ) => {
   needs("hc", harness, "python3")
   const model = fakeModel()
@@ -194,6 +201,7 @@ const statusCore = async (
     ZDOTDIR: path.join(w.root, "zdot"),
     CLAUDE_CONFIG_DIR: w.config.claude,
     PI_CODING_AGENT_DIR: path.join(w.root, "pi-status"),
+    OPENCODE_CONFIG: path.join(w.root, "opencode.json"),
     ANTHROPIC_BASE_URL: model.url,
     ANTHROPIC_API_KEY: "sk-ant-e2e-fake-0123456789abcdefghijklmnop",
     ANTHROPIC_AUTH_TOKEN: undefined,
@@ -311,6 +319,9 @@ const statusCore = async (
         {
           claude: (await w.run(w.root, ["claude", "--version"], { env })).stdout,
           pi: (await w.run(w.root, ["pi", "--version"], { env })).stdout,
+          ...(harness === "opencode" && {
+            opencode: (await w.run(w.root, ["opencode", "--version"], { env })).stdout,
+          }),
           hc: await hc("--version"),
           vibest: (await w.run(w.root, [binary, "--version"], { env })).stdout,
         },
