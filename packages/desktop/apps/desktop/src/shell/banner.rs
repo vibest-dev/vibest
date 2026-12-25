@@ -14,7 +14,10 @@ use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CODE, EDGE, INLINE_GAP, RADIUS};
+use vibest_ui::style::{
+    BODY, BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CODE, EDGE, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT,
+    RADIUS,
+};
 use vibest_ui::theme::Palette;
 
 use super::FRAME;
@@ -64,10 +67,10 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     };
     let banner = card(app, snapshot.problem.as_ref()?, start, &cx.kit());
     let banner = row().key("banner").w_full().pb(EDGE).child(banner);
-    // With the sidebar hidden the traffic lights stand over the banner.
+    // With the sidebar hidden the traffic lights and the button beside them stand over the banner.
     Some(match store.sidebar_open() {
         true => banner,
-        false => banner.pl(beside_lights(cx)),
+        false => banner.pl(beside_lights(cx) + HIT_BOX + INLINE_GAP_TIGHT),
     })
 }
 

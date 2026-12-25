@@ -1,0 +1,27 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "wheel",
+      "key": "settings-page-look",
+      "dy": -2000
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "option-key-as-alt-trigger"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "option-key-as-alt-option-Left"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"reset-option-key-as-alt\")"]
+}

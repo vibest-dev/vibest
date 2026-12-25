@@ -3,6 +3,8 @@
 //!
 //! How long the window's parts move, and along which curve. With "Reduce motion" Rune shows the end at once.
 
+use std::time::Duration;
+
 use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
 
 /// Colours, and text that takes another's place, in seconds.
@@ -21,6 +23,8 @@ pub const POP: Easing = Easing::cubic(0.2, 1.4, 0.4, 1.0);
 
 /// The window's panes. One turned round on its way goes on from where it is.
 pub const PANEL: Spring = Spring::new(0.09, 0.0);
+/// When a pane that moves so is there, but for a point or two.
+pub const PANEL_TIME: Duration = Duration::from_millis(100);
 
 /// A way to a new place that takes this long.
 pub const fn glide(seconds: f32) -> Anim {

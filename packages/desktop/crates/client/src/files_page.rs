@@ -55,7 +55,7 @@ pub struct FilesPage {
 }
 
 /// Whether the panel shows this page, or a file of it.
-pub(crate) fn on_screen(store: &Store, tab: PanelTab) -> bool {
+pub fn on_screen(store: &Store, tab: PanelTab) -> bool {
     store.visible()
         && store.group().is_some()
         && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)

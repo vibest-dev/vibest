@@ -1,0 +1,25 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_00000000001fFixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Down"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\" and .focused and .itemSelected)",
+    "[.elements[] | select(.text == \"And the changelog?\")] | length == 2",
+    "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
+  ]
+}

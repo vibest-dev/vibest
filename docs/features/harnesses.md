@@ -185,7 +185,10 @@ default model and a resumed session keeps the model it already has. Prompts of O
 
 A draft typed in OpenCode's input box stays there, unsent, while a `vibest send` is delivered as its own execution, because
 the plugin hands messages to OpenCode's session queue, not to the input box; a steered message goes in with OpenCode's
-`steer` delivery while it works (S85). A subagent's child session finishing does not end
+`steer` delivery while it works (S85). A message goes to the conversation the terminal shows, which the plugin's TUI part tells
+its server part. On OpenCode's start screen, before the first prompt or after `/new`, the plugin creates a conversation with the
+model chosen there, the message is its first prompt, and the terminal opens it; a draft on the start screen is back at the next
+`/new`. A turn that still runs when the person leaves its conversation keeps taking the steered messages. A subagent's child session finishing does not end
 the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model

@@ -35,6 +35,11 @@ export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.te
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
   batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
 
+export const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
+
+export const holds = (prompt: string, batch: ReadonlyArray<InboxRow>) =>
+  (spills(batch) && prompt.includes(SPILLED)) || batch.every((row) => paragraphs(prompt).includes(paragraphs(row.text)))
+
 const headline = (message: string) => {
   const line = unwrapped(message)
     .split("\n")
