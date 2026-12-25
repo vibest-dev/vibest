@@ -16548,6 +16548,193 @@
         ]
       }
     },
+    "/api/experimental/workflow/submit": {
+      "post": {
+        "tags": [
+          "workflow"
+        ],
+        "operationId": "experimental.workflow.submit",
+        "parameters": [
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": true,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NoOpenWorkflowStep | ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NoOpenWorkflowStepEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "InvalidWorkflowOutput",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidWorkflowOutputEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Submit the output of the caller's open step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSubmitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "session",
+        "x-cli": {
+          "command": "workflow submit",
+          "output": "none",
+          "about": "Submit the output of your open step of a workflow. An output that does not fit is refused with its problems, so submit it again; an accepted one cannot be changed",
+          "args": [
+            "output"
+          ],
+          "fields": {
+            "output": {
+              "help": "The output, as JSON when your task gives a JSON Schema, or - to read it from stdin",
+              "stdin": true
+            }
+          }
+        },
+        "x-vibest-here": "process"
+      }
+    },
     "/api/integration": {
       "get": {
         "tags": [
@@ -39165,6 +39352,68 @@
         ],
         "additionalProperties": false
       },
+      "NoOpenWorkflowStepEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NoOpenWorkflowStep"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidWorkflowOutputEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidWorkflowOutput"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowSubmitInput": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string",
+            "description": "The output as text: JSON when the step has a JSON Schema"
+          }
+        },
+        "required": [
+          "output"
+        ],
+        "additionalProperties": false
+      },
       "InvalidAutomationEncoded": {
         "type": "object",
         "properties": {
@@ -45436,6 +45685,10 @@
     {
       "name": "automation",
       "description": "Scheduled or MCP event automations that run code or send a prompt"
+    },
+    {
+      "name": "workflow",
+      "description": "Workflows, a script that gives tasks to agents: submit the output of a step"
     },
     {
       "name": "integration",

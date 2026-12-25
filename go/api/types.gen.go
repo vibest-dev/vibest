@@ -54,6 +54,7 @@ var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.
 var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
 var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
@@ -179,6 +180,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequestReply,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
+	EndpointExperimentalWorkflowSubmit,
 	EndpointFsFind,
 	EndpointFsRead,
 	EndpointHarnessList,
@@ -4914,6 +4916,21 @@ func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InvalidWorkflowOutputEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v InvalidWorkflowOutputEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidWorkflowOutputEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IssueCreateInput struct {
 	Title     string       `json:"title"`
 	Status    *IssueStatus `json:"status,omitzero"`
@@ -6005,6 +6022,21 @@ func (v NoHarnessChosenEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *NoHarnessChosenEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type NoOpenWorkflowStepEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v NoOpenWorkflowStepEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *NoOpenWorkflowStepEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9066,6 +9098,18 @@ func (v *WebOpened) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WorkflowSubmitInput struct {
+	Output string `json:"output"`
+}
+
+func (v WorkflowSubmitInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowSubmitInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
@@ -11743,6 +11787,8 @@ func (v *ExperimentalSessionTranscriptQuery) UnmarshalJSON(data []byte) error {
 type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
 
 type ExperimentalUsageListResponse = UsagePage
+
+type ExperimentalWorkflowSubmitRequest = WorkflowSubmitInput
 
 type FsFindQueryType string
 

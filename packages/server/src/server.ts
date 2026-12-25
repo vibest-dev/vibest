@@ -50,6 +50,7 @@ import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
 import { VcsHandler } from "./handlers/vcs.ts"
 import { WebHandler } from "./handlers/web.ts"
+import { WorkflowHandler } from "./handlers/workflow.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
@@ -80,6 +81,7 @@ export const handlersCore = Layer.mergeAll(
   McpHandler,
   CodeModeHandler,
   AutomationHandler,
+  WorkflowHandler,
   IntegrationHandler,
   CredentialHandler,
   SecretHandler,

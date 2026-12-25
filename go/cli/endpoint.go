@@ -16,6 +16,7 @@ import (
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
 	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
+	"workflow":  {"Scripts that give tasks to agents", "Workflows: a script gives tasks to agents, and each agent submits the output of its step"},
 }
 
 const maxSafeInteger = 9007199254740991.0
@@ -475,12 +476,6 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 			exitText(rawErrorLine(err))
 		}
 		return callAnswer{}, false
-	case endpoint.Output == OutputNone:
-		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
-			exitWith(err)
-			return callAnswer{}, false
-		}
-		return callAnswer{}, true
 	}
 	data, err := answerAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
 	if err != nil {

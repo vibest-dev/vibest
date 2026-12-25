@@ -21,6 +21,7 @@ import {
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
+import { newestStatus, taskMessages } from "../workflow/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -333,6 +334,8 @@ export const insertInboxRow = (
   at?: number,
 ) =>
   Effect.gen(function* () {
+    if ((yield* newestStatus(sql, row.sessionId)) !== undefined) return undefined
+
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
@@ -363,7 +366,7 @@ export const insertInboxRow = (
     return (yield* inboxIn(sql, heir.local, [id]))[0]
   })
 
-export type Sent = { readonly text: string; readonly sender?: InboxRow["sender"] }
+export type Sent = { readonly id: number; readonly text: string; readonly sender?: InboxRow["sender"] }
 
 export const tellSenders = (
   sql: SqlClient.SqlClient,
@@ -375,8 +378,10 @@ export const tellSenders = (
 ) =>
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
+    const tasks = yield* taskMessages(sql, recipient)
+    const others = sent.filter((row) => !tasks.has(row.id))
 
-    for (const group of Map.groupBy(sent, (row) => sendingSession(row.sender)).values()) {
+    for (const group of Map.groupBy(others, (row) => sendingSession(row.sender)).values()) {
       const sender = group[0]?.sender
       const own = sender && localSessionOf(sender, local)
       const text = `${what}\n\n${group.map((row) => row.text).join("\n\n")}`

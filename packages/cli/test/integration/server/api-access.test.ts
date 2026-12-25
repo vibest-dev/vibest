@@ -297,6 +297,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { automationId: "a" } })],
         ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { automationId: "a" } })],
+        [
+          "experimental.workflow.submit",
+          c["server.workflow"]["experimental.workflow.submit"]({ payload: { output: "x" } }),
+        ],
         ["issue.create", c["server.issue"]["issue.create"]({ headers: {}, payload: { title: "t" } })],
         ["issue.update", c["server.issue"]["issue.update"]({ headers: {}, params: { issueId: "1" }, payload: {} })],
         ["issue.list", c["server.issue"]["issue.list"]({ headers: {}, query: {} })],

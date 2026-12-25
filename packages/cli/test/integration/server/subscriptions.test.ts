@@ -94,6 +94,7 @@ const fakeEnvironment = (options: {
           get: () => Effect.succeed(undefined),
           status: () => Effect.succeed(undefined),
           sentIn: () => Effect.succeed(0),
+          workflowStatus: () => Effect.succeed(undefined),
           send: () => Effect.void,
           stop: () => Effect.succeed(false),
         },

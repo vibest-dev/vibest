@@ -31,7 +31,8 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log.
+- Every change except to the operational tables `automation` ([AUTO4](../features/automation.md)), `workflow_run` and
+  `workflow_step` ([Workflows](#workflows)) is a fact appended to the `event` log.
   A stored fact is never rewritten or deleted (triggers `event_no_update` and `event_no_delete`); it keeps the version
   it was written with and is read through its historical definition or a `previous` decoder. The tables are the
   working state: a migration changes them directly, and they are never rebuilt from the log, at open or by a migration.
@@ -53,7 +54,7 @@ appending facts.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
-  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_` and attention items `att_` (ascending). People and JSON see the
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_`, attention items `att_`, workflow runs `wfr_` and workflow steps `wfs_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. A project is still found by its directory,
   not by OpenCode's grouping by git remote.
 
@@ -170,7 +171,20 @@ turn runs a harness that takes its inbox takes only them.
   inbox fact and is not counted. A transfer uses the sender's item ID as `transferId`. An acknowledgement stops
   retries; it does not prove delivery to a harness. See [return messages](multi-environment.md#links-and-return-messages).
 - An execution end alone queues no reply. A notice goes to the nearest living creator, through the outbox for
-  a creator in another environment.
+  a creator in another environment. A notice about a session that has a `workflow_step` row, or about a message that was a
+  step's task, is not written at all ([WF2](../features/workflow.md)).
+
+## Workflows
+
+Two operational tables, written directly by `packages/core/src/workflow/sql.ts` with no facts. A row changes once after it is
+written, at its end, so `time_updated` of an ended row is its end; rows are never deleted.
+
+- `workflow_run`: one execution of one script. `code` is the script as it was at the start, `creator_session_id` the session
+  that started it, `output` the returned value as JSON, `error` the reason of a failure.
+- `workflow_step`: one task given to an agent and the output it waits for. Its `id` is the `request_id` of the task's inbox
+  row. `key` names the call in the script, unique within the run. `session_id` is the agent, null only when it could not
+  start. `output_schema` is a JSON Schema, null when the output is text; `output` is JSON either way. The open step of a
+  session is its `running` one whose task is no longer `pending` in the inbox.
 
 ## Facts
 
