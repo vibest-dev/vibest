@@ -65,9 +65,10 @@ seconds without waiting for an agent fails.
 ## WF7. A run can be read and stopped
 
 `vibest workflow get <run>` prints the run with its steps, their outputs and errors, for the user and for a session of
-the same project. `vibest workflow stop <run>` ends the script and stops the agents that still work; their sessions
-stay, a task that has not reached its agent is taken back, and a second stop changes nothing. The user may stop any run,
-a session only its own. The session that started the run hears of a stop by the user, and archiving it stops its runs.
+the same project. The steps are in the order in which the script gave the tasks. `vibest workflow stop <run>` ends the
+script and stops the agents that still work; their sessions stay, a task that has not reached its agent is taken back,
+and a second stop changes nothing. The user may stop any run, a session only its own. The session that started the run
+hears of a stop by the user, and archiving it stops its runs.
 
 ## WF8. An agent with nothing more to do is stopped
 

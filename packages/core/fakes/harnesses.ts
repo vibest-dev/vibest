@@ -69,7 +69,7 @@ export const AGY: HarnessDefinition = {
   promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"] },
+  interrupt: { keys: ["esc"], stopped: (screen) => screen.includes("Interrupted") },
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
   checkProvider: noProvider("agy"),

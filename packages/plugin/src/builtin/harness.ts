@@ -95,7 +95,9 @@ export interface HarnessDefinition {
   readonly integration?: string
   readonly ownHarnessSessionId: boolean
   readonly systemPromptInPrompt: boolean
-  readonly interrupt: "integration" | { readonly keys: ReadonlyArray<string> }
+  readonly interrupt:
+    | "integration"
+    | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
   readonly clearKeys?: ReadonlyArray<string>
