@@ -149,6 +149,11 @@ const NOTHING: Chat.Info = {
 
 const EMPTY: Draft = { text: "", files: [] }
 
+export interface Drafts {
+  readonly read: (sessionId: string) => string
+  readonly write: (sessionId: string, text: string) => void
+}
+
 const drafts = new Map<string, Draft>()
 
 const PICTURES = new Map([
@@ -179,9 +184,11 @@ export const useChat = ({
   harness,
   provider,
   conversation,
-}: SessionRequest & ModelsRequest & { readonly conversation: Conversation }) => {
+  stored,
+}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: Drafts }) => {
   const { api } = useApp()
-  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? EMPTY)
+  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [] })
+  const kept = useRef(draft.text)
   const [problem, setProblem] = useState<string | null>(null)
   const [typed, setTyped] = useState<readonly Typed[]>([])
   const waited = useRef<ReadonlySet<string>>(new Set())
@@ -189,7 +196,11 @@ export const useChat = ({
 
   useEffect(() => {
     drafts.set(sessionId, draft)
-  }, [draft, sessionId])
+
+    if (kept.current === draft.text) return
+    kept.current = draft.text
+    stored.write(sessionId, draft.text)
+  }, [draft, sessionId, stored])
 
   const { data: chat = NOTHING } = useQuery({
     queryKey: chatKey(environmentId, sessionId),

@@ -4,6 +4,7 @@ import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { mount } from "./harness.tsx"
 
@@ -34,6 +35,21 @@ afterEach(async () => {
 })
 
 describe("the conversation of an agent", () => {
+  it("has the words that were typed and not sent before the app was closed", async () => {
+    const user = userEvent.setup()
+
+    DRAFTS.write(DEMO.chats.failed, "Count them")
+    open(DEMO.chats.failed)
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(/^Message /)
+
+    expect(field.value).toBe("Count them")
+    await user.type(field, " first")
+    expect(DRAFTS.read(DEMO.chats.failed)).toBe("Count them first")
+    await user.click(await button("Send"))
+    expect(DRAFTS.read(DEMO.chats.failed)).toBe("")
+  })
+
   it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
     const user = userEvent.setup()
 

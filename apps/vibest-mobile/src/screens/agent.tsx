@@ -20,6 +20,7 @@ import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock } from "../chat/dock.tsx"
+import { DRAFTS } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
@@ -109,6 +110,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     harness: session.harness,
     provider: session.provider,
     conversation,
+    stored: DRAFTS,
   })
 
   const { say } = chat
