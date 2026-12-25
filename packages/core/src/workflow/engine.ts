@@ -85,6 +85,9 @@ export const make = Effect.gen(function* () {
     }
 
     const { process, lastExecution } = session
+
+    if (lastExecution?.outcome === "not_started" && lastExecution.id === step.executionId && lastExecution.failure)
+      return lastExecution.failure.message
     const exited = process !== null && process.endedAt !== null && !REPLACED.has(process.endReason ?? "")
 
     const failure =
@@ -222,6 +225,9 @@ export const make = Effect.gen(function* () {
     if (run === undefined) return
     const calls = yield* FiberSet.make<Schema.Json, WorkflowScript.Failure>()
     const places = yield* Semaphore.make(WORKING_MAX)
+    const working = (yield* store.steps(id)).filter((step) => step.status === "running")
+    const held = new Set(working.map((step) => step.id))
+    yield* places.take(held.size)
     const equal = new Map<string, number>()
     let agents = 0
     let over = false
@@ -253,7 +259,8 @@ export const make = Effect.gen(function* () {
           const key = `${hash.slice(0, 16)}:${count}`
           const before = yield* store.step(id, key)
 
-          if (before === undefined || before.status === "running") yield* places.withPermits(1)(work(key, task, before))
+          if (before === undefined) yield* places.withPermits(1)(work(key, task, before))
+          else if (held.has(before.id)) yield* Effect.ensuring(work(key, task, before), places.release(1))
           const step = yield* store.step(id, key)
 
           if (step === undefined || step.status === "running") return yield* Effect.interrupt
@@ -325,7 +332,6 @@ export const make = Effect.gen(function* () {
   }, Effect.uninterruptible)
 
   const stop = Effect.fn("WorkflowEngine.stop")(function* (id: string, actor: Actor) {
-    yield* get(id)
     yield* stopRun(id, actor)
 
     return yield* get(id)
@@ -339,6 +345,7 @@ export const make = Effect.gen(function* () {
       SessionEvent.ExecutionCompleted,
       SessionEvent.ExecutionFailed,
       SessionEvent.ExecutionInterrupted,
+      SessionEvent.ExecutionUnresolved,
       SessionEvent.Archived,
     ],
     ({ data }) => settle(SessionId.make(data.sessionId)),

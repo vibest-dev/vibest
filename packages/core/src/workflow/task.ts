@@ -4,6 +4,7 @@ import { Text } from "@vibest/schema/text"
 import { Workflow } from "@vibest/schema/workflow"
 import { Effect, Option, Predicate, Schema } from "effect"
 
+import { ToolOutput } from "../tool-output.ts"
 import { compile } from "./output.ts"
 import type { WorkflowScript } from "./script.ts"
 
@@ -108,7 +109,8 @@ export const endMessage = (run: Workflow.Run) => {
 
   const body = run.status === "completed" ? (run.output ?? null) : run.error
   const text = body === undefined || Predicate.isString(body) ? body : JSON.stringify(body)
-  const shown = text === undefined ? undefined : Text.cut(text, MESSAGE_MAX)
+  const end = text === undefined ? 0 : ToolOutput.byteBoundary(text, MESSAGE_MAX)
+  const shown = text === undefined || end === text.length ? text : `${text.slice(0, end)}${Text.MARK}`
 
   return [
     `Workflow ${name} ${how}. ${steps}.`,

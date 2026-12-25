@@ -45,9 +45,10 @@ A comment on the first line of the script is the title of the run. A script that
 
 ## WF4. An agent without an output fails its call
 
-A call throws in the script when its agent cannot start, exits, is archived, ends a turn with an error, or for 24 hours
-neither works nor waits for the user. The message names the agent and the reason. A script that catches it goes on without
-that output; otherwise the run fails, and the agents that still work finish their steps first.
+A call throws in the script when its agent cannot start, does not take its task (because it is signed out, for example),
+exits, is archived, ends a turn with an error, or for 24 hours neither works nor waits for the user. The message names
+the agent and the reason. A script that catches it goes on without that output; otherwise the run fails, and the agents
+that still work finish their steps first.
 
 ## WF5. A run goes on after a restart of vibestd
 
