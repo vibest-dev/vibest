@@ -9,6 +9,7 @@ use vibest_client::pulls_page::toggle;
 use vibest_kernel::App;
 use vibest_state::pulls::{BLOCKERS, PULL_STATES, PullFilter, pull_agents};
 use vibest_ui::icons;
+use vibest_ui::parts::menu_note;
 use vibest_ui::style::CHROME_ICON;
 use vibest_ui::theme::Palette;
 
@@ -64,7 +65,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     });
     let mut agents: Vec<MenuEntry> = agents.collect();
     if agents.is_empty() {
-        agents.push(MenuEntry::Label("No agents".into()));
+        agents.push(MenuEntry::item(menu_note("No agents")));
     }
     let parts = [
         ("Status", filter.states.len(), states.into()),
