@@ -7,49 +7,41 @@ appId: dev.vibest.mobile
       CHAT: ses_000000000032DemoDemoDemoDe
 - extendedWaitUntil:
     visible: "Working.*"
-    timeout: 20000
-- waitForAnimationToEnd
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-writing
-- runFlow:
-    file: common/chat.yaml
-    env:
-      CHAT: ses_000000000026DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: ".*overloaded.*"
-    timeout: 20000
-- waitForAnimationToEnd
-- takeScreenshot: chat-failed
 - runFlow:
     file: common/chat.yaml
     env:
       CHAT: ses_000000000030DemoDemoDemoDe
 - extendedWaitUntil:
     visible: ".*list of the provider.*"
-    timeout: 20000
-- waitForAnimationToEnd
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-markdown
 - swipe:
     start: 50%, 35%
     end: 50%, 70%
-- waitForAnimationToEnd
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-markdown-above
-- runFlow:
-    file: common/chat.yaml
-    env:
-      CHAT: ses_000000000027DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: "Round 60.*"
-    timeout: 20000
-- waitForAnimationToEnd
-- takeScreenshot: chat-long
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-table
 - runFlow:
     file: common/chat.yaml
     env:
       CHAT: ses_000000000028DemoDemoDemoDe
 - extendedWaitUntil:
     visible: "Nothing has been said.*"
-    timeout: 20000
-- waitForAnimationToEnd
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-empty
 - runFlow:
     file: common/chat.yaml
@@ -57,6 +49,7 @@ appId: dev.vibest.mobile
       CHAT: ses_000000000029DemoDemoDemoDe
 - extendedWaitUntil:
     visible: "This conversation cannot be shown"
-    timeout: 20000
-- waitForAnimationToEnd
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-unsupported

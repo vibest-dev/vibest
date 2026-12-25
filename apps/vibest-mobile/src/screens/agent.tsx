@@ -10,7 +10,7 @@ import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibe
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native"
+import { AccessibilityInfo, StyleSheet, View } from "react-native"
 import { KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -21,6 +21,7 @@ import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock } from "../chat/dock.tsx"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
+import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
 import { ICONS } from "../icon.tsx"
@@ -134,7 +135,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const header = (
     <View style={{ paddingTop: top + space.sm }}>
       {transcript?.before === null || transcript === null ? null : (
-        <ActivityIndicator accessibilityLabel="Loading older messages" size="small" style={styles.older} />
+        <Spinner accessibilityLabel="Loading older messages" style={styles.older} />
       )}
     </View>
   )
