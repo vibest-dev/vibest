@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
-use rune_kit::diff::{DiffState, DiffView};
 use rune_kit::headless::Dialog;
+use rune_kit::markdown::{Block, parse};
 use rune_kit::{AnsiLog, Checkbox, Kit, KitCx as _, RadioGroup, RadioItem, TextInput, popover};
 use vibest_api::types::{
     SessionAsked as Asked, SessionPermissionRequest, SessionPlanRequest, SessionQuestionRequest, SessionRequest,
@@ -28,7 +28,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::line::markdown;
-use crate::step::{output, patch, patched};
+use crate::step::{DIFF_MAX, output, patch};
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
@@ -43,8 +43,6 @@ struct Cards {
     open: HashMap<String, Card>,
     /// The pane whose plan is read.
     plan: Option<String>,
-    /// In place of a diff that is gone.
-    none: DiffState,
 }
 
 /// A request, with what the person chose and wrote for it.
@@ -55,10 +53,12 @@ struct Card {
     has_keyboard: bool,
     /// What the agent should do instead, sent with a no.
     instead: TextEdit,
-    /// The patch of an edit that asks.
-    diff: Option<DiffState>,
+    /// The changed lines of an edit that asks, as Markdown.
+    edit: Option<String>,
     /// What else a permission is about, as it is shown.
     detail: AnsiLog,
+    /// The lines of a plan as they read; the first is its title.
+    plan: Vec<String>,
     /// The question on the page.
     at: usize,
     /// For each question the choices taken, and the person's own words.
@@ -118,23 +118,26 @@ pub fn put(app: &mut App, pane: &str, request: SessionRequest, many: usize) {
 
 impl Card {
     fn new(request: SessionRequest) -> Self {
-        let mut taken = vec![];
-        let (mut diff, mut detail) = (None, AnsiLog::new());
+        let (mut taken, mut plan) = (vec![], vec![]);
+        let (mut edit, mut detail) = (None, AnsiLog::new());
         match &request.asked {
             Asked::PermissionRequest(asked) => {
-                diff = patch(&asked.detail).filter(|_| asked.kind == Kind::Edit);
+                if asked.kind == Kind::Edit {
+                    edit = edited(&asked.detail);
+                }
                 detail = AnsiLog::parse(&asked.detail);
             }
             Asked::QuestionRequest(asked) => taken.resize_with(asked.questions.len(), Default::default),
-            Asked::PlanRequest(_) => {}
+            Asked::PlanRequest(asked) => read(&parse(&asked.plan), &mut plan),
         }
         Self {
             request,
             many: 1,
             has_keyboard: false,
             instead: TextEdit::default(),
-            diff,
+            edit,
             detail,
+            plan,
             at: 0,
             taken,
         }
@@ -152,6 +155,45 @@ impl Card {
             .filter_map(|at| question.options.get(*at))
             .map(|option| option.label.as_str());
         labels.chain(own).map(String::from).collect()
+    }
+}
+
+/// The changed lines of a patch as a block of Markdown; None for another text. Where they stand in the file is left
+/// away: nobody knows it before the edit is done, and vibestd counts them from 1.
+fn edited(detail: &str) -> Option<String> {
+    patch(detail)?;
+    let lines = detail.lines().skip(2).filter(|line| !line.starts_with("@@"));
+    let lines = lines.collect::<Vec<_>>().join("\n");
+    let mut fence = String::from("```");
+    while lines.contains(&fence) {
+        fence.push('`');
+    }
+    Some(format!("{fence}diff\n{lines}\n{fence}"))
+}
+
+/// Adds the lines of Markdown as they read, without its marks.
+fn read(blocks: &[Block], lines: &mut Vec<String>) {
+    // What the kit puts around code in a line.
+    const AROUND_CODE: [char; 4] = ['\u{200b}', '\u{202f}', '\u{2066}', '\u{2069}'];
+    for block in blocks {
+        match block {
+            Block::Para(words) | Block::Heading(_, words) => {
+                lines.push(words.text.replace(AROUND_CODE, "").replace('\n', " "));
+            }
+            Block::List { start, items } => {
+                for (number, item) in (start.unwrap_or_default()..).zip(items) {
+                    let first = lines.len();
+                    read(item, lines);
+                    let mark = start.map_or("• ".into(), |_| format!("{number}. "));
+                    if let Some(line) = lines.get_mut(first) {
+                        line.insert_str(0, &mark);
+                    }
+                }
+            }
+            Block::Quote(blocks) => read(blocks, lines),
+            Block::Code(code) | Block::Diff(code) => lines.extend(code.lines().map(String::from)),
+            _ => {}
+        }
     }
 }
 
@@ -337,6 +379,13 @@ impl Drawn<'_> {
         text(title).font(BODY_MEDIUM).color(self.p.foreground).wrap()
     }
 
+    /// A path from the session's folder on, as the steps say it.
+    fn local<'t>(&self, title: &'t str) -> &'t str {
+        let session = self.app[&STORE].session_at(self.pane);
+        let path = session.and_then(|session| title.strip_prefix(session.session.directory.as_str()));
+        path.and_then(|path| path.strip_prefix('/')).unwrap_or(title)
+    }
+
     fn permission(&self, asked: &SessionPermissionRequest) -> Vec<El> {
         // The title is whole, also a long path: it wraps.
         let sign = icon(glyph(asked.kind), INLINE_ICON).color(self.p.blocked);
@@ -345,23 +394,21 @@ impl Drawn<'_> {
             .items_start()
             .gap(INLINE_GAP)
             .child(row().h(BODY.line_height).center_y().child(sign))
-            .child(self.title(&asked.title).grow(1.0).shrink().min_w(0.0));
-        let detail = match &self.card.diff {
-            Some(diff) => {
-                let [get, get_mut] = std::array::from_fn(|_| self.pane.to_owned());
-                let view = DiffView::new(
-                    move |app: &App| {
-                        let cards = &app[&CARDS];
-                        let card = cards.open.get(&get);
-                        card.and_then(|card| card.diff.as_ref()).unwrap_or(&cards.none)
-                    },
-                    move |app: &mut App| {
-                        let Cards { open, none, .. } = &mut app[&CARDS];
-                        let card = open.get_mut(&get_mut);
-                        card.and_then(|card| card.diff.as_mut()).unwrap_or(none)
-                    },
-                );
-                Some(patched(&self.name("asked"), view, diff, self.app, self.k))
+            .child(self.title(self.local(&asked.title)).grow(1.0).shrink().min_w(0.0));
+        let detail = match &self.card.edit {
+            Some(edit) => {
+                let name = self.name("edit");
+                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, self.k);
+                let lines = col()
+                    .key(name)
+                    .label("The edit")
+                    .role("group")
+                    .focusable(true)
+                    .w_full()
+                    .max_h(DIFF_MAX)
+                    .scroll(ScrollSpec::default())
+                    .child(lines);
+                Some(self.k.scroll_bar(lines))
             }
             None if asked.detail.is_empty() => None,
             None => Some(output(&self.name("asked"), None, &self.card.detail, 0, self.k)),
@@ -378,8 +425,8 @@ impl Drawn<'_> {
     }
 
     fn plan(&self, asked: &SessionPlanRequest) -> Vec<El> {
-        let mut lines = asked.plan.lines().map(str::trim).filter(|line| !line.is_empty());
-        let title = lines.next().unwrap_or_default().trim_start_matches('#').trim();
+        let mut lines = self.card.plan.iter().map(String::as_str);
+        let title = lines.next().unwrap_or_default();
         let first = lines.take(PLAN_LINES);
         let first = first.map(|line| text(line).font(BODY).color(self.p.muted).truncate());
         let pane = self.pane.to_owned();
@@ -602,5 +649,23 @@ mod tests {
         assert_eq!(chosen(false, " "), ["No"]);
         assert_eq!(chosen(false, "Later"), ["Later"]);
         assert_eq!(chosen(true, "Later"), ["No", "Later"]);
+    }
+
+    #[test]
+    fn an_edit_shows_its_lines_without_a_place() {
+        let edit = edited("--- /work/a.md\n+++ /work/a.md\n@@ -1,3 +1,3 @@\n ```\n-a\n+b\n ```");
+        assert_eq!(edit.as_deref(), Some("````diff\n ```\n-a\n+b\n ```\n````"));
+        assert_eq!(edited("the whole new file"), None);
+    }
+
+    #[test]
+    fn a_plan_reads_without_the_marks_of_markdown() {
+        let plan = "# Wait\n\n1. Change `wait()`.\n2. Change **2**\n   to **2000**.\n\n- Done\n\n```ts\nwait(2)\n```";
+        let mut lines = vec![];
+        read(&parse(plan), &mut lines);
+        assert_eq!(
+            lines,
+            ["Wait", "1. Change wait().", "2. Change 2 to 2000.", "• Done", "wait(2)"]
+        );
     }
 }
