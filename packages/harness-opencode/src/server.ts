@@ -178,14 +178,11 @@ const integration = (ctx: Context, sessionId: string) =>
           return true
         })
 
-      const onScreen = (session: string) =>
+      const openShown = (shown: Shown) =>
         Effect.gen(function* () {
-          const shown = yield* Ref.get(screen)
-
-          if (shown === undefined) return session
           const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
 
-          return (yield* follow(open)) ? open : session
+          return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
         })
 
       const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
@@ -208,8 +205,9 @@ const integration = (ctx: Context, sessionId: string) =>
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
+          const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
 
-          if (session === undefined || (yield* Ref.get(initial)) !== undefined) return
+          if (shown === undefined || (yield* Ref.get(initial)) !== undefined) return
           const turn = yield* Ref.get(busy)
 
           const taken = yield* withVibest(yield* claim, (client) =>
@@ -218,9 +216,9 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (taken === undefined) return
 
-          if (turn) return yield* hand(session, taken, "steer")
+          if (turn && session !== undefined) return yield* hand(session, taken, "steer")
           yield* Ref.set(busy, true)
-          yield* onScreen(session).pipe(
+          yield* openShown(shown).pipe(
             Effect.flatMap((open) => hand(open, taken, "queue")),
             Effect.tapError(() => Ref.set(busy, false)),
           )
@@ -363,6 +361,7 @@ const integration = (ctx: Context, sessionId: string) =>
         ctx.rpc.register(SCREEN, {
           shown: async (shown) => {
             await run(Ref.set(screen, shown))
+            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext)))
 
             return {}
           },
