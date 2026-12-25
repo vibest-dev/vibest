@@ -3,7 +3,8 @@
 # lines; and each app opened for the first time.
 . /tmp/speed/lib.sh
 cd "$REPO"; awake; two
-bun acceptance/src/main.ts seed op || { echo "FAILED seed"; exit 1; }
+# Now and then Pi still ends when the world is closed after it was made; then it is made once more.
+bun acceptance/src/main.ts seed op || { sleep 20; bun acceptance/src/main.ts seed op; } || { echo "FAILED seed"; exit 1; }
 ( cd "$REPO"; nohup bun -e 'import { Slot } from "./acceptance/src/slot.ts"
 const slot = new Slot("op")
 await slot.fixtureRepository("market", "# market\n")
