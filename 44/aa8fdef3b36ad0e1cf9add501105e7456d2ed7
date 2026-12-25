@@ -1,0 +1,57 @@
+packages/desktop/features/files/src/preview.rs
+  s_68c0f489b5e3a4::t_b68ab450f56925 94-96,255-258
+  s_68c0f489b5e3a4::t_d5896926bf61cd 97-98,100-101,106-110,376
+  s_68c0f489b5e3a4::t_befd329bce3eb7 102-103
+  s_68c0f489b5e3a4::t_8a8e4251aecf9e 104-105
+  s_68c0f489b5e3a4::t_7cc4d70fc2eb18 111,352-375,377
+  s_68c0f489b5e3a4::t_0b8e2eba86264a 13,19-20,47,60-65,67-69,93,99,114-124,158,250-254,261
+  s_41837843bb05e6::t_92aab421f0e24c 112,378
+docs/features/desktop.md
+  s_68c0f489b5e3a4::t_682c7eac534b1d 91-93
+packages/desktop/crates/client/tests/window.rs
+  s_68c0f489b5e3a4::t_f6b4b550705577 31,206
+packages/desktop/crates/state/src/content_search.rs
+  s_68c0f489b5e3a4::t_98390a4e48d48d 62,64-68,70
+  s_68c0f489b5e3a4::t_3f586d6a32c7a2 5,19-26,60-61,63,69,71-72
+  s_41837843bb05e6::t_0f0bf4d0dae135 73
+packages/desktop/crates/state/src/panel_tabs.rs
+  s_68c0f489b5e3a4::t_449162cf5dc365 3-4,7,120-133
+  s_41837843bb05e6::t_3caef7728ff322 134
+packages/desktop/crates/client/src/store/panel.rs
+  s_68c0f489b5e3a4::t_8ac5780e3cec3a 12,137,172
+packages/desktop/crates/client/src/exec.rs
+  s_68c0f489b5e3a4::t_70b1b0babf520b 8,105,108,110,113-115
+packages/desktop/crates/client/src/store/links.rs
+  s_68c0f489b5e3a4::t_cca7648d75e520 6,77
+packages/desktop/features/files/scripts/search-contents.json
+  s_68c0f489b5e3a4::t_3b2269329324fd 11,27-29
+  s_68c0f489b5e3a4::t_b7304b7eac01c6 5-6,10,12-15,26,33-34
+packages/desktop/features/files/src/contents.rs
+  s_68c0f489b5e3a4::t_467da3d202f7ec 10,45-46
+packages/desktop/crates/client/src/store/mod.rs
+  s_68c0f489b5e3a4::t_ed3969d9409ec8 44,168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "44aa8fdef3b36ad0e1cf9add501105e7456d2ed7",
+  "prompts": {},
+  "sessions": {
+    "s_41837843bb05e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b211361-d797-495b-bcc4-b6f903c54e95",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_68c0f489b5e3a4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8e91955e-db06-46f5-ad11-e2231409f8a9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
