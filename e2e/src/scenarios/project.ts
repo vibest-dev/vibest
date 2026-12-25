@@ -18,6 +18,7 @@ import { needs, replyOf, binary, expect, row, runId, until, vibestd } from "../w
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memory: string; artifacts: string }
+type Added = { projectId: string; repositories: Array<unknown> }
 
 const filesExecution =
   (results: Record<string, Array<string>>, names: { write: string; read: string; path: string; bash: string }) =>
@@ -535,6 +536,81 @@ const checks: ReadonlyArray<Check> = [
           "forced archive listed",
         )
       } finally {
+        await dropHerdrSession(w, session)
+      }
+    },
+  },
+  {
+    id: "P17",
+    title:
+      "a folder that is not a git repository is a project: its subfolder is the same project, / is refused, vibest run works in the folder and archive leaves it, and after git init and a commit the same project's next agent gets its own worktree",
+    run: async (w) => {
+      needs("pi", "herdr", "git")
+      await fs.mkdir(path.join(w.root, "p17", "notes"), { recursive: true })
+      const folder = await fs.realpath(path.join(w.root, "p17"))
+      const cwd = { cwd: folder }
+      await w.ok(["server", "start"])
+      const added = await w.json<Added>(["project", "add"], cwd)
+      expect(added.repositories.length === 0, `repositories of a plain folder: ${JSON.stringify(added)}`)
+      const below = await w.json<Added>(["project", "add"], { cwd: path.join(folder, "notes") })
+      expect(below.projectId === added.projectId, `project add in a subfolder: ${JSON.stringify(below)}`)
+      const refused = await w.vibest(["project", "add", "/"], cwd)
+      expect(
+        refused.code !== 0 && refused.stderr.includes("ProjectFolderRefused"),
+        `project add /: ${refused.code} ${refused.stderr}${refused.stdout}`,
+      )
+
+      const model = heldModel()
+      model.release()
+      const session = `${w.herdrSession}-p17`
+
+      try {
+        await w.entry({ ...cwd, session })
+        const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p17", model.url)}`
+
+        const agent = async (name: string) => {
+          const id = await runId(
+            w,
+            { harness: "pi", flags: ["--runtime-session", session, "--env", pi], prompt: ask(name) },
+            { ...cwd, timeoutMs: 90_000 },
+          )
+
+          await until(`${name}'s answer`, async () => (await replyOf(w, id, folder)).includes(`done-${name}`), 90_000)
+
+          return {
+            id,
+            directory: row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? "",
+          }
+        }
+
+        const shared = await agent("p17folder")
+        expect(shared.directory === folder, `vibest run in a plain folder works in ${shared.directory}`)
+
+        const archived = await w.json<{ worktree: string; reasons: Array<string> }>(["archive", shared.id], {
+          ...cwd,
+          timeoutMs: 60_000,
+        })
+
+        expect(archived.worktree === "kept", `archive in a plain folder: ${JSON.stringify(archived)}`)
+        await fs.access(path.join(folder, "notes"))
+
+        for (const argv of [
+          ["git", "init", "-q", "-b", "main"],
+          ["git", "commit", "-q", "--allow-empty", "-m", "init"],
+        ]) {
+          const ran = await w.run(folder, argv)
+          expect(ran.code === 0, `${argv.join(" ")}: ${ran.stderr}`)
+        }
+
+        const again = await w.json<Added>(["project", "add"], cwd)
+        expect(
+          again.projectId === added.projectId && again.repositories.length === 1,
+          `project add after git init: ${JSON.stringify(again)}`,
+        )
+        const own = await agent("p17worktree")
+        expect(own.directory.startsWith(w.vibestHome), `vibest run after git init works in ${own.directory}`)
+      } finally {
+        model.stop()
         await dropHerdrSession(w, session)
       }
     },
