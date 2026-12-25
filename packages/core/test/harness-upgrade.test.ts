@@ -146,7 +146,7 @@ const world = () => {
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([plugged])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
-    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files, links), Path.layer)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin" }))),
   )

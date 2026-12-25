@@ -6,7 +6,6 @@ import { Config } from "@vibest/schema/config"
 import { ENVIRONMENT_ID_HEADER, MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { generatedId, UUID_V4 } from "@vibest/schema/id-form"
-import { isJsonObject } from "@vibest/schema/json"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import { SchemaType } from "@vibest/util/schema-type"
@@ -94,13 +93,18 @@ const structBlock = (name: string, rows: ReadonlyArray<ReadonlyArray<string>>): 
 const methodBlock = (receiver: string, signature: string, body: ReadonlyArray<string>): string =>
   [`func (v ${receiver}) ${signature} {`, ...body.map((line) => `\t${line}`), "}"].join("\n")
 
-const marshalMethod = (name: string): string =>
-  methodBlock(name, "MarshalJSON() ([]byte, error)", ["return marshalStruct(v)"])
-
-const unionMethods = (name: string, fields: ReadonlyArray<string>): ReadonlyArray<string> => [
-  methodBlock(name, "union() union", [`return union{${fields.join(", ")}}`]),
-  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return Decode(data, v)"]),
+const plainMethods = (name: string): ReadonlyArray<string> => [
+  methodBlock(name, "MarshalJSON() ([]byte, error)", ["return marshalStruct(v)"]),
+  unmarshalMethod(name),
 ]
+
+const unmarshalMethod = (name: string): string =>
+  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return serdeUnmarshal(data, v)"])
+
+const enumMethod = (name: string, fields: ReadonlyArray<string>): string =>
+  methodBlock(name, "serdeEnum() serdeEnum", [
+    `return serdeEnum{${[`name: ${JSON.stringify(name)}`, ...fields].join(", ")}}`,
+  ])
 
 const quoteList = (values: ReadonlyArray<string>): string => values.map((value) => JSON.stringify(value)).join(", ")
 
@@ -186,7 +190,7 @@ const emitStruct = (
   required: ReadonlyArray<string> | undefined,
 ): void => {
   const rows = structFields(state, name, properties, required, undefined)
-  state.thunks.push(() => [structBlock(name, rows), marshalMethod(name)].join("\n\n"))
+  state.thunks.push(() => [structBlock(name, rows), ...plainMethods(name)].join("\n\n"))
 }
 
 const emitStringEnum = (state: GoState, name: string, values: ReadonlyArray<string>): void => {
@@ -211,7 +215,8 @@ const emitStringEnum = (state: GoState, name: string, values: ReadonlyArray<stri
     [
       `type ${name} string`,
       constants.map(({ value, constant }) => `const ${constant.value} ${name} = ${JSON.stringify(value)}`).join("\n"),
-      ...unionMethods(name, [`variants: []string{${quoteList(values)}}`]),
+      enumMethod(name, [`variants: []string{${quoteList(values)}}`]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
@@ -236,7 +241,7 @@ const emitTagged = (state: GoState, name: string, union: DiscriminatedUnion): vo
 
   for (const variant of variants) {
     state.thunks.push(() =>
-      [structBlock(variant.struct.value, variant.rows), marshalMethod(variant.struct.value)].join("\n\n"),
+      [structBlock(variant.struct.value, variant.rows), ...plainMethods(variant.struct.value)].join("\n\n"),
     )
   }
 
@@ -258,7 +263,8 @@ const emitTagged = (state: GoState, name: string, union: DiscriminatedUnion): vo
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      ...unionMethods(name, [`tag: ${tagKey}`, `variants: []string{${tags}}`]),
+      enumMethod(name, [`tag: ${tagKey}`, `variants: []string{${tags}}`]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
@@ -296,7 +302,8 @@ const emitUntagged = (state: GoState, name: string, branches: ReadonlyArray<Json
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      ...unionMethods(name, []),
+      enumMethod(name, ["untagged: true"]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
@@ -514,6 +521,9 @@ export const renderGoTypes = (): string => {
 
 type Json = Schema.Json
 
+const isJsonObject = (value: Json | undefined): value is Schema.JsonObject =>
+  Predicate.isObject(value) && !Array.isArray(value)
+
 const member = (value: Json | undefined, key: string): Json | undefined =>
   isJsonObject(value) ? value[key] : undefined
 
@@ -599,6 +609,9 @@ const goRune = (ch: string): string =>
 const GO_OUTPUTS = new Map([
   ["terminal", "OutputTerminal"],
   ["none", "OutputNone"],
+  ["array", "OutputArray"],
+  ["object", "OutputObject"],
+  ["page", "OutputPage"],
 ])
 
 interface CliField {

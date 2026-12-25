@@ -73,6 +73,9 @@ func TestStrictSemver(t *testing.T) {
 			t.Errorf("IsSemver(%q) = true", value)
 		}
 	}
+	if got, ok := ExtractFirstSemver("vibest 1.2.3. and 4.5.6"); !ok || got != "1.2.3" {
+		t.Fatalf("ExtractFirstSemver = %q, %v", got, ok)
+	}
 }
 
 func TestUpdateNoticeRespectsOutdatedAndSuppression(t *testing.T) {

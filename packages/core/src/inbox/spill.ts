@@ -5,6 +5,8 @@ import { Text } from "@vibest/schema/text"
 import { noticeEnvelope, unwrapped } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
 
+export const SPILL_COUNT = 3
+
 export const SPILL_BYTES = 16_384
 
 const INDEX_LIMIT = 20
@@ -22,19 +24,16 @@ const ARRIVAL_HEADER = {
   turn: "Steer: arrived while you worked.",
 } satisfies Record<Arrival, string | undefined>
 
-export const headed = (arrival: Arrival, text: string, remaining: number) => {
+export const headed = (arrival: Arrival, text: string) => {
   const header = ARRIVAL_HEADER[arrival]
-  const body = header === undefined ? text : `${header}\n\n${text}`
 
-  if (remaining === 0) return body
-
-  return `${body}\n\n${remaining} more ${remaining === 1 ? "message waits" : "messages wait"}.`
+  return header === undefined ? text : `${header}\n\n${text}`
 }
 
 export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.text).join("\n\n")
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
-  batch.length >= 2 && new TextEncoder().encode(content(batch)).length > SPILL_BYTES
+  batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
 
 export const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
 

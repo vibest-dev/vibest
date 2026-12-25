@@ -43,7 +43,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer(definitions)),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
-    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
     Layer.provide(
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/usr/bin:/bin", SHELL: "/bin/zsh" })),

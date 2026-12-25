@@ -119,6 +119,11 @@ online.
 `session`, `project` and `live` from `Launcher.show`; any other key is the caller's own, and a runtime shows only the keys it knows.
 
 Unit tests use fake clients, connections or sockets instead of installed runtimes.
+The `runtimeContract` helper in `@vibest/plugin/testing` checks required members, then each optional one present. It is framework-free and fails with
+`ContractFailure` naming the member and why, so a test file or a CLI check can drive it. `attach` is
+checked as a member only, never run. The suite types into the shell `open` started, so a read proves the program ran
+rather than its own echoed command; it follows `events` from the start, so a program that ends on its own is seen
+without a `close`, and `process` on it reports `running: false`, then `not_found` once the terminal is gone.
 
 ## 4. Choosing a runtime
 
@@ -232,9 +237,12 @@ kinds and restores the prior state when a dialog closes. Vibest writes no Pi sta
 Pi UI widget kinds describe how a prompt is drawn, not why it blocks, so vibest never maps them to permission,
 question or auth; an unknown blocked reason would omit kind, and native reports are left unchanged.
 
-The agy integration is described in [its README](../../packages/harness-agy/README.md). agy writes no OSC 7501:
-classic herdr detects its state from its screen (it finds agy by process name), and on herdr-core its status is `unknown`
-and its `execution` alone says whether it works. With the cursor on the last line, its
+The agy integration is described in [its README](../../packages/harness-agy/README.md). agy reports OSC 7501 itself
+since 1.4.0, seen with 1.6.4 on herdr-core: `working`, `done`, and `blocked` while a question or a permission is open in its
+terminal, and also after a turn that left a plan to review. Its definition's `planWaits` says from the screen that this plan
+is what waits. The person's messages are then typed with `send`'s `force`, because herdr-core otherwise refuses text
+for a blocked program; vibest forces nothing else. The screen is read right before. Classic herdr detects its state from its screen (it finds agy
+by process name). With the cursor on the last line, its
 `clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal

@@ -152,3 +152,13 @@ func currentDirectory() (string, bool) {
 	}
 	return cwd, true
 }
+
+func commandLine(command string, args ...*string) string {
+	line := command
+	for _, arg := range args {
+		if arg != nil {
+			line += " " + *arg
+		}
+	}
+	return line
+}

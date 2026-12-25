@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -92,7 +91,7 @@ func defaultEntry(m *Matches) int {
 		cmd.Prompt = &prompt
 	}
 	var outcome entryOutcome
-	err := runUserServer(func(client *api.Client, ping api.PingResult, cwd string) error {
+	err := runUserServer("", func(client *api.Client, ping api.PingResult, cwd string) error {
 		here, err := filepath.EvalSymlinks(cwd)
 		if err != nil {
 			here = cwd
@@ -136,7 +135,12 @@ func callerEnvFrom(entries []string) map[string]string {
 }
 
 func recognisedCallerEnv(key string) bool {
-	return slices.Contains(sock.CallerEnvKeys, key)
+	for _, name := range sock.CallerEnvKeys {
+		if name == key {
+			return true
+		}
+	}
+	return false
 }
 
 func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*string, error) {

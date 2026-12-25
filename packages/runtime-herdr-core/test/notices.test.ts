@@ -106,6 +106,7 @@ const fakeCore = Effect.gen(function* () {
   const labels = yield* Ref.make<Record<string, string>>({ "vibest.runtime": "hc" })
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
   const sent = yield* Ref.make<ReadonlyArray<string>>([])
+  const forced = yield* Ref.make<ReadonlyArray<string>>([])
   const reads = yield* Ref.make<ReadonlyArray<number>>([])
   const listed = yield* Ref.make<ReadonlyArray<string>>([])
   const placed = yield* Ref.make<ReadonlyArray<string>>([])
@@ -140,8 +141,10 @@ const fakeCore = Effect.gen(function* () {
         yield* Deferred.await(closed)
       } else if (request.method === "terminal.get") yield* reply(yield* terminalJson)
       else if (request.method === "terminal.send") {
-        const params = (JSON.parse(text) as { params: { text: string } }).params
+        const params = (JSON.parse(text) as { params: { text: string; force?: boolean } }).params
         yield* Ref.update(sent, (all) => [...all, params.text])
+
+        if (params.force === true) yield* Ref.update(forced, (all) => [...all, params.text])
         yield* reply('{"started":null,"status":null,"turn":0}')
       } else if (request.method === "terminal.read") {
         const lines = (JSON.parse(text) as { params: { lines: number } }).params.lines
@@ -196,6 +199,7 @@ const fakeCore = Effect.gen(function* () {
     labels,
     calls,
     sent,
+    forced,
     reads,
     listed,
     placed,
@@ -309,6 +313,17 @@ describe("runtime-herdr-core against a fake core", () => {
       const beyond = yield* core.runtime.read(core.terminal, 200)
       assert.strictEqual(beyond.split("\n")[0], "row 1")
       assert.deepStrictEqual(yield* Ref.get(core.reads), [0, 80])
+    }),
+  )
+
+  live(
+    "send asks hc to type into a blocked program only when it is forced",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+      yield* core.runtime.send(core.terminal, { text: "a message" })
+      yield* core.runtime.send(core.terminal, { text: "go ahead", force: true })
+      assert.deepStrictEqual(yield* Ref.get(core.sent), ["a message", "go ahead"])
+      assert.deepStrictEqual(yield* Ref.get(core.forced), ["go ahead"])
     }),
   )
 

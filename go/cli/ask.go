@@ -119,6 +119,10 @@ func askLineWith(prompt string, reader *bufio.Reader, writer io.Writer) (string,
 	return line, true
 }
 
+func askLine(prompt string) (string, bool) {
+	return askLineTimeout(prompt, defaultPromptTimeout)
+}
+
 func formatChoicePrompt(prompt string, choices []string, preselected int) string {
 	var out strings.Builder
 	out.WriteString(prompt + "\n")

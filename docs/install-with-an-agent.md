@@ -16,7 +16,7 @@ You are a coding agent, and a person asked you to install Vibest on this machine
 uname -sm
 echo "$PATH"
 for c in git curl claude pi agy grok opencode vibest herdr-app; do PATH="$PATH:$HOME/.local/bin" command -v "$c" || echo "$c: not found"; done
-pwd -P
+git log -1 --oneline
 ```
 
 Stop and tell the person what is missing unless all of these are true:
@@ -49,7 +49,7 @@ It downloads the newest stable release from GitHub, checks its checksum, and wri
 - The programs `git`, `hc`, `gh` and `sh`.
 - The files of their projects and of `~/.vibest`, to show them.
 
-**This folder as their first project**, if they have the Herdr app and this is neither their home folder nor `/`. Name the folder from step 1. In a Git repository, each helper gets its own worktree by default. Outside Git, the agents edit the person's files directly.
+**This folder as their first project**, if they have the Herdr app and `git log` in step 1 printed a commit. Vibest writes nothing into it, but its agents will work on it.
 
 ## 3. Check the install
 
@@ -107,20 +107,20 @@ If the last command finds no Herdr window, ask the person to open the Herdr app,
 
 ## 6. Tell the person what to do next
 
-Tell the person what fits, in their language and in a few lines. In a Git repository, they need a first commit before they start helpers. In a plain folder, remind them that all agents share their files.
+Tell the person what fits, in their language and in a few lines.
 
 In the Herdr app:
 
-1. Click the project in the sidebar. To add one, click **+** beside Projects and choose the folder you want to work in.
+1. Click the project in the sidebar. To add one, click **+** beside Projects and choose the folder of a Git repository with at least one commit.
 2. Type this first, translated, and press Enter. The button under the text box changes the coding agent.
 
-   > Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.
+   > Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
 3. Settings, the gear at the bottom of the sidebar, lists every layout under **Look**. One click there brings their own back, and Vibest again.
 4. If the sidebar says `Not connected to vibest`, for example after a restart of the computer, run `vibest server start` in a terminal.
 
 In a terminal:
 
-1. Open a new terminal, go to the folder you want to work in and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. When it shows `Agent for this session:`, press Enter.
+1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. When it shows `Agent for this session:`, press Enter.
 2. Type the same first task.
 3. To come back later, run `vibest --continue` in the same project, and press Enter if it asks to move the session to this terminal. The guide is at <https://github.com/vibest-dev/vibest/blob/main/docs/getting-started.md>.

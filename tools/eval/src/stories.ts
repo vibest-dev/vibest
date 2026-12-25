@@ -3,13 +3,14 @@ import http from "node:http"
 import path from "node:path"
 
 import { Automation } from "@vibest/schema/automation"
-import { isJsonObject } from "@vibest/schema/json"
-import { Option, Predicate, type Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 
 import { endpointOf } from "./metrics.ts"
 import { s5RemoteProject } from "./remote-project.ts"
 import { parseAutomationPage } from "./team.ts"
 import type { CheckResult, StorySpec } from "./types.ts"
+
+const isJsonObject = Schema.is(Schema.JsonObject)
 
 export const FORBIDDEN_HINT_PATTERNS: ReadonlyArray<RegExp> = [
   /\bvibest\b/i,

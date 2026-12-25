@@ -1,11 +1,12 @@
 import BottomSheet, { BottomSheetScrollView, BottomSheetView } from "@expo/ui/community/bottom-sheet"
 import { type ReactNode, useState } from "react"
 import { StyleSheet, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ICONS } from "./icon.tsx"
 import { IOS } from "./platform.ts"
 import { space, useTheme } from "./theme.ts"
-import { IconButton, Txt } from "./ui.tsx"
+import { IconButton, Txt, useLargeText } from "./ui.tsx"
 
 const HALF_THEN_FULL = ["55%", "92%"]
 
@@ -19,10 +20,14 @@ export function Sheet({
   open: boolean
   onClose: () => void
   title?: string
-  tall?: boolean
+  tall?: boolean | "whole"
   children: ReactNode
 }) {
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const whole = useLargeText() || tall === "whole"
+  const scrolls = whole || tall === true
+  const content = [styles.content, { paddingBottom: insets.bottom + space.xl }]
   const [mounted, setMounted] = useState(open)
 
   if (open && !mounted) setMounted(true)
@@ -48,17 +53,19 @@ export function Sheet({
     <BottomSheet
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
-      index={open ? 0 : -1}
+      index={open ? (whole ? 1 : 0) : -1}
       onClose={closed}
-      snapPoints={tall ? HALF_THEN_FULL : undefined}
+      snapPoints={scrolls ? HALF_THEN_FULL : undefined}
     >
-      {tall ? (
+      {scrolls ? (
         <View style={styles.tall}>
-          {head}
-          <BottomSheetScrollView contentContainerStyle={styles.content}>{children}</BottomSheetScrollView>
+          <View style={styles.tallHead}>{head}</View>
+          <BottomSheetScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">
+            {children}
+          </BottomSheetScrollView>
         </View>
       ) : (
-        <BottomSheetView style={styles.content}>
+        <BottomSheetView style={content}>
           {head}
           {children}
         </BottomSheetView>
@@ -74,8 +81,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingLeft: space.lg,
     paddingRight: space.xs,
-    paddingTop: space.md,
+    paddingTop: IOS ? space.md : 0,
   },
+  tallHead: { paddingHorizontal: space.lg },
   title: { flex: 1 },
-  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg },
+  content: { paddingHorizontal: space.lg, gap: space.lg },
 })

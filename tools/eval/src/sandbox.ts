@@ -7,7 +7,6 @@ import path from "node:path"
 
 import { binary as VIBEST_BIN } from "@vibest/cli/workspace"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { isJsonObject } from "@vibest/schema/json"
 import { AgentStatus } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Predicate, Schema } from "effect"
@@ -23,6 +22,8 @@ import {
   type TeamMember,
 } from "./team.ts"
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
+
+const isJsonObject = Schema.is(Schema.JsonObject)
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 

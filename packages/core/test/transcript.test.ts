@@ -38,7 +38,14 @@ const decode: T.Decode = (lines) =>
               },
             ],
           }
-        : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
+        : line.text.startsWith("picture ")
+          ? {
+              id: line.ref,
+              role: "user",
+              metadata: { harness: "fake" },
+              parts: [T.file(line.ref, { mediaType: "image/png", url: line.text.slice(8), size: 2 })],
+            }
+          : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
 
 const linesFrom = (text: string, key: string, from: number) => {
@@ -62,6 +69,7 @@ const definition: LoadedHarness = {
 
         return decode(linesFrom(files.get(path) ?? "", key, from))
       }),
+    attachment: (_file, url) => Effect.succeed(url === "/leaf.png" ? new TextEncoder().encode("hi") : undefined),
   },
 }
 
@@ -192,6 +200,20 @@ describe("Transcript", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("a page says a picture's size, and only its part reads the picture; one that is gone is no part", () =>
+    Effect.gen(function* () {
+      files.set(FILE, "picture /leaf.png\npicture /gone.png\n")
+      state.conversation = "c1"
+      state.harness = "fake"
+      const service = yield* Transcript.Service
+      const leaf = (url: string) => T.file("c1:0", { mediaType: "image/png", url, size: 2 })
+
+      assert.deepStrictEqual((yield* page()).messages[0]!.parts, [leaf("")])
+      assert.deepStrictEqual((yield* service.part("ses_a", "c1:0")).part, leaf("data:image/png;base64,aGk="))
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:18")))._tag, "TranscriptPartNotFound")
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect("no transcript yet is an empty page; a harness without a reader says so in a notice", () =>
     Effect.gen(function* () {
       files.clear()
@@ -208,7 +230,7 @@ describe("Transcript", () => {
       state.harness = "other"
       const unsupported = yield* page()
       assert.deepStrictEqual(unsupported.messages[0]!.parts, [
-        T.notice("unsupported", "vibest cannot read other transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read other transcripts yet"),
       ])
     }).pipe(Effect.provide(transcript)),
   )

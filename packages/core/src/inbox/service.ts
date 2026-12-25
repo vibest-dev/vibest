@@ -10,7 +10,6 @@ import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, sendingSession } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
-import type { Batch } from "../runtime/batch.ts"
 import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, busy, RuntimeError, type Runtime } from "../runtime/registry.ts"
 import { detailOf } from "../session/replies.ts"
@@ -76,7 +75,7 @@ export interface Interface {
   readonly wakeLine: (sessionId: SessionId) => Effect.Effect<string>
   readonly takeWoken: (sessionId: SessionId, wake: string) => Effect.Effect<Taken | undefined>
   readonly wait: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Waited>
-  readonly render: (session: SessionRow, batch: Batch, arrival?: Arrival) => Effect.Effect<string>
+  readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
   readonly hand: (sessionId: string, process: number, order: Chat.Order) => Effect.Effect<boolean>
@@ -218,10 +217,10 @@ export const layer = Layer.effect(
 
     const render = Effect.fn("Inbox.render")(function* (
       session: SessionRow,
-      { rows: batch, remaining }: Batch,
+      batch: ReadonlyArray<InboxRow>,
       arrival: Arrival = "plain",
     ) {
-      if (!spills(batch)) return headed(arrival, content(batch), remaining)
+      if (!spills(batch)) return headed(arrival, content(batch))
 
       const saved = yield* spill.save({
         projectId: session.projectId,
@@ -233,32 +232,31 @@ export const layer = Layer.effect(
       return headed(
         arrival,
         saved.failure === undefined ? spillNotice(batch, saved.file, sessionStore.environmentId) : content(batch),
-        remaining,
       )
     })
 
     const takeWith = Effect.fn("Inbox.takeWith")(function* (
       sessionId: SessionId,
       arrival: Arrival,
-      taking: Effect.Effect<Batch | undefined>,
+      taking: Effect.Effect<ReadonlyArray<InboxRow> | undefined>,
     ) {
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
       if (session === undefined || !pullsId(harnessIdOf(session))) return undefined
-      const batch = yield* drain.work(`take inbox of ${sessionId}`, taking)
+      const rows = yield* drain.work(`take inbox of ${sessionId}`, taking)
 
-      if (batch === undefined) return undefined
+      if (rows === undefined) return undefined
 
       return {
-        messageIds: batch.rows.map((r) => r.id),
-        content: yield* render(session, batch, arrival),
-        detail: detailOf(batch.rows),
+        messageIds: rows.map((r) => r.id),
+        content: yield* render(session, rows, arrival),
+        detail: detailOf(rows),
       } satisfies Taken
     })
 
     const take = (sessionId: SessionId, process: number | undefined, turn = false) =>
-      takeWith(sessionId, turn ? "turn" : "plain", inboxStore.takeInbox(sessionId, process, turn ? "turn" : "idle"))
+      takeWith(sessionId, turn ? "turn" : "plain", inboxStore.takeInbox(sessionId, process, turn))
 
     const wakes = new Map<SessionId, string>()
 
@@ -277,7 +275,7 @@ export const layer = Layer.effect(
         if (wakes.get(sessionId) !== wake) return Effect.succeed(undefined)
         wakes.delete(sessionId)
 
-        return takeWith(sessionId, "plain", inboxStore.takeInbox(sessionId, undefined, "wake"))
+        return takeWith(sessionId, "plain", inboxStore.takePending(sessionId))
       })
 
     const ready = (sessionId: SessionId, process: number | undefined, turn: boolean) =>

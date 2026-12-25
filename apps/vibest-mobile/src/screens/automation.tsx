@@ -1,201 +1,201 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
-import { useApp } from "@vibest/app-api/context"
+import { useApp, useLive } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
-import type { Automation } from "@vibest/schema/automation"
-import { nextRun } from "@vibest/state/automations"
-import { relativeTime } from "@vibest/state/vibest-model"
+import { projectFinder } from "@vibest/state/attention"
+import {
+  ago,
+  automationNow,
+  automationSections,
+  creatorOf,
+  fenced,
+  hasFailed,
+  type HubAutomation,
+  runCounts,
+  STATUS_TEXT,
+  targetText,
+  triggerLabel,
+  triggerWithZone,
+} from "@vibest/state/automations"
 import { useNavigation, useRouter } from "expo-router"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
+import { Markdown } from "../chat/markdown.tsx"
+import { ICONS } from "../icon.tsx"
+import { ProjectMark, StatusPill } from "../marks.tsx"
+import { Nothing } from "../nothing.tsx"
+import { useNow } from "../now.ts"
+import { useRefresh } from "../refresh.ts"
 import { automationHref } from "../routes.ts"
-import { Body, Ghost, ListRow, Note, Screen, Section, StaleBanner, Status, success } from "../ui.tsx"
+import { space, type ToneName } from "../theme.ts"
+import { Body, Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner, Title } from "../ui.tsx"
 
-const since = (span: string) => (span === "now" ? "just now" : `${span} ago`)
+const FEW = 3
 
-export const triggerText = (trigger: typeof Automation.Trigger.Encoded): string => {
-  switch (trigger.type) {
-    case "at":
-      return `at ${trigger.at}`
-    case "every":
-      return `every ${trigger.every}`
-    case "cron":
-      return `cron ${trigger.cron}`
-    case "event":
-      return `on ${trigger.server} ${trigger.event}`
-  }
+const toneOf = (automation: HubAutomation, now: number): ToneName => {
+  if (hasFailed(automation, now)) return "error"
+
+  return automation.status === "active" ? "working" : "idle"
 }
 
-const runs = (count: number): string => (count === 1 ? "1 run" : `${count} runs`)
-
-const AUTOMATION_TONE = { active: "info", paused: "warning", done: undefined } as const
-
-function AutomationCard({
-  item,
-  project,
-  now,
-  onOpen,
-}: {
-  item: VibestAutomation
-  project: string | null
-  now: number
-  onOpen: () => void
-}) {
-  const disconnected = useDisconnected(item.environmentId)
-
-  const facts = [
-    triggerText(item.trigger),
-    runs(item.runCount),
-    ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
-    ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
-      ? []
-      : [`next run ${nextRun(item, now)}`]),
-  ]
+function AutomationRow({ item, project, now }: { item: HubAutomation; project: string; now: number }) {
+  const router = useRouter()
+  const away = useDisconnected(item.environmentId)
 
   return (
     <ListRow
       chevron
-      onPress={onOpen}
-      subtitle={[...(project === null ? [] : [project]), facts.join(" · ")].join("\n")}
+      label={item.name}
+      leading={<ProjectMark name={project} />}
+      onPress={() => router.push(automationHref(item.environmentId, item.automationId))}
+      subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
+      testID={`automation-${item.name}`}
       title={item.name}
-      tone={disconnected ? "idle" : undefined}
-      trailing={
-        <Status tone={disconnected ? undefined : AUTOMATION_TONE[item.status]}>
-          {disconnected ? "disconnected" : item.status}
-        </Status>
-      }
+      trailing={!away && hasFailed(item, now) ? <StatusPill tone="error">Failed</StatusPill> : null}
     />
   )
 }
 
 export function AutomationList() {
-  const router = useRouter()
-  const { loading, automations } = useAutomations()
-  const groups = useGroups()
-  const now = Date.now()
-
-  const projectOf = (item: VibestAutomation): string | null =>
-    groups.find((g) =>
-      g.members.some((m) => m.environmentId === item.environmentId && m.project.project.projectId === item.projectId),
-    )?.label ?? null
+  const { loading, missing, automations } = useAutomations()
+  const unknown = useLive((state) => state.note !== "" && state.projects.length === 0)
+  const projectOf = projectFinder(useGroups())
+  const refresh = useRefresh("automations")
+  const now = useNow()
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <StaleBanner />
-      {loading ? <Note>Loading…</Note> : null}
-      {!loading && automations.length === 0 ? (
-        <Note>Scheduled and event automations agents create show up here.</Note>
-      ) : null}
-      <Section>
-        {automations.map((item) => (
-          <AutomationCard
-            item={item}
-            key={`${item.environmentId}:${item.automationId}`}
-            now={now}
-            onOpen={() => router.push(automationHref(item.environmentId, item.automationId))}
-            project={projectOf(item)}
+      {automations.length === 0 ? (
+        <Nothing icon={ICONS.automation} loading={loading} missing={missing || unknown} what="Automations">
+          <EmptyState
+            icon={ICONS.automation}
+            text="Scheduled and event automations agents create show up here."
+            title="No automations yet"
           />
-        ))}
-      </Section>
+        </Nothing>
+      ) : null}
+      {automationSections(automations, now).map(({ title, shown, items }) => {
+        const some = open.has(title) ? items : items.slice(0, Math.max(shown, FEW))
+
+        return (
+          <Section inset={MARK_ROW_INSET} key={title} title={title}>
+            {some.map((item) => (
+              <AutomationRow
+                item={item}
+                key={`${item.environmentId}:${item.automationId}`}
+                now={now}
+                project={projectOf(item)?.label ?? ""}
+              />
+            ))}
+            {some.length === items.length ? null : (
+              <ListRow
+                onPress={() => setOpen(new Set([...open, title]))}
+                title={`Show ${items.length - some.length} more`}
+              />
+            )}
+          </Section>
+        )
+      })}
     </Screen>
   )
 }
 
-export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
-  const { api } = useApp()
-  const router = useRouter()
-  const navigation = useNavigation()
+function Actions({ item }: { item: VibestAutomation }) {
+  const { api, notify } = useApp()
   const queryClient = useQueryClient()
-  const groups = useGroups()
   const pause = usePause()
-  const disconnected = useDisconnected(environmentId)
-  const { loading, automations } = useAutomations()
+  const { automationId, environmentId, status } = item
+  const active = status === "active"
+
+  const run = useMutation({
+    mutationFn: () => api.runAutomation({ automationId, environmentId }),
+    onSuccess: () => {
+      notify.done("Automation started")
+      void queryClient.invalidateQueries({ queryKey: automationsKey(environmentId) })
+    },
+    onError: (error) => notify.failed("Couldn't run the automation", error),
+  })
+
+  return (
+    <View style={styles.actions}>
+      <View style={styles.action}>
+        <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
+          Run now
+        </Button>
+      </View>
+      <View style={styles.action}>
+        <Button
+          busy={pause.isPending}
+          icon={active ? ICONS.pause : ICONS.play}
+          kind="secondary"
+          onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
+        >
+          {active ? "Pause" : "Resume"}
+        </Button>
+      </View>
+    </View>
+  )
+}
+
+export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
+  const navigation = useNavigation()
+  const { loading, missing, automations } = useAutomations()
+  const groups = useGroups()
+  const away = useDisconnected(environmentId)
+  const refresh = useRefresh("automations")
+  const now = useNow()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
   const name = item?.name
 
   useEffect(() => {
-    if (name !== undefined) navigation.setOptions({ title: name })
+    if (name !== undefined) navigation.setOptions({ title: "" })
   }, [navigation, name])
 
-  const runNow = useMutation({
-    mutationFn: () => api.runAutomation({ automationId, environmentId }),
-    onSuccess: () => {
-      success()
-      void queryClient.invalidateQueries({ queryKey: automationsKey(environmentId) })
-    },
-  })
-
-  if (loading) {
+  if (item === undefined) {
     return (
       <Screen>
-        <Note>Loading…</Note>
+        <StaleBanner environmentId={environmentId} />
+        <Nothing
+          computers={[environmentId]}
+          icon={ICONS.automation}
+          loading={loading}
+          missing={missing && away}
+          what="This automation"
+        >
+          <EmptyState icon={ICONS.automation} text="It does not exist, or it was removed." title="No automation here" />
+        </Nothing>
       </Screen>
     )
   }
 
-  if (!item) {
-    return (
-      <Screen>
-        <Note>This automation does not exist, or it was removed.</Note>
-        <Ghost onPress={() => router.back()}>Back</Ghost>
-      </Screen>
-    )
-  }
-
-  const now = Date.now()
-
-  const titleOf = (sessionId: string) =>
-    groups
-      .flatMap((g) => g.sessions)
-      .find((s) => s.session.sessionId === sessionId && s.session.environmentId === item.environmentId)?.session
-      .title ?? sessionId
-
-  const project = groups.find((g) =>
-    g.members.some((m) => m.environmentId === item.environmentId && m.project.project.projectId === item.projectId),
-  )?.label
-
-  const target =
-    item.invalidTarget ??
-    (item.target === undefined
-      ? "No target: the result is kept"
-      : item.target.type === "send"
-        ? `Sends to ${titleOf(item.target.sessionId)}`
-        : `Starts a ${item.target.agent} agent`)
+  const group = projectFinder(groups)(item)
+  const target = targetText(item, creatorOf(item, group))
 
   return (
-    <Screen>
-      <StaleBanner />
-      <Section footer={project}>
-        <ListRow detail={disconnected ? "disconnected" : item.status} title="Status" />
-        <ListRow detail={triggerText(item.trigger)} title="Trigger" />
-        <ListRow subtitle={target} title="Target" />
-        <ListRow detail={`${item.runCount}${item.failures > 0 ? `, ${item.failures} failed` : ""}`} title="Runs" />
+    <Screen onRefresh={refresh}>
+      <StaleBanner environmentId={environmentId} />
+      <Title>{item.name}</Title>
+      {item.status === "done" || away ? null : <Actions item={item} />}
+      <Section>
+        <ListRow
+          title="Status"
+          trailing={<StatusPill tone={toneOf(item, now)}>{STATUS_TEXT.get(item.status) ?? item.status}</StatusPill>}
+        />
+        <ListRow subtitle={triggerWithZone(item)} title="Runs" />
+        {away ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
         {item.lastRunAt === undefined ? null : (
-          <ListRow
-            detail={`${since(relativeTime(item.lastRunAt, now))}${item.lastOutcome === undefined ? "" : `, ${item.lastOutcome}`}`}
-            title="Last run"
-          />
+          <ListRow subtitle={`${ago(item.lastRunAt, now)} · ${runCounts(item)}`} title="Last run" />
         )}
-        {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
-          <ListRow detail={nextRun(item, now)} title="Next run" />
-        )}
+        {target === null ? null : <ListRow subtitle={target} title="Sends" />}
+        {group === null ? null : <ListRow subtitle={group.label} title="Project" />}
       </Section>
-      {item.status === "done" || disconnected ? null : (
-        <Section>
-          <ListRow disabled={runNow.isPending} onPress={() => runNow.mutate()} title="Run now" tone="tint" />
-          <ListRow
-            disabled={pause.isPending}
-            onPress={() => pause.mutate({ automationId, environmentId, paused: item.status === "active" })}
-            title={item.status === "active" ? "Pause" : "Resume"}
-            tone="tint"
-          />
-        </Section>
-      )}
       <Section title={item.action.type === "prompt" ? "Prompt" : "Code"}>
         <View style={styles.block}>
-          <Body>{item.action.type === "prompt" ? item.action.prompt : item.action.code}</Body>
+          <Markdown text={item.action.type === "prompt" ? item.action.prompt : fenced(item.action.code, "js")} />
         </View>
       </Section>
       {item.lastOutput === undefined ? null : (
@@ -210,5 +210,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 }
 
 const styles = StyleSheet.create({
-  block: { paddingHorizontal: 16, paddingVertical: 11 },
+  block: { paddingHorizontal: space.lg, paddingVertical: space.md },
+  actions: { flexDirection: "row", gap: space.sm },
+  action: { flex: 1 },
 })

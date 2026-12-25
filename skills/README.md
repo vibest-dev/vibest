@@ -3,6 +3,7 @@
 Each skill lives in `<name>/SKILL.md` with `name` and `description` in frontmatter. Generate `a2ui` with the
 `packages/a2ui` codegen task.
 
+- `packages/cli/script/build.ts` packs tracked skill files into vibestd's assets.
 - `packages/cli/script/build-harnesses.ts` copies skill directories into the Claude, Pi, Antigravity and OpenCode
   bundles. Grok uses `vibest skill get <name>` instead.
 - `skills/skills.go` embeds the skill bodies for `vibest skill ls` and `vibest skill get`.

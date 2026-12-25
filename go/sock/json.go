@@ -32,6 +32,21 @@ func (o *Object) Get(key string) (any, bool) {
 	return value, ok
 }
 
+func (o *Object) Remove(key string) (any, bool) {
+	value, ok := o.values[key]
+	if !ok {
+		return nil, false
+	}
+	delete(o.values, key)
+	for i, k := range o.keys {
+		if k == key {
+			o.keys = append(o.keys[:i:i], o.keys[i+1:]...)
+			break
+		}
+	}
+	return value, true
+}
+
 func (o *Object) Keys() []string {
 	if o == nil {
 		return nil

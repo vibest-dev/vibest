@@ -66,11 +66,14 @@ func RecordedReleases(method InstallMethod) string {
 }
 
 type ReleaseInfo struct {
-	Version      string
-	Channel      Channel
-	ArchiveName  string
-	ArchiveURL   string
-	ChecksumsURL string
+	Version          string
+	Tag              string
+	Channel          Channel
+	ReleasesBaseURL  string
+	ArchiveName      string
+	ArchiveURL       string
+	ChecksumsURL     string
+	AssetChecksumURL string
 }
 
 func NewReleaseInfo(version string, channel Channel, releasesBaseURL string, target *PlatformTarget) ReleaseInfo {
@@ -78,11 +81,14 @@ func NewReleaseInfo(version string, channel Channel, releasesBaseURL string, tar
 	archiveName := target.ArchiveName()
 	archiveURL := base + "/" + archiveName
 	return ReleaseInfo{
-		Version:      version,
-		Channel:      channel,
-		ArchiveName:  archiveName,
-		ArchiveURL:   archiveURL,
-		ChecksumsURL: base + "/SHA256SUMS",
+		Version:          version,
+		Tag:              "v" + version,
+		Channel:          channel,
+		ReleasesBaseURL:  base,
+		ArchiveName:      archiveName,
+		ArchiveURL:       archiveURL,
+		ChecksumsURL:     base + "/SHA256SUMS",
+		AssetChecksumURL: archiveURL + ".sha256",
 	}
 }
 
@@ -113,6 +119,24 @@ func IsSemver(value string) bool {
 func IsStableSemver(value string) bool {
 	prerelease, ok := parseStrictSemver(value)
 	return ok && prerelease == ""
+}
+
+func ExtractFirstSemver(input string) (string, bool) {
+	for start := 0; start < len(input); start++ {
+		if !isDigit(input[start]) || (start > 0 && isDigit(input[start-1])) {
+			continue
+		}
+		rest := input[start:]
+		end := 0
+		for end < len(rest) && (isASCIIAlnum(rest[end]) || rest[end] == '.' || rest[end] == '-' || rest[end] == '+') {
+			end++
+		}
+		candidate := strings.TrimRight(rest[:end], ".")
+		if IsSemver(candidate) {
+			return candidate, true
+		}
+	}
+	return "", false
 }
 
 func ExtractVersionFromOutput(output string) (string, bool) {

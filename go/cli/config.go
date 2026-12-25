@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -12,10 +11,10 @@ import (
 func configCommand() *Command {
 	return &Command{
 		Name:      "config",
-		About:     "Show the message limit and show or set your default agent, harness and runtime",
-		LongAbout: "Print maxMessagesPerTurn and the defaults a bare vibest uses, from vibest.json: the agent a new session runs as, the harness (the coding CLI the agent runs in) and the runtime where agent terminals open. vibest config set <key> <value> changes one of those three defaults",
+		About:     "Show or set your default agent, harness and runtime",
+		LongAbout: "Print the defaults a bare vibest uses, from vibest.json: the agent a new session runs as, the harness (the coding CLI the agent runs in) and the runtime where agent terminals open. vibest config set <key> <value> changes one",
 		Run:       configShow,
-		Prints:    "plain text: the file the defaults are kept in, one line per default, its key then its value (not set when unset), the queued message limit, then how to set a default",
+		Prints:    "plain text: the file the defaults are kept in, one line per default, its key then its value (not set when unset), then how to set one",
 		Subcommands: []*Command{
 			{
 				Name:  "set",
@@ -40,28 +39,19 @@ func configShow(*Matches) int {
 
 func configLines(home string) []string {
 	defaults := savedDefaults(home)
-	limit := "3"
-	if defaults.hasMessageLimit {
-		if n := defaults.MaxMessagesPerTurn; n != nil && *n >= 1 && *n <= 1<<53-1 {
-			limit = strconv.FormatInt(*n, 10)
-		} else {
-			limit += " (invalid value; expected a positive integer)"
-		}
-	}
 	return []string{
 		"Defaults (" + configShown(home) + "):",
 		"defaultVibestAgent    " + shownSetting(settingOrNil(defaults.DefaultVibestAgent)),
 		"defaultVibestHarness  " + shownSetting(settingOrNil(defaults.DefaultVibestHarness)),
 		"defaultVibestRuntime  " + shownSetting(settingOrNil(defaults.DefaultVibestRuntime)),
-		"maxMessagesPerTurn    " + limit,
-		"Set a default: vibest config set <key> <value>",
+		"Set one: vibest config set <key> <value>",
 	}
 }
 
 func configSet(m *Matches) int {
 	key, _ := m.Value("key")
 	value, _ := m.Value("value")
-	return runUserCommand(func(client *api.Client, ping api.PingResult, _ string) error {
+	return runUserCommand("config set", func(client *api.Client, ping api.PingResult, _ string) error {
 		return setDefault(client, ping, TerminalUI{}, homes.Vibest, key, value)
 	})
 }

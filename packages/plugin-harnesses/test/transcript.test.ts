@@ -1,11 +1,12 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
+import { fileInfo } from "@vibest/core/fakes/files"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
-import { Schema } from "effect"
+import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 
-import { agyTranscript } from "../src/agy-transcript.ts"
+import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { conversation } from "./shown.ts"
@@ -75,7 +76,7 @@ describe("transcript decoders", () => {
       ["user", ["text:Run it again"]],
       ["assistant", ["text:Done again.", "notice:compacted:The conversation was compacted"]],
       ["user", ["text:After compaction"]],
-      ["assistant", ["notice:unsupported:a Claude transcript line vibest cannot read"]],
+      ["assistant", ["notice:unsupported:a Claude transcript line Vibest cannot read"]],
     ])
 
     const thinking = lines.find((line) => line.text.includes("The sum looks wrong."))!
@@ -119,6 +120,79 @@ describe("transcript decoders", () => {
     ])
     assert.lengthOf(await validated(messages), messages.length)
   })
+
+  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background, one that was stopped, and to-dos", () => {
+    const record = (step_index: number, type: string, value: Schema.JsonObject) => ({
+      ref: `k:${step_index}`,
+      text: JSON.stringify({ step_index, type, created_at: "2026-12-25T10:00:00Z", ...value }),
+    })
+
+    const call = (name: string, args: Readonly<Record<string, Schema.Json>>) => ({
+      tool_calls: [
+        { name, args: Object.fromEntries(Object.entries(args).map(([key, value]) => [key, JSON.stringify(value)])) },
+      ],
+    })
+
+    const times = "Created At: 2026-12-25T10:00:00Z\n"
+
+    const steps = [
+      { status: "done", title: "Read" },
+      { status: "in_progress", title: "Change" },
+      { status: "pending", title: "Tell" },
+    ]
+
+    const task =
+      'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
+
+    const messages = agyTranscript([
+      record(0, "PLANNER_RESPONSE", call("edit_file", { Path: "a.ts", Edits: [{ Target: "a", Replacement: "b\nc" }] })),
+      record(1, "GENERIC", { status: "DONE", content: `${times}Made 1 replacement` }),
+      record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
+      record(3, "GENERIC", { status: "RUNNING", content: `${times}Tool is running as a background task` }),
+      record(4, "SYSTEM_MESSAGE", { content: `timestamp=2026-12-25T10:00:15Z content=${task}\nLog: file:///x` }),
+      record(5, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 120", toolSummary: "Watch" })),
+      record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
+      record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
+      record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
+    ])
+
+    assert.deepStrictEqual(conversation(messages), [
+      [
+        "assistant",
+        [
+          `tool:edit_file:output-available:${patch("a.ts", "@@ -1,1 +1,2 @@", "-a", "+b", "+c")}:a.ts`,
+          "edit:a.ts:+2-1",
+          "tool:run_command:output-error:no:Wait",
+          "tool:run_command:output-error:Step was canceled:Watch",
+          "tool:update_steps:output-available:✓ Read\n▸ Change\n○ Tell:To-dos",
+        ],
+      ],
+    ])
+  })
+
+  it.effect(
+    "agy: a picture a tool read is the file its record names, read only when asked for; a missing one is left out",
+    () =>
+      Effect.gen(function* () {
+        const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+        const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
+
+        const written = [
+          line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
+          line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
+        ].join("")
+
+        const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
+        const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
+        const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
+        const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+
+        const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
+        assert.deepStrictEqual(conversation(messages), [["assistant", [step, "file:image/png:/brain/logo.png"]]])
+        assert.deepInclude(messages[0]!.parts[1], { providerMetadata: { vibest: { ref: "k:0.0.file0", size: 2 } } })
+        assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
+      }),
+  )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
     const call = T.toolCall({
@@ -248,19 +322,26 @@ describe("transcript decoders", () => {
     const messages = claudeTranscript([
       record(1, "user", "<bash-input>git status</bash-input>"),
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
-      record(3, "user", "<command-name>/model</command-name>\n<command-args>opus</command-args>"),
-      record(4, "user", "<local-command-stdout>Set model to opus</local-command-stdout>"),
+      record(3, "user", "<command-name>/review</command-name>\n<command-args>12</command-args>"),
+      record(4, "user", "<local-command-stdout>Reviewing</local-command-stdout>"),
+      ...["/compact", "/model", "/effort"].map((name, n) =>
+        record(20 + n, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
+      ),
       record(5, "user", "Run the tests"),
       call(6, "t1", "Bash", { command: "pnpm test\necho done", description: "Run the tests" }),
       failed(9, "t1", "Exit code 2\n1 failed"),
       record(10, "user", [{ type: "text", text: "[Request interrupted by user]" }]),
+      call(11, "t2", "Grep", { path: "src", pattern: "inStock" }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:!git status", "tool:Bash:output-available:clean:git status"]],
-      ["user", ["text:/model opus"]],
+      ["user", ["text:/review 12"]],
       ["user", ["text:Run the tests"]],
-      ["assistant", ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests"]],
+      [
+        "assistant",
+        ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests", "tool:Grep:input-available::inStock"],
+      ],
     ])
 
     const [command] = messages[3]!.parts

@@ -23,8 +23,14 @@ func statusCommand() *Command {
 const loadTimeout = time.Second
 
 func updateNoticeLine(ping *sock.Object, currentVersion string, suppressSession bool) (string, bool) {
-	latest, _ := member(member(ping, "update"), "latest").(string)
-	return update.UpdateNoticeMessage(currentVersion, latest, suppressSession)
+	if suppressSession || ping == nil {
+		return "", false
+	}
+	latest, ok := member(member(ping, "update"), "latest").(string)
+	if !ok || latest == "" || update.CompareVersions(currentVersion, latest) >= 0 {
+		return "", false
+	}
+	return "vibest " + latest + " is available (current: " + currentVersion + "); upgrade with: vibest upgrade", true
 }
 
 func isJSONNumber(value any) bool {

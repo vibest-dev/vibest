@@ -119,14 +119,19 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
 
 const STOPPED = /^\s*⎿\s+Interrupted ·/
 
-const PROMPT = /^\s*>(\s|$)/
+const RULE = /^\s*─{4,}\s*$/
+
+const BOX_RULES = 2
 
 export const agyStopped = (screen: string) => {
   const lines = screen.split("\n")
   const at = lines.findLastIndex((line) => STOPPED.test(line))
 
-  return at >= 0 && lines.slice(at).filter((line) => PROMPT.test(line)).length <= 1
+  return at >= 0 && lines.slice(at).filter((line) => RULE.test(line)).length <= BOX_RULES
 }
+
+export const agyPlanWaits = (screen: string) =>
+  screen.includes("/artifact to review") && /^\s*\? for shortcuts/m.test(screen)
 
 const LINE_KILLS = 40
 
@@ -159,6 +164,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"], stopped: agyStopped },
+  planWaits: agyPlanWaits,
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,

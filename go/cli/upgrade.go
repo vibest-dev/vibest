@@ -342,8 +342,18 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	return nil, errors.New("UpgradeFailed: The command " + shown + " " + reason + ". The vibest at " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(install, reason) + " Once that is fixed, run vibest upgrade again")
 }
 
+func lowerASCIIBytes(text string) string {
+	lower := []byte(text)
+	for i, b := range lower {
+		if b >= 'A' && b <= 'Z' {
+			lower[i] = b + 'a' - 'A'
+		}
+	}
+	return string(lower)
+}
+
 func permissionFix(install update.PackageInstall, output string) string {
-	lower := sock.LowerASCII(output)
+	lower := lowerASCIIBytes(output)
 	if strings.Contains(lower, "eacces") || strings.Contains(lower, "permission denied") {
 		return " It may not write there as you; install it as root with: " + update.AsRoot(install.Bin.Dir, install.Shown()) + ", then run vibest upgrade to move vibestd and the agents onto it."
 	}
@@ -657,13 +667,13 @@ func runCaptured(install update.PackageInstall, args []string) (string, error) {
 	err := command.Run()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		text := sock.LossyUTF8([]byte(stdout.String())) + sock.LossyUTF8([]byte(stderr.String()))
+		text := lossyString([]byte(stdout.String())) + lossyString([]byte(stderr.String()))
 		return "", fmt.Errorf("%s\n(exit %d)", strings.TrimRightFunc(text, unicode.IsSpace), childExitCode(exitErr))
 	}
 	if err != nil {
 		return "", errors.New(program + ": " + childSpawnFailure(err))
 	}
-	return sock.LossyUTF8([]byte(stdout.String())), nil
+	return lossyString([]byte(stdout.String())), nil
 }
 
 func takeUpgradeLock(home string, progress *progressLine) (*os.File, bool, error) {

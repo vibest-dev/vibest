@@ -41,12 +41,31 @@ func parseUint(text string, base int) (uint64, error) {
 }
 
 func parseContentLength(value string) (uint64, bool) {
-	parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return 0, false
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if !isDigit(trimmed[i]) {
+			return 0, false
+		}
+	}
+	parsed, err := strconv.ParseUint(trimmed, 10, 64)
 	return parsed, err == nil
 }
 
 func methodExpectsContentLength(method string) bool {
 	return strings.EqualFold(method, "POST") || strings.EqualFold(method, "PUT") || strings.EqualFold(method, "PATCH")
+}
+
+func asciiLower(text string) string {
+	out := []byte(text)
+	for i, b := range out {
+		if b >= 'A' && b <= 'Z' {
+			out[i] = b + 'a' - 'A'
+		}
+	}
+	return string(out)
 }
 
 type validatedRequestHead struct {
@@ -300,7 +319,7 @@ func (head *responseHead) addHeader(line string) error {
 	if !found {
 		return httpError("malformed HTTP response header")
 	}
-	name := sock.LowerASCII(strings.TrimSpace(rawName))
+	name := asciiLower(strings.TrimSpace(rawName))
 	if name == "" {
 		return httpError("empty HTTP response header name")
 	}

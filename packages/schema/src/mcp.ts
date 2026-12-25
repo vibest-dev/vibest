@@ -225,6 +225,16 @@ export const EventMessage = Schema.Union([
 
 export type EventMessage = typeof EventMessage.Type
 
+export const ResourceInfo = Schema.Struct({
+  server: ServerName,
+  name: Schema.String,
+  uri: Schema.String,
+  description: Schema.optional(Schema.String),
+  mimeType: Schema.optional(Schema.String),
+}).annotate({ identifier: "McpResourceInfo" })
+
+export type ResourceInfo = typeof ResourceInfo.Type
+
 export const CallContentText = Schema.Struct({
   type: Schema.Literal("text"),
   text: Schema.String,

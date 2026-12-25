@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Config } from "@vibest/core/config"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
@@ -41,7 +40,6 @@ const memory = () =>
     ]),
     {
       replacements: [
-        Config.node.replace(Config.testLayer()),
         Identity.node.replace(testIdentityLayer),
         PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
         PlatformNode.secureRandom.replace(fakeRandom),

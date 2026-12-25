@@ -512,7 +512,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S70",
     title:
-      "three long sends from the root session and three long sends from the user to a busy Pi subagent: the root session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
+      "three sends from the root session and three from the user to a busy Pi subagent: the root session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -521,7 +521,6 @@ const checks: ReadonlyArray<Check> = [
       let session = ""
       const tasks = ["first", "second", "third"]
       const userTasks = ["ufirst", "usecond", "uthird"]
-      const report = (task: string) => `${ask(task)}\n${"x".repeat(5600)}`
 
       const sendsFrom = (sub: string, sender: "session" | "user") =>
         rows<{ status: string; execution: number | null }>(
@@ -543,7 +542,7 @@ const checks: ReadonlyArray<Check> = [
         const spilled = await fs.readFile(file!, "utf8")
 
         for (const task of batch)
-          expect(spilled.includes(report(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
+          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
       }
 
       try {
@@ -552,9 +551,9 @@ const checks: ReadonlyArray<Check> = [
         const sub = await runSub(w, m.repo, session, model.url, "pi-spill-sub", ask("busy"))
         await until("the subagent's execution held", () => model.held() > 0, 60_000)
 
-        for (const task of tasks) await w.okViaEntry(["send", sub, "--", report(task)], { cwd: m.repo })
+        for (const task of tasks) await w.okViaEntry(["send", sub, "--", ask(task)], { cwd: m.repo })
 
-        for (const task of userTasks) await w.ok(["send", sub, "--", report(task)], { cwd: m.repo })
+        for (const task of userTasks) await w.ok(["send", sub, "--", ask(task)], { cwd: m.repo })
         expect(
           allSends(sub).filter((s) => s.status === "pending").length === 6,
           `the six sends are not all pending while the subagent is busy: ${JSON.stringify(allSends(sub))}`,

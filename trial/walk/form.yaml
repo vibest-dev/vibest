@@ -1,0 +1,36 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Open a form
+- extendedWaitUntil:
+    visible:
+      id: session-ask
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-form-in-chat
+- launchApp
+- extendedWaitUntil:
+    visible: "How long should somebody stay signed in.*"
+    timeout: 60000
+- takeScreenshot: ${WHO}-form-at-home
+- tapOn: Attention
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-form-in-attention
+- tapOn: "How long should somebody stay signed in.*"
+- extendedWaitUntil:
+    visible: 30 days
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-form
+- tapOn: 30 days
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-form-sent
+- runFlow: common/open.yaml
+- extendedWaitUntil:
+    visible: 'Understood: .Keep people signed in for 30 days.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-form-answered

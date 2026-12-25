@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -71,11 +72,14 @@ const (
 	ErrTimeout
 	ErrTagged
 	ErrStatus
+	ErrInvalidURL
 	ErrInvalidHeader
+	ErrSerialize
 	ErrDecode
 	ErrSseProtocol
 	ErrSseFailure
 	ErrServerUnavailable
+	ErrIO
 )
 
 type ApiError struct {
@@ -101,7 +105,7 @@ func ApiErrorFromResponse(status int, body []byte) *ApiError {
 	if tagged, ok := TaggedErrorFromResponse(status, body); ok {
 		return &ApiError{Kind: ErrTagged, Tagged: tagged}
 	}
-	bodyText := sock.LossyUTF8(body)
+	bodyText := lossyUTF8(body)
 	message := ""
 	if parsed, err := sock.ParseJSON(body); err == nil {
 		if object, ok := asObject(parsed); ok {
@@ -116,6 +120,23 @@ func ApiErrorFromResponse(status int, body []byte) *ApiError {
 		}
 	}
 	return &ApiError{Kind: ErrStatus, Status: status, Message: message, Body: bodyText}
+}
+
+func lossyUTF8(data []byte) string {
+	if utf8.Valid(data) {
+		return string(data)
+	}
+	var out strings.Builder
+	for len(data) > 0 {
+		r, size := utf8.DecodeRune(data)
+		if r == utf8.RuneError && size == 1 {
+			out.WriteRune(utf8.RuneError)
+		} else {
+			out.Write(data[:size])
+		}
+		data = data[size:]
+	}
+	return out.String()
 }
 
 func (e *ApiError) StatusCode() (int, bool) {
@@ -150,8 +171,12 @@ func (e *ApiError) Error() string {
 		return e.Tagged.Error()
 	case ErrStatus:
 		return "HttpError: " + statusLine(e.Status, e.Body)
+	case ErrInvalidURL:
+		return "InvalidUrl: " + e.Detail
 	case ErrInvalidHeader:
 		return "InvalidHeader: " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
+	case ErrSerialize:
+		return "InvalidRequest: Failed to serialize " + e.Context + ": " + e.Source.Error()
 	case ErrDecode:
 		return "InvalidResponse: Failed to decode " + e.Context + ": " + e.Source.Error()
 	case ErrSseProtocol:
@@ -167,6 +192,8 @@ func (e *ApiError) Error() string {
 		return "StreamFailed: " + e.Event + ": " + data
 	case ErrServerUnavailable:
 		return "ServerUnavailable: " + e.Message
+	case ErrIO:
+		return "IoError: " + sock.OSErrorText(e.Source)
 	}
 	return e.Detail
 }

@@ -284,3 +284,5 @@ export const connectPipe = (socket: Socket.Socket) =>
   pipeHttpClient(socket).pipe(
     Effect.flatMap((httpClient) => HttpApiClient.makeWith(VibestApi, { httpClient, baseUrl: PIPE_BASE })),
   )
+
+export type PipeClient = Effect.Success<ReturnType<typeof connectPipe>>
