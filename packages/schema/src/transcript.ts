@@ -2,6 +2,7 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
+import { isJsonObject } from "./json.ts"
 import { InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
@@ -257,8 +258,6 @@ export const notice = (kind: typeof NoticeKind.Type, text: string): Part => ({
   type: "data-vibest-notice",
   data: { kind, text },
 })
-
-const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 export const field = (input: Schema.Json | undefined, keys: ReadonlyArray<string>) => {
   const record = isJsonObject(input) ? input : {}
