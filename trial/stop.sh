@@ -11,9 +11,9 @@ fi
 sh "$(dirname "$0")/try.sh" sh -c '
   vibest server stop
   hc ls --json | jq -r ".terminals[].address" | while read -r terminal; do
-    hc kill "$terminal"
+    hc kill "$terminal" > /dev/null
   done
-  hc server stop
+  hc server stop > /dev/null
 '
 cd /
 rm -rf /tmp/vibest-folder-trial

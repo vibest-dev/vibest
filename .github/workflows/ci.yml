@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   trial:
-    name: trial · darwin-arm64
+    name: trial walk · darwin-arm64
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       TERM: xterm-256color
@@ -21,28 +21,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Build
-        run: |
-          pnpm run build
-          pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target darwin-arm64 --no-wrapper --archives dist/github
-          shasum -a 256 packages/cli/dist/github/vibest-darwin-arm64.tar.gz
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: vibest-folder-trial
-          path: packages/cli/dist/github/vibest-darwin-arm64.tar.gz
-          if-no-files-found: error
-          retention-days: 14
       - uses: ./.github/actions/e2e-tools
-      - name: P17
-        id: p17
-        continue-on-error: true
-        run: pnpm run e2e --no-cache --jobs 1 P17
       - name: Walk through the trial as its steps say
-        if: always()
         run: |
           mkdir -p "$HOME/.local/bin" "$HOME/.pi/agent" "$HOME/.config/shell"
-          sum=$(shasum -a 256 packages/cli/dist/github/vibest-darwin-arm64.tar.gz | cut -d' ' -f1)
-          sed -i '' -e "s/^run=.*/run=$GITHUB_RUN_ID/" -e "s/^sum=.*/sum=$sum/" trial/try.sh
           sed -i '' -e "s#sh /[^ ;]*/folder-projects-trial/#sh $PWD/trial/#" trial/steps.md
           printf '#!/bin/sh\necho "$@" >> "$HOME/installed-vibest-called"\n' > "$HOME/.local/bin/vibest"
           chmod +x "$HOME/.local/bin/vibest"
@@ -50,28 +32,31 @@ jobs:
           echo '. "$HOME/.config/shell/env.sh"' > "$HOME/.zshenv"
           echo "PS1='owner %# '" > "$HOME/.zshrc"
           echo '{"providers":{"tcpa":{"baseUrl":"http://127.0.0.1:8787/v1","apiKey":"fake","api":"openai-completions","models":[{"id":"glm-5.4","contextWindow":100000,"maxTokens":1000}]}}}' > "$HOME/.pi/agent/models.json"
+          hc server start
+          hc run --bg sleep 1000
           bun trial/model.ts > model.txt 2>&1 &
           sleep 3
           touch before
           code=0
           expect trial/walk.exp trial/steps.md > /dev/null || code=$?
           echo "=== walk ended with $code"
-          perl -pe 's/\e\[[0-9;?<>=]*[ -\/]*[@-~]//g; s/\e[\]P_][^\a\e]*(\a|\e\\)//g; s/\r/\n/g' walk.txt | grep -v '^ *$' | uniq
+          perl -pe 's/\e\[[0-9;?<>=]*[ -\/]*[@-~]//g; s/\e[\]P_][^\a\e]*(\a|\e\\)//g; s/\r/\n/g' walk.txt | grep -v '^ *$' | uniq | tail -40 | cut -c1-300
           echo "=== seen"; cat seen.txt || true
-          echo "=== model"; cat model.txt
+          echo "=== model"; cut -c1-300 model.txt
           echo "=== installed vibest called"; cat "$HOME/installed-vibest-called" || true
           echo "=== written in the home folder"
-          find "$HOME" -newer before -type f \( -path "$HOME/.*" -o -path "$HOME/Library/*" \) -not -path "$HOME/.cache/*" 2>/dev/null | head -60
-          echo "=== left"; ls -la /tmp/vibest-folder-trial || true
-          pgrep -lf 'vibestd|herdr-core|/pi|hc ' || true
+          find "$HOME" -newer before -type f -path "$HOME/.*" -not -path "$HOME/.cache/*" 2>/dev/null | head -60
+          echo "=== left"; ls -la /tmp/vibest-folder-trial "${TMPDIR:-/tmp}"/vibest* || true
+          pgrep -lf 'vibestd|folder-trial|extension.mjs' || true
+          echo "=== the other core still runs"; hc ls
           exit $code
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: trial-evidence
           path: |
-            e2e/evidence
             walk.txt
+            seen.txt
             model.txt
           if-no-files-found: ignore
           retention-days: 7
