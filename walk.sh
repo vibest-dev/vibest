@@ -82,6 +82,7 @@ cd "$OUT/$1/$2"
 ffmpeg -hide_banner -loglevel error -nostdin -framerate 4 -i "$3-%04d.png" -vf 'fps=12,format=yuv420p' -c:v libx264 -threads 2 -preset veryfast -crf 18 "$3.mp4"
 
 SH
+if [ "$1" = first ]; then
 command -v ffmpeg || brew install ffmpeg
 base=5447d71093015fb700b59efc8dd1baed8f4a8237
 changed=$(git diff --relative --name-only "$base" HEAD -- .)
@@ -92,10 +93,15 @@ git restore --source=HEAD --worktree -- $changed
 cargo build --locked -p vibest-desktop
 cp target/debug/vibest-desktop "$D/after"
 cargo build --locked --manifest-path "$HOME"/.cargo/git/checkouts/rune-*/591bc51/Cargo.toml --target-dir "$HOME/i663-cli" -p rune-cli
+python3 "$D/see.py" before light split
+bash "$D/video" before light split
+exit 0
+fi
 fail=0
 for stage in before after; do
  for name in split vertical zoom tabs pull changes opening programs form form-scroll plain look auto radio; do
   for theme in light dark; do
+    if [ "$stage/$theme/$name" = before/light/split ]; then continue; fi
     if python3 "$D/see.py" "$stage" "$theme" "$name"; then
       bash "$D/video" "$stage" "$theme" "$name" || fail=1
     else
