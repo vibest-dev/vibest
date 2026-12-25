@@ -10,6 +10,7 @@ use vibest_api::types::{
 use crate::harness::{harness_changed, without_harness_list};
 use crate::model::{
     AgentStatus, HERE_WITHIN, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected,
+    session_key,
 };
 use crate::project_tabs::session_tab_key;
 
@@ -23,6 +24,7 @@ pub enum List {
     Projects,
     /// With their statuses.
     Sessions,
+    Earlier,
     Harnesses,
     Attention,
     Automations,
@@ -35,6 +37,7 @@ impl List {
         match self {
             List::Projects => "projects",
             List::Sessions => "sessions",
+            List::Earlier => "earlier agents",
             List::Harnesses => "harnesses",
             List::Attention => "attention",
             List::Automations => "automations",
@@ -47,6 +50,7 @@ pub fn empty_state(note: &str) -> Watched {
     Watched {
         projects: vec![],
         sessions: vec![],
+        earlier: HashMap::new(),
         local_environment_id: None,
         environments: vec![],
         local_kind: None,
@@ -83,10 +87,6 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
     }
 }
 
-fn gone(s: &SessionInfo) -> bool {
-    matches!(s.state, SessionState::Stopped | SessionState::Archived)
-}
-
 fn with_status(sessions: &mut [Session], status: &SessionStatus) {
     for s in sessions
         .iter_mut()
@@ -107,9 +107,22 @@ fn upsert<T>(list: &mut Vec<T>, next: T, same: impl Fn(&T) -> bool) {
     }
 }
 
-fn upsert_session(list: &mut Vec<Session>, next: Session) {
-    let (environment_id, session_id) = (next.environment_id().to_string(), next.id().to_string());
-    upsert(list, next, |s| s.is(&environment_id, &session_id));
+fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>) {
+    let same = |each: &Session| each.is(&s.environment_id, &s.session_id);
+    let prev = before.unwrap_or(&state.sessions).iter().find(|each| same(each));
+    let next = session(s, state.local_environment_id.as_deref(), prev);
+    if next.is_live() {
+        state.earlier.remove(&next.key());
+        upsert(&mut state.sessions, next, same);
+    } else {
+        state.sessions.retain(|each| !same(each));
+        state.earlier.insert(next.key(), next.into());
+    }
+}
+
+fn remove_session(state: &mut Watched, at: &str, id: &str) {
+    state.sessions.retain(|s| !s.is(at, id));
+    state.earlier.remove(&session_key(at, id));
 }
 
 fn upsert_project(list: &mut Vec<Project>, project: &ProjectInfo, environment_id: &str, now: i64) {
@@ -132,7 +145,7 @@ fn unread(state: &mut Watched, environment_id: &str) {
 fn without_environment(state: &mut Watched, environment_id: &str) {
     unread(state, environment_id);
     state.projects.retain(|p| p.environment_id != environment_id);
-    state.sessions.retain(|s| s.environment_id() != environment_id);
+    state.keep_sessions(|s| s.environment_id() != environment_id);
 }
 
 fn turn_ended(
@@ -227,7 +240,7 @@ pub fn with_inventory(state: &mut Watched, local_environment_id: &str, environme
     state.environments = environments.to_vec();
     state.harnesses.clear();
     state.lists.clear();
-    state.sessions.retain(|s| known.contains(s.environment_id()));
+    state.keep_sessions(|s| known.contains(s.environment_id()));
     state.projects.retain(|p| known.contains(p.environment_id.as_str()));
     state.replies.retain(|r| known.contains(r.environment_id.as_str()));
     state.issues.retain(|i| known.contains(i.environment_id.as_str()));
@@ -243,13 +256,34 @@ pub fn projects_read(state: &mut Watched, environment_id: &str, projects: &[Proj
 pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo], statuses: &[SessionStatus]) {
     let before = state.sessions.clone();
     state.sessions.retain(|s| s.environment_id() != environment_id);
-    let local = state.local_environment_id.clone();
-    for s in sessions.iter().filter(|s| !gone(s)) {
-        let prev = before.iter().find(|b| b.is(&s.environment_id, &s.session_id));
-        upsert_session(&mut state.sessions, session(s, local.as_deref(), prev));
+    for s in sessions
+        .iter()
+        .filter(|s| !matches!(s.state, SessionState::Stopped | SessionState::Archived))
+    {
+        put_session(state, s, Some(&before));
     }
     for status in statuses {
         with_status(&mut state.sessions, status);
+    }
+}
+
+/// History is a separate, slower read. Its copy of the running sessions must not replace the live list.
+pub fn earlier_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo]) {
+    state.earlier.retain(|_, s| s.environment_id() != environment_id);
+    let running: HashSet<_> = state
+        .sessions
+        .iter()
+        .filter(|s| s.environment_id() == environment_id)
+        .map(Session::id)
+        .collect();
+    for info in sessions {
+        if info.state == SessionState::Archived || running.contains(info.session_id.as_str()) {
+            continue;
+        }
+        let earlier = session(info, state.local_environment_id.as_deref(), None);
+        if !earlier.is_live() {
+            state.earlier.insert(earlier.key(), earlier.into());
+        }
     }
 }
 
@@ -286,29 +320,24 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
-            if gone(s) {
-                state.sessions.retain(|each| !each.is(&s.environment_id, &s.session_id));
+            if s.state == SessionState::Archived {
+                remove_session(state, &s.environment_id, &s.session_id);
             } else {
-                let prev = state
-                    .sessions
-                    .iter()
-                    .find(|each| each.is(&s.environment_id, &s.session_id));
-                let next = session(s, state.local_environment_id.as_deref(), prev);
-                upsert_session(&mut state.sessions, next);
+                put_session(state, s, None);
             }
         }
         Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
         Event::SessionRemoved(e) => {
-            state.sessions.retain(|s| !s.is(&e.environment_id, &e.data.session_id));
+            remove_session(state, &e.environment_id, &e.data.session_id);
         }
         Event::ProjectRemoved(e) => {
             let (project_id, environment_id) = (e.data.project_id.as_str(), e.environment_id.as_str());
             state
                 .projects
                 .retain(|p| !(p.id() == project_id && p.environment_id == environment_id));
-            state
-                .sessions
-                .retain(|s| !(s.session.project_id.as_str() == project_id && s.environment_id() == environment_id));
+            state.keep_sessions(|s| {
+                !(s.session.project_id.as_str() == project_id && s.environment_id() == environment_id)
+            });
         }
         Event::EnvironmentUpdated(e) => {
             let mut next = e.data.environment.clone();
@@ -469,7 +498,7 @@ pub fn news_of(event: &Event) -> Option<News> {
 fn changes(event: &Event, list: &List) -> bool {
     match list {
         List::Projects => matches!(event, Event::ProjectUpdated(_) | Event::ProjectRemoved(_)),
-        List::Sessions => matches!(
+        List::Sessions | List::Earlier => matches!(
             event,
             Event::SessionUpdated(_)
                 | Event::SessionStatus(_)
@@ -585,6 +614,62 @@ mod tests {
     }
 
     #[test]
+    fn earlier_agents_are_found_by_project_until_resumed_or_archived() {
+        use crate::groups::{earlier_agents, project_groups};
+        let here = "00000000-0000-4000-8000-000000000001";
+        let mut state = empty_state("");
+        let project = |n| format!("prj_{n:012}FixtureFixture");
+        let projects = [1, 2].map(|n| {
+            serde_json::from_value(json!({
+                "projectId": project(n), "directory": format!("/work/p{n}"), "archivedAt": null, "repositories": []
+            }))
+            .unwrap()
+        });
+        projects_read(&mut state, here, &projects, 0);
+        let info = |n, in_project, status, at| {
+            serde_json::from_value::<SessionInfo>(json!({
+                "sessionId": format!("ses_{n:012}FixtureFixture"), "environmentId": here, "projectId": project(in_project),
+                "parentSessionId": null, "title": format!("Agent {n}"), "agent": "general", "harness": "pi",
+                "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": null,
+                "to": [], "task": null, "execution": null, "state": status, "createdAt": 1, "activeAt": at,
+            })).unwrap()
+        };
+        let sessions = [
+            info(1, 1, "open", 1),
+            info(2, 2, "stopped", 3),
+            info(3, 1, "stopped", 4),
+            info(4, 1, "archived", 5),
+        ];
+        sessions_read(&mut state, here, &sessions, &[]);
+        earlier_read(&mut state, here, &sessions);
+        let groups = project_groups(&state);
+        assert!(
+            groups
+                .iter()
+                .all(|group| group.tops.is_empty() && group.sessions.is_empty())
+        );
+        let earlier = earlier_agents(&groups);
+        let titles: Vec<_> = earlier.iter().map(|(_, s)| s.session.title.as_str()).collect();
+        assert_eq!(titles, ["Agent 3", "Agent 2", "Agent 1"]);
+        let shop = earlier[0].0;
+        assert_eq!(shop.earlier.len(), 2);
+        assert_eq!(shop.earlier[1].session.title, "Agent 1");
+        let mut list = crate::agent_tree::Earlier::default();
+        list.toggle(shop.key.clone());
+        let (rows, more) = list.rows(shop, "agent 1");
+        assert!(!more);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].card.session.session.title, "Agent 1");
+        for changed in [info(3, 1, "running", 6), info(2, 2, "archived", 7)] {
+            apply_event(&mut state, &event("session.updated", json!({ "session": changed })), 0);
+        }
+        assert_eq!(state.sessions.len(), 1);
+        assert_eq!(state.sessions[0].session.title, "Agent 3");
+        assert_eq!(state.earlier.len(), 1);
+        assert!(state.earlier.contains_key(&session_key(here, &sessions[0].session_id)));
+    }
+
+    #[test]
     fn a_session_its_agent_left_has_ended_and_stays_listed() {
         let here = "00000000-0000-4000-8000-000000000001";
         let id = "ses_000000000001FixtureFixture";
@@ -600,7 +685,7 @@ mod tests {
                 "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });
             apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
-            assert_eq!(state.sessions.len(), 1);
+            assert_eq!(state.sessions.len() + state.earlier.len(), 1);
             has_ended(&state, &session_tab_key(here, id))
         };
         let execution =

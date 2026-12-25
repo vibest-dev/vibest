@@ -24,9 +24,6 @@ const (
 	OutputJSON Output = iota
 	OutputTerminal
 	OutputNone
-	OutputArray
-	OutputObject
-	OutputPage
 )
 
 type Endpoint struct {

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -27,12 +26,6 @@ var (
 
 func guidance(tag, message, action, actionBy string) string {
 	return (&api.TaggedError{Tag: tag, Message: message, Action: action, ActionBy: actionBy}).Error()
-}
-
-type validationError string
-
-func (e validationError) Error() string {
-	return string(e)
 }
 
 type bridgeError string
@@ -184,8 +177,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 	var zero T
 	requestID := newRequestID()
 	value, err := f(client, ping, requestID)
-	var validation validationError
-	if err != nil && !errors.As(err, &validation) && retriable(err) {
+	if err != nil && retriable(err) {
 		retryPing, ok := awaitServerPing(client.WithHeaders(api.ProtocolOnly()))
 		if !ok {
 			dispatchAPIError(err)
@@ -195,10 +187,6 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 	}
 	if err == nil {
 		return value, true
-	}
-	if errors.As(err, &validation) {
-		exitWith(validation)
-		return zero, false
 	}
 	dispatchAPIError(err)
 	return zero, false
@@ -297,10 +285,6 @@ func answered(response *sock.Response, err error, socket string) ([]byte, error)
 	return nil, errors.New(rawErrorLine(api.ApiErrorFromResponse(response.Status, response.Body)))
 }
 
-func socketRequest(caller CallerContext, method, route string) (*sock.Response, error) {
-	return sendSocketRequest(socketPath(), caller, method, route, nil)
-}
-
 func requestAt(caller CallerContext, method, route string) ([]byte, error) {
 	socket := socketPath()
 	response, err := sendSocketRequest(socket, caller, method, route, nil)
@@ -333,7 +317,7 @@ func answerAs[T any](data []byte, err error) ([]byte, T, error) {
 	if err != nil {
 		return nil, value, err
 	}
-	if json.Unmarshal(data, &value) != nil {
+	if api.Decode(data, &value) != nil {
 		return nil, value, bridgeError(malformedResponse)
 	}
 	return data, value, nil
