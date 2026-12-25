@@ -101,6 +101,22 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
+    "a report during the turn of a message sent again proves that one only: the first still waits",
+    Effect.gen(function* () {
+      const grok = yield* idleGrok
+      yield* grok.take("GO ON")
+      yield* grok.confirmTimeout
+      yield* grok.take("GO ON")
+      yield* grok.reports("GO ON")
+      yield* grok.ends("went on")
+      assert.strictEqual(yield* grok.reply, "went on")
+      assert.deepStrictEqual(yield* grok.handed, [["GO ON", "delivered"]])
+      assert.deepStrictEqual(yield* grok.waiting, ["GO ON"])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
     "a message the harness never reported still waits after another prompt was answered, and the person can take it back",
     Effect.gen(function* () {
       const grok = yield* idleGrok
