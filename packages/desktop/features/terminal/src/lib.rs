@@ -396,7 +396,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
         .open
         .then(|| find::bar(id, &pane.find, now.search, size.0, &p, &k));
     // What is typed into the bar stays out of the terminal, so it stands beside it.
-    el().size(size.0, size.1).child(terminal).children(bar)
+    app.listen_to(el().size(size.0, size.1), |command| command.group() == "Terminal")
+        .child(terminal)
+        .children(bar)
 }
 
 /// Where the input method shows what it offers, and what it is composing there.
