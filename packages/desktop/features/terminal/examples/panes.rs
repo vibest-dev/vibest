@@ -16,6 +16,7 @@ mod fonts;
 
 use rune::{AppSpec, Cx, El, Family, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
 use rune_kit::KitCx as _;
+use vibest_client::store::PanelMode;
 use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_terminal::cores::Cores;
@@ -116,7 +117,7 @@ fn page(app: &App, cx: &mut Cx<App>) -> El {
                 Some(at) => (EDGE + column + GAP, EDGE + at as f32 * (part + GAP), part),
             };
             let pane = el().absolute(x, y).size(column, tall).radius(RADIUS).clip_soft(0.0);
-            pane.child(view(app, cx, id, (column, tall)))
+            pane.child(view(app, cx, id, (column, tall), (true, PanelMode::Split)))
         });
         let panes: Vec<El> = panes.collect();
         let page = app.listen(el().size(width, height)).children(panes);

@@ -17,7 +17,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{corner_bar, icon_button};
+use vibest_ui::parts::{bar, icon_button};
 use vibest_ui::style::{BODY, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, SECTION_MEDIUM, SIDEBAR_FOOTER};
 use vibest_ui::theme::Palette;
 
@@ -107,7 +107,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     col()
         .w_full()
         .h_full()
-        .child(col().w_full().pt(EDGE).window_drag().child(corner_bar(cx, true)))
+        // The button that hides it stands over it, in the window.
+        .child(col().w_full().pt(EDGE).window_drag().child(bar()))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
         .child(footer(&k))

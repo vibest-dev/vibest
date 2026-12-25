@@ -5,10 +5,8 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, MenuItem,
-};
+use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
@@ -70,25 +68,11 @@ pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
         .offset_motion(motion::glide(motion::MEDIUM))
 }
 
-/// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
+/// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
     (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
-}
-
-/// The bar at the window's upper left corner, with the button that hides or shows the sidebar beside the traffic lights.
-/// It is the sidebar's, and the first pane's while the sidebar is hidden: the button stays in its place when it is
-/// pressed.
-pub fn corner_bar(cx: &Cx<App>, is_open: bool) -> El {
-    let (glyph, label, key) = match is_open {
-        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar", "hide-sidebar"),
-        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar", "show-sidebar"),
-    };
-    let toggle = icon_button(glyph, label, false).on_press(|app: &mut App, tx: &mut Tx| {
-        app.run("sidebar.toggle", tx);
-    });
-    bar().pl(beside_lights(cx)).child(toggle.build(&cx.kit()).key(key))
 }
 
 /// A square button with an icon in it; `on` shows it pressed.

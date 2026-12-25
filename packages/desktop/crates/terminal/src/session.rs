@@ -136,7 +136,8 @@ impl Fit {
 #[derive(Clone, Debug)]
 pub enum Command {
     Look(Look),
-    Fit(Fit),
+    /// The size of its pane, and how long the pane takes to get there when something slides beside it.
+    Fit(Fit, Option<Duration>),
     /// Takes the size back from the window that decides it.
     TakeSize,
     /// Whether it is on screen. A hidden terminal stays attached, and starts nothing.
