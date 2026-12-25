@@ -241,7 +241,7 @@ mod tests {
         );
         let rows = turn_rows(over, |_| true);
         assert_eq!(rows[1].line, Line::Worked("Worked for 20s · 2 steps".into()));
-        let steps: Vec<_> = rows.iter().filter_map(|row| match &row.line {
+        let steps = rows.iter().filter_map(|row| match &row.line {
             Line::Item(Item::Step(step), _) => Some((step.part.as_str(), step.state, step.exit_code, step.lines)),
             _ => None,
         });

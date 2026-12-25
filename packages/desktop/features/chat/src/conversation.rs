@@ -171,7 +171,7 @@ impl Page {
     }
 
     /// The parts of the opened lines that were not asked for yet. The store reads them again when they change.
-    fn unread_parts(&mut self) -> Vec<String> {
+    pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
             Line::Item(Item::Step(step), _) => Some(step.part.clone()),
@@ -188,7 +188,7 @@ impl Page {
     }
 
     /// Shows what was read since; false when that is nothing.
-    fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a SessionTranscriptPart>) -> bool {
+    pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a SessionTranscriptPart>) -> bool {
         let mut is_new = false;
         for (part, shown) in &mut self.shown {
             is_new |= read(part).is_some_and(|read| shown.take(read));
