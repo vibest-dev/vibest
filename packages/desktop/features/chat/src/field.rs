@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use rune::{Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
-use vibest_api::types::SessionTranscriptWaiting;
+use vibest_api::types::SessionInboxMessage;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::attention::one_line;
@@ -83,7 +83,7 @@ fn queue(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
 
 /// One of somebody else says whose it is. One that was not delivered says why, and the person's own goes back into the
 /// field.
-fn message(pane: &str, message: &SessionTranscriptWaiting, k: &Kit, p: &Palette) -> El {
+fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
     let id = message.message_id;
     let words = text(one_line(&message.text)).font(BODY).color(p.muted).truncate();
     let line = row()
