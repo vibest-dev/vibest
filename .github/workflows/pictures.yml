@@ -43,7 +43,7 @@ jobs:
   iphone:
     needs: plan
     if: needs.plan.outputs.iphone == 'true'
-    runs-on: macos-26
+    runs-on: macos-26-intel # GitHub seldom has an Apple silicon machine to give
     timeout-minutes: 75
     env:
       REQUEST: .kit/${{ needs.plan.outputs.request }}
