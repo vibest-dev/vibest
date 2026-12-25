@@ -16,6 +16,9 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
 - **first message**: Vibest supplies `agy --prompt-interactive <message>` on launch, including a resume in a new terminal.
 - **typed messages**: Vibest types later messages without clearing the box. A draft may be sent with the message.
   After an observed stop, `Ctrl+E` and 40 `Ctrl+U` presses can erase a draft. See [typed delivery](../../docs/features/inbox.md#s80-a-typed-message-does-not-clear-the-box-first).
+- **a plan to review**: agy ends its turn and reports `blocked`. The definition's `planWaits` reads the plan from the
+  screen (`/artifact to review` above the box, `? for shortcuts` below it), and vibestd types only what the person
+  wrote. See [H10](../../docs/features/harnesses.md#h10-an-agy-session-runs-on-its-reports).
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
   conversation the process reports goes to vibestd, and one that starts after a `Stop` of it (`/clear`).
 

@@ -31,10 +31,11 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import { PlanReview } from "./plan-review.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
+import { CONFIRM_TIMEOUT, confirmLeft, showsPlan } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -53,6 +54,7 @@ export const make = Effect.gen(function* () {
   const { track } = sessionLive
   const locks = yield* SessionLocks.Service
   const delivery = yield* Delivery.Service
+  const planReview = yield* PlanReview.Service
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
   const { finishArchive } = yield* Archive.Service
@@ -71,6 +73,7 @@ export const make = Effect.gen(function* () {
         yield* reactor.cancel(`miss:${id}`)
         yield* reactor.cancel(`claim:${id}`)
         yield* sessionLive.forget(id)
+        yield* planReview.watch(id, undefined)
       }),
     )
 
@@ -111,6 +114,17 @@ export const make = Effect.gen(function* () {
     if (state === "blocked" || session.status === "blocked") yield* Ref.set(r.blockedAt, yield* Clock.currentTimeMillis)
 
     if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
+    const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
+    yield* planReview.watch(
+      id,
+      state !== "blocked" || terminal === undefined || planWaits === undefined
+        ? undefined
+        : Effect.zipWith(
+            showsPlan(h, terminal, planWaits),
+            sessionStore.openExecution(id),
+            (shows, execution) => shows && execution === undefined,
+          ),
+    )
 
     const exited =
       state === undefined &&
@@ -392,6 +406,7 @@ export const node = LayerNode.make({
     Identity.node,
     Inbox.node,
     Launcher.node,
+    PlanReview.node,
     Processes.node,
     Runtimes.node,
     Screen.node,
