@@ -94,7 +94,7 @@ export const signIn = async (
   if (invite === null)
     throw refusal(
       "other",
-      "This is not a code of Vibest. Run vibest device add on the computer and scan what it shows.",
+      "This is not a code of Vibest. Run `vibest device add` on the computer and scan what it shows.",
     )
 
   if ("computer" in invite) return invite.computer
@@ -108,15 +108,20 @@ export const signIn = async (
     })
 
     if (response.status === 410)
-      throw refusal("code", "This code was used or is too old. Run vibest device add on the computer for a new one.")
+      throw refusal("code", "This code was used or is too old. Run `vibest device add` on the computer for a new one.")
 
     if (!response.ok) throw new SignInFailed(problemOf({ status: response.status }, place))
     const { deviceId, token, environmentId, name } = await signedIn(await response.json())
 
     return { id: environmentId, name, url: invite.url, token, deviceId }
   } catch (error) {
-    if (error instanceof SignInFailed) throw error
+    const problem =
+      error instanceof SignInFailed
+        ? error.problem
+        : problemOf(error instanceof Error ? error : new Error(String(error)), place)
 
-    throw new SignInFailed(problemOf(error instanceof Error ? error : new Error(String(error)), place))
+    throw problem.type === "stopped"
+      ? refusal("stopped", `This code is too old, or Vibest is not running on ${place.name}. Make a new code there.`)
+      : new SignInFailed(problem)
   }
 }

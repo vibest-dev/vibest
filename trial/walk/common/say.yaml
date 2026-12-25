@@ -1,0 +1,14 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: message
+- inputText: ${TEXT}
+- tapOn:
+    id: send-or-stop
+# A question takes the place of the field and its keyboard: hiding that would be a step back.
+- runFlow:
+    when:
+      notVisible: "Needs you.*"
+    commands:
+      - hideKeyboard:
+          optional: true

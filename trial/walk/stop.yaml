@@ -1,0 +1,32 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Write a long answer
+- runFlow:
+    when:
+      true: ${WHO != 'grok' && WHO != 'agy'}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*asks for plant [0-9]+ .*"
+          timeout: 20000
+# These two show their text only when it is whole. The seconds that count up keep the page moving for all of this time.
+- runFlow:
+    when:
+      true: ${WHO == 'grok' || WHO == 'agy'}
+    commands:
+      - extendedWaitUntil:
+          visible: Working
+          timeout: 20000
+      - waitForAnimationToEnd:
+          timeout: 20000
+- takeScreenshot: ${WHO}-writes
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "Stopped after.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-stopped

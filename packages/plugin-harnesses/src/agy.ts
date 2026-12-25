@@ -128,6 +128,9 @@ export const agyStopped = (screen: string) => {
   return at >= 0 && lines.slice(at).filter((line) => PROMPT.test(line)).length <= 1
 }
 
+export const agyPlanWaits = (screen: string) =>
+  screen.includes("/artifact to review") && /^\s*\? for shortcuts/m.test(screen)
+
 const LINE_KILLS = 40
 
 const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
@@ -159,6 +162,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"], stopped: agyStopped },
+  planWaits: agyPlanWaits,
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,

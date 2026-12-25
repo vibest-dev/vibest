@@ -178,7 +178,7 @@ export const piTranscript: T.Decode = (lines) => {
 
   for (const { ref, entry } of entries) {
     if (entry === undefined) {
-      transcript.add(ref, undefined, T.notice("unsupported", "a Pi transcript line vibest cannot read"))
+      transcript.add(ref, undefined, T.notice("unsupported", "a Pi transcript line Vibest cannot read"))
       continue
     }
 

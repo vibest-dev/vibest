@@ -408,7 +408,8 @@ A message has these parts:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
+  each: `✓` done, `▸` at it, `○` to do. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
@@ -418,13 +419,17 @@ A message has these parts:
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
-failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
-worked belongs to the turn it was read in.
+failed, the files its steps edited with their lines, and how many commands ran and failed. A command that stopped because
+the turn was interrupted is not a failed one. A message sent while the agent worked belongs to the turn it was read in; a
+command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
+began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The files the person sent with a message are its `files` (S95).
+The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
+first prompt, is left out, read or waiting; the answer to it stays.
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other
 until a later message is delivered. Older pages have no `waiting`.
@@ -449,15 +454,14 @@ so each pairs with the next tool step after it, in order.
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
 (`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
-both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
-definition's `transcript` finds the record and reads it.
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. What the
+person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
+its `attachment` reads a picture that the record keeps elsewhere, which only `part` asks for.
 
-## S96. Answering what Claude asks
+## S96. Answering what an agent asks
 
-What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
-its plans, and the permission dialogs of its own subagents. The terminal and a client show the same request, and the first
-answer counts. After a client's yes to a subagent, the terminal's dialog stays until the call has ended, and an answer there
-changes nothing.
+What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the
+question and answer it. The terminal and a client show the same request, and the first answer counts.
 `experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
 stream says when to read it again, and `experimental.session.requestReply` answers one:
 
@@ -465,16 +469,45 @@ stream says when to read it again, and `experimental.session.requestReply` answe
   tool's input), what a yes allows beyond that ("Runs outside the sandbox", "Replaces every match in the file",
   "Replaces the whole file if it exists") and the choices: "Yes", "No" and, when Claude suggests a rule or a mode, a yes
   that says what it adds and where. A call with an option vibest does not know shows its whole input.
-- a question: its choices, one or several, and the person's own words instead of or beside them.
+- a question: its choices, one or several, and the person's own words instead of or beside them. `ownWords: false` says
+  that only the choices are an answer; a question without choices takes only the person's words. An empty answer leaves
+  the question unanswered.
 - a plan: its text, each permission it asks for along with it, three yeses (go on in Auto, accept edits, ask before each
   edit), which set Claude's mode for the session, and "No".
 
-A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
-([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. A "No" takes the
-person's words with it, and Claude goes on with them; without words it stops, as in its terminal, while a subagent goes on. An answer that the
-request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no request and answers
-none itself: a request is open only while Claude waits. After a restart of vibestd the waiting hook asks again, and the
-request is back. What may run without asking stays Claude's own setting.
+| Harness  | Answered by a client too                                                       | Only in the terminal                                                                    |
+| -------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Claude   | permissions, questions, plans, also of its own subagents                       | sign-in, menus and notices, network requests of a command in its sandbox                |
+| OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or with fields that depend on others |
+| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus                      |
+| Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                               |
+| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan              |
 
-These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
-whatever another harness asks.
+OpenCode, Grok and agy run without permission prompts, and Pi has none.
+
+A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
+([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the
+terminal is not listed; the session needs an `answer` then when its terminal runtime reports that it is blocked. A "No"
+to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
+while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
+ended, and an answer there changes nothing. An answer that the request does not offer, or for a request that is closed,
+answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
+waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
+asking stays the harness's own setting.
+
+agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
+sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
+plan is answered in the terminal.
+
+## S97. Text while it is written
+
+`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent is writing
+and the transcript does not have yet. The first item comes at once, so a client that opens the session midway gets what
+is there. Each item holds all of it and takes the place of the last one, about five times a second. An item without parts
+says that the transcript has the text now: the client reads on and drops what it showed. A harness may write its record a
+moment after it says it is done, so vibestd reads the transcript first and sends that item once the text is there, after
+two seconds at the latest. A turn that ends in any other way, such as a closed terminal, empties it too.
+
+Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
+only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
+instead. What a subagent inside the harness writes is not part of it.

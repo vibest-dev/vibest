@@ -1,4 +1,4 @@
-import { NotReady, type Session } from "@vibest/schema/session"
+import { type InboxRow, NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
@@ -141,7 +141,7 @@ export const make = Effect.gen(function* () {
     typedByVibest.set(session.id, execution)
 
     const send = Ref.set(r.typing, text).pipe(
-      Effect.andThen(h.send(terminal, { text })),
+      Effect.andThen(h.send(terminal, { text, ...(answersPlan && { force: true }) })),
       Effect.ensuring(Ref.set(r.typing, undefined)),
     )
 
@@ -194,7 +194,7 @@ export const make = Effect.gen(function* () {
         )
     })
 
-  const hand = <E>(session: SessionRow, into: Into<E>) =>
+  const hand = <E>(session: SessionRow, into: Into<E>, only: (row: InboxRow) => boolean = () => true) =>
     Effect.gen(function* () {
       const next = yield* inboxStore.nextPending(session.id)
       const batch = next.rows

@@ -127,6 +127,9 @@ describe("pairing", () => {
         fails("failed to connect to mini.tail1.ts.net/100.64.0.7 (port 443) from /100.64.0.8 after 10000ms"),
       ),
     ).toBe("asleep")
+    await expect(signIn(LINK, "Phone", fails("Could not connect to the server."))).rejects.toThrow(
+      "This code is too old, or Vibest is not running on mini. Make a new code there.",
+    )
     expect(await problem(answer(200), "https://evil.example/auth/enter?code=c0de")).toBe("other")
   })
 })

@@ -14,7 +14,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { handoffOf } from "./system-prompt.ts"
-import { deliveredIn, inTurns, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, isRootFirstInput, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -85,7 +85,7 @@ const unsupported = (harness: string): T.Page => ({
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
     },
   ],
   cursor: { before: null, after: null },
@@ -172,6 +172,13 @@ export const layer = Layer.effect(
             messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) })),
           )
 
+    const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
+      if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
+      const bytes = yield* reader.attachment(file, part.url)
+
+      return bytes && { ...part, url: `data:${part.mediaType};base64,${Base64.encode(bytes)}` }
+    })
+
     const pageOf = Effect.fnUntraced(function* (
       sessionId: string,
       session: Session | undefined,
@@ -184,7 +191,9 @@ export const layer = Layer.effect(
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
 
-      const handed = yield* Effect.forEach(turns, ({ executionId }) =>
+      const handedTo = new Set(turns.flatMap(({ executionId }) => [executionId - 1, executionId]))
+
+      const handed = yield* Effect.forEach(handedTo, (executionId) =>
         inboxStore.handedIn(sessionId, executionId).pipe(
           Effect.flatMap((rows) => shownTo(session, rows)),
           Effect.map((rows) => [executionId, rows] as const),
@@ -194,7 +203,10 @@ export const layer = Layer.effect(
       const messages = deliveredIn(placed, new Map(handed))
 
       return {
-        messages: messages.slice(start, end).map(summarized),
+        messages: messages
+          .slice(start, end)
+          .filter((message) => !isRootFirstInput(message))
+          .map(summarized),
         turns: turns.map((turn) => turnOf(placed, turn)),
         ...(latest && {
           waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),
@@ -265,7 +277,8 @@ export const layer = Layer.effect(
           return yield* new T.PartNotFound({ part: ref })
 
         const messages = yield* read(file, reader, at.offset)
-        const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const found = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const part = found && (yield* whole(found, reader, file.path))
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
       }),

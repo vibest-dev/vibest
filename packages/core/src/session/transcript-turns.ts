@@ -3,6 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 
 import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { detailOf } from "./replies.ts"
+import { ROOT_FIRST_INPUT, withTask } from "./system-prompt.ts"
 
 type Execution = Omit<T.Turn, "files" | "commands">
 
@@ -15,10 +16,13 @@ export type Row = InboxRow & {
 
 const TYPED_BEFORE = 10_000
 
+const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
+
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
-  return messages.map((message) => {
+  const placed = messages.map((message) => {
+    if (ranByPerson(message)) return message
     const { time } = message.metadata
 
     if (time !== undefined) {
@@ -28,6 +32,15 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
+  })
+
+  return placed.map((message, n) => {
+    const answer = placed[n + 1]
+    const answered = answer?.role === "assistant" ? answer.metadata.executionId : undefined
+
+    if (message.role !== "user" || ranByPerson(message) || answered === undefined) return message
+
+    return { ...message, metadata: { ...message.metadata, executionId: answered } }
   })
 }
 
@@ -47,9 +60,11 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      const { exitCode } = part.callProviderMetadata.vibest
+      const stopped = execution.outcome === "interrupted" && exitCode === undefined
       commands.total++
 
-      if (part.state === "output-error") commands.failed++
+      if (part.state === "output-error" && !stopped) commands.failed++
     }
   }
 
@@ -65,6 +80,9 @@ const messageOf = (row: Row): T.InboxMessage => ({
 
 const textOf = (message: T.Read) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
+
+export const isRootFirstInput = (message: T.Message) =>
+  message.role === "user" && textOf(message).endsWith(withTask("", ROOT_FIRST_INPUT))
 
 type Recognise = (message: T.Read, rows: ReadonlyArray<Row>) => ReadonlyArray<Row>
 
@@ -98,23 +116,21 @@ export const deliveredIn = (
   messages: Messages,
   handed: ReadonlyMap<number, ReadonlyArray<Row>>,
 ): ReadonlyArray<T.Message> => {
-  const left = new Map(handed)
   const found = new Map<string, ReadonlyArray<Row>>()
+  const placed = new Set<Row>()
 
   for (const recognise of RECOGNISED)
     for (const message of messages) {
       const { executionId } = message.metadata
 
       if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
-      const rows = left.get(executionId) ?? []
+      const steers = handed.get(executionId - 1)?.filter(({ delivery }) => delivery === "steer") ?? []
+      const rows = [...steers, ...(handed.get(executionId) ?? [])].filter((row) => !placed.has(row))
       const taken = recognise(message, rows)
 
       if (taken.length === 0) continue
       found.set(message.id, taken)
-      left.set(
-        executionId,
-        rows.filter((row) => !taken.includes(row)),
-      )
+      taken.forEach((row) => placed.add(row))
     }
 
   return messages.map(({ id, role, metadata, parts }) => {
@@ -131,7 +147,7 @@ export const waitingIn = (
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
 
   return undelivered.flatMap((row) =>
-    shown.has(row.id)
+    shown.has(row.id) || row.text === ROOT_FIRST_INPUT
       ? []
       : [
           {
