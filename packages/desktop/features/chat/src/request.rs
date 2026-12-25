@@ -163,7 +163,7 @@ impl Card {
 /// icon does not tell which one it is.
 fn heading(kind: Kind, tool: &str, title: &str) -> String {
     match (kind, title) {
-        (_, "") => named(tool).into(),
+        (_, "") => named(tool),
         (Kind::Other, title) => format!("{} · {title}", named(tool)),
         (_, title) => title.into(),
     }
@@ -667,9 +667,14 @@ mod tests {
     fn a_permission_says_which_tool_asks() {
         assert_eq!(heading(Kind::Command, "Bash", "Run the tests"), "Run the tests");
         assert_eq!(heading(Kind::Read, "Read", ""), "Read");
-        let tool = "mcp__tracker__search";
-        assert_eq!(heading(Kind::Other, tool, ""), tool);
-        assert_eq!(heading(Kind::Other, tool, "retry"), "mcp__tracker__search · retry");
+        assert_eq!(
+            heading(Kind::Other, "mcp__github__create_issue", ""),
+            "github: create issue"
+        );
+        assert_eq!(
+            heading(Kind::Other, "mcp__github__search_issues", "retry"),
+            "github: search issues · retry"
+        );
     }
 
     #[test]

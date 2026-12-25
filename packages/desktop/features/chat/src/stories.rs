@@ -413,9 +413,9 @@ pub const STORIES: &[Story] = &[
         asks(app, permission("edit", "/work/src/retry.ts", patch, &[]), 1, None);
     }),
     ("chat-asks-tool", |app| {
-        let detail = "{\n  \"project\": \"shop\",\n  \"state\": \"open\"\n}";
+        let detail = "{\n  \"repo\": \"shop\",\n  \"title\": \"The retry waits too long\"\n}";
         let mut asked = permission("other", "", detail, &[]);
-        asked["toolName"] = json!("mcp__tracker__list_issues");
+        asked["toolName"] = json!("mcp__github__create_issue");
         asks(app, asked, 1, None);
     }),
     ("chat-asks-question", |app| {
