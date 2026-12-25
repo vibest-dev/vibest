@@ -29,6 +29,7 @@ use vibest_ui::{icons, motion};
 
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output, patch};
+use crate::turns::named;
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
@@ -155,6 +156,16 @@ impl Card {
             .filter_map(|at| question.options.get(*at))
             .map(|option| option.label.as_str());
         labels.chain(own).map(String::from).collect()
+    }
+}
+
+/// What a permission is for. A tool that is of no kind we know, such as one of an MCP server, always says its name: the
+/// icon does not tell which one it is.
+fn heading(kind: Kind, tool: &str, title: &str) -> String {
+    match (kind, title) {
+        (_, "") => named(tool),
+        (Kind::Other, title) => format!("{} · {title}", named(tool)),
+        (_, title) => title.into(),
     }
 }
 
@@ -387,6 +398,7 @@ impl Drawn<'_> {
     }
 
     fn permission(&self, asked: &SessionPermissionRequest) -> Vec<El> {
+        let title = heading(asked.kind, &asked.tool_name, self.local(&asked.title));
         // The title is whole, also a long path: it wraps.
         let sign = icon(glyph(asked.kind), INLINE_ICON).color(self.p.blocked);
         let head = row()
@@ -394,7 +406,7 @@ impl Drawn<'_> {
             .items_start()
             .gap(INLINE_GAP)
             .child(row().h(BODY.line_height).center_y().child(sign))
-            .child(self.title(self.local(&asked.title)).grow(1.0).shrink().min_w(0.0));
+            .child(self.title(&title).grow(1.0).shrink().min_w(0.0));
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
@@ -649,6 +661,20 @@ mod tests {
         assert_eq!(chosen(false, " "), ["No"]);
         assert_eq!(chosen(false, "Later"), ["Later"]);
         assert_eq!(chosen(true, "Later"), ["No", "Later"]);
+    }
+
+    #[test]
+    fn a_permission_says_which_tool_asks() {
+        assert_eq!(heading(Kind::Command, "Bash", "Run the tests"), "Run the tests");
+        assert_eq!(heading(Kind::Read, "Read", ""), "Read");
+        assert_eq!(
+            heading(Kind::Other, "mcp__github__create_issue", ""),
+            "github: create issue"
+        );
+        assert_eq!(
+            heading(Kind::Other, "mcp__github__search_issues", "retry"),
+            "github: search issues · retry"
+        );
     }
 
     #[test]

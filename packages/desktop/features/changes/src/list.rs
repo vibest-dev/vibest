@@ -23,6 +23,8 @@ use crate::{CHANGES, Changes, with_page};
 
 pub const ROW: f32 = 26.0;
 pub const LIST: &str = "changes-list";
+/// How wide the list is when the heading of the commits says what they are compared with.
+const NAMES_BASE: f32 = 320.0;
 pub const NO_BASE: &str = "No main or origin/main to compare this branch's commits against";
 
 /// A row of the list.
@@ -102,7 +104,7 @@ fn draw(changes: &Changes, row: &Row, k: &Kit) -> El {
     let drawn = match row {
         Row::Group(kind) => {
             let group = read.and_then(|read| read.groups.iter().find(|group| group.kind == *kind));
-            group.map(|group| heading(group, changes.folded.contains(kind), &p))
+            group.map(|group| heading(group, changes, &p))
         }
         Row::File(selection) => {
             let drawn = read.and_then(|read| read.file(selection));
@@ -123,19 +125,34 @@ fn line() -> El {
         .radius(RADIUS)
 }
 
-fn heading(group: &FileGroup, folded: bool, p: &Palette) -> El {
-    let kind = group.kind;
+fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
+    let (kind, whole) = (group.kind, group.title.as_str());
+    let folded = changes.folded.contains(&kind);
     let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
     let count = text(group.files.len().to_string()).font(META).color(p.dim);
-    let title = text(group.title.as_str()).font(META_MEDIUM).color(p.muted);
+    let short = whole.split_once(" ahead of ").map(|(commits, _)| commits);
+    let short = short.filter(|_| !changes.list_width.reaches(NAMES_BASE));
+    let title = text(short.unwrap_or(whole)).font(META_MEDIUM).color(p.muted).truncate();
+    let title = match short {
+        Some(_) => title.help(whole),
+        None => title.help_when_truncated(whole),
+    };
     line()
-        .label(group.title.as_str())
+        .label(whole)
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
         .child(chevron(!folded, p))
-        .child(title.truncate().help_when_truncated(group.title.as_str()))
-        .child(row().grow(1.0).child(count))
+        .child(
+            row()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP_TIGHT)
+                .center_y()
+                .child(title)
+                .child(count),
+        )
         .children(line_counts(sum(|file| file.stat.add), sum(|file| file.stat.del), p))
         .on_press(move |app: &mut App| {
             let folded = &mut app[&CHANGES].folded;

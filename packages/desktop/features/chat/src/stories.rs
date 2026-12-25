@@ -412,6 +412,12 @@ pub const STORIES: &[Story] = &[
         let patch = "--- /work/src/retry.ts\n+++ /work/src/retry.ts\n@@ -1,3 +1,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
         asks(app, permission("edit", "/work/src/retry.ts", patch, &[]), 1, None);
     }),
+    ("chat-asks-tool", |app| {
+        let detail = "{\n  \"repo\": \"shop\",\n  \"title\": \"The retry waits too long\"\n}";
+        let mut asked = permission("other", "", detail, &[]);
+        asked["toolName"] = json!("mcp__github__create_issue");
+        asks(app, asked, 1, None);
+    }),
     ("chat-asks-question", |app| {
         let wait = question(
             "Wait",

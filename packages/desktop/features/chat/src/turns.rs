@@ -254,12 +254,16 @@ pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     }
 }
 
-/// What a step without words of its own is called: by its tool, and in plain words where Claude's name is not one.
-fn named(tool: &str) -> &str {
+/// What a step or a request without words of its own is called: by its tool, and in plain words where Claude's name is
+/// not one. A tool of an MCP server, `mcp__github__create_issue`, is "github: create issue".
+pub fn named(tool: &str) -> String {
     match tool {
-        "AskUserQuestion" => "Question",
-        "ExitPlanMode" => "Plan",
-        tool => tool,
+        "AskUserQuestion" => "Question".into(),
+        "ExitPlanMode" => "Plan".into(),
+        tool => match tool.strip_prefix("mcp__").and_then(|tool| tool.split_once("__")) {
+            Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
+            None => tool.into(),
+        },
     }
 }
 
@@ -273,7 +277,7 @@ macro_rules! step {
             state: $state,
             kind: facts.kind.unwrap_or(SessionStepKind::Other),
             title: match facts.title.as_str() {
-                "" => named(&$part.tool_name).into(),
+                "" => named(&$part.tool_name),
                 title => title.into(),
             },
             started_at: facts.started_at,
