@@ -200,16 +200,21 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
             app[&STORE].show_changes_of(&helper);
         })
     });
-    let own = [
-        item("copy-id", &icons::FILES, "Copy session ID", move |_, tx| {
-            tx.copy(copied.as_str());
-        }),
-        MenuEntry::Separator,
-        item("stop", &icons::SQUARE, "Stop session", move |app, _| {
+    let copy = item("copy-id", &icons::FILES, "Copy session ID", move |_, tx| {
+        tx.copy(copied.as_str());
+    });
+    let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
+    if session.is_live() {
+        let handed = session.clone();
+        entries.push(MenuEntry::Separator);
+        entries.push(item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
+            crate::handoff(app, &handed)
+        }));
+        entries.push(item("stop", &icons::SQUARE, "Stop session", move |app, _| {
             stop(app, &environment_id, &id);
-        }),
-    ];
-    changes.into_iter().chain(own).collect()
+        }));
+    }
+    entries
 }
 
 fn item(name: &str, glyph: &'static Icon, label: &str, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
@@ -252,7 +257,7 @@ pub fn stop(app: &mut App, environment_id: &str, id: &str) {
     confirm(app, title, words, "Stop", move |app, _| end(app, to, ids));
 }
 
-fn name_of(session: &Session) -> String {
+pub(crate) fn name_of(session: &Session) -> String {
     match session.session.title.as_str() {
         "" => session.id().into(),
         title => title.into(),

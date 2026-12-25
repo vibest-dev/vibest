@@ -22,7 +22,9 @@ terminals too. An item that does nothing where you are is grey. A question that 
 
 Two lists open over the window from the menu bar, and Escape closes them. Command palette, in the menu View, finds a
 command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
-project, a session or an open terminal by its name, those that need you first.
+project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
+agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
+agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -58,6 +60,17 @@ branch and status.
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
 
+“Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
+they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
+reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
+picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
+The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
+its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). A different
+program starts a new conversation in that root session, in the same folder. It does not get the earlier messages.
+A handoff shows its progress and the service’s answer, including the reason for any refusal.
+When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
+same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+
 ## Conversation
 
 A session shows its terminal or its conversation, and "Terminal | Chat" over its pane, one button in a narrow pane, goes
@@ -77,10 +90,15 @@ its menu; a drag moves it. Each project keeps its own tabs. In full screen the t
 that leads back to the conversation.
 
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
-item in Attention. Agents lists the helpers under the open conversation, those that wait for you first, then the pinned
-ones. Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its
-status and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's
-`notes.md`.
+item in Attention.
+
+Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Expand
+Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
+the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
+earlier messages or says why it cannot read them. Sending a message resumes the same session.
+
+Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
+and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 
