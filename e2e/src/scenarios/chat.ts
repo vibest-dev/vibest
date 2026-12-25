@@ -222,7 +222,7 @@ const grokModel = () => {
       if (req.method !== "POST") return new Response(null, { status: 404 })
       const body = (await req.json()) as { messages?: Array<Message>; tools?: Array<Schema.JsonObject> }
 
-      if (!body.tools?.length) return new Response(reply("ok"), { headers: sseHeaders })
+      if ((body.tools?.length ?? 0) < 2) return new Response(reply("ok"), { headers: sseHeaders })
       const words = await new Promise<string>((answer) => asked.push({ text: text(body.messages?.at(-1)), answer }))
 
       return new Response(reply(words), { headers: sseHeaders })
