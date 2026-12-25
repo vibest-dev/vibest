@@ -306,7 +306,7 @@ export const promiseApi = (
           client["server.attention"]["experimental.attention.ui"]({ params: { attentionId }, headers: {} }),
         ).pipe(on(target(environmentId, projectId))),
       ),
-    attention: (projectId: string, environmentId: string): Promise<readonly VibestAttention[]> =>
+    attention: (environmentId: string): Promise<readonly VibestAttention[]> =>
       read(
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) =>
@@ -314,7 +314,7 @@ export const promiseApi = (
           ),
         ).pipe(
           Effect.map((items) => items.map((item) => ({ ...item, environmentId }))),
-          on(target(environmentId, projectId)),
+          on(target(environmentId)),
         ),
       ),
     issues: (projectId: string, environmentId: string): Promise<readonly VibestIssue[]> =>

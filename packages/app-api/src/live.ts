@@ -46,6 +46,7 @@ export class LiveStore {
   paused = false
   attempt = new AbortController()
   wake: () => void = nothing
+  delay: number
 
   constructor(
     readonly api: Api,
@@ -53,7 +54,10 @@ export class LiveStore {
     readonly retryMs = RETRY_MS,
     readonly expiredNote = EXPIRED,
     readonly explain: (failure: Failure) => Problem | null = () => null,
-  ) {}
+    readonly slowestMs = retryMs,
+  ) {
+    this.delay = retryMs
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -97,6 +101,7 @@ export class LiveStore {
 
   resume(): void {
     this.paused = false
+    this.delay = this.retryMs
     this.wake()
   }
 
@@ -135,7 +140,11 @@ export class LiveStore {
 
       this.problem = this.pending === null && !this.initialized ? this.explain(failure) : null
       this.set({ ...this.state, note: RECONNECTING })
-      await this.rest(this.retryMs)
+
+      const delay = this.initialized ? this.retryMs : this.delay
+
+      this.delay = Math.min(delay * 2, this.slowestMs)
+      await this.rest(delay)
     }
   }
 
@@ -203,7 +212,7 @@ export class LiveStore {
     if (lists === null) {
       await wait(this.retryMs)
 
-      return this.read(order, read)
+      return this.attempt.signal.aborted ? undefined : this.read(order, read)
     }
 
     const held = order.settle(read)

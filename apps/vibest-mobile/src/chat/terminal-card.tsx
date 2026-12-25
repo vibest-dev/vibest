@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
+import { useIsFocused } from "expo-router/react-navigation"
 import { useState } from "react"
 import { ScrollView } from "react-native"
 
+import { useAppOpen } from "../app-open.ts"
 import { ICONS } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
@@ -37,10 +39,13 @@ export function TerminalCard({
   const theme = useTheme()
   const { api } = useApp()
   const [open, setOpen] = useState(true)
+  const appOpen = useAppOpen()
+  const watched = useIsFocused() && appOpen
 
   const { data, isError } = useQuery({
     queryKey: ["screen", environmentId, sessionId],
     queryFn: () => api.screen({ sessionId, environmentId }, LINES),
+    enabled: open && watched,
     refetchInterval: AGAIN,
     staleTime: 0,
   })

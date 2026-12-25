@@ -5,6 +5,7 @@ export interface Computers {
   readonly list: readonly Computer[]
   readonly demo: boolean
   readonly refresh: () => Promise<void>
+  readonly wake: () => void
   readonly remove: (id: string) => Promise<void>
   readonly showDemo: () => Promise<void>
   readonly leaveDemo: () => Promise<void>
@@ -17,6 +18,7 @@ export const ComputersContext = createContext<Computers>({
   list: [],
   demo: false,
   refresh: nothing,
+  wake: () => undefined,
   remove: nothing,
   showDemo: nothing,
   leaveDemo: nothing,

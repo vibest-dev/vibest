@@ -19,6 +19,8 @@ import type { Live } from "./context.ts"
 import { CONNECTING, LiveStore, RETRY_MS } from "./live.ts"
 import type { Computer } from "./pairing.ts"
 
+const SLOWEST_RETRY_MS = 30_000
+
 export interface FleetLink {
   readonly computer: Computer
   readonly layer: (signedOut: SignedOut["Service"]) => Layer.Layer<AppServices>
@@ -156,6 +158,7 @@ const join = (link: FleetLink, seen: Seen | undefined, retryMs: number): Member 
     retryMs,
     undefined,
     (failure) => problemOf(failure, link.computer),
+    SLOWEST_RETRY_MS,
   )
 
   if (seen !== undefined) live.state = { ...seen.state, note: CONNECTING }

@@ -21,10 +21,10 @@ import {
   demoAsks,
   demoAskUi,
   demoAutomations,
-  demoAutomationsOn,
   demoHarnesses,
   demoId,
   demoIssues,
+  demoOn,
   demoProjects,
 } from "./demo-data.ts"
 import { chatOf, storyOf, tellStories } from "./demo-stories.ts"
@@ -67,7 +67,7 @@ const LAST_SEEN_AGO = 3 * 60 * 60_000
 const firstWords = (task: string): string => {
   const [line = ""] = task.split("\n")
 
-  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line
+  return line.length > 40 ? line.slice(0, 41).replace(/\s+\S*$/, "") : line
 }
 
 export const makeDemo = () => {
@@ -109,7 +109,10 @@ export const makeDemo = () => {
       environmentId: machineOf(sessionId),
       sessionId,
       status: statuses.get(sessionId) ?? "idle",
-      git: branch === undefined ? null : { type: "known", branch, pushed: true, saved: true, why: "" },
+      git:
+        branch === undefined
+          ? null
+          : { type: "known", branch, pushed: true, saved: sessionId !== DEMO.chats.long, why: "" },
     }
   }
 
@@ -207,7 +210,7 @@ export const makeDemo = () => {
       case "GET server/:id":
         return [200, { version: "demo" }]
       case "GET attention":
-        return [200, page(asks.filter((ask) => ask.projectId === projectId && ask.resolvedAt === null))]
+        return [200, page(demoOn(asks, environmentId).filter((ask) => ask.resolvedAt === null))]
       case "POST attention/:id": {
         const ask = asks.find((each) => each.attentionId === body.attentionId)
 
@@ -253,7 +256,7 @@ export const makeDemo = () => {
       }
 
       case "GET automation":
-        return [200, page(demoAutomationsOn(automations, environmentId))]
+        return [200, page(demoOn(automations, environmentId))]
       case "POST automation/:id/pause":
       case "POST automation/:id/resume":
       case "POST automation/:id/run-now": {
@@ -298,7 +301,7 @@ export const makeDemo = () => {
         const body = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : "{}"
 
         const [status, json] = DEMO_ASLEEP.has(environmentId)
-          ? [503, { message: "asleep" }]
+          ? [502, { message: "asleep" }]
           : (uiOf(url.pathname) ??
             chat.route(request.method, url.pathname, query, body) ??
             route(request.method, url.pathname, environmentId, request.headers[PROJECT_HEADER], decodeBody(body)))

@@ -20,20 +20,16 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   const reply = useMutation({
     mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
       api.replyTo({ sessionId, environmentId, ...given }),
-    onMutate: ({ requestId }) => {
-      setProblem(null)
-      setAnswered((before) => [...before, requestId])
-    },
-    onError: (_error, { requestId }) => {
-      setProblem("Couldn't send your answer. Try again.")
-      setAnswered((before) => before.filter((each) => each !== requestId))
-    },
+    onMutate: () => setProblem(null),
+    onSuccess: (_, { requestId }) => setAnswered((before) => [...before, requestId]),
+    onError: () => setProblem("Couldn't send your answer. Try again."),
     onSettled: () => client.invalidateQueries({ queryKey }),
   })
 
   return {
     requests: (data ?? (isError ? NONE : undefined))?.filter(({ requestId }) => !answered.includes(requestId)),
     problem,
+    replying: reply.isPending,
     reply: (requestId: string, answer: Request.Answer) => reply.mutate({ requestId, answer }),
   }
 }

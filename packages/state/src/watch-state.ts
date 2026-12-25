@@ -91,6 +91,9 @@ const branchOf = (git: WireStatus["git"]): string =>
     .filter((branch) => branch !== "")
     .join(", ")
 
+const publishedOf = (git: WireStatus["git"]): boolean | undefined =>
+  git?.type === "known" ? git.saved && git.pushed : undefined
+
 const UNOBSERVED: Pick<VibestSession, "status" | "branch"> = {
   status: "unknown",
   branch: "",
@@ -107,12 +110,14 @@ const session = (
   address: null,
   status: before?.status ?? UNOBSERVED.status,
   branch: before?.branch ?? UNOBSERVED.branch,
+  published: before?.published,
 })
 
 const observed = (s: VibestSession, status: WireStatus): VibestSession => ({
   ...s,
   status: status.status,
   branch: branchOf(status.git),
+  published: publishedOf(status.git),
 })
 
 const matching =

@@ -4,8 +4,7 @@ import type { VibestAttention } from "@vibest/state/project-focus"
 
 import type { VibestAutomation } from "./api.ts"
 
-export const attentionKey = (environmentId: string, projectId: string) =>
-  ["attention", environmentId, projectId] as const
+export const attentionKey = (environmentId: string) => ["attention", environmentId] as const
 
 export const automationsKey = (environmentId: string) => ["automations", environmentId] as const
 
@@ -37,9 +36,9 @@ export const invalidateFor =
   (item: EventStream.Item): void => {
     switch (item.type) {
       case "server.connected":
-        client.removeQueries({ queryKey: ["attention", item.environmentId], type: "inactive" })
+        client.removeQueries({ queryKey: attentionKey(item.environmentId), type: "inactive" })
         client.removeQueries({ queryKey: automationsKey(item.environmentId), type: "inactive" })
-        void client.invalidateQueries({ queryKey: ["attention", item.environmentId] })
+        void client.invalidateQueries({ queryKey: attentionKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
@@ -53,7 +52,7 @@ export const invalidateFor =
         const next = { ...item.data.attention, environmentId: item.environmentId }
 
         client.setQueryData<readonly VibestAttention[]>(
-          attentionKey(item.environmentId, next.projectId),
+          attentionKey(item.environmentId),
           (list) => list && withAttention(list, next),
         )
 

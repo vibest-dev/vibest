@@ -203,7 +203,7 @@ describe("the turns of a conversation", () => {
 
     const stateOf = (works: boolean) => turnsOf(messages, [], works)[0]!.items[1]
 
-    expect(stateOf(true)).toMatchObject({ state: "running", title: "github: create issue" })
+    expect(stateOf(true)).toMatchObject({ state: "running", title: "mcp__github__create_issue" })
     expect(stateOf(false)).toMatchObject({ state: "stopped" })
   })
 
