@@ -7,12 +7,12 @@ use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Area, Side, SplitLayout};
+use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, movable, place, takes};
 use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
-use vibest_ui::{icons, split as splits};
 
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
@@ -62,7 +62,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         }
     };
     let Some(layout) = store.shown_projects().filter(|_| store.project().is_some()) else {
-        let page = col().size_full().child(first).child(without_project(store, &k));
+        let page = col().w_full().h_full().child(first).child(without_project(store, &k));
         return frame(page);
     };
     let room = el()

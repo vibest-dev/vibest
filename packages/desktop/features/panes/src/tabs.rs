@@ -3,7 +3,7 @@
 //!
 //! The row above the conversation: the tabs of the project's sessions and terminals, and the buttons beside them.
 
-use rune::{Cx, El, PointerPress, Tx, el, icon, row, spacer, text};
+use rune::{Cx, El, PointerPress, Tx, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
