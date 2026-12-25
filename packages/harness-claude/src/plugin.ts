@@ -15,7 +15,7 @@ export const GUARD_BACKOFF_MS = [100, 300, 900] as const
 export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
-export const ANSWERED = "Answered in a Vibest client."
+const ANSWERED = "Answered in a Vibest client."
 
 const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
 
@@ -55,7 +55,6 @@ function nativeHost($: EngineInterface) {
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
-    notice: (toolUseId: string, text: string) => $.ui.notice(toolUseId, text),
     askClients: async (request: string) => {
       let answer = ""
 
@@ -695,15 +694,13 @@ export function register(on: On) {
   })
 
   on("tool.run", async ($, event, next) => {
-    const host = nativeHost($)
-    settled(host, event)
+    settled(nativeHost($), event)
     const call = subagentCalls.get(event.tool_use_id)
 
     if (call?.decision === undefined) return next(event)
 
     if (call.ran) return { deny: ANSWERED }
     call.ran = true
-    host.notice(event.tool_use_id, ANSWERED)
 
     return next(event)
   })

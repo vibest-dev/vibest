@@ -23,7 +23,7 @@ answer: the `PermissionRequest` command hook runs it, and the module does for a 
   ends at once. The module asks the clients instead: its `classic.PermissionRequest` hook runs the same
   `vibest harness hook` with `type: "asked"` added and lets the dialog open. When a client answers first, the `tool.call`
   hook calls `next` again and `classic.PermissionRequest` answers that second try. Claude keeps the first dialog open until
-  the call has ended, so it says that it is answered, and `tool.run` refuses a late yes there. The person's own
+  the call has ended, and `tool.run` refuses a late yes there. The person's own
   `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two

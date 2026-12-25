@@ -21,7 +21,6 @@ type Plugin = {
   POLL_FAILURES_SHOWN: number
   GUARD_BACKOFF_MS: ReadonlyArray<number>
   UNREACHABLE: string
-  ANSWERED: string
 }
 
 const built = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-claude-plugin-"))
@@ -66,7 +65,6 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
   const statuses: Array<string | undefined> = []
   const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
   const aborted: Array<string | undefined> = []
-  const notices: Array<string> = []
   const askedClients: Array<Json> = []
 
   const state = {
@@ -120,11 +118,7 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
       },
       read: async () => ({ text: state.box, cursor: state.box.length }),
     },
-    ui: {
-      invalidate: () => void (state.redraws += 1),
-      status: (t: string | undefined) => void statuses.push(t),
-      notice: (_id: string, t: string) => void notices.push(t),
-    },
+    ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
     turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
     process: {
       run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }),
@@ -157,7 +151,6 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
     waits,
     statuses,
     aborted,
-    notices,
     askedClients,
     state,
     paths: () =>

@@ -148,7 +148,6 @@ describe("Claude plugin requests", () => {
     ])
     await answered({ behavior: "allow" })
     assert.deepStrictEqual(ran, ["client"])
-    assert.deepStrictEqual(h.notices, [plugin.ANSWERED])
     terminal.resolve()
     await settle()
     finished.resolve()
@@ -170,7 +169,6 @@ describe("Claude plugin requests", () => {
     assert.strictEqual(await result, "done")
     await settle()
     assert.deepStrictEqual(ran, ["terminal"])
-    assert.deepStrictEqual(h.notices, [])
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/request")).map((r) => r.body),
       [{ type: "settled", ...command, agent_id: "a1" }],
