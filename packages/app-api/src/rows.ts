@@ -76,18 +76,15 @@ const groupTitle = (steps: readonly Step[]) => {
   return title.charAt(0).toUpperCase() + title.slice(1)
 }
 
-const WENT: Readonly<Record<Turn["outcome"], readonly [string, string]>> = {
-  done: ["Worked", "for"],
-  continued: ["Worked", "for"],
-  failed: ["Failed", "after"],
-  stopped: ["Stopped", "after"],
+const BROKE_OFF: Readonly<Record<Turn["outcome"], string | null>> = {
+  done: null,
+  continued: null,
+  failed: "Failed",
+  stopped: "Stopped",
 }
 
-const wentOf = ({ outcome }: Turn, took: string | null) => {
-  const [word, link] = WENT[outcome]
-
-  return took === null ? word : `${word} ${link} ${took}`
-}
+const wentOf = ({ outcome }: Turn, took: string | null) =>
+  [BROKE_OFF[outcome], took].filter((part) => part !== null).join(" after ") || null
 
 const isWork = (item: Item) => item.type === "step" && !item.own
 
@@ -131,7 +128,10 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
       rows.push({
         key: worked,
         inside: false,
-        line: { type: "worked", title: `${wentOf(turn, took)} · ${count(steps, "step")}` },
+        line: {
+          type: "worked",
+          title: [wentOf(turn, took), count(steps, "step")].filter((part) => part !== null).join(" · "),
+        },
       })
 
     if (folds && belongs(item, at) && !open.has(worked)) {
@@ -175,8 +175,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
     rows.push({ key: `${turn.id}/failed`, inside: false, line: { type: "failed", why: turn.failure } })
 
   const well = outcome === "done" || outcome === "continued"
-  const alone = well ? took : wentOf(turn, took)
-  const says = folds || (well && answer === undefined) ? null : alone
+  const says = folds || (well && answer === undefined) ? null : wentOf(turn, took)
 
   if (over && (says !== null || answer !== undefined || result.files > 0))
     rows.push({
