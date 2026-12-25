@@ -108,6 +108,8 @@ export const make = Effect.gen(function* () {
     const pidExited = liveness === "exited"
     const state = pidExited || stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
+    if (state === "blocked" || session.status === "blocked") yield* Ref.set(r.blockedAt, yield* Clock.currentTimeMillis)
+
     if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
 
     const exited =
@@ -139,6 +141,7 @@ export const make = Effect.gen(function* () {
     const verdict = yield* sessionStore.observeExecution(id, {
       type: "observed",
       needsReady: pulls(adapter),
+      blockedAt: yield* Ref.get(r.blockedAt),
       at: yield* Clock.currentTimeMillis,
       confirmWithin: Duration.toMillis(CONFIRM_TIMEOUT),
     })
