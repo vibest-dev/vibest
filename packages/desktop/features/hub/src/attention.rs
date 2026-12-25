@@ -68,6 +68,8 @@ pub(crate) struct Attention {
     selected: Option<AskKey>,
     /// It as it was when it was last open, and the key of its project.
     last: Option<(String, AttentionInfo)>,
+    /// Whether the page says that it was closed elsewhere.
+    is_told: bool,
     /// The project the person comes from, until an item is chosen on the page.
     from: Option<String>,
     sent: Vec<Sent>,
@@ -108,7 +110,7 @@ impl Attention {
     }
 
     /// The shown item when it is open no more and the person has filled in something that was not sent. It stays on the
-    /// page until they go to another one.
+    /// page until they go to another one or leave the page.
     fn kept<'a>(&'a self, store: &'a Store) -> Option<OpenAsk<'a, 'a>> {
         let (key, (project, info)) = (self.selected.as_ref()?, self.last.as_ref()?);
         let is_last = info.attention_id.as_str() == key.1;
@@ -129,10 +131,15 @@ impl Attention {
     fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
         if *store.page() != Page::Attention {
+            // One that was closed while they were away is not told yet, and stays for when they are back.
+            if std::mem::take(&mut self.is_told) {
+                self.last = None;
+            }
             self.from = store.group().map(|group| group.key.clone());
             return;
         }
-        if self.kept(store).is_some() {
+        self.is_told = self.kept(store).is_some();
+        if self.is_told {
             return;
         }
         let open = store.open_asks();
