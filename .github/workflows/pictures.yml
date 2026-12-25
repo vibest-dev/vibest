@@ -43,7 +43,7 @@ jobs:
   iphone:
     needs: plan
     if: needs.plan.outputs.iphone == 'true'
-    runs-on: macos-26-intel # GitHub seldom has an Apple silicon machine to give
+    runs-on: macos-26 # when none is free for 15 minutes the job is cancelled: run it again. An Intel machine is no way out, a simulator takes 10 minutes to start there.
     timeout-minutes: 75
     env:
       REQUEST: .kit/${{ needs.plan.outputs.request }}
