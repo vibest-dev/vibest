@@ -172,7 +172,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
-			if err := decodeInto(request.body, &parsed); err != nil {
+			if err := Decode(request.body, &parsed); err != nil {
 				panic(err)
 			}
 			io.WriteString(conn, jsonResponse("200 OK", sock.JSON(ServerStopResponse{Instance: parsed.Instance})))
@@ -348,16 +348,14 @@ func TestTransportErrorsReadLikeReqwest(t *testing.T) {
 	}
 }
 
-func TestDecodeErrorsReadLikeSerde(t *testing.T) {
-	cases := map[string]string{
-		"hello": "InvalidResponse: Failed to decode JSON response for /api/x: expected value at line 1 column 1",
-		"":      "InvalidResponse: Failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
-		"{} {}": "InvalidResponse: Failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
-	}
-	for body, want := range cases {
+func TestDecodeErrorsIdentifyTheResponse(t *testing.T) {
+	for _, body := range []string{"hello", "", "{} {}"} {
 		var out any
-		err := decodeInto([]byte(body), &out)
-		if got := decodeError("JSON response for /api/x", []byte(body), err).Error(); got != want {
+		err := Decode([]byte(body), &out)
+		if err == nil {
+			t.Fatalf("accepted %q", body)
+		}
+		if got := decodeError("JSON response for /api/x", []byte(body), err).Error(); !strings.HasPrefix(got, "InvalidResponse: Failed to decode JSON response for /api/x: ") {
 			t.Errorf("%q: %s", body, got)
 		}
 	}

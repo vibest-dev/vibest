@@ -2,7 +2,6 @@ package cli
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -333,7 +332,7 @@ func answerAs[T any](data []byte, err error) ([]byte, T, error) {
 	if err != nil {
 		return nil, value, err
 	}
-	if json.Unmarshal(data, &value) != nil {
+	if api.Decode(data, &value) != nil {
 		return nil, value, bridgeError(malformedResponse)
 	}
 	return data, value, nil

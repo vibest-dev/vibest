@@ -42,7 +42,7 @@ func (s *SseStream) Next(out any) (bool, error) {
 	if err != nil || data == nil {
 		return err != nil, err
 	}
-	if err := decodeInto(data, out); err != nil {
+	if err := Decode(data, out); err != nil {
 		return true, decodeError("SSE event payload", data, err)
 	}
 	return true, nil

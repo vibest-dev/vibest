@@ -183,14 +183,10 @@ func (c *Client) do(method, path string, query [][2]string, body []byte, timeout
 	if err != nil {
 		return err
 	}
-	if err := decodeInto(data, out); err != nil {
+	if err := Decode(data, out); err != nil {
 		return decodeError("JSON response for "+path, data, err)
 	}
 	return nil
-}
-
-func decodeInto(data []byte, out any) error {
-	return serdeUnmarshal(data, out)
 }
 
 type exchange struct {

@@ -93,18 +93,13 @@ const structBlock = (name: string, rows: ReadonlyArray<ReadonlyArray<string>>): 
 const methodBlock = (receiver: string, signature: string, body: ReadonlyArray<string>): string =>
   [`func (v ${receiver}) ${signature} {`, ...body.map((line) => `\t${line}`), "}"].join("\n")
 
-const plainMethods = (name: string): ReadonlyArray<string> => [
-  methodBlock(name, "MarshalJSON() ([]byte, error)", ["return marshalStruct(v)"]),
-  unmarshalMethod(name),
+const marshalMethod = (name: string): string =>
+  methodBlock(name, "MarshalJSON() ([]byte, error)", ["return marshalStruct(v)"])
+
+const unionMethods = (name: string, fields: ReadonlyArray<string>): ReadonlyArray<string> => [
+  methodBlock(name, "union() union", [`return union{${fields.join(", ")}}`]),
+  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return Decode(data, v)"]),
 ]
-
-const unmarshalMethod = (name: string): string =>
-  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return serdeUnmarshal(data, v)"])
-
-const enumMethod = (name: string, fields: ReadonlyArray<string>): string =>
-  methodBlock(name, "serdeEnum() serdeEnum", [
-    `return serdeEnum{${[`name: ${JSON.stringify(name)}`, ...fields].join(", ")}}`,
-  ])
 
 const quoteList = (values: ReadonlyArray<string>): string => values.map((value) => JSON.stringify(value)).join(", ")
 
@@ -190,7 +185,7 @@ const emitStruct = (
   required: ReadonlyArray<string> | undefined,
 ): void => {
   const rows = structFields(state, name, properties, required, undefined)
-  state.thunks.push(() => [structBlock(name, rows), ...plainMethods(name)].join("\n\n"))
+  state.thunks.push(() => [structBlock(name, rows), marshalMethod(name)].join("\n\n"))
 }
 
 const emitStringEnum = (state: GoState, name: string, values: ReadonlyArray<string>): void => {
@@ -215,8 +210,7 @@ const emitStringEnum = (state: GoState, name: string, values: ReadonlyArray<stri
     [
       `type ${name} string`,
       constants.map(({ value, constant }) => `const ${constant.value} ${name} = ${JSON.stringify(value)}`).join("\n"),
-      enumMethod(name, [`variants: []string{${quoteList(values)}}`]),
-      unmarshalMethod(name),
+      ...unionMethods(name, [`variants: []string{${quoteList(values)}}`]),
     ].join("\n\n"),
   )
 }
@@ -241,7 +235,7 @@ const emitTagged = (state: GoState, name: string, union: DiscriminatedUnion): vo
 
   for (const variant of variants) {
     state.thunks.push(() =>
-      [structBlock(variant.struct.value, variant.rows), ...plainMethods(variant.struct.value)].join("\n\n"),
+      [structBlock(variant.struct.value, variant.rows), marshalMethod(variant.struct.value)].join("\n\n"),
     )
   }
 
@@ -263,8 +257,7 @@ const emitTagged = (state: GoState, name: string, union: DiscriminatedUnion): vo
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      enumMethod(name, [`tag: ${tagKey}`, `variants: []string{${tags}}`]),
-      unmarshalMethod(name),
+      ...unionMethods(name, [`tag: ${tagKey}`, `variants: []string{${tags}}`]),
     ].join("\n\n"),
   )
 }
@@ -302,8 +295,7 @@ const emitUntagged = (state: GoState, name: string, branches: ReadonlyArray<Json
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      enumMethod(name, ["untagged: true"]),
-      unmarshalMethod(name),
+      ...unionMethods(name, []),
     ].join("\n\n"),
   )
 }
