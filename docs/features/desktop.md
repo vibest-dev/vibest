@@ -58,6 +58,15 @@ branch and status.
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
 
+## Conversation
+
+The switch in the line over an agent's pane shows its conversation instead of its terminal, for every harness; the pane
+keeps to it after a restart. The field below takes words, and files and pictures from its button, a drop anywhere on the
+conversation or a paste, 25 MB for one message. A message the agent has not taken yet stands over the field: it is sent
+now, in the middle of the turn, or taken back into the field with its files, as is one that was not delivered. A menu in
+the field changes the model and the effort, and says when the harness keeps that for later sessions. The ring under it
+says how full the context is. What a harness does not say or cannot change is not there for it.
+
 ## Panel
 
 The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
@@ -105,7 +114,9 @@ conversation, the buttons under the changes. A helper's news goes to the agent t
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here.
+invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that pairs a phone or a browser
+elsewhere over Tailscale, once and within five minutes; what is missing for it, with what helps; and the paired devices,
+each with when it was last used and a button that removes it.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.
