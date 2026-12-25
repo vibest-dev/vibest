@@ -9,11 +9,10 @@ import { WebAssets } from "@vibest/server/web-assets"
 import { Context, Deferred, Duration, Effect, Layer, Predicate } from "effect"
 
 const listenerDeps = Layer.merge(
-  Layer.succeed(
-    TcpListener.ListenerLayer,
+  Layer.succeed(TcpListener.ListenerLayer, (port: number) =>
     BunHttpServer.layerServer({
       hostname: "127.0.0.1",
-      port: 0,
+      port,
       gracefulShutdownTimeout: Duration.millis(100),
     }),
   ),

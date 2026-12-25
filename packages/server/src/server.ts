@@ -11,6 +11,7 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
+import { Devices } from "./devices.ts"
 import { Forward } from "./environment/forward.ts"
 import { Kind } from "./environment/kind.ts"
 import { Relay } from "./environment/relay.ts"
@@ -30,6 +31,7 @@ import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
+import { DeviceHandler } from "./handlers/device.ts"
 import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { FsHandler } from "./handlers/fs.ts"
@@ -63,7 +65,6 @@ import { services } from "./services.ts"
 import { Stop } from "./stop.ts"
 import { UpdateCheck } from "./update-check.ts"
 import { Upgrade } from "./upgrade.ts"
-import { WebLogin } from "./web-login.ts"
 
 export * as Server from "./server.ts"
 
@@ -96,6 +97,7 @@ export const handlersCore = Layer.mergeAll(
   FsHandler,
   VcsHandler,
   WebHandler,
+  DeviceHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(
@@ -150,7 +152,7 @@ export const handlerDeps = [
   UpdateCheck.node,
   Upgrade.node,
   HeapDump.node,
-  WebLogin.node,
+  Devices.node,
   App.node,
   Identity.node,
   WorktreeLocation.node,

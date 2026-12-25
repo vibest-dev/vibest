@@ -3,7 +3,7 @@
   "info": {
     "title": "vibest HttpApi",
     "version": "75",
-    "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port>, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
+    "description": "On TCP, an Origin header is refused with 403 Forbidden, except from the web UI's own page: a call that carries its sign-in cookie, Host and Origin (when sent) 127.0.0.1:<port> or the address Tailscale serves, Sec-Fetch-Site: same-origin and vibest-protocol is the user, as a bearer call is. A closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
     "x-vibest-generation": 44
   },
   "paths": {
@@ -47514,13 +47514,13 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
+        "description": "Bearer token, required on the TCP listener and not used on the Unix socket: the one vibestd wrote at its start, on 127.0.0.1 only, or the token of a signed-in device (401 Unauthorized, WWW-Authenticate: Bearer)"
       },
       "cookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "vibest_web_<port>",
-        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)"
+        "description": "TCP only: the web UI's sign-in, set by GET /auth/enter with the one-time code of a link from web.open or experimental.device.add (HttpOnly, SameSite=Strict, Secure on the Tailscale address, ends after 30 days without use)"
       }
     }
   },

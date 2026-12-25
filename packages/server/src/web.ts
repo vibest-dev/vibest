@@ -1,14 +1,43 @@
+import { DEVICE_SIGN_IN_PATH } from "@vibest/protocol/groups/device"
+import type { Device } from "@vibest/schema/device"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { nextPattern } from "@vibest/schema/web"
 import { Effect, Option, Predicate } from "effect"
 import { HttpServerResponse } from "effect/http"
 
+import { Devices } from "./devices.ts"
 import type { WebAssets } from "./web-assets.ts"
-import type { WebLogin } from "./web-login.ts"
 
 export * as Web from "./web.ts"
 
-export const cookieName = (port: number) => `vibest_web_${port}`
+const cookieName = (port: number) => `vibest_web_${port}`
+
+type Read = (name: string) => string | undefined
+
+export interface Door {
+  readonly via: Device.Via
+  readonly origin: string
+  readonly cookie: string
+}
+
+const LOOPBACK = /^(127\.0\.0\.1|localhost)(:\d+)?$/
+
+const proxied = (read: Read) => read("x-forwarded-host") !== undefined || read("x-forwarded-for") !== undefined
+
+export const onLoopback = (read: Read) => !proxied(read) && LOOPBACK.test(read("host") ?? "")
+
+export const doorOf = (read: Read, port: number, tailnet: string | undefined): Door | undefined => {
+  const host = read("host")?.toLowerCase()
+
+  if (host === `127.0.0.1:${port}` && !proxied(read))
+    return { via: "local", origin: `http://${host}`, cookie: cookieName(port) }
+
+  if (tailnet === undefined || host?.replace(/:443$/, "") !== tailnet) return undefined
+
+  return read("tailscale-funnel-request") === undefined
+    ? { via: "tailscale", origin: `https://${tailnet}`, cookie: cookieName(Devices.httpsPortOf(tailnet)) }
+    : undefined
+}
 
 const SECURITY = {
   "content-security-policy":
@@ -41,6 +70,7 @@ export type Admission =
   | { readonly type: "bearer" }
   | { readonly type: "cookie" }
   | { readonly type: "page" }
+  | { readonly type: "sign_in" }
   | { readonly type: "refused"; readonly status: 401 | 403; readonly message: string }
 
 const refused = (status: 401 | 403, message: string): Admission => ({ type: "refused", status, message })
@@ -54,27 +84,37 @@ export const isPage = (method: string, path: string) => (method === "GET" || met
 export const admission = (request: {
   readonly method: string
   readonly path: string
-  readonly host: string
-  readonly read: (name: string) => string | undefined
+  readonly port: number
+  readonly door: Door | undefined
+  readonly read: Read
   readonly bearer: boolean
   readonly cookie: boolean
 }): Admission => {
-  const { path, host, read } = request
+  const { path, port, door, read } = request
   const origin = read("origin")
-  const ours = read("host") === host && (origin === undefined || origin === `http://${host}`)
+  const ours = door !== undefined && (origin === undefined || origin === door.origin)
+  const here = door?.origin ?? `http://127.0.0.1:${port}`
 
   if (isPage(request.method, path)) {
-    if (!ours) return refused(403, `open the web UI at http://${host}`)
+    if (!ours) return refused(403, `open the web UI at ${here}`)
 
     if (path === ENTER || request.cookie) return { type: "page" }
 
-    return refused(401, "not signed in: open the web UI again from herdr-app or with vibest web")
+    return refused(
+      401,
+      door.via === "local"
+        ? "not signed in: open the web UI again from herdr-app or with vibest web"
+        : "not signed in: run vibest device add on the computer and open the new link",
+    )
   }
+
+  if (request.method === "POST" && path === DEVICE_SIGN_IN_PATH)
+    return ours ? { type: "sign_in" } : refused(403, `sign in at ${here}`)
 
   if (request.bearer && origin === undefined) return { type: "bearer" }
 
   if (request.cookie) {
-    if (!ours) return refused(403, `a web UI call must come from http://${host}`)
+    if (!ours) return refused(403, `a web UI call must come from ${here}`)
 
     if (read("sec-fetch-site") !== "same-origin")
       return refused(403, "a web UI call must come from the page itself (Sec-Fetch-Site: same-origin)")
@@ -105,9 +145,37 @@ export interface PageRequest {
   readonly method: string
   readonly path: string
   readonly query: Query
-  readonly read: (name: string) => string | undefined
-  readonly cookie: string
+  readonly read: Read
+  readonly door: Door
+  readonly signedIn: boolean
 }
+
+const SYSTEMS = ["iPhone", "iPad", "Android", "Windows", "Mac", "Linux"]
+
+const BROWSERS = [
+  ["Edg", "Edge"],
+  ["Firefox", "Firefox"],
+  ["FxiOS", "Firefox"],
+  ["CriOS", "Chrome"],
+  ["Chrome", "Chrome"],
+  ["Safari", "Safari"],
+] as const
+
+export const browserName = (userAgent = "") => {
+  const browser = BROWSERS.find(([mark]) => userAgent.includes(mark))?.[1] ?? "Browser"
+  const system = SYSTEMS.find((name) => userAgent.includes(name))
+
+  return system === undefined ? browser : `${browser} on ${system}`
+}
+
+export const withCookie = (door: Door, token: string) =>
+  HttpServerResponse.setCookieUnsafe(door.cookie, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    maxAge: Devices.IDLE,
+    ...(door.via === "tailscale" && { secure: true }),
+  })
 
 const navigation = (request: PageRequest) => {
   const site = request.read("sec-fetch-site")
@@ -117,31 +185,29 @@ const navigation = (request: PageRequest) => {
 
 export const page = Effect.fn("Web.page")(function* (
   request: PageRequest,
-  login: WebLogin.Interface,
+  devices: Pick<Devices.Interface, "enter">,
   assets: WebAssets.Interface,
 ) {
-  const { path, query } = request
+  const { path, query, door } = request
 
   if (path === ENTER) {
     if (!navigation(request))
       return secured(text("Open this link in the browser's address bar, as a plain GET navigation.", 403))
-    const cookie = yield* login.enter(param(query, "ticket"))
-
-    if (Option.isNone(cookie))
-      return secured(
-        text("This link was used or has expired. Open the web UI again from herdr-app or with vibest web.", 403),
-      )
     const next = param(query, "next")
+    const opened = HttpServerResponse.redirect(nextPattern.test(next) ? next : "/", { status: 303 })
 
-    return secured(
-      HttpServerResponse.redirect(nextPattern.test(next) ? next : "/", { status: 303 }).pipe(
-        HttpServerResponse.setCookieUnsafe(request.cookie, cookie.value, {
-          httpOnly: true,
-          sameSite: "strict",
-          path: "/",
-        }),
-      ),
-    )
+    if (request.signedIn) return secured(opened)
+    const token = yield* devices.enter(param(query, "code"), browserName(request.read("user-agent")), door.via)
+
+    if (token === undefined)
+      return secured(
+        text(
+          `This link was used or has expired. ${door.via === "local" ? "Open the web UI again from herdr-app or with vibest web." : "Run vibest device add on the computer for a new one."}`,
+          403,
+        ),
+      )
+
+    return secured(withCookie(door, token)(opened))
   }
 
   if (path.startsWith("/assets/")) {
