@@ -1,7 +1,7 @@
 import { replaceEqualDeep } from "@tanstack/react-query"
 import type { AgentStatus } from "@vibest/schema/session"
 import { BUSY } from "@vibest/state/vibest-model"
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { SessionRequest } from "./api.ts"
 import { useRequests } from "./requests.ts"
@@ -58,6 +58,12 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, { 
     return before.current
   }, [open, since, transcript, turns, writing])
 
+  const toggle = useCallback(
+    (key: string) =>
+      setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
+    [],
+  )
+
   const last = transcript?.messages.at(-1)
 
   return {
@@ -65,8 +71,7 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, { 
     ...asking,
     rows,
     open,
-    toggle: (key: string) =>
-      setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
+    toggle,
     waiting: transcript === null ? [] : waitingOf(transcript),
     unsupported: transcript === null ? null : unsupportedOf(transcript),
     doing,

@@ -1,7 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
 import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
-import { Children, type ReactNode, useState } from "react"
+import { Children, type ReactNode, useEffect, useState } from "react"
 import {
   ActivityIndicator,
   type ColorValue,
@@ -71,17 +71,20 @@ export function Screen({
   children,
   form = false,
   footer,
+  fab,
   onRefresh,
 }: {
   children: ReactNode
   form?: boolean
   footer?: ReactNode
+  fab?: FabProps
   onRefresh?: () => Promise<void>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const Scroll = form ? KeyboardAwareScrollView : ScrollView
+  const below = fab === undefined ? space.xxl : UNDER_THE_FAB
 
   const refresh = () => {
     setRefreshing(true)
@@ -90,7 +93,7 @@ export function Screen({
 
   const scroll = (
     <Scroll
-      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + space.xxl }]}
+      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + below }]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
@@ -110,7 +113,14 @@ export function Screen({
     </Scroll>
   )
 
-  if (footer === undefined) return scroll
+  if (footer === undefined) {
+    return (
+      <>
+        {scroll}
+        {fab === undefined || IOS ? null : <Fab {...fab} />}
+      </>
+    )
+  }
 
   return (
     <>
@@ -125,10 +135,16 @@ export function Screen({
   )
 }
 
-export function Fab({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const theme = useTheme()
+interface FabProps {
+  readonly icon: IconName
+  readonly label: string
+  readonly onPress: () => void
+}
 
-  if (IOS) return null
+const UNDER_THE_FAB = 96
+
+function Fab({ icon, label, onPress }: FabProps) {
+  const theme = useTheme()
 
   return (
     <View style={[styles.fab, { backgroundColor: theme.tint }]}>
@@ -195,6 +211,20 @@ export function Status({ children, tone }: { children: ReactNode; tone?: string 
   )
 }
 
+const BRIEF = 800
+
+function AfterAWhile({ children }: { children: ReactNode }) {
+  const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), BRIEF)
+
+    return () => clearTimeout(timer)
+  }, [])
+
+  return over ? children : null
+}
+
 export function StaleBanner({ environmentId }: { environmentId?: string }) {
   const router = useRouter()
   const { lastAnswer } = useComputers()
@@ -212,7 +242,11 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
   const old = seen === null ? "" : `Showing what was last seen ${ago(seen, Date.now())}.`
 
   if (down.status === "connecting")
-    return <Callout icon={ICONS.retry} text={old} title={`Connecting to ${down.name}`} tone="idle" />
+    return (
+      <AfterAWhile>
+        <Callout icon={ICONS.retry} text={old} title={`Connecting to ${down.name}`} tone="idle" />
+      </AfterAWhile>
+    )
 
   if (down.status === "needs_login")
     return (

@@ -29,6 +29,46 @@ const done = (finish: string) =>
 export const reply = (content: string) =>
   chunk({ choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] }) + done("stop")
 
+export const paced = (frames: ReadonlyArray<string>) =>
+  new ReadableStream<Uint8Array>({
+    start: async (out) => {
+      for (const frame of frames) {
+        out.enqueue(new TextEncoder().encode(frame))
+        await Bun.sleep(700)
+      }
+
+      out.close()
+    },
+  })
+
+export const slowReply = (...pieces: ReadonlyArray<string>) =>
+  paced([
+    ...pieces.map((content) =>
+      chunk({ choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] }),
+    ),
+    done("stop"),
+  ])
+
+export const heldReplies = () => {
+  const open: Array<() => void> = []
+
+  return {
+    write: (content: string) =>
+      new ReadableStream<Uint8Array>({
+        start: (out) => {
+          const [first, ...rest] = reply(content).split(/(?<=\n\n)/)
+          const send = (part = "") => out.enqueue(new TextEncoder().encode(part))
+          send(first)
+          open.push(() => {
+            send(rest.join(""))
+            out.close()
+          })
+        },
+      }),
+    finish: () => open.splice(0).forEach((end) => end()),
+  }
+}
+
 export const toolCall = (id: string, name: string, input: Schema.JsonObject) =>
   chunk({
     choices: [

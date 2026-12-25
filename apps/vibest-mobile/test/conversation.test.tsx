@@ -41,7 +41,7 @@ describe("the conversation of an agent", () => {
     expect(screen.queryByText("pnpm test retry --repeat 20")).toBeNull()
 
     await user.click(await button(/^Worked for .* · 8 steps$/))
-    await user.click(await button(/src\/retry\.ts/))
+    await user.click(await button(/^Edited src\/retry\.ts/))
 
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
   })
@@ -51,7 +51,8 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     await user.click(await button(/Review the retry change/))
-    await user.click(await button(/Check the three callers/))
+    await user.click(await button(/^Worked for .* · 3 steps$/))
+    await user.click(await button("Check the three callers"))
 
     expect(app.pushed).toEqual([
       `/agent/${DEMO_MACHINE}/${DEMO.shop}/${DEMO.chats.markdown}`,

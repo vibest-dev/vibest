@@ -15,18 +15,7 @@ import { ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
-import {
-  Button,
-  Callout,
-  EmptyState,
-  Fab,
-  ListRow,
-  Loading,
-  MARK_ROW_INSET,
-  Screen,
-  Section,
-  StaleBanner,
-} from "../ui.tsx"
+import { Button, Callout, EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { AskRow } from "./attention.tsx"
 
 const FEW = 5
@@ -55,7 +44,7 @@ export function HomeScreen() {
         left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
         right={{ label: "New agent", icon: ICONS.add, onPress: start }}
       />
-      <Screen onRefresh={refresh}>
+      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
         <ComputerStrip />
         <StaleBanner />
         {nothing && state.note === CONNECTING ? <Loading label="Connecting" /> : null}
@@ -113,7 +102,6 @@ export function HomeScreen() {
           )
         })}
       </Screen>
-      <Fab icon={ICONS.add} label="New agent" onPress={start} />
     </>
   )
 }

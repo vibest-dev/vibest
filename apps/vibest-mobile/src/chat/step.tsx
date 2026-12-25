@@ -257,11 +257,14 @@ function StepEnd({ step }: { step: Step }) {
 }
 
 const stepLabel = (step: Step): string => {
-  const { verb, object } = wordsOf(step)
+  const { verb, object, folder } = wordsOf(step)
+  const what = folder === "" ? object : `${folder}/${object}`
   const state = { running: "running", done: "", failed: failureOf(step), stopped: "stopped" }[step.state]
   const lines = step.added + step.removed === 0 ? "" : `${step.added} added, ${step.removed} removed`
 
-  return [[verb, object].filter(Boolean).join(" "), lines, state].filter(Boolean).join(", ")
+  return [[step.kind === "edit" ? "Edited" : verb, what].filter(Boolean).join(" "), lines, state]
+    .filter(Boolean)
+    .join(", ")
 }
 
 export function StepRow({ step, inside }: { step: Step; inside: boolean }) {

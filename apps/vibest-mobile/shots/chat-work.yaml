@@ -22,7 +22,7 @@ appId: dev.vibest.mobile
     direction: DOWN
 - waitForAnimationToEnd
 - takeScreenshot: chat-work-steps
-- tapOn: "Edited.*src/retry.ts.*"
+- tapOn: "Edited src/retry.ts.*"
 - waitForAnimationToEnd
 - takeScreenshot: chat-work-edit
 - tapOn: "To the end|New, to the end"
