@@ -13,7 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
-    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo, UsagePageDataItem,
+    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
+    UsagePageDataItem,
 };
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
@@ -27,6 +28,8 @@ pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
 /// The used limits are read this long after a turn, once for the turns that end together.
 const USAGE_WAIT: Duration = Duration::from_secs(1);
+/// How often a machine that joins is asked about, each time after twice the wait.
+const JOIN_READS: u32 = 5;
 /// So many lists of issues are read at a time: a person can have many projects.
 const ISSUE_READS: usize = 8;
 
@@ -105,6 +108,8 @@ enum Done {
         rows: Result<Put, Error>,
     },
     Usage(String, Result<Vec<UsagePageDataItem>, Error>),
+    /// The machine as vibestd lists it after so many reads.
+    Joined(String, u32, Option<Box<EnvironmentInfo>>),
 }
 
 /// The reads of one event stream; they end with it.
@@ -116,6 +121,25 @@ enum Beside {
     Kind,
     Place,
     Nothing,
+}
+
+/// A machine as vibestd lists it, with its place in the runtimes here.
+async fn listed(client: &Client, environment_id: &str) -> Option<Box<EnvironmentInfo>> {
+    let mut machines = client.environment_list().await.ok()?.data.into_iter();
+    machines
+        .find(|e| e.environment_id.as_str() == environment_id)
+        .map(Box::new)
+}
+
+/// Takes the place of a machine in the runtimes here: whether it is another one.
+fn placed(state: &mut Watched, machine: EnvironmentInfo) -> bool {
+    let mut known = state.environments.iter_mut();
+    let Some(known) = known.find(|e| e.environment_id == machine.environment_id) else {
+        return false;
+    };
+    let is_new = known.here != machine.here;
+    known.here = machine.here;
+    is_new
 }
 
 async fn read_list(client: &Client, environment_id: &str, list: &List, beside: Beside) -> Result<Put, Error> {
@@ -136,23 +160,20 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
             };
             let place = async {
                 match beside {
-                    Beside::Place => client.environment_list().await.ok(),
+                    Beside::Place => listed(client, environment_id).await,
                     _ => None,
                 }
             };
             let sessions = async { tokio::try_join!(client.session_list(to), client.session_status(to)) };
-            let (sessions, kind, machines) = tokio::join!(sessions, kind, place);
+            let (sessions, kind, machine) = tokio::join!(sessions, kind, place);
             let (sessions, statuses) = sessions?;
             let statuses: Vec<_> = statuses.0.into_values().collect();
             let kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
-            let mut machines = machines.into_iter().flat_map(|page| page.data);
-            let machine = machines.find(|e| e.environment_id.as_str() == at);
             Box::new(move |s: &mut Snapshot| {
                 let state = &mut s.state;
                 state.local_kind = kind.or(state.local_kind);
-                let known = state.environments.iter_mut().find(|e| e.environment_id.as_str() == at);
-                if let Some((machine, known)) = machine.zip(known) {
-                    known.here = machine.here;
+                if let Some(machine) = machine {
+                    placed(state, *machine);
                 }
                 sessions_read(state, &at, &sessions, &statuses);
             })
@@ -329,6 +350,27 @@ impl Live {
         false
     }
 
+    /// Asks again for a machine that herdr-core here does not show yet: it joins after vibestd has connected to it, and
+    /// nothing tells when.
+    fn read_joining(&self, environment_id: &str, reads: u32, tasks: &mut Tasks) {
+        let mut machines = self.snapshot.state.environments.iter();
+        let machine = machines.find(|e| e.environment_id.as_str() == environment_id);
+        let is_joining = machine.is_some_and(|machine| {
+            let mut here = machine.here.iter().flatten();
+            vibest_state::is_connected(machine) && here.any(|shown| shown.runtime == "hc" && !shown.visible)
+        });
+        if !is_joining || reads == JOIN_READS {
+            return;
+        }
+        let (client, environment_id) = (self.client.clone(), environment_id.to_string());
+        let wait = self.retry.saturating_mul(1 << reads);
+        tasks.spawn(async move {
+            tokio::time::sleep(wait).await;
+            let machine = listed(&client, &environment_id).await;
+            Done::Joined(environment_id, reads + 1, machine)
+        });
+    }
+
     /// Applies a read that ended, then what happened while it was under way: whether it changed the snapshot.
     fn settle(&mut self, done: Done, tasks: &mut Tasks) -> bool {
         match done {
@@ -359,6 +401,7 @@ impl Live {
                     }
                     List::Sessions => {
                         self.read_usage(&environment_id, Duration::ZERO, tasks);
+                        self.read_joining(&environment_id, 0, tasks);
                     }
                     _ => {}
                 }
@@ -385,6 +428,11 @@ impl Live {
                 }
                 self.snapshot.usage.insert(environment_id, usage);
                 true
+            }
+            Done::Joined(environment_id, reads, machine) => {
+                let changed = machine.is_some_and(|machine| placed(&mut self.snapshot.state, *machine));
+                self.read_joining(&environment_id, reads, tasks);
+                changed
             }
         }
     }
