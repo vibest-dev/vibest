@@ -136,13 +136,13 @@ describe("automation detail text", () => {
     expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }), creator)).toBe(
       "Starts a new reviewer session each time",
     )
-    expect(targetText(automation({}), creator)).toBe("Sends to Triage bugs, the session that created it")
+    expect(targetText(automation({}), creator)).toBe("Sends to Triage bugs, the agent that created it")
     expect(targetText(automation({}), null)).toBeNull()
   })
 
   it("says that code sends only when it returns send, and may name another target", () => {
     expect(targetText(automation({ action: code }), creator)).toBe(
-      "Only when the code returns send: sends to Triage bugs, the session that created it. The code may name another target.",
+      "Only when the code returns send: sends to Triage bugs, the agent that created it. The code may name another target.",
     )
     expect(targetText(automation({ action: code }), null)).toBe(
       "Only when the code returns send, to the target the code names",

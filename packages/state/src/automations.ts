@@ -164,7 +164,7 @@ const destination = ({ target }: HubAutomation, creator: Creator | null): string
 
   if (target?.type === "send") return `sends to session ${target.sessionId}`
 
-  return creator === null ? null : `sends to ${creator.name}, the session that created it`
+  return creator === null ? null : `sends to ${creator.name}, the agent that created it`
 }
 
 export const targetText = (automation: HubAutomation, creator: Creator | null): string | null => {
