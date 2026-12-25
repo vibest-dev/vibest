@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ControlSize, Kit, KitCx as _};
-use vibest_api::types::{AttentionResolveInput, AttentionResolvePage, IssueInfo};
+use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage, IssueInfo};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
@@ -18,7 +18,7 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
-use vibest_state::focus::OpenAsk;
+use vibest_state::focus::{self, OpenAsk};
 use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
@@ -66,6 +66,8 @@ pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 pub(crate) struct Attention {
     /// The item last shown, picked or not.
     selected: Option<AskKey>,
+    /// It as it was when it was last open, and the key of its project.
+    last: Option<(String, AttentionInfo)>,
     /// The project the person comes from, until an item is chosen on the page.
     from: Option<String>,
     sent: Vec<Sent>,
@@ -105,6 +107,20 @@ impl Attention {
         ask.ask.info.ui.is_some() && answering(store, ask).is_some() && form.is_none_or(Form::is_there)
     }
 
+    /// The shown item when it is open no more and the person has filled in something that was not sent. It stays on the
+    /// page until they go to another one.
+    fn kept<'a>(&'a self, store: &'a Store) -> Option<OpenAsk<'a, 'a>> {
+        let (key, (project, info)) = (self.selected.as_ref()?, self.last.as_ref()?);
+        let is_last = info.attention_id.as_str() == key.1;
+        let is_open = store.open_asks().iter().any(|ask| key_of(ask) == *key);
+        if !is_last || is_open || !self.forms.get(key).is_some_and(Form::is_filled_in) {
+            return None;
+        }
+        let environment_id = key.0.as_str();
+        let ask = focus::Attention { info, environment_id };
+        store.group_of(project).map(|group| OpenAsk { ask, group })
+    }
+
     fn has_news(&self) -> bool {
         self.forms.values().any(Form::has_news)
     }
@@ -114,6 +130,9 @@ impl Attention {
         self.forms.values_mut().for_each(Form::take);
         if *store.page() != Page::Attention {
             self.from = store.group().map(|group| group.key.clone());
+            return;
+        }
+        if self.kept(store).is_some() {
             return;
         }
         let open = store.open_asks();
@@ -132,6 +151,7 @@ impl Attention {
             let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
             self.forms.insert(key.clone(), form);
         }
+        self.last = Some((ask.group.key.clone(), ask.ask.info.clone()));
         // It stays when a newer one comes before it: the person may be filling in its form.
         self.selected = Some(key);
     }
@@ -216,7 +236,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     while let Some(at) = app[&ATTENTION].sent.iter().position(|sent| sent.job.is_ready()) {
         let Sent { ask, what, mut job } = app[&ATTENTION].sent.remove(at);
         match job.take() {
-            Some(Ok(_)) => app[&STORE].answered(ask),
+            Some(Ok(_)) => {
+                app[&ATTENTION].forms.remove(&ask);
+                app[&STORE].answered(ask);
+            }
             Some(Err(error)) => messages::failed(app, format!("Couldn't {what} the request"), error.message(), tx),
             None => {}
         }
@@ -239,7 +262,9 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let open = store.open_asks();
-    let shown = chosen(&open, app[&ATTENTION].selected.as_ref());
+    let kept = app[&ATTENTION].kept(store);
+    let shown = kept.as_ref();
+    let shown = shown.or_else(|| chosen(&open, app[&ATTENTION].selected.as_ref()));
     let bar = match store.sidebar_open() {
         true => bar.pl(LIST_X + CARD_INSET_X),
         false => bar,
@@ -247,7 +272,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let title = text(TITLE).font(HEADING).color(p.foreground).truncate();
     let unread = unread_lines(&store.snapshot().state, &List::Attention);
     let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
-    let list = match shown {
+    let list = match shown.filter(|_| !open.is_empty()) {
         None => empty(app, &List::Attention, "Nothing needs you right now.", &p).px(CARD_INSET_X),
         Some(shown) => {
             let sections = ask_sections(&open);
@@ -290,7 +315,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .shrink()
         .min_h(0.0)
         .child(list)
-        .children(shown.map(|shown| detail(app, cx, shown, &k)))
+        .children(shown.map(|shown| detail(app, cx, shown, kept.is_some(), &k)))
 }
 
 /// The items of one project under its name.
@@ -370,8 +395,9 @@ fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
         .on_press(move |app: &mut App| app[&ATTENTION].select(key.clone()))
 }
 
-/// The chosen item: its text, which scrolls, and the answer, which stays over the end of it.
-fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, k: &Kit) -> El {
+/// The chosen item: its text, which scrolls, and the answer, which stays over the end of it. One that is kept is open no
+/// more, and the session that asked can be gone.
+fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
@@ -394,16 +420,16 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, k: &Kit) -> El {
                 .w_full(),
         )
         .child(asked_by(app, ask, asker, k));
-    let has_form = app[&ATTENTION].has_form(store, ask);
+    let has_form = is_kept || app[&ATTENTION].has_form(store, ask);
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
         let task = written(format!("attention-task-{id}"), task, &reading_look(k));
         part("Working on", task, &p)
     });
-    let form = answering(store, ask).filter(|_| info.ui.is_some());
-    let form = form.and_then(|_| form::view(app, &key_of(ask), info.project_id.as_str(), k));
-    let (words, answer) = match form {
+    let form = is_kept || (info.ui.is_some() && answering(store, ask).is_some());
+    let form = form.then(|| form::view(app, &key_of(ask), info.project_id.as_str(), is_kept, k));
+    let (words, answer) = match form.flatten() {
         Some((words, answer)) => (Some(words), answer),
         None => (None, Some(without_form(app, ask, k))),
     };
