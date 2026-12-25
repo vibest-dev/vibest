@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, Tx, col};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
@@ -73,6 +73,8 @@ pub fn run() {
         });
     let window = shell::open(window, started)
         .gpu_backend(GpuBackend::Metal)
+        // A key goes to its terminal at once, not with the next picture.
+        .keyboard_dispatch(KeyboardDispatch::Immediate)
         .lazy_pua_fonts(fonts::SYMBOLS)
         .titlebar(Titlebar::new(TITLEBAR))
         .chrome(Chrome {
