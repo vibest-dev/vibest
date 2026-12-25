@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::split_layout::{Side, SplitLayout};
 
-/// Each project beside others is at least this wide until the person drags the edge of the panel.
-const LEAST: f32 = 400.;
+/// Each project beside others has at least this much until the person drags the edge of the panel: 400 and a gap.
+const LEAST: f32 = 406.;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,7 +14,7 @@ struct Arrangement {
     layout: SplitLayout,
     /// The projects' part of the room that they and the panel have.
     share: f32,
-    /// A project came since the person dragged that edge: they get more than the share when they need it.
+    /// More came to stand beside each other since the person dragged that edge: they get what they need over the share.
     makes_room: bool,
 }
 
@@ -94,18 +94,19 @@ impl Arrangements {
             self.0.push(Arrangement {
                 layout: SplitLayout::new(target),
                 share,
-                makes_room: true,
+                makes_room: false,
             });
         }
         let Some(each) = self.at(target) else { return };
         each.show_all();
+        let before = columns(&each.layout);
         match side {
             Some(side) if are_together => each.layout.move_beside(project, target, side),
             Some(side) => each.layout.split(target, side, project),
             None if are_together => each.layout.swap(project, target),
             None => each.layout.rename(target, project),
         }
-        each.makes_room |= side.is_some();
+        each.makes_room |= columns(&each.layout) > before;
         each.layout.focus(project);
     }
 

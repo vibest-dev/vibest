@@ -97,13 +97,16 @@ fn a_project_that_is_not_listed_is_left_out_until_it_is_back_or_the_others_are_r
 fn the_edge_of_the_panel_belongs_to_the_arrangement() {
     let mut arranged = three();
     // Two stand beside each other there, and the third under one of them needs no room.
-    assert_eq!(arranged.edge("docs"), Some((0.5, 800.)));
+    assert_eq!(arranged.edge("docs"), Some((0.5, 812.)));
     assert_eq!(arranged.edge("shop"), None);
     assert!(!arranged.set_share("shop", 0.7));
     assert!(arranged.set_share("docs", 0.7));
     assert_eq!(arranged.edge("app"), Some((0.7, 0.)));
+    // One more above another leaves the edge where the person put it, one more beside them makes room.
+    arranged.put("shop", "app", Some(Side::Up), 0.5);
+    assert_eq!(arranged.edge("app"), Some((0.7, 0.)));
     arranged.put("shop", "app", Some(Side::Left), 0.5);
-    assert_eq!(arranged.edge("app"), Some((0.7, 1200.)));
+    assert_eq!(arranged.edge("app"), Some((0.7, 1218.)));
 }
 
 #[test]
