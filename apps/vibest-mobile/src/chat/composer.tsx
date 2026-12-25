@@ -72,7 +72,7 @@ export function Composer({
   const { draft, settings, fill } = chat
   const written = draft.text.trim() !== "" || draft.files.length > 0
   const empty = conversation.transcript !== null && conversation.rows.length === 0
-  const chosen = settings.map(({ value }) => value).join(" · ")
+  const chosen = settings.flatMap(({ value }) => value ?? []).join(" · ") || (settings[0]?.label ?? "")
 
   return (
     <>

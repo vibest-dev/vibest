@@ -20,7 +20,7 @@ export interface Draft {
 
 export interface Setting {
   readonly label: string
-  readonly value: string
+  readonly value: string | null
   readonly options: ReadonlyArray<{
     readonly label: string
     readonly current: boolean
@@ -51,7 +51,7 @@ export const settingsOf = (
   if (efforts.length > 0)
     settings.push({
       label: "Effort",
-      value: effort ?? "Effort",
+      value: effort,
       options: (changes === null ? [] : efforts).map((each) => ({
         label: each,
         current: each === effort,
