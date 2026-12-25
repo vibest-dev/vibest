@@ -44,6 +44,10 @@ def title(name): r = rect("project-name-" + keys[name]); return (r[0] + 8, r[1] 
 def shade(): return [(n.get("name"), [round(b) for b in n["bounds"]]) for n in nodes() if n.get("key") == "drop"]
 def drag(start, end, drop=True, picture=None):
     if HAND:
+        if os.environ.get("CLOUD"):
+            # A new cloud Mac shows notes of the system over the right side, which take the mouse.
+            if picture: subprocess.run(["screencapture", "-x", "%s/screen-%s.png" % (SHOTS, picture)])
+            subprocess.run(["killall", "NotificationCenter"], capture_output=True); time.sleep(1)
         subprocess.run([MOUSE, "drag", *(str(v) for v in (start[0] + OX, start[1] + OY, end[0] + OX, end[1] + OY))])
     else:
         mid = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)

@@ -4,7 +4,7 @@
 . /tmp/speed/lib.sh
 HERE=$(cd "$(dirname "$0")" && pwd)
 awake; two
-export SHOTS PLACE="$K/speed place"
+export SHOTS CLOUD=1 PLACE="$K/speed place"
 PROGRAM=$(find "$REPO/packages/desktop/target/bundle/Vibest.app/Contents/MacOS" -type f | head -n 1); export PROGRAM
 slot() { ( cd "$REPO" && bun acceptance/src/main.ts exec split "$@" ); }
 step() { bash "$HERE/walk.sh" "$1"; }
