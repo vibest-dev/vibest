@@ -10,12 +10,12 @@ use serde_json::{Value, json};
 use vibest_api::types::SessionNeeds;
 use vibest_client::alerts::{News, news};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::live::Live;
-use vibest_state::model::{AgentStatus, Session, Watched};
+use vibest_client::live::{Live, Snapshot};
+use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::session_tab_key;
 
 /// What the client knows once the sessions of the fixture are listed.
-async fn listed() -> Watched {
+async fn listed() -> Snapshot {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../state/fixtures/machines.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
@@ -24,46 +24,99 @@ async fn listed() -> Watched {
     tokio::spawn(live.run());
     let listed = snapshots.wait_for(|snapshot| !snapshot.state.sessions.is_empty());
     let listed = tokio::time::timeout(Duration::from_secs(5), listed).await.unwrap();
-    listed.unwrap().state.clone()
+    Snapshot::clone(&listed.unwrap())
 }
 
 fn is_main(session: &Session) -> bool {
     session.parent.is_none()
 }
 
+fn told(before: &Snapshot, after: &Snapshot, looking: &[&str]) -> Vec<News> {
+    let news = news(before, after, looking).into_iter();
+    news.map(|(news, _)| news).collect()
+}
+
 #[tokio::test]
 async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let listed = listed().await;
     let with = |needs: Option<SessionNeeds>| {
-        let mut state = listed.clone();
-        let session = state.sessions.iter_mut().find(|session| is_main(session)).unwrap();
+        let mut snapshot = listed.clone();
+        let session = snapshot
+            .state
+            .sessions
+            .iter_mut()
+            .find(|session| is_main(session))
+            .unwrap();
         session.session.needs = Some(needs);
         session.status = AgentStatus::Idle;
-        state
+        snapshot
     };
     let works = with(None);
     let asks = with(Some(SessionNeeds::Answer));
     let finished = with(Some(SessionNeeds::Look));
-    let told = |before: &Watched, after: &Watched, looking: &[&str]| -> Vec<News> {
-        let news = news(before, after, looking).into_iter();
-        news.map(|(news, _)| news).collect()
-    };
     assert_eq!(told(&works, &asks, &[]), [News::NeedsYou]);
     assert_eq!(told(&works, &finished, &[]), [News::Finished]);
     let mut failed = finished.clone();
-    let session = failed.sessions.iter_mut().find(|session| is_main(session)).unwrap();
+    let session = failed
+        .state
+        .sessions
+        .iter_mut()
+        .find(|session| is_main(session))
+        .unwrap();
     let last = json!({ "executionId": 1, "outcome": "failed", "summary": "usage limit reached", "endedAt": 1 });
     session.session.execution = serde_json::from_value(last).unwrap();
     session.status = AgentStatus::Working;
     assert_eq!(told(&works, &failed, &[]), [News::NeedsYou]);
     let before = failed.clone();
-    let session = failed.sessions.iter_mut().find(|session| is_main(session)).unwrap();
+    let session = failed
+        .state
+        .sessions
+        .iter_mut()
+        .find(|session| is_main(session))
+        .unwrap();
     session.status = AgentStatus::Error;
     assert_eq!(told(&before, &failed, &[]), [], "its terminal says it too");
     assert_eq!(told(&asks, &works, &[]), []);
 
-    let agent = listed.sessions.iter().find(|session| is_main(session)).unwrap();
+    let agent = listed.state.sessions.iter().find(|session| is_main(session)).unwrap();
     let pane = session_tab_key(agent.environment_id(), agent.id());
     assert_eq!(told(&works, &asks, &[&pane]), []);
     assert_eq!(told(&works, &finished, &[&pane]), []);
+}
+
+#[tokio::test]
+async fn each_question_of_an_agent_is_told_once() {
+    let listed = listed().await;
+    let agent = listed.state.sessions.iter().find(|session| is_main(session)).unwrap();
+    let (on, id) = (agent.environment_id().to_owned(), agent.id().to_owned());
+    let project = agent.session.project_id.clone();
+    let with = |needs: Option<SessionNeeds>, items: &[&str]| {
+        let mut snapshot = listed.clone();
+        let mut sessions = snapshot.state.sessions.iter_mut();
+        let session = sessions.find(|session| session.is(&on, &id)).unwrap();
+        session.session.needs = Some(needs);
+        session.status = AgentStatus::Idle;
+        let item = |item: &&str| {
+            let info = json!({
+                "attentionId": item, "projectId": project, "sessionId": id, "issueId": null, "summary": "Which one?",
+                "ui": null, "createdAt": 1, "updatedAt": 1, "resolvedAt": null,
+            });
+            serde_json::from_value(info).unwrap()
+        };
+        snapshot.attention.insert(on.clone(), items.iter().map(item).collect());
+        snapshot
+    };
+    let (first, second) = ("att_000000000001FixtureFixture", "att_000000000002FixtureFixture");
+    let answer = Some(SessionNeeds::Answer);
+    let (works, asks) = (with(None, &[]), with(answer, &[first]));
+    // The first question changes what the session needs, and the two come one after the other.
+    assert_eq!(told(&works, &asks, &[]), [News::NeedsYou]);
+    assert_eq!(told(&with(answer, &[]), &asks, &[]), []);
+    assert_eq!(told(&works, &with(None, &[first]), &[]), []);
+
+    let asks_more = with(answer, &[second, first]);
+    assert_eq!(told(&asks, &asks_more, &[]), [News::NeedsYou]);
+    assert_eq!(told(&asks_more, &asks_more, &[]), []);
+    assert_eq!(told(&asks_more, &asks, &[]), []);
+    assert_eq!(told(&asks, &asks_more, &[&session_tab_key(&on, &id)]), []);
 }
