@@ -47,6 +47,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
     let k = cx.kit();
     // Thicker than the scrim of a dialog: what is below would be read as part of the picture.
-    over.push(el().size(wide, high).fill(k.ext::<Palette>().background.alpha(0.9)));
+    over.push(
+        el().absolute(0.0, 0.0)
+            .size(wide, high)
+            .fill(k.ext::<Palette>().background.alpha(0.9)),
+    );
     over.push(picture.build(&open.zoom, &k, [wide, high], still));
 }
