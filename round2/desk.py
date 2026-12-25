@@ -81,51 +81,17 @@ def terminal():
 def tour():
     save('01-open')
     row('shop'); save('02-shop')
-    tabs = [k for k in tree()[2] if k.startswith('tab-session:')]
-    if part == 'start':
-        for i,k in enumerate(tabs):
-            tap(k); save(f'03-agent{i}')
-            if tap(k.replace('tab-', 'pane-chat-')): save(f'04-chat{i}')
-        if tap('tab-agents'):
-            save('05-agents')
-            if k := first('agent-'):
-                tap(k,1); save('05-helper')
-                if tabs: tap(tabs[0]); save('05-main')
-        if terminal():
-            cmd('pwd; git status --short; node test/cart.test.js && echo Cart-ok'); save('06-check')
-        row('help'); save('07-help')
-        if k := first('tab-session:'):
-            tap(k.replace('tab-', 'pane-chat-')); save('08-question')
-        row('shop'); save('09-back')
-        if tabs: tap(tabs[0]); save('10-main')
-        if k := first('tab-terminal:'): tap(k); save('11-terminal')
-    else:
-        row('help'); save('12-help')
-        watch(2.2); save('12-still')
-        act({'type':'move','x':750,'y':410}); save('12-clear')
-        row('shop'); save('13-back')
-        panel(2); save('14-files')
-        if not tap('changed-test/cart.test.js'):
-            tap('test'); tap('test/cart.test.js')
-        save('15-file')
-        if tap('files-search'):
-            act({'type':'type','text':'cart'}); save('16-find')
-            if tap('filter-src/cart.js'): save('17-source')
-        panel(4); save('18-pulls')
-        if (k := first('pull-https://')) and tap(k,1.6):
-            save('19-pull')
-            for section in ['Changes','Checks']:
-                if tap('pull-section-'+section,1.2): save('20-'+section)
-        panel(3); save('21-changes')
-        note('changes', [k for k in tree()[2] if k.startswith(('change-', 'commit'))][:10])
-        if tap('change-Unstaged-README.md'): save('22-draft')
-        if tap('change-Staged-test/cart.test.js'): save('23-test')
-        if tap('commit-message'):
-            act({'type':'type','text':'Check free delivery at the threshold'}); save('24-message')
-            act({'type':'key','name':'Enter'},2); save('25-after')
-        if k := first('tab-terminal:'): tap(k)
-        elif not terminal(): return
-        cmd('git log -1 --oneline; git status --short'); save('26-done')
+    panel(4); save('18-pulls')
+    if not first('pull-https://') and tap('prs-group-Open',1): save('18-unfold')
+    if (k := first('pull-https://')) and tap(k,1.6):
+        save('19-pull')
+        for section in ['Changes','Checks','Commits']:
+            if tap('pull-section-'+section,1.2): save('20-'+section)
+    panel(3); save('21-changes')
+    if tap('change-Staged-test/cart.test.js'):
+        save('23-test')
+        if tap('changes-toggle-list'): save('23-no-list')
+        if tap('panel-full'): save('23-full')
 
 args=['--realtime','--scale','1'] if sys.platform=='linux' else []
 p=sp.Popen([str(exe),*args,'--inspect-socket',sock,'--size','1340x830','--theme','light'],stdout=open(out/'stdout.txt','w'),stderr=open(out/'stderr.txt','w'))

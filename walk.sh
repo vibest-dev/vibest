@@ -58,4 +58,5 @@ sleep 8
 vibest ls | jq -r '.data[0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' > "$RUNNER_TEMP/chat"
 cd "$HOME/shop"
 vibest ls | jq -c '.data[] | [.title,.harness,.state,.needs,.execution.outcome]'
-python3 "$root/round2/desk.py" start
+timeout 180 python3 "$root/round2/desk.py" finish
+if [ -e "$root/round2/github/asked.log" ]; then cp "$root/round2/github/asked.log" "$OUT/finish/"; fi
