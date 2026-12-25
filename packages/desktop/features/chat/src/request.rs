@@ -122,9 +122,9 @@ impl Card {
         let (mut edit, mut detail) = (None, AnsiLog::new());
         match &request.asked {
             Asked::PermissionRequest(asked) => {
-                edit = Some(asked.detail.as_str())
-                    .filter(|_| asked.kind == Kind::Edit)
-                    .and_then(edited);
+                if asked.kind == Kind::Edit {
+                    edit = edited(&asked.detail);
+                }
                 detail = AnsiLog::parse(&asked.detail);
             }
             Asked::QuestionRequest(asked) => taken.resize_with(asked.questions.len(), Default::default),
