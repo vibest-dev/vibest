@@ -13,7 +13,7 @@ import { AutomationDetail, AutomationList } from "../src/screens/automation.tsx"
 import { ComputerScreen } from "../src/screens/computer.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
 import { IssueScreen } from "../src/screens/issue.tsx"
-import { NewAgentScreen } from "../src/screens/new-agent.tsx"
+import { NewAgentOnIssue, NewAgentScreen } from "../src/screens/new-agent.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
@@ -403,6 +403,30 @@ describe("phone app", () => {
     await user.click(await button(/^Status: /))
     await user.click(await button("Done"))
     expect(await button("Status: Done")).toBeTruthy()
+  })
+
+  it("starts an agent on an issue, which then shows it", async () => {
+    const issueId = `iss_${"3".padStart(12, "0")}DemoDemoDemoDe`
+    const app = open()
+    const user = userEvent.setup()
+    const before = app.show(<IssueScreen environmentId={DEMO_MACHINE} issueId={issueId} projectId={DEMO.vibest} />)
+
+    await user.click(await button("Start an agent"))
+    expect(app.pushed).toEqual([`/new?environmentId=${DEMO_MACHINE}&projectId=${DEMO.vibest}&issueId=${issueId}`])
+    before.unmount()
+
+    const page = app.show(
+      <NewAgentOnIssue given={{ environmentId: DEMO_MACHINE, projectId: DEMO.vibest }} issueId={issueId} />,
+    )
+
+    await user.type(await screen.findByLabelText("Task"), "Only the first page")
+    expect(screen.getByText("I-3 will show this agent.")).toBeTruthy()
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(app.pushed).toHaveLength(2))
+    page.unmount()
+
+    app.show(<IssueScreen environmentId={DEMO_MACHINE} issueId={issueId} projectId={DEMO.vibest} />)
+    await screen.findByText("Work on I-3: Phone app")
   })
 
   it("pauses an automation and runs one now", async () => {

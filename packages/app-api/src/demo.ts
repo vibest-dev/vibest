@@ -39,6 +39,9 @@ const decodeEvent = Schema.decodeUnknownSync(EventStream.Item)
 
 const Body = Schema.Struct({
   status: Schema.optionalKey(Issue.Status),
+  addSessions: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ environmentId: Schema.String, sessionId: Schema.String })),
+  ),
   attentionId: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
   prompt: Schema.optionalKey(Schema.String),
@@ -258,6 +261,7 @@ export const makeDemo = () => {
         if (issue === undefined) return [404, { message: "no such issue" }]
 
         issue.status = body.status ?? issue.status
+        issue.sessions = [...issue.sessions, ...(body.addSessions ?? [])]
         issue.updatedAt = Date.now()
 
         return [200, issue]

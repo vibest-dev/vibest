@@ -14,8 +14,16 @@ export const askHref = (environmentId: string, projectId: string, attentionId: s
 
 export const computerHref = (environmentId: string) => `/computer/${environmentId}`
 
-export const newAgentHref = (place?: { readonly environmentId: string; readonly projectId: string }) =>
-  place === undefined ? "/new" : `/new?environmentId=${place.environmentId}&projectId=${place.projectId}`
+export const newAgentHref = (
+  place?: { readonly environmentId: string; readonly projectId: string },
+  issueId?: string,
+) => {
+  if (place === undefined) return "/new"
+
+  const on = issueId === undefined ? "" : `&issueId=${issueId}`
+
+  return `/new?environmentId=${place.environmentId}&projectId=${place.projectId}${on}`
+}
 
 export const SETTINGS = "/settings"
 

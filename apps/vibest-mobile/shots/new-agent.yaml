@@ -21,6 +21,12 @@ appId: dev.vibest.mobile
     id: program
 - waitForAnimationToEnd
 - takeScreenshot: new-agent-program
+- tapOn: "OpenCode"
+- waitForAnimationToEnd
+- tapOn:
+    id: model
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-model
 - tapOn: Close
 - waitForAnimationToEnd
 - tapOn:

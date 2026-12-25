@@ -1,12 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { LaunchRequest } from "@vibest/app-api/api"
 import { modelSetting, tooLarge } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
+import { issueKey } from "@vibest/app-api/queries"
 import type { Chat } from "@vibest/schema/chat"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
+import type { VibestIssue } from "@vibest/state/project-focus"
 import { chosenHarness, usable } from "@vibest/state/start"
 import { environmentPlace, isDisconnected } from "@vibest/state/vibest-model"
 import { Predicate } from "effect"
@@ -68,9 +70,31 @@ const whyNot = (error: Error, host: string): string =>
     ? `Agents run in a terminal, and ${host} has none open. Run \`vibest\` there once, then try again.`
     : `Your task is still here. Try again, or run \`vibest doctor\` on ${host}.`
 
-export function NewAgentScreen({ given }: { given: Place | null }) {
+const names = (task: string, { number }: VibestIssue): boolean => new RegExp(`\\bI-${number}\\b`).test(task)
+
+export function NewAgentOnIssue({ given, issueId }: { given: Place; issueId: string }) {
   const { api } = useApp()
+
+  const { data, isPending } = useQuery({
+    queryKey: issueKey(given.environmentId, issueId),
+    queryFn: () => api.issue(issueId, given.projectId, given.environmentId),
+  })
+
+  if (isPending) {
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    )
+  }
+
+  return <NewAgentScreen given={given} issue={data?.issue} />
+}
+
+export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: VibestIssue | undefined }) {
+  const { api, notify } = useApp()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const state = useLive((each) => each)
   const groups = useGroups()
@@ -79,7 +103,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const [harnessId, setHarnessId] = useState(preferences.harness)
   const [roleId, setRoleId] = useState(GENERAL)
   const [chosen, setChosen] = useState<{ of: string; model: Chat.Info["model"] } | null>(null)
-  const [task, setTask] = useState("")
+  const [task, setTask] = useState(issue === undefined ? "" : `Work on I-${issue.number}: ${issue.title}\n`)
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
   const [launched, setLaunched] = useState<string | null>(null)
@@ -128,6 +152,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
 
   const prompt = task.trim()
   const large = tooLarge(files)
+  const linked = issue !== undefined && place !== undefined && isAt(place, given) && names(prompt, issue) ? issue : null
 
   const start = useMutation({
     mutationFn: async (request: LaunchRequest) => {
@@ -148,6 +173,13 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
     },
     onSuccess: (sessionId, { environmentId: where, projectId, harness: used }) => {
       changePreferences({ harness: used, place: { environmentId: where, projectId } })
+
+      if (linked !== null)
+        api
+          .linkSession({ issueId: linked.issueId, projectId, environmentId: where, sessionId })
+          .then(() => queryClient.invalidateQueries({ queryKey: issueKey(where, linked.issueId) }))
+          .catch((error) => notify.failed(`Couldn't link the agent to I-${linked.number}`, error))
+
       router.back()
       router.push(agentHref(where, projectId, sessionId))
     },
@@ -247,7 +279,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               </Chip>
             )}
           </ScrollView>
-          <Section>
+          <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
             <Field
               autoFocus
               label="Task"
