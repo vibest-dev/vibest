@@ -20,8 +20,8 @@ use super::{Page, PanelMode, Store, launch};
 pub const SIDEBAR_WIDTH: f32 = 256.;
 pub const SIDEBAR_MIN: f32 = 208.;
 pub const SIDEBAR_MAX: f32 = 400.;
-/// The panel's share of its room, against 1 for the conversation, until the person drags it.
-pub const PANEL_WEIGHT: f32 = 1.4;
+/// The conversation's part of the room it has with the panel, until the person drags it.
+pub const MAIN_SHARE: f32 = 0.5;
 
 impl Store {
     /// The folders the project on screen works in: those of its conversation, else of its start page.

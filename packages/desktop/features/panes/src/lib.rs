@@ -104,6 +104,11 @@ pub fn join(app: &mut App, terminals: Terminals) {
     app[&PANES].terminals = Some(terminals);
 }
 
+/// Whether something is looked into, over the page.
+pub fn is_looking(app: &App) -> bool {
+    app[&PANES].peek.is_some()
+}
+
 /// Opens the menu of an agent's card, where the pointer is in the window.
 pub fn open_agent_menu(app: &mut App, agent: &Session, x: f32, y: f32) {
     app[&PANES].open_menu(MenuOf::Agent(peek::pane_of(agent), x, y));
