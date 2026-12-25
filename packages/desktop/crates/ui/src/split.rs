@@ -7,7 +7,7 @@
 use std::any::Any;
 use std::rc::Rc;
 
-use rune::{Cursor, Drag, El, PayloadHover, Phase, PointerEvent, Tx, el, row, text};
+use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEvent, Tx, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
@@ -71,9 +71,11 @@ pub fn takes<T: Any + Send + Sync>(
                     size: (at.w, at.h),
                 })
             });
-            match app[&OVER] == over {
-                true => tx.live_only(),
-                false => app[&OVER] = over,
+            if app[&OVER] != over {
+                app[&OVER] = over;
+            } else if hover.phase() == PayloadHoverPhase::Over {
+                // Never for a leave or an enter: both come in one event, and the other may have changed what is seen.
+                tx.live_only();
             }
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
