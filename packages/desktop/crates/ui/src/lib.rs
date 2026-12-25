@@ -37,12 +37,13 @@ pub fn register(app: &mut Builder) {
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
-        .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
+        .on_start(|app, waker| app[&tile::PICTURES].read = Some(rune::ImageCache::new(waker)))
         .layer(Layer::Dialog, picture::draw)
         .layer(Layer::Dialog, choose::draw)
         .layer(Layer::Dialog, dialog::draw)
         .layer(Layer::Message, messages::draw)
         .on_poll(messages::poll)
         .on_poll(feedback::poll)
-        .on_poll(picture::poll);
+        .on_poll(picture::poll)
+        .on_poll(tile::poll);
 }
