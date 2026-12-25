@@ -1,0 +1,122 @@
+//! Each open list or document keeps its own jobs and view state, even when its tab moves.
+
+use std::collections::BTreeMap;
+use std::ops::{Index, IndexMut};
+
+use vibest_kernel::{App, Slot};
+use vibest_state::panel_state::{PanelItem, Place};
+use vibest_state::panel_tabs::PanelTab;
+
+use crate::store::{STORE, Store};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PageId(usize);
+
+struct Entry<T> {
+    project: String,
+    item: PanelItem,
+    visible: bool,
+    view: T,
+}
+
+#[derive(Default)]
+pub struct Pages<T> {
+    entries: BTreeMap<PageId, Entry<T>>,
+    next: usize,
+    version: Option<u64>,
+}
+
+impl<T> Index<PageId> for Pages<T> {
+    type Output = T;
+
+    fn index(&self, id: PageId) -> &T {
+        &self.entries[&id].view
+    }
+}
+
+impl<T> IndexMut<PageId> for Pages<T> {
+    fn index_mut(&mut self, id: PageId) -> &mut T {
+        &mut self.entries.get_mut(&id).unwrap().view
+    }
+}
+
+impl<T: Default + 'static> Pages<T> {
+    /// Only a visible tab starts work. A hidden one can finish what it started.
+    pub fn sync(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab) -> Vec<PageId> {
+        let version = app.version(&STORE);
+        if app[slot].version != Some(version) {
+            let mut pages = std::mem::take(&mut app[slot]);
+            pages.version = Some(version);
+            pages.follow(&app[&STORE], tab);
+            app[slot] = pages;
+        }
+        app[slot].entries.keys().copied().collect()
+    }
+
+    fn follow(&mut self, store: &Store, tab: PanelTab) {
+        let group = store.group().map(|group| group.key.as_str());
+        let panel = store.panel();
+        self.entries.retain(|_, page| {
+            page.visible = false;
+            if group != Some(&page.project) {
+                return store.group_of(&page.project).is_some();
+            }
+            panel.place_of(&page.item).is_some()
+        });
+        let Some(project) = group.filter(|_| store.panel_visible()) else {
+            return;
+        };
+        for item in panel.visible().filter(|item| item.page() == tab) {
+            if let Some(page) = self
+                .entries
+                .values_mut()
+                .find(|page| page.project == project && page.item.same(item))
+            {
+                page.visible = true;
+                page.item.clone_from(item);
+            } else {
+                let page = Entry {
+                    project: project.into(),
+                    item: item.clone(),
+                    visible: true,
+                    view: T::default(),
+                };
+                self.entries.insert(PageId(self.next), page);
+                self.next += 1;
+            }
+        }
+    }
+
+    pub fn id(&self, item: &PanelItem) -> Option<PageId> {
+        self.entries
+            .iter()
+            .find(|(_, page)| page.visible && page.item.same(item))
+            .map(|(id, _)| *id)
+    }
+
+    pub fn visible(&self) -> impl Iterator<Item = PageId> {
+        self.entries.iter().filter(|(_, page)| page.visible).map(|(id, _)| *id)
+    }
+
+    pub fn find(&self, project: &str, item: &PanelItem) -> Option<&T> {
+        self.entries
+            .values()
+            .find(|page| page.project == project && page.item.same(item))
+            .map(|page| &page.view)
+    }
+
+    pub fn shown(&self, id: PageId) -> Option<&PanelItem> {
+        let page = &self.entries[&id];
+        page.visible.then_some(&page.item)
+    }
+
+    pub fn project(&self, id: PageId) -> &str {
+        &self.entries[&id].project
+    }
+
+    pub fn place<'a>(&self, store: &'a Store, id: PageId) -> &'a Place {
+        let panel = store.panel();
+        let key = panel.place_of(&self.entries[&id].item).unwrap();
+        &panel.layout.places[key]
+    }
+}

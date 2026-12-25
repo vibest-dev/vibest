@@ -423,20 +423,20 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     let mut pulls = PullsPage::default();
     until(&woken, || {
         // GitHub says that it is merged, which its tab shows.
-        let states = pulls.poll(&store);
+        let states = pulls.poll(&store, Some(store.panel().focused().active()));
         states.values().any(|state| *state == PullState::Merged)
     })
     .await;
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         matches!(pulls.page().unwrap().patch, Patch::Missing(_))
     })
     .await;
     refuses.store(false, Ordering::Relaxed);
     pulls.refresh(&store);
     until(&woken, || {
-        pulls.poll(&store);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         matches!(pulls.page().unwrap().patch, Patch::Read(_))
     })
     .await;

@@ -17,11 +17,12 @@ mod tree;
 use rune::{Cx, El, Transition, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState};
 use vibest_client::files_page::FilesPage;
+use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill};
@@ -46,7 +47,7 @@ pub(crate) struct Files {
     tree_width: ListWidth,
 }
 
-pub(crate) static PAGE: Slot<Files> = Slot::new();
+pub(crate) static PAGE: Slot<Pages<Files>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
@@ -60,14 +61,14 @@ pub fn register(app: &mut Builder) {
 }
 
 /// Lets the page follow the store. What is on screen follows the page.
-fn with_page<T>(app: &mut App, change: impl FnOnce(&mut FilesPage, &Store) -> T) -> T {
-    let mut page = std::mem::take(&mut app[&PAGE].page);
+fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut app[&PAGE][id].page);
     let said = change(&mut page, &app[&STORE]);
     let image = match page.preview().content() {
-        Content::Image(bytes) if app[&PAGE].preview.is_behind(&page) => picture(app, bytes.clone()),
+        Content::Image(bytes) if app[&PAGE][id].preview.is_behind(&page) => picture(app, bytes.clone()),
         _ => None,
     };
-    let files = &mut app[&PAGE];
+    let files = &mut app[&PAGE][id];
     files.preview.follow(&page, image);
     files.tree.follow(&page);
     files.page = page;
@@ -75,38 +76,54 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut FilesPage, &Store) -> T)
 }
 
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let mut has_news = app[&PAGE].page.has_news(&app[&STORE]);
-    if has_news {
-        with_page(app, FilesPage::poll);
-        app[&PAGE].tree.reveal(tx);
+    let mut changed = false;
+    for id in Pages::sync(app, &PAGE, PanelTab::Files) {
+        let item = app[&PAGE].shown(id);
+        if app[&PAGE][id].page.has_news(&app[&STORE], item) {
+            let item = item.cloned();
+            with_page(app, id, |page, store| page.poll(store, item.as_ref()));
+            if item.is_some() {
+                app[&PAGE][id].tree.reveal(tx);
+            }
+            changed = true;
+        }
+        if app[&PAGE].shown(id).is_none() {
+            continue;
+        }
+        if let Some(file) = app[&PAGE][id].page.file().cloned()
+            && app[&STORE].has_lines(&file)
+            && let Some(lines) = app[&STORE].take_lines(&file)
+        {
+            app[&PAGE][id].preview.mark(lines);
+        }
+        changed |= preview::poll(app, id, tx);
+        changed |= picture::poll(app, id, now, tx);
     }
-    if let Some(file) = app[&PAGE].page.file().cloned()
-        && app[&STORE].has_lines(&file)
-        && let Some(lines) = app[&STORE].take_lines(&file)
-    {
-        app[&PAGE].preview.mark(lines);
-    }
-    has_news |= preview::poll(app, tx);
-    picture::poll(app, now, tx) || has_news
+    changed
+}
+
+fn focused(app: &App) -> Option<PageId> {
+    app[&PAGE].id(app[&STORE].panel().focused().active())
 }
 
 fn open_file(app: &mut App, file: PanelFile) {
     app[&STORE].open_item(PanelItem::File(file), false);
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
+    let Some(id) = app[&PAGE].id(item) else { return col() };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let files = &app[&PAGE];
+    let files = &app[&PAGE][id];
     let is_open = files.page.file().is_some();
-    let has_tree = !is_open || app[&STORE].panel().files_tree_open;
+    let has_tree = !is_open || app[&PAGE].place(&app[&STORE], id).files_tree_open;
     let shown = match is_open {
-        true => preview::view(app, cx, &k, &p),
+        true => preview::view(app, id, cx, &k, &p),
         false => empty::view(files, &k, &p),
     };
-    let tree = has_tree.then(|| tree::view(app, &k, &p));
-    let page = beside(shown, tree, "files-tree-edge", files.tree_width, |app| {
-        &mut app[&PAGE].tree_width
+    let tree = has_tree.then(|| tree::view(app, id, &k, &p));
+    let page = beside(shown, tree, "files-tree-edge", files.tree_width, move |app| {
+        &mut app[&PAGE][id].tree_width
     });
     col()
         .key("files")
@@ -114,15 +131,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(toolbar(app, has_tree, &k, &p))
+        .child(toolbar(app, id, has_tree, &k, &p))
         .child(page)
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none())
 }
 
-fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
-    let files = &app[&PAGE];
+fn toolbar(app: &App, id: PageId, has_tree: bool, k: &Kit, p: &Palette) -> El {
+    let files = &app[&PAGE][id];
     let root = files.page.folder().map(|folder| folder.root());
     let file = files.page.file();
     let machine = match file {
@@ -130,7 +147,7 @@ fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
         None => root.and_then(|root| root.on.as_deref()),
     };
     let title = match file {
-        Some(_) => path::view(&files.page, k, p),
+        Some(_) => path::view(id, &files.page, k, p),
         None => {
             let name = folder_name(root.and_then(|root| root.cwd.as_deref()));
             row()
@@ -152,7 +169,7 @@ fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
                         .key("files-more-actions"),
                 )
                 .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
-                .on_toggle(|app: &mut App| menu::toggle_actions(&mut app[&PAGE]));
+                .on_toggle(move |app: &mut App| menu::toggle_actions(&mut app[&PAGE][id]));
             Some(actions.build_trigger(k))
         }
         None => app[&STORE].has_repositories().then(|| {
@@ -163,20 +180,22 @@ fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
         }),
     };
     let search = icon_button(&icons::SEARCH, "Search files", false)
-        .on_press(tree::search)
+        .on_press(move |app: &mut App, tx: &mut Tx| tree::search(app, id, tx))
         .build(k);
     let toggle = file.map(|_| {
         list_button(has_tree)
-            .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.files_tree_open = !panel.files_tree_open))
+            .on_press(|app: &mut App| {
+                app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = !panel.focused().files_tree_open)
+            })
             .build(k)
             .key("files-toggle-tree")
     });
     let is_document = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
-    let is_source = app[&STORE].panel().md_source;
+    let is_source = app[&PAGE].place(&app[&STORE], id).md_source;
     // Markdown as formatted text or as it is written.
     let modes = [("Preview", false), ("Source", true)].map(|(label, source)| {
         pill(label, source == is_source)
-            .on_press(move |app: &mut App| app[&STORE].change_panel(|panel| panel.md_source = source))
+            .on_press(move |app: &mut App| app[&STORE].change_panel(|panel| panel.focused_mut().md_source = source))
             .build(k)
             .key(format!("files-md-{label}"))
     });

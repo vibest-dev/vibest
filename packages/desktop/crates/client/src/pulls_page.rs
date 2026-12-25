@@ -8,10 +8,10 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use vibest_state::panel_tabs::{FilePull, PanelTab};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::FilePull;
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
 
-use crate::files_page::on_screen;
 use crate::github::GitHub;
 use crate::store::Store;
 use crate::work::Job;
@@ -147,16 +147,16 @@ struct Shown {
 enum Asking {
     /// Until it is asked again.
     Resting(Job<()>),
-    List(String, Job<Result<PullList, String>>),
-    Page(String, Job<Result<PullDetail, String>>),
+    List(Job<Result<PullList, String>>),
+    Page(Job<Result<PullDetail, String>>),
 }
 
 impl Asking {
     fn is_ready(&self) -> bool {
         match self {
             Asking::Resting(job) => job.is_ready(),
-            Asking::List(_, job) => job.is_ready(),
-            Asking::Page(_, job) => job.is_ready(),
+            Asking::List(job) => job.is_ready(),
+            Asking::Page(job) => job.is_ready(),
         }
     }
 }
@@ -166,20 +166,15 @@ pub struct PullsPage {
     is_on_screen: bool,
     /// What is on screen, or was there last.
     shown: Shown,
-    lists: HashMap<String, ProjectPulls>,
-    /// By link.
-    pages: HashMap<String, PullPage>,
-    /// The project on screen, and the links of the pull requests that have a tab there.
-    open: (String, Vec<String>),
+    list: ProjectPulls,
+    detail: PullPage,
     asking: Option<Asking>,
 }
 
-fn wanted(store: &Store) -> Option<Shown> {
-    if !on_screen(store, PanelTab::Prs) {
-        return None;
-    }
+fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
+    let item = item?;
     let project = store.project_place().filter(|place| !place.github.is_empty());
-    let pull = store.panel().visible_doc().and_then(|file| {
+    let pull = item.file().and_then(|file| {
         Some(Pull {
             repository: github_pull(&file.path)?.repository,
             url: file.path.clone(),
@@ -200,14 +195,6 @@ fn wanted(store: &Store) -> Option<Shown> {
     })
 }
 
-fn open(store: &Store) -> Option<(String, Vec<String>)> {
-    let files = store.panel().files.iter().filter(|file| file.pull.is_some());
-    Some((
-        store.group()?.key.clone(),
-        files.map(|file| file.path.clone()).collect(),
-    ))
-}
-
 impl PullsPage {
     fn is_behind(&self, wanted: Option<&Shown>) -> bool {
         match wanted {
@@ -217,32 +204,25 @@ impl PullsPage {
     }
 
     /// Whether `poll` has something to do.
-    pub fn has_news(&self, store: &Store) -> bool {
+    pub fn has_news(&self, store: &Store, item: Option<&PanelItem>) -> bool {
         self.asking.as_ref().is_some_and(Asking::is_ready)
-            || self.pages.values().any(|page| match &page.patch {
-                Patch::Reading(job) => job.is_ready(),
-                _ => false,
-            })
-            || self.is_behind(wanted(store).as_ref())
-            || open(store).is_some_and(|open| open != self.open)
+            || matches!(&self.detail.patch, Patch::Reading(job) if job.is_ready())
+            || self.is_behind(wanted(store, item).as_ref())
     }
 
     /// Takes what came. Says the states of the pull requests GitHub told of, for the tabs that show them.
-    pub fn poll(&mut self, store: &Store) -> HashMap<String, PullState> {
-        self.forget_closed(store);
-        let wanted = wanted(store);
+    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) -> HashMap<String, PullState> {
+        let wanted = wanted(store, item);
         if self.is_behind(wanted.as_ref()) {
             self.locate(store, wanted);
         }
-        for page in self.pages.values_mut() {
-            if let Patch::Reading(job) = &mut page.patch
-                && let Some(patch) = job.take()
-            {
-                page.patch = match patch {
-                    Ok(patch) if patch.contains("diff --git ") => Patch::Read(patch),
-                    _ => Patch::Missing(UNREADABLE.into()),
-                };
-            }
+        if let Patch::Reading(job) = &mut self.detail.patch
+            && let Some(patch) = job.take()
+        {
+            self.detail.patch = match patch {
+                Ok(patch) if patch.contains("diff --git ") => Patch::Read(patch),
+                _ => Patch::Missing(UNREADABLE.into()),
+            };
         }
         let states = match self.asking.take_if(|asking| asking.is_ready()) {
             None => return HashMap::new(),
@@ -250,10 +230,12 @@ impl PullsPage {
                 self.ask(store);
                 return HashMap::new();
             }
-            Some(Asking::List(project, mut job)) => job.take().map(|list| self.take_list(project, list)),
-            Some(Asking::Page(url, mut job)) => job.take().map(|detail| self.take_page(url, detail)),
+            Some(Asking::List(mut job)) => job.take().map(|list| self.take_list(list)),
+            Some(Asking::Page(mut job)) => job.take().map(|detail| self.take_page(detail)),
         };
-        self.rest(store, REFRESH);
+        if self.is_on_screen {
+            self.rest(store, REFRESH);
+        }
         self.read_patch(store);
         states.unwrap_or_default()
     }
@@ -262,16 +244,13 @@ impl PullsPage {
     fn locate(&mut self, store: &Store, wanted: Option<Shown>) {
         self.is_on_screen = wanted.is_some();
         let Some(shown) = wanted else {
-            self.asking = None;
+            if matches!(self.asking, Some(Asking::Resting(_))) {
+                self.asking = None;
+            }
             return;
         };
-        let what = |shown: &Shown| {
-            let project = shown.project.as_ref().map(|(project, _)| project.clone());
-            (project, shown.pull.as_ref().map(|pull| pull.url.clone()))
-        };
-        let is_same = what(&shown) == what(&self.shown);
         self.shown = shown;
-        if is_same && self.asking.is_some() {
+        if self.asking.is_some() {
             return;
         }
         let rest = match (&self.shown.project, &self.shown.pull) {
@@ -279,25 +258,12 @@ impl PullsPage {
                 self.asking = None;
                 return;
             }
-            (Some(_), Some(pull)) => self.pages.entry(pull.url.clone()).or_default().detail.rest(),
-            (Some((project, _)), None) => self.lists.entry(project.clone()).or_default().list.rest(),
+            (Some(_), Some(_)) => self.detail.detail.rest(),
+            (Some(_), None) => self.list.list.rest(),
         };
         match rest.is_zero() {
             true => self.ask(store),
             false => self.rest(store, rest),
-        }
-    }
-
-    /// Forgets the page of a pull request once its tab is closed.
-    fn forget_closed(&mut self, store: &Store) {
-        let Some(open) = open(store).filter(|open| *open != self.open) else {
-            return;
-        };
-        let (project, before) = std::mem::replace(&mut self.open, open);
-        // Those of another project are still open there.
-        if project == self.open.0 {
-            self.pages
-                .retain(|url, _| !before.contains(url) || self.open.1.contains(url));
         }
     }
 
@@ -308,27 +274,26 @@ impl PullsPage {
 
     /// Asks for what is shown, with the repositories and sessions the project has now.
     fn ask(&mut self, store: &Store) {
-        let Some((project, github)) = self.shown.project.clone() else {
+        let Some((_, github)) = self.shown.project.clone() else {
             return;
         };
         let exec = store.exec().clone();
         self.asking = Some(match self.shown.pull.clone() {
             Some(pull) => Asking::Page(
-                pull.url.clone(),
                 store
                     .work()
                     .start(async move { github.detail(&exec, &pull.repository, pull.tab.number).await }),
             ),
-            None => Asking::List(project, store.work().start(async move { github.list(&exec).await })),
+            None => Asking::List(store.work().start(async move { github.list(&exec).await })),
         });
     }
 
-    fn take_list(&mut self, project: String, answer: Result<PullList, String>) -> HashMap<String, PullState> {
+    fn take_list(&mut self, answer: Result<PullList, String>) -> HashMap<String, PullState> {
         let states = match &answer {
             Ok(list) => list.rows.iter().map(|row| (row.url.clone(), row.state)).collect(),
             Err(_) => HashMap::new(),
         };
-        let pulls = self.lists.entry(project).or_default();
+        let pulls = &mut self.list;
         pulls.list.answered(answer);
         if let Some(list) = &pulls.list.value {
             let agents = pull_agents(&list.rows);
@@ -337,12 +302,12 @@ impl PullsPage {
         states
     }
 
-    fn take_page(&mut self, url: String, answer: Result<PullDetail, String>) -> HashMap<String, PullState> {
+    fn take_page(&mut self, answer: Result<PullDetail, String>) -> HashMap<String, PullState> {
         let states = match &answer {
             Ok(detail) => HashMap::from([(detail.url.clone(), detail.state)]),
             Err(_) => HashMap::new(),
         };
-        let page = self.pages.entry(url).or_default();
+        let page = &mut self.detail;
         let before = page.detail.value.as_ref().map(size);
         page.detail.answered(answer);
         // The diff is read again after another push.
@@ -357,9 +322,7 @@ impl PullsPage {
         let (Some((_, github)), Some(pull)) = (&self.shown.project, &self.shown.pull) else {
             return;
         };
-        let Some(page) = self.pages.get_mut(&pull.url) else {
-            return;
-        };
+        let page = &mut self.detail;
         if page.section == Section::Changes && matches!(page.patch, Patch::Unread) {
             let (github, exec, pull) = (github.clone(), store.exec().clone(), pull.clone());
             let read = async move { github.diff(&exec, &pull.repository, pull.tab.number).await };
@@ -379,43 +342,25 @@ impl PullsPage {
     }
 
     pub fn list(&self) -> Option<&ProjectPulls> {
-        self.lists.get(self.project()?.0)
+        self.project().map(|_| &self.list)
     }
 
     pub fn change_list(&mut self, change: impl FnOnce(&mut ProjectPulls)) {
-        if let Some((project, _)) = &self.shown.project
-            && let Some(list) = self.lists.get_mut(project)
-        {
-            change(list);
-        }
+        change(&mut self.list);
     }
 
-    /// The page of the open pull request.
     pub fn page(&self) -> Option<&PullPage> {
-        self.pages.get(&self.pull()?.url)
-    }
-
-    /// The part that the page of a pull request shows, or will show.
-    pub fn section(&self, url: &str) -> Section {
-        self.pages.get(url).map(|page| page.section).unwrap_or_default()
+        self.pull().map(|_| &self.detail)
     }
 
     pub fn show_section(&mut self, store: &Store, section: Section) {
-        if let Some(pull) = &self.shown.pull
-            && let Some(page) = self.pages.get_mut(&pull.url)
-        {
-            page.section = section;
-        }
+        self.detail.section = section;
         self.read_patch(store);
     }
 
-    /// Asks at once, also for a diff that GitHub did not give.
     pub fn refresh(&mut self, store: &Store) {
-        if let Some(pull) = &self.shown.pull
-            && let Some(page) = self.pages.get_mut(&pull.url)
-            && matches!(page.patch, Patch::Missing(_))
-        {
-            page.patch = Patch::Unread;
+        if matches!(self.detail.patch, Patch::Missing(_)) {
+            self.detail.patch = Patch::Unread;
         }
         self.read_patch(store);
         self.ask(store);

@@ -5,13 +5,13 @@
 
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
 use vibest_state::panel_data::folder_unavailable;
-use vibest_state::panel_state::panel_child;
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::PanelFile;
 
 use crate::exec::Command;
 use crate::folder::{Folder, PER_FOLDER, list_folder};
 use crate::preview::Preview;
-use crate::store::{PanelMode, Store};
+use crate::store::Store;
 use crate::work::Job;
 
 #[derive(Clone, PartialEq)]
@@ -54,14 +54,6 @@ pub struct FilesPage {
     listed: Option<Listed>,
 }
 
-/// Whether the panel shows this page, or a file of it.
-pub fn on_screen(store: &Store, tab: PanelTab) -> bool {
-    store.visible()
-        && store.group().is_some()
-        && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
-        && panel_child(&store.panel().active) == tab
-}
-
 /// Why the project on screen has no folder to read; None when it has one.
 pub fn no_folder(store: &Store) -> Option<String> {
     let place = &store.project()?.member.place;
@@ -70,11 +62,8 @@ pub fn no_folder(store: &Store) -> Option<String> {
 }
 
 /// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
-fn wanted(store: &Store) -> Option<Asked> {
-    if !on_screen(store, PanelTab::Files) {
-        return None;
-    }
-    let file = store.panel().visible_file().cloned();
+fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Asked> {
+    let file = item?.file().cloned();
     let root = tree_root(file.as_ref(), || match store.work_place() {
         Some(place) => TreeRoot {
             key: place.key,
@@ -89,15 +78,15 @@ fn wanted(store: &Store) -> Option<Asked> {
 
 impl FilesPage {
     /// Whether `poll` has something to do.
-    pub fn has_news(&self, store: &Store) -> bool {
+    pub fn has_news(&self, store: &Store, item: Option<&PanelItem>) -> bool {
         self.folder.as_ref().is_some_and(Folder::has_news)
             || self.preview.has_news()
             || self.listed.as_ref().is_some_and(|listed| listed.reading.is_ready())
-            || self.asked != wanted(store)
+            || self.asked != wanted(store, item)
     }
 
-    pub fn poll(&mut self, store: &Store) {
-        let wanted = wanted(store);
+    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) {
+        let wanted = wanted(store, item);
         if self.asked != wanted {
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);

@@ -36,7 +36,7 @@ pub fn beside(
     list: Option<El>,
     edge: &'static str,
     ListWidth(wide): ListWidth,
-    kept: fn(&mut App) -> &mut ListWidth,
+    kept: impl Fn(&mut App) -> &mut ListWidth + 'static,
 ) -> El {
     let list = list.map(|list| {
         let edge = divider(edge).on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
