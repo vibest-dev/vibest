@@ -1,5 +1,5 @@
-//! The dock at the lower edge of a conversation: what the agent does, what it asks, the messages it has not taken yet, and
-//! the field to write in.
+//! The dock at the lower edge of a conversation: what the agent asks, the messages it has not taken yet, and the field to
+//! write in.
 
 use std::collections::HashMap;
 
@@ -9,17 +9,11 @@ use vibest_api::types::SessionTranscriptWaiting;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::attention::one_line;
-use vibest_state::chat::Doing;
-use vibest_ui::apps::harness_label;
 use vibest_ui::icons;
-use vibest_ui::parts::{card, pill, tone, working_mark};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::parts::{card, pill};
+use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
-/// The conversation is at most so wide, with this at each side.
-const WIDTH: f32 = 760.0;
-const SIDE: f32 = 24.0;
-const BELOW: f32 = 12.0;
 /// The field with one line. More lines keep its corners.
 const HEIGHT: f32 = 44.0;
 const BUTTON: f32 = 28.0;
@@ -27,8 +21,6 @@ const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
 /// The kit's inset of a text and one line of it leave this above and below.
 const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
-/// Milliseconds between two looks at how long the agent works.
-const SECOND: i64 = 1000;
 
 /// What was typed for a conversation and not sent, by the key of its pane.
 #[derive(Default)]
@@ -63,47 +55,16 @@ pub fn choose(pane: &str, tx: &mut Tx) {
     tx.focus_when_shown(key(pane), false);
 }
 
-/// The line of work, what the agent asks, the messages that wait and the field to write in.
+/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation.
 pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let column = col()
+    col()
         .w_full()
-        .max_w(WIDTH)
         .gap(INLINE_GAP)
-        .children(work(app, cx, pane, &k, &p))
         .children(crate::card(app, cx, pane))
         .children(queue(app, pane, &k, &p))
-        .child(field(app, pane, &k, &p));
-    col().w_full().px(SIDE).pb(BELOW).items_center().child(column)
-}
-
-/// What the agent does, and the way to its terminal when only that has what it asks.
-fn work(app: &App, cx: &Cx<App>, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let store = &app[&STORE];
-    let (doing, status) = store.doing(pane).zip(store.status_of(pane))?;
-    let now = cx.unix_ms();
-    if matches!(doing, Doing::Works { since: Some(_) }) {
-        cx.wake_at_unix(now + SECOND);
-    }
-    let harness = store.session_at(pane)?.session.harness.as_str();
-    let words = text(doing.words(harness_label(harness), now));
-    let mark = matches!(doing, Doing::Works { .. }).then(|| working_mark(p));
-    let shown = pane.to_string();
-    let terminal = (doing == Doing::WaitsInTerminal).then(|| {
-        let button = pill("Show terminal", false).on_press(move |app: &mut App| app[&STORE].switch_chat(&shown, false));
-        button.build(k).key(format!("chat-show-terminal-{pane}"))
-    });
-    let line = row()
-        .key(format!("chat-doing-{pane}"))
-        .h(ROW_HEIGHT)
-        .px(CARD_INSET_X)
-        .gap(INLINE_GAP)
-        .center_y()
-        .children(mark)
-        .child(words.font(META).color(tone(status, p)).truncate().shrink().min_w(0.0))
-        .children(terminal);
-    Some(line)
+        .child(field(app, pane, &k, &p))
 }
 
 /// The messages that the agent has not taken yet, the next one on top.

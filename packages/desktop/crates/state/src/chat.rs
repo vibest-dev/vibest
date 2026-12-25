@@ -15,7 +15,7 @@ use crate::model::{AgentStatus, millis};
 /// So many sessions keep that they show their conversation.
 const VIEWS: usize = 200;
 /// The ids of messages that no page has yet begin with this.
-const SENT: &str = "sent:";
+pub const SENT: &str = "sent:";
 
 /// The sessions that show their conversation, by the key of a pane, the last chosen one last. All others show their
 /// terminal.

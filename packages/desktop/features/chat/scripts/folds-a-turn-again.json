@@ -1,0 +1,25 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    },
+    {
+      "t": 0.8,
+      "type": "tap",
+      "key": "chat-turn-4/worked"
+    },
+    {
+      "t": 1.5,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; (.key == \"chat-toolu_01\") | not)",
+    "any(.elements[]; .key == \"chat-turn-4/worked\" and .focused)"
+  ]
+}

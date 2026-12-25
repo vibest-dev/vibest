@@ -1,0 +1,317 @@
+//! From the first client's chat, apps/vibest-desktop/crates/state/src/chat.rs at 3b9d93d4b (desktop/chat-live); changed:
+//! what the agent does now is a line of its own after the last turn.
+//!
+//! The lines of the page: what of a turn folds into one, and what a turn came to.
+
+use vibest_api::types::SessionStepKind as Kind;
+use vibest_state::chat::{Doing, duration};
+
+use crate::turns::{Item, Outcome, Step, StepState, Turn, TurnResult};
+
+/// The key of the line that says what the agent does now.
+pub const NOW: &str = "now";
+
+/// One line of the page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    /// Stays the same while the line changes.
+    pub key: String,
+    /// Belongs to the group above it.
+    pub is_inside: bool,
+    pub line: Line,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+    /// Whether the agent is still at it, for what it thinks.
+    Item(Item, bool),
+    /// Steps that only look at something, in one line.
+    Group { title: String, is_running: bool },
+    /// What the agent did before its answer.
+    Worked(String),
+    /// Why the turn failed.
+    Failed(String),
+    Ended {
+        /// How long it took, where no other line says it.
+        took: Option<String>,
+        result: TurnResult,
+        /// The agent's last words, to copy.
+        answer: Option<String>,
+    },
+    /// What the agent does now.
+    Now(Doing),
+}
+
+/// The key of the line a turn that is over folds into.
+pub fn worked_key(turn: &str) -> String {
+    format!("{turn}/worked")
+}
+
+/// The lines of a turn. One that is over shows its answer, and what came before in one line; `open` says which folded
+/// lines the person opened.
+pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
+    let row = |key: String, line: Line| Row {
+        key,
+        is_inside: false,
+        line,
+    };
+    let items = &turn.items;
+    let answer = items.iter().rposition(|item| matches!(item, Item::Text { .. }));
+    let steps = items.iter().filter(|item| matches!(item, Item::Step(_))).count();
+    let folds = |at: usize| match &items[at] {
+        Item::Step(_) | Item::Reasoning { .. } => true,
+        Item::Text { .. } => Some(at) != answer,
+        Item::Message(_) | Item::Note { .. } => false,
+    };
+    let took = turn.ended_at.map(|ended_at| ended_at - turn.started_at);
+    let mut worked = took.filter(|_| steps > 0).map(|took| {
+        let title = format!("Worked for {} · {}", duration(took), count(steps, "step", "steps"));
+        row(worked_key(&turn.id), Line::Worked(title))
+    });
+    let is_folded = worked.as_ref().is_some_and(|row| !open(&row.key));
+    let mut rows = vec![];
+    let mut at = 0;
+    while at < items.len() {
+        if folds(at) {
+            rows.extend(worked.take());
+            if is_folded {
+                at += 1;
+                continue;
+            }
+        }
+        let looks = looks(&items[at..]);
+        let together = &items[at..at + looks.max(1)];
+        at += together.len();
+        let mut is_shown = true;
+        if looks > 0 {
+            let key = format!("{}/group", together[0].id());
+            is_shown = open(&key);
+            let is_running = together
+                .iter()
+                .any(|item| matches!(item, Item::Step(step) if step.state == StepState::Running));
+            let title = group_title(together);
+            rows.push(row(key, Line::Group { title, is_running }));
+        }
+        if is_shown {
+            rows.extend(together.iter().map(|item| Row {
+                key: item.id().into(),
+                is_inside: looks > 0,
+                line: Line::Item(item.clone(), took.is_none() && items.last() == Some(item)),
+            }));
+        }
+    }
+    rows.extend(
+        turn.error
+            .clone()
+            .map(|why| row(format!("{}/failed", turn.id), Line::Failed(why))),
+    );
+    rows.extend(took.and_then(|milliseconds| {
+        let took = duration(milliseconds);
+        let answer = answer.and_then(|at| match &items[at] {
+            Item::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        let took = match turn.outcome {
+            Outcome::Failed => Some(format!("Failed after {took}")),
+            Outcome::Stopped => Some(format!("Stopped after {took}")),
+            Outcome::Done => Some(took).filter(|_| steps == 0 && answer.is_some()),
+        };
+        let result = turn.result;
+        let is_empty = took.is_none() && answer.is_none() && result == TurnResult::default();
+        let line = Line::Ended { took, result, answer };
+        (!is_empty).then(|| row(format!("{}/end", turn.id), line))
+    }));
+    rows
+}
+
+/// The step when it only looks at something; several of them are one line. One that failed keeps its own.
+fn look(item: &Item) -> Option<&Step> {
+    match item {
+        Item::Step(step)
+            if matches!(step.kind, Kind::Read | Kind::Search | Kind::Web)
+                && matches!(step.state, StepState::Done | StepState::Running) =>
+        {
+            Some(step)
+        }
+        _ => None,
+    }
+}
+
+/// How many items from the first one on make a group: two or more looks, and the reasoning between them. 0 for none.
+fn looks(items: &[Item]) -> usize {
+    let (mut looks, mut end) = (0, 0);
+    for (at, item) in items.iter().enumerate() {
+        match item {
+            item if look(item).is_some() => (looks, end) = (looks + 1, at + 1),
+            Item::Reasoning { .. } if at > 0 => {}
+            _ => break,
+        }
+    }
+    if looks > 1 { end } else { 0 }
+}
+
+/// "Read 4 files, searched 2 times, opened 1 page".
+fn group_title(items: &[Item]) -> String {
+    let (mut files, mut searches, mut pages) = (vec![], 0, 0);
+    for step in items.iter().filter_map(look) {
+        match step.kind {
+            Kind::Read if !files.contains(&&step.title) => files.push(&step.title),
+            Kind::Search => searches += 1,
+            Kind::Web => pages += 1,
+            _ => {}
+        }
+    }
+    let parts = [
+        ("read", files.len(), "file", "files"),
+        ("searched", searches, "time", "times"),
+        ("opened", pages, "page", "pages"),
+    ];
+    let parts = parts.into_iter().filter(|(_, many, ..)| *many > 0);
+    let title: Vec<String> = parts
+        .map(|(did, many, one, more)| format!("{did} {}", count(many, one, more)))
+        .collect();
+    let title = title.join(", ");
+    title[..1].to_uppercase() + &title[1..]
+}
+
+pub fn count(many: usize, one: &str, more: &str) -> String {
+    format!("{many} {}", if many == 1 { one } else { more })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use vibest_api::types::SessionTranscript;
+
+    use super::*;
+    use crate::turns::{Message, Sender, turns};
+
+    /// The example of the design, as the scripts play it.
+    fn example() -> Vec<Turn> {
+        let fixture: Value = serde_json::from_str(include_str!("../../../crates/state/fixtures/chat.json")).unwrap();
+        read(fixture["answers"]["GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript"].clone())
+    }
+
+    fn read(page: Value) -> Vec<Turn> {
+        let page: SessionTranscript = serde_json::from_value(page).unwrap();
+        turns(&page.messages, &page.turns, false)
+    }
+
+    fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
+        let mut tool = json!({ "type": "dynamic-tool", "toolName": "tool", "toolCallId": id, "state": state, "input": null,
+            "callProviderMetadata": { "vibest": { "ref": id, "size": 1, "title": title, "kind": kind } } });
+        match state {
+            "output-available" => tool["output"] = Value::Null,
+            "output-error" => tool["errorText"] = json!("failed"),
+            _ => {}
+        }
+        tool
+    }
+
+    /// A turn with a message, these parts and an answer.
+    fn turn(parts: &[Value], ended_at: Option<i64>) -> Turn {
+        let mut parts = parts.to_vec();
+        parts.push(json!({ "type": "text", "text": "Done." }));
+        let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
+        let page = json!({
+            "messages": [
+                { "id": "m", "role": "user", "metadata": metadata, "parts": [{ "type": "text", "text": "Go" }] },
+                { "id": "a", "role": "assistant", "metadata": metadata, "parts": parts },
+            ],
+            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended_at, "outcome": null, "failure": null,
+                "files": [], "commands": { "total": 0, "failed": 0 } }],
+            "cursor": { "before": null, "after": null }, "replaced": false,
+        });
+        read(page).remove(0)
+    }
+
+    fn keys(rows: &[Row]) -> Vec<&str> {
+        rows.iter().map(|row| row.key.as_str()).collect()
+    }
+
+    #[test]
+    fn the_example_has_a_turn_that_is_over_and_one_that_goes_on() {
+        let turns = example();
+        let [over, on] = turns.as_slice() else {
+            panic!("{turns:?}")
+        };
+        assert_eq!(
+            keys(&turn_rows(over, |_| false)),
+            ["message-7", "turn-4/worked", "c41:612/4", "turn-4/end"]
+        );
+        let rows = turn_rows(over, |_| true);
+        assert_eq!(rows[1].line, Line::Worked("Worked for 20s · 2 steps".into()));
+        let steps: Vec<_> = rows.iter().filter_map(|row| match &row.line {
+            Line::Item(Item::Step(step), _) => Some((step.part.as_str(), step.state, step.exit_code, step.lines)),
+            _ => None,
+        });
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            [
+                ("c41:1040", StepState::Failed, Some(1), (0, 0)),
+                ("c41:2210", StepState::Done, None, (1, 1))
+            ]
+        );
+        assert_eq!(over.result.failed, 1);
+        assert_eq!(keys(&turn_rows(on, |_| false)), ["message-8", "toolu_03"]);
+        let Item::Message(Message { from, text, .. }) = &on.items[0] else {
+            panic!("{:?}", on.items[0])
+        };
+        assert!(matches!(from, Sender::Session { title, .. } if title == "Check the retry"));
+        assert!(text.starts_with("Please also"), "without the wrapper");
+    }
+
+    #[test]
+    fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
+        let done = "output-available";
+        let parts = [
+            tool("s1", "read", "a.rs", done),
+            tool("s2", "search", "Pane", "input-available"),
+            tool("s3", "read", "b.rs", "output-error"),
+            tool("s4", "read", "c.rs", done),
+            tool("s5", "edit", "c.rs", done),
+        ];
+        let turn = turn(&parts, None);
+        let rows = turn_rows(&turn, |_| false);
+        assert_eq!(keys(&rows), ["m", "s1/group", "s3", "s4", "s5", "a/5"]);
+        let group = Line::Group {
+            title: "Read 1 file, searched 1 time".into(),
+            is_running: true,
+        };
+        assert_eq!(rows[1].line, group);
+        let rows = turn_rows(&turn, |key| key == "s1/group");
+        assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
+        assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn a_message_vibest_did_not_give_starts_a_turn_of_its_own() {
+        let message = |id: &str, role: &str, text: &str| json!({ "id": id, "role": role, "metadata": { "harness": "claude", "time": 5 }, "parts": [{ "type": "text", "text": text }] });
+        let messages = [
+            message("a", "user", "One"),
+            message("b", "assistant", "1"),
+            message("c", "user", "Two"),
+        ];
+        let turns = read(
+            json!({ "messages": messages, "turns": [], "cursor": { "before": null, "after": null }, "replaced": false }),
+        );
+        let items: Vec<_> = turns.iter().map(|turn| turn.items.len()).collect();
+        assert_eq!(items, [2, 1]);
+        assert_eq!(turns[0].ended_at, Some(5));
+    }
+
+    #[test]
+    fn a_message_alone_has_no_end_and_a_turn_vibest_does_not_know_goes_on_while_the_agent_works() {
+        let message = |id: &str, role: &str, part: Value| json!({ "id": id, "role": role, "metadata": { "harness": "claude", "time": 5 }, "parts": [part] });
+        let messages = [
+            message("a", "user", json!({ "type": "text", "text": "One" })),
+            message("b", "assistant", tool("s", "command", "ls", "input-available")),
+        ];
+        let page = |many: usize| json!({ "messages": messages[..many], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+        assert_eq!(keys(&turn_rows(&read(page(1))[0], |_| false)), ["a"]);
+        let page: SessionTranscript = serde_json::from_value(page(2)).unwrap();
+        let of = |works| turn_rows(&turns(&page.messages, &page.turns, works)[0], |_| false);
+        assert_eq!(keys(&of(false)), ["a", "a/worked"]);
+        assert_eq!(keys(&of(true)), ["a", "s"]);
+    }
+}
