@@ -9,9 +9,11 @@ use rune_kit::{Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
 use vibest_client::settings::files::FILES;
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
+use vibest_state::start::pull_task;
 use vibest_ui::changed::{code_font, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
@@ -40,7 +42,7 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
-        .child(header(app, pull, state, k, p));
+        .child(header(app, pull, state, detail, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let words = if notice.is_empty() {
             "Loading pull request…"
@@ -70,7 +72,7 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(part(app, pull, page, detail, k, p))
 }
 
-fn header(app: &App, pull: &Pull, state: PullState, k: &Kit, p: &Palette) -> El {
+fn header(app: &App, pull: &Pull, state: PullState, detail: Option<&PullDetail>, k: &Kit, p: &Palette) -> El {
     let tone = themed(state.color(), p);
     let badge = row()
         .h(ROW)
@@ -86,6 +88,13 @@ fn header(app: &App, pull: &Pull, state: PullState, k: &Kit, p: &Palette) -> El 
         .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
     let refresh =
         icon_button(&icons::REFRESH_CW, "Refresh", false).on_press(|app: &mut App| with_page(app, PullsPage::refresh));
+    let start = detail.map(|detail| {
+        let task = pull_task(pull.tab.number, &detail.title, &detail.head);
+        icon_button(&icons::PLUS, "Start an agent", false)
+            .on_press(move |app: &mut App| app[&STORE].open_start_with(task.clone(), None))
+            .build(k)
+            .key("pull-start-agent")
+    });
     row()
         .w_full()
         .h(ROW + EDGE)
@@ -98,6 +107,7 @@ fn header(app: &App, pull: &Pull, state: PullState, k: &Kit, p: &Palette) -> El 
                 .color(p.muted)
                 .grow(1.0),
         )
+        .children(start)
         .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
         .child(open.build(k).key("pull-open"))
         .child(refresh.build(k).key("pull-refresh"))

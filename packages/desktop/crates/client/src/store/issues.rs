@@ -2,6 +2,7 @@
 //!
 //! What a person does with an issue: a new one, another status, another title, and the artifact it leads to.
 
+use serde_json::json;
 use vibest_api::types::{IssueCreateInput, IssueInfo, IssueStatus, IssueUpdateInput, ProjectFolder};
 use vibest_api::{Error, Target};
 use vibest_state::panel_data::artifact_file;
@@ -9,7 +10,7 @@ use vibest_state::panel_state::PanelItem;
 
 use super::{ProjectData, Store};
 
-fn target(data: &ProjectData) -> Target {
+pub(super) fn target(data: &ProjectData) -> Target {
     Target::project(&data.member.place.environment_id, data.member.project.id())
 }
 
@@ -39,7 +40,7 @@ impl Store {
             status: Some(status),
             ..IssueUpdateInput::default()
         };
-        self.change_issue(issue, change);
+        self.change_shown_issue(issue, change);
     }
 
     pub fn set_issue_title(&self, issue: &IssueInfo, title: String) {
@@ -47,13 +48,26 @@ impl Store {
             title: Some(title),
             ..IssueUpdateInput::default()
         };
-        self.change_issue(issue, change);
+        self.change_shown_issue(issue, change);
     }
 
-    fn change_issue(&self, issue: &IssueInfo, change: IssueUpdateInput) {
-        let Some(target) = self.project().map(target) else {
-            return;
+    /// Links a session to an issue, whose project may not be on screen any more.
+    pub(super) fn link_issue(&self, target: Target, issue: &IssueInfo, environment_id: &str, session_id: &str) {
+        let session = json!({ "environmentId": environment_id, "sessionId": session_id });
+        let change = IssueUpdateInput {
+            add_sessions: serde_json::from_value(session).into_iter().collect(),
+            ..IssueUpdateInput::default()
         };
+        self.change_issue(target, issue, change);
+    }
+
+    fn change_shown_issue(&self, issue: &IssueInfo, change: IssueUpdateInput) {
+        if let Some(target) = self.project().map(target) {
+            self.change_issue(target, issue, change);
+        }
+    }
+
+    fn change_issue(&self, target: Target, issue: &IssueInfo, change: IssueUpdateInput) {
         let client = self.client().clone();
         let (issue_id, number) = (issue.issue_id.to_string(), issue.number);
         let answer = async move { client.issue_update(&target, &issue_id, &change).await };

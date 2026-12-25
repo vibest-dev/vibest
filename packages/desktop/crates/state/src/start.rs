@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
+use vibest_api::types::IssueInfo;
 
 use crate::harness::Harness;
 
@@ -37,6 +38,40 @@ pub fn first_prompt(text: &str) -> &str {
     text.trim()
 }
 
+/// What an agent is told that starts on an issue.
+pub fn issue_task(issue: &IssueInfo) -> String {
+    format!("Work on I-{}: {}\n", issue.number, *issue.title)
+}
+
+/// What an agent is told that starts on a pull request. It starts in the project's folder, whose branch stays.
+pub fn pull_task(number: u64, title: &str, branch: &str) -> String {
+    format!("Work on pull request #{number}: {title}\nStart from its branch, {branch}, in a worktree of its own.\n")
+}
+
+/// What an agent is told that starts on a branch.
+pub fn branch_task(branch: &str) -> String {
+    format!("Work on the branch {branch}, in a worktree of its own.\n")
+}
+
+/// A draft with a task below what the person typed. It takes the place of the task that was there before.
+pub fn with_task(draft: &str, before: Option<&str>, task: &str) -> String {
+    let typed = match before {
+        Some(before) => draft.replacen(before.trim_end(), "", 1),
+        None => draft.into(),
+    };
+    match typed.trim() {
+        "" => task.into(),
+        typed => format!("{typed}\n\n{task}"),
+    }
+}
+
+/// Whether a text still names the issue it was begun for.
+pub fn names_issue(text: &str, issue: &IssueInfo) -> bool {
+    let name = format!("I-{}", issue.number);
+    text.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '-')
+        .any(|word| word == name)
+}
+
 /// The key that starts the nth usable row: 1 to 9, then none.
 fn shortcut(nth: usize) -> String {
     if nth <= 9 { nth.to_string() } else { String::new() }
@@ -64,4 +99,40 @@ pub fn harness_rows(harnesses: &[Harness]) -> Vec<HarnessRow> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_task_goes_below_what_was_typed_and_another_one_takes_its_place() {
+        let (one, other) = (branch_task("fix/cart"), branch_task("fix/tea"));
+        assert_eq!(with_task("", None, &one), one);
+        let both = with_task("Hurry.", None, &one);
+        assert_eq!(both, format!("Hurry.\n\n{one}"));
+        assert_eq!(with_task(&both, Some(&one), &one), both);
+        assert_eq!(with_task(&both, Some(&one), &other), format!("Hurry.\n\n{other}"));
+    }
+
+    #[test]
+    fn a_text_that_became_another_one_is_not_for_the_issue_any_more() {
+        let issue = json!({
+            "issueId": "iss_000000000001FixtureFixture",
+            "projectId": "prj_00000000000bFixtureFixture",
+            "number": 1,
+            "title": "Cut the film",
+            "status": "todo",
+            "sessions": [],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 1,
+        });
+        let issue: IssueInfo = serde_json::from_value(issue).unwrap();
+        assert!(names_issue(&format!("Hurry.\n\n{}", issue_task(&issue)), &issue));
+        assert!(names_issue("处理I-1的问题", &issue));
+        assert!(!names_issue("Fix the typo, not I-12", &issue));
+    }
 }

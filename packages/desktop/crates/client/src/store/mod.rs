@@ -52,7 +52,7 @@ use crate::live::Snapshot;
 use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
-pub use launch::Beside;
+pub use launch::{Beside, Task};
 pub use needs::Next;
 pub use panel::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};

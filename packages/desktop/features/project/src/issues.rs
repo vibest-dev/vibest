@@ -15,6 +15,7 @@ use vibest_state::issues::{IssueGroup, IssueResults, issue_results};
 use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelState};
 use vibest_state::panel_tabs::PanelTab;
+use vibest_state::start::issue_task;
 use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
@@ -454,8 +455,15 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
             let renamed = issue_id.clone();
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
+            let started = issue.clone();
+            let start = MenuItem::new("Start an agent…").key("start-agent").icon(&icons::PLUS);
+            let start = start.on_select(move |app: &mut App| {
+                app[&STORE].open_start_with(issue_task(&started), Some(&started));
+            });
             Menu::new("issue-menu")
                 .at(*x, *y)
+                .item(start)
+                .separator()
                 .item(status.key("status").submenu_entries(entries))
                 .item(rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, tx)))
         }
