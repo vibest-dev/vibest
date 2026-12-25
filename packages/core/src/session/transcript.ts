@@ -85,7 +85,7 @@ const unsupported = (harness: string): T.Page => ({
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
     },
   ],
   cursor: { before: null, after: null },
@@ -171,6 +171,13 @@ export const layer = Layer.effect(
         : Effect.map(reader.read(file.path, file.key, offset), (messages) =>
             messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) })),
           )
+
+    const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
+      if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
+      const bytes = yield* reader.attachment(file, part.url)
+
+      return bytes && { ...part, url: `data:${part.mediaType};base64,${Base64.encode(bytes)}` }
+    })
 
     const pageOf = Effect.fnUntraced(function* (
       sessionId: string,
@@ -265,7 +272,8 @@ export const layer = Layer.effect(
           return yield* new T.PartNotFound({ part: ref })
 
         const messages = yield* read(file, reader, at.offset)
-        const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const found = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
+        const part = found && (yield* whole(found, reader, file.path))
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
       }),

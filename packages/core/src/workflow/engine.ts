@@ -277,6 +277,7 @@ export const make = Effect.gen(function* () {
     if (run === undefined) return
     const calls = yield* FiberSet.make<Schema.Json, WorkflowScript.Failure>()
     const places = yield* Semaphore.make(WORKING_MAX)
+    const inOrder = yield* Semaphore.make(1)
     const working = (yield* store.steps(id)).filter((step) => step.status === "running")
     const held = new Set(working.map((step) => step.id))
     yield* places.take(held.size)
@@ -338,7 +339,7 @@ export const make = Effect.gen(function* () {
       equal.set(text, count)
 
       const call = Effect.gen(function* () {
-        const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text)).pipe(Effect.orDie)
+        const hash = yield* inOrder.withPermits(1)(digest.digestHex(Digest.sha256, new TextEncoder().encode(text)))
         const key = `${hash.slice(0, 16)}:${count}`
         const before = yield* store.step(id, key)
         const job = work(helper, key, task, to, before)
