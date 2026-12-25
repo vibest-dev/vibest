@@ -130,6 +130,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       const picture = photo(1_500)
       const notes = Buffer.from("NOTES-OF-THE-PERSON")
       const files = { photo: picture.toString("base64"), notes: notes.toString("base64") }
+      const { directory } = (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session
 
       await until("the agent at work", () => model.waiting.length > 0, 60_000)
       await send({
@@ -156,8 +157,8 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(now.files[0]?.content === files.photo, "the photo came back whole")
       await send({ ...now, delivery: "steer" })
 
-      await fs.writeFile(path.join(w.repository, "own.txt"), "OWN-FILE")
-      await model.next(reading[harness](path.join(w.repository, "own.txt")))
+      await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
+      await model.next(reading[harness](path.join(directory, "own.txt")))
       await until("the message sent now at the model", () => model.requests.at(-1)!.includes("SEND-ME-NOW"), 60_000)
 
       const told = (name: string) =>
@@ -353,7 +354,11 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
 
       const ran = await record(
         "command",
-        chat.afterTurn(command, () => model.next("on the new model")),
+        chat.afterTurn(command, async () => {
+          await model.next("on the new model")
+
+          if (harness === "opencode") await model.next("what was said, shorter")
+        }),
       )
 
       if (harness === "pi") await model.next("the skill is read")
