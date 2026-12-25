@@ -214,8 +214,8 @@ Anything else is `unknown`: vibest runs nothing and its fix is the harness's own
 the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs
 the plan's argv with its env in its directory (the vibest home) in this terminal with no timeout, then reads the harness again:
 `<id> upgraded: <before> → <after>`, `<id>: already <version>`, `not upgraded` with the fix, or `failed` with the
-installer's exit code. When the version changed and sessions on the harness are running, it says they keep the old
-version until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
+installer's exit code. When the version changed and sessions on the harness are running, it says they keep the
+version they started with until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
 on after a failure, and ends with `N upgraded, N already current, N not upgraded`. `--json` prints one
 `HarnessUpgrade` object (`ok`, `harnesses[]` with `id`, `state`, `method`, `path`, `command`, `before`, `after`,
 `exitCode`, `sessions`, `fix`) and sends the installer's own output to stderr. It exits 0 when every harness upgraded

@@ -70,11 +70,13 @@ export interface SelfUpdate {
 
 export interface TranscriptSource {
   readonly userHome: string
+  readonly configDir?: string | undefined
   readonly directory: string
   readonly harnessSessionId: string
 }
 
 export interface TranscriptReader {
+  readonly configDirEnv?: string
   readonly path: (source: TranscriptSource) => string
   readonly decode: Transcript.Decode
 }

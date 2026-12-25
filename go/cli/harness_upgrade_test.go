@@ -95,7 +95,7 @@ func TestHarnessUpgradeRunsExactlyThePlanAndReportsTheVersions(t *testing.T) {
 		"claude 2.1.353 at /h/.claude/2.1.353/claude, installed by claude's own installer",
 		"Running: PNPM_HOME=/h/pnpm PATH=/h/pnpm:/usr/bin /h/bin/claude update",
 		"claude upgraded: 2.1.353 → 2.1.360; vibestd now runs /h/.claude/2.1.360/claude",
-		"2 claude sessions that are running keep 2.1.353 until they end; sessions started from now on run 2.1.360.",
+		"2 claude sessions that are running keep the version they started with until they end; sessions started from now on run 2.1.360.",
 	}
 	if strings.Join(said, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("said:\n%s", strings.Join(said, "\n"))

@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { PI } from "@vibest/core/fakes/harnesses"
+import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
@@ -77,6 +77,7 @@ const transcript = Transcript.layer.pipe(
       }),
       Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
       Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
+      harnessLayer(),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
     ),
   ),

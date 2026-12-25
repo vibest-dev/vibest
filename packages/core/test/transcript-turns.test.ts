@@ -3,6 +3,7 @@ import { databaseWithSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
@@ -20,31 +21,37 @@ const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const record: Array<Omit<T.Read, "id">> = []
 
+const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
+
 const pi: LoadedHarness = {
-  ...PI,
-  id: Harness.Id.make("pi"),
+  ...unread,
   transcript: {
     path: () => "/record",
     decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
   },
 }
 
-const layer = Transcript.layer.pipe(
-  Layer.provideMerge(databaseWithSql(memorySqlOnly)),
-  Layer.provide([
-    FileSystem.layerNoop({
-      stream: (_path, options) => {
-        const at = options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
+const layerWith = (harness: LoadedHarness) =>
+  Transcript.layer.pipe(
+    Layer.provideMerge(databaseWithSql(memorySqlOnly)),
+    Layer.provide([
+      FileSystem.layerNoop({
+        stream: (_path, options) => {
+          const at =
+            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
 
-        const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
+          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
 
-        return Stream.make(new TextEncoder().encode(text).subarray(at))
-      },
-    }),
-    Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
-    ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
-  ]),
-)
+          return Stream.make(new TextEncoder().encode(text).subarray(at))
+        },
+      }),
+      Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
+      Layer.mock(HarnessHost.Service, {}),
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
+    ]),
+  )
+
+const layer = layerWith(pi)
 
 const text = (value: string): T.Part => ({ type: "text", text: value })
 
@@ -162,6 +169,50 @@ describe("Transcript turns", () => {
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a step stays in its own turn when the next one follows at once, also on a page that begins there", () =>
+    Effect.gen(function* () {
+      const { store, transcript, execution: first } = yield* start
+      say("user", 100_500, text("One"))
+      say("assistant", 195_000, command("t1", { output: "" }))
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, first, "completed")
+      const { execution: second } = yield* store.startExecution(S, 200_010)
+      say("user", 200_100, text("Two"))
+      say("assistant", 201_000, text("Done."))
+
+      const page = yield* transcript.page(S, { limit: 2 })
+      assert.deepStrictEqual(
+        page.turns?.map(({ executionId, commands }) => [executionId, commands.total]),
+        [[second, 0]],
+      )
+
+      yield* TestClock.setTime(210_000)
+      yield* store.closeExecution(S, second, "completed")
+      yield* store.startExecution(S, 300_000)
+      say("assistant", 299_000, text("Between two turns"))
+
+      const whole = yield* transcript.page(S, { limit: 50 })
+      assert.deepStrictEqual(
+        whole.messages.map(({ metadata }) => metadata.executionId),
+        [first, first, second, second, undefined],
+      )
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a harness whose conversation vibest cannot read still says what waits for it", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, send, deliver } = yield* start
+      yield* deliver([(yield* inbox.untakenTask(S))!.id])
+      const push = yield* send("Then push")
+      const page = yield* transcript.page(S, { limit: 50 })
+
+      assert.deepStrictEqual(page.messages[0]?.parts, [
+        T.notice("unsupported", "vibest cannot read pi transcripts yet"),
+      ])
+      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push" }])
+    }).pipe(Effect.provide(layerWith(unread))),
   )
 
   it.effect(

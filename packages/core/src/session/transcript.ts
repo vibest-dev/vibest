@@ -5,6 +5,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FileSystem, Layer, Stream } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
+import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
@@ -97,6 +98,7 @@ export const layer = Layer.effect(
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
+    const harnessHost = yield* Harness.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
@@ -108,7 +110,13 @@ export const layer = Layer.effect(
       const key = row.harnessSessionId
 
       if (key === null) return { harness, reader, file: undefined }
-      const path = reader.path({ userHome, directory: row.directory, harnessSessionId: key })
+      const at = { userHome, directory: row.directory, harnessSessionId: key }
+
+      const configDir = reader.configDirEnv === undefined ? undefined : yield* harnessHost.loginEnv(reader.configDirEnv)
+
+      const configured = reader.path({ ...at, configDir })
+      const written = yield* fs.exists(configured).pipe(Effect.orElseSucceed(() => false))
+      const path = written ? configured : reader.path(at)
 
       return { harness, reader, file: { key, path, directory: row.directory } }
     })
@@ -137,7 +145,7 @@ export const layer = Layer.effect(
       all: Messages,
       { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
     ) {
-      const since = all.slice(start).find((m) => m.metadata.time !== undefined)?.metadata.time
+      const since = all.find((m) => m.metadata.time !== undefined)?.metadata.time
       const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
       const placed = inTurns(all, executions)
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
@@ -166,7 +174,13 @@ export const layer = Layer.effect(
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
         const { harness, reader, file } = yield* source(sessionId)
 
-        if (reader === undefined) return unsupported(harness)
+        if (reader === undefined) {
+          const undelivered = yield* inboxStore.undeliveredTo(sessionId)
+          const waiting = undelivered.filter(({ status }) => status !== "delivered")
+
+          return { ...unsupported(harness), waiting: waitingIn(waiting, []) }
+        }
+
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
 
         if (from !== undefined && query.before === undefined) {
@@ -206,5 +220,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Harnesses.node, PlatformNode.fileSystem],
+  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Harness.node, PlatformNode.fileSystem],
 })

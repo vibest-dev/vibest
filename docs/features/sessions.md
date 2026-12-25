@@ -82,6 +82,8 @@ and the `session.status` event on the event stream): when one session's worktree
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
+It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
+arrives with its next tool call.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 
 ## S92. What a session needs from you
@@ -345,7 +347,7 @@ once, after the handoff input, to the new harness.
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
 typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the transcript
 file on the machine that runs the session; a call for a session on another environment is forwarded there. Claude and agy
-are read; another harness answers one `unsupported` notice.
+are read; another harness answers one `unsupported` notice, and what waits for it.
 
 A message has these parts:
 
@@ -379,8 +381,9 @@ answers one part's full content. Each accepted hook report (a prompt, a tool cal
 first page and `before` decode the whole file; `after` and `part` read from their byte offset on.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
-read along its active branch (a rewound branch is left out; a compaction continues from the record before it), with every
-call of a parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
+or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
+its active branch (a rewound branch is left out; a compaction continues from the record before it), with every call of a
+parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
 so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.
 

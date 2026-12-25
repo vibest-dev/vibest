@@ -183,7 +183,7 @@ const FIRST_TAG = /^\s*<([a-z-]+)>/
 
 const within = (text: string, tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? ""
 
-const EXIT_CODE = /^Exit code (\d+)(?:\n|$)/
+const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
@@ -263,7 +263,7 @@ export const claudeTranscript: T.Decode = (lines) => {
       const output = outputOf(content)
       const exit = is_error === true ? EXIT_CODE.exec(output) : null
 
-      transcript.resolve(tool_use_id, is_error === true ? { error: output.slice(exit?.[0].length ?? 0) } : { output }, {
+      transcript.resolve(tool_use_id, is_error === true ? { error: output } : { output }, {
         at,
         detail: own,
         exitCode: exit === null ? undefined : Number(exit[1]),
@@ -328,7 +328,8 @@ export const claudeTranscript: T.Decode = (lines) => {
 
 export const claudeTranscriptPath = (source: {
   readonly userHome: string
+  readonly configDir?: string | undefined
   readonly directory: string
   readonly harnessSessionId: string
 }) =>
-  `${source.userHome}/.claude/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
+  `${source.configDir ?? `${source.userHome}/.claude`}/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
