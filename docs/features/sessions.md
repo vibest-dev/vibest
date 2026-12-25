@@ -360,7 +360,8 @@ A message has these parts:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
+  each: `✓` done, `▸` at it, `○` to do. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,

@@ -120,7 +120,7 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
-  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background and one that was stopped", () => {
+  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background, one that was stopped, and to-dos", () => {
     const record = (step_index: number, type: string, value: Schema.JsonObject) => ({
       ref: `k:${step_index}`,
       text: JSON.stringify({ step_index, type, created_at: "2026-12-25T10:00:00Z", ...value }),
@@ -134,6 +134,12 @@ describe("transcript decoders", () => {
 
     const times = "Created At: 2026-12-25T10:00:00Z\n"
 
+    const steps = [
+      { status: "done", title: "Read" },
+      { status: "in_progress", title: "Change" },
+      { status: "pending", title: "Tell" },
+    ]
+
     const task =
       'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
 
@@ -145,6 +151,8 @@ describe("transcript decoders", () => {
       record(4, "SYSTEM_MESSAGE", { content: `timestamp=2026-12-25T10:00:15Z content=${task}\nLog: file:///x` }),
       record(5, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 120", toolSummary: "Watch" })),
       record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
+      record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
+      record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -155,6 +163,7 @@ describe("transcript decoders", () => {
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:no:Wait",
           "tool:run_command:output-error:Step was canceled:Watch",
+          "tool:update_steps:output-available:✓ Read\n▸ Change\n○ Tell:To-dos",
         ],
       ],
     ])
