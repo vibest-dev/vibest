@@ -13,6 +13,8 @@ const CALL = "plan-review"
 
 export const QUESTION = "The plan waits for you. Write your answer here, or review it in the terminal."
 
+const PAINT_TRIES = 5
+
 const written = (reply: Schema.Json | undefined) => !Predicate.isString(reply) || reply.trim() !== ""
 
 export const make = Effect.gen(function* () {
@@ -41,10 +43,15 @@ export const make = Effect.gen(function* () {
           watched,
           id,
           shown.pipe(
-            Effect.repeat({ until: (shows) => shows, schedule: STARTUP_DIALOG_POLL }),
-            Effect.andThen(delivery.wake(id)),
-            Effect.andThen(ask(id)),
-            Effect.flatMap((reply) => (Predicate.isString(reply) ? delivery.send(id, reply) : Effect.void)),
+            Effect.repeat({ until: (shows) => shows, schedule: STARTUP_DIALOG_POLL, times: PAINT_TRIES }),
+            Effect.flatMap((shows) =>
+              shows
+                ? delivery.wake(id).pipe(
+                    Effect.andThen(ask(id)),
+                    Effect.flatMap((reply) => (Predicate.isString(reply) ? delivery.send(id, reply) : Effect.void)),
+                  )
+                : Effect.void,
+            ),
             Reactor.logFailure(`answer the plan of ${id}`),
           ),
           { onlyIfMissing: true },
