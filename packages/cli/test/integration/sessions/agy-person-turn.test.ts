@@ -123,6 +123,43 @@ describe.concurrent("agy person turn", () => {
   )
 
   test(
+    "agy: while its first pages wait for the person the first message stays open, and it starts when agy does",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const terminal = "test/agy-pages"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "blocked", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
+      )
+
+      const { execution: first } = yield* sessionStore.startExecution(id, yield* Clock.currentTimeMillis)
+
+      for (let i = 0; i < 4; i++) {
+        yield* TestClock.adjust("5 seconds")
+        yield* sessions.check(id)
+      }
+
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "working" }))
+      yield* sessions.check(id)
+      assert.strictEqual(yield* sessionStore.openExecution(id), first)
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "agy's reply" }))
+      const last = yield* sessionStore.latestReply(id)
+      assert.strictEqual(last?.executionId, first)
+      assert.strictEqual(last?.outcome, "completed")
+    }),
+  )
+
+  test(
     "agy: after an Esc (no hook) the person's next prompt ends the open execution interrupted with no reply and starts a new one, which the next Stop completes",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime

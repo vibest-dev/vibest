@@ -52,6 +52,7 @@ export type Input =
       readonly needsReady: boolean
       readonly at: number
       readonly confirmWithin: number
+      readonly blockedAt: number
     }
 
 type FactOf<D extends Event.Definition> = {
@@ -279,10 +280,14 @@ const ended = (
       : nothing({ kind: "unmatched" })
   }
 
-  if (active.typed === null && mine.some((row) => row.id !== active.id && !confirmed(row.outcome)))
-    return nothing({ kind: "unmatched" })
+  const reported = active.started || active.typed !== null
 
-  if (!active.started && active.typed === null && input.needsReady) return nothing({ kind: "unaccepted" })
+  const unresolved = (row: ExecutionRow) =>
+    row.id !== active.id && !confirmed(row.outcome) && !(reported && row.outcome === "not_started")
+
+  if (mine.some(unresolved)) return nothing({ kind: "unmatched" })
+
+  if (!reported && input.needsReady) return nothing({ kind: "unaccepted" })
 
   return settle(active, true)
 }
@@ -310,7 +315,7 @@ const observed = (
 
   if (open === undefined || open.started || open.typed !== null || (input.needsReady && readyAt === null))
     return nothing({ kind: "watching" })
-  const left = input.confirmWithin - (input.at - Math.max(open.allocatedAt, readyAt ?? 0))
+  const left = input.confirmWithin - (input.at - Math.max(open.allocatedAt, readyAt ?? 0, input.blockedAt))
 
   return nothing(left <= 0 ? { kind: "expired", execution: open.id } : { kind: "watching", due: { after: left } })
 }
