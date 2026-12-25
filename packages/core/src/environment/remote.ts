@@ -134,7 +134,8 @@ const make = Effect.gen(function* () {
             : folders === undefined && repositories.length === 1 && only !== undefined
               ? yield* pinned(only.path, yield* git.remoteUrl(only.path))
               : yield* new EnvironmentFailed({
-                  message: "the project has no repository another environment can run in",
+                  message:
+                    "this project is not a git repository, so another environment has no copy of it; leave --environment out",
                 })
 
       return sent satisfies SessionStart
@@ -166,7 +167,7 @@ const make = Effect.gen(function* () {
           const failed = (e: { readonly message: string }) =>
             new ProjectCloneFailed({ message: `git clone ${input.url}: ${e.message}` })
 
-          const added = locateProject(dest).pipe(
+          const added = locateProject(projectStore, dest).pipe(
             provided,
             Effect.flatMap((at) => resolveProject(projectStore, at)),
             Effect.map((project) => ({ projectId: project.id, directory: project.directory })),

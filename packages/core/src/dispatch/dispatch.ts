@@ -283,6 +283,7 @@ export const make = Effect.gen(function* () {
         return yield* refuse(`ineligible: its worktree ${worktree} is gone`)
 
       if (
+        worktree !== input.root &&
         !(yield* listProjectRepositories(worktree).pipe(Effect.mapError((e) => refuse(e.message)))) &&
         !Option.contains(yield* mainCheckout(worktree).pipe(Effect.option), input.root)
       )
