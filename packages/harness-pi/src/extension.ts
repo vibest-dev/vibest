@@ -22,13 +22,16 @@ import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Detail, Taken } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import {
   Cause,
   Config,
   Deferred,
   Effect,
   Exit,
+  FiberSet,
   FileSystem,
   Layer,
   Option,
@@ -251,6 +254,47 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
     }),
   )
 
+const partsOf = (message: AgentMessage): Transcript.Live["parts"] =>
+  message.role === "assistant"
+    ? message.content.flatMap((part): Transcript.Live["parts"] => {
+        if (part.type === "text") return [{ type: "text", text: part.text }]
+
+        return part.type === "thinking" ? [{ type: "reasoning", text: part.thinking }] : []
+      })
+    : []
+
+const writing = (sessionId: string): Role =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const pi = yield* Pi
+      const layout = yield* Layout
+      const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
+
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+
+              return yield* Effect.flatten(
+                hookCall(layout.socket, headers, (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
+                ),
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      yield* pi.handle("message_update", (e, ctx) =>
+        Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
+      )
+      yield* pi.handle("tool_execution_start", () => Effect.sync(live.clear))
+      yield* pi.handle("turn_end", () => Effect.sync(live.clear))
+      yield* pi.handle("agent_settled", () => Effect.sync(live.clear))
+    }),
+  )
+
 const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   const pi = yield* Pi
   const layout = yield* Layout
@@ -466,9 +510,11 @@ export const extension = Layer.unwrap(
 
     return terminal(sessionId).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(session(sessionId, processId, interrupts), inbox(sessionId, processId, interrupts)).pipe(
-          Layer.provideMerge(guard),
-        ),
+        Layer.mergeAll(
+          writing(sessionId),
+          session(sessionId, processId, interrupts),
+          inbox(sessionId, processId, interrupts),
+        ).pipe(Layer.provideMerge(guard)),
       ),
     )
   }),
