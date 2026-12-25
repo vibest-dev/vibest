@@ -18,6 +18,8 @@ if [ -f "$app" ]; then
   exit 0
 fi
 pnpm exec expo prebuild --platform android --no-install
+# A vibestd on the machine itself answers on http://127.0.0.1 (adb reverse).
+sed -i 's/<application /&android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
 (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --console=plain -q)
 mkdir -p "$(dirname "$app")"
 cp android/app/build/outputs/apk/release/app-release.apk "$app"
