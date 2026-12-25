@@ -1,7 +1,9 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
   "answers": {
-    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": {}
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
   },
   "after": {
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": [
@@ -46,6 +48,7 @@
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
     "all(.elements[]; (.text // \"\") | startswith(\"Working\") | not)",
-    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\")"
+    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\")",
+    "all(.elements[]; (.text // \"\") | contains(\"Couldn't\") | not)"
   ]
 }

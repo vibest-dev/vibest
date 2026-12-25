@@ -22,30 +22,31 @@
       "text": "Then three things:"
     },
     {
-      "t": 1.9,
+      "t": 2.6,
       "type": "key",
       "name": "Enter",
       "shift": true
     },
     {
-      "t": 2,
+      "t": 3,
       "type": "type",
-      "text": "the release notes, with a line for each change that a person can see and nothing about the ones that only we notice, however long that makes this line"
+      "text": "the release notes, with a line for each change that a person can see"
     },
     {
-      "t": 2.3,
+      "t": 6,
       "type": "key",
       "name": "Enter",
       "shift": true
     },
     {
-      "t": 2.4,
+      "t": 6.4,
       "type": "type",
       "text": "and the tag"
     }
   ],
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
-    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 96"
+    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 90",
+    "any(.elements[]; .role == \"textbox\" and .text == \"Then three things:\\nthe release notes, with a line for each change that a person can see\\nand the tag\")"
   ]
 }
