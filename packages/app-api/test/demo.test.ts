@@ -17,7 +17,9 @@ describe("demo client", () => {
     await runtime.dispose()
 
     expect(inventory.environmentId).toBe(DEMO_MACHINE)
-    expect(lists.projects.map((project) => project.projectId).sort()).toEqual([DEMO.vibest, DEMO.website, DEMO.shop].sort())
+    expect(lists.projects.map((project) => project.projectId).sort()).toEqual(
+      [DEMO.vibest, DEMO.website, DEMO.shop].sort(),
+    )
   })
 
   it("shows the forms that vibestd compiles from their sources", () => {

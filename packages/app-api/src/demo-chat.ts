@@ -44,7 +44,7 @@ const decodeControl = Schema.decodeUnknownSync(Schema.fromJsonString(Chat.Contro
 
 const decodeAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Request.Answer))
 
-const ACK = (sessionId: string): Answered => [200, { sessionId, environmentId: "" }]
+const ACK = ({ info: { sessionId, environmentId } }: Story): Answered => [200, { sessionId, environmentId }]
 
 const NOTHING: Answered = [204, {}]
 
@@ -225,7 +225,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       later(() => finish(story, "the work before your message"))
     }
 
-    return ACK(sessionId)
+    return ACK(story)
   }
 
   const takeBack = (story: Story, messageId: number): Answered => {
@@ -341,7 +341,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       case "POST interrupt":
         end(story, "interrupted", null)
 
-        return ACK(sessionId)
+        return ACK(story)
       default:
         return null
     }
