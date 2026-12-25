@@ -138,5 +138,5 @@ export const claude: Harness.HarnessDefinition = {
 
       return end && { ...end, ...(limits.length > 0 && { limits }) }
     }),
-  transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
+  transcript: { configDirEnv: "CLAUDE_CONFIG_DIR", path: claudeTranscriptPath, decode: claudeTranscript },
 }

@@ -69,7 +69,7 @@ describe("delivery detail", () => {
     }
 
     const near = texts(alpha.environmentId)
-    assert.strictEqual(near.header, `Message from @General · Alpha (${A})\nhello`)
+    assert.strictEqual(near.header, `Message from @General · Alpha (${A})`)
     assert.strictEqual(near.text, sessionEnvelope(A, "hello"))
     assert.include(near.file, `From session ${A} (inbox #1)`)
     assert.include(near.notice, `[session ${A}] hello`)

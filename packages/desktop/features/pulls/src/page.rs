@@ -20,7 +20,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
-    TITLE,
+    TITLE, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
@@ -200,7 +200,7 @@ fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p
         Markdown::new(words)
             .key(name)
             .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-            .build(k)
+            .render(&markdown_look(k))
     };
     let (rows, more): (Vec<El>, Option<String>) = match page.section {
         Section::Description if detail.body.trim().is_empty() => empty("No description provided."),

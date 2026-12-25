@@ -20,19 +20,18 @@ const agent = (text: string) => ({
 })
 
 describe("Pi delivery text", () => {
-  it("an agent message, a notice, and a user send", () => {
+  it("an agent message shows its header alone; a notice and a user send keep their first line", () => {
     assert.strictEqual(
       deliveryText([
         agent("Progress: done\nmore"),
-        { sender: { type: "vibest" }, text: "w1 exited." },
+        { sender: { type: "vibest" }, text: "w1 exited.\nmore" },
         { sender: { type: "user" }, text: "hello" },
       ]),
       [
         `Message from @General · Upgrade without stopping agents (${sessionId})`,
-        "Progress: done…",
         "",
         "Message from Vibest",
-        "w1 exited.",
+        "w1 exited.…",
         "",
         "Message from User",
         "hello",
@@ -49,7 +48,7 @@ describe("Pi delivery text", () => {
     )
   })
 
-  it("a message from another environment shows the agent, title, session ID and first line, not the environment", () => {
+  it("a message from another environment shows the agent, title and session ID, not the environment", () => {
     assert.strictEqual(
       deliveryText([
         {
@@ -57,7 +56,7 @@ describe("Pi delivery text", () => {
           text: "report",
         },
       ]),
-      `Message from @General · Ask me (${sessionId})\nreport`,
+      `Message from @General · Ask me (${sessionId})`,
     )
   })
 
@@ -71,16 +70,16 @@ describe("Pi delivery text", () => {
         { sender: { type: "unresolved", sessionId, environmentName: "mini" }, text: "old" },
       ]),
       [
-        `Message from ${sessionId}\nreport`,
-        `Message from @General (${sessionId})\nprogress`,
-        `Message from Ask me (${sessionId})\nquestion`,
-        `Message from ${sessionId} (unresolved)\nold`,
+        `Message from ${sessionId}`,
+        `Message from @General (${sessionId})`,
+        `Message from Ask me (${sessionId})`,
+        `Message from ${sessionId} (unresolved)`,
       ].join("\n\n"),
     )
   })
 
   it("trims the first line to about 120 characters", () => {
-    const lines = deliveryText([agent("x".repeat(200))]).split("\n")
+    const lines = deliveryText([{ sender: { type: "user" }, text: "x".repeat(200) }]).split("\n")
     assert.strictEqual([...lines[1]!].length, 120)
     assert.ok(lines[1]!.endsWith("…"))
   })

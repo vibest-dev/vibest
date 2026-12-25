@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -19,7 +19,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    RADIUS, ROW_HEIGHT,
+    RADIUS, ROW_HEIGHT, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
@@ -346,13 +346,15 @@ impl Drawing<'_> {
             let name = format!("chat-copy-{key}");
             copy_button(self.app, &name, "Copy answer", answer.into(), self.k)
         });
-        row()
+        let line = row()
             .w_full()
             .h(ROW_HEIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .children(parts)
-            .children(copy)
+            .children(copy);
+        // The next turn stands clear of this one.
+        col().w_full().pb(INLINE_GAP).child(line)
     }
 
     /// What the agent does now. Where only its terminal can answer, a button leads there.
@@ -388,10 +390,7 @@ impl Drawing<'_> {
 pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &Rc<Kit>) -> El {
     let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
-    let style = MarkdownStyle::from_kit(k)
-        .text(tone)
-        .body_font(WORDS)
-        .code_block_font(SOURCE);
+    let style = markdown_look(k).text(tone).body_font(WORDS).code_block_font(SOURCE);
     Markdown::new(words)
         .key(format!("chat-text-{key}"))
         .style(style)

@@ -18,7 +18,7 @@ use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::parts::raised;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE};
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -98,7 +98,8 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
         let bar = k.scroll_bar(contents.scroll(ScrollSpec::default()));
-        col().h_full().min_w(0.0).child(bar)
+        let column = col().key(format!("{name}-{part}-column"));
+        column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
     let list = match detail {
@@ -159,7 +160,7 @@ fn prose(name: String, words: &str, k: &Kit) -> El {
     Markdown::new(words)
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .build(k)
+        .render(&markdown_look(k))
 }
 
 /// Markdown that scrolls past this height.

@@ -12,10 +12,10 @@ use vibest_kernel::App;
 use vibest_state::panel_state::{PanelItem, panel_child};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
-use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
+use vibest_ui::motion;
+use vibest_ui::parts::{bar, corner_bar, divider, pane};
 use vibest_ui::style::{EDGE, GAP};
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, motion};
 
 use super::banner;
 use super::widths::{Widths, share_out};
@@ -183,17 +183,11 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
 
 /// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
 /// lights, unless they stand over the banner above it.
-fn first_bar(app: &App, cx: &mut Cx<App>) -> El {
+fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
-    if store.sidebar_open() {
-        return bar();
+    match (store.sidebar_open(), &store.snapshot().problem) {
+        (true, _) => bar(),
+        (false, None) => corner_bar(cx, false),
+        (false, Some(_)) => corner_bar(cx, false).pl(EDGE),
     }
-    let bar = match store.snapshot().problem {
-        None => bar().pl(beside_lights(cx)),
-        Some(_) => bar(),
-    };
-    let show = icon_button(&icons::PANEL_LEFT_OPEN, "Show sidebar", false).on_press(|app: &mut App, tx: &mut Tx| {
-        app.run("sidebar.toggle", tx);
-    });
-    bar.child(show.build(&cx.kit()).key("show-sidebar"))
 }
