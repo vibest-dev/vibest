@@ -28,6 +28,7 @@ export function Took({ children, color, kind }: { children: string; color: Color
     <Txt
       color={color}
       kind={kind}
+      numberOfLines={1}
       style={{ fontVariant: ["tabular-nums"], minWidth: children.length * LETTER * fontScale }}
     >
       {children}
