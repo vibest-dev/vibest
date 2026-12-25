@@ -1,6 +1,6 @@
 import { CodeMode } from "@vibest/schema/codemode"
 import { messageOf } from "@vibest/schema/error"
-import { Deferred, Effect, FiberHandle, Option, type Schema, type Scope } from "effect"
+import { Deferred, Effect, FiberHandle, Option, Predicate, type Schema, type Scope } from "effect"
 import { type Diagnostic, Host, Runtime } from "psychoscript/effect"
 
 import { WITHHELD_GLOBALS } from "./service.ts"
@@ -11,7 +11,11 @@ export interface Failure {
   readonly message: string
 }
 
-export type Agent = (args: ReadonlyArray<unknown>) => Effect.Effect<Schema.Json, Failure>
+export interface Agent {
+  readonly ask: (args: ReadonlyArray<unknown>) => Effect.Effect<Schema.Json, Failure>
+}
+
+export type Start = (args: ReadonlyArray<unknown>, tasks: "one" | "several") => Agent
 
 const COMPUTE_LIMIT = "30 seconds"
 
@@ -26,18 +30,44 @@ const repeatable = (code: string) => `return await (async (Date) => { ${code}
   static UTC(...parts) { return Date.UTC(...parts) }
 }, Math.random = () => { ${unavailable("Math.random()")} })`
 
-const runtimeOf = (agent: Agent) =>
-  Runtime.make({
+const runtimeOf = (start: Start, waited: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>) => {
+  const started = new Map<unknown, Agent>()
+
+  const begin = ([options]: ReadonlyArray<unknown>, tasks: "one" | "several") => {
+    const shared = Predicate.hasProperty(options, "worktree") ? options.worktree : undefined
+    const worktree = Predicate.hasProperty(shared, "id") ? started.get(shared.id) : undefined
+
+    return start([worktree === undefined ? options : Object.assign({}, options, { worktree })], tasks)
+  }
+
+  const ask = (agent: Agent, args: ReadonlyArray<unknown>) =>
+    waited(agent.ask(args)).pipe(Effect.mapError(({ message }) => Host.fail("AgentError", message)))
+
+  const one = ([prompt, given]: ReadonlyArray<unknown>) => {
+    if (!Predicate.hasProperty(given, "schema")) return ask(begin([given], "one"), [prompt])
+    const { schema, ...options } = given
+
+    return ask(begin([options], "one"), [prompt, { schema }])
+  }
+
+  const several = Host.fn((args: ReadonlyArray<unknown>) => {
+    const agent = begin(args, "several")
+    const id = started.size + 1
+    started.set(id, agent)
+
+    return { id, ask: Host.fn((task: ReadonlyArray<unknown>) => ask(agent, task), { type: "async" }) }
+  })
+
+  return Runtime.make({
     globals: () => ({
       ...WITHHELD_GLOBALS,
       crypto: undefined,
-      agent: Host.fn((args) => agent(args).pipe(Effect.mapError(({ message }) => Host.fail("AgentError", message))), {
-        type: "async",
-      }),
+      agent: Host.fn(one, { type: "async", properties: { start: several } }),
     }),
     translate: { functions: "drop", promises: "await" },
     reuse: false,
   })
+}
 
 const syntax = Runtime.make()
 
@@ -60,7 +90,7 @@ const failureOf = (code: string, { message, location }: Diagnostic): Failure => 
 
 export const run = Effect.fn("WorkflowRuntime.run")(function* (
   code: string,
-  agent: Agent,
+  start: Start,
 ): Effect.fn.Return<Schema.Json, Failure, Scope.Scope> {
   const tooLong = yield* Deferred.make<never, Failure>()
   const computing = yield* FiberHandle.make()
@@ -75,18 +105,19 @@ export const run = Effect.fn("WorkflowRuntime.run")(function* (
     ),
   )
 
-  const waited: Agent = (args) =>
+  const waited = <A, E>(effect: Effect.Effect<A, E>) =>
     Effect.acquireUseRelease(
       Effect.suspend(() => (++waiting === 1 ? FiberHandle.clear(computing) : Effect.void)),
-      () => agent(args),
+      () => effect,
       () => Effect.suspend(() => (--waiting === 0 ? watch : Effect.void)),
     )
 
   yield* watch
 
-  const result = yield* Effect.raceFirst(runtimeOf(waited).execute(repeatable(code)), Deferred.await(tooLong)).pipe(
-    Effect.catchDefect((defect) => Effect.fail({ message: messageOf(defect) })),
-  )
+  const result = yield* Effect.raceFirst(
+    runtimeOf(start, waited).execute(repeatable(code)),
+    Deferred.await(tooLong),
+  ).pipe(Effect.catchDefect((defect) => Effect.fail({ message: messageOf(defect) })))
 
   if (!result.ok) return yield* Effect.fail(failureOf(code, result.error))
   const value = CodeMode.decodeJsonOption(result.value ?? null)
