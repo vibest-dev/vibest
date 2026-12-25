@@ -20,6 +20,8 @@ const askingModel = (tool: RegExp, input: Parameters<typeof toolCall>[2] = {}) =
     hostname: "127.0.0.1",
     idleTimeout: 0,
     fetch: async (req) => {
+      if (req.method !== "POST") return new Response(null, { status: 404 })
+
       const { messages = [], tools = [] } = (await req.json()) as { messages?: Array<Message>; tools?: Array<Tool> }
       const asking = tools.find((each) => tool.test(each.function.name))
 
@@ -222,7 +224,7 @@ const checks: ReadonlyArray<Check> = [
           await terminal.pressKeys(id, ["down", "enter"])
           await until("Grok went on with the answer", () => model.told.length === 1, 30_000)
           await asked.none("Which color?")
-          expect(model.told[0]!.includes("Blue"), `answered in the terminal: ${model.told[0]}`)
+          expect(/blue/i.test(model.told[0]!), `answered in the terminal: ${model.told[0]}`)
         } finally {
           await asked.note(`the end: ${JSON.stringify({ told: model.told, offered: model.offered })}`)
           await asked.write(evidence, "S96-grok")
