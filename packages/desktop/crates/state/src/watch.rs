@@ -11,6 +11,7 @@ use crate::harness::{harness_changed, without_harness_list};
 use crate::model::{
     AgentStatus, HERE_WITHIN, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected,
 };
+use crate::project_tabs::session_tab_key;
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -382,6 +383,7 @@ pub fn environment_of(event: &Event) -> &str {
         SessionRemoved,
         SessionStatus,
         SessionTranscriptChanged,
+        SessionRequestChanged,
         EnvironmentUpdated,
         RuntimeStatus,
         HarnessUpdated,
@@ -413,6 +415,39 @@ pub fn environment_of(event: &Event) -> &str {
         EnvironmentAdded,
         EnvironmentRemoved
     )
+}
+
+/// What is to be read again of the conversations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    /// What was said in the session with this pane, or waits for it.
+    Said(String),
+    /// What the agent in this pane asks.
+    Asked(String),
+    /// All of this machine: it connected, and what happened before is not known.
+    Connected(String),
+}
+
+/// What an event says of the conversations.
+pub fn news_of(event: &Event) -> Option<News> {
+    let session_id = match event {
+        Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
+        Event::SessionRequestChanged(e) => {
+            return Some(News::Asked(session_tab_key(&e.environment_id, &e.data.session_id)));
+        }
+        Event::SessionTranscriptChanged(e) => e.data.session_id.as_str(),
+        Event::SessionInboxEnqueued(e) => &e.data.session_id,
+        Event::SessionInboxDelivered(e) => &e.data.session_id,
+        Event::SessionInboxFailed(e) => &e.data.session_id,
+        Event::SessionInboxDropped(e) => &e.data.session_id,
+        Event::SessionExecutionStarted(e) => &e.data.session_id,
+        Event::SessionExecutionCompleted(e) => &e.data.session_id,
+        Event::SessionExecutionFailed(e) => &e.data.session_id,
+        Event::SessionExecutionInterrupted(e) => &e.data.session_id,
+        Event::SessionExecutionUnresolved(e) => &e.data.session_id,
+        _ => return None,
+    };
+    Some(News::Said(session_tab_key(environment_of(event), session_id)))
 }
 
 /// Whether an event changes this list.
@@ -496,7 +531,6 @@ mod tests {
 
     use super::*;
     use crate::agents::has_ended;
-    use crate::project_tabs::session_tab_key;
 
     fn event(kind: &str, data: Value) -> Event {
         serde_json::from_value(json!({

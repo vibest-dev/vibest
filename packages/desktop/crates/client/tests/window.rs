@@ -7,25 +7,22 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
+mod playing;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::checkout::Checkout;
-use vibest_client::cores::Cores;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
-use vibest_client::live::Live;
 use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Event, Page, Store};
-use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
@@ -36,31 +33,14 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
+use playing::{store_running, until, work};
+
 fn fixture(name: &str) -> Value {
     let path = format!(
         "{}/../../../../packages/state/fixtures/{name}.json",
         env!("CARGO_MANIFEST_DIR")
     );
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
-/// What the jobs of a window run on, and what they wake.
-fn work() -> (Work, Arc<Notify>) {
-    let woken = Arc::new(Notify::new());
-    let wake = woken.clone();
-    (Work::new(Handle::current(), Arc::new(move || wake.notify_one())), woken)
-}
-
-/// Ticks as the window does, each time something wakes it, until `tick` says that it is done.
-async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
-    let ticks = async {
-        while !tick() {
-            woken.notified().await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(5), ticks)
-        .await
-        .expect("it never came");
 }
 
 async fn store() -> Store {
@@ -71,23 +51,6 @@ async fn store() -> Store {
 /// The store over a played vibestd and these programs, once its projects are there, and what wakes it.
 async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Notify>) {
     store_running(vibestd, Exec::played(programs)).await
-}
-
-async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Notify>) {
-    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
-    let (work, woken) = work();
-    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
-    tokio::spawn(live.run());
-    let cores = Cores::new(|_| None);
-    let mut store = Store::new(snapshots, vibestd.client(), cores, exec, work);
-    until(&woken, || {
-        if store.has_news() {
-            store.poll();
-        }
-        !store.groups().is_empty()
-    })
-    .await;
-    (store, woken)
 }
 
 #[tokio::test]
@@ -194,88 +157,6 @@ async fn a_new_issue_has_its_title_and_leads_to_its_card() {
     assert_eq!(store.leads_to_issue(), Some("iss_00000000000aFixtureFixture"));
     let asked = vibestd.asked("POST /api/issue");
     assert_eq!(asked[0].body, Some(json!({ "title": "Cut the film" })));
-}
-
-/// The store over the conversation of crates/state/fixtures/chat.json, with the key of its pane.
-async fn store_with_chat() -> (FakeVibestd, Store, Arc<Notify>, String) {
-    let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
-    let vibestd = FakeVibestd::from_state_fixture(&fixture);
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    let id = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
-    until(&woken, || {
-        store.poll();
-        store.groups()[0].sessions.iter().any(|session| session.id() == id)
-    })
-    .await;
-    (
-        vibestd,
-        store,
-        woken,
-        format!("session:00000000-0000-4000-8000-000000000001:{id}"),
-    )
-}
-
-const CHAT: &str = "/api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd";
-
-#[tokio::test]
-async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
-    let (vibestd, mut store, woken, pane) = store_with_chat().await;
-    let request = json!({ "requestId": "req_2ab7c0315001Zx3CvB6nMqWeRt", "asked": { "type": "permission", "toolName": "Bash",
-        "kind": "command", "title": "Push", "detail": "git push", "facts": [],
-        "options": [{ "optionId": "allow", "label": "Yes", "effect": "allow" }] } });
-    let list = format!("GET {CHAT}/request");
-    vibestd
-        .data()
-        .answers
-        .insert(list.clone(), json!({ "data": [request], "cursor": {} }));
-    assert!(store.chat(&pane).is_none());
-    store.show_chat(&pane);
-    until(&woken, || {
-        store.poll();
-        store.chat(&pane).is_some_and(|chat| !chat.requests.is_empty())
-    })
-    .await;
-    assert_eq!(store.chat(&pane).unwrap().messages.len(), 4);
-
-    store.read_chat_part(&pane, "c41:2210");
-    until(&woken, || {
-        store.poll();
-        store.chat_part(&pane, "c41:2210").is_some()
-    })
-    .await;
-
-    let reply = format!("POST {CHAT}/request/req_2ab7c0315001Zx3CvB6nMqWeRt/reply");
-    vibestd.data().answers.insert(reply.clone(), json!(""));
-    vibestd.data().answers.insert(list, json!({ "data": [], "cursor": {} }));
-    let answer = json!({ "type": "option", "optionId": "allow" });
-    store.reply(
-        &pane,
-        "req_2ab7c0315001Zx3CvB6nMqWeRt",
-        serde_json::from_value(answer.clone()).unwrap(),
-    );
-    until(&woken, || {
-        store.poll();
-        store.chat(&pane).is_some_and(|chat| chat.requests.is_empty())
-    })
-    .await;
-    assert_eq!(vibestd.asked(&reply)[0].body, Some(answer));
-}
-
-#[tokio::test]
-async fn a_conversation_that_cannot_be_read_says_why() {
-    let (vibestd, mut store, woken, pane) = store_with_chat().await;
-    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
-    vibestd.data().answers.insert(format!("GET {CHAT}/transcript"), refusal);
-    store.show_chat(&pane);
-    until(&woken, || {
-        store.poll();
-        store.chat(&pane).is_some()
-    })
-    .await;
-    assert_eq!(
-        store.chat(&pane).unwrap().unread.as_deref(),
-        Some("mini does not answer")
-    );
 }
 
 #[tokio::test]

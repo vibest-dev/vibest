@@ -94,6 +94,12 @@ impl Client {
             .await
     }
 
+    /// Stops what the agent does now, as Escape in its terminal.
+    pub async fn session_interrupt(&self, target: &Target, session_id: &str) -> Result<SessionAck, Error> {
+        let path = format!("/api/session/{}/interrupt", encode(session_id));
+        self.post(path, target, None::<&()>).await
+    }
+
     pub async fn session_stop(&self, target: &Target, session_id: &str) -> Result<SessionAck, Error> {
         self.post(format!("/api/session/{}/stop", encode(session_id)), target, None::<&()>)
             .await
