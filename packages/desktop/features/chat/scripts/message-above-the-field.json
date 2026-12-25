@@ -42,7 +42,7 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "hide-panel"
+      "key": "toggle-panel"
     },
     {
       "t": 1.1,
