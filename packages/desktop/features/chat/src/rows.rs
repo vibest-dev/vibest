@@ -39,8 +39,8 @@ pub enum Line {
         /// How long it took, where no other line says it.
         took: Option<String>,
         result: TurnResult,
-        /// The agent's last words, to copy.
-        answer: Option<String>,
+        /// The agent's last words, to copy, after the id of their item.
+        answer: Option<(String, String)>,
     },
     /// What the agent does now.
     Now(Doing),
@@ -144,7 +144,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     );
     rows.extend(took.and_then(|_| {
         let answer = answer.and_then(|at| match &items[at] {
-            Item::Text { text, .. } => Some(text.clone()),
+            Item::Text { id, text } => Some((id.clone(), text.clone())),
             _ => None,
         });
         let took = match turn.outcome {

@@ -1,9 +1,9 @@
-# A conversation of a thousand messages, for measure.rs: python3 fixture.py chat.json > out.json
+# A conversation of a thousand messages, for measure.rs: python3 fixture.py chat.json 500 > out.json
 import base64, json, struct, sys, zlib
 
 ID = "ses_2ab7c0315001Qm4RtY8uIoPaSd"
 CHAT = "GET /api/experimental/session/" + ID + "/transcript"
-TURNS, PICTURES, START = 500, 60, 1799900000000
+TURNS, START = int(sys.argv[2]), 1799900000000
 
 
 def png(n, wide=1600, high=1000):
@@ -25,7 +25,7 @@ for n in range(1, TURNS + 1):
     at, runs = START + n * 100000, n == TURNS
     asked = f"Message {n}: the retry waits for too long when the server answers late. Please look at it."
     parts = [{"type": "text", "text": asked}]
-    if n % (TURNS // PICTURES) == 0:
+    if n % 8 == 0:
         file = {"type": "file", "mediaType": "image/png", "filename": f"screen-{n}.png", "url": "",
                 "providerMetadata": {"vibest": {"ref": f"p{n}", "size": 5000}}}
         parts.append(file)

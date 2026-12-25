@@ -29,7 +29,29 @@ fn window(app: &mut Builder) {
     });
 }
 
+thread_local! {
+    /// How long the last poll and the last building of the page took.
+    static PARTS: std::cell::Cell<[Duration; 2]> = const { std::cell::Cell::new([Duration::ZERO; 2]) };
+}
+
+fn timed<T>(at: usize, run: impl FnOnce() -> T) -> T {
+    let began = Instant::now();
+    let done = run();
+    let mut parts = PARTS.get();
+    parts[at] = began.elapsed();
+    PARTS.set(parts);
+    done
+}
+
+fn poll(app: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
+    timed(0, || app.poll(now, tx))
+}
+
 fn page(app: &App, cx: &mut Cx<App>) -> El {
+    timed(1, || drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let chat = vibest_feature_chat::view(app, cx, PANE, SIZE);
         app.listen(el().size(SIZE.0, SIZE.1)).child(chat).children(app.layers(cx))
@@ -43,7 +65,14 @@ fn memory(of: &str) -> f64 {
     line.split_whitespace().nth(1).unwrap().parse::<f64>().unwrap() / 1024.0
 }
 
-fn say(what: &str, mut took: Vec<Duration>) {
+fn say(what: &str, took: Vec<[Duration; 3]>) {
+    let [all, polls, views] = std::array::from_fn(|part| took.iter().map(|took| took[part]).collect::<Vec<_>>());
+    say_one(what, all);
+    say_one("  of it what changed is laid out", polls);
+    say_one("  of it the elements are built", views);
+}
+
+fn say_one(what: &str, mut took: Vec<Duration>) {
     took.sort();
     let at = |share: f64| took[((took.len() - 1) as f64 * share) as usize].as_secs_f64() * 1000.0;
     println!("MEASURE {what}: median {:.2} ms, 95 % {:.2} ms, longest {:.2} ms ({})", at(0.5), at(0.95), at(1.0), took.len());
@@ -55,11 +84,14 @@ struct Shown {
 }
 
 impl Shown {
-    fn frame(&mut self) -> Duration {
+    /// The whole of it, the poll and the building of the page.
+    fn frame(&mut self) -> [Duration; 3] {
         self.clock += 0.016;
+        PARTS.set([Duration::ZERO; 2]);
         let began = Instant::now();
         self.window.frame(self.clock);
-        began.elapsed()
+        let [polled, built] = PARTS.get();
+        [began.elapsed(), polled, built]
     }
 
     fn has_news(&mut self) {
@@ -87,7 +119,7 @@ fn measure() {
     app.put(&STORE, store);
     app.start(Arc::new(|| {}));
     let spec = AppSpec {
-        poll: Some(App::poll),
+        poll: Some(poll),
         ..AppSpec::without_init("measure", SIZE, page)
     };
     let window = rune::App::new_with(spec, move || app).headless_runtime(SIZE, Env::new(true, 2.0));
@@ -129,7 +161,7 @@ fn measure() {
     for _ in 0..30 {
         let before = vibestd.asked(READ).len();
         shown.window.state[&STORE].show_chat(PANE);
-        let (began, mut longest) = (Instant::now(), Duration::ZERO);
+        let (began, mut longest) = (Instant::now(), [Duration::ZERO; 3]);
         while vibestd.asked(READ).len() == before || began.elapsed() < Duration::from_millis(60) {
             longest = longest.max(shown.frame());
             std::thread::sleep(Duration::from_millis(1));
