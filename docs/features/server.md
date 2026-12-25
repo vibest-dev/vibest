@@ -42,9 +42,9 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 ## D7. Restart while agents work
 
 `vibest server restart` replaces vibestd without losing queued messages or interrupting agents. Results and sends
-still arrive. Agent restarts are a [separate choice](update.md#u23-restarting-every-agent). Restarted agents take
-messages once their harness reports ready, even without terminal status. An unfinished vibestd operation blocks the
-restart and names itself.
+still arrive: Claude, Pi and OpenCode report the end of an execution again, for up to a minute, when no vibestd takes it.
+Agent restarts are a [separate choice](update.md#u23-restarting-every-agent). Restarted agents take messages once their
+harness reports ready, even without terminal status. An unfinished vibestd operation blocks the restart and names itself.
 
 ## D8. Update with work in flight
 

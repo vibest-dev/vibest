@@ -27,6 +27,7 @@ export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
   const gits = new Map<string, Git | null>()
+  const asking = new Set<string>()
   const handing = new Set<string>()
 
   const track = Effect.fn("SessionLive.track")((id: string) =>
@@ -115,6 +116,15 @@ export const make = Effect.gen(function* () {
     }),
   )
 
+  const isAsking = Effect.fn("SessionLive.isAsking")((id: string) => Effect.sync(() => asking.has(id)))
+
+  const setAsking = Effect.fn("SessionLive.setAsking")((id: string, asks: boolean) =>
+    Effect.sync(() => {
+      if (asks) asking.add(id)
+      else asking.delete(id)
+    }),
+  )
+
   const interruption = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -170,6 +180,8 @@ export const make = Effect.gen(function* () {
     setStatus,
     git,
     setGit,
+    isAsking,
+    setAsking,
     forgetProcess,
     ended,
     beginHandoff,

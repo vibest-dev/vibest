@@ -2,6 +2,7 @@ import os from "node:os"
 
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { CodeModeRuntime } from "@vibest/codemode/service"
+import { WorkflowRuntime } from "@vibest/codemode/workflow"
 import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
@@ -13,6 +14,7 @@ import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from "@vibest/core/plugin"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { WorkflowScript } from "@vibest/core/workflow"
 import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
@@ -141,6 +143,9 @@ export const replacements: LayerNode.Replacements = [
   ),
   CoreMcp.node.replace(Mcp.node),
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
+  WorkflowScript.node.replace(
+    Layer.succeed(WorkflowScript.Service, { check: WorkflowRuntime.check, run: WorkflowRuntime.run }),
+  ),
   AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),

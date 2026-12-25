@@ -86,6 +86,10 @@ func automation() api.AutomationInfo {
 	}
 }
 
+func workflowRun() api.WorkflowRun {
+	return api.WorkflowRun{WorkflowRunId: "wfr_1", CreatorSessionId: "ses_1", Title: new("Review"), Status: api.WorkflowStatusRunning, CreatedAt: 1, UpdatedAt: 1, Steps: []api.WorkflowStep{}}
+}
+
 func edges() api.SessionEdges {
 	return api.SessionEdges{Edges: []api.SessionEdge{{From: api.SessionRef{EnvironmentID: localEnvironmentID, SessionId: firstSessionID}, To: api.SessionRef{EnvironmentID: peerEnvironmentID, SessionId: secondSessionID}}}}
 }
@@ -120,6 +124,9 @@ var parityRoutes = []route{
 	answers(api.RouteAutomationResume, automation()),
 	answers(api.RouteAutomationCreate, automation()),
 	answers(api.RouteAutomationUpdate, automation()),
+	answers(api.RouteExperimentalWorkflowRun, workflowRun()),
+	answers(api.RouteExperimentalWorkflowGet, workflowRun()),
+	answers(api.RouteExperimentalWorkflowStop, workflowRun()),
 	answers(api.RouteProjectList, api.ProjectPage{Data: []api.ProjectInfo{{ProjectId: "prj_1", Directory: "/tmp/shop", Repositories: []api.ProjectRepository{}}}}),
 	answers(api.RouteHarnessList, api.HarnessPage{Data: []api.HarnessInfo{{HarnessId: "pi", Binary: "/bin/pi", Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}}}}),
 	answersAt(api.RouteHarnessGet, "/api/harness/current", api.HarnessInfo{HarnessId: "current", Binary: "current", Version: new("1.0.0"), Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}, Upgrade: &api.HarnessUpgradePlan{Run: &api.HarnessUpgradePlanRun{Method: api.HarnessUpgradeMethodNpm, Path: "/usr/lib/node_modules/current/cli.js", Argv: []string{"/usr/bin/true"}, Env: []api.HarnessUpgradePlanRunEnvItem{}, Directory: "/"}}}),

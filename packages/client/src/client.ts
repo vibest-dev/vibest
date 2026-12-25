@@ -91,7 +91,9 @@ export const HOOK_RETRY_DELAY = Duration.millis(300)
 
 const CONNECT_CODES = new Set(["ECONNREFUSED", "ENOENT"])
 
-const notConnected = (cause: unknown) => {
+const untaken = (cause: unknown) => {
+  if (Predicate.isTagged(cause, "ServerStopping")) return true
+
   if (!Predicate.hasProperty(cause, "reason")) return false
 
   if (!Predicate.isTagged(cause.reason, "TransportError") || !Predicate.hasProperty(cause.reason, "cause")) return false
@@ -117,12 +119,33 @@ export const hookCall = <A = void>(
   return Effect.gen(function* () {
     const first = yield* once
 
-    if (Exit.isSuccess(first) || !Option.exists(Cause.findErrorOption(first.cause), notConnected)) return first
+    if (Exit.isSuccess(first) || !Option.exists(Cause.findErrorOption(first.cause), untaken)) return first
     yield* Effect.sleep(HOOK_RETRY_DELAY)
 
     return yield* once
   })
 }
+
+const REPORT_PAUSES = ["1 second", "2 seconds", "4 seconds", "8 seconds", "15 seconds", "30 seconds"] as const
+
+const UNANSWERED = ["ServerStopping", "HttpClientError", "TimeoutError"]
+
+const unanswered = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) &&
+  Option.exists(Cause.findErrorOption(exit.cause), (cause) => UNANSWERED.some((tag) => Predicate.isTagged(cause, tag)))
+
+export const hookReport = (...call: Parameters<typeof hookCall>) =>
+  Effect.gen(function* () {
+    const again = Effect.gen(function* () {
+      for (const pause of REPORT_PAUSES) {
+        yield* Effect.sleep(pause)
+
+        if (!unanswered(yield* hookCall(...call))) return
+      }
+    })
+
+    if (unanswered(yield* hookCall(...call))) yield* Effect.forkScoped(again)
+  })
 
 const pinged = (socket: string) =>
   connect(socket).pipe(

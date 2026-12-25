@@ -13,6 +13,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
+import { WorkflowStore } from "../workflow/store.ts"
 import { gitState } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { SessionLive } from "./live.ts"
@@ -73,6 +74,7 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const workflowStore = yield* WorkflowStore.Service
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
@@ -228,7 +230,16 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  return { get, result, status, lastStatus, list, statuses, sentIn: inboxStore.sentIn }
+  return {
+    get,
+    result,
+    status,
+    lastStatus,
+    list,
+    statuses,
+    sentIn: inboxStore.sentIn,
+    workflowStatus: workflowStore.newestStatus,
+  }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -245,6 +256,7 @@ export const node = LayerNode.make({
     SessionLive.node,
     SessionStore.node,
     InboxStore.node,
+    WorkflowStore.node,
     ProjectStore.node,
     Identity.node,
     Runtimes.node,

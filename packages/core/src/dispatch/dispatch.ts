@@ -160,7 +160,8 @@ export const make = Effect.gen(function* () {
 
       const text = `${sessionLabel(session)} failed to start ${session.choice.harness}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`
 
-      if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, text)
+      if ((yield* inboxStore.untakenTask(id)) !== undefined)
+        yield* sessionStore.endUnstarted(id, text, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
         const rows = handed.length > 0 ? handed : yield* inboxStore.pendingInbox(id)

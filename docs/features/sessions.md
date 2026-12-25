@@ -365,7 +365,8 @@ failed, the files its steps edited with their lines, and how many commands ran a
 worked belongs to the turn it was read in.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
-the lines vibest puts around it, and its `sender` when it is not the person. The text part stays what the terminal shows.
+the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
 `waiting`.
@@ -402,11 +403,12 @@ stream says when to read it again, and `experimental.session.requestReply` answe
 - a plan: its text, each permission it asks for along with it, three yeses (go on in Auto, accept edits, ask before each
   edit), which set Claude's mode for the session, and "No".
 
-A request of a subagent says which one asks (`subagent`). A "No" takes the person's words with it, and Claude goes on with
-them; without words it stops, as in its terminal. An answer that the request does not offer, or for a request that is
-closed, answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while Claude
-waits. After a restart of vibestd the waiting hook asks again, and the request is back. What may run without asking stays
-Claude's own setting.
+A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
+([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. A "No" takes the
+person's words with it, and Claude goes on with them; without words it stops, as in its terminal. An answer that the
+request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no request and answers
+none itself: a request is open only while Claude waits. After a restart of vibestd the waiting hook asks again, and the
+request is back. What may run without asking stays Claude's own setting.
 
 These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
 whatever another harness asks.

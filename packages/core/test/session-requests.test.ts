@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { testIdentity } from "@vibest/core/fakes/db"
+import { SessionLive } from "@vibest/core/session/live"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import type { Harness } from "@vibest/plugin/builtin"
@@ -16,6 +17,7 @@ const changes: Array<string> = []
 const requests = SessionRequests.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
+      SessionLive.layer,
       Layer.mock(Bus.Service, {
         publish: ((...[, { sessionId }]: [unknown, { sessionId: string }]) =>
           Effect.sync(() => void changes.push(sessionId))) as never,

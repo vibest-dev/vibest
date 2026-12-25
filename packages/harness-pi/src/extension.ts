@@ -12,6 +12,7 @@ import {
   type ClientServices,
   connect,
   hookCall,
+  hookReport,
   HttpConnector,
   withVibest,
   withHeaders,
@@ -242,7 +243,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
             ...(executionId !== undefined && { executionId }),
           })
 
-          yield* hookCall(layout.socket, headers, (client) =>
+          yield* hookReport(layout.socket, headers, (client) =>
             client["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: event }),
           )
         }),

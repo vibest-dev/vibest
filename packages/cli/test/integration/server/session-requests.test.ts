@@ -8,8 +8,9 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import type { SessionId } from "@vibest/schema/id"
 import type { Request } from "@vibest/schema/request"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 
 const OPTIONS: ReadonlyArray<Request.Option> = [
   { optionId: "allow", label: "Yes", effect: "allow" },
@@ -40,6 +41,17 @@ const asking: HarnessDefinition = {
   },
 }
 
+const reporting =
+  (api: Effect.Success<typeof client>, sessionId: SessionId, process: string) =>
+  (type: "ask" | "settled", command: string, by: { readonly process?: string } = { process }) =>
+    withHeaders(
+      api["server.hook"]["hook.request"]({
+        params: { harness: "pi" },
+        payload: JSON.stringify({ type, command }),
+      }),
+      sessionHeaders({ sessionId, ...by }),
+    )
+
 test(
   "the person answers what the harness asks: the harness gets the answer, a request its terminal answered is gone, and a request that does not name the session's own process is refused",
   Effect.gen(function* () {
@@ -49,18 +61,7 @@ test(
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
 
-    const report = (
-      type: "ask" | "settled",
-      command: string,
-      by: { readonly process?: string } = { process: running },
-    ) =>
-      withHeaders(
-        api["server.hook"]["hook.request"]({
-          params: { harness: "pi" },
-          payload: JSON.stringify({ type, command }),
-        }),
-        sessionHeaders({ sessionId: id, ...by }),
-      )
+    const report = reporting(api, id, running)
 
     const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
@@ -103,6 +104,51 @@ test(
       failureTag(yield* Effect.exit(agent["experimental.session.requestList"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
+  }),
+  { harnesses: [asking, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
+)
+
+test(
+  "a session needs an answer while a request is open, and the event stream says so when it appears and when it goes",
+  Effect.gen(function* () {
+    const repo = yield* makeRepository
+    const { id } = yield* runWorking(repo)
+    const running = String(yield* (yield* SessionStore.Service).currentProcessId(id))
+    const api = yield* client
+    const user = yield* asCli(api, repo)
+    const report = reporting(api, id, running)
+    const heard: Array<string | null | undefined> = []
+
+    yield* user["server.event"]["event.subscribe"]({ query: { types: ["session.updated"] } }).pipe(
+      Effect.flatMap((stream) =>
+        Stream.runForEach(stream, (event) =>
+          Effect.sync(() => {
+            if (event.type === "server.connected") heard.push("connected")
+            else if (event.type === "session.updated" && event.data.session.sessionId === id)
+              heard.push(event.data.session.needs)
+          }),
+        ),
+      ),
+      Effect.forkScoped,
+    )
+
+    const last = Effect.sync(() => heard.at(-1))
+
+    const needs = user["server.session"]
+      ["session.get"]({ params: { sessionId: id } })
+      .pipe(Effect.map(({ session }) => session.needs))
+
+    yield* until(last, (said) => said === "connected")
+    assert.isNull(yield* needs)
+
+    const asked = yield* Effect.forkScoped(report("ask", "npm test"))
+    yield* until(last, (said) => said === "answer")
+    assert.strictEqual(yield* needs, "answer")
+
+    yield* report("settled", "npm test")
+    yield* Fiber.join(asked)
+    yield* until(last, (said) => said === null)
+    assert.isNull(yield* needs)
   }),
   { harnesses: [asking, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
 )
