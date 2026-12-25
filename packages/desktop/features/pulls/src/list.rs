@@ -231,7 +231,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         (at.label(), tone)
     });
     let states = blockers.chain(progress);
-    let states = states.map(|(label, tone)| text(label).font(META).color(tone));
+    let states = states.map(|(label, tone)| text(label).font(META).color(tone).truncate().max_w_full());
     let title = text(pull.title.as_str()).font(BODY).truncate().max_w_full();
     let title = match is_over {
         true => title.color(p.muted).strike(0, pull.title.len(), None),
@@ -244,7 +244,15 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
             .gap(INLINE_GAP)
             .clip_soft(0.0)
             .child(about.truncate().shrink().min_w(0.0))
-            .children(states),
+            .child(
+                row()
+                    .h(16.)
+                    .max_w_full()
+                    .gap(INLINE_GAP)
+                    .flex_wrap()
+                    .clip_soft(0.)
+                    .children(states),
+            ),
     );
     let age = text(relative_time(Some(pull.updated_at), now()))
         .font(BODY)

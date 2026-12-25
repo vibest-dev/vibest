@@ -111,12 +111,16 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let tabs = items(store, place);
     let count = tabs.len() + usize::from(with_chat);
     let movable = layout.tree.is_split() && !is_chat;
-    let room = if movable { room - TAB_HEIGHT } else { room };
+    let bar_key = named("panel-bar", id);
+    let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
+    let combined = movable && bar_width < 320.;
+    let grip = if combined { 12. } else { TAB_HEIGHT };
+    let room = if movable { room - grip } else { room };
     let usual = panel_tab_size(room / count.clamp(1, 3) as f32).width.max(SHORT);
     let (width, wide) = short_tabs(room, count, usual);
     let compact = width < NAMED;
     let (width, wide) = if compact {
-        short_tabs(room, count, TAB_HEIGHT)
+        (TAB_HEIGHT, TAB_HEIGHT)
     } else {
         (width, wide)
     };
@@ -163,9 +167,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children((count > 0).then(|| unseen.line(stride, wide, &p)).flatten());
     let chosen = selected.map(|at| (chosen(store, place), at));
     let strip = scrolls(strip, &strip_key, count, stride, chosen);
-    let bar_key = named("panel-bar", id);
-    let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
-    let combined = movable && bar_width < 320.;
     let [before, after] = if combined {
         [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
@@ -251,7 +252,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
                 .shrink()
                 .min_w(0.)
                 .child(strip)
-                .child(places::grip(id, movable)),
+                .child(places::grip(id, movable, grip)),
         )
         .children(after)
         .children(add)
@@ -437,7 +438,8 @@ fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) ->
     let tab = if size.compact {
         tab.center()
     } else {
-        tab.pl(6.).pr((HIT_BOX - CLOSE_SLOT) / 2.)
+        tab.pl(if size.width < SHORT { 3. } else { 6. })
+            .pr((HIT_BOX - CLOSE_SLOT) / 2.)
     };
     look(tab, is_on, p).key(name).label(about).help(about)
 }

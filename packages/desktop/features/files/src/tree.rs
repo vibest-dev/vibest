@@ -147,6 +147,7 @@ fn open(app: &mut App, id: PageId, path: &str, keep: bool, tx: &mut Tx) {
     app[&STORE].open_item(item.clone(), keep);
     Pages::sync(app, &PAGE, PanelTab::Files);
     let Some(next) = app[&PAGE].id(&item) else { return };
+    app[&PAGE][next].tree_alone = false;
     if app[&PAGE].visible().any(|page| page == id) {
         return;
     }
@@ -173,6 +174,7 @@ fn open(app: &mut App, id: PageId, path: &str, keep: bool, tx: &mut Tx) {
 /// Gives the search the keyboard.
 pub fn search(app: &mut App, id: PageId, tx: &mut Tx) {
     app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = true);
+    app[&PAGE][id].tree_alone = true;
     app[&PAGE][id].tree.searching = true;
     tx.focus_when_shown_in(id.key("files"), FIELD, tx.by_keys());
 }

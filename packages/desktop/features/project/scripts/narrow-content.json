@@ -5,11 +5,14 @@
     { "t": 0.6, "type": "secondary-click", "key": "tab-agents" },
     { "t": 1.1, "type": "tap", "key": "panel-split-right" },
     { "t": 1.6, "type": "tap", "key": "panel-tabs-hidden" },
-    { "t": 2.1, "type": "tap", "key": "listed-tab-issues" }
+    { "t": 2.1, "type": "tap", "key": "listed-tab-prs" },
+    { "t": 2.6, "type": "tap", "key": "panel-tabs-hidden" },
+    { "t": 3.1, "type": "tap", "key": "listed-tab-issues" }
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
-    "[.elements[] | select(.key == \"tab-issues\" or .key == \"tab-agents\") | .rect[2]] | length == 2 and all(. >= 85 and . <= 140)",
+    "first(.elements[] | select(.key == \"panel-tab-room\") | .rect[2]) as $room | any(.elements[]; .key == \"tab-issues\" and .rect[2] >= $room - 13 and .rect[2] <= 140)",
+    "any(.elements[]; .key == \"tab-agents\" and .rect[2] >= 90 and .rect[2] <= 140)",
     "first(.elements[] | select(.key == \"issues-board\") | .rect[2]) as $room | any(.elements[]; (.key // \"\" | startswith(\"issues-open-\")) and .rect[2] <= $room)",
     "first(.elements[] | select(.key == \"issues-search\") | .rect) as $s | any(.elements[]; .key == \"issues-filter-button\" and .rect[0] - $s[0] - $s[2] <= 6)"
   ]
