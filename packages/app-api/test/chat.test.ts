@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { enteredOf, fillOf, joined, mediaTypeOf, saidOf, tooLarge } from "../src/chat.ts"
+import { enteredOf, fillOf, joined, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { chatOf, modelsOf } from "../src/demo-stories.ts"
 
 const offered = { commands: [{ name: "review", description: "" }], terminalCommands: ["login"] }
 const files = [{ name: "a.png", mediaType: "image/png", url: null, content: new Uint8Array(4) }]
@@ -30,6 +31,15 @@ describe("the field of the chat", () => {
     expect(said("failed", "Not signed in")).toBe("Model Opus failed: Not signed in")
     expect(said("done", null)).toBeNull()
     expect(said("done", "Set model to Opus")).toBe("Model Opus: Set model to Opus")
+  })
+
+  it("says no effort when none is chosen", () => {
+    const settings = settingsOf({ ...chatOf("opencode"), effort: null }, modelsOf("opencode"))
+
+    expect(settings.map(({ label, value }) => [label, value])).toEqual([
+      ["Model", "GLM 5.4"],
+      ["Effort", null],
+    ])
   })
 
   it("puts a message that comes back before what was typed since", () => {

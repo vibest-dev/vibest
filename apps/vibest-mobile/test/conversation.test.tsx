@@ -153,8 +153,12 @@ describe("the conversation of an agent", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo.jpg" })).toBeNull())
 
     await user.click(await button("GLM 5.4 · high"))
+    expect(await button("zai / GLM 5.4")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "openai / GPT-6.3" })).toBeNull()
+    await user.type(await screen.findByLabelText("Search models"), "gpt 6.3")
     await user.click(await button("openai / GPT-6.3"))
     expect(await button("GPT-6.3 · high")).toBeTruthy()
+    expect(await button("Show all 11 models")).toBeTruthy()
   })
 
   it("stops an agent that works", async () => {

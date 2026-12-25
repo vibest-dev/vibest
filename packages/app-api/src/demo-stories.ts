@@ -35,6 +35,27 @@ const MODELS = new Map<string, readonly HarnessModel[]>([
   ],
   ["grok", [{ modelId: "grok-4.7", name: "Grok 4.7", default: true }]],
   ["agy", [{ modelId: "gemini-3-pro", name: "Gemini 3 Pro", default: true }]],
+  [
+    "opencode",
+    [
+      ["google", "Gemini 2.5 Flash"],
+      ["google", "Gemini 2.5 Flash-Lite"],
+      ["google", "Gemini 2.5 Pro"],
+      ["google", "Gemini 3 Flash"],
+      ["google", "Gemini 3 Pro"],
+      ["openai", "GPT-6.2"],
+      ["openai", "GPT-6.2 Mini"],
+      ["openai", "GPT-6.3"],
+      ["openai", "GPT-6.3 Mini"],
+      ["zai", "GLM 5.4"],
+      ["zai", "GLM 5.4 Air"],
+    ].map(([provider = "", name = ""]) => ({
+      provider,
+      name,
+      modelId: name.toLowerCase().replaceAll(" ", "-"),
+      default: name === "GLM 5.4",
+    })),
+  ],
 ])
 
 const OTHER_MODELS: readonly HarnessModel[] = [
@@ -46,7 +67,7 @@ const OTHER_MODELS: readonly HarnessModel[] = [
 export const modelsOf = (harness: string): readonly HarnessModel[] => MODELS.get(harness) ?? OTHER_MODELS
 
 export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
-  const [first] = modelsOf(harness)
+  const first = modelsOf(harness).find((each) => each.default)
   const changes = harness === "claude" ? "default" : "session"
 
   return {

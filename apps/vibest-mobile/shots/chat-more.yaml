@@ -33,6 +33,21 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-table
+- tapOn:
+    id: settings
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-models
+- tapOn: "Search models"
+- inputText: "gpt 6.3"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-models-search
+- tapOn: "openai / GPT-6.3"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-models-chosen
+- tapOn: Close
 - runFlow:
     file: common/chat.yaml
     env:
