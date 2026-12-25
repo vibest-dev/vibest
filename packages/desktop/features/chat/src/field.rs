@@ -207,10 +207,10 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .w_full()
         .items_end()
         .gap(INLINE_GAP_TIGHT)
-        .child(el().py(BUTTON_INSET).child(attach::button(pane, k)))
-        .child(words.child(area))
-        .children(runs.map(|runs| row().py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
-        .child(el().py(BUTTON_INSET).child(button));
+        .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
+        .child(words.key("words").child(area))
+        .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
+        .child(el().key("go").py(BUTTON_INSET).child(button));
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
         .w_full()
