@@ -74,7 +74,7 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
 
   if (rows.length === 0) {
     return (
-      <EmptyState icon={ICONS.agents} text="Agents started in this project show up here." title="No agents yet">
+      <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
         <Button icon={ICONS.add} onPress={onStart}>
           New agent
         </Button>

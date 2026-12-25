@@ -78,7 +78,7 @@ function Connected({
   const services = useMemo(() => {
     const notify: Notify = {
       done: (title) => toast({ text: title }),
-      failed: (title, error) => toast({ text: `${title}: ${error.message}`, failed: true }),
+      failed: (title) => toast({ text: title, failed: true }),
     }
 
     return { api: fleet.api, live: fleet, notify }
