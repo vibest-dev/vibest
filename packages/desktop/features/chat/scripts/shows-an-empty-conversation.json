@@ -1,0 +1,27 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Fix the retry test\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))"
+  ]
+}

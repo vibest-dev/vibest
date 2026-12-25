@@ -54,7 +54,7 @@ enum Body {
         /// How many lines came before.
         earlier: usize,
     },
-    Diff(DiffState),
+    Diff(Box<DiffState>),
 }
 
 impl Shown {
@@ -79,10 +79,10 @@ fn body_of(part: &Value) -> Body {
         Value::Null => words_of(&part["output"]),
         why => words_of(why),
     };
-    if part["callProviderMetadata"]["vibest"]["kind"] == "edit" {
-        if let Some(diff) = patch(&output) {
-            return Body::Diff(diff);
-        }
+    if part["callProviderMetadata"]["vibest"]["kind"] == "edit"
+        && let Some(diff) = patch(&output)
+    {
+        return Body::Diff(Box::new(diff));
     }
     let (output, earlier) = last_lines(&output, OUTPUT_LINES);
     Body::Output {
