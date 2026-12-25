@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { test } from "@vibest/cli/fakes/sessions-helpers"
+import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY } from "@vibest/core/fakes/harnesses"
@@ -11,7 +11,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { Clock, Duration, Effect } from "effect"
+import { Clock, Duration, Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -124,5 +124,44 @@ describe.concurrent("agy person turn", () => {
         ],
       )
     }),
+  )
+
+  test(
+    "agy reports no stop: vibest interrupt ends the execution interrupted when the screen shows it, and the message that waited is typed",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
+      const turn = JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 })
+      yield* integration.prompt({ id, harness: AGY.id }, turn)
+      const open = yield* sessionStore.openExecution(id)
+      yield* sessions.send(id, "sent while it worked")
+      yield* sessions.interrupt(id)
+      const last = yield* sessionStore.latestReply(id)
+      assert.strictEqual(last?.executionId, open)
+      assert.strictEqual(last?.outcome, "interrupted")
+      yield* untilVirtual(herdr.callsTo("send"), (calls) =>
+        calls.some((c) => c.text?.includes("sent while it worked") === true),
+      )
+    }),
+    { screen: "  ⎿  Interrupted · What should Antigravity CLI do instead?" },
+  )
+
+  test(
+    "agy goes on after the Esc: its screen shows no stop, so vibest interrupt leaves the execution open",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
+      const turn = JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 })
+      yield* integration.prompt({ id, harness: AGY.id }, turn)
+      const open = yield* sessionStore.openExecution(id)
+      const stop = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("esc") === true))
+      yield* TestClock.adjust("11 seconds")
+      assert.include((yield* Fiber.join(stop)).message, "did not confirm the interrupt")
+      assert.strictEqual(yield* sessionStore.openExecution(id), open)
+    }),
+    { screen: "● Running (sleep 120)" },
   )
 })

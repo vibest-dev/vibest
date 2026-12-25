@@ -3,9 +3,9 @@ import fs from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
-import { Schema } from "effect"
+import { Effect, FileSystem, Schema, Stream } from "effect"
 
-import { agyTranscript } from "../src/agy-transcript.ts"
+import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { conversation } from "./shown.ts"
@@ -120,7 +120,7 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
-  it("agy: arguments written as JSON, several edits in one call, and a command that ended in the background", () => {
+  it("agy: arguments written as JSON, several edits in one call, a command that ended in the background and one that was stopped", () => {
     const record = (step_index: number, type: string, value: Schema.JsonObject) => ({
       ref: `k:${step_index}`,
       text: JSON.stringify({ step_index, type, created_at: "2026-12-25T10:00:00Z", ...value }),
@@ -143,6 +143,8 @@ describe("transcript decoders", () => {
       record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
       record(3, "GENERIC", { status: "RUNNING", content: `${times}Tool is running as a background task` }),
       record(4, "SYSTEM_MESSAGE", { content: `timestamp=2026-12-25T10:00:15Z content=${task}\nLog: file:///x` }),
+      record(5, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 120", toolSummary: "Watch" })),
+      record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -152,10 +154,33 @@ describe("transcript decoders", () => {
           `tool:edit_file:output-available:${patch("a.ts", "@@ -1,1 +1,2 @@", "-a", "+b", "+c")}:a.ts`,
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:no:Wait",
+          "tool:run_command:output-error:Step was canceled:Watch",
         ],
       ],
     ])
   })
+
+  it.effect("agy: a picture a tool read is taken from the file its record names; a missing one is left out", () =>
+    Effect.gen(function* () {
+      const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+      const media = [{ mime_type: "image/png", uri: "/brain/logo.png" }]
+
+      const written = [
+        line({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "read_file", args: { Path: '"/w/logo.png"' } }] }),
+        line({ type: "GENERIC", status: "DONE", content: "Showing binary file", media }),
+      ].join("")
+
+      const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
+      const picture = { readFile: () => Effect.succeed(new TextEncoder().encode("hi")) }
+      const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
+      const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+
+      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop({ ...files, ...picture }))), [
+        ["assistant", [step, "file:image/png:data:image/png;base64,aGk="]],
+      ])
+      assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
+    }),
+  )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
     const call = T.toolCall({
@@ -287,8 +312,8 @@ describe("transcript decoders", () => {
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
       record(3, "user", "<command-name>/review</command-name>\n<command-args>12</command-args>"),
       record(4, "user", "<local-command-stdout>Reviewing</local-command-stdout>"),
-      ...["/compact", "/model", "/effort"].map((name) =>
-        record(4, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
+      ...["/compact", "/model", "/effort"].map((name, n) =>
+        record(20 + n, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
       ),
       record(5, "user", "Run the tests"),
       call(6, "t1", "Bash", { command: "pnpm test\necho done", description: "Run the tests" }),

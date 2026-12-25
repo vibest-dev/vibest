@@ -3,9 +3,10 @@ import fs from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import type { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, Layer } from "effect"
+import { Effect, FileSystem, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { agyReader } from "../src/agy-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { piTranscript } from "../src/pi-transcript.ts"
@@ -76,7 +77,7 @@ describe("conversations recorded from the real programs", () => {
         "session Check the prices",
         "A helper compares the prices. I will tell you what it finds.",
       ],
-      ["user", "Message from @General · Check the prices (ses_d51fdcc51ffeX5q4kklBDbht"],
+      ["user", "Message from @General · Check the prices (ses_d51d88e60ffeXTJjFZgU1iGx"],
       ["assistant", "The helper found no wrong price."],
       ["user", "Message from User Look at the logo."],
       ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
@@ -94,6 +95,64 @@ describe("conversations recorded from the real programs", () => {
     ])
   })
 
+  it.effect("Antigravity 1.6.4", () =>
+    Effect.gen(function* () {
+      const reader = agyReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("agy-session.jsonl"))),
+          readFile: () => Effect.succeed(new TextEncoder().encode("a green leaf")),
+        }),
+      )
+
+      assert.deepStrictEqual(outline(yield* reader.read("", "key", 0)), [
+        ["user", "<vibest> You are running inside vibest, which runs coding agents in te"],
+        [
+          "assistant",
+          "reasoning",
+          "I'll read the cart first.",
+          "read src/cart.js ended",
+          "command Run the tests ended",
+          "command Check the style failed 1",
+          "edit src/cart.js ended",
+          "src/cart.js +2-5",
+          "edit docs/cart.md ended",
+          "docs/cart.md +3-0",
+          "other To-dos ended",
+          "The cart now asks for the stock of all plants at once: - ten plants ta",
+        ],
+        ["user", "Wait until the warehouse answers."],
+        ["assistant", "I'll wait for it.", "command Wait for the warehouse failed"],
+        ["user", "And tell me how long it took."],
+        ["assistant", "It took 15 seconds."],
+        ["user", "Then thank the warehouse."],
+        ["assistant", "Thank you, warehouse."],
+        ["user", "Ask a helper to check the prices."],
+        [
+          "assistant",
+          "command Start a helper ended",
+          "session Check the prices",
+          "A helper compares the prices. I will tell you what it finds.",
+        ],
+        ["user", "<vibest-agent-message> <session-id>ses_d51d7c444ffeMB2ClVGrMy7QGv</ses"],
+        ["assistant", "The helper found no wrong price."],
+        ["user", "Look at the logo."],
+        ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
+        ["user", "Watch the server."],
+        ["assistant", "command Watch the server failed"],
+        ["user", "!git status --short"],
+        ["assistant", "Nothing happened."],
+        ["user", "What do we sell?"],
+        [
+          "assistant",
+          "Four plants: Boston fern, Snake plant, Peace lily and String of pearls",
+          "The conversation was compacted",
+        ],
+        ["user", "What do we sell in our shop?"],
+        ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
+      ])
+    }),
+  )
+
   it.effect("OpenCode 2.5.1", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
@@ -107,7 +166,7 @@ describe("conversations recorded from the real programs", () => {
           value ->> 'ordinal' AS ordinal, value ->> 'type' AS type, value ->> 'data' AS data
         FROM json_each(${recorded}, '$.session_part')`
 
-      const messages = yield* opencodeReader(opened(sql)).read("", "d51fe25b7ffeQKWwHxSFh5aDC3", 0)
+      const messages = yield* opencodeReader(opened(sql)).read("", "d51d8e929ffeHLTMxa9wY1X5S9", 0)
       assert.deepStrictEqual(outline(messages), [
         ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
         [
@@ -121,7 +180,7 @@ describe("conversations recorded from the real programs", () => {
           "src/cart.js +2-5",
           "edit docs/cart.md ended",
           "docs/cart.md +3-0",
-          "search src ended",
+          "search inStock ended",
           "The cart now asks for the stock of all plants at once: - ten plants ta",
         ],
         ["user", "Message from User Wait until the warehouse answers."],
@@ -137,7 +196,7 @@ describe("conversations recorded from the real programs", () => {
           "session Check the prices",
           "A helper compares the prices. I will tell you what it finds.",
         ],
-        ["user", "Message from @General · Check the prices (ses_d51fdada5ffeQiL1NXpMxh2p"],
+        ["user", "Message from @General · Check the prices (ses_d51d86dbfffeAeqVTlNgpkSQ"],
         ["assistant", "The helper found no wrong price."],
         ["user", "Message from User Look at the logo."],
         ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],
@@ -166,7 +225,7 @@ describe("conversations recorded from the real programs", () => {
       yield* sql`CREATE TABLE cursorDiskKV AS
         SELECT value ->> 'key' AS key, unhex(value ->> 'value') AS value FROM json_each(${recorded}, '$.cursorDiskKV')`
 
-      const messages = yield* grokReader(opened(sql)).read("", "158f6f22-f211-47fc-9bc6-3c69edee624b", 0)
+      const messages = yield* grokReader(opened(sql)).read("", "a7f5d2e9-5871-4c7d-8daf-8cc70452495b", 0)
       assert.deepStrictEqual(outline(messages), [
         ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
         [
@@ -180,7 +239,7 @@ describe("conversations recorded from the real programs", () => {
           "src/cart.js +2-5",
           "edit docs/cart.md ended",
           "docs/cart.md +3-0",
-          "search src ended",
+          "search inStock ended",
           "other To-dos ended",
           "The cart now asks for the stock of all plants at once: - ten plants ta",
         ],
@@ -197,7 +256,7 @@ describe("conversations recorded from the real programs", () => {
           "session Check the prices",
           "A helper compares the prices. I will tell you what it finds.",
         ],
-        ["user", "<vibest-agent-message> <session-id>ses_d51fda6a2ffemP1i01GnQf4jVY</ses"],
+        ["user", "<vibest-agent-message> <session-id>ses_d51d86308ffeMeOgq2fY9IOLcv</ses"],
         ["assistant", "The helper found no wrong price."],
         ["user", "Look at the logo."],
         ["assistant", "read logo.png ended", "logo.png data:image/png;base64", "The logo is a green leaf."],

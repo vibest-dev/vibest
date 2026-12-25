@@ -51,6 +51,19 @@ export const make = Effect.gen(function* () {
             ),
           )
 
+    const seesStop = interrupt === "integration" ? undefined : interrupt?.stopped
+
+    const endOnScreen = (execution: number) =>
+      seesStop === undefined
+        ? Effect.void
+        : h.read(terminal, 0).pipe(
+            Effect.map(seesStop),
+            Effect.orElseSucceed(() => false),
+            Effect.repeat({ until: (stopped) => stopped, schedule: STARTUP_DIALOG_POLL }),
+            Effect.andThen(sessionStore.closeExecution(session.id, execution, "interrupted")),
+            Effect.forkScoped,
+          )
+
     const open = yield* sessionStore.openExecution(session.id)
 
     if (actor !== undefined && open !== undefined)
@@ -75,6 +88,7 @@ export const make = Effect.gen(function* () {
 
     const stopped = yield* awaitEvent(
       stop.pipe(
+        Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),
       ),
