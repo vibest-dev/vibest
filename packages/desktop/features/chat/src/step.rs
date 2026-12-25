@@ -4,7 +4,7 @@
 //! A step of the agent: one line with what it did and what came of it, which opens to the whole of it.
 
 use rune::{El, Icon, col, row, text};
-use rune_kit::diff::{DiffState, DiffView, parse};
+use rune_kit::diff::{DiffRowKind, DiffState, DiffView, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use serde_json::Value;
 use vibest_api::types::{SessionStepKind as Kind, SessionTranscriptPart as Part};
@@ -28,6 +28,9 @@ use crate::turns::{Step, StepState};
 /// The most room an output and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
 const DIFF_MAX: f32 = 360.0;
+/// The kit's rows for the lines left out, and for a file without lines.
+const DIFF_GAP: f32 = 32.0;
+const DIFF_NOTE: f32 = 40.0;
 /// The lines of an output that are shown: its last ones.
 const OUTPUT_LINES: usize = 200;
 const AGENT_TILE: f32 = 22.0;
@@ -284,11 +287,21 @@ fn diff_mut<'a>(chats: &'a mut Chats, pane: &str, part: &str) -> &'a mut DiffSta
     }
 }
 
+/// How high a diff is with all its rows.
+fn height(diff: &DiffState) -> f32 {
+    let rows = (0..diff.row_count()).filter_map(|at| diff.row_meta(at));
+    rows.map(|row| match row.kind {
+        // The row of the file is not shown.
+        DiffRowKind::FileHeader => 0.0,
+        DiffRowKind::Gap(_) => DIFF_GAP,
+        DiffRowKind::FileNote => DIFF_NOTE,
+        DiffRowKind::Line => SOURCE.line_height,
+    })
+    .sum()
+}
+
 /// A diff, as high as its lines up to a limit.
 pub fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit) -> El {
-    // Its files have a row too, which is not shown.
-    let lines = diff.row_count() - diff.files().len();
-    let height = (lines as f32 * SOURCE.line_height).min(DIFF_MAX);
     let view = view
         .key(format!("chat-diff-{name}"))
         .header_height(0.0)
@@ -296,7 +309,7 @@ pub fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: 
         .scroll_bar(true)
         .code_font(SOURCE)
         .build(app, k);
-    framed(col().w_full().h(height).child(view), k)
+    framed(col().w_full().h(height(diff).min(DIFF_MAX)).child(view), k)
 }
 
 /// A command and its output, or text of another kind.
@@ -361,7 +374,10 @@ mod tests {
         let edit = |output: &str| {
             body_of(&json!({ "output": output, "callProviderMetadata": { "vibest": { "kind": "edit" } } }))
         };
-        assert!(matches!(edit("--- a.rs\n+++ a.rs\n@@ -1 +1 @@\n-a\n+b"), Body::Diff(_)));
+        let Body::Diff(diff) = edit("--- a.rs\n+++ a.rs\n@@ -7,3 +7,3 @@\n a\n-b\n+c\n d") else {
+            panic!("no diff")
+        };
+        assert_eq!(height(&diff), DIFF_GAP + 4.0 * SOURCE.line_height);
         let Body::Output { log, .. } = edit("The file was written.") else {
             panic!("a diff")
         };

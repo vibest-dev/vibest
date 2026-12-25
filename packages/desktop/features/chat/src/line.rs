@@ -346,13 +346,15 @@ impl Drawing<'_> {
             let name = format!("chat-copy-{key}");
             copy_button(self.app, &name, "Copy answer", answer.into(), self.k)
         });
-        row()
+        let line = row()
             .w_full()
             .h(ROW_HEIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .children(parts)
-            .children(copy)
+            .children(copy);
+        // The next turn stands clear of this one.
+        col().w_full().pb(INLINE_GAP).child(line)
     }
 
     /// What the agent does now. Where only its terminal can answer, a button leads there.

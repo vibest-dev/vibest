@@ -307,7 +307,8 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         Asked::PlanRequest(asked) => drawn.plan(asked),
     };
     let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
-    let card = col()
+    // The conversation goes on under it.
+    let card = popover::raised(k, col(), RADIUS)
         .key(key(pane))
         .label("The agent asks")
         .role("group")
@@ -331,7 +332,8 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         .py(INLINE_GAP)
         .gap(INLINE_GAP)
         .child(top)
-        .children(body);
+        .children(body)
+        .transition(motion::fade());
     Some(card)
 }
 
