@@ -242,6 +242,39 @@ describe("phone app", () => {
     expect(screen.queryByText("No project to start in")).toBeNull()
   })
 
+  it("says of what was never read that it can't be shown, not that nothing is there", async () => {
+    const app = open({}, DEMO_LAPTOP)
+    const user = userEvent.setup()
+
+    app.show(<ProjectScreen environmentId={DEMO_LAPTOP} projectId={DEMO.notes} />)
+    await user.click(await button("Issues"))
+    await screen.findByText("Issues can't be shown now")
+    expect(screen.queryByText("No issues yet")).toBeNull()
+    cleanup()
+
+    app.show(<AutomationList />)
+    await screen.findByText("Automations can't be shown now")
+    cleanup()
+
+    app.show(<IssueScreen environmentId={DEMO_LAPTOP} issueId="issue_1" projectId={DEMO.notes} />)
+    await screen.findByText("This issue can't be shown now")
+  })
+
+  it("keeps a finished agent in its place until its page has slid in", async () => {
+    const seen: string[] = []
+
+    const app = open({
+      markSeen: async ({ sessionId }) => {
+        seen.push(sessionId)
+      },
+    })
+
+    app.show(<AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.vibestOnServer} sessionId={DEMO.flaky} />)
+    await screen.findByTestId("message")
+    expect(seen).toEqual([])
+    await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 3000 })
+  })
+
   it("sends the task again to the agent that started, and starts no second one", async () => {
     const sent: string[] = []
 

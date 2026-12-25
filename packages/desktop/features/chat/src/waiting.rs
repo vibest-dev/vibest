@@ -14,6 +14,9 @@ use vibest_ui::theme::Palette;
 use crate::field::choose;
 use crate::turns::{Sender, sender};
 
+/// With less room than this for the words of a message, what can be done with it goes below them.
+const WORDS_MIN: f32 = 120.0;
+
 pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let waiting = &app[&STORE].chat(pane)?.waiting;
     let rows = waiting.iter().map(|each| message(pane, each, k, p));
@@ -30,10 +33,11 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
     let words = text(summary(message)).font(BODY).color(p.muted).truncate();
     let line = row()
         .w_full()
-        .h(ROW_HEIGHT)
+        .min_h(ROW_HEIGHT)
+        .flex_wrap()
         .gap(INLINE_GAP)
         .center_y()
-        .child(words.grow(1.0).shrink().min_w(0.0));
+        .child(words.flex_basis(WORDS_MIN).grow(1.0).shrink().min_w(0.0));
     let whole = col().key(format!("chat-message-{id}")).w_full();
     let from = match sender(message.sender.as_ref()) {
         Sender::Person => None,

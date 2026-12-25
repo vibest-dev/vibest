@@ -61,6 +61,7 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Then open a pull request.\" and .rect[2] >= 120)",
     "[first(.elements[] | select(.key == \"chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect), first(.elements[] | select(.key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect), first(.elements[] | select(.key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$runs, $button, $frame] | $runs[0] + $runs[2] <= $button[0] and $button[0] + $button[2] <= $frame[0] + $frame[2] and $frame[2] < 300"
   ]
 }

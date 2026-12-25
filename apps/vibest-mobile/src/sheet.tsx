@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { ICONS } from "./icon.tsx"
 import { IOS } from "./platform.ts"
 import { space, useTheme } from "./theme.ts"
-import { IconButton, Txt } from "./ui.tsx"
+import { IconButton, Txt, useLargeText } from "./ui.tsx"
 
 const HALF_THEN_FULL = ["55%", "92%"]
 
@@ -25,6 +25,8 @@ export function Sheet({
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const whole = useLargeText() || tall === "whole"
+  const scrolls = whole || tall === true
   const content = [styles.content, { paddingBottom: insets.bottom + space.xl }]
   const [mounted, setMounted] = useState(open)
 
@@ -51,11 +53,11 @@ export function Sheet({
     <BottomSheet
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
-      index={open ? (tall === "whole" ? 1 : 0) : -1}
+      index={open ? (whole ? 1 : 0) : -1}
       onClose={closed}
-      snapPoints={tall ? HALF_THEN_FULL : undefined}
+      snapPoints={scrolls ? HALF_THEN_FULL : undefined}
     >
-      {tall ? (
+      {scrolls ? (
         <View style={styles.tall}>
           <View style={styles.tallHead}>{head}</View>
           <BottomSheetScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">

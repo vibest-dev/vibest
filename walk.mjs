@@ -126,6 +126,25 @@ if (mine) {
   await input({ type: "drag", key: "panel-edge", dx: 700 })
   await sleep(1000)
   await pic("wide-again")
+  console.log("\n===== a long answer while the person reads above it")
+  await type("Write a long answer")
+  await enter()
+  await sleep(6000)
+  await pic("long")
+  for (const n of [1, 2, 3]) {
+    await input({ type: "wheel", x: 640, y: 500, dy: 60 })
+    await sleep(700)
+    await pic("long-up-" + n)
+  }
+  await input({ type: "drag", key: "panel-edge", dx: -900 })
+  await sleep(1000)
+  await type("Then say what is left")
+  await enter()
+  await sleep(1500)
+  await pic("long-narrow-waiting")
+  nodes().filter((n) => /^chat-(message--?\d+|now|back|waiting)/.test(n.key ?? "")).forEach((n) => console.log("  ", n.key.slice(0, 22), (n.bounds ?? []).map(Math.round).join(",")))
+  await input({ type: "drag", key: "panel-edge", dx: 700 })
+  await sleep(1000)
   console.log("  the model:", JSON.parse(fs.readFileSync(OUT + "/model.log", "utf8").trim().split("\n").at(-1)).model)
 }
 

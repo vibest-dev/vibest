@@ -5,12 +5,16 @@ import { StyleSheet, View } from "react-native"
 import { GLASS, IOS } from "../platform.ts"
 import { useTheme } from "../theme.ts"
 
-export function Surface({ children }: { children: ReactNode }) {
+export function Surface({ shrinks = false, children }: { shrinks?: boolean; children: ReactNode }) {
   const theme = useTheme()
 
   if (GLASS)
     return (
-      <GlassView colorScheme={theme.dark ? "dark" : "light"} isInteractive style={styles.surface}>
+      <GlassView
+        colorScheme={theme.dark ? "dark" : "light"}
+        isInteractive
+        style={[styles.surface, shrinks ? styles.shrinks : null]}
+      >
         {children}
       </GlassView>
     )
@@ -19,6 +23,7 @@ export function Surface({ children }: { children: ReactNode }) {
     <View
       style={[
         styles.surface,
+        shrinks ? styles.shrinks : null,
         IOS ? styles.lined : null,
         { backgroundColor: theme.raised, borderColor: theme.separator },
       ]}
@@ -30,5 +35,6 @@ export function Surface({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   surface: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
+  shrinks: { flexShrink: 1 },
   lined: { borderWidth: StyleSheet.hairlineWidth },
 })

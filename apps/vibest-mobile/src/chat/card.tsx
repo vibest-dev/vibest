@@ -1,6 +1,6 @@
 import { count } from "@vibest/app-api/rows"
-import { type ReactNode, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useKeyboardState } from "react-native-keyboard-controller"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
@@ -9,9 +9,13 @@ import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
 
-const PART = 0.5
+const PART = 0.45
+
+const PART_WITH_ANSWERS = 0.5
 
 const PART_OVER_KEYBOARD = 0.2
+
+export const LARGE_TYPE = 1.4
 
 const PEEK = space.xs
 
@@ -29,6 +33,7 @@ export function DockCard({
   onToggle,
   actions,
   answers = [],
+  fromEnd = false,
   children,
 }: {
   icon: IconName
@@ -38,20 +43,39 @@ export function DockCard({
   onToggle: () => void
   actions?: ReactNode
   answers?: readonly ReactNode[]
+  fromEnd?: boolean
   children: ReactNode
 }) {
   const theme = useTheme()
-  const { height } = useWindowDimensions()
+  const { height, fontScale } = useWindowDimensions()
   const typing = useKeyboardState((state) => state.isVisible)
   const { text } = theme.tones["needs-you"]
   const [ends, setEnds] = useState<ReadonlyMap<number, number>>(new Map())
   const [moved, setMoved] = useState(false)
+  const [room, setRoom] = useState(Infinity)
+  const [length, setLength] = useState(0)
+  const scroll = useRef<ScrollViewInstance>(null)
   const edges = [...ends.values()]
-  const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : PART))
-  const below = moved ? 0 : edges.filter((edge) => edge > cut).length
+  const part = answers.length === 0 ? PART : PART_WITH_ANSWERS
+  const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : part))
+  const below = edges.filter((edge) => edge > Math.min(cut, room)).length
+  const large = fontScale > LARGE_TYPE
+
+  const hidden =
+    below > 0 ? `${count(below, "more answer")} below` : large && !fromEnd && length > room + PEEK ? "More below" : null
+
+  useEffect(() => {
+    if (!fromEnd || moved) return
+    const drawn = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+
+    return () => cancelAnimationFrame(drawn)
+  }, [fromEnd, length, moved, room])
+
+  const choices =
+    actions === undefined || typing ? null : <View style={[styles.actions, large ? null : styles.foot]}>{actions}</View>
 
   return (
-    <Surface>
+    <Surface shrinks>
       <Pressable
         accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
         accessibilityRole="button"
@@ -64,11 +88,11 @@ export function DockCard({
         style={({ pressed }) => [styles.head, pressed && IOS ? styles.pressed : null]}
       >
         <Icon color={text} name={icon} size={20} />
-        <Txt kind="subhead" numberOfLines={open ? 3 : 1} style={styles.title}>
+        <Txt kind="subhead" maxFontSizeMultiplier={2} numberOfLines={open && !typing ? 3 : 1} style={styles.title}>
           {title}
         </Txt>
         {detail === undefined ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote" style={styles.detail}>
+          <Txt color={theme.mutedForeground} kind="footnote" maxFontSizeMultiplier={1.6} style={styles.detail}>
             {detail}
           </Txt>
         )}
@@ -81,8 +105,11 @@ export function DockCard({
           <ScrollView
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
+            onContentSizeChange={(_, high) => setLength(high)}
+            onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
             onScrollBeginDrag={() => setMoved(true)}
             persistentScrollbar
+            ref={scroll}
             style={{ maxHeight: cut }}
           >
             {children}
@@ -97,13 +124,19 @@ export function DockCard({
                 {answer}
               </View>
             ))}
+            {large ? choices : null}
           </ScrollView>
-          {below === 0 ? null : (
-            <Txt color={theme.mutedForeground} kind="footnote" style={styles.below}>
-              {count(below, "more answer")} below
+          {moved || hidden === null ? null : (
+            <Txt
+              color={theme.mutedForeground}
+              kind="footnote"
+              maxFontSizeMultiplier={2}
+              style={[styles.below, large ? styles.last : null]}
+            >
+              {hidden}
             </Txt>
           )}
-          {actions === undefined || typing ? null : <View style={styles.actions}>{actions}</View>}
+          {large ? null : choices}
         </>
       ) : null}
     </Surface>
@@ -119,5 +152,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md },
   answer: { marginTop: -space.xs },
   below: { textAlign: "center", paddingTop: space.sm },
-  actions: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg },
+  last: { paddingBottom: space.sm },
+  actions: { gap: space.sm },
+  foot: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg },
 })

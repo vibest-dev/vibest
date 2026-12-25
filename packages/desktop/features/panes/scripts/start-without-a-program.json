@@ -1,0 +1,47 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harnessId": "pi",
+          "binary": "pi",
+          "status": {
+            "type": "missing",
+            "message": "pi is not on PATH"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        },
+        {
+          "harnessId": "claude",
+          "binary": "claude",
+          "status": {
+            "type": "missing",
+            "message": "claude is not on PATH"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"start-send\" and .disabled)",
+    "any(.elements[]; .key == \"start-says\" and .text == \"Install one of these programs and sign in to it: Pi, Claude Code.\")"
+  ]
+}

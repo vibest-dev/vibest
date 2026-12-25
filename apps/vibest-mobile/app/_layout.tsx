@@ -9,7 +9,7 @@ import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
 import { applyAppearance } from "../src/preferences.ts"
-import { detailStack, sheetStack } from "../src/stack-options.ts"
+import { chatStack, detailStack, sheetStack } from "../src/stack-options.ts"
 import { ThemeProvider, useTheme } from "../src/theme.ts"
 import { ToastProvider } from "../src/toast.tsx"
 
@@ -29,7 +29,10 @@ function Navigation() {
         <Stack screenOptions={detailStack(theme)}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="project/[environmentId]/[projectId]" options={{ title: "" }} />
-          <Stack.Screen name="agent/[environmentId]/[projectId]/[sessionId]" options={{ title: "Agent" }} />
+          <Stack.Screen
+            name="agent/[environmentId]/[projectId]/[sessionId]"
+            options={{ ...chatStack(theme), title: "Agent" }}
+          />
           <Stack.Screen name="issue/[environmentId]/[projectId]/[issueId]" options={{ title: "" }} />
           <Stack.Screen name="automations/[environmentId]/[automationId]" options={{ title: "" }} />
           <Stack.Screen name="ask/[environmentId]/[projectId]/[attentionId]" options={{ title: "Answer" }} />

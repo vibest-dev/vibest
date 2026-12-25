@@ -11,7 +11,7 @@ import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, StyleSheet, View } from "react-native"
-import { KeyboardStickyView } from "react-native-keyboard-controller"
+import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
@@ -31,13 +31,15 @@ import { IOS } from "../platform.ts"
 import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { useToast } from "../toast.tsx"
-import { Button, EmptyState, IconButton, Loading, press, Screen, Txt } from "../ui.tsx"
+import { Button, EmptyState, IconButton, Loading, press, Screen, Txt, useAfter } from "../ui.tsx"
 
 const BOTTOM_GAP = 10
 
 const FIRST_HEIGHT = 130
 
 const UNDER_FIELD = 24
+
+const SLIDES_IN = 1000
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
@@ -84,6 +86,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const top = IOS ? headerHeight : 0
   const bottom = Math.max(insets.bottom, BOTTOM_GAP)
   const underKeyboard = bottom - space.sm
+  const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
+  const [page, setPage] = useState<number>()
   const { session } = agent
   const { sessionId, environmentId } = session
   const connected = !useDisconnected(environmentId)
@@ -121,7 +125,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   if (!above && leftAt !== newest) setLeftAt(newest)
 
-  useMarkSeen(session, watched)
+  useMarkSeen(session, useAfter(SLIDES_IN) && watched)
   useStatusSaid(agent)
 
   useEffect(() => {
@@ -201,7 +205,10 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   return (
     <ChatPlaceProvider value={place}>
-      <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
+      <View
+        onLayout={({ nativeEvent }) => setPage(nativeEvent.layout.height)}
+        style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}
+      >
         {body()}
         <View
           pointerEvents="none"
@@ -226,7 +233,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
             }}
-            style={[styles.dock, { paddingBottom: bottom, backgroundColor: IOS ? "transparent" : theme.background }]}
+            style={[
+              styles.dock,
+              { paddingBottom: bottom, backgroundColor: IOS ? "transparent" : theme.background },
+              page === undefined ? null : { maxHeight: page - top - keyboard },
+            ]}
           >
             {archived ? (
               <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>

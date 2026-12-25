@@ -19,6 +19,7 @@ import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
+import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
@@ -82,6 +83,8 @@ const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
 const whereOf = (state: VibestState, { session }: VibestSession): string | null =>
   environmentPlace(state, session.environmentId).label
 
+const computersIn = ({ members }: ProjectGroup): readonly string[] => members.map(({ environmentId }) => environmentId)
+
 function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
   const state = useLive((each) => each)
   const textOf = useLineText()
@@ -95,14 +98,20 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
   const several = group.members.length > 1
 
   if (rows.length + ended.lines.length === 0) {
-    if (ended.loading) return <Loading />
-
     return (
-      <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
-        <Button icon={ICONS.add} onPress={onStart}>
-          New agent
-        </Button>
-      </EmptyState>
+      <Nothing
+        computers={computersIn(group)}
+        icon={ICONS.agents}
+        loading={ended.loading}
+        missing={ended.missing}
+        what="Agents"
+      >
+        <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
+          <Button icon={ICONS.add} onPress={onStart}>
+            New agent
+          </Button>
+        </EmptyState>
+      </Nothing>
     )
   }
 
@@ -173,13 +182,21 @@ const sectionOf = (status: PlacedIssue["status"]): string => (isClosedIssue(stat
 const SECTIONS = [...new Set(ISSUE_ORDER.map(sectionOf))]
 
 function Issues({ place }: { place: ProjectPlace }) {
-  const { issues, loading } = useProjectGroupData(place)
+  const { issues, loading, missing } = useProjectGroupData(place)
   const now = useNow()
 
-  if (loading && issues.length === 0) return <Loading />
-
   if (issues.length === 0) {
-    return <EmptyState icon={ICONS.issue} text="Issues filed in this project show up here." title="No issues yet" />
+    return (
+      <Nothing
+        computers={computersIn(place.group)}
+        icon={ICONS.issue}
+        loading={loading}
+        missing={missing}
+        what="Issues"
+      >
+        <EmptyState icon={ICONS.issue} text="Issues filed in this project show up here." title="No issues yet" />
+      </Nothing>
+    )
   }
 
   const newest = [...issues].sort((a, b) => b.updatedAt - a.updatedAt)

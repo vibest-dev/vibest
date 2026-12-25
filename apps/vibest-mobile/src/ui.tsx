@@ -12,6 +12,7 @@ import {
   Text,
   type TextProps,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native"
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller"
@@ -122,7 +123,7 @@ export function Screen({
         )
       }
       style={{ backgroundColor: theme.background }}
-      {...(form ? { bottomOffset: Math.max(0, footerHeight - insets.bottom) + space.lg } : null)}
+      {...(form ? { bottomOffset: Math.max(0, footerHeight - insets.bottom) + space.xxl } : null)}
     >
       {children}
     </Scroll>
@@ -230,16 +231,20 @@ export function Status({ children, tone }: { children: ReactNode; tone?: string 
 
 const BRIEF = 800
 
-function AfterAWhile({ children }: { children: ReactNode }) {
+export const useAfter = (ms: number): boolean => {
   const [over, setOver] = useState(false)
 
   useEffect(() => {
-    const timer = setTimeout(() => setOver(true), BRIEF)
+    const timer = setTimeout(() => setOver(true), ms)
 
     return () => clearTimeout(timer)
-  }, [])
+  }, [ms])
 
-  return over ? children : null
+  return over
+}
+
+function AfterAWhile({ children }: { children: ReactNode }) {
+  return useAfter(BRIEF) ? children : null
 }
 
 export function StaleBanner({ environmentId }: { environmentId?: string }) {
@@ -466,6 +471,10 @@ export function RowPress({
   )
 }
 
+const LARGE_TEXT = 1.5
+
+export const useLargeText = (): boolean => useWindowDimensions().fontScale >= LARGE_TEXT
+
 export function ListRow({
   title,
   subtitle,
@@ -500,8 +509,21 @@ export function ListRow({
   testID?: string
 }) {
   const theme = useTheme()
+  const largeText = useLargeText()
   const color = tone === undefined || tone === "tint" ? theme.foreground : toneColor(theme, tone)
-  const limit = onPress === undefined ? undefined : lines
+  const limit = onPress === undefined || largeText ? undefined : lines
+
+  const value =
+    detail === undefined ? null : (
+      <Txt
+        color={theme.mutedForeground}
+        kind={IOS ? "body" : "subhead"}
+        numberOfLines={largeText ? undefined : 1}
+        style={largeText ? undefined : styles.detail}
+      >
+        {detail}
+      </Txt>
+    )
 
   const content = (
     <>
@@ -515,13 +537,10 @@ export function ListRow({
             {subtitle}
           </Txt>
         )}
+        {largeText ? value : null}
         {children}
       </View>
-      {detail === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind={IOS ? "body" : "subhead"} numberOfLines={1} style={styles.detail}>
-          {detail}
-        </Txt>
-      )}
+      {largeText ? null : value}
       {trailing}
       {checked ? <Icon color={theme.tint} name={ICONS.check} size={20} /> : null}
       {chevron && IOS ? <Icon color={theme.faint} name={ICONS.chevron} size={13} /> : null}
@@ -617,7 +636,7 @@ export function Button({
       >
         {busy ? <ActivityIndicator color={colors.text} size="small" /> : null}
         {icon === undefined || busy ? null : <Icon color={colors.text} name={icon} size={small ? 16 : 19} />}
-        <Txt color={colors.text} kind={small ? "subhead" : "headline"} numberOfLines={2} style={styles.buttonText}>
+        <Txt color={colors.text} kind={small ? "subhead" : "headline"} style={styles.buttonText}>
           {children}
         </Txt>
       </Pressable>
@@ -872,7 +891,7 @@ const styles = StyleSheet.create({
   rowIcon: { width: 28, alignItems: "center" },
   rowText: { flex: 1, gap: 2 },
   detail: { flexShrink: 0, maxWidth: "45%" },
-  button: { borderRadius: radius.pill, overflow: "hidden" },
+  button: { borderRadius: 26, overflow: "hidden" },
   buttonInner: {
     flexDirection: "row",
     alignItems: "center",

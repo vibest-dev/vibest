@@ -56,6 +56,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let view = harness_view(&store.snapshot().state, &at.environment_id);
+    let chosen = store.start_harness();
     let refused = store
         .start_refusal()
         .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
@@ -63,6 +64,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let status = match store.starting() {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
+        None if chosen.is_none() && !view.harnesses.is_empty() => {
+            let programs = view.harnesses.iter().map(|h| harness_label(&h.id)).collect::<Vec<_>>();
+            Some(format!(
+                "Install one of these programs and sign in to it: {}.",
+                programs.join(", ")
+            ))
+        }
         None => None,
     };
     let (says, tone) = match refused.or(failed) {
@@ -75,7 +83,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let choices = row()
         .gap(INLINE_GAP_TIGHT)
-        .children((!view.harnesses.is_empty()).then(|| harness_picker(app, &k)))
+        .children((!view.harnesses.is_empty()).then(|| harness_picker(app, chosen.as_deref(), &k)))
         .children(role_picker(app, &k))
         .children(machine_picker(app, group, at, &k));
     let chats = app[&PANES].chats;
@@ -130,11 +138,10 @@ fn picker(app: &App, of: MenuOf, name: &str, label: &str, button: Button, k: &Ki
     opens(app, of, button.key(name).label(label), k)
 }
 
-fn harness_picker(app: &App, k: &Kit) -> El {
-    let chosen = app[&STORE].start_harness();
-    let name = chosen.as_deref().map_or("No harness", harness_label);
+fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
+    let name = chosen.map_or("Choose a program", harness_label);
     let button = Button::new(name);
-    let button = match &chosen {
+    let button = match chosen {
         Some(harness) => button.leading(apps::tile(row_of(harness), CHROME_ICON, None, k)),
         None => button,
     };

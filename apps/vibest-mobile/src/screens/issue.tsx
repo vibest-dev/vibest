@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native"
 import { AgentRow } from "../agent-row.tsx"
 import { ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
+import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref } from "../routes.ts"
@@ -19,7 +20,6 @@ import {
   EmptyState,
   ICON_ROW_INSET,
   ListRow,
-  Loading,
   MARK_ROW_INSET,
   RowIcon,
   Screen,
@@ -87,15 +87,15 @@ export function IssueScreen({
     return (
       <Screen>
         <StaleBanner environmentId={environmentId} />
-        {detail.isPending && !away ? (
-          <Loading />
-        ) : (
-          <EmptyState
-            icon={ICONS.issue}
-            text="It isn't on this computer, or it can't be read now."
-            title="No issue here"
-          />
-        )}
+        <Nothing
+          computers={[environmentId]}
+          icon={ICONS.issue}
+          loading={detail.isPending}
+          missing={away}
+          what="This issue"
+        >
+          <EmptyState icon={ICONS.issue} text="It isn't on this computer." title="No issue here" />
+        </Nothing>
       </Screen>
     )
   }
