@@ -28,23 +28,23 @@ const HARNESS_TILE: f32 = 18.0;
 /// What is looked into.
 pub enum Looked {
     /// A session, as it was when that began.
-    Session(Session),
+    Session(Box<Session>),
     /// The pane of a terminal without one.
     Terminal(String),
 }
 
 /// Looks into a session, in place of what is looked into already.
 pub fn look(app: &mut App, session: &Session) {
-    begin(app, Looked::Session(session.clone()));
+    begin(app, Looked::Session(session.clone().into()));
 }
 
 /// Looks into the terminal of a pane, in place of what is looked into already.
 pub fn look_into(app: &mut App, pane: &str) {
-    let session = app[&STORE].session_at(pane).cloned();
-    begin(
-        app,
-        session.map_or_else(|| Looked::Terminal(pane.into()), Looked::Session),
-    );
+    let looked = match app[&STORE].session_at(pane) {
+        Some(session) => Looked::Session(session.clone().into()),
+        None => Looked::Terminal(pane.into()),
+    };
+    begin(app, looked);
 }
 
 fn begin(app: &mut App, looked: Looked) {
