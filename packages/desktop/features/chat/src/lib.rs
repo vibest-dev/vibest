@@ -3,20 +3,24 @@
 
 #![forbid(unsafe_code)]
 
+mod conversation;
 mod field;
+mod line;
 mod request;
+mod rows;
+mod step;
+mod stories;
+mod turns;
 
-use rune::{Cx, El, col};
-use vibest_kernel::{App, Builder};
+use vibest_kernel::Builder;
 
+pub use conversation::view;
 pub use field::dock;
 pub use request::card;
+pub use stories::STORIES;
 
 pub fn register(app: &mut Builder) {
     field::register(app);
-}
-
-/// The conversation of the session in the pane with this key, in a place of this size.
-pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
-    col().size(size.0, size.1).justify_end().child(dock(app, cx, pane))
+    request::register(app);
+    conversation::register(app);
 }
