@@ -1,0 +1,25 @@
+import { Stack } from "expo-router"
+import { StyleSheet, View } from "react-native"
+
+import type { HeaderActionsProps } from "./header-actions-props.ts"
+import { IconButton } from "./ui.tsx"
+
+export function HeaderActions({ left, right }: HeaderActionsProps) {
+  const actions = [left, right].filter((each) => each !== undefined)
+
+  return (
+    <Stack.Screen
+      options={{
+        headerRight: () => (
+          <View style={styles.actions}>
+            {actions.map(({ label, icon, onPress }) => (
+              <IconButton key={label} label={label} name={icon} onPress={onPress} />
+            ))}
+          </View>
+        ),
+      }}
+    />
+  )
+}
+
+const styles = StyleSheet.create({ actions: { flexDirection: "row" } })
