@@ -45,7 +45,7 @@ function From({ item }: { item: OpenAsk }) {
           </Txt>
         </View>
         <Txt color={theme.mutedForeground} kind="subhead">
-          Conversation
+          Open chat
         </Txt>
       </RowPress>
     </Section>

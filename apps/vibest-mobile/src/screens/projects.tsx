@@ -19,7 +19,7 @@ import { useHome } from "../use-home.ts"
 export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
 
 const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: number) => string }[] = [
-  { inbox: "needs-you", text: (count) => `${count} for you` },
+  { inbox: "needs-you", text: (count) => (count === 1 ? "1 needs you" : `${count} need you`) },
   { inbox: "working", text: (count) => `${count} working` },
   { inbox: "done", text: (count) => `${count} finished` },
 ]

@@ -12,7 +12,7 @@ const LOOKS: Readonly<Record<VibestEnvironment["status"], ComputerLook>> = {
   connected: { text: "Connected", tone: "done" },
   connecting: { text: "Connecting", tone: "idle" },
   needs_login: { text: "Signed out", tone: "needs-you" },
-  needs_upgrade: { text: "Other version", tone: "needs-you" },
+  needs_upgrade: { text: "Different version", tone: "needs-you" },
   unreachable: { text: "Offline", tone: "idle" },
 }
 

@@ -252,7 +252,7 @@ describe("phone app", () => {
     await user.type(await screen.findByLabelText("Task"), "Read the last change")
     await user.click(await screen.findByTestId("role"))
     await user.click(await button("review"))
-    expect(await button("Program: OpenCode")).toBeTruthy()
+    expect(await button("Coding agent: OpenCode")).toBeTruthy()
     await user.click(await button("Start agent"))
     await screen.findByText("Couldn't start the agent")
     await user.click(await screen.findByTestId("program"))

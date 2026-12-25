@@ -67,8 +67,8 @@ const NOT_SENT = "The agent started, but your task did not reach it"
 
 const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
-    ? `Agents run in a terminal, and ${host} has none open. Run \`vibest\` there once, then try again.`
-    : `Your task is still here. Try again, or run \`vibest doctor\` on ${host}.`
+    ? `The terminal service isn't running on ${host}. Run \`vibest\` there, then try again.`
+    : `Your task is still here. Try again, or look at ${host} in Settings.`
 
 const names = (task: string, { number }: VibestIssue): boolean => new RegExp(`\\bI-${number}\\b`).test(task)
 
@@ -269,7 +269,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             {harness === null ? null : (
               <Chip
                 disabled={launched !== null}
-                label={`Program: ${harnessName(harness.id)}`}
+                label={`Coding agent: ${harnessName(harness.id)}`}
                 leading={<HarnessGlyph harness={harness.id} size={16} />}
                 onPress={() => setOpen("program")}
                 testID="program"
@@ -318,7 +318,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             />
           </Section>
         </View>
-        <Sheet onClose={close} open={open === "program"} title="Program">
+        <Sheet onClose={close} open={open === "program"} title="Coding agent">
           <Section inset={ICON_ROW_INSET}>
             {view.harnesses.map((each) => (
               <ListRow
