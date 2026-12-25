@@ -52,6 +52,7 @@
   "expect": [
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect)[2] < 280",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")))",
-    "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") and all(.elements[]; .key != \"pane-view-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
+    "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") and all(.elements[]; .key != \"pane-view-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "first(.elements[] | select(.key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[0]) as $buttons | [.elements[] | select(.text == \"Working\" and (.path | tostring | contains(\"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\"))) | .rect[0] + .rect[2] <= $buttons] == [true]"
   ]
 }

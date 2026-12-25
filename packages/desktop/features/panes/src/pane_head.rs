@@ -26,11 +26,9 @@ use crate::{MenuOf, PANES, opens, split, switch, tabs};
 const REFRESH: f64 = 10.0;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6272_6368);
 
-/// A narrower pane has no room for "Terminal | Chat" beside its name, and shows one button for it.
+/// A narrower pane has no room for "Terminal | Chat" beside its name and status. One button stands for it, in the place
+/// of "Split right", which the menu of the pane has too.
 const SWITCH_FROM: f32 = 280.0;
-
-/// A narrower pane has no room for five buttons: "Split right" is in its menu alone.
-const SPLIT_RIGHT_FROM: f32 = 150.0;
 
 /// A folder, and its machine as herdr-core knows it.
 type Folder = (String, Option<String>);
@@ -229,11 +227,12 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
     });
     let area = head.layout.shown().into_iter().find(|(shown, _)| *shown == pane);
     let width = area.map_or(0.0, |(_, area)| area.width * app[&PANES].room.0);
-    let switch = match width >= SWITCH_FROM {
+    let is_wide = width >= SWITCH_FROM;
+    let switch = match is_wide {
         true => switch(app, pane, k).map(|switch| row().pr(INLINE_GAP_TIGHT).child(switch)),
         false => small_switch(app, pane, k),
     };
-    let split_right = (width >= SPLIT_RIGHT_FROM || switch.is_none())
+    let split_right = (is_wide || switch.is_none())
         .then(|| beside(&icons::SPLIT_RIGHT, "Split right", "pane-split-right", Side::Right));
     let buttons = row()
         .center_y()
