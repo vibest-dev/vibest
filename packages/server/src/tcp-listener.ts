@@ -165,7 +165,7 @@ const listener = Layer.unwrap(
                 : response
 
             return Predicate.isTagged(kept.body, "Stream")
-              ? HttpServerResponse.setBodyKeepHeaders(
+              ? HttpServerResponse.setBody(
                   kept,
                   HttpBody.stream(
                     kept.body.stream.pipe(Stream.interruptWhen(devices.signedOut(device.deviceId))),
