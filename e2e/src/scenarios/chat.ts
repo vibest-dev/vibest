@@ -93,7 +93,7 @@ const photo = (side: number) => {
   ])
 }
 
-const namesOf = (message: Transcript.InboxMessage | undefined) =>
+const namesOf = (message: typeof Transcript.InboxMessage.Encoded | undefined) =>
   (message?.files ?? []).map(({ filename }) => filename).join()
 
 const sent = (id: string, harness: StatusHarness, title: string): Check => ({
