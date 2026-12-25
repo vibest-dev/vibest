@@ -1,137 +1,85 @@
-import { useQuery } from "@tanstack/react-query"
-import { type QuickReply, quickReplies } from "@vibest/app-api/attention"
-import { useApp } from "@vibest/app-api/context"
-import { type OpenAsk, useDisconnected, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
-import { useState } from "react"
-import { Pressable, StyleSheet, Text, View } from "react-native"
+import type { OpenAsk } from "@vibest/state/project-focus"
+import type { VibestSession } from "@vibest/state/vibest-model"
+import { useRouter } from "expo-router"
 
-import { useTheme } from "../theme.ts"
-import { Body, Button, Field, Ghost, Note, Row, Screen, Section, StaleBanner, success, tap } from "../ui.tsx"
+import { AgentRow, LineRow } from "../agent-row.tsx"
+import { ICONS } from "../icon.tsx"
+import { LastSeen } from "../last-seen-section.tsx"
+import { HarnessIcon, ProjectMark } from "../marks.tsx"
+import { useNow } from "../now.ts"
+import { useRefresh } from "../refresh.ts"
+import { askHref } from "../routes.ts"
+import { EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 
-const askerOf = ({ ask, group }: OpenAsk): string | null =>
-  group.sessions.find((s) => s.session.sessionId === ask.sessionId && s.session.environmentId === ask.environmentId)
-    ?.session.title ?? null
-
-const HOLD_MS = 600
-
-function ReplyChoice({ reply, disabled, onSend }: { reply: QuickReply; disabled: boolean; onSend: () => void }) {
-  const theme = useTheme()
-  const [hint, setHint] = useState(false)
-
-  return (
-    <Pressable
-      accessibilityHint="Hold to send"
-      accessibilityLabel={reply.message === reply.label ? reply.label : `${reply.label}, sends “${reply.message}”`}
-      accessibilityRole="button"
-      delayLongPress={HOLD_MS}
-      disabled={disabled}
-      onLongPress={() => {
-        success()
-        onSend()
-      }}
-      onPress={() => {
-        tap()
-        setHint(true)
-      }}
-      style={({ pressed }) => [
-        styles.choice,
-        { backgroundColor: pressed ? theme.pressed : theme.fill, opacity: disabled ? 0.4 : 1 },
-      ]}
-    >
-      <Text style={[styles.choiceText, { color: theme.tint }]}>{reply.label}</Text>
-      {reply.message === reply.label ? null : (
-        <Text style={[styles.message, { color: theme.foreground }]}>Sends “{reply.message}”</Text>
-      )}
-      {hint ? <Text style={[styles.hint, { color: theme.mutedForeground }]}>Hold to send</Text> : null}
-    </Pressable>
+export const askerOf = ({ ask, group }: OpenAsk): VibestSession | undefined =>
+  group.sessions.find(
+    ({ session }) => session.sessionId === ask.sessionId && session.environmentId === ask.environmentId,
   )
-}
 
-function AskCard({ item }: { item: OpenAsk }) {
-  const { api } = useApp()
-  const resolve = useResolve()
-  const disconnected = useDisconnected(item.ask.environmentId)
-  const [reply, setReply] = useState("")
+const computerOf = ({ ask, group }: OpenAsk): string | null =>
+  group.members.find((member) => member.environmentId === ask.environmentId)?.label ?? null
+
+export const placeOf = (item: OpenAsk): string => [item.group.label, computerOf(item)].filter(Boolean).join(" · ")
+
+export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number; old?: boolean }) {
+  const router = useRouter()
+  const { ask, group } = item
   const asker = askerOf(item)
 
-  const ui = useQuery({
-    queryKey: ["attention-ui", item.ask.environmentId, item.ask.attentionId],
-    queryFn: () => api.attentionUi(item.ask),
-    enabled: item.ask.ui !== null && !disconnected,
-  })
-
-  const choices = ui.data === undefined ? [] : quickReplies(ui.data)
-  const answerable = item.ask.sessionId !== null && !disconnected
-  const send = (message: string) => resolve.mutate({ item: item.ask, message })
-
   return (
-    <Section
-      footer={
-        disconnected
-          ? "disconnected"
-          : answerable && choices.length > 0
-            ? "Press and hold a choice to send it."
-            : undefined
+    <LineRow
+      at={ask.updatedAt}
+      facts={asker === undefined ? (computerOf(item) ?? "") : placeOf(item)}
+      icon={
+        asker === undefined ? (
+          <ProjectMark name={group.label} />
+        ) : (
+          <HarnessIcon harness={asker.session.harness} tone={old ? "idle" : "needs-you"} />
+        )
       }
-      title={asker === null ? item.group.label : `${item.group.label} · ${asker}`}
-    >
-      <View style={styles.block}>
-        <Body tone={disconnected ? "idle" : undefined}>{item.ask.summary}</Body>
-        {answerable && choices.length > 0 ? (
-          <View style={styles.choices}>
-            {choices.map((choice) => (
-              <ReplyChoice
-                disabled={resolve.isPending}
-                key={choice.label}
-                onSend={() => send(choice.message)}
-                reply={choice}
-              />
-            ))}
-          </View>
-        ) : null}
-      </View>
-      {answerable ? (
-        <Field label={`Reply to ${asker ?? "the agent"}`} onChange={setReply} placeholder="Reply" value={reply} />
-      ) : null}
-      {disconnected ? null : (
-        <Row>
-          <Ghost disabled={resolve.isPending} onPress={() => resolve.mutate({ item: item.ask })}>
-            Dismiss
-          </Ghost>
-          {answerable ? (
-            <View style={styles.reply}>
-              <Button disabled={resolve.isPending || reply.trim() === ""} onPress={() => send(reply.trim())}>
-                Reply
-              </Button>
-            </View>
-          ) : null}
-        </Row>
-      )}
-    </Section>
+      label={ask.summary}
+      now={now}
+      onPress={() => router.push(askHref(ask.environmentId, ask.projectId, ask.attentionId))}
+      testID={`ask-${ask.attentionId}`}
+      text={ask.summary}
+      title={asker?.session.title ?? group.label}
+      tone={old ? null : "needs-you"}
+    />
   )
 }
 
 export function AttentionScreen() {
-  const { loading, open } = useOpenAttention()
+  const { state, home, loading } = useHome()
+  const refresh = useRefresh("lists", "attention")
+  const now = useNow()
+  const nothing = home.asks.length + home.waiting.length === 0
+
+  const rows = (asks: readonly OpenAsk[], old = false) =>
+    asks.map((item) => <AskRow item={item} key={item.ask.attentionId} now={now} old={old} />)
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <StaleBanner />
-      {loading ? <Note>Loading…</Note> : null}
-      {!loading && open.length === 0 ? <Note>Requests agents send you, in any project, show up here.</Note> : null}
-      {open.map((item) => (
-        <AskCard item={item} key={item.ask.attentionId} />
+      {nothing && loading ? <Loading /> : null}
+      {nothing && !loading && state.note === "" ? (
+        <EmptyState
+          icon={ICONS.answered}
+          text="Agents that need an answer from you, in any project, show up here."
+          title="Nothing needs you"
+        />
+      ) : null}
+      <Section inset={MARK_ROW_INSET}>
+        {rows(home.asks)}
+        {home.waiting.map((line) => (
+          <AgentRow key={line.session.session.sessionId} line={line} now={now} />
+        ))}
+      </Section>
+      {home.away.map(({ environment, asks }) => (
+        <LastSeen environment={environment} key={environment.environmentId} now={now}>
+          {rows(asks, true)}
+        </LastSeen>
       ))}
     </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  block: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
-  choices: { gap: 8 },
-  choice: { borderRadius: 12, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, justifyContent: "center" },
-  choiceText: { fontSize: 17, fontWeight: "500" },
-  message: { fontSize: 15, lineHeight: 20, marginTop: 2 },
-  hint: { fontSize: 13, marginTop: 2 },
-  reply: { paddingVertical: 8, paddingRight: 12 },
-})

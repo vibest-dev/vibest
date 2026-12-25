@@ -1,0 +1,22 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Ask for permission
+- extendedWaitUntil:
+    visible: "Run this command.*|The build folder is there.*|.*is waiting in its terminal.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-permission
+- runFlow:
+    when:
+      visible: "Run this command.*"
+    commands:
+      - tapOn: "Yes"
+- extendedWaitUntil:
+    visible: "The build folder is there.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-permission-given

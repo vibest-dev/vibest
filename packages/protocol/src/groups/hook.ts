@@ -1,6 +1,7 @@
 import { Chat } from "@vibest/schema/chat"
 import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
+import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -61,6 +62,21 @@ const endpoints = HttpApiGroup.make("server.hook").add(
         raw: false,
       }),
     ),
+  HttpApiEndpoint.post("hook.live", "/api/hook/:harness/live", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: Transcript.Live,
+    success: Hook.LiveAnswer,
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(AgentMiddleware)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(
+      described("Report the text the agent writes now; the answer says whether a client shows it", "session", {
+        here: "process",
+        raw: false,
+      }),
+    ),
   HttpApiEndpoint.post("hook.request", "/api/hook/:harness/request", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.Report.pipe(HttpApiSchema.asText()),
@@ -85,6 +101,6 @@ export const HookGroup = endpoints.annotateMerge(
   OpenApi.annotations({
     title: "hook",
     description:
-      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, requests to the person",
+      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, the text being written, requests to the person",
   }),
 )

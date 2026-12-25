@@ -1,0 +1,17 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Show me everything
+- extendedWaitUntil:
+    visible: ".*the notes.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-everything
+- swipe:
+    start: 50%, 35%
+    end: 50%, 65%
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-everything-above

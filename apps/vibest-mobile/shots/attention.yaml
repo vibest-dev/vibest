@@ -1,0 +1,9 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- tapOn: Attention
+- extendedWaitUntil:
+    visible: "Approve the web UI spec.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: attention
