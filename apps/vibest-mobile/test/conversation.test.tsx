@@ -65,6 +65,14 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
   })
 
+  it("shows the way back to the end as soon as one has scrolled up", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.long)
+    await user.click(await button("Scroll to the start"))
+    expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
+  })
+
   it("names the agent a message came from, and opens it and a helper", async () => {
     const app = open(DEMO.chats.retry)
     const user = userEvent.setup()
