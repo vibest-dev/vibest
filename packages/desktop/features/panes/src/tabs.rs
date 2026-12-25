@@ -16,13 +16,13 @@ use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, lists, scrolls, tab_width};
+use vibest_ui::tab_row::{Unseen, lists, scrolls, short_tabs};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
 use crate::{MenuOf, PANES, close, opens, switch};
 
-const USUAL_WIDTH: f32 = 152.0;
+const USUAL_WIDTH: f32 = 160.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
@@ -83,16 +83,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     // What is free beside the row is there for its tabs too.
     let laid_out = |part, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let room = laid_out(STRIP, f32::INFINITY) + laid_out(FREE, 0.0) - DRAG_MIN_W;
-    let width = tab_width(room, all, USUAL_WIDTH);
+    let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
     let start = store.start().map(|_| start_tab(width, &k, &p));
-    let wide = all as f32 * step - PANEL_TAB_GAP;
     let strip = row()
         .role("tablist")
         .label("Tabs")
         .focus_group()
         .no_focus_follows()
-        .w(wide.max(0.0))
+        .w(wide)
         .shrink()
         .min_w(0.0)
         .h(TAB_HEIGHT)
