@@ -123,20 +123,28 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     }
     let has_news = app[&STORE].has_news();
     if has_news {
+        // What the person asked for is heard before its answer is taken, also when that was quicker than the window: only
+        // then does the keyboard wait for a new terminal or agent.
+        hear(app, tx);
         app[&STORE].poll();
-        for event in app[&STORE].take_events() {
-            match event {
-                Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
-                Event::CoreAnswers => herdr_core::answers(app, tx),
-                Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
-                Event::LinkOpened => vibest_feature_panes::close_look(app),
-                Event::TerminalOpened(key) => panes::opened(app, key),
-            }
-        }
+        hear(app, tx);
     }
     let is_new = follow_files(app, tx);
     keep(app);
     has_news || is_new
+}
+
+/// Does what the store has to tell.
+fn hear(app: &mut App, tx: &mut Tx) {
+    for event in app[&STORE].take_events() {
+        match event {
+            Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
+            Event::CoreAnswers => herdr_core::answers(app, tx),
+            Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
+            Event::LinkOpened => vibest_feature_panes::close_look(app),
+            Event::TerminalOpened(key) => panes::opened(app, key),
+        }
+    }
 }
 
 /// Gives the window the person's colours, fonts, zoom and keys, at the start and when they are different.
