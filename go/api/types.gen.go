@@ -8351,6 +8351,7 @@ type SessionRequestQuestion struct {
 	Header   *string                             `json:"header,omitzero"`
 	Options  []SessionRequestQuestionOptionsItem `json:"options"`
 	Multiple bool                                `json:"multiple"`
+	OwnWords *bool                               `json:"ownWords,omitzero"`
 }
 
 func (v SessionRequestQuestion) MarshalJSON() ([]byte, error) {
