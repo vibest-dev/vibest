@@ -32,8 +32,8 @@ P
   sleep 2; kill -0 "$(cat $PID)" || { cat /tmp/split-client.log; exit 1; }
   mac || return 0
   osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $(cat $PID)) to true"; sleep 1
-  # PLACE: a program that puts the window of <pid> at <x> <y> <width> <height>, where a small screen made it smaller.
-  [ -z "${PLACE:-}" ] || { $PLACE "$(cat $PID)" 20 40 1400 780; sleep 1; }
+  # PLACE: a program that puts the window of <pid> at <x> <y> <width> <height>, below the notes of the system, which take the mouse at the top right of a new cloud Mac.
+  [ -z "${PLACE:-}" ] || { $PLACE "$(cat $PID)" 20 150 1400 680; sleep 1; }
   local x y w h
   read -r x y w h WINDOW < <($MOUSE window "$(cat $PID)"); export WINDOW HAND="$x $y"
   echo "the window: $x $y $w $h, number $WINDOW"
