@@ -37,6 +37,8 @@ const BOTTOM_GAP = 10
 
 const FIRST_HEIGHT = 130
 
+const UNDER_FIELD = 24
+
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
   const status = shownStatus(agent)
@@ -201,13 +203,25 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     <ChatPlaceProvider value={place}>
       <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
         {body()}
-        {IOS ? null : <View style={[styles.line, { backgroundColor: theme.separator }]} />}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.head,
+            { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
+          ]}
+        />
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
           {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {IOS ? (
+            <View
+              pointerEvents="none"
+              style={[styles.under, { height: bottom + UNDER_FIELD, backgroundColor: theme.bar }]}
+            />
+          ) : null}
           <View
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
@@ -240,7 +254,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         open={about}
         task={detail?.session.task ?? session.task}
       />
-      <Sheet onClose={() => setShown(null)} open={shown !== null} tall title={shown?.title ?? ""}>
+      <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
         {shown?.body}
       </Sheet>
     </ChatPlaceProvider>
@@ -292,7 +306,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   title: { alignItems: IOS ? "center" : "flex-start", maxWidth: 240 },
   status: { flexDirection: "row", alignItems: "center", gap: 5 },
-  line: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth },
+  head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  under: { position: "absolute", bottom: 0, left: 0, right: 0 },
   older: { paddingVertical: space.md },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingBottom: FIRST_HEIGHT },
   centered: { textAlign: "center" },
