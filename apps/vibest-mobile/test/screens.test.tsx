@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
+import { demoAsks } from "@vibest/app-api/demo-data"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { Banner } from "../src/banner.tsx"
@@ -184,7 +185,29 @@ describe("phone app", () => {
       }),
     )
 
-    await userEvent.setup().click(await screen.findByTestId("banner"))
+    const banner = await screen.findByTestId("banner")
+
+    within(banner).getByText("Waiting for your answer")
+
+    const [ask] = demoAsks(Date.now())
+
+    act(() =>
+      app.push(DEMO_SERVER, {
+        type: "attention.updated",
+        data: {
+          attention: {
+            ...ask!,
+            projectId: DEMO.vibestOnServer,
+            sessionId: DEMO.bench,
+            issueId: null,
+            summary: "Which page first?",
+          },
+        },
+      }),
+    )
+    await within(banner).findByText("Which page first?")
+
+    await userEvent.setup().click(banner)
     expect(app.pushed).toEqual([`/agent/${DEMO_SERVER}/${DEMO.vibestOnServer}/${DEMO.bench}`])
   })
 

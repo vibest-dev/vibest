@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
 import type { Row } from "./rows.ts"
-import type { Attached } from "./turns.ts"
+import { type Attached, shownActor } from "./turns.ts"
 
 type Message = Schema.Message
 
@@ -133,6 +133,15 @@ export const waitingOf = ({ queued, sent }: Transcript): readonly Schema.InboxMe
     ...(queued ?? []).filter(({ failed, text }) => failed !== undefined || !said.has(text)),
     ...sent.flatMap(({ rests, id, text }) => (rests ? [] : [{ messageId: id, text }])),
   ]
+}
+
+export const waitsFor = ({ messageId, sender, delivery, failed }: Schema.InboxMessage): string => {
+  if (failed !== undefined) return `Not delivered: ${failed}`
+  const from = shownActor(sender)
+
+  if (from.type !== "person") return `${from.type === "session" ? from.title : from.name} · Waiting`
+
+  return messageId < 0 || delivery === "queue" ? "Waiting" : "Waiting for the next step"
 }
 
 export type Writing = Schema.Live["parts"]

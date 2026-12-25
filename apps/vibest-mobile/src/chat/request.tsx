@@ -169,7 +169,16 @@ function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"pl
             <Button
               icon={ICONS.plan}
               kind="secondary"
-              onPress={() => show({ title: "Plan", body: <Markdown text={asked.plan} /> })}
+              onPress={() =>
+                show({
+                  title: "Plan",
+                  body: (
+                    <View style={styles.plan}>
+                      <Markdown text={asked.plan} />
+                    </View>
+                  ),
+                })
+              }
             >
               Read plan
             </Button>
@@ -330,6 +339,7 @@ export function AskedCard(props: AskedCardProps): ReactNode {
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   pressed: { opacity: 0.55 },
+  plan: { paddingHorizontal: space.lg },
   side: { flexDirection: "row", gap: space.sm },
   half: { flex: 1 },
   fact: { flexDirection: "row", gap: space.sm, alignItems: "center" },
