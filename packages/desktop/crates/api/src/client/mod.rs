@@ -91,6 +91,11 @@ impl Error {
             other => other.to_string(),
         }
     }
+
+    /// Whether this vibestd does not know the call: it is older than the client.
+    pub fn is_unknown_call(&self) -> bool {
+        matches!(self, Error::Api { tag, .. } if tag == "EndpointNotFound")
+    }
 }
 
 const LIMIT: &str = "500";
@@ -187,11 +192,15 @@ fn json_body(input: &impl Serialize) -> Result<Value, Error> {
 fn api_error(status: u16, body: &[u8]) -> Error {
     let value: Value = serde_json::from_slice(body).unwrap_or_default();
     let text = |key: &str| value[key].as_str().map(String::from);
+    let said = text("message").unwrap_or_else(|| String::from_utf8_lossy(body).into_owned());
     Error::Api {
         status,
         tag: text("_tag").unwrap_or_else(|| "Unknown".into()),
         reason: value["reason"]["type"].as_str().map(String::from),
-        message: text("message").unwrap_or_else(|| String::from_utf8_lossy(body).into_owned()),
+        message: match said.trim() {
+            "" => format!("Vibest answered {status} without a reason"),
+            _ => said,
+        },
         action: text("action"),
     }
 }
@@ -232,6 +241,14 @@ mod tests {
     fn reads_the_kind_of_the_reason() {
         let error = api_error(409, br#"{"_tag":"Refused","message":"no","reason":{"type":"dirty"}}"#);
         assert!(matches!(error, Error::Api { reason: Some(ref kind), .. } if kind == "dirty"));
+    }
+
+    #[test]
+    fn an_answer_without_a_word_still_has_a_reason() {
+        assert_eq!(api_error(502, b"").message(), "Vibest answered 502 without a reason");
+        assert!(!api_error(502, b"").is_unknown_call());
+        let error = api_error(404, br#"{"_tag":"EndpointNotFound","message":"No GET /api/later"}"#);
+        assert!(error.is_unknown_call());
     }
 
     #[test]
