@@ -1,0 +1,71 @@
+# The packed Mac files of a trial set, used on Macs of GitHub: the client, vibest and the iPhone app. Never merged (I-659).
+name: Walk
+on:
+  push:
+    branches: ["walk/mac-files"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+jobs:
+  walk:
+    name: Walk (${{ matrix.part }})
+    runs-on: macos-26
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: client, app: Vibest.app, who: "claude pi opencode grok" }
+          - { part: phone, app: iphone-simulator, who: "pi claude" }
+    env:
+      WHO: ${{ matrix.who }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(cat mac-files-run)
+          gh run download "$run" -n vibest-darwin-arm64 -D files
+          gh run download "$run" -n "${{ matrix.app }}" -D files
+          ls -l files
+      - run: bash trial/programs.sh
+      - if: matrix.part == 'phone'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - if: matrix.part == 'phone'
+        run: |
+          echo '{ "devices": ["iphone"] }' > request.json
+          REQUEST=request.json bash .kit/prepare.sh
+      - if: matrix.part == 'client'
+        id: rune
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/rune-cli
+          key: walk-rune-cli-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.toml') }}
+      - if: matrix.part == 'client' && steps.rune.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install
+          rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --quiet --debug --root ~/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
+        working-directory: packages/desktop
+      - run: bash walk-mac.sh ${{ matrix.part }}
+      - if: always()
+        run: find "$HOME/.vibest" -maxdepth 1 -name '*.log' -exec cp {} walk-out/ \;
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-${{ matrix.part }}
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 14
