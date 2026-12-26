@@ -108,8 +108,33 @@ async fn a_conversation_that_cannot_be_read_says_why() {
     let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
     away["answers"][format!("GET {CHAT}/transcript")] = refusal;
     let (_, store, _, pane) = store_over(&away).await;
-    let chat = store.chat(&pane).unwrap();
-    assert_eq!(chat.unread.as_deref(), Some("mini does not answer"));
+    assert_eq!(store.chat_unread(&pane).as_deref(), Some("mini does not answer"));
+}
+
+#[tokio::test]
+async fn an_empty_conversation_says_that_vibest_is_too_old_for_it() {
+    let mut old = fixture();
+    let page = old["answers"][format!("GET {CHAT}/transcript")].clone();
+    let unknown = json!({ "_tag": "EndpointNotFound", "message": "No GET /chat" });
+    old["answers"][format!("GET {CHAT}/chat")] = unknown;
+    old["answers"][format!("GET {CHAT}/transcript")] =
+        json!({ "messages": [], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+    let (vibestd, mut store, woken, pane) = store_over(&old).await;
+    until(&woken, || {
+        store.poll();
+        store.chat_unread(&pane).is_some()
+    })
+    .await;
+    assert!(store.chat_unread(&pane).unwrap().contains("is too old for the chat"));
+
+    // It is asked again while the agent works.
+    vibestd.data().answers.insert(format!("GET {CHAT}/transcript"), page);
+    until(&woken, || {
+        store.poll();
+        !store.chat(&pane).unwrap().messages.is_empty()
+    })
+    .await;
+    assert_eq!(store.chat_unread(&pane), None, "what there is shows");
 }
 
 #[tokio::test]
