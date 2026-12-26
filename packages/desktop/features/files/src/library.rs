@@ -18,7 +18,7 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_badge, icon_button};
-use vibest_ui::style::{BODY, BODY_MEDIUM, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::style::{INLINE_GAP, RADIUS_MD, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::open_file;
@@ -86,12 +86,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .center_y()
         .justify_between()
-        .child(text("Recent files").font(BODY_MEDIUM).color(p.foreground))
+        .child(text("Recent files").font(TEXT_SM_MEDIUM).color(p.foreground))
         .child(refresh.build(&k).key("library-refresh"));
     let message = library.page.message();
     let message = (!message.is_empty()).then(|| {
         text(message)
-            .font(BODY)
+            .font(TEXT_SM)
             .color(p.dim)
             .wrap()
             .w_full()
@@ -120,8 +120,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .h(HEAD)
             .px(INSET)
             .center_y()
-            .radius(RADIUS)
-            .fill(p.hover)
+            .radius(RADIUS_MD)
+            .fill(p.accent)
             .child(row().grow(1.0).child(heading(library, LibraryColumn::Name, &p)))
             .child(columns(
                 heading(library, LibraryColumn::Size, &p),
@@ -155,10 +155,15 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
         true => "Markdown".to_string(),
         false => name.rsplit('.').next().unwrap_or(name).to_uppercase(),
     };
-    let page = col().w_full().h_full().padding(INSET).fill(p.background).radius(RADIUS);
+    let page = col()
+        .w_full()
+        .h_full()
+        .padding(INSET)
+        .fill(p.background)
+        .radius(RADIUS_MD);
     let page = match library.preview(&entry.path) {
         Some(words) => {
-            let words = text(words).font(META).color(p.foreground).wrap().w_full();
+            let words = text(words).font(TEXT_XS).color(p.foreground).wrap().w_full();
             page.child(words.max_lines(CARD_LINES))
         }
         None => page.center().child(file_badge(name, false, p)),
@@ -177,13 +182,13 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
                 .w_full()
                 .h(CARD_PAGE)
                 .padding(INSET)
-                .radius(RADIUS)
-                .fill(p.hover)
+                .radius(RADIUS_MD)
+                .fill(p.accent)
                 .hover_fill(p.selected)
                 .child(page),
         )
-        .child(text(name).font(BODY).color(p.foreground).truncate().w_full())
-        .child(text(about).font(META).color(p.muted).truncate().w_full())
+        .child(text(name).font(TEXT_SM).color(p.foreground).truncate().w_full())
+        .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate().w_full())
         .on_press(move |app: &mut App| open(app, &path))
 }
 
@@ -198,11 +203,15 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         LibrarySort { descending: true, .. } => " ↓",
         LibrarySort { descending: false, .. } => " ↑",
     };
-    let font = if column == LibraryColumn::Name { BODY } else { META };
+    let font = if column == LibraryColumn::Name {
+        TEXT_SM
+    } else {
+        TEXT_XS
+    };
     let tone = if column == LibraryColumn::Name {
         p.foreground
     } else {
-        p.muted
+        p.muted_foreground
     };
     row()
         .key(key)
@@ -220,7 +229,7 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
 fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
     let key = folder_key(&entry.path);
     let depth = entry.path.matches('/').count() as f32;
-    let words = |words: String| text(words).font(META).color(p.muted);
+    let words = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
     let size = if entry.dir {
         String::new()
     } else {
@@ -238,17 +247,17 @@ fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
         .pr(INSET)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
-        .hover_fill(p.hover);
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
     let row = match is_folder {
         true => row
             .expanded(is_open)
             .child(chevron(is_open, p))
-            .child(icon(&icons::FOLDER, INLINE_ICON).color(p.muted)),
+            .child(icon(&icons::FOLDER, SIZE_ICON_SM).color(p.muted_foreground)),
         false => row.child(file_badge(&entry.path, true, p)),
     };
-    let name = text(file_name(&entry.path)).font(BODY).color(p.foreground);
+    let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
         .child(columns(words(size), words(modified_date(entry.modified))))
         .on_press(move |app: &mut App| {

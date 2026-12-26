@@ -97,6 +97,16 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/a2ui/SKILL.md", "$TURBO_ROOT$/skills/attention/SKILL.md"],
       "outputs": []
     },
+    "@vibest/ui#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/DESIGN.md",
+        "$TURBO_ROOT$/packages/desktop/crates/ui/src/{palette,tokens}.rs",
+        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/vibest-{dark,light}.json"
+      ],
+      "outputs": []
+    },
     "@vibest/cli#test": {
       "dependsOn": ["build", "@vibest/vitest#typecheck"],
       "inputs": [

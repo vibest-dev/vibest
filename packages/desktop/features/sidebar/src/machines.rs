@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{machine_icon, pill};
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::{PAD, SIDE};
@@ -20,7 +20,7 @@ const LINK_ROW: f32 = 44.0;
 /// Which list a machine could not say, and why.
 pub fn unread_row(line: String, k: &Kit) -> El {
     text(line)
-        .font(META)
+        .font(TEXT_XS)
         .color(k.ext::<Palette>().dim)
         .wrap()
         .mx(SIDE)
@@ -63,14 +63,20 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .help(about)
-        .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
+        .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.dim))
         .child(
             col()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
-                .child(text(link.name).font(META).color(p.muted).truncate().w_full())
-                .child(text(link.note).font(META).color(p.dim).truncate().w_full())
+                .child(
+                    text(link.name)
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(text(link.note).font(TEXT_XS).color(p.dim).truncate().w_full())
                 .children(buttons),
         )
 }

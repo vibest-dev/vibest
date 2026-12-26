@@ -15,7 +15,7 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, menu_note};
-use vibest_ui::style::{CHROME_ICON, META};
+use vibest_ui::style::{SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 /// The commands that open the list of [`split_with`].
@@ -52,7 +52,7 @@ pub fn harnesses(
         let id = harness.id.clone();
         let item = MenuItem::new(harness_label(&id))
             .key(format!("harness-{id}"))
-            .lead(tile(row_of(&id), CHROME_ICON, None, k));
+            .lead(tile(row_of(&id), SIZE_ICON, None, k));
         let item = match picked {
             Some(picked) => item.checked(picked == id),
             None => item,
@@ -158,7 +158,7 @@ pub fn split_with(app: &mut App, side: Side) {
             match is_on_others {
                 true => choice
                     .words(&machine)
-                    .end(move |_, k| text(name.as_str()).font(META).color(k.ext::<Palette>().dim)),
+                    .end(move |_, k| text(name.as_str()).font(TEXT_XS).color(k.ext::<Palette>().dim)),
                 false => choice,
             }
         };
@@ -171,12 +171,12 @@ pub fn split_with(app: &mut App, side: Side) {
                 let project = to.project.clone();
                 launch(app, &project, &on, &harness, Some(to));
             });
-            with_machine(choice.lead(move |_, k| tile(row_of(&row.harness), CHROME_ICON, None, k)))
+            with_machine(choice.lead(move |_, k| tile(row_of(&row.harness), SIZE_ICON, None, k)))
         });
         let (on, to) = (place.environment_id.clone(), to.clone());
         let id = format!("{on}-terminal");
         let terminal = Choice::new(id, "Terminal", move |app, _| app[&STORE].new_terminal_beside(to, &on));
-        let terminal = with_machine(terminal.lead(|_, _| icon(&icons::TERMINAL, CHROME_ICON)));
+        let terminal = with_machine(terminal.lead(|_, _| icon(&icons::TERMINAL, SIZE_ICON)));
         let rows = [terminal].into_iter().chain(agents).collect();
         (machine.clone(), rows)
     });

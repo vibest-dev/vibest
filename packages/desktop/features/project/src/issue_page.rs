@@ -14,14 +14,14 @@ use vibest_state::model::{Session, failure, millis, relative_time, shown_status}
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::parts::{chevron, file_badge, icon_button, pane_text, pill, status_pill, status_word, themed};
 use vibest_ui::style::{
-    AGE_WIDTH, BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, PART_GAP,
-    RADIUS, ROW_HEIGHT, TAB_HEIGHT, TEXT_WIDTH, TITLE,
+    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, SIZE_READ, SPACING_4,
+    TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
 use crate::agents::{AGENT_TILE, can_open};
-use crate::issue_card::{changed, open_link, pull_mark, title_field};
+use crate::issue_card::{AGE_WIDTH, changed, open_link, pull_mark, title_field};
 use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
 use crate::{PANEL_INSET, scrolls};
 
@@ -37,7 +37,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
         Some(edited) => title_field(edited, &k),
         None => text(issue.title.as_str())
-            .font(TITLE)
+            .font(TEXT_LG_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
             .w_full(),
@@ -49,7 +49,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .child(title)
-        .child(text(when).font(META).color(p.dim));
+        .child(text(when).font(TEXT_XS).color(p.muted_foreground));
     let parts = issue_parts(issue, &links(app));
     let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(store, s, &k, &p)).collect();
     if !parts.ended.is_empty() {
@@ -70,15 +70,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     ];
     let sections: Vec<El> = sections.into_iter().flatten().collect();
     let empty = sections.is_empty().then(|| {
-        let words = text("No agent, file or pull request yet.").font(BODY).color(p.muted);
+        let words = text("No agent, file or pull request yet.")
+            .font(TEXT_SM)
+            .color(p.muted_foreground);
         row().px(CONTROL_INSET_X).child(words)
     });
     let body = col()
         .w_full()
-        .max_w(TEXT_WIDTH)
-        .gap(PART_GAP)
+        .max_w(SIZE_READ)
+        .gap(SPACING_4)
         .pt(INLINE_GAP_TIGHT)
-        .pb(PART_GAP)
+        .pb(SPACING_4)
         .child(head)
         .children(sections)
         .children(empty);
@@ -106,7 +108,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .build(k)
         .key("issue-back");
     let status = status_pill(status, p)
-        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.muted))
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground))
         .key("issue-page-status")
         .label(format!("Change status: {}", issue_label(status)))
         .help("Change status")
@@ -128,7 +130,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .gap(INLINE_GAP)
         .child(back)
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
-        .child(text(format!("I-{}", at.number)).font(BODY).color(p.muted))
+        .child(text(format!("I-{}", at.number)).font(TEXT_SM).color(p.muted_foreground))
         .child(spacer())
         .child(start)
         .child(rename)
@@ -147,14 +149,20 @@ fn section(one: &str, more: Option<&str>, rows: Vec<El>, p: &Palette) -> Option<
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .child(text(name).font(META_MEDIUM).color(p.muted))
-        .children(count.map(|count| text(count).font(META).color(p.dim)));
+        .child(text(name).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+        .children(count.map(|count| text(count).font(TEXT_XS).color(p.muted_foreground)));
     Some(col().w_full().child(heading).children(rows))
 }
 
 /// A line of a section: a sign, the words with something under them, and what stands at its end.
 fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Color, p: &Palette) -> El {
-    let below = below.map(|below| text(below).font(META).color(p.dim).wrap_anywhere().w_full());
+    let below = below.map(|below| {
+        text(below)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .wrap_anywhere()
+            .w_full()
+    });
     row()
         .key(name)
         .label(words)
@@ -163,14 +171,14 @@ fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Co
         .py(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP)
         .items_start()
-        .radius(RADIUS)
-        .child(row().h(BODY.line_height).center_y().child(sign))
+        .radius(RADIUS_MD)
+        .child(row().h(TEXT_SM.line_height).center_y().child(sign))
         .child(
             col()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
-                .child(text(words).font(BODY).color(tone).wrap_anywhere().w_full())
+                .child(text(words).font(TEXT_SM).color(tone).wrap_anywhere().w_full())
                 .children(below),
         )
 }
@@ -178,11 +186,13 @@ fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Co
 /// The status and the age at the end of an agent's line.
 fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
     let age = at.map(|at| {
-        let age = text(relative_time(Some(at), now())).font(META).color(p.dim);
+        let age = text(relative_time(Some(at), now()))
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
         row().min_w(AGE_WIDTH).justify_end().child(age)
     });
     row()
-        .h(BODY.line_height)
+        .h(TEXT_SM.line_height)
         .center_y()
         .gap(INLINE_GAP_TIGHT)
         .children(word)
@@ -191,7 +201,7 @@ fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
 
 fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let word = status_word(shown_status(s), p);
-    let word = word.unwrap_or_else(|| text("Idle").font(META).color(p.dim));
+    let word = word.unwrap_or_else(|| text("Idle").font(TEXT_XS).color(p.muted_foreground));
     let sign = apps::tile(apps::row_of(&s.session.harness), AGENT_TILE, None, k);
     let title = s.session.title.as_str();
     let line = line(
@@ -211,7 +221,7 @@ fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
 
 fn opens(line: El, environment_id: &str, session_id: &str, p: &Palette) -> El {
     let (environment_id, session_id) = (environment_id.to_string(), session_id.to_string());
-    line.hover_fill(p.hover)
+    line.hover_fill(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &session_id))
 }
@@ -225,12 +235,12 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
-        .hover_fill(p.hover)
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent)
         .expanded(is_open)
         .focusable(true)
         .child(chevron(is_open, p))
-        .child(text(format!("{count} ended")).font(BODY).color(p.muted))
+        .child(text(format!("{count} ended")).font(TEXT_SM).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             let ended = &mut app[&ISSUES].ended;
             if !ended.remove(&toggled) {
@@ -242,13 +252,15 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
 fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     let title = if agent.title.is_empty() { "Session" } else { agent.title };
     let sign = apps::tile(apps::row_of(agent.harness), AGENT_TILE, None, k);
-    let word = agent.word().map(|word| text(word).font(META).color(p.dim));
+    let word = agent
+        .word()
+        .map(|word| text(word).font(TEXT_XS).color(p.muted_foreground));
     let line = line(
         format!("page-agent-{}", agent.session_id),
         sign,
         title,
         None,
-        p.muted,
+        p.muted_foreground,
         p,
     )
     .child(state(word, agent.active_at, p));
@@ -270,7 +282,7 @@ fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
         p.foreground,
         p,
     )
-    .hover_fill(p.hover)
+    .hover_fill(p.accent)
     .focusable(true)
     .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
 }
@@ -279,8 +291,8 @@ fn pull(pull: &IssuePull, p: &Palette) -> El {
     let title = pull.known.map_or("Pull request", |known| &known.title);
     let words = format!("{title} #{}", pull.number);
     let state = pull.state().map(|state| {
-        let word = text(state.label()).font(META).color(themed(state.color(), p));
-        row().h(BODY.line_height).center_y().child(word)
+        let word = text(state.label()).font(TEXT_XS).color(themed(state.color(), p));
+        row().h(TEXT_SM.line_height).center_y().child(word)
     });
     let line = line(
         format!("page-pull-{}", pull.url),
@@ -294,14 +306,14 @@ fn pull(pull: &IssuePull, p: &Palette) -> El {
 }
 
 fn link(url: &str, p: &Palette) -> El {
-    let sign = icon(&icons::LINK, INLINE_ICON).color(p.muted);
+    let sign = icon(&icons::LINK, SIZE_ICON_SM).color(p.muted_foreground);
     let line = line(format!("page-link-{url}"), sign, url, None, p.foreground, p);
     leads(line, url, p)
 }
 
 fn leads(line: El, url: &str, p: &Palette) -> El {
     let url = url.to_string();
-    line.hover_fill(p.hover)
+    line.hover_fill(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &url, tx))
 }

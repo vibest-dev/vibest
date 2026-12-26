@@ -16,7 +16,7 @@ use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
+use vibest_ui::style::{INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
@@ -321,7 +321,7 @@ fn lines(pane: &str, count: usize, column: f32, room: f32, k: &std::rc::Rc<Kit>)
 fn to_end(pane: &str, has_new: bool, k: &Kit) -> El {
     let list = list_key(pane);
     let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
-    let down = |ink| icon(&icons::ARROW_DOWN, INLINE_ICON).color(ink);
+    let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
     let button = match has_new {
         true => Button::new("New")
             .variant(ButtonVariant::Ghost)
@@ -353,11 +353,11 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     page.child(tile(row_of(&session.session.harness), EMPTY_TILE, None, k))
         .child(
             text(session.session.title.as_str())
-                .font(TITLE)
+                .font(TEXT_LG_SEMIBOLD)
                 .color(p.foreground)
                 .truncate(),
         )
-        .child(text(place).font(META).color(p.muted))
+        .child(text(place).font(TEXT_XS).color(p.muted_foreground))
 }
 
 /// What stands in place of a conversation that is read for longer than a moment.
@@ -367,7 +367,7 @@ fn opening(column: f32, p: &Palette) -> El {
         Beat::new(0.2).opacity(0.0),
         Beat::new(0.32),
     ];
-    let line = |share: f32| el().w(column * share).h(INLINE_ICON).radius(RADIUS_SMALL).fill(p.hover);
+    let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
     let lines = col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line));
     row()
         .key("chat-opening")

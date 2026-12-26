@@ -11,7 +11,9 @@ use vibest_kernel::App;
 use vibest_state::start::branch_task;
 use vibest_ui::icons;
 use vibest_ui::parts::menu_note;
-use vibest_ui::style::{BODY_MEDIUM, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::style::{
+    CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{CHANGES, Changes, note, with_page};
@@ -26,10 +28,10 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let shown = options.iter().find(|option| Some(option.key.as_str()) == key);
     let title = shown.map_or("Branch", |option| option.title.as_deref().unwrap_or(&option.name));
     let name = shown.filter(|option| option.title.is_some()).map(|option| {
-        let name = text(option.name.as_str()).font(META).color(p.dim);
+        let name = text(option.name.as_str()).font(TEXT_XS).color(p.dim);
         name.truncate().shrink().min_w(0.0)
     });
-    let title_text = text(title).font(BODY_MEDIUM).color(p.foreground);
+    let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
     let button = row()
         .key("changes-branch")
         .label(format!("Choose branch: {title}"))
@@ -40,12 +42,12 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS)
-        .hover_fill(p.hover)
-        .child(icon(&icons::GIT_BRANCH, INLINE_ICON).color(p.muted))
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent)
+        .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
         .child(title_text.truncate().shrink().min_w(0.0))
         .children(name)
-        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.dim));
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.dim));
     Menu::new(MENU)
         .trigger(button)
         .open(changes.branches.is_open())

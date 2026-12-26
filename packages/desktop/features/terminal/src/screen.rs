@@ -17,7 +17,7 @@ use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
 use vibest_ui::parts::pill;
-use vibest_ui::style::{META, RADIUS};
+use vibest_ui::style::{RADIUS_MD, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
@@ -75,11 +75,11 @@ pub(crate) struct Colors {
 impl Colors {
     pub fn new(p: &Palette) -> Self {
         Self {
-            accent: p.accent,
+            accent: p.link,
             border: p.border,
-            muted: p.muted,
+            muted: p.muted_foreground,
             text: p.terminal_foreground,
-            cursor: p.cursor,
+            cursor: p.terminal_cursor,
         }
     }
 }
@@ -399,7 +399,7 @@ pub(crate) fn preedit(
 /// What is said over the screen: that another window decides its size, that the core is gone.
 pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
-        let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS);
+        let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS_MD);
         chip.fill(p.popover).border(1.0, p.border)
     };
     let along = |key: &'static str, y: f32| row().key(key).absolute(0.0, y).w(size.0).px(8.0);
@@ -411,15 +411,15 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             tx.focus(crate::key(&id), false);
         });
         let words = text("Terminal size differs from this pane")
-            .font(META)
+            .font(TEXT_XS)
             .color(p.foreground);
         let chip = chip()
-            .child(el().size(6.0, 6.0).radius(3.0).fill(p.accent))
+            .child(el().size(6.0, 6.0).radius(3.0).fill(p.link))
             .child(words)
             .child(fit.build(k).key("fit"));
         notes.push(along("size", top).justify_end().child(chip));
     }
-    let said = |said: &str| chip().child(text(said.to_owned()).font(META).color(p.muted));
+    let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_XS).color(p.muted_foreground));
     let bottom = size.1 - 34.0;
     match &screen.status {
         Status::Reconnecting => {

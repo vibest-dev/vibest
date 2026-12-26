@@ -9,7 +9,7 @@ use rune_kit::{Kit, TextInput};
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON, META, TAB_HEIGHT};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP_TIGHT, SIZE_ICON_SM, TAB_HEIGHT, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId};
@@ -95,8 +95,8 @@ pub fn view(id: PageId, find: &Find, k: &Kit, p: &Palette) -> El {
         .placeholder("Find")
         .label("Find in file")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(INLINE_ICON)
-        .text_style(META)
+        .leading_icon_size(SIZE_ICON_SM)
+        .text_style(TEXT_XS)
         .height(TAB_HEIGHT)
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.find.words)
@@ -117,7 +117,12 @@ pub fn view(id: PageId, find: &Find, k: &Kit, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(field.grow(1.0).shrink().min_w(0.0))
-        .child(text(count).font(META).color(p.muted).key("file-find-count"))
+        .child(
+            text(count)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .key("file-find-count"),
+        )
         .child(back.build(k).key("file-find-back"))
         .child(on.build(k).key("file-find-on"))
         .child(away.build(k).key("file-find-close"))

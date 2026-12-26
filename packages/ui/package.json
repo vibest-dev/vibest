@@ -19,7 +19,9 @@
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "bun ./node_modules/vitest/vitest.mjs run --config vitest.config.ts packages/ui",
     "lint": "cd ../.. && oxlint packages/ui",
-    "tokens": "bun script/write-tokens.ts"
+    "tokens": "bun script/write-tokens.ts",
+    "design": "bun script/write-design.ts",
+    "coss": "bun script/compare-coss.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
@@ -46,7 +48,8 @@
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
     "vite": "8.3.4",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "react": "19.3.1",

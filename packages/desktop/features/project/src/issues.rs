@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState, TextInput};
+use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState, TextInput};
 use vibest_api::types::IssueStatus;
 use vibest_client::issue_links::Links;
 use vibest_client::store::STORE;
@@ -18,8 +18,8 @@ use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
 use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, COLUMN_MAX, COLUMN_MIN, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, LINE_GAP, META, RADIUS, SEARCH_MAX, TAB_HEIGHT,
+    BUTTON_ICON_XS_SIZE, CARD_INSET_X, CONTROL_INSET_X, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_MD,
+    RADIUS_SM, SIZE_ICON, SIZE_ICON_SM, SIZE_LIST, SPACING_0_5, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
@@ -29,6 +29,9 @@ use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, pulls, scrolls, scrolls_b
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
+/// Between which the columns of the board stay.
+const COLUMN_MIN: f32 = 240.0;
+const COLUMN_MAX: f32 = 400.0;
 const PAGE: &str = "issues";
 const SEARCH: &str = "issues-search";
 const FILTER: &str = "issues-filter";
@@ -230,7 +233,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return pane_text(NO_PROJECT, &p);
     };
     let problem = data.problem.as_deref();
-    let problem = problem.map(|problem| text(problem).font(META).color(p.muted).wrap().w_full());
+    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let body = col()
         .key(PAGE)
         .w_full()
@@ -248,14 +251,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if data.issues.is_empty() {
         return match (problem, data.loading) {
             (Some(problem), _) => body.child(problem),
-            (None, true) => body.child(text("Loading issues…").font(BODY).color(p.muted)),
+            (None, true) => body.child(text("Loading issues…").font(TEXT_SM).color(p.muted_foreground)),
             (None, false) => body
                 .center()
-                .child(text("Nothing to track yet").font(BODY_MEDIUM).color(p.foreground))
+                .child(text("Nothing to track yet").font(TEXT_SM_MEDIUM).color(p.foreground))
                 .child(
                     text("Ask your agent to create an issue and track its progress here.")
-                        .font(BODY)
-                        .color(p.muted)
+                        .font(TEXT_SM)
+                        .color(p.muted_foreground)
                         .wrap(),
                 )
                 .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
@@ -294,7 +297,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         _ if results.groups.is_empty() => col()
             .key("issues-none")
             .px(CONTROL_INSET_X)
-            .child(text("No matching issues").font(BODY).color(p.muted)),
+            .child(text("No matching issues").font(TEXT_SM).color(p.muted_foreground)),
         true => row()
             .key("issues-board")
             .label("Issues")
@@ -331,15 +334,15 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
         row()
             .center_y()
             .gap(INLINE_GAP_TIGHT)
-            .child(text(found).font(META).color(p.muted).key("issues-found"))
+            .child(text(found).font(TEXT_XS).color(p.muted_foreground).key("issues-found"))
             .child(clear.build(k).key("issues-clear"))
     });
     let search = TextInput::new(&issues.search)
         .placeholder("Search issues")
         .label("Search issues")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(INLINE_ICON)
-        .text_style(BODY)
+        .leading_icon_size(SIZE_ICON_SM)
+        .text_style(TEXT_SM)
         .height(TAB_HEIGHT)
         .width(None)
         .on_edit(|app: &mut App| &mut app[&ISSUES].search)
@@ -356,13 +359,8 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
         Some(found) => search.trailing(found),
         None => search,
     };
-    let filter = IconButton::from_el(icon(&icons::FILTER, CHROME_ICON).color(
-        match issues.looked.statuses.is_empty() {
-            true => p.muted,
-            false => p.accent,
-        },
-    ));
-    let filter = filter.variant(IconButtonVariant::GhostMuted).help("Filter by status");
+    let is_filtered = !issues.looked.statuses.is_empty();
+    let filter = icon_button(&icons::FILTER, "Filter by status", is_filtered);
     let filter = Menu::new(FILTER)
         .trigger(filter.build(k).key("issues-filter-button"))
         .open(issues.is_open(&MenuOf::Filter))
@@ -393,7 +391,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
                 .min_w(0.0)
                 .center_y()
                 .gap(INLINE_GAP_TIGHT)
-                .child(search.max_w(SEARCH_MAX))
+                .child(search.max_w(SIZE_LIST))
                 .children(away),
         )
         .child(filter)
@@ -409,9 +407,9 @@ fn new_issue(app: &mut App) {
 /// The status and the number of a group.
 fn named(group: &IssueGroup, p: &Palette) -> [El; 3] {
     [
-        status_icon(group.status, CHROME_ICON, p),
-        text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground),
-        text(group.count.to_string()).font(META).color(p.muted),
+        status_icon(group.status, SIZE_ICON, p),
+        text(issue_label(group.status)).font(TEXT_SM_MEDIUM).color(p.foreground),
+        text(group.count.to_string()).font(TEXT_XS).color(p.muted_foreground),
     ]
 }
 
@@ -425,19 +423,20 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .hover_fill(hover_fill(p))
         .expanded(!group.folded)
         .focusable(true)
         .on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(status, panel)));
     match is_board {
         true => heading
+            .radius(RADIUS_SM)
             .help("Put this column away")
             .children(named(group, p))
             .child(spacer())
-            .child(icon(&icons::EYE, CHROME_ICON).color(p.muted)),
+            .child(icon(&icons::EYE, SIZE_ICON).color(p.muted_foreground)),
         false => heading
-            .fill(p.hover)
+            .fill(p.accent)
             .child(chevron(!group.folded, p))
             .children(named(group, p)),
     }
@@ -448,24 +447,24 @@ fn counter(group: &IssueGroup, p: &Palette) -> El {
     let (status, folded) = (group.status, group.folded);
     row()
         .key(format!("issues-{}", group.key))
-        .h(HIT_BOX)
+        .h(BUTTON_ICON_XS_SIZE)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .hover_group()
-        .hover_fill(p.hover)
+        .hover_fill(p.accent)
         .help("Show this column")
         .label(format!("{} {}", issue_label(status), group.count))
         .focusable(true)
-        .child(status_icon(status, INLINE_ICON, p))
+        .child(status_icon(status, SIZE_ICON_SM, p))
         .child(
             text(issue_label(status))
-                .font(META)
-                .color(p.muted)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
                 .group_color(p.foreground),
         )
-        .child(text(group.count.to_string()).font(META).color(p.dim))
+        .child(text(group.count.to_string()).font(TEXT_XS).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             if folded {
                 look(app, |looked, panel| looked.toggle(status, panel));
@@ -496,7 +495,7 @@ fn list(cards: &Cards, groups: &[IssueGroup]) -> El {
         col()
             .key(format!("issues-group-{}", group.status))
             .w_full()
-            .gap(LINE_GAP)
+            .gap(SPACING_0_5)
             .child(heading)
             .children(rows(cards, group))
     });
@@ -519,8 +518,8 @@ fn column(cards: &Cards, group: &IssueGroup) -> El {
         .max_h_full()
         .padding(CARD_STACK_GAP)
         .gap(CARD_STACK_GAP)
-        .radius(RADIUS)
-        .fill(cards.p.hover)
+        .radius(RADIUS_LG)
+        .fill(cards.p.accent)
         .child(heading(group, true, cards.p))
         .child(scrolls_beyond(cards.app, &name, stack, cards.k))
 }
@@ -580,7 +579,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .into_iter()
                 .map(MenuEntry::item)
                 .collect();
-            let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
+            let status = MenuItem::new("Status").lead(status_icon(issue.status, SIZE_ICON_SM, &p));
             let renamed = at.clone();
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
             let rename = rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, false, tx));
@@ -603,7 +602,7 @@ fn statuses(at: &IssueRef, now: IssueStatus, p: &Palette) -> Vec<MenuItem> {
     let item = |status: IssueStatus| {
         let (is_now, at) = (now == status, at.clone());
         MenuItem::new(issue_label(status))
-            .lead(status_icon(status, INLINE_ICON, p))
+            .lead(status_icon(status, SIZE_ICON_SM, p))
             .checked(is_now)
             .on_select(move |app: &mut App| {
                 if !is_now {

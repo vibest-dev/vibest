@@ -16,7 +16,7 @@ use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::chevron;
 use vibest_ui::style::{
-    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, RADIUS,
+    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -111,7 +111,7 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
             let drawn = read.and_then(|read| read.file(selection));
             drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
-        Row::NoBase => Some(line().child(text(NO_BASE).font(META).color(p.dim).truncate())),
+        Row::NoBase => Some(line().child(text(NO_BASE).font(TEXT_XS).color(p.dim).truncate())),
     };
     drawn.unwrap_or_else(line)
 }
@@ -123,17 +123,20 @@ fn line() -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
 }
 
 fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
     let (kind, whole) = (group.kind, group.title.as_str());
     let folded = changes.folded.contains(&kind);
     let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
-    let count = text(group.files.len().to_string()).font(META).color(p.dim);
+    let count = text(group.files.len().to_string()).font(TEXT_XS).color(p.dim);
     let short = whole.split_once(" ahead of ").map(|(commits, _)| commits);
     let short = short.filter(|_| !changes.list_width.reaches(NAMES_BASE));
-    let title = text(short.unwrap_or(whole)).font(META_MEDIUM).color(p.muted).truncate();
+    let title = text(short.unwrap_or(whole))
+        .font(TEXT_XS_MEDIUM)
+        .color(p.muted_foreground)
+        .truncate();
     let title = match short {
         Some(_) => title.help(whole),
         None => title.help_when_truncated(whole),
@@ -178,9 +181,14 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         }
     };
     // The folder has what the name leaves.
-    let folder = text(folder).font(META).color(p.dim).truncate().grow(1.0).min_w(0.0);
+    let folder = text(folder)
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .truncate()
+        .grow(1.0)
+        .min_w(0.0);
     let line = match is_open {
-        true => line().fill(p.hover),
+        true => line().fill(p.accent),
         false => line(),
     };
     let count = page.comments_on(selection);
@@ -188,11 +196,11 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         row()
             .center_y()
             .gap(INLINE_GAP_TIGHT)
-            .child(icon(&icons::SQUARE_PEN, INLINE_ICON).color(p.muted))
-            .child(text(count.to_string()).font(META).color(p.muted))
+            .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
+            .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
     });
     let seen = page.is_seen(selection).then(|| {
-        let seen = icon(&icons::CHECK, INLINE_ICON).color(p.dim);
+        let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.dim);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
     });
     let line = match page.on_disk(file) {
@@ -204,9 +212,9 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .focusable(true)
         .focus_on_press()
         .focus_selected(is_open)
-        .hover_fill(p.hover)
-        .child(row().w(INLINE_ICON).child(status_letter(file.status, p)))
-        .child(text(name).font(BODY).color(p.foreground).truncate())
+        .hover_fill(p.accent)
+        .child(row().w(SIZE_ICON_SM).child(status_letter(file.status, p)))
+        .child(text(name).font(TEXT_SM).color(p.foreground).truncate())
         .child(folder)
         .children(comments)
         .children(seen)

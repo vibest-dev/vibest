@@ -19,7 +19,7 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
 use vibest_ui::parts::raised;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, PART_GAP, TITLE, markdown_look};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -28,6 +28,7 @@ pub use attention::show_ask;
 const PAGE_X: f32 = 16.0;
 const LIST_WIDTH: f32 = 320.0;
 const SECTION_GAP: f32 = 8.0;
+const PART_GAP: f32 = 16.0;
 const TILE: f32 = 22.0;
 
 /// The pages of this feature, for `--scene`.
@@ -62,7 +63,7 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let unread = unread_lines(&store.snapshot().state, list);
-    let title = text(title).font(TITLE).color(p.foreground).truncate();
+    let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let bar = match store.sidebar_open() {
         true => bar.pl(PAGE_X),
         false => bar,
@@ -75,7 +76,7 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
         .px(PAGE_X)
         .pt(2.0)
         .gap(PART_GAP)
-        .child(text(description).font(BODY).color(p.dim).wrap().w_full())
+        .child(text(description).font(TEXT_SM).color(p.dim).wrap().w_full())
         .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
         .child(body);
     col()
@@ -95,7 +96,7 @@ fn empty(app: &App, list: &List, nothing: &str, p: &Palette) -> El {
         (false, true) => nothing,
         (false, false) => "",
     };
-    text(words).font(BODY).color(p.dim).wrap().w_full().py(24.0)
+    text(words).font(TEXT_SM).color(p.dim).wrap().w_full().py(24.0)
 }
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
@@ -131,7 +132,7 @@ fn sheet(p: &Palette) -> El {
 /// The first line of a sheet: the project of the item, and what else places it.
 fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
     let project = group.map_or("Unknown project", |group| &group.label);
-    let facts = text(format!("{project} · {facts}")).font(META).color(p.dim);
+    let facts = text(format!("{project} · {facts}")).font(TEXT_XS).color(p.dim);
     row()
         .w_full()
         .gap(INLINE_GAP)
@@ -150,16 +151,16 @@ fn part(label: &str, body: El, p: &Palette) -> El {
         .key(label)
         .w_full()
         .gap(INLINE_GAP)
-        .child(text(label).font(META_MEDIUM).color(p.dim))
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.dim))
         .child(body)
 }
 
 fn line(words: impl Into<String>, p: &Palette) -> El {
-    text(words.into()).font(BODY).color(p.foreground)
+    text(words.into()).font(TEXT_SM).color(p.foreground)
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {
-    text(words.into()).font(META).color(p.dim)
+    text(words.into()).font(TEXT_XS).color(p.muted_foreground)
 }
 
 fn prose(name: String, words: &str, k: &Kit) -> El {
