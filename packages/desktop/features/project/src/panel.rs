@@ -15,7 +15,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
-use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, comes_back, name, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places};
@@ -127,8 +127,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .pinned()
         .then(|| square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p));
     let strip_key = named(STRIP, id);
-    let strip = strip(app, &strip_key, &placed, tabs, count, &p).label("Panel tabs");
-    let unseen = unseen(app, &strip_key);
+    let (strip, unseen) = strip(app, &strip_key, placed, tabs, &p);
+    let strip = strip.label("Panel tabs");
     let [before, after] = if combined {
         [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
@@ -207,7 +207,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     takes_between(
         bar,
         &strip_key,
-        &placed,
         count,
         |_, moved| matches!(moved, Moved::Tab(_)),
         move |app, moved, gap, _| {
@@ -396,8 +395,7 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
         close: None,
         is_on,
     };
-    let place = Places::new(TAB_HEIGHT, std::slice::from_ref(&square));
-    let square = place.tab(0, square, p);
+    let square = square.draw(TAB_HEIGHT, TAB_HEIGHT, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 
@@ -504,6 +502,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
                 None => app[&STORE].set_panel_mode(PanelMode::Chat),
             }
             // The page that is open already can be out of sight too.
+            comes_back(app, &strip);
             tx.scroll_into_view_in(strip.as_str(), name.as_str());
         })
     });

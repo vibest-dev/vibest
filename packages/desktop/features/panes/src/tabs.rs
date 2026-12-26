@@ -22,7 +22,7 @@ use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
     TEXT_XS,
 };
-use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, comes_back, lists, name, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
@@ -88,6 +88,7 @@ pub(crate) fn keep_in_view(app: &mut App) {
     if let Some(group) = store.group() {
         let used = strip_of(&group.key, store.focused_row(&group.key));
         app[&PANES].shown.retain(|(strip, _)| *strip != used);
+        comes_back(app, &used);
     }
 }
 
@@ -132,12 +133,11 @@ pub fn view(
     let drawn = drawn.map(|(at, each)| tab(app, group, each, on == Some(at), &k));
     let drawn: Vec<Tab> = drawn.chain(start).collect();
     let places = Places::new(room, &drawn);
-    let strip = strip(app, &name, &places, drawn, count, &p)
-        .label("Tabs")
-        .min_w(if is_short { TAB_HEIGHT } else { 0.0 });
+    let (strip, unseen) = strip(app, &name, places, drawn, &p);
+    let strip = strip.label("Tabs").min_w(if is_short { TAB_HEIGHT } else { 0.0 });
     let [before, after] = match is_short {
-        true => [None, unseen(app, &name).combined_button("tabs-hidden", &k)],
-        false => unseen(app, &name).buttons("tabs", &k),
+        true => [None, unseen.combined_button("tabs-hidden", &k)],
+        false => unseen.buttons("tabs", &k),
     };
     let which = if is_short { MenuOf::Hidden } else { MenuOf::After };
     let before = before.map(|button| opens(app, project, MenuOf::Before, button, &k));
@@ -187,7 +187,7 @@ pub fn view(
             crate::focus(app, tx);
         }
     };
-    let line = takes_between(bar, &name, &places, count, own, put)
+    let line = takes_between(bar, &name, count, own, put)
         .children(before)
         .child(strip)
         .children(after);
@@ -382,15 +382,21 @@ pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
 pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(group) = store.group() else { return vec![] };
-    let tabs = store.tabs(&group.key);
     let unseen = unseen(app, &strip_of(&group.key, store.focused_row(&group.key)));
+    // None is the tab of the start page.
+    let start = store.start_in(&group.key).map(|_| None);
+    let tabs: Vec<Option<&TabEntry>> = store.tabs(&group.key).iter().map(Some).chain(start).collect();
     let tabs = match of {
-        MenuOf::Before => [unseen.before(tabs), &[]],
-        MenuOf::After => [&[], unseen.after(tabs)],
-        MenuOf::Hidden => [unseen.before(tabs), unseen.after(tabs)],
-        _ => [store.away(&group.key), &[]],
+        MenuOf::Before => unseen.before(&tabs).to_vec(),
+        MenuOf::After => unseen.after(&tabs).to_vec(),
+        MenuOf::Hidden => [unseen.before(&tabs), unseen.after(&tabs)].concat(),
+        _ => store.away(&group.key).iter().map(Some).collect(),
     };
-    let rows = tabs.into_iter().flatten().map(|tab| {
+    let rows = tabs.into_iter().map(|tab| {
+        let Some(tab) = tab else {
+            let row = MenuItem::new("New session").key(format!("listed-{START}"));
+            return MenuEntry::item(row.lead(icon(&icons::PLUS, SIZE_ICON)).on_select(keep_in_view));
+        };
         let (project, key) = (group.key.clone(), tab.key());
         let app = app_of(store, group, &key);
         let row = MenuItem::new(tab.label())
