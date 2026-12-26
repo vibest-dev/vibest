@@ -131,6 +131,7 @@ export function register(on: On) {
   let told: Facts = {}
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
+  let notCompacted: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -320,7 +321,7 @@ export function register(on: On) {
     const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
 
     const ran = host.run(name, text).then(
-      (reply = "") => ({ reply }),
+      (reply = "") => (reply === notCompacted ? { reply: "", failure: reply } : { reply }),
       (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),
     )
 
@@ -663,6 +664,9 @@ export function register(on: On) {
 
     try {
       return await next(e)
+    } catch (cause) {
+      notCompacted = messageOf(cause)
+      throw cause
     } finally {
       say(false)
     }
