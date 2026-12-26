@@ -90,7 +90,7 @@ impl Sent {
             size: file.bytes.len() as i64,
         });
         SessionInboxItem {
-            id: self.id,
+            id: self.number.unwrap_or(self.id),
             type_: SessionInboxItemType::User,
             payload: SessionInboxItemPayload {
                 text: self.letter.text.clone(),

@@ -487,10 +487,12 @@ pub fn environment_of(event: &Event) -> &str {
 /// What is to be read again of the conversations.
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
-    /// What was said in the session with this pane, or waits for it.
-    Said(String),
+    /// What waits for the session with this pane.
+    Waits(String),
     /// The same: a message waits that was sent with this request, and has this number.
     Queued(String, String, i64),
+    /// The same, with the next page of its conversation: a message went to its agent, or a turn of it ended.
+    Taken(String),
     /// What the agent in this pane asks.
     Asked(String),
     /// How full its context is, as the event has it.
@@ -517,20 +519,19 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
         Event::SessionInboxEnqueued(e) => {
             let Some(request) = &e.data.request_id else {
-                return Some(News::Said(pane(&e.data.session_id)));
+                return Some(News::Waits(pane(&e.data.session_id)));
             };
             let number = e.data.message_id.get() as i64;
             return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
         }
-        Event::SessionInboxDeliveryChanged(e) => (News::Said, &e.data.session_id),
-        Event::SessionInboxDelivered(e) => (News::Said, &e.data.session_id),
-        Event::SessionInboxFailed(e) => (News::Said, &e.data.session_id),
-        Event::SessionInboxDropped(e) => (News::Said, &e.data.session_id),
-        Event::SessionExecutionStarted(e) => (News::Said, &e.data.session_id),
-        Event::SessionExecutionCompleted(e) => (News::Said, &e.data.session_id),
-        Event::SessionExecutionFailed(e) => (News::Said, &e.data.session_id),
-        Event::SessionExecutionInterrupted(e) => (News::Said, &e.data.session_id),
-        Event::SessionExecutionUnresolved(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxDelivered(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionUnresolved(e) => (News::Taken, &e.data.session_id),
         _ => return None,
     };
     Some(news(pane(session_id)))
