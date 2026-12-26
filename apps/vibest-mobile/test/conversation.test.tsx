@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
+import { ChangesScreen } from "../src/screens/changes.tsx"
 import { mount } from "./harness.tsx"
 import { previewed } from "./picked.ts"
 
@@ -16,7 +17,7 @@ const open = (sessionId: string, own?: Partial<Api>) => {
   const app = mount(own)
 
   mounted.push(app)
-  app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={sessionId} />)
+  app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={sessionId} />)
 
   return app
 }
@@ -63,6 +64,27 @@ describe("the conversation of an agent", () => {
     await user.click(await button(/^Edited src\/retry\.ts/))
 
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
+  })
+
+  it("leads from what a turn changed to all changes of the folder", async () => {
+    const app = open(DEMO.chats.retry)
+
+    await userEvent.setup().click(await button(/ · 2 files \+6 −4 · /))
+    expect(app.pushed).toEqual([`/changes/${DEMO_MACHINE}/${DEMO.chats.retry}`])
+  })
+
+  it("shows the changes of a folder file by file, each to be folded", async () => {
+    const user = userEvent.setup()
+    const app = mount()
+
+    mounted.push(app)
+    app.show(<ChangesScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await screen.findByText("2 files +6 −4")).toBeTruthy()
+    expect(screen.getByText(/const wait = Math\.min/)).toBeTruthy()
+    await user.click(await button("src/retry.ts, 3 added, 2 removed"))
+    expect(screen.queryByText(/const wait = Math\.min/)).toBeNull()
+    expect(screen.getByText(/const clock = fakeClock/)).toBeTruthy()
   })
 
   it("shows the way back to the end as soon as one has scrolled up", async () => {
@@ -360,6 +382,7 @@ describe("the conversation of an agent", () => {
     await user.click(await button("openai / GPT-6.3"))
     expect(await button("GPT-6.3 · high")).toBeTruthy()
     expect(await button("Show all 11 models")).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>("Search models").value).toBe("")
   })
 
   it("stops an agent that works", async () => {

@@ -2,11 +2,13 @@ import { Chat } from "@vibest/schema/chat"
 import { Request } from "@vibest/schema/request"
 import type { AgentStatus, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
-import { Schema, Struct } from "effect"
+import type { Vcs } from "@vibest/schema/vcs"
+import { Predicate, Schema, Struct } from "effect"
 
 import { mediaTypeOf } from "./chat.ts"
 import { modelsOf } from "./demo-stories.ts"
 import { type Delivered, type Part, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
+import { diffOf } from "./diff.ts"
 
 type ChatEvent = "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
 
@@ -322,7 +324,33 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     ]
   }
 
+  const changesOf = ({ messages }: Story): readonly Vcs.FileDiff[] => {
+    const files = new Map<string, Vcs.FileDiff>()
+
+    for (const part of messages.flatMap(({ parts }) => parts)) {
+      if (part.type !== "dynamic-tool" || part.callProviderMetadata.vibest.kind !== "edit") continue
+      const read = full.get(part.callProviderMetadata.vibest.ref)
+
+      if (read?.type !== "dynamic-tool" || read.state !== "output-available" || !Predicate.isString(read.output))
+        continue
+
+      for (const { path, added, removed } of diffOf(read.output))
+        files.set(path, { file: path, patch: read.output, additions: added, deletions: removed, status: "modified" })
+    }
+
+    return [...files.values()]
+  }
+
   const route = (method: string, path: string, query: URLSearchParams, body: string): Answered | null => {
+    if (path === "/api/vcs/diff") {
+      const asked = stories.find(({ info }) => info.sessionId === query.get("location[session]"))
+
+      if (asked === undefined) return [404, {}]
+      const { sessionId, directory } = asked.info
+
+      return [200, { location: { type: "session", sessionId, directory }, data: changesOf(asked), cursor: {} }]
+    }
+
     const [, sessionId = "", action = "", key = ""] =
       /^\/api\/(?:experimental\/)?session\/([^/]+)\/([^/]+)(?:\/([^/]+))?/.exec(path) ?? []
 
