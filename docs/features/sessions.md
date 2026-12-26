@@ -89,7 +89,9 @@ status with the git state vibestd read last (`{ type: "unknown", error: "git has
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
 arrives with its next tool call.
-After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
+After `vibest archive`, `vibest ls` omits the session. `vibest ls --stopped` includes it as `archived`.
+Use `vibest ls --stopped --archived=false` to include stopped sessions without archived ones.
+`session.list` with `stopped=true` includes archived sessions by default; `archived=false` leaves them out before paging.
 
 ## S92. What a session needs from you
 

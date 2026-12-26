@@ -49,8 +49,8 @@ type Removed = {
 
 type Project = Awaited<ReturnType<typeof piProject>>
 
-const ls = async (w: World, p: Project, all = false) =>
-  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--stopped"] : ["ls"], { cwd: p.repo, env: p.env })).data
+const ls = async (w: World, p: Project, ...flags: Array<string>) =>
+  (await w.json<{ data: Array<Listed> }>(["ls", ...flags], { cwd: p.repo, env: p.env })).data
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
@@ -319,8 +319,10 @@ const checks: ReadonlyArray<Check> = [
         )
         await archive(w, p, a)
         expect(!(await ls(w, p)).some((e) => e.sessionId === a), "ls still lists the archived subagent")
-        const gone = (await ls(w, p, true)).find((e) => e.sessionId === a)
+        const gone = (await ls(w, p, "--stopped")).find((e) => e.sessionId === a)
         expect(gone !== undefined && gone.state === "archived", `ls --stopped: ${JSON.stringify(gone)}`)
+        const unarchived = await ls(w, p, "--stopped", "--archived=false")
+        expect(!unarchived.some((e) => e.sessionId === a), "ls --stopped --archived=false lists the archived subagent")
       } finally {
         await p.close()
       }
