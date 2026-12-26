@@ -8,7 +8,7 @@ import { Cause, Context, Effect, Exit, FileSystem, Path, Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
-import { McpClient } from "./client.ts"
+import type { McpClient } from "./client.ts"
 import { ConnectError, NeedsAuthError, SessionExpiredError } from "./errors.ts"
 
 export * as McpConnection from "./connection.ts"
@@ -177,6 +177,8 @@ export const make = (input: Input): Connection => {
       state.scope = scope
       const authProvider = yield* input.authProvider.pipe(Scope.provide(scope))
       const config = input.config
+
+      const { McpClient } = yield* Effect.promise(() => import("./client.ts"))
 
       const result = yield* McpClient.connect({
         server: input.name,

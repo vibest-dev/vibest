@@ -1,6 +1,6 @@
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Result, type Schema, type Scope } from "effect"
+import { Context, Effect, Layer, Result, type Schema, Scope } from "effect"
 
 import { createLazyMcpDispatcher, mountMcpTools, type CodeModeTool } from "./codemode/mcp-bridge.ts"
 import { Mcp } from "./mcp.ts"
@@ -89,7 +89,8 @@ export const layer = Layer.effect(
     const mcp = yield* Mcp.Service
     const makeHost = yield* Host
     const builtinTools = yield* BuiltinTools
-    const engine = yield* makeHost()
+    const scope = yield* Effect.scope
+    const getEngine = yield* Effect.cached(makeHost().pipe(Scope.provide(scope)))
 
     const partitionServers = (
       servers: ReadonlyArray<string> | undefined,
@@ -138,6 +139,8 @@ export const layer = Layer.effect(
         return mcpDispatcher(server, tool, args)
       }
 
+      const engine = yield* getEngine
+
       return yield* engine.execute({
         code: request.code,
         callTool,
@@ -168,6 +171,8 @@ export const layer = Layer.effect(
         ...mounted.servers,
       ]
 
+      const engine = yield* getEngine
+
       return {
         declarations: engine.renderDeclarations(allTools),
         servers: allServers,
@@ -179,6 +184,7 @@ export const layer = Layer.effect(
     const check = Effect.fn("CodeMode.check")(function* (code: string) {
       const tools = builtinTools === undefined ? [] : (yield* builtinTools.allowlist).tools
 
+      const engine = yield* getEngine
       const problems = engine.checkToolCalls(code, tools, builtinTools === undefined ? [] : [builtinTools.namespace])
 
       return problems.length === 0 ? Result.succeed(undefined) : Result.fail(problems.join("\n"))

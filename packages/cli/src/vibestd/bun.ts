@@ -1,8 +1,6 @@
 import os from "node:os"
 
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { CodeModeRuntime } from "@vibest/codemode/service"
-import { WorkflowRuntime } from "@vibest/codemode/workflow"
 import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
@@ -16,9 +14,9 @@ import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { WorkflowScript } from "@vibest/core/workflow"
-import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
+import { McpService as Mcp } from "@vibest/mcp/service"
 import { pre } from "@vibest/plugin-builtins"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
@@ -143,9 +141,25 @@ export const replacements: LayerNode.Replacements = [
     }),
   ),
   CoreMcp.node.replace(Mcp.node),
-  CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
+  CodeMode.hostNode.replace(
+    Layer.succeed(CodeMode.Host, () =>
+      Effect.promise(() => import("@vibest/codemode/service")).pipe(
+        Effect.flatMap(({ CodeModeRuntime }) => CodeModeRuntime.make()),
+      ),
+    ),
+  ),
   WorkflowScript.node.replace(
-    Layer.succeed(WorkflowScript.Service, { check: WorkflowRuntime.check, run: WorkflowRuntime.run }),
+    Layer.effect(
+      WorkflowScript.Service,
+      Effect.gen(function* () {
+        const runtime = yield* Effect.cached(Effect.promise(() => import("@vibest/codemode/workflow")))
+
+        return {
+          check: (code) => Effect.map(runtime, ({ WorkflowRuntime }) => WorkflowRuntime.check(code)),
+          run: (code, start) => Effect.flatMap(runtime, ({ WorkflowRuntime }) => WorkflowRuntime.run(code, start)),
+        }
+      }),
+    ),
   ),
   AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
   VibestApiTools.httpConnectorNode.replace(platformNode),

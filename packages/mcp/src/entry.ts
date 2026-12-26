@@ -12,13 +12,12 @@ import { ChildProcessSpawner } from "effect/process"
 
 import type { McpClient } from "./client.ts"
 import { McpCredential } from "./credential.ts"
+import { resolveCwd } from "./cwd.ts"
 import * as Helpers from "./helpers.ts"
 import { toolAllowed, toToolInfo } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
-import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
 import { McpSecrets } from "./secrets.ts"
-import { McpStdio } from "./stdio.ts"
 
 export interface ServerEntry {
   readonly name: McpSchema.ServerName
@@ -72,7 +71,7 @@ export const fingerprintFor = (
 ): string =>
   McpMetadataCache.computeFingerprint({
     config,
-    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(home, directory, config.directory) }),
+    ...(config.type === "local" && { resolvedCwd: resolveCwd(home, directory, config.directory) }),
     ...(credentialId !== undefined && { credentialId }),
   })
 
@@ -203,6 +202,7 @@ export const entryAuthProvider = Effect.gen(function* () {
         Effect.orElseSucceed(() => config.headers),
       )
 
+      const { McpOAuth } = yield* Effect.promise(() => import("./oauth.ts"))
       const fetchFn = yield* McpOAuth.loggedFetch({ server: name, serverUrl: config.url, customHeaders })
 
       return yield* McpOAuth.connectProvider({ server: name, config, fetchFn })
@@ -254,7 +254,7 @@ export const createServerEntry = (
           }
         }
 
-        const resolvedCwd = McpStdio.resolveCwd(ctx.home, directory, config.directory)
+        const resolvedCwd = resolveCwd(ctx.home, directory, config.directory)
 
         return {
           key: McpPool.key({
