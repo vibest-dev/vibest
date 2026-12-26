@@ -1,7 +1,7 @@
 //! The projects on screen, each in a rounded pane of its own under the row of its tabs: how they stand beside and above
 //! each other, which of them is in use, and what a drag of one does there.
 
-use rune::{Cursor, Cx, El, PayloadHover, PointerButton, PointerEvent, Transition, Tx, col, el, row, text};
+use rune::{Cursor, Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
@@ -10,10 +10,7 @@ use vibest_state::split_layout::{Area, Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, movable, place, takes};
-use vibest_ui::style::{
-    BAR_HEIGHT, BODY, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT, META_MEDIUM,
-    RADIUS_SMALL, ROW_HEIGHT,
-};
+use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -224,36 +221,7 @@ fn panels(
         }));
     }
     let panels = el().absolute(-GAP / 2., -GAP / 2.).size(room.0, room.1).children(parts);
-    let project = group.key.clone();
-    let hint = app[&PANES]
-        .refused
-        .as_ref()
-        .filter(|(over, _, _)| *over == project)
-        .map(|(_, x, y)| {
-            row()
-                .key("cannot-drop")
-                .absolute((x - 48.).clamp(0., (w - 120.).max(0.)), (y - 40.).max(0.))
-                .h(ROW_HEIGHT)
-                .px(CONTROL_INSET_X)
-                .center_y()
-                .radius(RADIUS_SMALL)
-                .fill(p.solid)
-                .child(text("Can't drop here").font(META_MEDIUM).color(p.solid_foreground))
-        });
-    let over = project.clone();
-    let panels = panels
-        .accepts_payload(move |_: &App, payload| {
-            payload
-                .downcast_ref::<split::Moved>()
-                .is_some_and(|moved| moved.project != project)
-        })
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-            let at = hover.point();
-            tx.set_cursor(at.map(|_| Cursor::NotAllowed));
-            app[&PANES].refused = at.map(|at| (over.clone(), at.x, at.y));
-        })
-        .on_payload_drop_as(|_: &mut App, _: &split::Moved, _, _| {});
-    el().child(panels).children(hint)
+    el().child(panels)
 }
 
 /// The project over its tabs, by which it is moved.

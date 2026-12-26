@@ -82,20 +82,15 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
 }
 
 pub fn target(app: &App, frame: El, project: &str, id: &str, pane: &str, p: &Palette) -> El {
-    let own = project.to_owned();
     let (project, over, onto) = (project.to_string(), id.to_string(), id.to_string());
     takes(
         app,
-        frame.accepts_payload(move |_: &App, payload| {
-            payload
-                .downcast_ref::<Moved>()
-                .is_some_and(|moved| moved.project == own)
-        }),
+        frame,
         &format!("pane-{pane}"),
         p,
         move |app, moved: &Moved, side| {
             let layout = app[&STORE].terminal_layout(&project)?;
-            if !layout.accepts(&moved.part, &over, side) {
+            if project != moved.project || !layout.accepts(&moved.part, &over, side) {
                 return None;
             }
             Some(match (&moved.part, side) {
