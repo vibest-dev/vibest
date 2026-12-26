@@ -1,0 +1,26 @@
+packages/server/src/observability.ts
+  s_4e5a1fd5782d95::t_1902d6ede67858 1-9,11-15
+  s_4e5a1fd5782d95::t_bdaac6ac437dd3 35-38,42,49,55-60,67,69-85,88-89,92-93,99
+  s_4e5a1fd5782d95::t_6f6c613fdac3bf 10,68,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5327272b0d6812314a67a73608a40dd79e8d3ed1",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1902d6ede67858": 2,
+    "t_6f6c613fdac3bf": 2,
+    "t_bdaac6ac437dd3": 2
+  }
+}
