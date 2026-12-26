@@ -43,7 +43,7 @@
   "expect": [
     "any(.elements[]; .text == \"Archive Helper B?\")",
     "any(.elements[]; (.text // \"\") | contains(\"1 waiting message it has not taken\") and contains(\"Also check the tests\") and (contains(\"ses_000000000016FixtureFixture\") | not) and (contains(\"--yes\") | not))",
-    "any(.elements[]; .key == \"question-yes\" and .text == \"Drop and archive\" and .focused)",
+    "any(.elements[]; .key == \"question-yes\" and .label == \"Drop and archive\" and .focused)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")"
   ]
 }

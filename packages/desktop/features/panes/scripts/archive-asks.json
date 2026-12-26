@@ -30,6 +30,6 @@
   "expect": [
     "any(.elements[]; .text == \"Archive Reviewer?\")",
     "any(.elements[]; .text == \"The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Its worktree is removed when nothing in it is unsaved, and kept otherwise.\")",
-    "any(.elements[]; .key == \"question-yes\" and .text == \"Archive\" and .focused)"
+    "any(.elements[]; .key == \"question-yes\" and .label == \"Archive\" and .focused)"
   ]
 }
