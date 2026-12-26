@@ -355,6 +355,7 @@ needs no path on the machine that runs the agent. vibestd writes them to a folde
 `<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
 `<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+`session.launch` takes them with a first prompt ([S90](entry.md#s90-a-first-prompt-vibest----prompt)).
 
 The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.

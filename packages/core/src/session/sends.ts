@@ -10,9 +10,8 @@ import { type Answered, TAKEN_BACK } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
-import { type Attachment, Attachments } from "./attachments.ts"
+import { type Attachment, Attachments, withFiles } from "./attachments.ts"
 import { SessionLocks } from "./locks.ts"
-import { withAttachments } from "./replies.ts"
 import { SessionStore, requireSession } from "./store.ts"
 
 export * as Sends from "./sends.ts"
@@ -49,17 +48,10 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const said = secrets.redact(text)
-
-    const withFiles = (messageId: number) =>
-      attachments.add(session, files, messageId).pipe(
-        Effect.map((paths) => withAttachments(said, paths)),
-        Effect.orDie,
-      )
 
     const sent = yield* inboxStore.sendOnce(
       id,
-      files.length === 0 ? said : withFiles,
+      withFiles(attachments, session, files)(secrets.redact(text)),
       sender,
       request,
       delivery,
