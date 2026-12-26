@@ -481,6 +481,52 @@ describe("Transcript turns", () => {
       }).pipe(Effect.ensuring(Effect.sync(() => (disk.hasRecord = true))), Effect.provide(layer)),
   )
 
+  it.effect("a photo, a handoff and a waiting file show the same on the newest page and on an older one", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, send, deliver } = yield* start
+      yield* deliver([(yield* inbox.untakenTask(S))!.id])
+      const input = withTask("You are general.", noticeEnvelope("This session was handed over to you."))
+      yield* store.switchCarrier(S, { harness: "pi", runtime: "herdr", actor: { type: "user" } }, input, "handed off")
+      const [handoff] = yield* inbox.pendingInbox(S)
+      const asked = withAttachments("What is wrong here?", ["/vibest/ses/files/3/shot.png"])
+      const photo = yield* send(asked)
+      yield* deliver([handoff!.id, photo.id])
+      say("user", 100_500, text(input))
+      say("assistant", 100_600, text("Ready."))
+      say("user", 100_700, text(asked))
+      say("assistant", 100_800, text("A brace is missing."))
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, execution, "completed")
+      yield* store.startExecution(S, 300_000)
+      say("user", 300_500, text("Now the docs"))
+      say("assistant", 301_000, text("On it."))
+      const notes = yield* send(withAttachments("Use these", ["/vibest/ses/files/4/notes.txt"]))
+
+      const told = (messages: ReadonlyArray<T.InboxMessage> = []) =>
+        messages.map(({ messageId, text: value, files, delivery }) => [
+          messageId,
+          value,
+          files?.map(({ filename }) => filename),
+          delivery,
+        ])
+
+      const whole = yield* transcript.page(S, { limit: 50 })
+      assert.deepStrictEqual(told(whole.messages.flatMap(({ metadata }) => metadata.delivered ?? [])), [
+        [handoff!.id, "This session was handed over to you.", undefined, undefined],
+        [photo.id, "What is wrong here?", ["shot.png"], undefined],
+      ])
+      assert.deepStrictEqual(told(whole.waiting), [[notes.id, "Use these", ["notes.txt"], "queue"]])
+
+      const newest = yield* transcript.page(S, { limit: 2 })
+      assert.deepStrictEqual(newest.messages, whole.messages.slice(-2))
+      assert.deepStrictEqual(newest.waiting, whole.waiting)
+
+      const older = yield* transcript.page(S, { before: newest.cursor.before!, limit: 4 })
+      assert.deepStrictEqual(older.messages, whole.messages.slice(0, 4))
+      assert.isUndefined(older.waiting)
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("a handoff to a harness that gets its instructions in the prompt shows as the handoff alone", () =>
     Effect.gen(function* () {
       const { store, inbox, transcript, deliver } = yield* start

@@ -88,7 +88,7 @@ const transcriptOf = (harness: LoadedHarness, undeliveredTo: InboxStore.Interfac
             }) as never,
         }),
         Layer.mock(InboxStore.Service, { undeliveredTo }),
-        Layer.mock(Attachments.Service, { shown: (_, { text }) => Effect.succeed({ text, files: [] }) }),
+        Layer.mock(Attachments.Service, { shown: (_session, { text }) => Effect.succeed({ text, files: [] }) }),
         Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
         harnessLayer(),
         ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),

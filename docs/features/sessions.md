@@ -446,11 +446,11 @@ command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+The files the person sent with a message are its `files` (S95). A steer that
 began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
 first prompt, is left out, read or waiting; the answer to it stays.
-The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other
 until a later message is delivered. Older pages have no `waiting`.
