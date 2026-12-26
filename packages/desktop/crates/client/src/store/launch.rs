@@ -3,16 +3,16 @@
 //! Opening a session: the start page of a project, and the wait for a session that was started here.
 
 use serde_json::json;
-use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched, IssueInfo};
+use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
 use vibest_api::{Error, Target};
 use vibest_state::groups::ProjectMember;
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
 use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
-use super::{Event, Page, Store, issues, session_of};
+use super::{Event, Page, Store, session_of};
 use crate::work::Job;
 
 /// The runtime whose terminals this window shows.
@@ -38,8 +38,8 @@ pub struct Task {
     /// What it is about, I-12, #12 or a branch, and its title: the name of the tab.
     pub name: String,
     pub words: String,
-    /// The issue it is about, and where that is. The session is linked to it.
-    pub issue: Option<(Target, IssueInfo)>,
+    /// The issue it is about. The session is linked to it.
+    pub issue: Option<IssueRef>,
 }
 
 /// A place for a new pane: on a side of another one, in a tab of a project.
@@ -163,13 +163,15 @@ impl Store {
         self.derive_project();
     }
 
-    /// Opens the start page of the project on screen with a task in its box: for an issue, a pull request or a branch.
-    pub fn open_start_with(&mut self, name: String, words: String, issue: Option<&IssueInfo>) {
+    /// Opens the start page of the project on screen with a task in its box: for a pull request, a branch or an issue, whose
+    /// machine it starts on.
+    pub fn open_start_with(&mut self, name: String, words: String, issue: Option<IssueRef>) {
         let Some((group, data)) = self.group().zip(self.project()) else {
             return;
         };
-        let (project, on) = (group.key.clone(), data.member.place.environment_id.clone());
-        let issue = issue.map(|issue| (issues::target(data), issue.clone()));
+        let here = &data.member.place.environment_id;
+        let on = issue.as_ref().map_or(here, |at| &at.environment_id).clone();
+        let project = group.key.clone();
         self.open_start(&project, Some(&on));
         if let Some(start) = self.starts.iter_mut().find(|start| start.request.key == project) {
             start.task = Some(Task { name, words, issue });
@@ -236,8 +238,8 @@ impl Store {
         let (name, issue) = task.map(|task| (task.name, task.issue)).unzip();
         let job = self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
             let launched = answer?;
-            if let Some((target, issue)) = issue.flatten() {
-                store.link_issue(target, &issue, &on, &launched.session_id);
+            if let Some(at) = issue.flatten() {
+                store.link_issue(at, &on, &launched.session_id);
             }
             Ok(())
         })?;

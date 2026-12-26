@@ -7,7 +7,7 @@ use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -66,12 +66,15 @@ impl Store {
 
     /// The remote of a repository of a place, such as `github.com/owner/name`; None without one.
     pub fn remote_of(&self, place: &Place, repository: &str) -> Option<&str> {
-        let mut members = self.group()?.members.iter();
-        let is_there = |member: &&ProjectMember| {
-            member.place.environment_id == place.environment_id && member.project.id() == place.project_id
-        };
-        let mut repositories = members.find(is_there)?.project.project.repositories.iter();
+        let member = self.member_at(&place.environment_id, &place.project_id)?;
+        let mut repositories = member.project.project.repositories.iter();
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
+    /// The part of the project on screen that is on a machine.
+    pub(super) fn member_at(&self, environment_id: &str, project_id: &str) -> Option<&ProjectMember> {
+        let mut members = self.group()?.members.iter();
+        members.find(|member| member.place.environment_id == environment_id && member.project.id() == project_id)
     }
 
     /// The panel of the project on screen.
@@ -222,19 +225,14 @@ impl Store {
         self.picks.insert(project, key);
     }
 
-    /// Shows this issue in Issues.
-    pub fn show_issue(&mut self, issue_id: &str) {
-        self.issue = Some(issue_id.into());
-        self.show_tab(PanelTab::Issues);
-    }
-
-    /// The issue to show, until `issue_shown`: a new one is listed a little after something led to it.
-    pub fn leads_to_issue(&self) -> Option<&str> {
-        self.issue.as_deref()
-    }
-
-    pub fn issue_shown(&mut self) {
-        self.issue = None;
+    /// Opens the page of an issue of the project on screen. One that is not kept gives way to the next.
+    pub fn show_issue(&mut self, at: &IssueRef) {
+        let page = PanelFile {
+            path: at.issue_id.clone(),
+            issue: Some(at.clone().into()),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(page), false);
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

@@ -14,6 +14,11 @@
     {
       "t": 1.1,
       "type": "tap",
+      "key": "panel-full"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
       "key": "issues-view"
     }
   ],
