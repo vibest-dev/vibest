@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The walk on a rented Mac of the Grok Build cloud, the second way when GitHub has no Mac: walk-cloud.sh tools | build |
-# start chat | wait | pictures. That machine has a screen of 1280 x 800 and gives back only what its agent reads.
+# start flow chat | wait | pictures. That machine has a screen of 1280 x 800 and gives back only what its agent reads.
 set -uo pipefail
 [ "${CI:-}" = true ] && [ "$(uname -sm)" = "Darwin arm64" ] || { echo "Only on a Mac that is thrown away (CI=true)."; exit 1; }
 export PATH=/tmp/zig:$HOME/rune-cli/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH ZIG=/tmp/zig/zig OUT=$PWD/walk-out
@@ -42,17 +42,19 @@ build)
   ;;
 start)
   export SIZE=1270x740
-  perl -MPOSIX -e 'fork and exit; POSIX::setsid(); exec @ARGV' bash -c 'bash walk.sh "$1"; echo "THE WALK IS OVER, exit $?"' walk "$2" > "$OUT/walk.txt" 2>&1 < /dev/null
+  shift
+  perl -MPOSIX -e 'fork and exit; POSIX::setsid(); exec @ARGV' bash -c 'bash walk.sh "$@"; echo "THE WALK IS OVER, exit $?"' walk "$@" > "$OUT/walk.txt" 2>&1 < /dev/null
   ;;
 wait)
-  for _ in $(seq 32); do grep -q "THE WALK IS OVER" "$OUT/walk.txt" && break; sleep 15; done
-  grep -E '^####|>>|OVER|FAILED|rror:' "$OUT/walk.txt" | tail -40
+  for _ in $(seq 16); do grep -q "THE WALK IS OVER" "$OUT/walk.txt" && break; sleep 15; done
+  grep -E '^####|>>|OVER|FAILED|rror:' "$OUT/walk.txt" | tail -6
   ;;
 pictures)
-  cat "$OUT/table.md"
-  grep -vE '^## ' "$OUT/walk.txt" | cut -c1-220 | tail -400
+  cat "$OUT"/table*.md
+  grep -vE '^## |^rune:' "$OUT/walk.txt" | cut -c1-260 > /tmp/walk-log.txt
+  mkdir -p /tmp/log && split -b 9000 /tmp/walk-log.txt /tmp/log/part- && ls /tmp/log
   mkdir -p /tmp/pic /tmp/b64
-  for name in ${PICTURES:-claude-sent-now-answered claude-command-done claude-skill claude-turn-failed claude-command-failed claude-named pi-command-done pi-skill pi-turn-failed pi-command-failed pi-named opencode-command-done opencode-skill opencode-turn-failed opencode-command-failed opencode-models-searched grok-asks-narrow grok-turn-failed grok-named grok-narrow agy-asks-narrow agy-turn-failed agy-named agy-narrow 99-screen}; do
+  for name in ${PICTURES:-claude-writes claude-reads-further-up claude-back-at-the-end claude-writes-after-the-terminal claude-written claude-turn-failed claude-file-with-plus claude-pinyin claude-skill pi-writes pi-reads-further-up pi-back-at-the-end pi-writes-after-the-terminal pi-written pi-turn-failed pi-file-with-plus pi-pinyin pi-skill opencode-writes opencode-reads-further-up opencode-back-at-the-end opencode-writes-after-the-terminal opencode-written opencode-turn-failed opencode-file-with-plus opencode-pinyin opencode-skill grok-asks-narrow grok-permission-in-terminal grok-turn-failed grok-file-with-plus-sent grok-send-now-at-the-end-4 grok-named agy-asks-narrow agy-permission-in-terminal agy-turn-failed agy-file-with-plus-sent agy-send-now-at-the-end-4 agy-named screen-claude-files-path screen-claude-pinyin screen-opencode-files-path screen-opencode-pinyin 99-screen}; do
     file=$(find "$OUT" -name "*$name.png" | head -1)
     [ -n "$file" ] || { echo "no picture $name"; continue; }
     sips -Z 1200 -s format heic -s formatOptions 16 "$file" --out "/tmp/pic/$name.heic" > /dev/null
