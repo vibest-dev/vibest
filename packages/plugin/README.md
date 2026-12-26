@@ -202,7 +202,7 @@ with the new options. vibest does not validate it.
 
 ### `session.hook("start.before")`
 
-Fires before every new agent session starts in this environment (`vibest run`, or the entry session's first start),
+Fires before every new agent session starts in this environment (`vibest run`, or the main agent's first start),
 and decides the harness, provider and model. It does not fire on a resume (`vibest --continue`, `--resume`, the
 restart of an existing session) or on `vibest handoff`: those keep the session's stored harness, provider and model,
 changed only by the request's own flags. A new session receives the `prompt` decided by the hook, including a new

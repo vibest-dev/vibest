@@ -207,7 +207,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.include(renderMarkdownReport(dummySuite), "children=`0`")
   })
 
-  it("waits for every session in the world, not the entry agent going idle", () => {
+  it("waits for every session in the world, not the main agent going idle", () => {
     const entry = { sessionId: "entry", state: "open", execution: null }
 
     assert.strictEqual(worldSettled([entry], "entry"), false)
