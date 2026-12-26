@@ -22,9 +22,6 @@ import {
   Stream,
   type Schema,
 } from "effect"
-import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
-import { ChildProcessSpawner } from "effect/process"
 
 import { McpCredential } from "./credential.ts"
 import { home } from "./cwd.ts"
@@ -43,6 +40,7 @@ import {
 import { decodeServerName, deleteServer, insertServer, parseServerName, verifySkillDigest } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuthCallback } from "./oauth-callback.ts"
+import type { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
 
 export * as McpService from "./service.ts"
@@ -108,22 +106,15 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const credentials = yield* Credential.Service
   const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
-  const oauthCallbacks = yield* McpOAuthCallback.Service
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const secrets = yield* Secret.Service
-  const contextFetch = yield* FetchHttpClient.Fetch
-  const random = yield* SecureRandom.SecureRandom
+
+  const oauthServices = yield* Effect.context<Effect.Services<ReturnType<typeof McpOAuth.makeAuthorizer>>>()
+
   const root = yield* Effect.scope
 
   const authorize = (name: string, config: McpSchema.RemoteServerConfig) =>
     Effect.promise(() => import("./oauth.ts")).pipe(
       Effect.flatMap(({ McpOAuth }) => McpOAuth.makeAuthorizer().pipe(Effect.flatMap((run) => run(name, config)))),
-      Effect.provideService(McpOAuthCallback.Service, oauthCallbacks),
-      Effect.provideService(Credential.Service, credentials),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      Effect.provideService(Secret.Service, secrets),
-      Effect.provideService(FetchHttpClient.Fetch, contextFetch),
-      Effect.provideService(SecureRandom.SecureRandom, random),
+      Effect.provideContext(oauthServices),
     )
 
   const servers = yield* Scope.fork(root, "parallel")

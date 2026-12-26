@@ -57,6 +57,8 @@ const dropEnv = (names: ReadonlyArray<string>) => {
   for (const name of names) delete process.env[name]
 }
 
+const workflowRuntime = Effect.promise(() => import("@vibest/codemode/workflow"))
+
 export const platformNode = LayerNode.make({ name: "@vibest/cli/Platform", layer: services, deps: [] })
 
 export const replacements: LayerNode.Replacements = [
@@ -150,17 +152,10 @@ export const replacements: LayerNode.Replacements = [
     ),
   ),
   WorkflowScript.node.replace(
-    Layer.effect(
-      WorkflowScript.Service,
-      Effect.gen(function* () {
-        const runtime = yield* Effect.cached(Effect.promise(() => import("@vibest/codemode/workflow")))
-
-        return {
-          check: (code) => Effect.map(runtime, ({ WorkflowRuntime }) => WorkflowRuntime.check(code)),
-          run: (code, start) => Effect.flatMap(runtime, ({ WorkflowRuntime }) => WorkflowRuntime.run(code, start)),
-        }
-      }),
-    ),
+    Layer.succeed(WorkflowScript.Service, {
+      check: (code) => Effect.map(workflowRuntime, ({ WorkflowRuntime }) => WorkflowRuntime.check(code)),
+      run: (code, start) => Effect.flatMap(workflowRuntime, ({ WorkflowRuntime }) => WorkflowRuntime.run(code, start)),
+    }),
   ),
   AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
   VibestApiTools.httpConnectorNode.replace(platformNode),
