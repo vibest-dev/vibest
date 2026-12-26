@@ -1,0 +1,17 @@
+{
+  "ref": "d87db2cf416cc17d38bfbae90b5287129beb8809",
+  "pages": [
+    "details-scroll",
+    "chat-more",
+    "chat-progress"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "details-scroll.yaml": "appId: dev.vibest.mobile\n---\n- runFlow: common/demo.yaml\n- runFlow:\n    file: common/chat.yaml\n    env:\n      CHAT: ses_000000000005DemoDemoDemoDe\n- extendedWaitUntil:\n    visible:\n      id: progress\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn: About this agent\n- takeScreenshot: a1-about-at-once\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: a2-about-later\n- tapOn: Close\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: progress\n- takeScreenshot: b1-line-at-once\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: b2-line-later\n- tapOn: Close\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn: About this agent\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: c-about-again\n"
+  }
+}
