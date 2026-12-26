@@ -123,16 +123,12 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
-    // A vibestd that does not say what waits is not one where nothing does.
-    let waiting = defs["SessionTranscript"]["properties"]["waiting"].take();
-    defs["SessionTranscript"]["properties"]["waiting"] = serde_json::json!({ "anyOf": [waiting, { "type": "null" }] });
-
     // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
     defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
     defs["SessionInfo"]["properties"]["remoteParent"] = serde_json::json!({ "$ref": "#/$defs/SessionRef" });
 
     let event_kinds = kinds(&defs["Event"]);
-    let part_kinds = kinds(&defs["SessionTranscriptPart"]);
+    let part_kinds = kinds(&defs["SessionMessagePart"]);
     hoist_union_members(&mut defs);
 
     let root = serde_json::json!({ "$schema": "http://json-schema.org/draft-07/schema#", "$defs": defs });

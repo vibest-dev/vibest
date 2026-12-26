@@ -562,7 +562,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       SessionNotFound,
       Command.CommandNotFound,
       Command.CommandNeedsTerminal,
-      FilesTooLarge,
+      Session.FilesTooLarge,
       ...LINE_ERRORS,
     ],
   }).pipe(
