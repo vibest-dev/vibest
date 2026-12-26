@@ -95,8 +95,15 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
   const over = endedAt !== null
   const steps = items.filter(isWork).length
   const lastText = items.findLastIndex(({ type }) => type === "text")
-  const answerAt = outcome === "done" || lastText > items.findLastIndex(isWork) ? lastText : -1
-  const answer = items[answerAt]
+  const afterWork = items.findLastIndex(isWork) + 1
+  const lastWords = outcome === "done" ? lastText : items.length
+  const answerFrom = lastText >= afterWork ? afterWork : lastWords
+
+  const answer = items
+    .slice(Math.max(answerFrom, 0))
+    .flatMap((item) => (item.type === "text" ? [item.text] : []))
+    .join("\n\n")
+
   const filesAt = items.findLastIndex((item) => item.type === "files" && !item.sent)
   const took = over && endedAt - startedAt >= WORTH_SAYING ? duration(endedAt - startedAt) : null
   const worked = workedKey(turn)
@@ -110,7 +117,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
       case "thought":
         return true
       case "text":
-        return at !== answerAt
+        return at < answerFrom
       case "files":
         return !item.sent && at !== filesAt
       case "message":
@@ -175,13 +182,13 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
     rows.push({ key: `${turn.id}/failed`, inside: false, line: { type: "failed", why: turn.failure } })
 
   const well = outcome === "done" || outcome === "continued"
-  const says = folds || (well && answer === undefined) ? null : wentOf(turn, took)
+  const says = folds || (well && answer === "") ? null : wentOf(turn, took)
 
-  if (over && (says !== null || answer !== undefined || result.files > 0))
+  if (over && (says !== null || answer !== "" || result.files > 0))
     rows.push({
       key: `${turn.id}/end`,
       inside: false,
-      line: { type: "ended", took: says, result, answer: answer?.type === "text" ? answer.text : null },
+      line: { type: "ended", took: says, result, answer: answer === "" ? null : answer },
     })
 
   return [...rows, ...notes]

@@ -157,6 +157,13 @@ describe("the lines of a turn", () => {
     expect(before[2]!.line).toMatchObject({ took: "57s" })
   })
 
+  it("keeps an answer in sight when the agent adds a word to it after a command in its background ended", () => {
+    const rows = turnRows(turn([tool("s1", "command", "ls"), text("I can see it.")], fact(20_000)), NONE)
+
+    expect(keys(rows)).toEqual(["m", "turn-1/worked", "a/1", "a/2", "turn-1/end"])
+    expect(rows.at(-1)!.line).toMatchObject({ type: "ended", answer: "I can see it.\n\nDone." })
+  })
+
   it("says no time for less than a second", () => {
     expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toEqual({
       type: "worked",
