@@ -438,7 +438,7 @@ describe("the event stream with remote environments", () => {
           })
 
         yield* asked()
-        const refused = yield* Effect.flip(asked(newSessionId()))
+        const refused = yield* Effect.flip(asked(Session.Id.make(newSessionId())))
         assert.strictEqual(refused._tag, "EnvironmentIncompatible")
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
