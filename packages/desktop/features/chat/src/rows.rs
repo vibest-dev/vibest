@@ -39,7 +39,7 @@ pub enum Line {
         /// How long it took, where no other line says it.
         took: Option<String>,
         result: TurnResult,
-        /// The agent's last words, to copy, after the id of their item.
+        /// The agent's answer, to copy, after the id of its last item.
         answer: Option<(String, String)>,
     },
     /// What the agent does now.
@@ -60,14 +60,16 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         line,
     };
     let items = &turn.items;
-    let last_step = items
+    let after_steps = items
         .iter()
-        .rposition(|item| matches!(item, Item::Step(step) if !step.is_own));
-    // One that did not come to its end has an answer only when it still said something after its last step.
-    let answer = items
-        .iter()
-        .rposition(|item| matches!(item, Item::Text { .. }))
-        .filter(|at| turn.outcome == Outcome::Done || last_step.is_none_or(|step| step < *at));
+        .rposition(|item| matches!(item, Item::Step(step) if !step.is_own))
+        .map_or(0, |step| step + 1);
+    let last_words = items.iter().rposition(|item| matches!(item, Item::Text { .. }));
+    // The answer is all it said after its last step, or its last words when a turn that came to its end has none there.
+    let answer_from = match last_words {
+        Some(at) if at < after_steps && turn.outcome == Outcome::Done => at,
+        _ => after_steps,
+    };
     let files = items.iter().rposition(|item| matches!(item, Item::Files { .. }));
     let steps = items
         .iter()
@@ -76,7 +78,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let folds = |at: usize| match &items[at] {
         Item::Step(step) => !step.is_own,
         Item::Reasoning { .. } => true,
-        Item::Text { .. } => Some(at) != answer,
+        Item::Text { .. } => at < answer_from,
         // The last picture belongs to the answer: it was made for it, or shows how things are now.
         Item::Files { .. } => Some(at) != files,
         Item::Message(_) | Item::Note { .. } => false,
@@ -149,10 +151,11 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             .map(|(id, why)| row(format!("{}/failed", turn.id), Line::Failed(id, why))),
     );
     rows.extend(took.and_then(|_| {
-        let answer = answer.and_then(|at| match &items[at] {
+        let said = items[answer_from..].iter().filter_map(|item| match item {
             Item::Text { id, text } => Some((id.clone(), text.clone())),
             _ => None,
         });
+        let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result.files == 0;
@@ -316,6 +319,19 @@ mod tests {
         let rows = turn_rows(&turn, |key| key == "s1/group");
         assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
         assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn all_that_is_said_after_the_last_step_is_the_answer() {
+        let says = |text: &str| json!({ "type": "text", "text": text });
+        let step = tool("s1", "command", "ls", "output-available");
+        let turn = turn(&[says("I look."), step, says("I can see it.")], Some(20_000));
+        let rows = turn_rows(&turn, |_| false);
+        assert_eq!(keys(&rows), ["m", "turn-1/worked", "a/2", "a/3", "turn-1/end"]);
+        let Line::Ended { answer, .. } = &rows[4].line else {
+            panic!("{:?}", rows[4])
+        };
+        assert_eq!(answer, &Some(("a/3".into(), "I can see it.\n\nDone.".into())));
     }
 
     #[test]
