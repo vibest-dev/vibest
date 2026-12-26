@@ -52,6 +52,32 @@ describe("the conversation of an agent", () => {
     expect(DRAFTS.read(DEMO.chats.failed)).toBe("")
   })
 
+  it("shows at once what was read before, also while the computer cannot be reached", async () => {
+    let away = false
+
+    const app = mount({
+      transcript: async (...asked) => {
+        if (away) throw new Error("The computer cannot be reached")
+
+        return app.api.transcript(...asked)
+      },
+    })
+
+    mounted.push(app)
+
+    const show = () =>
+      app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.retry} />)
+
+    const first = show()
+
+    await screen.findByText(/The test measured real time/)
+    expect(screen.getByRole("button", { name: "Vibest: Check the three callers finished" })).toBeTruthy()
+    first.unmount()
+    away = true
+    show()
+    expect(screen.getByText(/The test measured real time/)).toBeTruthy()
+  })
+
   it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
     const user = userEvent.setup()
 
