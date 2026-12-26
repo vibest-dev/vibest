@@ -7,6 +7,7 @@ import type { LastSeen } from "@vibest/app-api/fleet"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { Banner } from "../src/banner.tsx"
+import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { AskScreen } from "../src/screens/ask.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
@@ -432,8 +433,20 @@ describe("phone app", () => {
     app.show(<HomeScreen />)
     await screen.findByText("Approve the web UI spec?")
     expect((await button("Spec writer")).getAttribute("aria-valuetext")).toBe(
-      "Needs you, vibest · Mac mini, Approve the web UI spec?",
+      "Idle, vibest · Mac mini, Approve the web UI spec?",
     )
+  })
+
+  it("shows what an agent asks in its row, and not the words that were not sent", async () => {
+    DRAFTS.write(DEMO.specWriter, "Also look at the")
+    open().show(<HomeScreen />)
+    await screen.findByText("Approve the web UI spec?")
+
+    const row = await button("Spec writer")
+
+    expect(row.textContent).toContain("Approve the web UI spec?")
+    expect(row.textContent).not.toContain("Draft")
+    DRAFTS.write(DEMO.specWriter, "")
   })
 
   it("does not count what a sleeping computer asked before", async () => {

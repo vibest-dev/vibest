@@ -1,11 +1,12 @@
 import { useUnsentText } from "@vibest/app-api/draft"
-import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
+import { isAsking } from "@vibest/state/project-focus"
+import type { InboxGroup } from "@vibest/state/project-status"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
 import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { DRAFTS } from "./chat/drafts.ts"
-import { type AgentLine, firstLine } from "./home.ts"
+import { type AgentLine, firstLine, inboxOf } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
 import { useRowLink } from "./list-place.ts"
 import { HarnessIcon, harnessName, toneOf } from "./marks.tsx"
@@ -116,8 +117,8 @@ export function AgentRow({
   const { title, environmentId, projectId, sessionId, harness, activeAt } = session.session
   const link = useRowLink(agentHref(environmentId, projectId, sessionId))
   const status = shownStatus(session)
-  const tone = old ? "idle" : toneOf(status)
-  const waits = !old && agentInbox(session) === "needs-you"
+  const tone = old ? "idle" : toneOf(isAsking(session) && status !== "error" ? "blocked" : status)
+  const waits = !old && inboxOf(line) === "needs-you"
   const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
   const draft = !waits && unsent !== ""
 
