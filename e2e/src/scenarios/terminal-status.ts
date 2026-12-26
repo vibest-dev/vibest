@@ -222,6 +222,26 @@ export const statusCore = async (
       permissions: { defaultMode: "default", disableAutoMode: "disable", ask: ["Bash"] },
     }),
   )
+
+  const offered = {
+    capabilities: { input: ["text", "image"], reasoning: { supported: true, effort: ["low", "high"] } },
+    limit: { context: 100_000, output: 1_000 },
+  }
+
+  await fs.writeFile(
+    env.OPENCODE_CONFIG,
+    JSON.stringify({
+      providers: {
+        fake: {
+          name: "Fake",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: { baseURL: model.url + "/v1", apiKey: "fake" },
+          models: { m: { name: "M", ...offered }, m2: { name: "M2", ...offered } },
+        },
+      },
+      model: "fake/m",
+    }),
+  )
   await fs.copyFile(path.join(checkout, "e2e/src/fixtures/status-pty.py"), path.join(w.root, "status-pty.py"))
   const plugin = path.join(w.vibestHome, "plugins/status-runtime.ts")
 
