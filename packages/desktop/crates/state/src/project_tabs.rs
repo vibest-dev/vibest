@@ -264,8 +264,8 @@ impl ProjectTabList {
             self.layout.focused_mut().tabs.push(tab);
         }
     }
-    fn select(&mut self, key: String) {
-        if let Some(id) = self.place(&key).map(str::to_owned) {
+    fn reveal(&mut self, key: &str) {
+        if let Some(id) = self.place(key).map(str::to_owned) {
             if let Some(shown) = self
                 .layout
                 .tree
@@ -276,10 +276,13 @@ impl ProjectTabList {
                 self.layout.tree.toggle_zoom(&shown);
             }
             self.layout.tree.focus(&id);
-            self.layout.focused_mut().choose(&key);
-            self.mru.retain(|used| *used != key);
-            self.mru.insert(0, key);
+            self.layout.focused_mut().choose(key);
         }
+    }
+    fn select(&mut self, key: String) {
+        self.reveal(&key);
+        self.mru.retain(|used| *used != key);
+        self.mru.insert(0, key);
     }
     fn cap(&mut self, max: usize) {
         while self.entries().count() > max.max(1) {
@@ -296,6 +299,7 @@ impl ProjectTabList {
                         })
                         .map(|(_, tab)| tab.key())
                 })
+                .rev()
                 .max_by_key(|key| self.mru.iter().position(|used| used == key).unwrap_or(usize::MAX));
             let Some(key) = oldest else { break };
             self.take(&key);
@@ -399,7 +403,16 @@ impl ProjectTabList {
             row.tops_first();
         }
         if let Some(parent) = nested_under {
-            self.select(parent);
+            self.reveal(&parent);
+        } else if active.is_some_and(|key| self.place(&key).is_none()) {
+            let row = self.layout.focused_mut();
+            if let Some(key) = self
+                .mru
+                .iter()
+                .find(|key| row.tabs.iter().any(|tab| tab.key() == **key))
+            {
+                row.choose(key);
+            }
         }
     }
     fn hand_over(&mut self, key: &str, mut to: TabEntry) {
@@ -520,6 +533,8 @@ impl ProjectTabs {
                 mru: stored.mru,
                 away: entries(stored.away),
             };
+            let open: HashSet<_> = list.entries().map(TabEntry::key).collect();
+            list.mru.retain(|key| open.contains(key));
             list.cap(PROJECT_TABS_MAX);
             if !list.is_empty() {
                 by_project.insert(project_key, list);
