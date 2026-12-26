@@ -71,6 +71,24 @@ fn helpers_that_wait_stand_among_the_items_with_the_newest_first() {
     assert_eq!(names.collect::<Vec<_>>(), ["Agent 3", "Which branch?", "Agent 2"]);
 }
 
+#[test]
+fn an_agent_that_failed_waits_and_a_helper_that_failed_does_not() {
+    let mut state = state(&[(json!("look"), 1), (json!("look"), 2), (json!("answer"), 3)]);
+    let last = json!({ "executionId": 1, "outcome": "failed", "summary": "usage limit reached", "endedAt": 1 });
+    for session in &mut state.sessions {
+        session.session.execution = serde_json::from_value(last.clone()).unwrap();
+        session.status = AgentStatus::Idle;
+    }
+    let groups = project_groups(&state);
+    let all = waiting(&state, &groups, &[]);
+    let names = all.iter().map(|each| match each {
+        Waiting::Item(_) => "an item",
+        Waiting::Agent { session, .. } => session.session.title.as_str(),
+    });
+    // The helper that asks waits, whatever became of its last turn.
+    assert_eq!(names.collect::<Vec<_>>(), ["Agent 3", "Agent 1"]);
+}
+
 fn words(session: &Session, asks: Value) -> (String, Option<String>) {
     let request: SessionRequest = serde_json::from_value(json!({ "requestId": "r", "asked": asks })).unwrap();
     let asked = asked(session, Some(&request));
