@@ -342,6 +342,12 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
         sender: actor(STORIES.markdown, "Compare the payment providers"),
       }),
       waits(13, "Also raise the version.", { failed: "the agent ended its turn before it took the message" }),
+      ...["The checks of the upload queue are green.", "The checks of the retry test are green."].map((text, n) =>
+        waits(14 + n, text, { sender: { type: "plugin", plugin: "automation" } }),
+      ),
+      ...["Read the callers", "Compare the logs", "Write the notes", "Look at the timers"].map((title, n) =>
+        waits(16 + n, `${STORIES.helper} (${title}) (claude) finished`, { sender: { type: "vibest" } }),
+      ),
     ],
   })
 

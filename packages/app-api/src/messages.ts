@@ -129,13 +129,20 @@ export const waitingOf = (t: Messages): readonly Waiting[] => {
   ]
 }
 
-export const waitsFor = ({ id, sender, delivery, failed }: Waiting): string => {
-  if (failed !== undefined) return `Not delivered: ${failed}`
+export const waitsFrom = ({ sender }: Waiting): string | null => {
   const from = shownActor(sender)
 
-  if (from.type !== "person") return `${from.type === "session" ? from.title : from.name} · Waiting`
+  if (from.type === "person") return null
 
-  return id < 0 || delivery === "queue" ? "Waiting" : "Waiting for the next step"
+  return from.type === "session" ? from.title : from.name
+}
+
+const ROWS_OF_MINE = 3
+
+export const waitingShown = (waiting: readonly Waiting[]) => {
+  const mine = waiting.filter((each) => waitsFrom(each) === null).slice(-ROWS_OF_MINE)
+
+  return { mine, others: waiting.filter((each) => !mine.includes(each)) }
 }
 
 export const waitingText = ({ sender, text, files }: Waiting): string => {

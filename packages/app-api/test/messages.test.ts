@@ -10,8 +10,9 @@ import {
   unsupportedOf,
   type Waiting,
   waitingOf,
+  waitingShown,
   waitingText,
-  waitsFor,
+  waitsFrom,
   withNewer,
   withOlder,
 } from "../src/messages.ts"
@@ -61,12 +62,14 @@ const withSent = (t: Messages, text: string, rests: boolean, more: Partial<Sent>
 })
 
 describe("the pages of a conversation", () => {
-  it("says what a waiting message waits for", () => {
-    expect(waitsFor(waiting({ id: -1 }))).toBe("Waiting")
-    expect(waitsFor(waiting())).toBe("Waiting")
-    expect(waitsFor(waiting({ delivery: "steer" }))).toBe("Waiting for the next step")
-    expect(waitsFor(waiting({ failed: "the agent ended" }))).toBe("Not delivered: the agent ended")
-    expect(waitsFor(waiting({ sender: { type: "vibest" } }))).toBe("Vibest · Waiting")
+  it("shows the last three waiting messages of the person, and leaves the others to one line", () => {
+    const sender = { type: "vibest" as const }
+    const all = [waiting({ id: 1 }), waiting({ id: 2, sender }), ...[3, 4, 5].map((id) => waiting({ id }))]
+    const { mine, others } = waitingShown(all)
+
+    expect(mine.map(({ id }) => id)).toEqual([3, 4, 5])
+    expect(others.map(({ id }) => id)).toEqual([1, 2])
+    expect(others.map(waitsFrom)).toEqual([null, "Vibest"])
   })
 
   it("names an agent by its title in a notice that waits, and leaves the words of a person alone", () => {
