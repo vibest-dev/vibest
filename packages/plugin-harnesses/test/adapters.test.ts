@@ -1,4 +1,5 @@
 import childProcess from "node:child_process"
+import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
@@ -7,7 +8,7 @@ import { Effect, type Schema } from "effect"
 
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
-import { grok, grokModels } from "../src/grok.ts"
+import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
@@ -392,6 +393,20 @@ describe("HarnessAdapter", () => {
     assert.isFalse(
       agyPlanWaits(["  Here is the plan.", plan, rule, "Action required (1 left)", "y/n Approve/reject"].join("\n")),
     )
+  })
+
+  it("of grok's screens only the open, empty input box counts as one, at any width", () => {
+    const screens: Record<string, ReadonlyArray<string>> = JSON.parse(
+      fs.readFileSync(new URL("fixtures/grok-screens.json", import.meta.url), "utf8"),
+    )
+
+    const names = Object.keys(screens)
+
+    assert.deepStrictEqual(
+      names.filter((name) => grokBoxIsEmpty(screens[name]!.join("\n"))),
+      names.filter((name) => name.startsWith("empty box")),
+    )
+    assert.lengthOf(names, 17)
   })
 
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {

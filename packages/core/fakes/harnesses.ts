@@ -106,6 +106,7 @@ export const GROK: HarnessDefinition = {
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
+  blockedByFailure: (screen) => screen.includes("Shift+Tab:mode"),
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [

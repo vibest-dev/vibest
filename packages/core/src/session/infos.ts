@@ -64,10 +64,10 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
           ? "stopped"
           : "open"
 
-export const needsOf = (row: SessionRow): SessionSchema.Needs | null => {
+export const needsOf = (row: SessionRow, status = row.status): SessionSchema.Needs | null => {
   if (archived(row)) return null
 
-  if (row.status === "blocked" || row.asks) return "answer"
+  if (status === "blocked" || row.asks) return "answer"
 
   return row.needsLook && row.openExecution === null ? "look" : null
 }
@@ -132,10 +132,12 @@ export const make = Effect.gen(function* () {
     Effect.provideService(Git.Service, git),
   )
 
+  const statusNow = (row: SessionRow) => SessionLive.afterTurn(harnesses.find(harnessIdOf(row)), row, row.status)
+
   const statusOf = (row: SessionRow, sessionGit: SessionSchema.Git | null): SessionSchema.Status => ({
     sessionId: row.id,
     environmentId: self.id,
-    status: SessionLive.afterTurn(harnesses.find(harnessIdOf(row)), row, row.status),
+    status: statusNow(row),
     git: sessionGit,
   })
 
@@ -186,7 +188,7 @@ export const make = Effect.gen(function* () {
                 task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
-                needs: needsOf(row),
+                needs: needsOf(row, statusNow(row)),
                 createdAt: row.createdAt,
                 activeAt: row.lastActiveAt,
               }
