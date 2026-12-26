@@ -555,6 +555,7 @@ type AnswerButton = Extract<Drawn, { kind: "button" }>
 
 const buttonsOf = (node: Drawn): AnswerButton[] => {
   if (node.kind === "button") return [node]
+
   if (!("children" in node)) return []
 
   const groups = node.children.map(buttonsOf)
@@ -585,12 +586,15 @@ export const splitAnswer = (tree: Drawn): { body: Drawn; dock: Drawn | null } =>
       if (!group.length) break
       buttons.unshift(...group)
     }
+
     children.pop()
   }
 
   if (!buttons.length) return { body: tree, dock: null }
 
-  const field = children.at(-1)?.kind === "field" ? children.pop() : null
+  const field = children.at(-1)
+
+  if (field?.kind === "field") children.pop()
 
   if (children.at(-1)?.kind === "divider") children.pop()
   buttons.sort((a, b) => Number(a.primary) - Number(b.primary))
@@ -604,7 +608,7 @@ export const splitAnswer = (tree: Drawn): { body: Drawn; dock: Drawn | null } =>
       grow: false,
       align: null,
       justify: null,
-      children: field ? [{ ...field, grow: false }, row] : [row],
+      children: field?.kind === "field" ? [{ ...field, grow: false }, row] : [row],
     },
   }
 }

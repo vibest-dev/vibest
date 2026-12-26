@@ -123,6 +123,7 @@ export const drawnUi = (
 
   const put = (path: string | null, value: Json, cx: Context): void => {
     if (ui.closed) return
+
     if (path !== null) setAt(shown.data, path, value)
 
     cx.notify()

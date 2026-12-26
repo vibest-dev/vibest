@@ -40,11 +40,13 @@ import type { WorkContextState } from "./context.ts"
 import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnected: boolean): Element => {
-  const session = item.session?.session
+  const agent = item.session
+
   const title =
-    item.kind === "session" && item.session && session && failureLine(item.session) === null
-      ? harnessTitle(session.title, harnessVisual(session.harness, []))
+    item.kind === "session" && agent && failureLine(agent) === null
+      ? harnessTitle(agent.session.title, harnessVisual(agent.session.harness, []))
       : item.title
+
   const target = item.kind === "issue" ? "issues" : focusCardTarget(item)
   const unanswerable = disconnected && item.kind === "attention"
   const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
