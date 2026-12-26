@@ -64,6 +64,7 @@ const observe = Effect.fnUntraced(function* (
     harness: { transform: () => Effect.succeed(registration) },
     subscription: { report: () => Effect.void },
     event: { subscribe: () => Stream.empty },
+    generate: { decisions: () => Effect.die("unused") },
     session: {
       hook: () => Effect.succeed(registration),
       list: (filter) => Effect.succeed(sessions.filter((s) => filter?.stopped || s.state !== "stopped")),
