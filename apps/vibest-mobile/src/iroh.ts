@@ -9,7 +9,9 @@ import { type Line, VibestIroh } from "../modules/vibest-iroh/index.ts"
 import { mark } from "./trial-marks.ts"
 
 const KEY = "vibest.key"
+const NEAR = "vibest.near."
 const LONG_AWAY_MS = 5000
+const SETTLED_MS = 5000
 
 const options: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
 
@@ -41,15 +43,25 @@ class Lines {
     const key = await this.key
     await this.shut
 
+    const near = await SecureStore.getItemAsync(`${NEAR}${publicKey}`)
+
     mark("dial", protocol)
 
-    const line = await VibestIroh.dial(key, own, publicKey, home, [], protocol).catch((error: Error) => {
-      mark("undialled", error.message)
-      throw error
-    })
+    const line = await VibestIroh.dial(key, own, publicKey, home, near === null ? [] : [near], protocol).catch(
+      (error: Error) => {
+        mark("undialled", error.message)
+        throw error
+      },
+    )
 
     mark("dialled", pathOf(line))
-    setTimeout(() => mark("path", pathOf(line)), 5000)
+    setTimeout(() => {
+      const direct = line.paths().find((path) => path.selected && !path.relay)
+
+      if (direct !== undefined && direct.address !== near)
+        void SecureStore.setItemAsync(`${NEAR}${publicKey}`, direct.address, options)
+      mark("path", pathOf(line))
+    }, SETTLED_MS)
 
     return line
   }

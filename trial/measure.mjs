@@ -183,7 +183,11 @@ const away = async (seconds) => {
   await back(`back after ${seconds} s`, device.start, 120_000, { alive })
 }
 
+const only = process.env.STEPS?.split(",")
+
 const step = async (name, run) => {
+  if (only !== undefined && !only.includes(name)) return
+
   try {
     await run()
   } catch (error) {
@@ -192,7 +196,7 @@ const step = async (name, run) => {
 }
 
 fs.mkdirSync(`${OUT}/pictures`, { recursive: true })
-await idle("vibestd before a phone", 60)
+await step("idle", () => idle("vibestd before a phone", 60))
 
 if (system === "android") {
   await sh("adb", ["root"])
@@ -271,7 +275,7 @@ await step("warm", async () => {
   for (let time = 0; time < 5; time++) await away(10)
 })
 
-await idle("vibestd with a phone that looks on", 180)
+await step("idle", () => idle("vibestd with a phone that looks on", 180))
 
 await step("network", async () => {
   for (const seconds of [15, 60]) {
@@ -308,12 +312,13 @@ await step("network", async () => {
 await step("restart", async () => {
   for (let time = 0; time < 3; time++) {
     const at = Date.now()
-    const done = await sh("vibest", ["server", "restart"])
+    const done = await sh("vibest", ["server", "restart", "--yes"])
     const ready = Date.now()
     const lost = await next(at, down, 60_000)
     const mark = lost === undefined ? undefined : await next(lost.host, live, 120_000)
     note("vibestd restarted", {
       ok: done.ok,
+      says: done.ok ? undefined : hidden(done.out).slice(-300),
       readyMs: ready - at,
       ms: mark === undefined ? null : mark.host - at,
       afterReadyMs: mark === undefined ? null : mark.host - ready,
@@ -350,16 +355,16 @@ if (way !== "loopback") {
   await step("computer without relay", async () => {
     const addresses = (await relayAddresses()).filter(({ family }) => family === 4)
     const rule = (how, address) => sh("sudo", ["iptables", how, "OUTPUT", "-d", address, "-j", "REJECT"])
-    await sh("vibest", ["server", "restart"])
+    await sh("vibest", ["server", "restart", "--yes"])
     if (system === "android") for (const { address } of addresses) await rule("-I", address)
     else await pf([PF_NO_UDP, ...(await pfNoRelay())])
-    await sh("vibest", ["server", "restart"])
+    await sh("vibest", ["server", "restart", "--yes"])
     const asked = Date.now()
     const answer = await sh("vibest", ["device", "add"])
     note("vibest device add without a relay", { ms: Date.now() - asked, ok: answer.ok, says: hidden(answer.out) })
     if (system === "android") for (const { address } of addresses) await rule("-D", address)
     else await pf(standing())
-    await sh("vibest", ["server", "restart"])
+    await sh("vibest", ["server", "restart", "--yes"])
     await next(Date.now(), live, 120_000)
   })
 
@@ -387,7 +392,7 @@ if (way !== "loopback") {
     const state = await next(again, (each) => each.what === "state" && each.detail !== "Connecting…", 60_000)
     note("removed phone starts again", { state: state?.detail ?? null })
   })
-  await idle("vibestd after the last phone", 60)
+  await step("idle", () => idle("vibestd after the last phone", 60))
 }
 
 process.exit(signedIn ? 0 : 1)
