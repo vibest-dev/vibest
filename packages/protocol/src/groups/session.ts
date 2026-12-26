@@ -550,7 +550,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Switch a running session's model and effort", "user", {
       description:
-        "Answers once the harness has switched. harness.models lists the models and their variants; switchModel of harness.get says whether the harness can, and whether new sessions get the model too.",
+        "Answers once the harness has switched. The models and their variants are in harness.models; switchModel of harness.get says whether the harness can, and whether new sessions get the model too.",
     }),
   ),
   HttpApiEndpoint.post("experimental.session.command", "/api/experimental/session/:sessionId/command", {
