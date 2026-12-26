@@ -269,9 +269,10 @@ export type Result = { readonly output: string } | { readonly error: string }
 export interface ToolEnd {
   readonly endedAt?: number | undefined
   readonly exitCode?: number | undefined
+  readonly title?: string | undefined
 }
 
-export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }: ToolEnd = {}): ToolPart => {
+export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode, title }: ToolEnd = {}): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
   const size = lengthOf(input) + ("output" in result ? result.output : result.error).length
@@ -281,6 +282,7 @@ export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }
     size,
     ...(endedAt !== undefined && { endedAt }),
     ...(exitCode !== undefined && { exitCode }),
+    ...(title !== undefined && { title }),
   }
 
   return "output" in result

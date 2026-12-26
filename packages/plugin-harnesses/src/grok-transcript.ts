@@ -7,7 +7,7 @@ import { SqlClient } from "effect/sql"
 import { type FileChange, hunksOf, patchOf, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import { SqliteFile } from "./sqlite-file.ts"
-import { type Step, TITLE_KEYS, todoLine, transcriptBuilder } from "./transcript.ts"
+import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const TURN = 1_000_000
 
@@ -83,13 +83,13 @@ const deleted = (success: Fields) => {
   return { path, patch: patchOf({ path, hunks: [replacing(success.text(4), "")] }) }
 }
 
-const TODO_STATES = ["", "pending", "in_progress", "completed"]
+const TODO_STATES = ["pending", "pending", "in_progress", "completed", "cancelled"]
 
-const todoLines = (success: Fields) =>
-  success
+const todoList = (success: Fields) => ({
+  todos: success
     .inners(1)
-    .map((todo) => todoLine(todo.text(2), TODO_STATES[todo.number(3) ?? 0]))
-    .join("\n")
+    .map((todo) => ({ content: todo.text(2), status: TODO_STATES[todo.number(3) ?? 0] ?? "pending" })),
+})
 
 const shellOutput = (interleaved: number) => (result: Fields) =>
   result.text(interleaved) || lines(result.text(5), result.text(6))
@@ -157,8 +157,8 @@ const TOOLS = new Map<number, Tool>([
       files: pictureRead,
     },
   ],
-  [9, { name: "UpdateTodos", input: {}, output: todoLines }],
-  [10, { name: "ReadTodos", input: {}, output: todoLines }],
+  [9, { name: "UpdateTodos", input: {}, output: silent, detail: todoList }],
+  [10, { name: "ReadTodos", input: {}, output: silent, detail: todoList }],
   [
     12,
     {
