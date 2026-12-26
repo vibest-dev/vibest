@@ -37,12 +37,7 @@ impl Store {
             .unwrap_or_default();
         let mut rows: Vec<_> = self
             .all_tabs(project)
-            .filter(|tab| match tab {
-                TabEntry::Session { top_level, .. } => {
-                    *top_level && !self.session_at(&tab.key()).is_some_and(Session::is_helper)
-                }
-                TabEntry::Terminal { .. } => true,
-            })
+            .filter(|tab| !matches!(tab, TabEntry::Session { top_level: false, .. }))
             .collect();
         rows.sort_by_cached_key(|tab| {
             let key = tab.key();
