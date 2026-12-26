@@ -394,6 +394,12 @@ fn messages(app: &mut App) {
 fn path(app: &mut App) {
     let path =
         "/Users/me/shop/src/warehouse/delivery/confirmation/saturday/groups/ExpectedSaturdayDeliveryGroup.test.tsx";
+    let read = step(
+        "a0",
+        "read",
+        "src/warehouse/delivery/confirmation/retry.test.ts",
+        (64, 2),
+    );
     let test = step("a1", "command", &format!("pnpm test {path}"), (60, 5));
     let ask = format!("Why does this one fail?\n{path}");
     let messages = json!([
@@ -403,7 +409,7 @@ fn path(app: &mut App) {
             "assistant",
             1,
             60,
-            json!([test, says("It waits for a day that is over.")])
+            json!([read, test, says("It waits for a day that is over.")])
         ),
     ]);
     let turns = json!([turn(1, 90, Some(50), json!("completed"))]);
