@@ -71,10 +71,12 @@ export function Choices({
   )
 }
 
+export const modelsFailed = (name: string) => `Couldn't load the models of ${name}. Trying again soon.`
+
 const noteOf = ({ missing, becomesDefault, settings }: AgentChat, name: string): string | null => {
   if (missing === "loading") return `Loading the models of ${name}…`
 
-  if (missing === "failed") return `Couldn't load the models of ${name}. Trying again soon.`
+  if (missing === "failed") return modelsFailed(name)
 
   if (settings.every(({ options }) => options.length === 0)) return `Change these in the terminal of ${name}.`
 

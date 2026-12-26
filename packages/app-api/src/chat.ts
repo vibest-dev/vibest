@@ -151,6 +151,23 @@ export const tooLarge = (files: readonly Attachment[]): string | null =>
 
 const LIST_AGAIN_MS = 30_000
 
+export const useModels = ({ harness, provider, environmentId }: ModelsRequest, enabled: boolean) => {
+  const { api } = useApp()
+
+  const {
+    data: models = [],
+    isLoading,
+    isLoadingError,
+  } = useQuery({
+    queryKey: modelsKey(environmentId, harness, provider),
+    queryFn: () => api.models({ harness, provider, environmentId }),
+    enabled,
+    refetchInterval: ({ state }) => state.status === "error" && LIST_AGAIN_MS,
+  })
+
+  return { models, missing: isLoadingError ? ("failed" as const) : isLoading ? ("loading" as const) : null }
+}
+
 export const useChat = ({
   sessionId,
   environmentId,
@@ -171,16 +188,7 @@ export const useChat = ({
 
   const chat = data ?? UNREPORTED
 
-  const {
-    data: models = [],
-    isLoading,
-    isLoadingError,
-  } = useQuery({
-    queryKey: modelsKey(environmentId, harness, provider),
-    queryFn: () => api.models({ harness, provider, environmentId }),
-    enabled: chat.changes !== null,
-    refetchInterval: ({ state }) => state.status === "error" && LIST_AGAIN_MS,
-  })
+  const { models, missing } = useModels({ harness, provider, environmentId }, chat.changes !== null)
 
   const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
 
@@ -257,7 +265,7 @@ export const useChat = ({
 
   return {
     settings: settingsOf(chat, models),
-    missing: isLoadingError ? ("failed" as const) : isLoading ? ("loading" as const) : null,
+    missing,
     becomesDefault: chat.changes === "default",
     fill: fillOf(chat.context),
     commands: chat.commands,
