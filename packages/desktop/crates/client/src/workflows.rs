@@ -1,16 +1,17 @@
-//! The runs of workflows that a page shows. vibestd announces no run, so what is on screen is read again when the
-//! sessions around it say something: see `Snapshot::stirred`.
+//! The runs of workflows that a page shows. vibestd announces no run, so a run is read again when something is said that
+//! can change it (`News::Runs`), and a run that ended is never read again.
 
 use std::collections::HashMap;
 use std::time::Duration;
 
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc;
 use vibest_api::types::WorkflowRun;
 use vibest_api::{Error, Target};
-use vibest_state::model::session_key;
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
+use vibest_state::watch::News;
 use vibest_state::workflow::{Run, Status, sort};
 
-use crate::live::Snapshot;
 use crate::store::Store;
 use crate::work::Job;
 
@@ -21,8 +22,8 @@ const SECOND: Duration = Duration::from_secs(1);
 type Key = (String, String);
 
 struct Read<T> {
-    /// What had been said when it was asked for last; None once the page left the screen.
-    heard: Option<u64>,
+    /// Something was said that can have changed it since it was asked for last.
+    is_stale: bool,
     job: Option<Job<Result<T, Error>>>,
     value: Option<T>,
     problem: Option<String>,
@@ -31,7 +32,7 @@ struct Read<T> {
 impl<T> Default for Read<T> {
     fn default() -> Self {
         Self {
-            heard: None,
+            is_stale: true,
             job: None,
             value: None,
             problem: None,
@@ -40,23 +41,57 @@ impl<T> Default for Read<T> {
 }
 
 impl<T> Read<T> {
-    fn is_due(&self, heard: u64) -> bool {
-        self.job.is_none() && self.heard != Some(heard)
+    fn is_due(&self) -> bool {
+        self.is_stale && self.job.is_none()
     }
 
-    fn take(&mut self) -> Option<Error> {
+    fn start(&mut self, job: Job<Result<T, Error>>) {
+        (self.is_stale, self.job) = (false, Some(job));
+    }
+
+    /// What came, if something did.
+    fn take(&mut self) -> Option<&T> {
         let found = self.job.as_mut().and_then(Job::take)?;
         self.job = None;
         match found {
             Ok(value) => {
-                (self.value, self.problem) = (Some(value), None);
-                None
+                self.problem = None;
+                Some(self.value.insert(value))
             }
             Err(error) => {
                 self.problem = Some(error.message());
-                Some(error)
+                None
             }
         }
+    }
+}
+
+/// The news, as long as this is kept.
+struct Hearing {
+    /// None for news that was missed.
+    told: mpsc::UnboundedReceiver<Option<News>>,
+    _job: Job<()>,
+}
+
+impl Hearing {
+    fn new(store: &Store) -> Self {
+        let (mut news, wake) = (store.hear_news(), store.work().wake());
+        let (tell, told) = mpsc::unbounded_channel();
+        let job = store.work().start(async move {
+            loop {
+                let heard = match news.recv().await {
+                    Ok(heard @ (News::Runs { .. } | News::Connected(_))) => Some(heard),
+                    Ok(News::Said(_) | News::Asked(_)) => continue,
+                    Err(RecvError::Lagged(_)) => None,
+                    Err(RecvError::Closed) => return,
+                };
+                if tell.send(heard).is_err() {
+                    return;
+                }
+                wake();
+            }
+        });
+        Self { told, _job: job }
     }
 }
 
@@ -66,40 +101,26 @@ pub struct Workflows {
     runs: HashMap<Key, Read<Run>>,
     stops: Vec<(Key, Job<Result<Run, Error>>)>,
     second: Option<Job<()>>,
+    hearing: Option<Hearing>,
 }
 
 /// What is on screen.
 struct Wanted {
     /// The runs of the conversation in use, for Overview.
-    list: Option<(Key, u64)>,
-    /// The runs whose pages show, each with the session that started it.
-    pages: Vec<(Key, u64)>,
-}
-
-fn heard(snapshot: &Snapshot, environment_id: &str, creator: &str) -> u64 {
-    let count = |key: &str| snapshot.stirred.get(key).copied().unwrap_or_default();
-    count(environment_id) + count(&session_key(environment_id, creator))
+    list: Option<Key>,
+    /// The runs whose pages show.
+    pages: Vec<Key>,
 }
 
 fn wanted(store: &Store) -> Wanted {
-    let snapshot = store.snapshot();
     let session = store.session().filter(|_| store.shows(PanelTab::Overview));
-    let list = session.map(|session| {
-        let (environment_id, id) = (session.environment_id(), session.id());
-        let key = (environment_id.to_string(), id.to_string());
-        (key, heard(snapshot, environment_id, id))
-    });
+    let list = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
     let shown = store.panel_visible().then(|| store.panel().layout.visible());
     let runs = shown
         .into_iter()
         .flatten()
         .filter_map(|item| item.file()?.workflow.as_deref());
-    let pages = runs
-        .map(|at| {
-            let heard = heard(snapshot, &at.environment_id, &at.creator_session_id);
-            ((at.environment_id.clone(), at.run_id.clone()), heard)
-        })
-        .collect();
+    let pages = runs.map(|at| (at.environment_id.clone(), at.run_id.clone())).collect();
     Wanted { list, pages }
 }
 
@@ -134,11 +155,17 @@ impl Workflows {
     /// Puts made-up runs there, for a story.
     pub fn put(&mut self, environment_id: &str, session_id: &str, runs: Vec<Run>) {
         for run in &runs {
-            let key = (environment_id.to_string(), run.workflow_run_id.clone());
-            self.runs.entry(key).or_default().value = Some(run.clone());
+            self.keep(environment_id, run.clone());
         }
         let key = (environment_id.to_string(), session_id.to_string());
-        self.lists.entry(key).or_default().value = Some(runs);
+        let read = self.lists.entry(key).or_default();
+        (read.is_stale, read.value) = (false, Some(runs));
+    }
+
+    fn keep(&mut self, environment_id: &str, run: Run) {
+        let key = (environment_id.to_string(), run.workflow_run_id.clone());
+        let read = self.runs.entry(key).or_default();
+        (read.is_stale, read.value) = (false, Some(run));
     }
 
     pub fn stop(&mut self, store: &Store, at: &WorkflowRef) {
@@ -150,15 +177,91 @@ impl Workflows {
         self.stops.push(((at.environment_id.clone(), at.run_id.clone()), job));
     }
 
+    /// Every run of an environment that was read, on a page or in a list.
+    fn known<'a>(&'a self, environment_id: &'a str) -> impl Iterator<Item = &'a Run> {
+        let alone = self.runs.iter().filter(move |(key, _)| key.0 == environment_id);
+        let alone = alone.filter_map(|(_, read)| read.value.as_ref());
+        let listed = self.lists.iter().filter(move |(key, _)| key.0 == environment_id);
+        let listed = listed.filter_map(|(_, read)| read.value.as_ref()).flatten();
+        alone.chain(listed)
+    }
+
+    /// Marks what something that was said can have changed. A run that ended is left as it is.
+    fn hear(&mut self, news: Option<News>) {
+        let (runs, list) = match news {
+            Some(News::Runs {
+                environment_id,
+                creator_session_id,
+                session_id,
+            }) => {
+                let theirs = || {
+                    let known = self.known(&environment_id);
+                    known.filter(|run| run.creator_session_id == creator_session_id)
+                };
+                let has = |run: &&Run| run.steps.iter().any(|step| step.session_id == session_id);
+                let owner = session_id.as_ref().and_then(|_| theirs().find(has));
+                let is_running = |run: &&Run| run.status == Status::Running;
+                // The run that has the agent; all that run when none is known to have it.
+                let runs: Vec<String> = theirs()
+                    .filter(|run| owner.is_none_or(|owner| owner.workflow_run_id == run.workflow_run_id))
+                    .filter(is_running)
+                    .map(|run| run.workflow_run_id.clone())
+                    .collect();
+                // An agent that no run is known to have can be the first of a new one; so can a message, when none runs.
+                let is_new = owner.is_none() && (session_id.is_some() || runs.is_empty());
+                let runs: Vec<Key> = runs.into_iter().map(|run| (environment_id.clone(), run)).collect();
+                (runs, is_new.then_some((environment_id, creator_session_id)))
+            }
+            Some(News::Connected(environment_id)) => {
+                return self.hear_all(Some(&environment_id));
+            }
+            None => return self.hear_all(None),
+            Some(News::Said(_) | News::Asked(_)) => return,
+        };
+        for key in runs {
+            self.runs.entry(key).or_default().is_stale = true;
+        }
+        if let Some(read) = list.and_then(|key| self.lists.get_mut(&key)) {
+            read.is_stale = true;
+        }
+    }
+
+    /// Marks all of a machine, or of every one: what happened is not known.
+    fn hear_all(&mut self, on: Option<&str>) {
+        let is_on = |key: &Key| on.is_none_or(|on| key.0 == on);
+        for (_, read) in self.lists.iter_mut().filter(|(key, _)| is_on(key)) {
+            read.is_stale = true;
+        }
+        for (_, read) in self.runs.iter_mut().filter(|(key, _)| is_on(key)) {
+            read.is_stale = read.value.as_ref().is_none_or(|run| run.status == Status::Running);
+        }
+    }
+
+    /// What is to be read now. This alone says so.
+    fn due(&self, wanted: &Wanted) -> Wanted {
+        let is_due = |key: &Key| self.runs.get(key).is_none_or(Read::is_due);
+        let list = wanted.list.clone();
+        let list = list.filter(|key| self.lists.get(key).is_none_or(Read::is_due));
+        // A run of the list that changed is read alone.
+        let listed = wanted.list.as_ref().and_then(|key| {
+            let runs = self.lists.get(key)?.value.as_ref()?;
+            let keys = runs.iter().map(|run| (key.0.clone(), run.workflow_run_id.clone()));
+            Some(keys.filter(|key| self.runs.get(key).is_some_and(Read::is_due)))
+        });
+        let mut pages: Vec<Key> = wanted.pages.iter().filter(|key| is_due(key)).cloned().collect();
+        let listed: Vec<Key> = listed
+            .into_iter()
+            .flatten()
+            .filter(|key| !pages.contains(key))
+            .collect();
+        pages.extend(listed);
+        Wanted { list, pages }
+    }
+
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store) -> bool {
         let wanted = wanted(store);
-        let list = wanted.list.as_ref();
-        let due = list.is_some_and(|(key, heard)| self.lists.get(key).is_none_or(|read| read.is_due(*heard)))
-            || wanted
-                .pages
-                .iter()
-                .any(|(key, heard)| self.runs.get(key).is_none_or(|read| read.is_due(*heard)));
+        let due = self.due(&wanted);
         let came = self
             .lists
             .values()
@@ -168,27 +271,18 @@ impl Workflows {
                 .values()
                 .any(|read| read.job.as_ref().is_some_and(Job::is_ready))
             || self.stops.iter().any(|(_, job)| job.is_ready())
-            || self.second.as_ref().is_some_and(Job::is_ready);
-        let left = self
-            .lists
-            .iter()
-            .any(|(key, read)| read.heard.is_some() && list.is_none_or(|(wanted, _)| wanted != key))
-            || self
-                .runs
-                .iter()
-                .any(|(key, read)| read.heard.is_some() && !wanted.pages.iter().any(|(wanted, _)| wanted == key));
-        due || came || left || (self.second.is_none() && self.counts(&wanted))
+            || self.second.as_ref().is_some_and(Job::is_ready)
+            || self.hearing.as_ref().is_none_or(|hearing| !hearing.told.is_empty());
+        let is_due = due.list.is_some() || !due.pages.is_empty();
+        is_due || came || (self.second.is_none() && self.counts(&wanted))
     }
 
     /// Whether a time on screen goes on.
     fn counts(&self, wanted: &Wanted) -> bool {
         let runs = |run: &Run| run.status == Status::Running;
-        let list = wanted
-            .list
-            .as_ref()
-            .and_then(|(key, _)| self.lists.get(key)?.value.as_ref());
+        let list = wanted.list.as_ref().and_then(|key| self.lists.get(key)?.value.as_ref());
         list.is_some_and(|list| list.iter().any(runs))
-            || wanted.pages.iter().any(|(key, _)| {
+            || wanted.pages.iter().any(|key| {
                 self.runs
                     .get(key)
                     .and_then(|read| read.value.as_ref())
@@ -196,13 +290,27 @@ impl Workflows {
             })
     }
 
-    /// Reads what is due. Answers why a run could not be stopped.
-    pub fn poll(&mut self, store: &Store) -> Vec<String> {
-        let wanted = wanted(store);
+    /// Puts a run that was read into the lists that have it.
+    fn relist(&mut self, environment_id: &str, run: &Run) {
+        let lists = self.lists.iter_mut().filter(|(key, _)| key.0 == environment_id);
+        for list in lists.filter_map(|(_, read)| read.value.as_mut()) {
+            if let Some(row) = list.iter_mut().find(|row| row.workflow_run_id == run.workflow_run_id) {
+                row.clone_from(run);
+                sort(list);
+            }
+        }
+    }
+
+    /// Takes what came.
+    fn take(&mut self) -> Vec<String> {
         let mut refused = vec![];
-        for (key, mut job) in self.stops.extract_if(.., |(_, job)| job.is_ready()) {
+        let stopped: Vec<_> = self.stops.extract_if(.., |(_, job)| job.is_ready()).collect();
+        for (key, mut job) in stopped {
             match job.take() {
-                Some(Ok(run)) => self.runs.entry(key).or_default().value = Some(run),
+                Some(Ok(run)) => {
+                    self.relist(&key.0, &run);
+                    self.keep(&key.0, run);
+                }
                 Some(Err(error)) => refused.push(error.message()),
                 None => {}
             }
@@ -211,45 +319,47 @@ impl Workflows {
             // A vibestd that cannot list them has no section.
             read.take();
         }
-        for read in self.runs.values_mut() {
-            read.take();
-        }
-        for (key, read) in &mut self.lists {
-            if wanted.list.as_ref().is_none_or(|(wanted, _)| wanted != key) {
-                read.heard = None;
-            }
-        }
+        let mut read_alone = vec![];
         for (key, read) in &mut self.runs {
-            if !wanted.pages.iter().any(|(wanted, _)| wanted == key) {
-                read.heard = None;
-            }
+            let Some(run) = read.take() else { continue };
+            read_alone.push((key.0.clone(), run.clone()));
+            // What was said while it was read is over with it.
+            read.is_stale &= run.status == Status::Running;
         }
-        if let Some((key, heard)) = &wanted.list {
-            let read = self.lists.entry(key.clone()).or_default();
-            if read.is_due(*heard) {
-                let (client, target) = (store.client().clone(), Target::environment(&key.0));
-                let session_id = key.1.clone();
-                read.job = Some(store.work().start(async move {
-                    let listed = client.workflow_list(&target, &session_id).await?;
-                    let mut runs = listed.into_iter().map(plain).collect::<Result<Vec<_>, _>>()?;
-                    sort(&mut runs);
-                    Ok::<_, Error>(runs)
-                }));
-                read.heard = Some(*heard);
-            }
+        for (environment_id, run) in read_alone {
+            self.relist(&environment_id, &run);
         }
-        for (key, heard) in &wanted.pages {
-            let read = self.runs.entry(key.clone()).or_default();
-            if read.is_due(*heard) {
-                let (client, target) = (store.client().clone(), Target::environment(&key.0));
-                let run_id = key.1.clone();
-                read.job = Some(
-                    store
-                        .work()
-                        .start(async move { client.workflow_get(&target, &run_id).await.and_then(plain) }),
-                );
-                read.heard = Some(*heard);
-            }
+        refused
+    }
+
+    /// Reads what is due. Answers why a run could not be stopped.
+    pub fn poll(&mut self, store: &Store) -> Vec<String> {
+        let hearing = self.hearing.get_or_insert_with(|| Hearing::new(store));
+        let heard: Vec<_> = std::iter::from_fn(|| hearing.told.try_recv().ok()).collect();
+        let refused = self.take();
+        for news in heard {
+            self.hear(news);
+        }
+        let wanted = wanted(store);
+        let due = self.due(&wanted);
+        if let Some(key) = due.list {
+            let (client, target) = (store.client().clone(), Target::environment(&key.0));
+            let session_id = key.1.clone();
+            self.lists.entry(key).or_default().start(store.work().start(async move {
+                let listed = client.workflow_list(&target, &session_id).await?;
+                let mut runs = listed.into_iter().map(plain).collect::<Result<Vec<_>, _>>()?;
+                sort(&mut runs);
+                Ok::<_, Error>(runs)
+            }));
+        }
+        for key in due.pages {
+            let (client, target) = (store.client().clone(), Target::environment(&key.0));
+            let run_id = key.1.clone();
+            self.runs.entry(key).or_default().start(
+                store
+                    .work()
+                    .start(async move { client.workflow_get(&target, &run_id).await.and_then(plain) }),
+            );
         }
         if self.second.as_mut().and_then(Job::take).is_some() {
             self.second = None;

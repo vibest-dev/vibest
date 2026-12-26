@@ -18,10 +18,9 @@ use vibest_api::types::{
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
-use vibest_state::model::session_key;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
-    read_ended, sessions_read, with_inventory,
+    read_ended, runs_news_of, sessions_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
@@ -53,9 +52,6 @@ pub struct Snapshot {
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
-    /// How often something was said that can change the runs of a workflow: by environment id that it connected, and by
-    /// session key that an agent it started changed or a message for it came.
-    pub stirred: HashMap<String, u64>,
     pub problem: Option<Problem>,
 }
 
@@ -66,7 +62,6 @@ impl Default for Snapshot {
             attention: HashMap::new(),
             issues: HashMap::new(),
             automations: HashMap::new(),
-            stirred: HashMap::new(),
             problem: None,
         }
     }
@@ -286,7 +281,7 @@ impl Live {
                             }
                         }
                     }
-                    if let Some(news) = news_of(&event) {
+                    for news in [news_of(&event), runs_news_of(&event)].into_iter().flatten() {
                         self.news.send(news).ok();
                     }
                     self.reads.arrive(&event);
@@ -429,10 +424,6 @@ impl Live {
         apply_event(&mut self.snapshot.state, event, now()) || changed
     }
 
-    fn stir(&mut self, key: String) {
-        *self.snapshot.stirred.entry(key).or_default() += 1;
-    }
-
     /// Applies an event to the rows read beside the state: whether it changed them.
     fn apply_rows(&mut self, event: &Event, tasks: &mut Tasks) -> bool {
         match event {
@@ -447,21 +438,7 @@ impl Live {
                 ] {
                     self.start(at, list, tasks);
                 }
-                // Published with the lists that are read now: by itself it is a state that has none of them.
-                self.stir(at.to_string());
                 false
-            }
-            Event::SessionUpdated(e) => {
-                let session = &e.data.session;
-                let Some(parent) = &session.parent_session_id else {
-                    return false;
-                };
-                self.stir(session_key(&session.environment_id, parent));
-                true
-            }
-            Event::SessionInboxEnqueued(e) => {
-                self.stir(session_key(environment_of(event), &e.data.session_id));
-                true
             }
             Event::ProjectUpdated(e) => {
                 // A project added after its environment's lists were read (`vibest project add`).
