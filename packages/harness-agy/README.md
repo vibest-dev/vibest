@@ -32,6 +32,8 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
   screen (`⎿ Interrupted ·` below the last prompt), which ends the execution as interrupted. When the screen shows none within 10 seconds, the
   execution stays open. An Esc the person presses in the terminal also leaves it open; the next prompt ends it as
   interrupted and opens another (`promptStartsTurn`).
+- Esc skips one question. When agy asks one, Vibest presses Esc again once it is gone and the same turn still runs. Of
+  several questions in one form each needs a stop of its own; the stop at the last one ends the turn.
 - When Google refuses the feature flags, agy runs no hook at all. When agy works without running the hooks, Vibest says after 60 seconds that nothing was reported and ends the execution
   as `not_started`; it then sees no end of a turn and checks no tool call.
 - The launcher passes `--dangerously-skip-permissions`. The hook has a 30-second timeout; a guard that agy skips

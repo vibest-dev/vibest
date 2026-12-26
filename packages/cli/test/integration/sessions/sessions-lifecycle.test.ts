@@ -8,6 +8,7 @@ import {
   executionAndSentCounts,
   sqlNotices,
 } from "@vibest/cli/fakes/sessions-helpers"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { rootPending } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -190,6 +191,30 @@ describe.concurrent("Session", () => {
         "interrupted; its terminal, worktree and session are kept",
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
+    }),
+  )
+
+  test(
+    "a program that says blocked after its turn failed, with nothing asked, reads error; with an open attention item it reads blocked and needs an answer",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const attention = yield* AttentionStore.Service
+      const { id, row, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
+
+      const reads = Effect.all([
+        Effect.map(sessions.lastStatus(id), (told) => told?.status),
+        Effect.map(sessions.get(id), ({ needs }) => needs === "answer"),
+      ])
+
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "blocked" }))
+      yield* sessions.check(id)
+      assert.deepStrictEqual(yield* reads, ["blocked", true])
+      yield* writeEnd(id, "claude", { type: "execution.end", failure: "authentication_failed" })
+      assert.deepStrictEqual(yield* reads, ["error", false])
+
+      const asker = { type: "session", environmentId: sessionStore.environmentId, sessionId: id } as const
+      yield* attention.open(row.projectId, id, { summary: "sign in again?" }, asker)
+      assert.deepStrictEqual(yield* reads, ["blocked", true])
     }),
   )
 

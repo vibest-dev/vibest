@@ -91,8 +91,7 @@ with `agy --conversation`. After `/clear` the session follows the new conversati
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
 within 10 seconds the turn may still be running, so the execution stays open and the command says so. While agy asks
-something in its terminal, Esc only skips the question; Vibest then presses it once more, if the same turn still runs. Of
-several questions agy asks at once, Esc skips one, so each needs an interrupt of its own; the last one ends the turn.
+something in its terminal, Esc only skips the question; Vibest then presses it once more, if the same turn still runs.
 
 When agy's turn left a plan to review, a message the person wrote is typed as their answer to it: `vibest send` from their
 own terminal, a client, or an answer to the listed question ([S96](sessions.md#s96-answering-what-an-agent-asks)). A
