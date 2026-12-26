@@ -108,15 +108,14 @@ export const withIdles = (
       ...factsOf(messages, execution),
     }
 
-    return [
-      message,
-      {
-        id: `idle:${execution.executionId}`,
-        role: "system" as const,
-        metadata: { harness, executionId, ...(endedAt !== null && { time: endedAt }) },
-        parts: [{ type: "data-vibest-idle" as const, data }],
-      },
-    ]
+    const idle: T.Message = {
+      id: `idle:${execution.executionId}`,
+      role: "system",
+      metadata: { harness, executionId: execution.executionId, ...(endedAt !== null && { time: endedAt }) },
+      parts: [{ type: "data-vibest-idle", data }],
+    }
+
+    return [message, idle]
   })
 }
 

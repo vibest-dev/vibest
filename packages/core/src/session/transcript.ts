@@ -89,6 +89,8 @@ const CHANGES_MESSAGES = [
   SessionEvent.InboxDelivered,
 ]
 
+const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
+
 const LOOK = "500 millis"
 
 const LOOKS_AT_REST = 5
