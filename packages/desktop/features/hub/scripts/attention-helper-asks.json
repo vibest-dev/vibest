@@ -11,10 +11,12 @@
           "facts": [],
           "always": null
         }
-      ]
+      ],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/message": {
       "data": [
@@ -40,7 +42,8 @@
       }
     },
     "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/inbox": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "POST /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/permission/req_1/reply": ""
   },

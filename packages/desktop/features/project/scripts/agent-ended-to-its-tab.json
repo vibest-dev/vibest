@@ -9,13 +9,16 @@
       }
     },
     "GET /api/experimental/session/ses_000000000017FixtureFixture/inbox": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_000000000017FixtureFixture/permission": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_000000000017FixtureFixture/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "POST /api/session/ses_000000000017FixtureFixture/stop": {
       "sessionId": "ses_000000000017FixtureFixture",

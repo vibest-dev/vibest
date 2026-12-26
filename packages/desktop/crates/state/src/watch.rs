@@ -499,7 +499,7 @@ pub enum News {
     Connected(String),
 }
 
-/// What an event says of the conversations.
+/// What an event says of the conversations. That one has more messages is told on the stream of its session only.
 pub fn news_of(event: &Event) -> Option<News> {
     let (news, session_id): (fn(String) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
@@ -510,7 +510,6 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
         Event::SessionUsageUpdated(e) => (News::Context, &e.data.session_id),
         Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
-        Event::SessionMessageUpdated(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxEnqueued(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDeliveryChanged(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDelivered(e) => (News::Said, &e.data.session_id),

@@ -27,7 +27,8 @@
       {
         "answers": {
           "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
-            "data": []
+            "data": [],
+            "cursor": {}
           }
         }
       }

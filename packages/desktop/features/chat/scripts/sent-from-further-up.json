@@ -64,7 +64,8 @@
       }
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message?cursor=newer%3Ac41%3A612": {
       "data": [
@@ -168,7 +169,8 @@
       {
         "answers": {
           "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
-            "data": []
+            "data": [],
+            "cursor": {}
           }
         }
       }

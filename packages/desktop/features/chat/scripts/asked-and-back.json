@@ -11,10 +11,12 @@
           "facts": [],
           "always": null
         }
-      ]
+      ],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     }
   },
   "after": {

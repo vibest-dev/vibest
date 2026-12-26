@@ -53,13 +53,16 @@
       }
     },
     "GET /api/experimental/session/ses_000000000015FixtureFixture/inbox": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_000000000015FixtureFixture/permission": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_000000000015FixtureFixture/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     }
   },
   "events": [

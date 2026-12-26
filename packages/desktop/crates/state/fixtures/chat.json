@@ -329,13 +329,16 @@
             "created": 1799999930000
           }
         }
-      ]
+      ],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
       "data": {
@@ -346,7 +349,8 @@
       }
     },
     "GET /api/experimental/command": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/harness/claude/model": {
       "data": [

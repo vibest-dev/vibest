@@ -31,7 +31,8 @@
           "description": "Show what fills the context",
           "terminal": false
         }
-      ]
+      ],
+      "cursor": {}
     }
   },
   "events": [

@@ -11,10 +11,12 @@
           "facts": [],
           "always": null
         }
-      ]
+      ],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "GET /api/attention 00000000-0000-4000-8000-000000000001": {
       "data": [

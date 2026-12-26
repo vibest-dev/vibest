@@ -151,6 +151,8 @@ fn main() {
     );
 
     defs.values_mut().for_each(plain);
+    // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
+    defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
 
     let event_kinds = kinds(&defs["Event"]);
     let part_kinds = kinds(&defs["SessionMessagePart"]);
@@ -171,7 +173,6 @@ fn main() {
     // A newer vibest may answer with fields this app does not know; every union is told apart by its literals.
     let types = prettyplease::unparse(&file).replace("#[serde(deny_unknown_fields)]\n", "");
     assert!(!types.contains("deny_unknown_fields"), "typify writes it another way");
-    // A vibestd that does not keep it leaves it out, and null says that nothing is needed.
     let needs = "pub needs: ::std::option::Option<SessionNeeds>,";
     assert!(types.contains(needs), "typify writes it another way");
     let types = types.replace(

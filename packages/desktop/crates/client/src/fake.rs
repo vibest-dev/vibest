@@ -138,6 +138,13 @@ impl FakeData {
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();
         }
+        for event in &events {
+            // The stream of its session has it too.
+            let id = event["data"]["sessionId"].as_str().unwrap_or_default();
+            if let Some(stream) = self.others.get_mut(&format!("GET /api/event?sessionId={id}")) {
+                stream.try_send(written(std::slice::from_ref(event))).ok();
+            }
+        }
         let known = calls.iter().find_map(|call| self.answers.get(*call));
         let route = if is_events { asked } else { route };
         // A comment, which nobody hears.

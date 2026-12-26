@@ -9,7 +9,8 @@
       }
     },
     "GET /api/experimental/session/ses_000000000001FixtureFixture/inbox": {
-      "data": []
+      "data": [],
+      "cursor": {}
     },
     "POST /api/session/ses_000000000001FixtureFixture/interrupt": {
       "sessionId": "ses_000000000001FixtureFixture"

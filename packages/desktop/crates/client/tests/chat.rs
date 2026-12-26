@@ -42,6 +42,10 @@ async fn store_over(fixture: &Value) -> (FakeVibestd, Store, Arc<Notify>, String
         store.chat(&pane).is_some()
     })
     .await;
+    // The stream of everything, and that of the session.
+    while vibestd.asked("GET /api/event").len() < 2 {
+        tokio::task::yield_now().await;
+    }
     (vibestd, store, woken, pane)
 }
 
@@ -95,7 +99,7 @@ async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
         "detail": "git push", "facts": [], "always": null });
     let list = format!("GET {CHAT}/permission");
     let mut asks = fixture();
-    asks["answers"][&list] = json!({ "data": [asked] });
+    asks["answers"][&list] = json!({ "data": [asked], "cursor": {} });
     let whole = message(&mut page(), "c41:612").clone();
     asks["answers"][format!("GET {CHAT}/message/c41%3A612")] = json!({ "data": whole });
     let (vibestd, mut store, woken, pane) = store_over(&asks).await;
@@ -115,7 +119,7 @@ async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
 
     let reply = format!("POST {CHAT}/permission/req_2ab7c0315001Zx3CvB6nMqWeRt/reply");
     vibestd.data().answers.insert(reply.clone(), json!(""));
-    vibestd.data().answers.insert(list, json!({ "data": [] }));
+    vibestd.data().answers.insert(list, json!({ "data": [], "cursor": {} }));
     let yes = store.chat(&pane).unwrap().asks[0].offers().remove(0);
     store.reply(&pane, "req_2ab7c0315001Zx3CvB6nMqWeRt", yes.reply(None));
     until(&woken, || {
@@ -189,7 +193,10 @@ async fn a_message_waits_until_the_agent_took_it() {
     let mut page = page();
     page["data"].as_array_mut().unwrap().insert(0, taken);
     vibestd.data().answers.insert(since(), page);
-    vibestd.data().answers.insert(inbox, json!({ "data": [] }));
+    vibestd
+        .data()
+        .answers
+        .insert(inbox, json!({ "data": [], "cursor": {} }));
     // Nothing tells of it: a page is asked for again while the agent works.
     until(&woken, || {
         store.poll();
@@ -425,7 +432,7 @@ async fn each_event_has_only_its_own_part_read_again() {
 async fn a_message_that_begins_with_a_command_gives_it() {
     let mut knows = fixture();
     let command = |name: &str, terminal| json!({ "name": name, "description": "", "terminal": terminal });
-    let commands = json!({ "data": [command("login", true), command("compact", false)] });
+    let commands = json!({ "data": [command("login", true), command("compact", false)], "cursor": {} });
     knows["answers"]["GET /api/experimental/command"] = commands;
     let give = format!("POST {CHAT}/command");
     knows["answers"][&give] = json!("");

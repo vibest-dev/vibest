@@ -1,10 +1,11 @@
-//! What the agents in the conversations on screen are writing, as they write it.
+//! The streams of the sessions whose conversations are on screen: what the agents are writing, as they write it, and
+//! that a conversation has more.
 
 use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use vibest_api::types::VibestUiMessage;
+use vibest_api::types::{Event, VibestUiMessage};
 use vibest_state::chat::files;
 use vibest_state::live::{Live, Writing};
 
@@ -17,7 +18,8 @@ impl Store {
         self.reading(pane).into_iter().flat_map(|reading| reading.live.parts())
     }
 
-    /// Follows what the agent in a pane writes, as long as its conversation is on screen.
+    /// Follows the stream of the session in a pane, as long as its conversation is on screen: vibestd looks for what
+    /// comes into a conversation only while somebody does.
     pub(super) fn follow_live(&mut self, pane: &str) {
         let is_followed = |reading: &super::chat::Reading| reading.hears.is_none() || reading.writes.is_some();
         if self.reading(pane).is_none_or(is_followed) {
@@ -43,6 +45,7 @@ impl Store {
                     let (is_over, of) = (event.is_none(), of.clone());
                     let take = move |store: &mut Self| {
                         store.take_live(&of, |live| match &event {
+                            Some(Event::SessionMessageUpdated(_)) => true,
                             Some(event) => live.take(event),
                             // Nothing says what became of it: the conversation does.
                             None => live.end_all(),
@@ -64,6 +67,7 @@ impl Store {
         }
     }
 
+    /// Reads the conversation again when `take` says that it has more.
     fn take_live(&mut self, pane: &str, take: impl FnOnce(&mut Live) -> bool) {
         if self.reading_mut(pane).is_some_and(|reading| take(&mut reading.live)) {
             self.refresh_chat(pane);

@@ -220,7 +220,8 @@
             "created": 1799999930000
           }
         }
-      ]
+      ],
+      "cursor": {}
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A612": {
       "data": {
