@@ -250,11 +250,7 @@ separately. Equal session IDs in different environments stay distinct across pag
 
 Use a bare ID or unique prefix within the chosen environment: `vibest send --environment <environment> <id> -- 'Hi'`,
 `result`, `read`, `interrupt`, `stop` and `archive`. Without a target, lookup is local. Links and issue membership
-instead require both full IDs, even for local endpoints (S67, P10):
-
-```json
-{ "environmentId": "00000000-0000-4000-8000-000000000002", "sessionId": "ses_0123456789abABCDEFGHIJKLMN" }
-```
+take the full ID alone: the CLI looks for the session here first, then in each connected environment (S67, P10).
 
 A lost answer is not proof of failure. Check B before repeating a write. Retrying the same admitted run or send
 with the same request ID does not create another session or message.

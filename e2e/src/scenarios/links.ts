@@ -59,10 +59,10 @@ const S67: Check = {
         { cwd: repo, timeoutMs: 90_000 },
       )
 
-      const { sessionId: id, environmentId } = JSON.parse(out) as { sessionId: string; environmentId: string }
+      const { sessionId: id } = JSON.parse(out) as { sessionId: string }
       await until(`${name} answered`, () => seen(model).length > 0 && model.requests.length > 0, 90_000)
 
-      return { id, model, ref: JSON.stringify({ environmentId, sessionId: id }) }
+      return { id, model }
     }
 
     let order = 0
@@ -89,7 +89,7 @@ const S67: Check = {
       repo = m.repo
 
       const a = await start("a")
-      const b = await start("b", "--with", a.ref)
+      const b = await start("b", "--with", a.id)
       const c = await start("c")
 
       const system = text(b.model.requests[0]!.find((x) => x.role === "system" || x.role === "developer"))
@@ -111,11 +111,11 @@ const S67: Check = {
       expect(unlinked.includes("Forbidden") && unlinked.includes("not linked"), `unlinked c -> a: ${unlinked}`)
       expect(inboxFrom(w, c.id) === 0, "c's refused send was queued")
 
-      await w.okViaEntry(["session", "link", c.ref, "--to", a.ref], { cwd: repo })
+      await w.okViaEntry(["session", "link", c.id, "--to", a.id], { cwd: repo })
       await tell(c, `${binary} send ${a.id} -- linked-now`)
       await until("a got c's message", () => seen(a.model).includes("linked-now"), 90_000)
 
-      await w.okViaEntry(["session", "unlink", c.ref, "--to", a.ref], { cwd: repo })
+      await w.okViaEntry(["session", "unlink", c.id, "--to", a.id], { cwd: repo })
       const afterUnlink = await tell(c, `${binary} send ${a.id} -- unlinked-now`)
       expect(
         afterUnlink.includes("Forbidden") && afterUnlink.includes("not linked"),

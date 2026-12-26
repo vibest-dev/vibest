@@ -61,8 +61,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
         let empty = rows.is_empty().then(|| {
-            let empty = text("No agents under this conversation.").font(BODY).color(p.muted);
-            empty.wrap().w_full()
+            let message = if store.session().is_some() {
+                "No agents under this conversation."
+            } else {
+                "Open a conversation to see its helpers."
+            };
+            text(message).font(BODY).color(p.muted).wrap().w_full()
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * INDENT;
@@ -201,7 +205,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .gap(CARD_PART_GAP)
         .child(first)
         .children(why.map(|why| why.key("agent-failure")))
-        .children(vibest_ui::recovery::recovery(s, k))
+        .children(vibest_ui::recovery::recovery(s, store.at_reset(s), k))
         .children((!second.is_empty()).then(|| {
             let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
             second.key("agent-about")

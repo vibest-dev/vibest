@@ -118,8 +118,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         true => Some(0),
         false => tabs.iter().position(|item| is_shown(item, panel)),
     };
+    let selected = selected.map(|at| if is_full && !is_chat { at + 1 } else { at });
     let mark = selected.map(|at| {
-        let at = if is_full && !is_chat { at + 1 } else { at };
         let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
         // Tabs of another width have their mark in place at once.
         let name = format!("panel-tab-mark-{project}-{}", size.width);
@@ -142,7 +142,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(conversation)
         .children(tabs);
     let stride = size.width + PANEL_TAB_GAP;
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, Some(chosen(store)));
+    let chosen = selected.map(|at| (chosen(store), at));
+    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, chosen);
     let [before, after] = app[&UNSEEN].buttons("panel-tabs", &k);
     let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, MenuOf::After, button, &k));

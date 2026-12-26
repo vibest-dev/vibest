@@ -8,10 +8,12 @@
 //! such as a search or a fold, stays in that view.
 
 mod agents;
+mod asked;
 mod chat;
 mod chat_controls;
 mod chat_live;
 mod errands;
+mod go_on;
 mod issues;
 mod launch;
 mod links;
@@ -140,6 +142,8 @@ pub struct Store {
     last_project: Option<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
+    /// The last conversation shown in each project, for Agents beside a plain terminal.
+    last_agent: BTreeMap<String, String>,
     attention: usize,
     automations: usize,
     /// Answered here, hidden until vibestd's list no longer has them.
@@ -201,6 +205,8 @@ pub struct Store {
     models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
     /// The messages that came back and are not in their fields yet, each with its pane.
     returned: Vec<(String, Letter)>,
+    /// What the agents ask that wait in their terminals, by the key of a pane.
+    asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
@@ -208,6 +214,8 @@ pub struct Store {
     /// What agents were asked for on a page of the panel, and how much of that is over.
     errands: Vec<errands::Under>,
     errands_over: usize,
+    /// The agents whose going on after a usage limit is being changed, by session key, and to what.
+    going_on: HashMap<String, bool>,
 }
 
 impl Store {
@@ -235,6 +243,7 @@ impl Store {
             groups: vec![],
             last_project: None,
             project: None,
+            last_agent: BTreeMap::new(),
             attention: 0,
             automations: 0,
             answered: HashSet::new(),
@@ -270,10 +279,12 @@ impl Store {
             chats: vec![],
             models: HashMap::new(),
             returned: vec![],
+            asked: HashMap::new(),
             news: broadcast::Sender::new(1),
             views: Views::default(),
             errands: vec![],
             errands_over: 0,
+            going_on: HashMap::new(),
         };
         store.derive();
         store.follow_snapshots();
@@ -421,6 +432,7 @@ impl Store {
         self.take_seats();
         self.follow_chats();
         self.follow_errands();
+        self.follow_going_on();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -435,7 +447,7 @@ impl Store {
         let asks = open_asks(&self.snapshot, &self.groups);
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
-        self.attention = asks.len() - self.answered.len();
+        self.attention = self.waiting().len();
         self.automations = self
             .snapshot
             .automations
@@ -454,8 +466,10 @@ impl Store {
         let sessions = live.sessions.iter();
         self.titles
             .extend(sessions.map(|session| (session.key(), session.title.clone())));
+        self.drop_archived(&live);
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
         self.statuses
             .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
@@ -479,6 +493,7 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
+                carry(&mut self.last_agent, &from, to);
                 if self.last_project.as_ref() == Some(&from) {
                     self.last_project = Some(to.clone());
                 }
@@ -490,10 +505,14 @@ impl Store {
     }
 
     fn derive_project(&mut self) {
-        self.project = self
-            .group()
-            .zip(self.member())
-            .map(|(group, member)| project::project_data(&self.snapshot, group, member, self.session()));
+        if let Some((group, session)) = self.group().zip(self.session()) {
+            let (key, pane) = (group.key.clone(), pane_of(session));
+            self.last_agent.insert(key, pane);
+        }
+        self.project = self.group().zip(self.member()).map(|(group, member)| {
+            let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
+            project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
+        });
     }
 
     /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
@@ -521,6 +540,7 @@ impl Store {
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
             for session in group.tops.iter().chain(others) {
+                let (parent_environment_id, parent_id) = session.started_by().unzip();
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
@@ -528,7 +548,8 @@ impl Store {
                     title: session.session.title.clone(),
                     is_top: is_top(session),
                     running: true,
-                    parent_id: session.parent.clone(),
+                    parent_id: parent_id.map(String::from),
+                    parent_environment_id: parent_environment_id.map(String::from),
                 });
             }
         }
@@ -608,6 +629,7 @@ impl Store {
         asks
     }
 
+    /// How many stand on the page Attention.
     pub fn attention_count(&self) -> usize {
         self.attention
     }
