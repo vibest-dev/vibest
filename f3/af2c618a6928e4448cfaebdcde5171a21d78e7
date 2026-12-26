@@ -1,0 +1,124 @@
+packages/desktop/crates/state/src/groups.rs
+  s_cac2e2437fe935::t_11681dd11025cd 145
+  s_cac2e2437fe935::t_ab37c938737c04 193-195
+packages/desktop/crates/api/build.rs
+  s_cac2e2437fe935::t_7c06143fd0e61c 132
+packages/desktop/features/panes/src/tab_menu.rs
+  s_cac2e2437fe935::t_df691f3ca3de31 197
+docs/features/desktop.md
+  s_cac2e2437fe935::t_655ce4ffdcf6f4 63-65
+packages/desktop/features/project/src/lib.rs
+  s_cac2e2437fe935::t_f4849ac2b98452 82
+packages/desktop/crates/state/src/focus.rs
+  s_cac2e2437fe935::t_e13b86bd534fae 72-73
+packages/schema/src/session.ts
+  s_cac2e2437fe935::t_41421aacc24929 43-46
+packages/desktop/crates/state/src/handoff.rs
+  s_cac2e2437fe935::t_a2c69b5ba3e3f6 20
+packages/desktop/crates/state/tests/split_layout.rs
+  s_cac2e2437fe935::t_801ebf328bb94a 164
+packages/core/src/database/rows.ts
+  s_cac2e2437fe935::t_85e77a10365461 94
+  s_cac2e2437fe935::t_9110c3afbd507d 11
+packages/cli/test/integration/server/environment-routing.test.ts
+  s_cac2e2437fe935::t_7d4da79f2662a4 305-308
+packages/core/src/session/sql.ts
+  s_cac2e2437fe935::t_565c291c8340a3 338
+  s_cac2e2437fe935::t_a643497d08ef56 94-95
+  s_cac2e2437fe935::t_1c05aa4b46a7b0 185-188
+packages/desktop/crates/state/src/model.rs
+  s_cac2e2437fe935::t_f8c947eecf5bbd 119-129,131
+  s_cac2e2437fe935::t_063c3970339c7b 343
+  s_cac2e2437fe935::t_29d16533c2e38b 351-352
+packages/core/src/session/infos.ts
+  s_cac2e2437fe935::t_7caa3cfffbe9a1 169
+packages/desktop/crates/client/src/store/mod.rs
+  s_cac2e2437fe935::t_b7388e2a8187e2 523
+  s_cac2e2437fe935::t_463fed8a32f798 531-532
+packages/desktop/crates/state/tests/agents.rs
+  s_cac2e2437fe935::t_186f24dca1f88f 168-177,179-180,184-194,200-208
+  s_cac2e2437fe935::t_c6b7efbf87830b 2
+  s_cac2e2437fe935::t_5ab19efca972e3 10
+  s_cac2e2437fe935::t_fa33b14a63ced5 178
+  s_cac2e2437fe935::t_d333b825f94c5c 70
+  s_cac2e2437fe935::t_e13b86bd534fae 195-199
+  s_cac2e2437fe935::t_df1132cc55819f 181-183
+  s_cac2e2437fe935::t_b0347c4bed2be8 4-6
+packages/desktop/crates/state/src/project_tabs.rs
+  s_cac2e2437fe935::t_a863fe2e15008a 278
+  s_cac2e2437fe935::t_e13b86bd534fae 279
+  s_cac2e2437fe935::t_af7398f2287f05 149-151
+packages/desktop/features/alerts/src/tests.rs
+  s_cac2e2437fe935::t_85588e482c54fa 31
+docs/features/sessions.md
+  s_cac2e2437fe935::t_4ea3193829af11 175-177
+packages/desktop/crates/client/src/alerts.rs
+  s_cac2e2437fe935::t_1cc0fa14aebf2f 35
+packages/desktop/features/panes/src/peek.rs
+  s_cac2e2437fe935::t_f7fe71b7aba119 187-190
+  s_cac2e2437fe935::t_4a00b1e7993bad 209
+go/api/types.gen.go
+  s_cac2e2437fe935::t_d801dcfe838f30 6013
+go/cli/endpoints.gen.go
+  s_cac2e2437fe935::t_76889bf556f444 69-70,153,167
+packages/protocol/openapi.json
+  s_cac2e2437fe935::t_d606291ab76230 35516-35530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f3af2c618a6928e4448cfaebdcde5171a21d78e7",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_063c3970339c7b": 3,
+    "t_11681dd11025cd": 3,
+    "t_186f24dca1f88f": 3,
+    "t_1c05aa4b46a7b0": 3,
+    "t_1cc0fa14aebf2f": 3,
+    "t_29d16533c2e38b": 3,
+    "t_41421aacc24929": 3,
+    "t_463fed8a32f798": 3,
+    "t_4a00b1e7993bad": 3,
+    "t_4ea3193829af11": 3,
+    "t_524f79f76c7537": 3,
+    "t_565c291c8340a3": 3,
+    "t_5ab19efca972e3": 3,
+    "t_655ce4ffdcf6f4": 3,
+    "t_7c06143fd0e61c": 3,
+    "t_7caa3cfffbe9a1": 3,
+    "t_7d4da79f2662a4": 3,
+    "t_801ebf328bb94a": 3,
+    "t_85588e482c54fa": 3,
+    "t_85e77a10365461": 3,
+    "t_9110c3afbd507d": 3,
+    "t_a2c69b5ba3e3f6": 3,
+    "t_a643497d08ef56": 3,
+    "t_a79fc0a16eb604": 3,
+    "t_a863fe2e15008a": 3,
+    "t_ab37c938737c04": 3,
+    "t_af7398f2287f05": 3,
+    "t_b0347c4bed2be8": 3,
+    "t_b7388e2a8187e2": 3,
+    "t_c1da6b210fde61": 3,
+    "t_c6b7efbf87830b": 3,
+    "t_d333b825f94c5c": 3,
+    "t_df1132cc55819f": 3,
+    "t_df691f3ca3de31": 3,
+    "t_e13b86bd534fae": 3,
+    "t_f3cd0d5da43c4b": 3,
+    "t_f4849ac2b98452": 3,
+    "t_f7fe71b7aba119": 3,
+    "t_f8c947eecf5bbd": 3,
+    "t_fa33b14a63ced5": 3
+  }
+}
