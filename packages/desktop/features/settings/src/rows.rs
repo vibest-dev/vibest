@@ -8,14 +8,14 @@ use std::rc::Rc;
 
 use rune::{El, TextStyle, Tx, col, row, rule, text};
 use rune_kit::headless::select_option_key;
-use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
+use rune_kit::{ControlSize, Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, INPUT_HEIGHT, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{Group, OPEN};
@@ -261,7 +261,9 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
             .build(k),
         // Its values are read once it is open: there can be hundreds of fonts.
-        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose).build_trigger(k),
+        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose)
+            .build_trigger(k)
+            .h(INPUT_HEIGHT),
         Control::Own(control) => control,
     }
 }
@@ -271,6 +273,8 @@ fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], c
     Select::options(key, names.iter().map(|name| SelectOption::new(name, name)))
         .label(title)
         .appearance(SelectAppearance::Field)
+        // The one with the padding of a field.
+        .control_size(ControlSize::ExtraLarge)
         .width(LIST_WIDTH)
         .match_trigger_width()
         .current(Some(chosen))

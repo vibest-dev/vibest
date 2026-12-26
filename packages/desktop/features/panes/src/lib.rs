@@ -14,14 +14,14 @@ mod tab_menu;
 mod tabs;
 
 use rune::{Cx, El, Tx, col, el};
-use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl, SegmentedMetrics};
+use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl};
 use vibest_client::store::{AskKey, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
-use vibest_ui::parts::{empty_state, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, TEXT_XS};
+use vibest_ui::parts::{empty_state, pill, segmented};
+use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
@@ -30,9 +30,6 @@ pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
-
-/// The control "Terminal | Chat".
-const SWITCH_HEIGHT: f32 = 20.0;
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -215,15 +212,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
         .label("View")
         .fit()
         .on_pick(move |app: &mut App, at, _: &mut Tx| app[&STORE].switch_chat(&shown, at == 1));
-    // As small as the words of the line it stands in.
-    let mut k = k.clone();
-    k.ty.ui = TEXT_XS;
-    k.metrics.segmented = Some(SegmentedMetrics {
-        height: SWITCH_HEIGHT,
-        padding_x: CONTROL_INSET_X,
-        ..SegmentedMetrics::kit(&k)
-    });
-    store.has_chat(pane).then(|| control.build(&k))
+    store.has_chat(pane).then(|| segmented(control, k))
 }
 
 /// Has the store follow the conversations on screen, and no others.

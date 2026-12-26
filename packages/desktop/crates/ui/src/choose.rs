@@ -12,7 +12,7 @@ use vibest_state::find::fit;
 
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{MENU_ROW, RADIUS_MD, TEXT_SM};
+use crate::style::{MENU_ITEM_HEIGHT, RADIUS_MD, TEXT_SM};
 
 const WIDTH: f32 = 560.0;
 /// How far under the top of the window it is.
@@ -237,7 +237,7 @@ fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let rows = open.rows();
     let chosen = rows.get(open.at).map(|(_, row)| row.id.clone());
     let keys = NavPolicy::search_list(open.field.text.is_empty());
-    match keys.decode(event, page_size(HEIGHT, MENU_ROW)) {
+    match keys.decode(event, page_size(HEIGHT, MENU_ITEM_HEIGHT)) {
         Some(NavAction::Move { step, .. }) => {
             if let Some(at) = step.target(Some(open.at), rows.len(), true) {
                 mark(app, at);
