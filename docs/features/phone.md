@@ -58,7 +58,8 @@ what it did last and what it sends; it can be paused, resumed and run now.
 The settings list each computer with its state: connected, connecting, signed out, other version or offline. The page of
 a computer says why it is away in one sentence and when it was last seen, and removes it from the phone. The look is the
 system's, light or dark; the size of the text is always the system's. _Show the demo_ puts three made-up computers in
-place of the paired ones until it is left.
+place of the paired ones until it is left. As long as it is shown, every list has the word _Demo_ at its top; a tap
+leads to _Leave the demo_.
 
 What was last seen stays readable without a connection. It is marked as old, and what needs the computer is switched off
 until it answers.

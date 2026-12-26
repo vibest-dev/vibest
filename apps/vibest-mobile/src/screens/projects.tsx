@@ -5,6 +5,8 @@ import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
+import { HeaderActions } from "../header-actions"
 import { type Home, needYou } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { useListPlace, useRowLink } from "../list-place.ts"
@@ -91,6 +93,7 @@ export function ProjectsScreen() {
 
   return (
     <Screen onRefresh={refresh}>
+      <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
       {groups.length === 0 && state.note === "" ? (
         <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />

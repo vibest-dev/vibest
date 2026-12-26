@@ -52,6 +52,19 @@ afterEach(async () => {
 })
 
 describe("phone app", () => {
+  it.each([
+    ["Agents", HomeScreen],
+    ["Attention", AttentionScreen],
+    ["Projects", ProjectsScreen],
+    ["Automation", AutomationList],
+  ])("says over the list of %s that the demo is shown, and leads to the way out", async (_, List) => {
+    const app = open()
+
+    app.show(<List />)
+    await userEvent.setup().click(await button("Demo"))
+    expect(app.pushed).toEqual(["/settings"])
+  })
+
   it("opens with who needs the person, then who works, then what is finished, over all computers", async () => {
     const app = open()
 

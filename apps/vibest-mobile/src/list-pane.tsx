@@ -3,6 +3,8 @@ import { useMemo, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { useComputers } from "./computers.ts"
+import { DemoMark } from "./demo-mark.tsx"
 import { waitingIn } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
 import { ListPlaceContext } from "./list-place.ts"
@@ -91,6 +93,7 @@ export function ListPane() {
   const insets = useSafeAreaInsets()
   const besideWindowButtons = useSafeAreaInsets({ cornerAdaptation: "horizontal" })
   const { home } = useHome()
+  const { demo } = useComputers()
   const chosen = useChosen()
   const { open: route, show } = useListTab()
   const [query, setQuery] = useState("")
@@ -130,6 +133,7 @@ export function ListPane() {
         <Txt accessibilityRole="header" kind="title" numberOfLines={1} style={styles.title}>
           {tab.label}
         </Txt>
+        {demo ? <DemoMark onPress={() => place.open(SETTINGS)} /> : null}
         <IconButton label="Settings" name={ICONS.settings} onPress={() => place.open(SETTINGS)} />
         {IOS ? <IconButton label="New agent" name={ICONS.add} onPress={() => router.push(newAgentHref())} /> : null}
         <IconButton label="Hide the list" name={ICONS.hideList} onPress={wide.toggle} />

@@ -3,6 +3,7 @@ import { useRouter } from "expo-router"
 import { AgentRow } from "../agent-row.tsx"
 import { AgentSearch } from "../agent-search.tsx"
 import { ComputerStrip } from "../computer-strip.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import type { AgentLine } from "../home.ts"
 import { ICONS } from "../icon.tsx"
@@ -92,6 +93,7 @@ export function HomeScreen() {
   return (
     <>
       <HeaderActions
+        demo={useDemoExit()}
         left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
         right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start } : undefined}
       />

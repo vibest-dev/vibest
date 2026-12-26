@@ -9,4 +9,5 @@ export interface HeaderAction {
 export interface HeaderActionsProps {
   readonly left?: HeaderAction
   readonly right?: HeaderAction
+  readonly demo?: () => void
 }

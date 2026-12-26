@@ -58,6 +58,14 @@ describe("the list beside a page", () => {
     expect(app.pushed).toEqual([SPEC_WRITER])
   })
 
+  it("says over the list that the demo is shown, and leads to the way out", async () => {
+    const app = open()
+
+    app.show(PANE)
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Demo" }))
+    expect(app.pushed).toEqual(["/settings"])
+  })
+
   it("marks the open agent, also while its changes are open", async () => {
     path.now = SPEC_WRITER
     open().show(PANE)

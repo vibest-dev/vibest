@@ -2,6 +2,8 @@ import type { OpenAsk } from "@vibest/state/project-focus"
 import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 
 import { AgentRow, LineRow } from "../agent-row.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
+import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useRowLink } from "../list-place.ts"
@@ -61,6 +63,7 @@ export function AttentionScreen() {
 
   return (
     <Screen onRefresh={refresh}>
+      <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
       {nothing && loading && state.note === "" ? <Loading /> : null}
       {nothing && !loading && state.note === "" ? (

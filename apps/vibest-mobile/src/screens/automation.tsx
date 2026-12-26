@@ -22,6 +22,8 @@ import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { Markdown } from "../chat/markdown.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
+import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -70,6 +72,7 @@ export function AutomationList() {
 
   return (
     <Screen onRefresh={refresh}>
+      <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
       {automations.length === 0 ? (
         <Nothing icon={ICONS.automation} loading={loading} missing={missing || unknown} what="Automations">

@@ -7,3 +7,9 @@ appId: dev.vibest.mobile
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: attention
+- tapOn: Demo
+- extendedWaitUntil:
+    visible: "Leave the demo"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: attention-demo
