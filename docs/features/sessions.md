@@ -142,7 +142,9 @@ each reason for keeping a worktree and still finishes; the session does not come
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
-anyone. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
+anyone. `vibest archive` accepts one or more session ids (`vibest archive <id...>`), archiving them in order with the same
+flags and one result line per session; a session that cannot be archived prints its error without stopping the rest
+and makes the command exit non-zero. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
 `--yes` does. Check `S9-archived` covers both.
 
 ## S9. A limit on running harnesses
