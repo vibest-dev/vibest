@@ -36,6 +36,49 @@
     },
     "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": ""
   },
+  "after": {
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [
+              {
+                "id": 9,
+                "type": "user",
+                "payload": {
+                  "text": "Then open a pull request.",
+                  "files": []
+                },
+                "delivery": "queue",
+                "sender": {
+                  "type": "user"
+                },
+                "time": {
+                  "created": 1799999930000
+                }
+              },
+              {
+                "id": 10,
+                "type": "user",
+                "payload": {
+                  "text": "/compact keep the plan",
+                  "files": []
+                },
+                "delivery": "queue",
+                "sender": {
+                  "type": "user"
+                },
+                "time": {
+                  "created": 1799999930000
+                }
+              }
+            ],
+            "cursor": {}
+          }
+        }
+      }
+    ]
+  },
   "events": [
     {
       "t": 0.1,
