@@ -320,6 +320,8 @@ export function register(on: On) {
     await reportTaken(host, taken)
     const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
 
+    notCompacted = undefined
+
     const ran = host.run(name, text).then(
       (reply = "") => (reply === notCompacted ? { reply: "", failure: reply } : { reply }),
       (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),

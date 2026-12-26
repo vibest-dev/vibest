@@ -135,6 +135,7 @@ export interface HarnessDefinition {
   readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
+  readonly unreported?: ReadonlyArray<string>
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>

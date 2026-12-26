@@ -39,4 +39,5 @@ The plugin ships in `@vibest/cli` under `harnesses/grok`. The [launcher](../plug
   skills; a grok agent reads vibest's skills with `vibest skill get <name>`.
 - grok refuses `--add-dir` (a session works only in its cwd), so no folder besides the worktree is added.
 - A turn grok ends without a report (a `!` shell command, a builtin slash command, a rewind) is settled by vibestd's
-  confirmation timeout: as completed when the person's message was a slash command, else as not started.
+  confirmation timeout: as completed when it was the person's `/compact` (`unreported` of the definition), else as not
+  started.

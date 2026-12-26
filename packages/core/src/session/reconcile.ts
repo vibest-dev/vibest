@@ -50,8 +50,6 @@ const REQUEST_GRACE = Duration.seconds(3)
 
 const ASKED_MAX = 200
 
-const TERMINAL_COMMAND = /^\/[\w:.-]+(?:\s|$)/
-
 const quoted = (what: string, text: string) => {
   const line = text.replace(/\s+/g, " ").trim()
 
@@ -205,9 +203,9 @@ export const make = Effect.gen(function* () {
     })
 
     if (verdict.kind === "expired") {
-      const handed = pulls(adapter) ? [] : yield* inboxStore.handedIn(id, verdict.execution)
+      const handed = yield* inboxStore.handedIn(id, verdict.execution)
 
-      if (handed.length > 0 && handed.every((row) => fromUser(row) && TERMINAL_COMMAND.test(row.text)))
+      if (handed.length > 0 && handed.every((row) => fromUser(row) && adapter.unreported?.includes(row.text.trim())))
         return yield* sessionStore.closeExecution(id, verdict.execution, "completed")
 
       const message = yield* notStarted(session)

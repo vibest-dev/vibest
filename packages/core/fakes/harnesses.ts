@@ -105,6 +105,7 @@ export const GROK: HarnessDefinition = {
   systemPromptInPrompt: true,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
+  unreported: ["/compact"],
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [
