@@ -181,6 +181,17 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
         )
 
       yield* pi.handle("session_start", (_e, ctx) => Ref.set(root, ctx.mode === "tui"))
+
+      const compaction = (running: boolean, ctx: ExtensionContext) =>
+        Effect.gen(function* () {
+          if (!(yield* Ref.get(root))) return
+          const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+          yield* prompt(headers, encodeJson({ type: "compaction", running }))
+        })
+
+      yield* pi.handle("session_before_compact", (_e, ctx) => compaction(true, ctx))
+      yield* pi.handle("session_compact", (_e, ctx) => compaction(false, ctx))
+      yield* pi.handle("session_compact_failed", (_e, ctx) => compaction(false, ctx))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
       yield* pi.handle("message_start", (e, ctx) =>
         Effect.gen(function* () {
