@@ -6,7 +6,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
-import { childRepositories } from "./project/create.ts"
+import { inspectLiveRepositories } from "./project/create.ts"
 import { RepositoryUrl, repositoryIdentity } from "./project/repository-url.ts"
 import { Git, GIT_CONCURRENCY } from "./worktree/git.ts"
 
@@ -59,7 +59,6 @@ export const layer = Layer.effect(
     const repositoryUrl = yield* RepositoryUrl.Service
 
     const dir = (scope: ProjectScope, kind: ProjectKind) => path.join(layout.project(scope.id), kind)
-    const real = (p: string) => fs.realPath(p).pipe(Effect.orElseSucceed(() => p))
 
     const identityOf = (url: string) =>
       repositoryIdentity(url).pipe(Effect.provideService(RepositoryUrl.Service, repositoryUrl))
@@ -77,59 +76,21 @@ export const layer = Layer.effect(
     )
 
     const liveRepositories = (directory: string) =>
-      Effect.gen(function* () {
-        const inspected = yield* git.inspect(directory).pipe(Effect.orElseSucceed(() => undefined))
-
-        if (inspected !== undefined) {
-          const repoPath = yield* real(inspected.mainCheckout)
-          const url = yield* inspected.remoteUrl("project")
-
-          return [yield* identityEntry(repoPath, url)]
-        }
-
-        const children = yield* childRepositories(directory).pipe(
-          Effect.provideService(Git.Service, git),
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, path),
-          Effect.orElseSucceed(() => undefined),
-        )
-
-        if (children === undefined || children.length === 0) return undefined
-
-        const byPath = new Map<string, string | undefined>()
-
-        const entries = yield* Effect.forEach(
-          children,
-          (child) =>
-            git.inspect(child.path).pipe(
-              Effect.flatMap((info) =>
-                Effect.gen(function* () {
-                  const repoPath = yield* real(info.mainCheckout)
-                  const url = yield* info.remoteUrl("project")
-
-                  return { path: repoPath, url }
-                }),
+      inspectLiveRepositories(directory, GIT_CONCURRENCY).pipe(
+        Effect.provideService(Git.Service, git),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+        Effect.flatMap((entries) =>
+          entries === undefined
+            ? Effect.succeed(undefined)
+            : Effect.forEach(
+                entries.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+                ({ path: repoPath, inspection }) =>
+                  Effect.flatMap(inspection.remoteUrl("project"), (url) => identityEntry(repoPath, url)),
+                { concurrency: GIT_CONCURRENCY },
               ),
-              Effect.catch(() =>
-                Effect.gen(function* () {
-                  const repoPath = yield* real(child.path)
-                  const url = yield* git.remoteUrl(repoPath, "project")
-
-                  return { path: repoPath, url }
-                }),
-              ),
-            ),
-          { concurrency: GIT_CONCURRENCY },
-        )
-
-        for (const entry of entries) if (!byPath.has(entry.path)) byPath.set(entry.path, entry.url)
-
-        const sorted = [...byPath.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-
-        return yield* Effect.forEach(sorted, ([repoPath, url]) => identityEntry(repoPath, url), {
-          concurrency: GIT_CONCURRENCY,
-        })
-      })
+        ),
+      )
 
     const repositories = Effect.fn("Project.repositories")(function* (
       directory: string | null,

@@ -217,145 +217,11 @@ export const outsideGit = Effect.fn("Project.outsideGit")(function* (directory: 
   return repositories.length === 0
 })
 
-const isMainCheckout = (dir: string) => Git.Service.use((git) => git.isMainCheckout(dir))
-
-export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory: string) {
-  const checkout = yield* Effect.result(mainCheckout(directory))
-
-  if (Result.isSuccess(checkout)) return { root: checkout.success }
-  const children = yield* childRepositories(directory)
-
-  if (children) {
-    const path = yield* Path.Path
-
-    const inspected = yield* Effect.forEach(
-      children,
-      (child) =>
-        Effect.gen(function* () {
-          if (yield* isMainCheckout(child.path)) return "main" as const
-
-          return yield* mainCheckout(child.path).pipe(
-            Effect.option,
-            Effect.map(Option.map((value) => path.dirname(value))),
-          )
-        }),
-      { concurrency: REPO_CONCURRENCY },
-    )
-
-    if (inspected.every((entry) => entry === "main")) return { root: directory }
-
-    const linkedParents = inspected.filter(
-      (entry): entry is Option.Some<string> => entry !== "main" && Option.isSome(entry),
-    )
-
-    if (linkedParents.length === children.length && new Set(linkedParents.map((entry) => entry.value)).size === 1) {
-      const linkedParent = linkedParents[0]!.value
-      const nested = yield* listProjectRepositories(linkedParent)
-
-      const nestedChecks = nested
-        ? yield* Effect.forEach(nested, (child) => isMainCheckout(child.path), { concurrency: REPO_CONCURRENCY })
-        : undefined
-
-      if (nested && nestedChecks?.every(Boolean)) return { root: linkedParent }
-
-      return { root: yield* mainCheckout(linkedParent) }
-    }
-  }
-
-  return yield* checkout.failure
-})
-
-export interface RepositoryPlace {
-  readonly path: string
-  readonly url: string | undefined
-}
-
-export interface InspectedProject {
-  readonly root: string
-  readonly repositories: ReadonlyArray<RepositoryPlace>
-  readonly projectRepositories: ReadonlyArray<{ readonly path: string; readonly url: string | null }>
-}
-
-const byPathOrder = (a: { readonly path: string }, b: { readonly path: string }) =>
-  a.path < b.path ? -1 : a.path > b.path ? 1 : 0
-
-const dedupeInspections = (
-  inspections: ReadonlyArray<{ readonly path: string; readonly inspection: Git.GitInspection }>,
-) => {
-  const seen = new Set<string>()
-  const unique: Array<{ readonly path: string; readonly inspection: Git.GitInspection }> = []
-
-  for (const entry of inspections) {
-    if (seen.has(entry.path)) continue
-    seen.add(entry.path)
-    unique.push(entry)
-  }
-
-  return unique
-}
-
-const collectInspected = (
-  inspections: ReadonlyArray<{ readonly path: string; readonly inspection: Git.GitInspection }>,
-) =>
-  Effect.gen(function* () {
-    const places = yield* Effect.forEach(
-      dedupeInspections(inspections),
-      ({ path: repoPath, inspection }) =>
-        Effect.gen(function* () {
-          const url = yield* inspection.remoteUrl("ranked")
-          const projectUrl = yield* inspection.remoteUrl("project")
-
-          return { path: repoPath, url, projectUrl: projectUrl ?? null }
-        }),
-      { concurrency: REPO_CONCURRENCY },
-    )
-
-    return {
-      repositories: places.map(({ path: repoPath, url }): RepositoryPlace => ({ path: repoPath, url })),
-      projectRepositories: places
-        .map(({ path: repoPath, projectUrl }) => ({ path: repoPath, url: projectUrl }))
-        .sort(byPathOrder),
-    }
-  })
-
-const uniqueInspectionsAt = (root: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const git = yield* Git.Service
-
-    const inspectOne = (dir: string) =>
-      git
-        .inspect(dir)
-        .pipe(
-          Effect.flatMap((inspection) =>
-            Effect.map(fs.realPath(inspection.mainCheckout), (repoPath) => ({ path: repoPath, inspection })),
-          ),
-        )
-
-    const entries = yield* inspectOne(root).pipe(
-      Effect.map((one): ReadonlyArray<{ readonly path: string; readonly inspection: Git.GitInspection }> => [one]),
-      Effect.catchTag("NotInRepository", () =>
-        Effect.flatMap(childRepositories(root), (children = []) =>
-          Effect.forEach(children, (child) => inspectOne(child.path), { concurrency: REPO_CONCURRENCY }),
-        ),
-      ),
-    )
-
-    return dedupeInspections(entries)
-  })
-
-export const inspectProject = Effect.fn("Project.inspectProject")(function* (directory: string) {
-  const fs = yield* FileSystem.FileSystem
+const resolveProjectRoot = Effect.fn("Project.resolveProjectRoot")(function* (directory: string) {
   const git = yield* Git.Service
-
   const single = yield* Effect.result(git.inspect(directory))
 
-  if (Result.isSuccess(single)) {
-    const root = yield* fs.realPath(single.success.mainCheckout)
-    const gathered = yield* collectInspected([{ path: root, inspection: single.success }])
-
-    return { root, ...gathered } satisfies InspectedProject
-  }
+  if (Result.isSuccess(single)) return { root: single.success.mainCheckout, inspections: [single.success] }
 
   const children = yield* childRepositories(directory)
 
@@ -370,51 +236,155 @@ export const inspectProject = Effect.fn("Project.inspectProject")(function* (dir
       inspected.every(
         (entry): entry is Option.Some<Git.GitInspection> => Option.isSome(entry) && entry.value.isMainCheckout,
       )
-    ) {
-      const root = yield* fs.realPath(directory)
+    )
+      return { root: directory, inspections: inspected.map((entry) => entry.value) }
 
-      const resolved = yield* Effect.forEach(
-        inspected,
-        (entry) =>
-          Effect.map(fs.realPath(entry.value.mainCheckout), (repoPath) => ({
-            path: repoPath,
-            inspection: entry.value,
-          })),
-        { concurrency: REPO_CONCURRENCY },
-      )
-
-      return { root, ...(yield* collectInspected(resolved)) } satisfies InspectedProject
-    }
-
-    const linkedParents = inspected.filter(
+    const linked = inspected.filter(
       (entry): entry is Option.Some<Git.GitInspection> => Option.isSome(entry) && !entry.value.isMainCheckout,
     )
 
     if (
-      linkedParents.length === children.length &&
-      new Set(linkedParents.map((entry) => path.dirname(entry.value.mainCheckout))).size === 1
+      linked.length === children.length &&
+      new Set(linked.map((entry) => path.dirname(entry.value.mainCheckout))).size === 1
     ) {
-      const linkedParent = path.dirname(linkedParents[0]!.value.mainCheckout)
+      const linkedParent = path.dirname(linked[0]!.value.mainCheckout)
       const nested = yield* listProjectRepositories(linkedParent)
 
       const nestedChecks = nested
-        ? yield* Effect.forEach(nested, (child) => isMainCheckout(child.path), { concurrency: REPO_CONCURRENCY })
+        ? yield* Effect.forEach(nested, (child) => git.isMainCheckout(child.path), { concurrency: REPO_CONCURRENCY })
         : undefined
 
-      const root = yield* fs.realPath(
-        nested && nestedChecks?.every(Boolean) ? linkedParent : yield* mainCheckout(linkedParent),
-      )
-
-      return { root, ...(yield* collectInspected(yield* uniqueInspectionsAt(root))) } satisfies InspectedProject
+      return {
+        root: nested && nestedChecks?.every(Boolean) ? linkedParent : yield* git.mainCheckout(linkedParent),
+        inspections: undefined,
+      }
     }
   }
 
   return yield* single.failure
 })
 
+export const projectRoot = Effect.fn("Project.projectRoot")((directory: string) =>
+  Effect.map(resolveProjectRoot(directory), ({ root }) => ({ root })),
+)
+
+export interface RepositoryPlace {
+  readonly path: string
+  readonly url: string | undefined
+}
+
+export interface InspectedRepository {
+  readonly path: string
+  readonly inspection: Git.GitInspection
+}
+
+export interface InspectedProject {
+  readonly root: string
+  readonly repositories: ReadonlyArray<RepositoryPlace>
+  readonly projectRepositories: ReadonlyArray<{ readonly path: string; readonly url: string | null }>
+}
+
+const dedupeRepositories = <A extends { readonly path: string }>(entries: ReadonlyArray<A>) => {
+  const byPath = new Map<string, A>()
+
+  for (const entry of entries) if (!byPath.has(entry.path)) byPath.set(entry.path, entry)
+
+  return [...byPath.values()]
+}
+
+const realInspections = (inspections: ReadonlyArray<Git.GitInspection>, concurrency = REPO_CONCURRENCY) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    Effect.forEach(
+      inspections,
+      (inspection) =>
+        fs.realPath(inspection.mainCheckout).pipe(
+          Effect.orElseSucceed(() => inspection.mainCheckout),
+          Effect.map((repoPath): InspectedRepository => ({ path: repoPath, inspection })),
+        ),
+      { concurrency },
+    ),
+  ).pipe(Effect.map(dedupeRepositories))
+
+export const inspectLiveRepositories = (directory: string, concurrency = REPO_CONCURRENCY) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const git = yield* Git.Service
+    const real = (p: string) => fs.realPath(p).pipe(Effect.orElseSucceed(() => p))
+
+    const inspectOne = (dir: string) =>
+      git.inspect(dir).pipe(
+        Effect.flatMap((inspection) =>
+          Effect.map(real(inspection.mainCheckout), (repoPath): InspectedRepository => ({
+            path: repoPath,
+            inspection,
+          })),
+        ),
+      )
+
+    const single = yield* inspectOne(directory).pipe(Effect.orElseSucceed(() => undefined))
+
+    if (single !== undefined) return [single]
+
+    const children = yield* childRepositories(directory).pipe(Effect.orElseSucceed(() => undefined))
+
+    if (children === undefined || children.length === 0) return undefined
+
+    const entries = yield* Effect.forEach(
+      children,
+      (child) =>
+        inspectOne(child.path).pipe(
+          Effect.catch(() =>
+            Effect.map(real(child.path), (repoPath): InspectedRepository => ({
+              path: repoPath,
+              inspection: {
+                mainCheckout: repoPath,
+                isMainCheckout: true,
+                remoteUrl: (order = "ranked") => git.remoteUrl(repoPath, order),
+              },
+            })),
+          ),
+        ),
+      { concurrency },
+    )
+
+    return dedupeRepositories(entries)
+  })
+
+export const inspectProject = Effect.fn("Project.inspectProject")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem
+  const resolved = yield* resolveProjectRoot(directory)
+  const root = yield* fs.realPath(resolved.root)
+
+  const entries =
+    resolved.inspections !== undefined
+      ? yield* realInspections(resolved.inspections)
+      : ((yield* inspectLiveRepositories(root)) ?? [])
+
+  const places = yield* Effect.forEach(
+    entries,
+    ({ path: repoPath, inspection }) =>
+      Effect.gen(function* () {
+        return {
+          path: repoPath,
+          url: yield* inspection.remoteUrl("ranked"),
+          projectUrl: (yield* inspection.remoteUrl("project")) ?? null,
+        }
+      }),
+    { concurrency: REPO_CONCURRENCY },
+  )
+
+  return {
+    root,
+    repositories: places.map(({ path: repoPath, url }): RepositoryPlace => ({ path: repoPath, url })),
+    projectRepositories: places
+      .map(({ path: repoPath, projectUrl }) => ({ path: repoPath, url: projectUrl }))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+  } satisfies InspectedProject
+})
+
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {
   return yield* Effect.forEach(
-    yield* uniqueInspectionsAt(root),
+    (yield* inspectLiveRepositories(root)) ?? [],
     ({ path: repoPath, inspection }) =>
       inspection.remoteUrl("ranked").pipe(Effect.map((url): RepositoryPlace => ({ path: repoPath, url }))),
     { concurrency: REPO_CONCURRENCY },
