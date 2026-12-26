@@ -118,6 +118,10 @@ fn fit_line(line: &mut El, overhang: f32) {
                     .find(|child| child.key.as_deref() == Some("text"))
                 {
                     *code = std::mem::replace(code, el()).wrap_anywhere();
+                    // Rune cached the text shape before the row decorator changed its wrapping.
+                    if let Some(text) = &mut code.text {
+                        text.clear_shape();
+                    }
                 }
             }
             _ => {}
