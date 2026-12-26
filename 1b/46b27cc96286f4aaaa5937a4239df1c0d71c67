@@ -1,0 +1,26 @@
+packages/server/src/codemode/vibest-api-tools.ts
+  s_4e5a1fd5782d95::t_845f26b5f03be5 303,314-317
+  s_4e5a1fd5782d95::t_6b96473914ff9b 265-267,271
+  s_4e5a1fd5782d95::t_f574cea1c074e1 268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1b46b27cc96286f4aaaa5937a4239df1c0d71c67",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_6b96473914ff9b": 1,
+    "t_845f26b5f03be5": 1,
+    "t_8dfc676f86c1d6": 1
+  }
+}
