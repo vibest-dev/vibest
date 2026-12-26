@@ -1,0 +1,50 @@
+packages/state/src/pulls.ts
+  s_6b59cd520cc9f6::t_474b19053e3abb 57
+  s_6b59cd520cc9f6::t_638322fcfc0ae1 14-24
+  s_6b59cd520cc9f6::t_c95807d0dd66ce 81-95,97
+  s_6b59cd520cc9f6::t_873d0cdebbf8b4 163
+packages/state/test/pulls.test.ts
+  s_6b59cd520cc9f6::t_d9fb61c1d44eda 112-138
+packages/state/script/logic/pulls.ts
+  s_6b59cd520cc9f6::t_d1a42103a38a16 72,74-76
+  s_6b59cd520cc9f6::t_6113edd3f2ace3 86
+  s_6b59cd520cc9f6::t_1959cd225a5765 73
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/view.ts
+  s_6b59cd520cc9f6::t_2b9ce4b6745156 2
+  s_6b59cd520cc9f6::t_f55a2bb105bf02 63-64,66-69
+  s_6b59cd520cc9f6::t_321c2f4bcc9106 108-112
+  s_6b59cd520cc9f6::t_dd56b6e49021ed 71-73
+  s_6b59cd520cc9f6::t_2845f3b645c60e 70,74-77,113-116
+packages/state/fixtures/logic/pulls.json
+  s_6b59cd520cc9f6::t_22714c0dfac012 277,290-292,305,378,391-393,406,481,494-496,509,574,587-589,602,671,684-686,699,764,777-779,792,897,910-912,925
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b0bae7ff6e7afa0b37d8bd4b4407cf200cbfb3b8",
+  "prompts": {},
+  "sessions": {
+    "s_6b59cd520cc9f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f28ae15-ec24-4bce-91d8-c87f0731f668",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1959cd225a5765": 1,
+    "t_2b9ce4b6745156": 1,
+    "t_321c2f4bcc9106": 1,
+    "t_474b19053e3abb": 1,
+    "t_6113edd3f2ace3": 1,
+    "t_638322fcfc0ae1": 1,
+    "t_873d0cdebbf8b4": 1,
+    "t_c95807d0dd66ce": 1,
+    "t_d1a42103a38a16": 1,
+    "t_d9fb61c1d44eda": 1,
+    "t_dd56b6e49021ed": 1,
+    "t_f55a2bb105bf02": 1
+  }
+}
