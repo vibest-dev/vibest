@@ -114,10 +114,21 @@ fn an_agent_says_what_it_asks() {
     let session = &mut state.sessions[0];
     let run = words(session, &permission("command", "Run the tests", "pnpm test"));
     assert_eq!(run, ("Run the tests".into(), Some("```\npnpm test\n```".into())));
-    let edit = words(session, &permission("edit", "/work/src/a.md", "+```"));
-    assert_eq!(edit, ("src/a.md".into(), Some("````diff\n+```\n````".into())));
-    let other = words(session, &permission("mcp__github__create_issue", "Retry", ""));
-    assert_eq!(other, ("github: create issue · Retry".into(), None));
+    let patch = "--- /work/src/a.md\n+++ /work/src/a.md\n@@ -0,0 +1,1 @@\n+```";
+    let edit = words(session, &permission("edit", "/work/src/a.md", patch));
+    let shown = format!("````diff\n{patch}\n````");
+    assert_eq!(edit, ("src/a.md".into(), Some(shown)));
+    let (_, write) = words(session, &permission("edit", "/work/src/a.md", "- one\n+ two"));
+    assert_eq!(
+        write.as_deref(),
+        Some("```\n- one\n+ two\n```"),
+        "what was there is not known"
+    );
+    let other = words(
+        session,
+        &permission("mcp__github__create_issue", "github: create issue", ""),
+    );
+    assert_eq!(other, ("github: create issue".into(), None));
 
     let options = ["Yes", "No"].map(|label| json!({ "value": label, "label": label }));
     let question =

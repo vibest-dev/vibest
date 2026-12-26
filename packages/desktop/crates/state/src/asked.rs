@@ -241,20 +241,13 @@ pub fn asked(session: &Session, ask: Option<&Ask>) -> Asked {
     Asked { line, more }
 }
 
-/// A path is said from the session's folder on. A tool of no kind we know says its name too.
+/// What is to be done, as the conversation says it. A path is said from the session's folder on.
 fn permission(asked: &SessionPermission, directory: &str) -> String {
     let title = asked.title.as_str();
     let local = title.strip_prefix(directory).and_then(|path| path.strip_prefix('/'));
-    let title = local.unwrap_or(title);
-    let server = asked.action.strip_prefix("mcp__");
-    let tool = match server.and_then(|tool| tool.split_once("__")) {
-        Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
-        None => asked.action.clone(),
-    };
-    match (kind_of(asked), title) {
-        (_, "") => tool,
-        (Kind::Other, title) => format!("{tool} · {title}"),
-        (_, title) => title.into(),
+    match local.unwrap_or(title) {
+        "" => asked.action.clone(),
+        title => title.into(),
     }
 }
 
@@ -268,7 +261,16 @@ fn detail(asked: &SessionPermission) -> String {
     while detail.contains(&fence) {
         fence.push('`');
     }
-    let language = if kind_of(asked) == Kind::Edit { "diff" } else { "" };
+    // The content of a new file comes as it is.
+    let mut lines = detail.lines();
+    let is_patch = ["--- ", "+++ "]
+        .iter()
+        .all(|mark| lines.next().is_some_and(|line| line.starts_with(mark)));
+    let language = if is_patch && kind_of(asked) == Kind::Edit {
+        "diff"
+    } else {
+        ""
+    };
     format!("{fence}{language}\n{detail}\n{fence}")
 }
 
