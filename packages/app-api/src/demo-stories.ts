@@ -376,7 +376,7 @@ export const tellStories = (
     {
       startedAt: ago(9),
       said: [
-        said(3, "Check the three callers finished\n\nAll three now use the new form. Nothing else calls it.", {
+        said(3, `${STORIES.helper} (Check the three callers) (claude) finished\n\nAll three now use the new form.`, {
           sender: { type: "vibest" },
         }),
       ],
