@@ -780,6 +780,13 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    conversationSince: Effect.fn("SessionStore.conversationSince")((id: string, conversation: string) =>
+      Effect.map(
+        bus.storedOf(id, [ProcessEvent.Started, ProcessEvent.Updated]),
+        (events) => events.find(({ data }) => data.harnessSessionId === conversation)?.created ?? 0,
+      ),
+    ),
+
     endUnstarted: Effect.fn("SessionStore.endUnstarted")(
       (id: string, notice?: string, process?: number, reason = "the session did not start") =>
         tx(
