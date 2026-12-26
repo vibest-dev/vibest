@@ -40,7 +40,6 @@ def at(r, x=0.5, y=0.5): return (r[0] + r[2] * x, r[1] + r[3] * y)
 SIDES = {"left": (0.06, 0.5), "right": (0.94, 0.5), "above": (0.5, 0.1), "below": (0.5, 0.94), "middle": (0.5, 0.5)}
 def side(name, where): return at(shown()[name], *SIDES[where])
 def row(name): return at(rect("project-" + keys[name]), 0.4)
-def title(name): r = rect("project-name-" + keys[name]); return (r[0] + 8, r[1] + r[3] / 2)
 def shade(): return [(n.get("name"), [round(b) for b in n["bounds"]]) for n in nodes() if n.get("key") == "drop"]
 def drag(start, end, drop=True, picture=None):
     if HAND:
@@ -71,8 +70,8 @@ def say(name, ok, note=""):
     global failed
     failed += not ok
     print("PASS" if ok else "FAIL", name, note, "|", " ".join("%s%s" % each for each in shown().items()), "| right side:", used(), "| line:", (rect("panel-edge") or [None])[0], "| keyboard:", keyboard(), flush=True)
-def beside(a, b, p): return a in p and b in p and 0 < p[b][0] - p[a][0] - p[a][2] <= 7 and p[a][1] == p[b][1]
-def over(a, b, p): return a in p and b in p and 0 < p[b][1] - p[a][1] - p[a][3] <= 7 and p[a][0] == p[b][0]
+def beside(a, b, p): return a in p and b in p and 7 <= p[b][0] - p[a][0] - p[a][2] <= 9 and p[a][1] == p[b][1]
+def over(a, b, p): return a in p and b in p and 7 <= p[b][1] - p[a][1] - p[a][3] <= 9 and p[a][0] == p[b][0]
 
 if len(sys.argv) > 2 and sys.argv[1] == "again":
     # After the client was closed and opened: the same as in the file that the walk left.
@@ -91,7 +90,7 @@ A, B, C, D = NAMES
 print("projects", keys)
 
 press("project-" + keys[A]); line = rect("panel-edge")[0]; alone = shown()
-say("the first panel bears the name", list(alone) == [A] and rect("project-name-" + keys[A]) is not None)
+say("the first panel starts with its tabs", list(alone) == [A] and rect("session-tabs-" + keys[A])[0] == alone[A][0] + 8)
 seen = drag(row(B), side(A, "right"), drop=False, picture="project-1-over-the-right-side")
 say("while a project is over the right side, that half is shaded", bool(seen) and shown() == alone, str(seen))
 release(side(A, "right")); p = shown()
@@ -103,11 +102,11 @@ say("from the sidebar below another one", over(B, C, p) and beside(A, B, p) and 
 drag(row(D), side(A, "above")); p = shown()
 say("from the sidebar above another one: four on screen", over(D, A, p) and len(p) == 4 and used() == D)
 shot("project-2-four")
-seen = drag(title(D), side(B, "left"), picture="project-3-moved-by-its-name"); p = shown()
-say("moved by its name to the left side of another one, which is shaded", beside(D, B, p) and len(p) == 4 and bool(seen), str(seen))
-old = p; seen = drag(title(A), side(C, "middle"), picture="project-4-over-the-middle"); p = shown()
+seen = drag(row(D), side(B, "left"), picture="project-3-moved-from-sidebar"); p = shown()
+say("moved from its sidebar row to the left side of another one, which is shaded", beside(D, B, p) and len(p) == 4 and bool(seen), str(seen))
+old = p; seen = drag(row(A), side(C, "middle"), picture="project-4-over-the-middle"); p = shown()
 say("in the middle the two change places", p[A] == old[C] and p[C] == old[A], str(seen))
-old = p; drag(title(A), side(B, "right"), drop=False)
+old = p; drag(row(A), side(B, "right"), drop=False)
 if HAND: subprocess.run([MOUSE, "key", "53"])
 else: events({"type": "key", "name": "Escape"})
 time.sleep(0.5); gone = shade(); release(side(B, "right"))
