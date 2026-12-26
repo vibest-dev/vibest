@@ -123,7 +123,7 @@ function SystemMessage({ said, name }: { said: Said; name: string }) {
         onPress={() => toggle(said.id)}
         open={opened}
       >{`${name} · ${line}`}</Fold>
-      {opened ? <Markdown text={said.text} /> : null}
+      {opened ? <Markdown quiet text={said.text} /> : null}
     </View>
   )
 }
