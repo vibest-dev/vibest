@@ -15,7 +15,7 @@ use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, INPUT_HEIGHT, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{Group, OPEN};
@@ -261,9 +261,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
             .build(k),
         // Its values are read once it is open: there can be hundreds of fonts.
-        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose)
-            .build_trigger(k)
-            .h(INPUT_HEIGHT),
+        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose).build_trigger(k),
         Control::Own(control) => control,
     }
 }

@@ -157,6 +157,7 @@ spacing:
     read: 760px # ours
 borders:
   line: 1px # ours
+  focus: 2px # ours
   pane: 0.7px # ours
 shadows:
   pane: "0 2px 12px #00000016" # ours
@@ -224,7 +225,7 @@ components:
   menu-item:
     height: 28px # follows
     rounded: "{rounded.sm}" # follows
-    padding: "{spacing.2}" # follows
+    padding: 12px # differs: Rune's kit fixes it, and 6 at the end of the row
     typography: "{typography.sm}" # follows
   dialog-popup:
     width: 400px # differs: ours ask one sentence
@@ -251,6 +252,7 @@ components:
     size: 16px # follows
   switch:
     thumb: 16px # follows
+    padding: 1px # follows
   card:
     rounded: "{rounded.lg}" # differs: no card is rounder than its pane
     padding: "{spacing.2}" # differs: a pane is narrow
@@ -258,6 +260,11 @@ components:
     height: 20px # differs: it stands beside words of 14
     rounded: "{rounded.sm}" # follows
     padding: "{spacing.1.5}" # differs: its icon stands at the edge
+    typography: "{typography.xs_medium}" # follows
+  kbd:
+    height: 20px # follows
+    rounded: "{rounded.xs}" # follows
+    padding: "{spacing.1}" # follows
     typography: "{typography.xs_medium}" # follows
   toast:
     width: 360px # follows
@@ -374,7 +381,8 @@ button: `xs`. Capsules are only the switch, and dots.
 ## Components
 
 States, for all of them: under the pointer `accent`; pressed or chosen `selected` with `foreground`; keyboard focus a `ring`
-inside the edge in tabs and lists; disabled at `opacity.disabled`.
+of `borders.focus` inside the edge; disabled at `opacity.disabled`. A row of a menu, a choice and a field that is disabled has
+the 50 % that Rune's kit fixes.
 
 - **Button.** `button-xs` beside text, `button-sm` or `button` when it stands alone. Kinds: solid, outlined, ghost, danger
   (filled). One solid button in a view. Cancel is a ghost.
@@ -388,7 +396,8 @@ inside the edge in tabs and lists; disabled at `opacity.disabled`.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
-  `destructive_foreground`. coss ui has the check at the left.
+  `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
+  and `1.5` after it.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
@@ -396,6 +405,7 @@ inside the edge in tabs and lists; disabled at `opacity.disabled`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
 - **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other.
 - **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
+- **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
   warning, `destructive_foreground` for a failure.
 - **Tooltip.** On `popover` with line and shadow.

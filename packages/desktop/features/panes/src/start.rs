@@ -20,7 +20,7 @@ use vibest_state::split_layout::SplitLayout;
 use vibest_state::start::{chosen_harness, first_prompt, names, short_path, with_task};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
-use vibest_ui::parts::{machine_icon, working_mark};
+use vibest_ui::parts::{faded, machine_icon, working_mark};
 use vibest_ui::style::{
     CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_LG_SEMIBOLD, TEXT_XS,
 };
@@ -215,6 +215,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     };
     let arrow = arrow
         .variant(IconButtonVariant::Contrast)
+        .skin_with(faded)
         .help("Send")
         .disabled(is_starting || chosen.is_none())
         .on_press(move |app: &mut App| send(app, &sent))
