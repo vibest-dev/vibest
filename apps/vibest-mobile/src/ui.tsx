@@ -25,6 +25,7 @@ import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
 import { radius, READABLE_WIDTH, space, type Theme, type ToneName, type, useTheme } from "./theme.ts"
+import { useWide } from "./wide.ts"
 
 export { Segment } from "./segmented-picker"
 
@@ -68,12 +69,14 @@ export function Coded({ children }: { children: string }) {
 export function Screen({
   children,
   form = false,
+  reading = form,
   footer,
   fab,
   onRefresh,
 }: {
   children: ReactNode
   form?: boolean
+  reading?: boolean
   footer?: ReactNode
   fab?: FabProps
   onRefresh?: () => Promise<void>
@@ -84,6 +87,7 @@ export function Screen({
   const [footerHeight, setFooterHeight] = useState(0)
   const Scroll = form ? KeyboardAwareScrollView : ScrollView
   const below = fab === undefined ? space.xxl : UNDER_THE_FAB
+  const readable = useWide() !== null || reading
 
   const refresh = () => {
     setRefreshing(true)
@@ -92,7 +96,11 @@ export function Screen({
 
   const scroll = (
     <Scroll
-      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + below }]}
+      contentContainerStyle={[
+        styles.screen,
+        readable ? styles.readable : null,
+        { paddingBottom: IOS ? space.xxl : insets.bottom + below },
+      ]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
@@ -764,14 +772,8 @@ const styles = StyleSheet.create({
   code: { fontFamily: type.mono.fontFamily },
   disabled: { opacity: 0.55 },
   pressed: { opacity: 0.55 },
-  screen: {
-    width: "100%",
-    maxWidth: READABLE_WIDTH,
-    alignSelf: "center",
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    gap: space.xl,
-  },
+  readable: { maxWidth: READABLE_WIDTH, alignSelf: "center" },
+  screen: { width: "100%", paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.xl },
   footer: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,

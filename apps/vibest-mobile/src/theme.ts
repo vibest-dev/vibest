@@ -34,7 +34,7 @@ export const radius = {
 
 export const motion = { quick: 120, enter: 220, exit: 160 } as const
 
-export const READABLE_WIDTH = 680
+export const READABLE_WIDTH = 720
 
 const ORANGE = {
   light: { text: "#b34700", mark: "#f08c00", fill: "rgba(240,140,0,0.14)" },

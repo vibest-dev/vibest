@@ -173,7 +173,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
 
   return (
-    <Screen onRefresh={refresh}>
+    <Screen onRefresh={refresh} reading>
       <StaleBanner environmentId={environmentId} />
       <Title>{item.name}</Title>
       {item.status === "done" || away ? null : <Actions item={item} />}
