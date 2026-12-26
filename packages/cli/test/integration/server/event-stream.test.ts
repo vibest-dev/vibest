@@ -328,38 +328,34 @@ describe("the event stream", () => {
   )
 
   test(
-    "every accepted hook report of a harness without a record vibest reads says the session's messages may have changed, a tool call the guard does not check and another conversation too",
+    "session.message.updated comes on the stream of its session only: when it opens, and when the messages changed",
     Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
       const { repo, entryId } = yield* withEntry
-      const events = yield* Queue.unbounded<WatchEvent>()
-      const raw = yield* client
-      const c = yield* asCli(raw, repo)
-      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.message.updated"] } }).pipe(
-        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
-        Effect.forkScoped,
-      )
-      assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
-      yield* withHeaders(
-        raw["server.hook"]["hook.prompt"]({
-          params: { harness: "pi" },
-          payload: JSON.stringify({ type: "input", text: "typed in the terminal" }),
-        }),
-        { ...protocolHeaders(), "vibest-session-id": entryId },
-      )
-      const changed = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(changed, { type: "session.message.updated", data: { sessionId: entryId } })
-      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
-        ...protocolHeaders(),
-        "vibest-session-id": entryId,
+      const c = yield* asCli(yield* client, repo)
+
+      const heardOn = Effect.fnUntraced(function* (sessionId?: Session.Id) {
+        const events = yield* Queue.unbounded<WatchEvent>()
+        yield* c["server.event"]
+          ["event.subscribe"]({
+            query: { types: ["session.message.updated"], ...(sessionId && { sessionId }) },
+          })
+          .pipe(
+            Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
+            Effect.forkScoped,
+          )
+        assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
+
+        return events
       })
-      const unchecked = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(unchecked, { type: "session.message.updated", data: { sessionId: entryId } })
-      yield* withHeaders(
-        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { harnessSessionId: "another" } }),
-        { ...protocolHeaders(), "vibest-session-id": entryId },
-      )
-      const another = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(another, { type: "session.message.updated", data: { sessionId: entryId } })
+
+      const everything = yield* heardOn()
+      const own = yield* heardOn(entryId)
+      const next = Queue.take(own).pipe(Effect.timeout("20 seconds"), Effect.orDie)
+      assert.deepInclude(yield* next, { type: "session.message.updated", data: { sessionId: entryId } })
+      yield* sessionStore.startExecution(entryId, 1)
+      assert.deepInclude(yield* next, { type: "session.message.updated", data: { sessionId: entryId } })
+      assert.strictEqual(yield* Queue.size(everything), 0)
     }),
   )
 

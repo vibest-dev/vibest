@@ -3,7 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { countsOf, type FileChange, type Hunk, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
+import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -51,7 +51,16 @@ const ClaudeRecord = Schema.Struct({
       content: Schema.optional(Schema.Json),
     }),
   ),
-  toolUseResult: Schema.optional(Schema.Json),
+  toolUseResult: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        type: Schema.optionalKey(Schema.Json),
+        structuredPatch: Schema.optionalKey(Schema.Json),
+        old_source: Schema.optionalKey(Schema.Json),
+      }),
+      Schema.Json,
+    ]),
+  ),
 })
 
 type ClaudeRecord = typeof ClaudeRecord.Type
@@ -59,17 +68,6 @@ type ClaudeRecord = typeof ClaudeRecord.Type
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeRecord))
 
 const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
-
-interface Read {
-  readonly link: Link | undefined
-  readonly record: ClaudeRecord | undefined
-}
-
-const recordIn = readOnce((text): Read => {
-  const record = Option.getOrUndefined(decodeRecord(text))
-
-  return { link: record ?? Option.getOrUndefined(decodeLink(text)), record }
-})
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
@@ -91,7 +89,6 @@ const KINDS = {
 
 const Patch = Schema.Struct({
   type: Schema.optional(Schema.String),
-  content: Schema.optional(Schema.String),
   structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
 })
 
@@ -134,9 +131,9 @@ const claudeEdits = (step: Step): ReadonlyArray<T.FileCounts> => {
   const patch = Option.getOrUndefined(decodePatch(step.detail))
 
   if (patch === undefined && step.toolName === "Write") return [{ path }]
-  const created = patch?.type === "create" ? [replacing("", patch.content ?? "")] : undefined
+  const isCreated = patch?.type === "create"
 
-  return [{ path, ...countsOf(created ?? patch?.structuredPatch ?? hunksIn(step)) }]
+  return [{ path, ...countsOf(isCreated ? hunksIn(step) : (patch?.structuredPatch ?? hunksIn(step))) }]
 }
 
 export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: claudeEdits }
@@ -155,41 +152,74 @@ const decodeAttached = Schema.decodeUnknownOption(
   Schema.Struct({
     type: Schema.Literals(["image", "document"]),
     title: Schema.optional(Schema.NullOr(Schema.String)),
-    source: Schema.Struct({ media_type: Schema.String, data: Schema.String }),
+    source: Schema.Struct({ media_type: Schema.String, data: Schema.String, size: Schema.optional(Schema.Int) }),
   }),
 )
 
 const attachedOf = (block: Block | Schema.Json): T.Attached | undefined =>
   Option.getOrUndefined(
-    Option.map(decodeAttached(block), ({ title, source: { media_type, data } }) => ({
+    Option.map(decodeAttached(block), ({ title, source: { media_type, data, size } }) => ({
       mediaType: media_type,
       url: `data:${media_type};base64,${data}`,
       filename: title ?? undefined,
+      size,
     })),
   )
 
 const filesOf = (content: Schema.Json | undefined) =>
   Array.isArray(content) ? content.flatMap((block) => attachedOf(block) ?? []) : []
 
-const activeRecords = (
-  links: ReadonlyArray<Link | undefined>,
-  records: ReadonlyArray<ClaudeRecord | undefined>,
-  shown: string | undefined,
-) => {
+const withoutData = (block: Block | Schema.Json) =>
+  Option.map(decodeAttached(block), ({ type, title = null, source: { media_type, data } }) => ({
+    type,
+    title,
+    source: { media_type, data: "", size: T.bytesIn(data) },
+  }))
+
+const withEdges = (content: Schema.Json): Schema.Json => {
+  if (Predicate.isString(content)) return edgesOf(content)
+
+  if (Array.isArray(content)) return content.map(withEdges)
+  const text = T.field(content, ["text"])
+
+  return text === undefined ? Option.getOrElse(withoutData(content), () => content) : { text: edgesOf(text) }
+}
+
+const lightened = (block: Block): Block => {
+  if (block.thinking) return { ...block, thinking: "…" }
+
+  if (block.type === "tool_result") return { ...block, content: withEdges(block.content ?? "") }
+
+  return Option.getOrElse(withoutData(block), () => block)
+}
+
+export const claudeLine = ({ ref, text }: T.Line, isWhole: boolean) => {
+  const record = Option.getOrUndefined(decodeRecord(text))
+  const link = record ?? Option.getOrUndefined(decodeLink(text))
+  const content = record?.message?.content
+
+  if (isWhole || !Array.isArray(content)) return { ref, link, record }
+
+  return { ref, link, record: { ...record, message: { ...record.message, content: content.map(lightened) } } }
+}
+
+type Line = ReturnType<typeof claudeLine>
+
+const activeRecords = (lines: ReadonlyArray<Line>, shown: string | undefined) => {
   const active = activeBranch(
-    links.flatMap((link) =>
+    lines.flatMap(({ link }) =>
       link?.uuid === undefined
         ? []
         : [{ id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
     ),
-    shown,
+    lines.find(({ ref }) => ref === shown)?.link?.uuid,
   )
 
   const messages = new Set(
-    records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
+    lines.flatMap(({ record }) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
   )
 
-  for (const record of records) {
+  for (const { record } of lines) {
     if (record?.uuid === undefined || !active.has(record.parentUuid ?? "")) continue
     const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
 
@@ -216,14 +246,10 @@ const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
 const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
 
-export const claudeTranscript: Decode = (lines, shownRef) => {
+export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
-  const shown = lines.filter((line) => line.text.trim() !== "")
-  const read = shown.map(recordIn)
-  const links = read.map(({ link }) => link)
-  const records = read.map(({ record }) => record)
-  const active = activeRecords(links, records, links[shown.findIndex(({ ref }) => ref === shownRef)]?.uuid)
+  const active = activeRecords(lines, shown)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
@@ -321,14 +347,10 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
     if (parts.length > 0) transcript.user(ref, at, parts)
   }
 
-  shown.forEach((line, i) => {
-    const record = records[i]
-
+  lines.forEach(({ ref, link, record }) => {
     if (record === undefined) {
-      const link = links[i]
-
       if (link === undefined || (MESSAGE_TYPES.has(String(link.type)) && active.has(link.uuid ?? "")))
-        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line Vibest cannot read"))
+        transcript.add(ref, undefined, T.notice("unsupported", "a Claude transcript line Vibest cannot read"))
 
       return
     }
@@ -342,7 +364,7 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
       return transcript.given(outputOf(record.attachment.content))
 
     if (record.type === "system" && record.subtype === "compact_boundary")
-      return transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
+      return transcript.add(ref, at, T.notice("compacted", "The conversation was compacted"))
 
     if (
       (record.type === "user" || steered !== undefined) &&
@@ -350,13 +372,13 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
       record.isMeta !== true &&
       record.isCompactSummary !== true
     ) {
-      if (Predicate.isString(content)) return said(line.ref, at, content)
+      if (Predicate.isString(content)) return said(ref, at, content)
 
-      return userBlocks(line.ref, at, content, record.toolUseResult)
+      return userBlocks(ref, at, content, record.toolUseResult)
     }
 
     if (record.type === "assistant" && Array.isArray(content))
-      content.forEach((block, n) => assistantBlock(n === 0 ? line.ref : `${line.ref}.${n}`, at, block))
+      content.forEach((block, n) => assistantBlock(n === 0 ? ref : `${ref}.${n}`, at, block))
   })
 
   return transcript.messages
@@ -376,5 +398,10 @@ export const claudeReader = (fs: FileSystem.FileSystem): Harness.TranscriptReade
   configDirEnv: "CLAUDE_CONFIG_DIR",
   file: (source) => Effect.succeed(claudeTranscriptPath(source)),
   version: sizeOf(fs),
-  open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })), SKIPPED),
+  open: openLines(
+    fs,
+    claudeLine,
+    (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })),
+    SKIPPED,
+  ),
 })

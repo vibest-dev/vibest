@@ -72,8 +72,8 @@ const edit = (toolCallId: string, added: number, removed: number): T.Part => ({
 const say = (role: "user" | "assistant", time: number, ...parts: ReadonlyArray<T.Part>) =>
   record.push({ role, metadata: { harness: "pi", time }, parts: [...parts] })
 
-const given = (time: number, shown: string, whole: string) =>
-  record.push({ role: "user", metadata: { harness: "pi", time }, parts: [text(shown)], given: whole })
+const given = (time: number, shown: string, whole: string, ...messageIds: ReadonlyArray<number>) =>
+  record.push({ role: "user", metadata: { harness: "pi", time }, parts: [text(shown)], given: whole, messageIds })
 
 const start = Effect.gen(function* () {
   record.length = 0
@@ -361,7 +361,7 @@ describe("Transcript turns", () => {
 
       for (const written of [199_990, 200_200]) {
         record.length = 2
-        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`, steer.id)
         say("assistant", 201_000, text("Pushed."))
 
         const page = yield* list()
@@ -371,6 +371,40 @@ describe("Transcript turns", () => {
         const again = yield* list({ cursor: page.cursor.previous?.replace(/@.*/, "") })
         assert.deepStrictEqual(delivered(again), [[[steer.id, undefined, "Then push"]], undefined])
       }
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the same words in two turns: each message is its own delivery, in a list, a refresh and alone", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, list, execution, deliver } = yield* start
+
+      const steered = Effect.map(
+        inbox.sendOnce(S, "continue", { type: "user" }, undefined, "steer"),
+        (sent) => sent!.row!.id,
+      )
+
+      const idsIn = (listed: Listed) =>
+        saidIn(listed).flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? [])
+
+      say("user", 100_500, text("Fix the test"))
+      const first = yield* steered
+      yield* deliver([first])
+      say("user", 110_000, text("continue"))
+      say("assistant", 111_000, text("Going on."))
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, execution, "completed")
+      const second = yield* steered
+      const { execution: next } = yield* store.startExecution(S, 200_100)
+      yield* deliver([second], next)
+      say("user", 200_500, text("continue"))
+      say("assistant", 201_000, text("Done."))
+
+      const page = yield* list()
+      assert.deepStrictEqual(idsIn(page), [first, second])
+
+      const refreshed = yield* list({ cursor: page.cursor.previous?.replace(/@.*/, "") })
+      assert.deepStrictEqual(idsIn(refreshed), [second])
+      assert.deepStrictEqual(yield* transcript.get(S, refreshed.messages[0]!.id), refreshed.messages[0])
     }).pipe(Effect.provide(layer)),
   )
 
