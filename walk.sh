@@ -61,9 +61,15 @@ codesign --verify --deep --strict --verbose=1 "$p/installed" 2>&1 | tail -2
 is "every framework carries the signature" "$(ls "$p/installed/Frameworks" | wc -l)" "$(for f in "$p"/installed/Frameworks/*; do codesign -dvv "$f" 2>&1 | grep -c 'Authority=Apple Development: Walk'; done | paste -sd+ - | bc | awk '{printf "%8d", $1}')"
 grep xcodebuild "$p/calls" | head -1
 
-echo "== the second time"
+echo "== the second time renews it"
+profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; mkdir -p "$profiles"
+profile() { # name, id
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>AAAAAAAAAA.%s</string></dict></dict></plist>' "$2" > "$p/kept.plist"
+  /usr/bin/openssl smime -sign -nodetach -binary -outform der -signer "$p/cert.pem" -inkey "$p/key.pem" -in "$p/kept.plist" -out "$profiles/$1.mobileprovision"
+}
+profile ours dev.vibest.mobile.trial.aaaaaaaaaa; profile theirs com.example.other
 queue phone ready; queue launch ok
-put second ''; is "it ends well" 0 $?; cat "$OUT/second.txt"; silent second "Which one"
+put second ''; is "it ends well" 0 $?; cat "$OUT/second.txt"; silent second "Which one"; is "only its own old profile is put aside" theirs.mobileprovision "$(ls "$profiles" | paste -sd, -)"
 
 echo "== what goes wrong"
 fails() { printf '%s\n' "$2" > "$p/xcode-says"; put "$1" ''; is "$1 ends with 1" 1 $?; says "$1" "$3"; }

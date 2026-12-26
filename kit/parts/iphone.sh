@@ -148,6 +148,10 @@ fi
 
 # 3. The signature. The id is one of this team alone: an id that one team has is lost to every other team.
 id=dev.vibest.mobile.trial.$(echo "$team" | tr '[:upper:]' '[:lower:]')
+# Xcode keeps the profile of last time and would go on with its old date. Ours alone is put aside: so the days begin anew.
+for kept in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision; do
+  if [ -f "$kept" ] && security cms -D -i "$kept" 2> /dev/null | grep -qF "<string>$team.$id</string>"; then mv "$kept" "$work/"; fi
+done
 say "Getting a signature from Apple, up to two minutes. If macOS asks whether codesign may use a key, type the password of this Mac and choose Always Allow."
 if ! xcodebuild build -project "$empty" -scheme Vibest-Trial -configuration Release -destination "id=$udid" -destination-timeout 90 \
   -derivedDataPath "$work/build" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
@@ -214,5 +218,5 @@ done
 
 ends=$(security cms -D -i "$app/embedded.mobileprovision" 2> /dev/null | plutil -extract ExpirationDate raw -o - - || true)
 ends=$(date -j -f %s "$(date -j -u -f %Y-%m-%dT%H:%M:%SZ "$ends" +%s 2> /dev/null)" '+%A %e %B, %H:%M' 2> /dev/null || echo "a week from now (a free account)")
-say "Done. Vibest runs on $name until $ends. After that connect the cable and double-click this again; what is in the app stays."
+say "Done. Vibest runs on $name until $ends. To renew it, at any time: connect the cable and double-click this again; what is in the app stays."
 echo "Now, with Tailscale on, on the iPhone too: Connect my phone.command"

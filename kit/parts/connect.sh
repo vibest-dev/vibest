@@ -4,8 +4,6 @@ set -eu
 /bin/sh "$(dirname "$0")/prepare.sh"
 . "$(dirname "$0")/env.sh"
 
-# The Tailscale app answers as a command only with this, and vibest asks it.
-export TAILSCALE_BE_CLI=1
 cd "$trial/shop"
 hc server start > /dev/null
 serve > /dev/null

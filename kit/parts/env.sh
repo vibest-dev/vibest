@@ -14,6 +14,8 @@ theirs=$PATH:$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin
 export VIBEST_HOME="$data/vibest" TMPDIR="$data/tmp" HC_SESSION=vibest-trial
 export XDG_STATE_HOME="$data/state" XDG_RUNTIME_DIR="$data/run" XDG_CONFIG_HOME="$data/config"
 export ZDOTDIR="$data/zsh" SHELL=/bin/zsh
+# The Tailscale app answers a command only with this, else it opens its window.
+export TAILSCALE_BE_CLI=1
 export PATH="$trial/app/bin:$data/tools:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
 client="$trial/parts/Vibest Trial.app"
 # After this the vibest of this folder serves it. One of another folder that does is ended first, for one of the same

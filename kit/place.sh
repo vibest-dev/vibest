@@ -22,6 +22,7 @@ fi
 cp "$files"/parts/*.sh "$trial/parts/"
 for f in "$files"/*.command; do install -m 755 "$f" "$trial/"; done
 if [ -f "$files/vibest-unsigned.ipa" ]; then cp "$files/vibest-unsigned.ipa" "$trial/phone/"; fi
+if [ -f "$files/vibest.apk" ]; then mkdir -p "$trial/Android"; cp "$files/vibest.apk" "$trial/Android/"; fi
 cp "$files/show.md" "$trial/Read me first.md"
 /bin/sh "$trial/parts/prepare.sh"
 codesign --verify --strict "$app" && echo signed
