@@ -10,13 +10,14 @@ import {
   type VibestAttention,
 } from "@vibest/state/project-focus"
 import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
-import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { failureOf, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { controlName, sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
+import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
@@ -38,6 +39,11 @@ import type { WorkContextState } from "./context.ts"
 import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element => {
+  const session = item.session?.session
+  const title =
+    item.kind === "session" && session && failureOf(session) === null
+      ? harnessTitle(session.title, harnessVisual(session.harness, []))
+      : item.title
   const target = focusCardTarget(item)
   const unanswerable = disconnected && item.kind === "attention"
   const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
@@ -58,7 +64,7 @@ const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element =>
   return card(t, `focus-${item.id}`, name, open)
     .gap(CARD_PART_GAP)
     .child(
-      (target === null || item.kind === "session" ? readable("title", item.title) : div().child(item.title))
+      (target === null || item.kind === "session" ? readable("title", title) : div().child(title))
         .text_size(BODY)
         .text_color(unanswerable ? t.dim : t.foreground),
     )
