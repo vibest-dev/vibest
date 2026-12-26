@@ -339,6 +339,30 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
 }
 
 #[tokio::test]
+async fn reads_the_projects_of_a_machine_once_more_when_asked() {
+    let projects = format!("GET /api/project {LOCAL}");
+    let vibestd = one_machine(
+        json!({ projects.clone(): page(&json!([project(1)])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: true,
+        },
+    );
+    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, Arc::default());
+    let asks = live.asks();
+    tokio::spawn(live.run());
+    until(&mut snapshots, |s| s.state.projects.len() == 1).await;
+    let mut known = project(1);
+    known["repositories"][0]["identity"] = "github.com/acme/p1".into();
+    vibestd.data().answers.insert(projects, page(&json!([known])));
+    asks.send(LOCAL.into()).await.unwrap();
+    until(&mut snapshots, |s| {
+        s.state.projects[0].project.repositories[0].identity.is_some()
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn reads_the_issues_of_a_project_added_after_the_lists() {
     let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
     let added = project(7);

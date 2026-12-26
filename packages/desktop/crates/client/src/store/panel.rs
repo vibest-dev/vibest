@@ -5,7 +5,7 @@
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, environment_down};
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
@@ -69,6 +69,15 @@ impl Store {
         let member = self.member_at(&place.environment_id, &place.project_id)?;
         let mut repositories = member.project.project.repositories.iter();
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
+    /// Has the projects on the machine of the shown one read once more.
+    pub fn read_projects(&self) {
+        let machine = self.project_place().map(|place| place.place.environment_id);
+        if let Some(machine) = machine.filter(|id| environment_down(&self.snapshot.state, id).is_none()) {
+            // One that waits already asks for no less.
+            self.asks.try_send(machine).ok();
+        }
     }
 
     /// The part of the project on screen that is on a machine.

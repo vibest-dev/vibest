@@ -221,6 +221,8 @@ pub struct Store {
     asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
+    /// Takes the machines whose projects are to be read once more.
+    pub(crate) asks: mpsc::Sender<String>,
     /// The sessions that show their conversation in place of their terminal.
     views: Views,
     /// What agents were asked for on a page of the panel, and how much of that is over.
@@ -296,6 +298,7 @@ impl Store {
             returned: vec![],
             asked: HashMap::new(),
             news: broadcast::Sender::new(1),
+            asks: mpsc::channel(1).0,
             views: Views::default(),
             errands: vec![],
             errands_over: 0,

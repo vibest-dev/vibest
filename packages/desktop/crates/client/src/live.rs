@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tokio::sync::{Notify, Semaphore, broadcast, watch};
+use tokio::sync::{Notify, Semaphore, broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
@@ -213,12 +213,16 @@ pub struct Live {
     issue_reads: Arc<Semaphore>,
     publish: watch::Sender<Arc<Snapshot>>,
     news: broadcast::Sender<News>,
+    /// The machines whose projects are to be read once more.
+    asks: mpsc::Sender<String>,
+    asked: mpsc::Receiver<String>,
 }
 
 impl Live {
     /// `wake` cuts the wait before the next attempt short, after vibest was started.
     pub fn new(client: Client, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
         let (publish, receive) = watch::channel(Arc::default());
+        let (asks, asked) = mpsc::channel(1);
         let live = Self {
             client,
             retry,
@@ -228,6 +232,8 @@ impl Live {
             issue_reads: Arc::new(Semaphore::new(ISSUE_READS)),
             publish,
             news: broadcast::Sender::new(NEWS),
+            asks,
+            asked,
         };
         (live, receive)
     }
@@ -235,6 +241,11 @@ impl Live {
     /// Where it is told what changed of the conversations. They are not in the snapshot: most are not on screen.
     pub fn news(&self) -> broadcast::Sender<News> {
         self.news.clone()
+    }
+
+    /// Takes the id of a machine whose projects are to be read once more: no event tells that a repository got a remote.
+    pub fn asks(&self) -> mpsc::Sender<String> {
+        self.asks.clone()
     }
 
     fn send(&self) {
@@ -287,6 +298,10 @@ impl Live {
                     self.reads.arrive(&event);
                     changed |= self.apply(&event, &mut tasks);
                     changed
+                }
+                Some(environment_id) = self.asked.recv(), if ready => {
+                    self.start(&environment_id, List::Projects, &mut tasks);
+                    false
                 }
                 Some(done) = tasks.join_next() => {
                     let mut changed = false;
