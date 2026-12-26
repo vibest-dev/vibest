@@ -16,8 +16,8 @@ use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone}
 use crate::icons;
 use crate::motion;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    META_MEDIUM, PANE_RADIUS, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, DOT, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON,
+    META, META_MEDIUM, PANE_RADIUS, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 
@@ -224,6 +224,16 @@ pub fn card(p: &Palette) -> El {
 /// What a button or a tag on a hovered surface turns to under the pointer.
 pub fn hover_fill(p: &Palette) -> Color {
     p.border.alpha(0.5)
+}
+
+/// What the edge of a card turns to under the pointer.
+pub fn hover_border(p: &Palette) -> Color {
+    p.dim.alpha(0.45)
+}
+
+/// Before the name of an agent that needs the person, in the colour of its status.
+pub fn dot(tone: Color) -> El {
+    el().size(DOT, DOT).radius(DOT / 2.0).fill(tone)
 }
 
 /// An issue status's icon in its colour.

@@ -21,6 +21,10 @@ pub const CARD_INSET_Y: f32 = 6.0;
 pub const CONTROL_INSET_X: f32 = 8.0;
 pub const INLINE_GAP: f32 = 8.0;
 pub const INLINE_GAP_TIGHT: f32 = 4.0;
+/// Between the lines that say one thing, and between the rows of a list.
+pub const LINE_GAP: f32 = 2.0;
+/// Between the parts of a page that is read.
+pub const PART_GAP: f32 = 16.0;
 
 /// The row at the top of a pane, and how far its buttons are from the pane's edge.
 pub const BAR_HEIGHT: f32 = 34.0;
@@ -34,6 +38,18 @@ pub const MENU_ROW: f32 = 30.0;
 pub const HIT_BOX: f32 = 24.0;
 pub const CHROME_ICON: f32 = 16.0;
 pub const INLINE_ICON: f32 = 14.0;
+/// Before the name of something that needs the person.
+pub const DOT: f32 = 6.0;
+
+/// A field that searches a page grows up to here.
+pub const SEARCH_MAX: f32 = 320.0;
+/// A page that is read is no wider.
+pub const TEXT_WIDTH: f32 = 760.0;
+/// Between which the columns of a board stay.
+pub const COLUMN_MIN: f32 = 240.0;
+pub const COLUMN_MAX: f32 = 400.0;
+/// The room of an age such as "12d" at the end of a row, so that what is before it stands in line.
+pub const AGE_WIDTH: f32 = 28.0;
 
 const REGULAR: f32 = 400.0;
 const MEDIUM: f32 = 500.0;

@@ -21,7 +21,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    RADIUS,
+    RADIUS, SEARCH_MAX,
 };
 use vibest_ui::theme::Palette;
 
@@ -31,7 +31,6 @@ use crate::{PULLS, PageId, ROW, filter, note, page};
 const PULL: f32 = 58.0;
 /// The room of the age, so that the counts stand in one line.
 const AGE: f32 = 36.0;
-const SEARCH_MAX: f32 = 320.0;
 
 enum Row {
     Group {
