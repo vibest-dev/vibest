@@ -13,6 +13,8 @@ const resultOf = (part: T.ToolPart) => {
   }
 }
 
+export const countsOf = ({ added, removed }: T.FileCounts) => (added === undefined ? "" : `+${added}-${removed}`)
+
 const shown = (part: T.Part) => {
   switch (part.type) {
     case "text":
@@ -24,7 +26,7 @@ const shown = (part: T.Part) => {
     case "dynamic-tool":
       return ["tool", part.toolName, part.state, resultOf(part), part.callProviderMetadata.vibest.title].join(":")
     case "data-vibest-edit":
-      return `edit:${part.data.path}:+${part.data.added}-${part.data.removed}`
+      return `edit:${part.data.path}:${countsOf(part.data)}`
     case "data-vibest-notice":
       return `notice:${part.data.kind}:${part.data.text}`
   }

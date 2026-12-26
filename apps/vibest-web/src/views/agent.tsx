@@ -432,12 +432,16 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
           <Text mono size="xs" truncate>
             {part.data.path}
           </Text>
-          <Text size="xs" tone="success">
-            +{part.data.added}
-          </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
+          {part.data.added === undefined ? null : (
+            <>
+              <Text size="xs" tone="success">
+                +{part.data.added}
+              </Text>
+              <Text size="xs" tone="destructive">
+                −{part.data.removed}
+              </Text>
+            </>
+          )}
         </ChatLine>
       )
     case "data-vibest-notice":
@@ -562,9 +566,11 @@ function useConversation(
     m.parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data] : [])),
   )
 
+  const counted = edited.some((e) => e.added === undefined) ? [] : edited
+
   const edits = {
-    added: edited.reduce((n, e) => n + e.added, 0),
-    removed: edited.reduce((n, e) => n + e.removed, 0),
+    added: counted.reduce((n, e) => n + (e.added ?? 0), 0),
+    removed: counted.reduce((n, e) => n + (e.removed ?? 0), 0),
     partial: transcript !== null && transcript.before !== null,
   }
 

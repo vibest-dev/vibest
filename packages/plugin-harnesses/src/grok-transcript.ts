@@ -4,7 +4,7 @@ import { Effect, Option, Result, Schema } from "effect"
 import { Base64, Hex } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
-import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
+import { countsIn, countsOf, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
@@ -172,7 +172,7 @@ const decodeCounts = Schema.decodeUnknownOption(
   Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int }),
 )
 
-const grokEdits = ({ detail }: Step): ReadonlyArray<FileCounts> => Option.toArray(decodeCounts(detail))
+const grokEdits = ({ detail }: Step): ReadonlyArray<T.FileCounts> => Option.toArray(decodeCounts(detail))
 
 const imagesOf = (user: Fields) => user.inner(3)?.inners(1) ?? []
 
