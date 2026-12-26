@@ -125,11 +125,10 @@ impl Draft {
         self.is_message = !self.edit.text.trim().is_empty();
     }
 
-    /// Hears that an answer went through with these words. What was written since stays.
+    /// Hears that an answer went through with these words. They go when nothing was changed since.
     pub fn answered(&mut self, said: &str) {
-        let since = self.edit.text.trim_start().strip_prefix(said);
-        if let Some(since) = since.map(|since| since.trim_start().to_string()) {
-            self.write(since);
+        if self.edit.text.trim() == said {
+            self.write(String::new());
         }
     }
 
@@ -427,16 +426,14 @@ mod tests {
     }
 
     #[test]
-    fn the_words_of_an_answer_go_once_it_went_through_and_newer_ones_stay() {
+    fn the_words_of_an_answer_go_once_it_went_through_and_other_ones_stay() {
         let mut draft = Draft::default();
-        draft.write("Not that file".into());
-        draft.answered("Not that file");
+        draft.write("No ".into());
+        draft.answered("No");
         assert!(draft.is_empty());
-        draft.write("Not that file Then the tests".into());
-        draft.answered("Not that file");
-        assert_eq!(draft.edit.text, "Then the tests");
-        draft.answered("Not that file");
-        assert_eq!(draft.edit.text, "Then the tests");
+        draft.write("Now run the tests".into());
+        draft.answered("No");
+        assert_eq!(draft.edit.text, "Now run the tests");
     }
 
     #[test]
