@@ -12,8 +12,9 @@ launchctl setenv SHELL /bin/zsh
 wrong=0
 fail() { echo "  WRONG: $*"; wrong=1; }
 # An app through the Finder, for the environment a double-click gives it. The Finder of a GitHub Mac opens only one .command.
+# The owner's shell is zsh, that of a GitHub Mac is bash: with zsh the new app gets here what it got on the owner's Mac.
 double_click() {
-  case $1 in *.app) osascript -e "tell application \"Finder\" to open (POSIX file \"$1\" as alias)" > /dev/null ;; *) env -i HOME="$HOME" USER="$USER" /usr/bin/open "$1" ;; esac
+  case $1 in *parts/*.app) env -i HOME="$HOME" USER="$USER" /usr/bin/open --env SHELL=/bin/zsh "$1" ;; *.app) osascript -e "tell application \"Finder\" to open (POSIX file \"$1\" as alias)" > /dev/null ;; *) env -i HOME="$HOME" USER="$USER" /usr/bin/open "$1" ;; esac
 }
 # "Start vibest" in the line over the empty window, in points of the screen.
 press_start() {
@@ -26,7 +27,7 @@ clients() { pgrep -f "^$folder/.*Vibest Trial.app/Contents/MacOS/vibest-desktop"
 arrived() { ps eww -o command= -p "$1" | tr ' ' '\n' | grep -E '^(PATH|TMPDIR|SHELL|ZDOTDIR|VIBEST_HOME|HC_SESSION)=' | sed 's/^/    /'; }
 in_trial() { (cd "$folder/shop" && /bin/sh -c '. "${0%/*}/env.sh"; "$@"' "$folder/parts/x" "$@"); }
 agent() {
-  in_trial "$HOME/.local/bin/hc" server start > /dev/null
+  in_trial /usr/bin/env "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$HOME/.local/bin" "$HOME/.local/bin/hc" server start > /dev/null
   in_trial vibest project add > /dev/null 2>&1
   in_trial vibest api session.launch --harness grok --runtime hc --prompt "Read the project" > "$OUT/launch.json" 2>&1 || { cat "$OUT/launch.json"; return 1; }
   sleep 40
@@ -34,6 +35,10 @@ agent() {
 }
 chat() {
   in_trial vibest api experimental.session.chat --session-id "$1" > "$OUT/chat-$2.json" 2>&1 && echo "  the chat is there: $(head -c 160 "$OUT/chat-$2.json" | tr '\n' ' ')" || { echo "  NO CHAT: $(head -c 300 "$OUT/chat-$2.json" | tr '\n' ' ')"; return 1; }
+}
+said() {
+  in_trial vibest api experimental.session.transcript --session-id "$1" > "$OUT/said-$2.json" 2>&1
+  if grep -q "It is a small shop" "$OUT/said-$2.json"; then echo "  its answer is in the chat"; else echo "  NO ANSWER IN THE CHAT: $(head -c 300 "$OUT/said-$2.json" | tr '\n' ' ')"; return 1; fi
 }
 shot() { screencapture -x "$OUT/$1.png"; }
 own() { if [ "$(served)" = "$folder/app/bin/vibest" ]; then echo "  served by its own vibest"; else fail "served by $(served)"; fi; }
@@ -52,6 +57,7 @@ shot 01-old-app-first
 mkdir -p "$folder/shop" && git -C "$folder/shop" init -q
 old=$(agent | tail -1); echo "  agent $old"
 chat "$old" old-wrong-server
+said "$old" old-wrong-server
 echo "===== its scripts mended while it runs"
 before="$(pid) $(clients | tr '\n' ' ')"
 sh showing/new/place.sh "$folder" showing/new > "$OUT/place-mend.txt" 2>&1 || cat "$OUT/place-mend.txt"
@@ -61,6 +67,7 @@ double_click "$folder/Start.command"
 sleep 25
 own
 chat "$old" old-after-start || wrong=1
+said "$old" old-after-start || wrong=1
 shot 02-mended-start
 double_click "$folder/Stop.command"
 sleep 10
@@ -88,6 +95,7 @@ own
 shot 05-new-start
 new=$(agent | tail -1); echo "  agent $new"
 chat "$new" new || wrong=1
+said "$new" new || wrong=1
 in_trial vibest ls > "$OUT/sessions.json"
 echo "===== its chat in the client, with the socket for clicks"
 kill $(clients); sleep 3
