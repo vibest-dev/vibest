@@ -27,7 +27,7 @@ const TOOL_STATE = {
 
 const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
 
-function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
+function PartView({ part, role }: { part: Part; role: Message["role"] }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
@@ -68,8 +68,6 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
 }
 
 function MessageView({ message: { parts, role } }: { message: Message }) {
-  if (role === "system") return null
-
   return (
     <View style={styles.message}>
       {parts.map((part, i) => (
@@ -191,7 +189,9 @@ export function AgentScreen({
     transcript === null || unsupported
       ? []
       : [
-          ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
+          ...transcript.messages
+            .filter(({ role }) => role !== "system")
+            .map((message): Line => ({ kind: "message", key: message.id, message })),
           ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
         ]
 
