@@ -116,6 +116,8 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
             .padding(TOOLTIP_PADDING, SPACING_1)
             .font(TOOLTIP_TYPOGRAPHY);
         cx.help_look(tip.help_look());
+        // Rows and tabs are not controls of the kit, whose ring is in its metrics.
+        cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
         page(cx)
     })
 }
