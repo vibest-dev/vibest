@@ -1,0 +1,27 @@
+go/cli/choose_test.go
+  s_5d2dbfa1fadf67::t_53f9193a76164a 192-193
+  s_5d2dbfa1fadf67::t_254101dd44d384 144-145,194-202,217
+go/cli/runtimes.go
+  s_5d2dbfa1fadf67::t_2754a85949867e 4,6,11,249,251,253-255,257-259,261,265,273-274,279-281,283
+docs/features/entry.md
+  s_5d2dbfa1fadf67::t_0fa60c876f0b2e 66-67
+  s_5d2dbfa1fadf67::t_7c89cc29797a63 62-65,68-69
+go/cli/default.go
+  s_5d2dbfa1fadf67::t_f42a419e497abe 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8ab7d6cddc4f23e30b66979bfcc71ec864951157",
+  "prompts": {},
+  "sessions": {
+    "s_5d2dbfa1fadf67": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "7b69adc3-7b78-438d-843d-c3146a1d793a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
