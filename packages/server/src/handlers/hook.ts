@@ -123,9 +123,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           return HttpServerResponse.jsonUnsafe(answer)
         }),
       )
-      .handle("hook.chat", ({ params: { harness }, payload }) =>
+      .handle("hook.state", ({ params: { harness }, payload }) =>
         Effect.gen(function* () {
-          const { row } = yield* checkedHarness("hook.chat", harness)
+          const { row } = yield* checkedHarness("hook.state", harness)
           const request = yield* HttpServerRequest.HttpServerRequest
 
           yield* chat.report(row.id, processOf(reader(request.headers)), payload)

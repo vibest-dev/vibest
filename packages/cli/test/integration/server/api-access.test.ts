@@ -252,13 +252,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: [id] } }),
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
-        [
-          "hook.chat",
-          c["server.hook"]["hook.chat"]({
-            params: { harness: "pi" },
-            payload: { model: null, effort: null, efforts: [], context: null, commands: [], terminalCommands: [] },
-          }),
-        ],
+        ["hook.state", c["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload: { usage: null } })],
         ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [

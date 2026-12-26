@@ -481,20 +481,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     params: Schema.Struct({ sessionId: sessionParam, inboxId: IntFromQuery }),
     payload: InboxItem.UpdateInput,
     success: HttpApiSchema.NoContent,
-    error: [
-      Forbidden,
-      SessionNotFound,
-      InboxItem.InboxItemNotWaiting,
-      SessionBusy,
-      NoRuntime,
-      RuntimeUnreachable,
-      ...LINE_ERRORS,
-    ],
-  }).pipe(
-    described("Change when a waiting message is delivered", "user", {
-      description: "steer sends it now: a harness that cannot take it mid-turn is interrupted first.",
-    }),
-  ),
+    error: [Forbidden, SessionNotFound, InboxItem.InboxItemNotWaiting, ...LINE_ERRORS],
+  }).pipe(described("Change when a waiting message is delivered", "user")),
   HttpApiEndpoint.delete("experimental.session.inbox.cancel", "/api/experimental/session/:sessionId/inbox/:inboxId", {
     params: Schema.Struct({ sessionId: sessionParam, inboxId: IntFromQuery }),
     success: InboxItem.CancelledAnswer,

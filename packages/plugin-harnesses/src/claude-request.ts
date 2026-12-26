@@ -138,6 +138,7 @@ const PLAN_FIELDS: ReadonlyArray<Form.Field> = [
     key: "choice",
     type: "string",
     required: true,
+    default: "allow",
     options: [...PLAN_MODES.map(({ value, label }) => ({ value, label })), { value: "deny", label: "No" }],
   },
   { key: "message", type: "string", when: [{ key: "choice", op: "eq", value: "deny" }] },

@@ -74,13 +74,13 @@ var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read"
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
-var EndpointHookChat = Endpoint{ID: "hook.chat", Method: "POST", Path: "/api/hook/{harness}/chat", SSE: false, JSON: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookLive = Endpoint{ID: "hook.live", Method: "POST", Path: "/api/hook/{harness}/live", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
 var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
+var EndpointHookState = Endpoint{ID: "hook.state", Method: "POST", Path: "/api/hook/{harness}/state", SSE: false, JSON: false}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -216,13 +216,13 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
-	EndpointHookChat,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookLive,
 	EndpointHookPrompt,
 	EndpointHookReady,
 	EndpointHookRequest,
+	EndpointHookState,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -3719,8 +3719,39 @@ func (v HookReadyInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookStateVariantsItem struct {
+	ProviderId string   `json:"providerId"`
+	Id         string   `json:"id"`
+	Variants   []string `json:"variants"`
+}
+
+func (v HookStateVariantsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookStateSwitched struct {
+	SwitchId string  `json:"switchId"`
+	Failure  *string `json:"failure" vibest:"nullable"`
+}
+
+func (v HookStateSwitched) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookState struct {
+	Model    *SessionModel           `json:"model,omitzero"`
+	Usage    *SessionContextUsage    `json:"usage,omitzero"`
+	Commands []SessionCommand        `json:"commands,omitzero"`
+	Variants []HookStateVariantsItem `json:"variants,omitzero"`
+	Switched *HookStateSwitched      `json:"switched,omitzero"`
+}
+
+func (v HookState) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxSignalWake struct {
-	Controls []SessionChatOrder `json:"controls,omitzero"`
+	SwitchModel json.RawMessage `json:"switchModel,omitzero"`
 }
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
@@ -3770,6 +3801,25 @@ type InboxItemNotWaitingEncoded struct {
 }
 
 func (v InboxItemNotWaitingEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModelModel struct {
+	ProviderId *string `json:"providerId" vibest:"nullable"`
+	Id         string  `json:"id"`
+}
+
+func (v InboxSwitchModelModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModel struct {
+	SwitchId string                 `json:"switchId"`
+	Model    *InboxSwitchModelModel `json:"model" vibest:"nullable"`
+	Variant  *string                `json:"variant" vibest:"nullable"`
+}
+
+func (v InboxSwitchModel) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6022,161 +6072,6 @@ type SessionBusyEncoded struct {
 
 func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-type SessionChatCommand struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
-func (v SessionChatCommand) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatContext struct {
-	Tokens *int64 `json:"tokens" vibest:"nullable"`
-	Window int64  `json:"window"`
-}
-
-func (v SessionChatContext) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
-}
-
-func (v SessionChatControlModel) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlEffort struct {
-	Effort string `json:"effort"`
-}
-
-func (v SessionChatControlEffort) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlCommand struct {
-	Name string `json:"name"`
-	Args string `json:"args"`
-}
-
-func (v SessionChatControlCommand) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControl struct {
-	Model   *SessionChatControlModel
-	Effort  *SessionChatControlEffort
-	Command *SessionChatControlCommand
-}
-
-func (v SessionChatControl) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Model != nil:
-		return marshalTagged("type", "model", v.Model)
-	case v.Effort != nil:
-		return marshalTagged("type", "effort", v.Effort)
-	case v.Command != nil:
-		return marshalTagged("type", "command", v.Command)
-	}
-	return nil, emptyEnum("SessionChatControl")
-}
-
-func (v SessionChatControl) union() union {
-	return union{tag: "type", variants: []string{"model", "effort", "command"}}
-}
-
-func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatEnded struct {
-	Outcome SessionChatOutcome `json:"outcome"`
-}
-
-func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatFacts struct {
-	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort           *string              `json:"effort" vibest:"nullable"`
-	Efforts          []string             `json:"efforts" vibest:"nullable"`
-	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands         []SessionChatCommand `json:"commands"`
-	TerminalCommands []string             `json:"terminalCommands"`
-}
-
-func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
-}
-
-func (v SessionChatModel) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatOrder struct {
-	ControlId string             `json:"controlId"`
-	Control   SessionChatControl `json:"control"`
-}
-
-func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatOutcomeStatus string
-
-const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
-const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
-
-func (v SessionChatOutcomeStatus) union() union {
-	return union{variants: []string{"done", "failed"}}
-}
-
-func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatOutcome struct {
-	ControlId string                   `json:"controlId"`
-	Status    SessionChatOutcomeStatus `json:"status"`
-	Text      *string                  `json:"text" vibest:"nullable"`
-}
-
-func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatReport struct {
-	SessionChatFacts *SessionChatFacts
-	SessionChatEnded *SessionChatEnded
-}
-
-func (v SessionChatReport) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.SessionChatFacts != nil:
-		return json.Marshal(v.SessionChatFacts)
-	case v.SessionChatEnded != nil:
-		return json.Marshal(v.SessionChatEnded)
-	}
-	return nil, emptyEnum("SessionChatReport")
-}
-
-func (v SessionChatReport) union() union {
-	return union{}
-}
-
-func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
 }
 
 type SessionCommand struct {
@@ -8432,6 +8327,11 @@ const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesStrin
 const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
 const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
 const EventSubscribeQueryTypesStringSessionMessageUpdated EventSubscribeQueryTypesString = "session.message.updated"
+const EventSubscribeQueryTypesStringSessionTextStarted EventSubscribeQueryTypesString = "session.text.started"
+const EventSubscribeQueryTypesStringSessionTextDelta EventSubscribeQueryTypesString = "session.text.delta"
+const EventSubscribeQueryTypesStringSessionTextEnded EventSubscribeQueryTypesString = "session.text.ended"
+const EventSubscribeQueryTypesStringSessionReasoningStarted EventSubscribeQueryTypesString = "session.reasoning.started"
+const EventSubscribeQueryTypesStringSessionReasoningEnded EventSubscribeQueryTypesString = "session.reasoning.ended"
 const EventSubscribeQueryTypesStringSessionModelSelected EventSubscribeQueryTypesString = "session.model.selected"
 const EventSubscribeQueryTypesStringSessionUsageUpdated EventSubscribeQueryTypesString = "session.usage.updated"
 const EventSubscribeQueryTypesStringPermissionAsked EventSubscribeQueryTypesString = "permission.asked"
@@ -8440,11 +8340,6 @@ const EventSubscribeQueryTypesStringFormCreated EventSubscribeQueryTypesString =
 const EventSubscribeQueryTypesStringFormReplied EventSubscribeQueryTypesString = "form.replied"
 const EventSubscribeQueryTypesStringFormCancelled EventSubscribeQueryTypesString = "form.cancelled"
 const EventSubscribeQueryTypesStringCommandUpdated EventSubscribeQueryTypesString = "command.updated"
-const EventSubscribeQueryTypesStringSessionTextStarted EventSubscribeQueryTypesString = "session.text.started"
-const EventSubscribeQueryTypesStringSessionTextDelta EventSubscribeQueryTypesString = "session.text.delta"
-const EventSubscribeQueryTypesStringSessionTextEnded EventSubscribeQueryTypesString = "session.text.ended"
-const EventSubscribeQueryTypesStringSessionReasoningStarted EventSubscribeQueryTypesString = "session.reasoning.started"
-const EventSubscribeQueryTypesStringSessionReasoningEnded EventSubscribeQueryTypesString = "session.reasoning.ended"
 const EventSubscribeQueryTypesStringEnvironmentUpdated EventSubscribeQueryTypesString = "environment.updated"
 const EventSubscribeQueryTypesStringRuntimeStatus EventSubscribeQueryTypesString = "runtime.status"
 const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
@@ -8478,7 +8373,7 @@ const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesStr
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
 func (v EventSubscribeQueryTypesString) union() union {
-	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
@@ -8494,6 +8389,11 @@ const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryType
 const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
 const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
 const EventSubscribeQueryTypesVariant2ItemSessionMessageUpdated EventSubscribeQueryTypesVariant2Item = "session.message.updated"
+const EventSubscribeQueryTypesVariant2ItemSessionTextStarted EventSubscribeQueryTypesVariant2Item = "session.text.started"
+const EventSubscribeQueryTypesVariant2ItemSessionTextDelta EventSubscribeQueryTypesVariant2Item = "session.text.delta"
+const EventSubscribeQueryTypesVariant2ItemSessionTextEnded EventSubscribeQueryTypesVariant2Item = "session.text.ended"
+const EventSubscribeQueryTypesVariant2ItemSessionReasoningStarted EventSubscribeQueryTypesVariant2Item = "session.reasoning.started"
+const EventSubscribeQueryTypesVariant2ItemSessionReasoningEnded EventSubscribeQueryTypesVariant2Item = "session.reasoning.ended"
 const EventSubscribeQueryTypesVariant2ItemSessionModelSelected EventSubscribeQueryTypesVariant2Item = "session.model.selected"
 const EventSubscribeQueryTypesVariant2ItemSessionUsageUpdated EventSubscribeQueryTypesVariant2Item = "session.usage.updated"
 const EventSubscribeQueryTypesVariant2ItemPermissionAsked EventSubscribeQueryTypesVariant2Item = "permission.asked"
@@ -8502,11 +8402,6 @@ const EventSubscribeQueryTypesVariant2ItemFormCreated EventSubscribeQueryTypesVa
 const EventSubscribeQueryTypesVariant2ItemFormReplied EventSubscribeQueryTypesVariant2Item = "form.replied"
 const EventSubscribeQueryTypesVariant2ItemFormCancelled EventSubscribeQueryTypesVariant2Item = "form.cancelled"
 const EventSubscribeQueryTypesVariant2ItemCommandUpdated EventSubscribeQueryTypesVariant2Item = "command.updated"
-const EventSubscribeQueryTypesVariant2ItemSessionTextStarted EventSubscribeQueryTypesVariant2Item = "session.text.started"
-const EventSubscribeQueryTypesVariant2ItemSessionTextDelta EventSubscribeQueryTypesVariant2Item = "session.text.delta"
-const EventSubscribeQueryTypesVariant2ItemSessionTextEnded EventSubscribeQueryTypesVariant2Item = "session.text.ended"
-const EventSubscribeQueryTypesVariant2ItemSessionReasoningStarted EventSubscribeQueryTypesVariant2Item = "session.reasoning.started"
-const EventSubscribeQueryTypesVariant2ItemSessionReasoningEnded EventSubscribeQueryTypesVariant2Item = "session.reasoning.ended"
 const EventSubscribeQueryTypesVariant2ItemEnvironmentUpdated EventSubscribeQueryTypesVariant2Item = "environment.updated"
 const EventSubscribeQueryTypesVariant2ItemRuntimeStatus EventSubscribeQueryTypesVariant2Item = "runtime.status"
 const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
@@ -8540,7 +8435,7 @@ const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTy
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
 func (v EventSubscribeQueryTypesVariant2Item) union() union {
-	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
@@ -8636,6 +8531,52 @@ func (v EventSubscribeEventSessionMessageUpdatedData) MarshalJSON() ([]byte, err
 	return marshalStruct(v)
 }
 
+type EventSubscribeEventSessionTextStartedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionTextStartedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextDeltaData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+	Delta     string `json:"delta"`
+}
+
+func (v EventSubscribeEventSessionTextDeltaData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextEndedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionTextEndedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningStartedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionReasoningStartedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningEndedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionReasoningEndedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EventSubscribeEventSessionModelSelectedData struct {
 	SessionId string       `json:"sessionId"`
 	Model     SessionModel `json:"model"`
@@ -8706,52 +8647,6 @@ type EventSubscribeEventCommandUpdatedData struct {
 }
 
 func (v EventSubscribeEventCommandUpdatedData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextStartedData struct {
-	SessionId string `json:"sessionId"`
-	Ordinal   int64  `json:"ordinal"`
-}
-
-func (v EventSubscribeEventSessionTextStartedData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextDeltaData struct {
-	SessionId string `json:"sessionId"`
-	Ordinal   int64  `json:"ordinal"`
-	Delta     string `json:"delta"`
-}
-
-func (v EventSubscribeEventSessionTextDeltaData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextEndedData struct {
-	SessionId string `json:"sessionId"`
-	Ordinal   int64  `json:"ordinal"`
-}
-
-func (v EventSubscribeEventSessionTextEndedData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionReasoningStartedData struct {
-	SessionId string `json:"sessionId"`
-	Ordinal   int64  `json:"ordinal"`
-}
-
-func (v EventSubscribeEventSessionReasoningStartedData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionReasoningEndedData struct {
-	SessionId string `json:"sessionId"`
-	Ordinal   int64  `json:"ordinal"`
-}
-
-func (v EventSubscribeEventSessionReasoningEndedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -9871,6 +9766,61 @@ func (v EventSubscribeEventSessionMessageUpdated) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
+type EventSubscribeEventSessionTextStarted struct {
+	EventId       string                                    `json:"eventId"`
+	CreatedAt     int64                                     `json:"createdAt"`
+	EnvironmentID EnvironmentID                             `json:"environmentId"`
+	Data          EventSubscribeEventSessionTextStartedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTextStarted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextDelta struct {
+	EventId       string                                  `json:"eventId"`
+	CreatedAt     int64                                   `json:"createdAt"`
+	EnvironmentID EnvironmentID                           `json:"environmentId"`
+	Data          EventSubscribeEventSessionTextDeltaData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTextDelta) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextEnded struct {
+	EventId       string                                  `json:"eventId"`
+	CreatedAt     int64                                   `json:"createdAt"`
+	EnvironmentID EnvironmentID                           `json:"environmentId"`
+	Data          EventSubscribeEventSessionTextEndedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTextEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningStarted struct {
+	EventId       string                                         `json:"eventId"`
+	CreatedAt     int64                                          `json:"createdAt"`
+	EnvironmentID EnvironmentID                                  `json:"environmentId"`
+	Data          EventSubscribeEventSessionReasoningStartedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionReasoningStarted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningEnded struct {
+	EventId       string                                       `json:"eventId"`
+	CreatedAt     int64                                        `json:"createdAt"`
+	EnvironmentID EnvironmentID                                `json:"environmentId"`
+	Data          EventSubscribeEventSessionReasoningEndedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionReasoningEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EventSubscribeEventSessionModelSelected struct {
 	EventId       string                                      `json:"eventId"`
 	CreatedAt     int64                                       `json:"createdAt"`
@@ -9956,61 +9906,6 @@ type EventSubscribeEventCommandUpdated struct {
 }
 
 func (v EventSubscribeEventCommandUpdated) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextStarted struct {
-	EventId       string                                    `json:"eventId"`
-	CreatedAt     int64                                     `json:"createdAt"`
-	EnvironmentID EnvironmentID                             `json:"environmentId"`
-	Data          EventSubscribeEventSessionTextStartedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionTextStarted) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextDelta struct {
-	EventId       string                                  `json:"eventId"`
-	CreatedAt     int64                                   `json:"createdAt"`
-	EnvironmentID EnvironmentID                           `json:"environmentId"`
-	Data          EventSubscribeEventSessionTextDeltaData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionTextDelta) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionTextEnded struct {
-	EventId       string                                  `json:"eventId"`
-	CreatedAt     int64                                   `json:"createdAt"`
-	EnvironmentID EnvironmentID                           `json:"environmentId"`
-	Data          EventSubscribeEventSessionTextEndedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionTextEnded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionReasoningStarted struct {
-	EventId       string                                         `json:"eventId"`
-	CreatedAt     int64                                          `json:"createdAt"`
-	EnvironmentID EnvironmentID                                  `json:"environmentId"`
-	Data          EventSubscribeEventSessionReasoningStartedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionReasoningStarted) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionReasoningEnded struct {
-	EventId       string                                       `json:"eventId"`
-	CreatedAt     int64                                        `json:"createdAt"`
-	EnvironmentID EnvironmentID                                `json:"environmentId"`
-	Data          EventSubscribeEventSessionReasoningEndedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionReasoningEnded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -10387,6 +10282,11 @@ type EventSubscribeEvent struct {
 	SessionRemoved              *EventSubscribeEventSessionRemoved
 	SessionStatus               *EventSubscribeEventSessionStatus
 	SessionMessageUpdated       *EventSubscribeEventSessionMessageUpdated
+	SessionTextStarted          *EventSubscribeEventSessionTextStarted
+	SessionTextDelta            *EventSubscribeEventSessionTextDelta
+	SessionTextEnded            *EventSubscribeEventSessionTextEnded
+	SessionReasoningStarted     *EventSubscribeEventSessionReasoningStarted
+	SessionReasoningEnded       *EventSubscribeEventSessionReasoningEnded
 	SessionModelSelected        *EventSubscribeEventSessionModelSelected
 	SessionUsageUpdated         *EventSubscribeEventSessionUsageUpdated
 	PermissionAsked             *EventSubscribeEventPermissionAsked
@@ -10395,11 +10295,6 @@ type EventSubscribeEvent struct {
 	FormReplied                 *EventSubscribeEventFormReplied
 	FormCancelled               *EventSubscribeEventFormCancelled
 	CommandUpdated              *EventSubscribeEventCommandUpdated
-	SessionTextStarted          *EventSubscribeEventSessionTextStarted
-	SessionTextDelta            *EventSubscribeEventSessionTextDelta
-	SessionTextEnded            *EventSubscribeEventSessionTextEnded
-	SessionReasoningStarted     *EventSubscribeEventSessionReasoningStarted
-	SessionReasoningEnded       *EventSubscribeEventSessionReasoningEnded
 	EnvironmentUpdated          *EventSubscribeEventEnvironmentUpdated
 	RuntimeStatus               *EventSubscribeEventRuntimeStatus
 	HarnessUpdated              *EventSubscribeEventHarnessUpdated
@@ -10449,6 +10344,16 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.status", v.SessionStatus)
 	case v.SessionMessageUpdated != nil:
 		return marshalTagged("type", "session.message.updated", v.SessionMessageUpdated)
+	case v.SessionTextStarted != nil:
+		return marshalTagged("type", "session.text.started", v.SessionTextStarted)
+	case v.SessionTextDelta != nil:
+		return marshalTagged("type", "session.text.delta", v.SessionTextDelta)
+	case v.SessionTextEnded != nil:
+		return marshalTagged("type", "session.text.ended", v.SessionTextEnded)
+	case v.SessionReasoningStarted != nil:
+		return marshalTagged("type", "session.reasoning.started", v.SessionReasoningStarted)
+	case v.SessionReasoningEnded != nil:
+		return marshalTagged("type", "session.reasoning.ended", v.SessionReasoningEnded)
 	case v.SessionModelSelected != nil:
 		return marshalTagged("type", "session.model.selected", v.SessionModelSelected)
 	case v.SessionUsageUpdated != nil:
@@ -10465,16 +10370,6 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "form.cancelled", v.FormCancelled)
 	case v.CommandUpdated != nil:
 		return marshalTagged("type", "command.updated", v.CommandUpdated)
-	case v.SessionTextStarted != nil:
-		return marshalTagged("type", "session.text.started", v.SessionTextStarted)
-	case v.SessionTextDelta != nil:
-		return marshalTagged("type", "session.text.delta", v.SessionTextDelta)
-	case v.SessionTextEnded != nil:
-		return marshalTagged("type", "session.text.ended", v.SessionTextEnded)
-	case v.SessionReasoningStarted != nil:
-		return marshalTagged("type", "session.reasoning.started", v.SessionReasoningStarted)
-	case v.SessionReasoningEnded != nil:
-		return marshalTagged("type", "session.reasoning.ended", v.SessionReasoningEnded)
 	case v.EnvironmentUpdated != nil:
 		return marshalTagged("type", "environment.updated", v.EnvironmentUpdated)
 	case v.RuntimeStatus != nil:
@@ -10542,7 +10437,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) union() union {
-	return union{tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return union{tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -10779,8 +10674,6 @@ func (v HarnessModelsQuery) MarshalJSON() ([]byte, error) {
 
 type HarnessModelsResponse = HarnessModelPage
 
-type HookChatRequest = SessionChatReport
-
 type HookGuardResponse = json.RawMessage
 
 type HookLiveRequest = SessionTranscriptLive
@@ -10800,6 +10693,8 @@ type HookReadyRequest = HookReadyInput
 type HookReadyResponse = HookReady
 
 type HookRequestResponse = json.RawMessage
+
+type HookStateRequest = HookState
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`
@@ -10898,10 +10793,20 @@ func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type InboxTakeResponseCommand struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+func (v InboxTakeResponseCommand) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxTakeResponse struct {
 	MessageIds []Float                       `json:"messageIds"`
 	Content    string                        `json:"content"`
 	Detail     []InboxTakeResponseDetailItem `json:"detail"`
+	Command    *InboxTakeResponseCommand     `json:"command,omitzero"`
 }
 
 func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
@@ -10909,9 +10814,9 @@ func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
 }
 
 type InboxWaitResponse struct {
-	Ready                bool               `json:"ready"`
-	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
-	Controls             []SessionChatOrder `json:"controls,omitzero"`
+	Ready                bool              `json:"ready"`
+	InterruptExecutionId *Float            `json:"interruptExecutionId,omitzero"`
+	SwitchModel          *InboxSwitchModel `json:"switchModel,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

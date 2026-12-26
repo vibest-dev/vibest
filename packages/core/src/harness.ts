@@ -19,6 +19,7 @@ import {
   Context,
   Duration,
   Effect,
+  Equal,
   Exit,
   Fiber,
   FileSystem,
@@ -95,6 +96,12 @@ export interface ModelListing {
   readonly listedAt: number
 }
 
+export interface ModelVariants {
+  readonly providerId: string
+  readonly id: string
+  readonly variants: ReadonlyArray<string>
+}
+
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly lookUp: (id: string) => Effect.Effect<boolean>
@@ -112,6 +119,7 @@ export interface Interface {
     env?: Readonly<Record<string, string>>,
   ) => Effect.Effect<ModelListing>
   readonly listing: (id: string) => Effect.Effect<HarnessListing>
+  readonly setVariants: (id: string, known: ReadonlyArray<ModelVariants>) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Harness") {}
@@ -202,6 +210,16 @@ export const make = Effect.gen(function* () {
     capacity: CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
   })
+
+  const reportedVariants = new Map<string, ReadonlyArray<ModelVariants>>()
+
+  const withVariants = (model: Model): Model => {
+    const known = reportedVariants
+      .get(model.harness)
+      ?.find(({ providerId, id }) => providerId === model.provider && id === model.model)
+
+    return model.efforts !== undefined || known === undefined ? model : { ...model, efforts: known.variants }
+  }
 
   const refreshing = new Map<string, Fiber.Fiber<Listed>>()
   const scope = yield* Effect.scope
@@ -465,7 +483,7 @@ export const make = Effect.gen(function* () {
       if (usable && due) yield* refresh(key, cachedListing)
 
       return {
-        models: Result.getOrElse(listed.models, () => []),
+        models: Result.getOrElse(listed.models, () => []).map(withVariants),
         failure: Result.isFailure(listed.models) ? listed.models.failure : null,
         listedAt: listed.listedAt,
       }
@@ -497,6 +515,11 @@ export const make = Effect.gen(function* () {
             listedAt: known.listedAt,
             retryAt: known.listedAt + Duration.toMillis(FAILED_MODELS_TTL),
           } as const)
+    }),
+    setVariants: Effect.fn("Harness.setVariants")(function* (id, known) {
+      if (Equal.equals(reportedVariants.get(id), known)) return
+      reportedVariants.set(id, known)
+      yield* bus.publish(HarnessChanged, { harness: id })
     }),
   })
 })
@@ -603,7 +626,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
     status: yield* statusOf(definition, onPath, installed),
     listing: yield* harness.listing(definition.id),
     ...(upgrade !== undefined && { upgrade }),
-    switchModel: definition.changes ?? null,
+    switchModel: definition.switchModel ?? null,
   }
 
   return info

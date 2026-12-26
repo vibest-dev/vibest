@@ -157,7 +157,7 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
-  | { readonly type: "session.transcript.changed"; readonly data: { readonly sessionId: string } }
+  | { readonly type: "session.message.updated"; readonly data: { readonly sessionId: string } }
 
 export const makeDemo = () => {
   const now = Date.now()
@@ -261,16 +261,6 @@ export const makeDemo = () => {
     "Ran the web and phone tests",
   ]
 
-  const full = new Map<string, Part>()
-
-  const remember = (part: Part): Part => {
-    if (part.type === "reasoning") full.set(part.providerMetadata.vibest.ref, part)
-
-    if (part.type === "dynamic-tool") full.set(part.callProviderMetadata.vibest.ref, part)
-
-    return summary(part)
-  }
-
   const transcripts = new Map<string, Message[]>([
     [
       DEMO.runner,
@@ -278,8 +268,8 @@ export const makeDemo = () => {
         message(1, "user", [text("Make the live state survive a reconnect, then run the tests.")]),
         ...runnerSteps.map((step, i) =>
           message(i + 2, "assistant", [
-            remember(reasoning(`r${i}`, `Next: ${step.toLowerCase()}.`)),
-            remember(
+            summary(reasoning(`r${i}`, `Next: ${step.toLowerCase()}.`)),
+            summary(
               tool(
                 `t${i}`,
                 "bash",
@@ -337,7 +327,7 @@ export const makeDemo = () => {
 
     list.push(message(list.length + 1, role, parts))
     transcripts.set(sessionId, list)
-    push({ type: "session.transcript.changed", data: { sessionId } })
+    push({ type: "session.message.updated", data: { sessionId } })
   }
 
   const answer = (sessionId: string, prompt: string) => {
@@ -345,7 +335,7 @@ export const makeDemo = () => {
     setStatus(sessionId, "working")
     setTimeout(() => {
       say(sessionId, "assistant", [
-        remember(tool(`t${Date.now()}`, "bash", "pnpm check", "Tasks: 214 successful")),
+        summary(tool(`t${Date.now()}`, "bash", "pnpm check", "Tasks: 214 successful")),
         text(`Done: ${prompt}`),
       ])
       setStatus(sessionId, "idle")
@@ -355,25 +345,17 @@ export const makeDemo = () => {
 
   const page = <T>(data: readonly T[]) => ({ data, cursor: {} })
 
-  const transcriptPage = (sessionId: string, query: URLSearchParams) => {
+  const messagePage = (sessionId: string, cursor: string | null) => {
     const list = transcripts.get(sessionId) ?? []
-    const before = query.get("before")
-    const after = query.get("after")
+    const newest = String(list.length)
+    const [way, at = newest] = cursor?.split(":") ?? []
 
-    if (after !== null)
-      return {
-        messages: list.slice(Number(after)),
-        cursor: { before: null, after: String(list.length) },
-        replaced: false,
-      }
-
-    const end = before === null ? list.length : Number(before)
-    const start = Math.max(0, end - PAGE)
+    if (way === "newer") return { data: list.slice(Number(at)).reverse(), cursor: { previous: `newer:${newest}` } }
+    const start = Math.max(0, Number(at) - PAGE)
 
     return {
-      messages: list.slice(start, end),
-      cursor: { before: start > 0 ? String(start) : null, after: String(list.length) },
-      replaced: false,
+      data: list.slice(start, Number(at)).reverse(),
+      cursor: { ...(cursor === null && { previous: `newer:${newest}` }), ...(start > 0 && { next: `older:${start}` }) },
     }
   }
 
@@ -496,15 +478,9 @@ export const makeDemo = () => {
     if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
       return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
 
-    const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
+    const match = /^\/api\/experimental\/session\/([^/]+)\/message$/.exec(path)
 
-    if (match === null) return null
-
-    const part = query.get("part")
-
-    if (part !== null) return [200, { part: full.get(part) ?? {} }]
-
-    return [200, transcriptPage(match[1]!, query)]
+    return match === null ? null : [200, messagePage(match[1]!, query.get("cursor"))]
   }
 
   const http = HttpClient.make((request) =>

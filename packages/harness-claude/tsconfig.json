@@ -1,5 +1,5 @@
 {
   "extends": "@vibest/typescript/bun.json",
   "include": ["src", "test", "script"],
-  "exclude": ["src/plugin.ts"]
+  "exclude": ["src/plugin.ts", "src/native-host.ts"]
 }

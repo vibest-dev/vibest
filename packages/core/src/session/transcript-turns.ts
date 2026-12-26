@@ -192,7 +192,7 @@ export const deliveredIn = (
 }
 
 export const waitingIn = (
-  undelivered: ReadonlyArray<Row & { readonly failed: string | null; readonly recallable: boolean }>,
+  undelivered: ReadonlyArray<Row & { readonly failed: string | null }>,
   messages: ReadonlyArray<T.Message>,
 ): ReadonlyArray<Waiting> => {
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
@@ -203,7 +203,7 @@ export const waitingIn = (
       : [
           {
             ...messageOf(row),
-            ...(row.recallable && { delivery: row.delivery }),
+            ...(row.sender.type === "user" && row.status !== "delivering" && { delivery: row.delivery }),
             ...(row.failed && { failed: row.failed }),
           },
         ],

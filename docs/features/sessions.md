@@ -389,47 +389,52 @@ needs no path on the machine that runs the agent. vibestd writes them to a folde
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
 `session.launch` takes them with a first prompt ([S90](entry.md#s90-a-first-prompt-vibest----prompt)).
 
-The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
-lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
+The conversation (S89) shows the files by name in a message's `delivered`, instead of those lines;
+`experimental.session.message.get` answers their content. A text that quotes such a line of another message shows it as
+text.
 
-`experimental.session.inbox.list` (the user only) lists the messages that wait for a session, the oldest first: `delivery`
-`queue` waits for the end of the turn, `steer` for the next step. One that failed stays with the reason in `failed`.
-`experimental.session.inbox.update` with `steer` sends a waiting message now, as `session.send` with `steer` would (S85): a
-harness that cannot take it mid-turn is interrupted first. `session.inbox.delivery.changed` in the log says so.
-`experimental.session.inbox.cancel` takes a message back, also one that failed: the agent never sees it, its folder is
-deleted, and the answer has its text and its files with their content, to change and send again. A message that is being
-handed to the agent or was handed to it, and one of another agent, answers `InboxItemNotWaiting` to both. So does one
-typed into a terminal whose agent did not report it: it may have been read, and stays in the list until the agent
-reports it.
+`experimental.session.inbox.list` (the user only, as the two below) lists the messages that wait for a session, from the
+person, agents and vibest, the oldest first: `queue` waits for the end of the turn, `steer` for the next step. One that
+could not be delivered is in it too, with the reason in `failed`: the person's own until they cancel it, any other until a
+later message is delivered. `experimental.session.inbox.update` changes the `delivery`; `steer` is a client's "Send now",
+and stops the turn of a harness that reads nothing while it works (Grok Build, agy). `experimental.session.inbox.cancel`
+takes a message out: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and
+send again. An agent whose message the person cancelled gets a notice. A message that is being handed to the agent or was
+handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
+been read, and stays in the list until the agent reports it. When the person stops a turn, a client first cancels what
+waits from the person and gives it back to them: `session.interrupt` leaves the inbox as it is.
+
+The `session.inbox` events on the event stream (`enqueued`, `delivery.changed`, `delivered`, `dropped`) say when to read
+the list again.
 
 ## S98. What an agent runs with, and changing it
 
-`experimental.session.chat` (the user only) says what the harness of a running session reports: its model, its effort and
-the efforts it can be set to (empty when they are not known), how full its context is, and its commands.
-`session.chat.changed` on the event stream says when to read it again. A change made in the terminal shows too.
+`session.get` has the model a running session uses (`provider`, `model`) and its effort (`variant`, null when the harness
+does not say), as the harness reports them; `session.model.selected` on the event stream brings a change, also one made in
+the terminal. `experimental.session.contextUsage` (the user only, as the operations below) says how full its context is,
+and `session.usage.updated` brings each new measure. The variants of each model are in `harness.models`.
 
-`experimental.session.control` changes the model or the effort, or runs one of the commands, and answers its id.
-`controls` of `experimental.session.chat` says under that id what became of it: `waiting`, `done` or `failed`, with what
-the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
-offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
-runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
-when the process it was asked of ends. Vibest never asks a second time by itself, and keeps `controls` in memory only:
-after a restart of vibestd a command that still waited is not in the list and does not run.
+`experimental.session.switchModel` changes the model, the effort or both, and answers once the harness has changed it. What
+the harness refuses or does not do within 30 seconds answers `ModelNotSwitched` with its reason, and so does a session that
+does not run. Of a model and an effort the first can be changed when the second is refused: `session.get` says what is in
+use. `switchModel` of `harness.get` says what a change reaches: `session` (Pi, OpenCode) or `default` (Claude, which also
+keeps it as the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be
+changed here (Grok Build, agy). Claude asks in its terminal before it leaves a model whose cache is still warm; a model
+picked in the chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides
+otherwise.
 
-`changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
-the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here, and
-a client shows it. Claude asks in its terminal before it leaves a model whose cache is still warm; a model picked in the
-chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides otherwise.
+`experimental.command.list` lists the harness's commands and skills. Those with `terminal: true` open a dialog, sign in or
+out, or begin or leave a conversation: they work only in the terminal. `experimental.session.command` runs one of the
+others, `compact` included. It waits in the inbox like a message, under the text the person would type (`/compact keep the
+plan`), is handed over alone once the turn has ended, and is an execution of its own, which ends as failed with the reason
+when the harness refuses it. A name that is not listed answers `CommandNotFound`, one of the terminal
+`CommandNeedsTerminal`. A message of the person that begins with a listed command runs it too; any other text with a slash
+in front (`/usr/bin/env is missing`), and every message of an agent, stays a message.
 
-`commands` are the ones that can be finished in the chat: the person's and the plugins' commands and skills, and
-compacting. `terminalCommands` names the others: they open a dialog, sign in or out, or begin or leave a conversation.
-A client runs a message that starts with one of the commands (`/compact keep the plan`), says of a command of the
-terminal that it works there, and sends any other text with a slash in front (`/usr/bin/env is missing`) as a message.
-
-Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed; its efforts come from the
-list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the chat shows it then; a
-`/compact` that still runs when another conversation is opened there fails as not confirmed. Grok and agy report nothing:
-a client shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts in memory.
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed. OpenCode uses a model picked in
+its terminal from the next prompt on, and the session shows it then. Grok and agy report nothing: the session shows the
+model it started on, and the rest stays in the terminal. vibestd keeps what is reported in memory, for the process that
+reported it.
 
 ## S89. A session's transcript
 
@@ -526,7 +531,7 @@ each field, by its key, the value of an option or the person's own words. `metad
   unanswered.
 - `plan`: the plan is the form's `description`, and its `facts` are the permissions it asks for along with it. `choice` is
   one of three yeses (go on in Auto, accept edits, ask before each edit), which set Claude's mode for the session, or
-  "No", and `message` takes the words for a "No".
+  "No", and `message` takes the words for a "No". Its `default` is the yes that allows the least.
 
 `experimental.session.form.cancel` declines a form. With a `message` Claude and OpenCode get those words and go on;
 without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words.

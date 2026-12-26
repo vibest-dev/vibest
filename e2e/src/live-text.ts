@@ -70,15 +70,15 @@ export const followingText = async (
         const read = ["api", "experimental.session.message.list", "--session-id", sessionId]
         const { data } = await w.json<typeof Transcript.MessagePage.Encoded>(read, at)
 
-        const said = data
-          .toReversed()
+        const said = [...data]
+          .reverse()
           .flatMap(({ role, parts }) =>
             role === "assistant" ? parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
           )
 
         expect(
           said.filter((text) => texts.includes(text)).join() === texts.join(),
-          `the transcript says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
+          `the conversation says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
         )
       },
       grew: async (...wanted) => {

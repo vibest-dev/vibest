@@ -7843,16 +7843,13 @@
             }
           },
           "409": {
-            "description": "InboxItemNotWaiting | SessionBusy | EnvironmentIncompatible | ProtocolRejected",
+            "description": "InboxItemNotWaiting | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/InboxItemNotWaitingEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SessionBusyEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
@@ -7886,27 +7883,16 @@
             }
           },
           "503": {
-            "description": "NoRuntime | RuntimeUnreachable | EnvironmentUnavailable",
+            "description": "EnvironmentUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/NoRuntimeEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
                 }
               }
             }
           }
         },
-        "description": "steer sends it now: a harness that cannot take it mid-turn is interrupted first.",
         "summary": "Change when a waiting message is delivered",
         "requestBody": {
           "content": {
@@ -10264,6 +10250,27 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "command": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "text"
+                      ],
+                      "additionalProperties": false,
+                      "allOf": [
+                        {
+                          "description": "The message is this command of the harness: run it in place of a prompt"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -10478,11 +10485,8 @@
                         }
                       ]
                     },
-                    "controls": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/SessionChatOrder"
-                      }
+                    "switchModel": {
+                      "$ref": "#/components/schemas/InboxSwitchModel"
                     }
                   },
                   "required": [
@@ -11587,12 +11591,12 @@
         "x-vibest-here": "process"
       }
     },
-    "/api/hook/{harness}/chat": {
+    "/api/hook/{harness}/state": {
       "post": {
         "tags": [
           "hook"
         ],
-        "operationId": "hook.chat",
+        "operationId": "hook.state",
         "parameters": [
           {
             "name": "harness",
@@ -11746,12 +11750,12 @@
             }
           }
         },
-        "summary": "Report what the harness runs with, and what became of a change asked of it",
+        "summary": "Report what changed in the state of the running harness",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionChatReport"
+                "$ref": "#/components/schemas/HookState"
               }
             }
           },
@@ -29017,6 +29021,11 @@
                     "session.removed",
                     "session.status",
                     "session.message.updated",
+                    "session.text.started",
+                    "session.text.delta",
+                    "session.text.ended",
+                    "session.reasoning.started",
+                    "session.reasoning.ended",
                     "session.model.selected",
                     "session.usage.updated",
                     "permission.asked",
@@ -29025,11 +29034,6 @@
                     "form.replied",
                     "form.cancelled",
                     "command.updated",
-                    "session.text.started",
-                    "session.text.delta",
-                    "session.text.ended",
-                    "session.reasoning.started",
-                    "session.reasoning.ended",
                     "environment.updated",
                     "runtime.status",
                     "harness.updated",
@@ -29075,6 +29079,11 @@
                       "session.removed",
                       "session.status",
                       "session.message.updated",
+                      "session.text.started",
+                      "session.text.delta",
+                      "session.text.ended",
+                      "session.reasoning.started",
+                      "session.reasoning.ended",
                       "session.model.selected",
                       "session.usage.updated",
                       "permission.asked",
@@ -29083,11 +29092,6 @@
                       "form.replied",
                       "form.cancelled",
                       "command.updated",
-                      "session.text.started",
-                      "session.text.delta",
-                      "session.text.ended",
-                      "session.reasoning.started",
-                      "session.reasoning.ended",
                       "environment.updated",
                       "runtime.status",
                       "harness.updated",
@@ -29578,6 +29582,265 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
+                                  "session.text.started"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.text.delta"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  },
+                                  "delta": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal",
+                                  "delta"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.text.ended"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.reasoning.started"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.reasoning.ended"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
                                   "session.model.selected"
                                 ]
                               },
@@ -29954,265 +30217,6 @@
                                 },
                                 "required": [
                                   "sessionId"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.text.started"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.text.delta"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  },
-                                  "delta": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal",
-                                  "delta"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.text.ended"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.reasoning.started"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.reasoning.ended"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
                                 ],
                                 "additionalProperties": false
                               }
@@ -47319,198 +47323,96 @@
         ],
         "additionalProperties": false
       },
-      "SessionChatReport": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/SessionChatFacts"
-          },
-          {
-            "$ref": "#/components/schemas/SessionChatEnded"
-          }
-        ]
-      },
-      "SessionChatEnded": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "$ref": "#/components/schemas/SessionChatOutcome"
-          }
-        },
-        "required": [
-          "outcome"
-        ],
-        "additionalProperties": false
-      },
-      "SessionChatOutcome": {
-        "type": "object",
-        "properties": {
-          "controlId": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "done",
-              "failed"
-            ]
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the harness answered, or why it failed; null when it said nothing"
-          }
-        },
-        "required": [
-          "controlId",
-          "status",
-          "text"
-        ],
-        "additionalProperties": false,
-        "description": "What became of a change that inbox.wait or inbox.subscribe handed over"
-      },
-      "SessionChatFacts": {
+      "HookState": {
         "type": "object",
         "properties": {
           "model": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SessionChatModel"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/SessionModel"
           },
-          "effort": {
+          "usage": {
             "anyOf": [
               {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "efforts": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
+                "$ref": "#/components/schemas/SessionContextUsage"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "What effort can be set to; null when only the harness's list of models tells it"
-          },
-          "context": {
-            "anyOf": [
+            "allOf": [
               {
-                "$ref": "#/components/schemas/SessionChatContext"
-              },
-              {
-                "type": "null"
+                "description": "Null while the harness has not measured it"
               }
             ]
           },
           "commands": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SessionChatCommand"
-            },
-            "description": "The commands and skills that can be finished in the chat, without the slash"
+              "$ref": "#/components/schemas/SessionCommand"
+            }
           },
-          "terminalCommands": {
+          "variants": {
             "type": "array",
             "items": {
-              "type": "string"
-            },
-            "description": "The names of the harness's other commands, which work in its terminal only"
-          }
-        },
-        "required": [
-          "model",
-          "effort",
-          "efforts",
-          "context",
-          "commands",
-          "terminalCommands"
-        ],
-        "additionalProperties": false
-      },
-      "SessionChatCommand": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "description"
-        ],
-        "additionalProperties": false
-      },
-      "SessionChatContext": {
-        "type": "object",
-        "properties": {
-          "tokens": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
+              "type": "object",
+              "properties": {
+                "providerId": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               },
+              "required": [
+                "providerId",
+                "id",
+                "variants"
+              ],
+              "additionalProperties": false
+            },
+            "allOf": [
               {
-                "type": "null"
+                "description": "The efforts of each model, from a harness whose list of models leaves them out"
               }
             ]
           },
-          "window": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "tokens",
-          "window"
-        ],
-        "additionalProperties": false
-      },
-      "SessionChatModel": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "anyOf": [
-              {
+          "switched": {
+            "type": "object",
+            "properties": {
+              "switchId": {
                 "type": "string"
               },
+              "failure": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the harness did not change it"
+              }
+            },
+            "required": [
+              "switchId",
+              "failure"
+            ],
+            "additionalProperties": false,
+            "allOf": [
               {
-                "type": "null"
+                "description": "What became of a switchModel that inbox.wait or inbox.subscribe handed over"
               }
             ]
-          },
-          "model": {
-            "type": "string"
           }
         },
-        "required": [
-          "provider",
-          "model"
-        ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "What changed since the last report of this process"
       },
       "HookReady": {
         "type": "object",
@@ -47600,12 +47502,15 @@
                   "wake"
                 ]
               },
-              "controls": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/SessionChatOrder"
-                },
-                "description": "What the person changed in the chat, to do before the next take"
+              "switchModel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/InboxSwitchModel"
+                  },
+                  {
+                    "description": "To do before the next take"
+                  }
+                ]
               }
             },
             "required": [
@@ -47646,97 +47551,62 @@
           }
         ]
       },
-      "SessionChatOrder": {
+      "InboxSwitchModel": {
         "type": "object",
         "properties": {
-          "controlId": {
+          "switchId": {
             "type": "string"
           },
-          "control": {
-            "$ref": "#/components/schemas/SessionChatControl"
+          "model": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "providerId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "providerId",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the model in use stays"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The effort; null leaves it to the harness"
           }
         },
         "required": [
-          "controlId",
-          "control"
+          "switchId",
+          "model",
+          "variant"
         ],
-        "additionalProperties": false
-      },
-      "SessionChatControl": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "model"
-                ]
-              },
-              "provider": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "model": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "provider",
-              "model"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "effort"
-                ]
-              },
-              "effort": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "effort"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "command"
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "args": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "name",
-              "args"
-            ],
-            "additionalProperties": false
-          }
-        ]
+        "additionalProperties": false,
+        "description": "The person's choice of model and effort: make it, then tell hook.state that it is switched"
       },
       "SessionContextUsageAnswer": {
         "type": "object",
@@ -48450,35 +48320,6 @@
           "delivery",
           "sender",
           "time"
-        ],
-        "additionalProperties": false
-      },
-      "SessionBusyEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SessionBusy"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "sessionId"
         ],
         "additionalProperties": false
       },
@@ -49955,6 +49796,35 @@
           "_tag",
           "sessionId",
           "queued"
+        ],
+        "additionalProperties": false
+      },
+      "SessionBusyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SessionBusy"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "sessionId"
         ],
         "additionalProperties": false
       },

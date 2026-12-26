@@ -13,11 +13,11 @@ import {
   sessions,
   sessionUpdated,
   STUCK,
-  transcriptPage,
+  messagePage,
 } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
-const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
+const MESSAGES = `GET /api/experimental/session/${RUNNER}/message`
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -82,8 +82,8 @@ const open = async (
   for (const [route, answer] of extra) answers.set(route, answer)
 
   answers.set(
-    TRANSCRIPT,
-    transcriptPage(
+    MESSAGES,
+    messagePage(
       messages.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
       {},
     ),

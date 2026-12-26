@@ -54,5 +54,5 @@ export const opencode: Harness.HarnessDefinition = {
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
   request: opencodeRequest,
-  changes: "session",
+  switchModel: "session",
 }

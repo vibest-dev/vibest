@@ -1,23 +1,41 @@
-import type { Chat } from "@vibest/schema/chat"
+import type { Command } from "@vibest/schema/command"
+import type { InboxItem } from "@vibest/schema/inbox-item"
+import type { Session } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import type { Schema } from "effect"
 
-import { expect, until, type World } from "./world.ts"
+import { expect, row, until, type World } from "./world.ts"
 
-type Seen = Chat.Asked | Schema.JsonObject | undefined
+interface Ended {
+  readonly outcome: string
+  readonly failure: string | null
+}
+
+type Seen = { readonly refused: string | null } | Ended | Schema.JsonObject
 
 export const sessionChat = (
   w: World,
   sessionId: string,
   at: { readonly cwd: string; readonly env: Record<string, string | undefined> },
 ) => {
-  const read = () => w.json<Chat.Info>(["api", "experimental.session.chat", "--session-id", sessionId], at)
+  const get = <A>(operation: string) => w.json<A>(["api", operation, "--session-id", sessionId], at)
 
-  const reaches = async (what: string, holds: (chat: Chat.Info) => boolean) => {
+  const read = async () => {
+    const { session } = await get<typeof Session.Result.Encoded>("session.get")
+    const usage = await get<typeof SessionModel.ContextUsageAnswer.Encoded>("experimental.session.contextUsage")
+    const commands = await get<{ readonly data: ReadonlyArray<Command.Info> }>("experimental.command.list")
+
+    return { model: session.model, variant: session.variant ?? null, usage: usage.data, commands: commands.data }
+  }
+
+  type Known = Awaited<ReturnType<typeof read>>
+
+  const reaches = async (what: string, holds: (known: Known) => boolean) => {
     const deadline = Date.now() + 60_000
     let known = await read()
 
     while (!holds(known)) {
-      const { commands: _commands, terminalCommands: _terminal, ...facts } = known
+      const { commands: _commands, ...facts } = known
       expect(Date.now() < deadline, `timed out waiting for ${what}: ${JSON.stringify(facts)}`)
       await Bun.sleep(100)
       known = await read()
@@ -26,18 +44,31 @@ export const sessionChat = (
     return known
   }
 
-  const change = (control: Chat.Control) =>
-    w.json<Chat.Asked>(
-      ["api", "experimental.session.control", "--session-id", sessionId, "--data", JSON.stringify(control)],
-      at,
-    )
+  const waits = async (text: string) => {
+    const { data } = await get<{ readonly data: ReadonlyArray<InboxItem.Info> }>("experimental.session.inbox.list")
 
-  const askedOf = async (controlId: string) => (await read()).controls.find((asked) => asked.controlId === controlId)
+    return data.some(({ payload }) => payload.text === text)
+  }
 
-  const became = async (controlId: string) => {
-    await until("what became of a change", async () => (await askedOf(controlId))?.status !== "waiting", 60_000)
+  const command = async (name: string, text: string, meanwhile = () => Promise.resolve()): Promise<Ended> => {
+    const sent = `/${name} ${text}`.trim()
 
-    return askedOf(controlId)
+    const ended = () =>
+      row<Ended>(
+        w,
+        `SELECT e.outcome, e.failure FROM inbox i
+          JOIN execution e ON e.session_id = i.recipient_session_id AND e.id = i.recipient_execution_id
+          WHERE i.recipient_session_id = ? AND i.text = ? AND e.outcome IS NOT NULL`,
+        sessionId,
+        sent,
+      )
+
+    const data = JSON.stringify({ name, text })
+    await w.ok(["api", "experimental.session.command", "--session-id", sessionId, "--data", data], at)
+    await meanwhile()
+    await until(`${sent} ended`, () => ended() !== undefined, 60_000)
+
+    return ended()!
   }
 
   return {
@@ -53,15 +84,19 @@ export const sessionChat = (
       }
     },
     until: reaches,
-    outcome: async (control: Chat.Control) => became((await change(control)).controlId),
-    afterTurn: async (control: Chat.Control, end: () => Promise<void>) => {
-      const { controlId } = await change(control)
-      await Bun.sleep(12_000)
-      const asked = await askedOf(controlId)
-      expect(asked?.status === "waiting", `a command given while the agent works: ${JSON.stringify(asked)}`)
-      await end()
+    switchModel: async (providerId: string | null, id: string, variant: string | null = null) => {
+      const data = JSON.stringify({ model: { providerId, id, variant } })
+      const switching = ["api", "experimental.session.switchModel", "--session-id", sessionId, "--data", data]
+      const { code, stdout, stderr } = await w.vibest(switching, { ...at, timeoutMs: 60_000 })
 
-      return became(controlId)
+      return { refused: code === 0 ? null : stderr + stdout }
     },
+    command,
+    afterTurn: (name: string, end: () => Promise<void>) =>
+      command(name, "", async () => {
+        await Bun.sleep(2_000)
+        expect(await waits(`/${name}`), "a command given while the agent works waits")
+        await end()
+      }),
   }
 }

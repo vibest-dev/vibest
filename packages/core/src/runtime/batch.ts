@@ -1,13 +1,18 @@
-import type { InboxRow } from "@vibest/schema/session"
+import type { InboxRow, Taken } from "@vibest/schema/session"
+
+export type Pending = InboxRow & {
+  readonly handoff?: boolean
+  readonly command?: Taken["command"]
+}
 
 export interface Batch {
-  readonly rows: ReadonlyArray<InboxRow>
+  readonly rows: ReadonlyArray<Pending>
   readonly remaining: number
 }
 
 export const fromUser = (row: InboxRow) => row.sender.type === "user"
 
-type Pending = InboxRow & { readonly handoff?: boolean }
+const alone = (row: Pending) => row.handoff === true || row.command !== undefined
 
 const counted = (row: Pending) => !row.handoff && !fromUser(row) && row.delivery !== "steer"
 
@@ -21,7 +26,7 @@ export const nextBatch = (pending: ReadonlyArray<Pending>, limit: number): Batch
   let taken = 0
 
   for (const row of ordered) {
-    if (size > 0 && (first.handoff || row.handoff || fromUser(row) !== user)) break
+    if (size > 0 && (alone(first) || alone(row) || fromUser(row) !== user)) break
 
     if (counted(row)) {
       if (taken === limit) break
