@@ -124,7 +124,19 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
 pub fn for_list(k: &Kit) -> Kit {
     let mut k = k.clone();
     k.c.hover = k.c.pressed;
+    // The kit gives a menu a line, and the list of a select none.
+    k.ring = Some(|c| c.border_muted);
+    k.elevation.floating.push(line(k.c.border_muted));
     k
+}
+
+fn line(color: Color) -> Shadow {
+    Shadow {
+        spread: BORDER_LINE,
+        color,
+        inset: true,
+        ..Shadow::default()
+    }
 }
 
 /// Rune's kit in the colours, sizes and times of the client.
@@ -143,13 +155,7 @@ fn kit(p: &Palette) -> Kit {
     let e = &mut k.elevation;
     (e.floating, e.overlay, e.md) = (vec![shadow_float()], vec![shadow_float()], vec![shadow_float()]);
     // An outlined button and a field: their line, and a small shadow.
-    let line = Shadow {
-        spread: BORDER_LINE,
-        color: p.input,
-        inset: true,
-        ..Shadow::default()
-    };
-    e.button_neutral = vec![line, shadow_control()];
+    e.button_neutral = vec![line(p.input), shadow_control()];
     (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM);
     (k.ty.body, k.ty.body_medium) = (TEXT_SM, TEXT_SM_MEDIUM);
     (k.ty.text_small, k.ty.text_small_medium) = (TEXT_SM, TEXT_SM_MEDIUM);
