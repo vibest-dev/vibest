@@ -179,7 +179,7 @@ export const storyteller = (full: Map<string, Part>) => {
         data: { path, added, removed },
       }))
 
-      return step("Edit", "edit", path, { after })
+      return step("Edit", "edit", path, { output: patch, after })
     },
     launch: (title: string, sessionId: string, environmentId: string) =>
       step("Bash", "command", `vibest run --title "${title}"`, {
