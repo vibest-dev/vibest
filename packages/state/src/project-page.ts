@@ -6,6 +6,18 @@ export interface StartPlace extends EnvironmentPlace {
   readonly directory: string
 }
 
+export interface StartIssue {
+  readonly issueId: string
+  readonly projectId: string
+  readonly environmentId: string
+}
+
+export interface StartTask {
+  readonly name: string
+  readonly words: string
+  readonly issue?: StartIssue
+}
+
 export interface StartRequest {
   readonly key: string
   readonly label: string
@@ -14,6 +26,7 @@ export interface StartRequest {
   readonly environmentId: string
   readonly launched: SessionRef | null
   readonly attempt?: number
+  readonly task?: StartTask
   readonly originTab: string | null
 }
 
