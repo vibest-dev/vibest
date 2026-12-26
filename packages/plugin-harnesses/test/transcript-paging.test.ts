@@ -152,7 +152,8 @@ const list = (query: Partial<Transcript.ListQuery> = {}) =>
     ({ data, cursor }) => ({ messages: data.toReversed(), cursor }),
   )
 
-const get = (messageId: string) => Effect.flatMap(Transcript.Service, (service) => service.get(S, messageId))
+const get = (messageId: string, part?: string) =>
+  Effect.flatMap(Transcript.Service, (service) => service.get(S, messageId, part))
 
 const texts = ({ messages }: { readonly messages: ReadonlyArray<T.Message> }) =>
   messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
@@ -343,6 +344,41 @@ describe("Claude transcript paging", () => {
       assert.strictEqual(prompt.answer.metadata.executionId, 2)
       assert.isAtMost(prompt.bytes, 256 * 1024)
     }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcript)),
+  )
+
+  it.effect("one picture of a message with many is read alone, by its ref; a ref it does not have is not found", () =>
+    Effect.gen(function* () {
+      const source = { type: "base64", data: PICTURE, media_type: "image/png" }
+
+      const looks = Array.from({ length: 12 }, (_, n) => {
+        const id = `toolu_${n}`
+
+        return (
+          record(`a${n}`, n === 0 ? "u" : `r${n - 1}`, "assistant", [
+            { type: "tool_use", id, name: "Read", input: { file_path: `/work/repo/${n}.png` } },
+          ]) +
+          record(`r${n}`, `a${n}`, "user", [
+            { type: "tool_result", tool_use_id: id, content: [{ type: "image", source }] },
+          ])
+        )
+      })
+
+      file.text = record("u", null, "user", "Look at the pages.") + looks.join("")
+
+      const { id, role, metadata, parts } = (yield* list()).messages[1]!
+      const picture = parts.filter((part) => part.type === "file")[7]!
+      const { ref } = picture.providerMetadata.vibest
+      const one = yield* amount(get(id, ref))
+      assert.strictEqual(one.answer.parts.length, 1)
+      assert.isTrue(
+        JSON.stringify(one.answer) ===
+          JSON.stringify({ id, role, metadata, parts: [{ ...picture, url: `data:image/png;base64,${PICTURE}` }] }),
+      )
+      assert.isAtMost(one.bytes, 3 * 1024 * 1024)
+
+      for (const unknown of [`${ref}9`, "file:1/shot.png", "nonsense"])
+        assert.strictEqual((yield* Effect.flip(get(id, unknown)))._tag, "MessageNotFound")
+    }).pipe(Effect.provide(transcript)),
   )
 
   it.effect("a rewind past the last message makes the cursor one of a record that is gone", () =>

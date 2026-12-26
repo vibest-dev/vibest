@@ -473,6 +473,10 @@ describe("Transcript turns", () => {
         ...listed!,
         metadata: { ...listed!.metadata, delivered: shown("data:image/png;base64,AQID") },
       })
+
+      const { delivered: _, ...metadata } = listed!.metadata
+      const parts = shown("data:image/png;base64,AQID")[0]!.files
+      assert.deepStrictEqual(yield* transcript.get(S, listed!.id, "file:2/shot.png"), { ...listed!, metadata, parts })
     }).pipe(Effect.provide(layer)),
   )
 

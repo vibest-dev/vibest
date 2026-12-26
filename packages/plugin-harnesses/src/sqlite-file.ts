@@ -48,7 +48,7 @@ const unreadable = (harness: string, conversation: string): Harness.TranscriptSt
 
 export const openStore =
   (sqlite: Interface, store: Store): Harness.TranscriptReader["open"] =>
-  (file, conversation, at = END) => {
+  (file, conversation, at = END, isWhole = false) => {
     const stretchOf = (
       from: number,
       to: number,
@@ -83,5 +83,5 @@ export const openStore =
         Effect.map((stretch) => stretch ?? unreadable(store.harness, conversation)),
       )
 
-    return Effect.succeed(stretchOf(at, at, store.count, []))
+    return Effect.succeed(stretchOf(at, at, isWhole ? 1 : store.count, []))
   }
