@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use vibest_ui::look::{MONO, SANS};
+use vibest_ui::style::TEXT_SM_MONO;
 use vibest_ui::theme;
 
 /// The themes that come with the app.
@@ -117,8 +118,8 @@ impl Default for Settings {
             zoom: 1.,
             interface_font: SANS.into(),
             terminal_font: MONO.into(),
-            terminal_font_size: 14.,
-            terminal_font_weight: 400,
+            terminal_font_size: TEXT_SM_MONO.size.into(),
+            terminal_font_weight: TEXT_SM_MONO.weight as u16,
             // Lighter than usual on purpose: 700 is heavy to read, Chinese most of all.
             terminal_font_weight_bold: 600,
             terminal_ligatures: false,

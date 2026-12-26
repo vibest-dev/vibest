@@ -20,10 +20,10 @@ use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::parts::LIGHTS_GAP;
-use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, EDGE};
+use vibest_ui::style::{BAR_PAD, EDGE, SIZE_BAR};
 use vibest_ui::{look, stories};
 
-const TITLEBAR: f32 = EDGE * 2. + BAR_PAD + BAR_HEIGHT;
+const TITLEBAR: f32 = EDGE * 2. + BAR_PAD + SIZE_BAR;
 const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
 
 /// Every part of the app, in the order in which a list shows their commands.

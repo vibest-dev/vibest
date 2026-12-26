@@ -8,7 +8,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
 use vibest_ui::parts::file_glyph;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PageId, note, tree};
@@ -86,7 +86,7 @@ fn list(
                     .child(file_glyph(path, p))
                     .child(
                         text(path)
-                            .font(BODY)
+                            .font(TEXT_SM)
                             .color(p.foreground)
                             .truncate()
                             .shrink()
@@ -104,14 +104,14 @@ fn list(
             .gap(INLINE_GAP)
             .px(CONTROL_INSET_X)
             .center_y()
-            .radius(RADIUS)
-            .hover_fill(p.hover)
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
             .focus_selected(at == chosen)
-            .child(text(hit.line.to_string()).color(p.dim).font(META))
+            .child(text(hit.line.to_string()).color(p.muted_foreground).font(TEXT_XS))
             .child(
                 text(hit.snippet.as_str())
                     .color(p.foreground)
-                    .font(META)
+                    .font(TEXT_XS)
                     .truncate()
                     .shrink()
                     .min_w(0.0),
@@ -119,7 +119,7 @@ fn list(
             .help(hit.snippet.as_str())
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));
         list = list.child(if at == chosen {
-            item.fill(p.hover).outline(1.0, -1.0, p.accent)
+            item.fill(p.accent).outline(1.0, -1.0, p.link)
         } else {
             item
         });

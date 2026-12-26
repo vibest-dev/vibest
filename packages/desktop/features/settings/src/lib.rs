@@ -19,9 +19,9 @@ use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
-use vibest_ui::parts::raised;
+use vibest_ui::parts::picked;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, EDGE, RADIUS, TAB_HEIGHT, TITLE};
+use vibest_ui::style::{CARD_INSET_X, EDGE, RADIUS_MD, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::rows::Row;
@@ -103,7 +103,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text("Settings").font(TITLE).color(p.foreground).truncate();
+    let title = text("Settings").font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let mistakes = app[&FILES].mistakes();
     let mistakes = (!mistakes.is_empty()).then(|| {
         let callout = Callout::warning()
@@ -160,7 +160,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
     let names = PAGES.iter().enumerate().map(|(at, (name, _))| {
         let is_on = at == shown;
-        let tone = if is_on { p.foreground } else { p.muted };
+        let tone = if is_on { p.foreground } else { p.muted_foreground };
         let row = row()
             .key(format!("settings-{}", name.to_lowercase()))
             .role("tab")
@@ -169,10 +169,13 @@ fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
             .h(TAB_HEIGHT)
             .px(CARD_INSET_X)
             .center_y()
-            .child(text(*name).font(BODY).color(tone).truncate());
+            .child(text(*name).font(TEXT_SM).color(tone).truncate());
         let row = match is_on {
-            true => raised(row, p),
-            false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+            true => picked(row, p),
+            false => row
+                .radius(RADIUS_MD)
+                .border(1.0, Color::TRANSPARENT)
+                .hover_fill(p.accent),
         };
         let row = if is_narrow { row } else { row.w_full() };
         row.on_press(move |app: &mut App| app[&OPEN].page = at)

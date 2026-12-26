@@ -21,7 +21,7 @@ use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
@@ -217,7 +217,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
         .on_pick(move |app: &mut App, at, _: &mut Tx| app[&STORE].switch_chat(&shown, at == 1));
     // As small as the words of the line it stands in.
     let mut k = k.clone();
-    k.ty.ui = META;
+    k.ty.ui = TEXT_XS;
     k.metrics.segmented = Some(SegmentedMetrics {
         height: SWITCH_HEIGHT,
         padding_x: CONTROL_INSET_X,

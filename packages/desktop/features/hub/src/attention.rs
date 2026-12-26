@@ -26,8 +26,8 @@ use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, pill, status_pill};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CONTROL_INSET_X, HEADING, INLINE_GAP, META, QUESTION, RADIUS,
-    ROW_HEIGHT, SECTION, reading_look,
+    CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, QUESTION, RADIUS_MD, ROW_HEIGHT, SECTION, SIZE_ICON, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, reading_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -294,7 +294,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(LIST_X + CARD_INSET_X),
         false => bar,
     };
-    let title = text(TITLE).font(HEADING).color(p.foreground).truncate();
+    let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread_lines(&store.snapshot().state, &List::Attention);
     let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
     let list = match shown.filter(|_| !open.is_empty()) {
@@ -351,7 +351,7 @@ fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let head = text(section.group.label.as_str())
         .font(SECTION)
-        .color(p.muted)
+        .color(p.muted_foreground)
         .truncate()
         .max_w_full();
     let rows = section.asks.iter();
@@ -370,8 +370,8 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
     let key = waiting_key(waiting);
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
-    let tone = if is_away { p.dim } else { p.foreground };
-    let fact = |words: &str| text(words).font(META).color(p.dim);
+    let tone = if is_away { p.muted_foreground } else { p.foreground };
+    let fact = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground);
     let (summary, asker, project_id) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;
@@ -387,7 +387,7 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .children(asker.map(|session| tile(row_of(&session.session.harness), CHROME_ICON, None, k)))
+        .children(asker.map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)))
         .children(asker.map(|session| fact(&session.session.title).truncate().shrink().min_w(0.0)))
         .child(fact(&relative_time(Some(waiting.at() as i64), now())))
         .children(environment_place(state, on).label.map(|machine| fact(&machine)))
@@ -397,7 +397,7 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .gap(HEAD_PAD)
-        .child(text(summary.as_str()).font(BODY).color(tone).max_lines(2).w_full())
+        .child(text(summary.as_str()).font(TEXT_SM).color(tone).max_lines(2).w_full())
         .child(facts);
     // An agent waits until it is answered in its terminal: only an item can be resolved.
     let resolves = project_id.filter(|_| !is_away && !sending(app, &key));
@@ -419,14 +419,14 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
         .py(ROW_PAD)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .hover_group()
         .transition(motion::fade())
         .child(words)
         .children(button);
     let row = match is_on {
-        true => row.fill(p.hover),
-        false => row.hover_fill(p.hover),
+        true => row.fill(p.accent),
+        false => row.hover_fill(p.accent),
     };
     row.focusable(true)
         .focus_on_press()
@@ -503,7 +503,7 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
         true => "Answer in the session.",
         false => "Go on in the session.",
     };
-    let words = text(words).font(BODY).color(p.muted).wrap().w_full();
+    let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
     let words = words.px(CONTROL_INSET_X).py(CONTROL_INSET_X);
     let open = open_button(session).control_size(ControlSize::Regular).build(k);
     let open = open.key(format!("attention-answer-open-{id}"));
@@ -566,9 +566,16 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .radius(ROW_HEIGHT / 2.0)
-        .hover_fill(p.hover)
+        .hover_fill(p.accent)
         .child(status_pill(issue.status, p))
-        .child(text(name).font(BODY).color(p.muted).truncate().shrink().min_w(0.0))
+        .child(
+            text(name)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
         .focusable(true)
         .on_press(move |app: &mut App| {
             app[&STORE].open(Page::Project(project.clone()));
@@ -579,11 +586,11 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
 /// The session that asks, when, and on which machine.
 fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let fact = |words: String| text(words).font(BODY).color(p.muted);
+    let fact = |words: String| text(words).font(TEXT_SM).color(p.muted_foreground);
     let place = environment_place(&app[&STORE].snapshot().state, on);
     let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
     let title = |session: &Session| {
-        let title = text(session.session.title.as_str()).font(BODY_MEDIUM);
+        let title = text(session.session.title.as_str()).font(TEXT_SM_MEDIUM);
         title.color(p.foreground).truncate().max_w_full()
     };
     row()
@@ -626,7 +633,10 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
         None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
     };
-    let words = text(words).font(BODY).color(k.ext::<Palette>().muted).wrap();
+    let words = text(words)
+        .font(TEXT_SM)
+        .color(k.ext::<Palette>().muted_foreground)
+        .wrap();
     let words = words.w_full().px(CONTROL_INSET_X).py(CONTROL_INSET_X);
     let open = to_session(ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());

@@ -27,7 +27,7 @@ use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill};
-use vibest_ui::style::{BODY, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
@@ -174,8 +174,8 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
                 .min_w(0.0)
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(icon(&icons::FOLDER, CHROME_ICON).color(p.muted))
-                .child(text(name).font(BODY).color(p.foreground).truncate())
+                .child(icon(&icons::FOLDER, SIZE_ICON).color(p.muted_foreground))
+                .child(text(name).font(TEXT_SM).color(p.foreground).truncate())
         }
     };
     let actions = match file {
@@ -231,7 +231,13 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(title)
-        .children(machine.map(|machine| text(machine).font(META).color(p.muted).truncate().max_w(MACHINE)))
+        .children(machine.map(|machine| {
+            text(machine)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .truncate()
+                .max_w(MACHINE)
+        }))
         .children(modes.into_iter().filter(|_| is_document))
         .children(actions)
         .child(search.key("files-search"))
@@ -248,6 +254,6 @@ fn folder_name(folder: Option<&str>) -> &str {
 
 /// Says what there is instead of files.
 fn note(words: &str, p: &Palette) -> El {
-    let words = text(words).font(META).color(p.dim).wrap().w_full();
+    let words = text(words).font(TEXT_XS).color(p.dim).wrap().w_full();
     col().w_full().px(12.0).py(INLINE_GAP).child(words)
 }

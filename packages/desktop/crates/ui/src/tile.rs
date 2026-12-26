@@ -10,7 +10,7 @@ use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
-use crate::style::BODY;
+use crate::style::TEXT_SM;
 use crate::theme::Palette;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
@@ -32,7 +32,7 @@ pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
     let page = row().w_full().h_full().padding(12.0).center();
     let Some(image) = image else { return page };
     if image.error().is_some() {
-        return page.child(text("Unable to load image preview").font(BODY).color(p.dim));
+        return page.child(text("Unable to load image preview").font(TEXT_SM).color(p.dim));
     }
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
     page.child(

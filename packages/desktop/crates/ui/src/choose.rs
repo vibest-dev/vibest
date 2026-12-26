@@ -12,7 +12,7 @@ use vibest_state::find::fit;
 
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{BODY, MENU_ROW, RADIUS};
+use crate::style::{MENU_ROW, RADIUS_MD, TEXT_SM};
 
 const WIDTH: f32 = 560.0;
 /// How far under the top of the window it is.
@@ -174,7 +174,7 @@ impl Choosing {
             .label(asks)
             .placeholder(asks)
             .plain()
-            .text_style(BODY)
+            .text_style(TEXT_SM)
             .height(FIELD)
             .width(None)
             .leading_icon(&icons::SEARCH)
@@ -200,7 +200,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(open) = &app[&CHOOSING] else { return };
     let k = cx.kit();
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(&k, open.view(app, &k), RADIUS).transition(Transition::none());
+    let list = popover::raised(&k, open.view(app, &k), RADIUS_MD).transition(Transition::none());
     Dialog::new(open.choices.own)
         .open(true)
         .label(open.choices.asks)

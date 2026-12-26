@@ -16,7 +16,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
-use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, EDGE, GAP, HIT_BOX};
+use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, GAP, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -52,8 +52,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
     let chrome = match cx.system_reduced_transparency() {
-        true => p.chrome,
-        false => p.chrome.alpha(FRAME_COVER),
+        true => p.sidebar,
+        false => p.sidebar.alpha(FRAME_COVER),
     };
     let page = row()
         .w_full()
@@ -67,7 +67,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let shell = el()
         .w_full()
         .h_full()
-        .fill(p.chrome)
+        .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
         .child(page);
@@ -98,7 +98,7 @@ fn toggle(cx: &Cx<App>, key: &'static str, glyph: &'static Icon, label: &str, ru
     let button = icon_button(glyph, label, false).on_press(move |app: &mut App, tx: &mut Tx| {
         app.run(runs, tx);
     });
-    let place = row().h(BAR_HEIGHT - BAR_PAD).center_y().paint_order(1);
+    let place = row().h(SIZE_BAR - BAR_PAD).center_y().paint_order(1);
     place.child(button.build(&cx.kit()).key(key))
 }
 
@@ -239,6 +239,8 @@ fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
     match store.sidebar_open() || store.snapshot().problem.is_some() {
         true => bar(),
-        false => bar().pl(beside_lights(cx)).child(el().size(HIT_BOX, HIT_BOX)),
+        false => bar()
+            .pl(beside_lights(cx))
+            .child(el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)),
     }
 }

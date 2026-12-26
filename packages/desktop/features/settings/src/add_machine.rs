@@ -17,7 +17,7 @@ use vibest_kernel::{App, Slot};
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::motion;
 use vibest_ui::parts::{pill, solid};
-use vibest_ui::style::{BODY, CARD_INSET_X, CARD_INSET_Y, HEADING, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, RADIUS_MD, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::machines::command;
@@ -172,7 +172,7 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
         let address = address.rsplit('@').next().unwrap_or_default();
         address == host.name || Some(address) == host.address.as_deref()
     });
-    let small = |words: &str| text(words).font(META).color(p.muted);
+    let small = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground);
     let name = host.name.clone();
     row()
         .key(format!("ssh-host-{name}"))
@@ -181,9 +181,9 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
         .px(CARD_INSET_X)
         .py(CARD_INSET_Y)
         .gap(INLINE_GAP)
-        .radius(RADIUS)
-        .hover_fill(p.hover)
-        .child(text(name.as_str()).font(BODY).color(p.foreground))
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent)
+        .child(text(name.as_str()).font(TEXT_SM).color(p.foreground))
         .child(small(&at.unwrap_or_default()).truncate().grow(1.0).shrink().min_w(0.0))
         .children(is_added.then(|| small("Added")))
         .focusable(true)
@@ -255,10 +255,12 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let hosts = col().key("ssh-hosts").w_full().max_h(HOSTS_HEIGHT).children(hosts);
         hosts.scroll(ScrollSpec::default())
     });
-    let doing = form
-        .sent
-        .is_some()
-        .then(|| text("Connecting…").font(META).color(p.muted).key("machine-doing"));
+    let doing = form.sent.is_some().then(|| {
+        text("Connecting…")
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .key("machine-doing")
+    });
     let asked = form.asked();
     let refusal = form.refusal.as_ref().filter(|refusal| refusal.asked == asked);
     let refusal = refusal.map(|Refusal { why, help, .. }| {
@@ -289,13 +291,14 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w(WIDTH)
         .padding(PADDING)
         .gap(PADDING)
-        .child(text(TITLE).font(HEADING).color(p.foreground))
+        .child(text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .children(fields(form, &k))
         .children(hosts)
         .children(doing)
         .children(refusal)
         .child(buttons);
-    let dialog = popover::raised(&k, dialog, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let dialog =
+        popover::raised(&k, dialog, RADIUS_MD).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("add-machine-dialog")
         .open(true)
         .modal(true)

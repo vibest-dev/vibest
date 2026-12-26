@@ -12,9 +12,9 @@ use vibest_state::panel_tabs::{ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, Pan
 use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
+use vibest_ui::parts::{file_badge, file_glyph, icon_button, picked, tab_mark, themed};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP, RADIUS_MD, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::tab_row::{scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
@@ -23,7 +23,7 @@ use crate::{agents, change_panel, issues, notes, overview, places};
 const TAB_LEFT: f32 = 6.0;
 const TAB_GAP: f32 = 3.0;
 /// Leave the label at least 24 points beside even a file badge and a separate close button.
-const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + HIT_BOX;
+const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + BUTTON_ICON_XS_SIZE;
 /// A narrower tab has no room for its name.
 const NAMED: f32 = 64.0;
 /// Enough for an icon, a short name and a count or close button.
@@ -31,7 +31,7 @@ const SHORT: f32 = 92.0;
 /// From here on the count and the close button stand beside each other.
 const ROOMY: f32 = 112.0;
 const CLOSE_SLOT: f32 = 16.0;
-const SLOT_RIGHT: f32 = (HIT_BOX - CLOSE_SLOT) / 2.0;
+const SLOT_RIGHT: f32 = (BUTTON_ICON_XS_SIZE - CLOSE_SLOT) / 2.0;
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
@@ -134,9 +134,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let size = PanelTabSize { width, compact };
     let conversation = with_chat.then(|| {
         let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-        let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
+        let name = ink(text(title.as_str()).font(TEXT_SM).truncate(), is_chat, &p);
         tab(CHAT, &title, size, is_chat, &p)
-            .child(ink(icon(&icons::TERMINAL, INLINE_ICON), is_chat, &p))
+            .child(ink(icon(&icons::TERMINAL, SIZE_ICON_SM), is_chat, &p))
             .children((!size.compact).then_some(name))
             .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat))
     });
@@ -246,7 +246,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children(add)
         .children(zoom)
         .children(grow)
-        .children(last.then(|| el().size(HIT_BOX, HIT_BOX)));
+        .children(last.then(|| el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)));
     let target = id.to_owned();
     let pinned = usize::from(place.pinned());
     takes_between(
@@ -366,7 +366,7 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
                     _ => format!("{title} {count}"),
                 },
                 title,
-                glyph: ink(icon(glyph(*tab), INLINE_ICON), is_on, p),
+                glyph: ink(icon(glyph(*tab), SIZE_ICON_SM), is_on, p),
                 count,
                 closable: *tab != PanelTab::Overview,
                 is_preview: false,
@@ -404,21 +404,21 @@ fn file_mark(file: &PanelFile, size: PanelTabSize, p: &Palette) -> (String, El) 
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    let glyph = icon(glyph, INLINE_ICON).color(themed(pull.state.color(), p));
+    let glyph = icon(glyph, SIZE_ICON_SM).color(themed(pull.state.color(), p));
     (format!("#{}", pull.number), glyph)
 }
 
 /// What is written on a tab.
 fn ink(words: El, is_on: bool, p: &Palette) -> El {
-    let tone = if is_on { p.foreground } else { p.muted };
+    let tone = if is_on { p.foreground } else { p.muted_foreground };
     words.color(tone).group_color(p.foreground)
 }
 
 /// A tab's look. The mark is under the one of the row that is selected.
 fn look(tab: El, is_on: bool, p: &Palette) -> El {
     let tab = tab.role("tab").focusable(true).focus_selected(is_on);
-    let tab = tab.preserve_focus_on_press(true).radius(RADIUS).hover_group();
-    if is_on { tab } else { tab.hover_fill(p.hover) }
+    let tab = tab.preserve_focus_on_press(true).radius(RADIUS_MD).hover_group();
+    if is_on { tab } else { tab.hover_fill(p.accent) }
 }
 
 fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
@@ -435,12 +435,12 @@ fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) ->
 /// A tab that is only its icon.
 fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
     let square = look(row().size(TAB_HEIGHT, TAB_HEIGHT).center(), is_on, p);
-    let square = if is_on { raised(square, p) } else { square };
+    let square = if is_on { picked(square, p) } else { square };
     square
         .key(key(&PanelItem::Tab(tab)))
         .label(tab.label())
         .help(tab.label())
-        .child(ink(icon(glyph(tab), INLINE_ICON), is_on, p))
+        .child(ink(icon(glyph(tab), SIZE_ICON_SM), is_on, p))
         .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
 }
 
@@ -458,9 +458,10 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
                 true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
                 false => text(label.title.as_str()),
             };
-            let title = ink(title.font(BODY.lh(HIT_BOX)).truncate(), bright, p);
-            let line = row().grow(1.0).shrink().min_w(0.0).h(HIT_BOX).center_y();
-            let count = (label.count > 0).then(|| text(label.count.to_string()).font(META).color(p.dim));
+            let title = ink(title.font(TEXT_SM.lh(BUTTON_ICON_XS_SIZE)).truncate(), bright, p);
+            let line = row().grow(1.0).shrink().min_w(0.0).h(BUTTON_ICON_XS_SIZE).center_y();
+            let count =
+                (label.count > 0).then(|| text(label.count.to_string()).font(TEXT_XS).color(p.muted_foreground));
             let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
             let (count, end) = match close {
                 Some(button) if size.width < ROOMY => (None, Some(close_slot(count, button))),
@@ -470,7 +471,9 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
                 line.gap(TAB_GAP).child(title.shrink().min_w(0.0)).child(count)
             } else {
                 // Preview wraps out of sight when the name takes the room.
-                let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
+                let preview = label
+                    .is_preview
+                    .then(|| text("Preview").font(TEXT_XS).color(p.muted_foreground));
                 line.flex_wrap()
                     .gap(INLINE_GAP)
                     .clip_soft(0.0)
@@ -494,10 +497,10 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
 fn close_slot(count: Option<El>, close: El) -> El {
     row()
         .min_w(CLOSE_SLOT)
-        .h(HIT_BOX)
+        .h(BUTTON_ICON_XS_SIZE)
         .center_y()
         .children(count.map(|count| count.group_opacity(1.0, 0.0)))
-        .child(close.absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0))
+        .child(close.absolute((CLOSE_SLOT - BUTTON_ICON_XS_SIZE) / 2.0, 0.0))
 }
 
 fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
@@ -547,7 +550,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
             }
             None => {
                 let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, INLINE_ICON), false, &p))
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON_SM), false, &p))
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);

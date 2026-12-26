@@ -15,8 +15,8 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CODE, EDGE, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT,
-    RADIUS,
+    BUTTON_ICON_XS_SIZE, CARD_INSET_X, CARD_INSET_Y, CODE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON,
+    TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -70,7 +70,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     // With the sidebar hidden the traffic lights and the button beside them stand over the banner.
     Some(match store.sidebar_open() {
         true => banner,
-        false => banner.pl(beside_lights(cx) + HIT_BOX + INLINE_GAP_TIGHT),
+        false => banner.pl(beside_lights(cx) + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT),
     })
 }
 
@@ -115,8 +115,14 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .child(text(title).font(BODY_MEDIUM).color(p.foreground).wrap().w_full())
-        .child(text(words).font(BODY).color(p.muted).wrap_anywhere().w_full())
+        .child(text(title).font(TEXT_SM_MEDIUM).color(p.foreground).wrap().w_full())
+        .child(
+            text(words)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap_anywhere()
+                .w_full(),
+        )
         .children(install);
     row()
         .role("alert")
@@ -127,10 +133,10 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
         .py(CARD_INSET_Y)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, k.c.warning.border)
         .fill(p.background)
-        .child(icon(&glyphs::WARNING, CHROME_ICON).color(k.c.warning.icon))
+        .child(icon(&glyphs::WARNING, SIZE_ICON).color(k.c.warning.icon))
         .child(words)
         .children(start)
 }

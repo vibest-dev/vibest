@@ -17,7 +17,7 @@ use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, themed, tone};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Chats, head_key};
@@ -164,9 +164,9 @@ impl Drawing<'_> {
         }
         let p = self.p;
         let words = words(step);
-        let part = |words: &str, tone| text(words).font(BODY).color(tone).truncate();
-        let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { BODY });
-        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted));
+        let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
+        let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { TEXT_SM });
+        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground));
         let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink().min_w(0.0));
         let strip = Strip {
             key,
@@ -188,7 +188,7 @@ impl Drawing<'_> {
     /// What came of a step, at the right end of its line.
     fn end(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let say = |words: String, tone| text(words).font(META).color(tone);
+        let say = |words: String, tone| text(words).font(TEXT_XS).color(tone);
         let took = step
             .started_at
             .map(|started_at| step.ended_at.unwrap_or_else(now) - started_at)
@@ -200,12 +200,12 @@ impl Drawing<'_> {
                     Some(code) => format!("exit {code}"),
                     None => "failed".into(),
                 };
-                let took = took.map(|took| say(format!("· {}", duration(took)), p.muted));
+                let took = took.map(|took| say(format!("· {}", duration(took)), p.muted_foreground));
                 Some(end.child(say(failed, themed(ThemeColor::Ansi1, p))).children(took))
             }
-            (StepState::Stopped, _) => Some(end.child(say("stopped".into(), p.muted))),
+            (StepState::Stopped, _) => Some(end.child(say("stopped".into(), p.muted_foreground))),
             (_, Kind::Edit) => Some(end.children(line_counts(step.lines.0, step.lines.1, p))),
-            (_, Kind::Command) => took.map(|took| end.child(say(duration(took), p.muted))),
+            (_, Kind::Command) => took.map(|took| end.child(say(duration(took), p.muted_foreground))),
             _ => None,
         }
     }
@@ -218,7 +218,7 @@ impl Drawing<'_> {
         match &shown.body {
             Body::Nothing => col(),
             Body::Words(words) => {
-                let words = markdown(self.app, self.pane, part, words, self.p.muted, self.k);
+                let words = markdown(self.app, self.pane, part, words, self.p.muted_foreground, self.k);
                 self.below(words)
             }
             Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
@@ -246,7 +246,7 @@ impl Drawing<'_> {
             ring: p.background,
             waits: false,
         });
-        let title = text(title).font(BODY_MEDIUM).color(p.foreground).truncate();
+        let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
         let card = row()
             .key(head_key(key))
             .w_full()
@@ -254,7 +254,7 @@ impl Drawing<'_> {
             .py(INLINE_GAP)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
+            .radius(RADIUS_MD)
             .border(1.0, p.border)
             .child(tile(row_of(harness), AGENT_TILE, badge, self.k))
             .child(title.grow(1.0).shrink().min_w(0.0))
@@ -264,7 +264,7 @@ impl Drawing<'_> {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 card.label(format!("Open {}", session.session.title))
                     .focusable(true)
-                    .hover_fill(p.hover)
+                    .hover_fill(p.accent)
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
             }
             None => card,
@@ -324,7 +324,7 @@ pub fn output(name: &str, command: Option<&str>, log: &AnsiLog, earlier: usize, 
     let command = command.map(|command| text(command).font(SOURCE).color(p.foreground).wrap().selectable(true));
     let before = (earlier > 0).then(|| {
         let earlier = count(earlier, "earlier line", "earlier lines");
-        text(format!("… {earlier}")).font(META).color(p.dim)
+        text(format!("… {earlier}")).font(TEXT_XS).color(p.dim)
     });
     let log = (!log.is_empty()).then(|| {
         let log = AnsiLogView::new(log)
@@ -355,10 +355,10 @@ fn framed(code: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let frame = col()
         .w_full()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, p.border)
         .fill(p.canvas)
-        .clip_rounded(RADIUS)
+        .clip_rounded(RADIUS_MD)
         .child(code);
     col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
 }

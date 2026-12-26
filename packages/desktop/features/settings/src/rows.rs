@@ -15,13 +15,13 @@ use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{Group, OPEN};
 
-const TITLE: TextStyle = BODY;
-const ABOUT: TextStyle = META;
+const TITLE: TextStyle = TEXT_SM;
+const ABOUT: TextStyle = TEXT_XS;
 const SECTION_GAP: f32 = 10.0;
 const ROW_GAP: f32 = 16.0;
 const ROW_PAD: f32 = 10.0;
@@ -180,7 +180,7 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     let card = col()
         .w_full()
         .px(CARD_INSET_X)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, p.border)
         .fill(p.popover);
     let card = rows.into_iter().enumerate().fold(card, |card, (at, row)| {
@@ -193,7 +193,8 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
 
 fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let about = (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted).wrap());
+    let about =
+        (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted_foreground).wrap());
     let words = col()
         .grow(1.0)
         .flex_basis(WORDS_WIDTH)

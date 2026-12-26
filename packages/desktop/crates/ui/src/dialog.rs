@@ -10,7 +10,7 @@ use vibest_kernel::{App, Slot};
 
 use crate::motion;
 use crate::parts::{danger, solid};
-use crate::style::{BODY, HEADING, INLINE_GAP, RADIUS};
+use crate::style::{INLINE_GAP, RADIUS_MD, TEXT_BASE_SEMIBOLD, TEXT_SM};
 use crate::theme::Palette;
 
 const WIDTH: f32 = 400.0;
@@ -98,7 +98,13 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let words = asked.text.as_ref();
-    let words = words.map(|words| text(words.as_str()).font(BODY).color(p.muted).wrap().w_full());
+    let words = words.map(|words| {
+        text(words.as_str())
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .wrap()
+            .w_full()
+    });
     let field = asked.name.as_ref().map(|name| {
         TextInput::new(name)
             .label(asked.title.as_str())
@@ -130,7 +136,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .gap(INLINE_GAP)
                 .child(
                     text(asked.title.as_str())
-                        .font(HEADING)
+                        .font(TEXT_BASE_SEMIBOLD)
                         .color(p.foreground)
                         .wrap()
                         .w_full(),
@@ -147,7 +153,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .child(yes.key("question-yes")),
         );
     let question =
-        popover::raised(&k, question, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+        popover::raised(&k, question, RADIUS_MD).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::alert("question")
         .open(true)
         .modal(true)

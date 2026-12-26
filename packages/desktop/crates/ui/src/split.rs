@@ -11,7 +11,7 @@ use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEven
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
-use crate::style::{CONTROL_INSET_X, GAP, META_MEDIUM, PANE_RADIUS, RADIUS_SMALL, ROW_HEIGHT};
+use crate::style::{CONTROL_INSET_X, GAP, RADIUS_LG, RADIUS_XS, ROW_HEIGHT, TEXT_XS_MEDIUM};
 use crate::theme::Palette;
 
 /// A press that moves less than this is a click.
@@ -123,9 +123,9 @@ fn badge(words: &str, p: &Palette) -> El {
         .h(ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .center_y()
-        .radius(RADIUS_SMALL)
-        .fill(p.solid)
-        .child(text(words).font(META_MEDIUM).color(p.solid_foreground))
+        .radius(RADIUS_XS)
+        .fill(p.primary)
+        .child(text(words).font(TEXT_XS_MEDIUM).color(p.primary_foreground))
 }
 
 /// Covers what a drop gets of the element it is over: the half on that side, or all of it.
@@ -140,9 +140,9 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
         .size(wide, tall)
         .items_center()
         .pt(WORDS_TOP)
-        .radius(PANE_RADIUS)
+        .radius(RADIUS_LG)
         .fill(p.foreground.alpha(SHADE))
-        .border(1.0, p.muted)
+        .border(1.0, p.muted_foreground)
         .child(label)
 }
 

@@ -9,7 +9,7 @@ use vibest_state::finish::{Errand, PullNext, is_followed};
 use vibest_state::model::ThemeColor;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{ASKED, pill, themed};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId, ROW, with_page};
@@ -41,8 +41,8 @@ fn follow_or_followed(app: &App, id: PageId, errand: &Errand, url: &str, k: &Kit
     let store = &app[&STORE];
     if is_followed(url, store.snapshot().automations.values().flatten()) {
         return text("Followed until merged")
-            .font(BODY)
-            .color(p.muted)
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
             .key("pull-followed");
     }
     let is_under_way = store.is_under_way(errand);
@@ -67,11 +67,11 @@ pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Opt
         PullNext::Do(act) => (button(act.label, false), act.failed),
         PullNext::Ask(errand) if app[&STORE].is_under_way(errand) => (button(ASKED, true), ""),
         PullNext::Ask(errand) => (button(errand.label, false), ""),
-        PullNext::Wait(why) => (text(*why).font(BODY).color(p.muted).key("pull-waits"), ""),
+        PullNext::Wait(why) => (text(*why).font(TEXT_SM).color(p.muted_foreground).key("pull-waits"), ""),
     };
     let refused = page.refused.as_ref().map(|why| {
         let words = text(format!("{failed}: {why}"))
-            .font(META)
+            .font(TEXT_XS)
             .color(themed(ThemeColor::Ansi1, p));
         words.wrap().w_full().key("pull-refused")
     });

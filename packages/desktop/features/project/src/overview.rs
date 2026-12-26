@@ -18,7 +18,7 @@ use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_u
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, RADIUS_XS, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion};
@@ -60,7 +60,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .gap(SECTION_GAP)
         .child(context_section(app, group, data, disconnected, &p))
         .children(problem.map(|problem| {
-            let problem = text(problem.as_str()).font(META).color(p.muted);
+            let problem = text(problem.as_str()).font(TEXT_XS).color(p.muted_foreground);
             problem.wrap().w_full().key("overview-problem")
         }))
         .children(focus_section(
@@ -112,7 +112,7 @@ fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconne
         &group.name,
         store.project_color(group),
         store.favicon(group),
-        INLINE_ICON,
+        SIZE_ICON_SM,
     );
     raised(col(), p)
         .key("overview-context")
@@ -139,7 +139,7 @@ fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconne
 
 fn changes_row(work: &WorkContext, p: &Palette) -> El {
     let count = |sign: &str, count: u64, tone: Color| {
-        (count > 0).then(|| text(format!("{sign}{count}")).font(META).color(tone))
+        (count > 0).then(|| text(format!("{sign}{count}")).font(TEXT_XS).color(tone))
     };
     let counts = [
         count("+", work.totals.add, p.ansi[2]),
@@ -148,7 +148,7 @@ fn changes_row(work: &WorkContext, p: &Palette) -> El {
     let counts = counts.into_iter().flatten().collect();
     let label = changes_label(work.totals.files);
     detail_row("changes", detail_icon(&icons::GIT_COMPARE, p), &label, counts, p)
-        .hover(p.hover)
+        .hover(p.accent)
         .focusable(true)
         .on_press(|app: &mut App| app[&STORE].show_changes())
 }
@@ -156,13 +156,13 @@ fn changes_row(work: &WorkContext, p: &Palette) -> El {
 fn said_of(detail: Option<String>, p: &Palette) -> Vec<El> {
     let detail = detail.filter(|detail| !detail.is_empty());
     detail
-        .map(|detail| text(detail).font(META).color(p.muted))
+        .map(|detail| text(detail).font(TEXT_XS).color(p.muted_foreground))
         .into_iter()
         .collect()
 }
 
 fn detail_icon(glyph: &'static Icon, p: &Palette) -> El {
-    icon(glyph, INLINE_ICON).color(p.dim)
+    icon(glyph, SIZE_ICON_SM).color(p.dim)
 }
 
 fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette) -> El {
@@ -171,11 +171,11 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
         .w_full()
         .h(DETAIL_ROW)
         .px(CARD_INSET_X - CARD_PART_GAP)
-        .radius(RADIUS_SMALL)
+        .radius(RADIUS_XS)
         .gap(INLINE_GAP)
         .center_y()
         .child(glyph)
-        .child(text(value).font(BODY).color(p.foreground).grow(1.0).truncate())
+        .child(text(value).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
         .children(details)
 }
 
@@ -199,8 +199,8 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         }
         _ => item.title.clone(),
     };
-    let title = text(title).font(BODY).wrap().w_full();
-    let detail = (!detail.is_empty()).then(|| text(detail).font(META).color(p.dim).truncate());
+    let title = text(title).font(TEXT_SM).wrap().w_full();
+    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(p.dim).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()
@@ -210,7 +210,7 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         .children(detail);
     if item.kind == FocusKind::Attention {
         let ask = (environment_id.to_string(), item.id.clone());
-        let card = card.hover_fill(p.hover).focusable(true);
+        let card = card.hover_fill(p.accent).focusable(true);
         return card.on_press(move |app: &mut App| show_ask(app, ask.clone()));
     }
     let Some(target) = focus_card_target(item) else {
@@ -225,7 +225,7 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         .filter(|_| item.kind == FocusKind::Session)
         .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
     card.children(recovery)
-        .hover_fill(p.hover)
+        .hover_fill(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
             Some(session) => app[&STORE].open_session(session.environment_id(), session.id()),
@@ -252,7 +252,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
             .h(ROW_HEIGHT)
             .center_y()
             .hover_group()
-            .child(text(label).font(META).color(p.dim).group_color(p.foreground))
+            .child(text(label).font(TEXT_XS).color(p.dim).group_color(p.foreground))
             .focusable(true)
             .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
     };
@@ -264,7 +264,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
         };
         jump("overview-issues", label, PanelTab::Issues)
     });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(META).color(p.dim));
+    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS).color(p.dim));
     row()
         .key("overview-elsewhere")
         .px(CARD_INSET_X)

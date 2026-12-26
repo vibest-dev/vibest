@@ -1,0 +1,132 @@
+//! Generated from DESIGN.md at the root of the repository; `pnpm --filter @vibest/ui design` writes it again.
+//!
+//! The colours of the interface, and the names a theme file has for them.
+
+use rune::Color;
+
+/// The colours of a theme, by the names of DESIGN.md.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Palette {
+    pub ansi: [Color; 16],
+    pub background: Color,
+    pub canvas: Color,
+    pub sidebar: Color,
+    pub card: Color,
+    pub popover: Color,
+    pub raised: Color,
+    pub accent: Color,
+    pub selected: Color,
+    pub border: Color,
+    pub pane_border: Color,
+    pub input: Color,
+    pub ring: Color,
+    pub foreground: Color,
+    pub muted_foreground: Color,
+    pub dim: Color,
+    pub primary: Color,
+    pub primary_foreground: Color,
+    pub destructive: Color,
+    pub destructive_foreground: Color,
+    pub link: Color,
+    pub link_foreground: Color,
+    pub working: Color,
+    pub blocked: Color,
+    pub done: Color,
+    pub idle: Color,
+    pub unknown: Color,
+    pub issue_backlog: Color,
+    pub issue_todo: Color,
+    pub issue_in_progress: Color,
+    pub issue_in_review: Color,
+    pub issue_blocked: Color,
+    pub issue_done: Color,
+    pub issue_canceled: Color,
+    pub terminal_foreground: Color,
+    pub terminal_selection: Color,
+    pub terminal_cursor: Color,
+}
+
+impl Palette {
+    /// This colour for all that a theme file gives, and Vibest's own for what it does not.
+    pub(crate) fn of(color: Color, is_dark: bool) -> Self {
+        let own = |light, dark| if is_dark { dark } else { light };
+        Self {
+            ansi: [color; 16],
+            background: color,
+            canvas: color,
+            sidebar: color,
+            card: color,
+            popover: color,
+            raised: color,
+            accent: color,
+            selected: color,
+            border: color,
+            input: color,
+            foreground: color,
+            muted_foreground: color,
+            dim: color,
+            primary: color,
+            primary_foreground: color,
+            link: color,
+            link_foreground: color,
+            working: color,
+            blocked: color,
+            done: color,
+            idle: color,
+            unknown: color,
+            issue_backlog: color,
+            issue_todo: color,
+            issue_in_progress: color,
+            issue_in_review: color,
+            issue_blocked: color,
+            issue_done: color,
+            issue_canceled: color,
+            terminal_foreground: color,
+            terminal_selection: color,
+            terminal_cursor: color,
+            pane_border: own(Color::srgba(0x00000018), Color::srgba(0xffffff24)),
+            ring: own(Color::srgb(0x8f8f8f), Color::srgb(0x737373)),
+            destructive: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
+            destructive_foreground: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
+        }
+    }
+
+    /// The colour that a theme file calls by this name.
+    pub(crate) fn named(&mut self, name: &str) -> Option<&mut Color> {
+        Some(match name {
+            "background" => &mut self.background,
+            "canvas" => &mut self.canvas,
+            "chrome" => &mut self.sidebar,
+            "surface" => &mut self.card,
+            "popover" => &mut self.popover,
+            "raised" => &mut self.raised,
+            "hover" => &mut self.accent,
+            "selected" => &mut self.selected,
+            "border" => &mut self.border,
+            "input" => &mut self.input,
+            "foreground" => &mut self.foreground,
+            "muted" => &mut self.muted_foreground,
+            "dim" => &mut self.dim,
+            "solid" => &mut self.primary,
+            "solid_foreground" => &mut self.primary_foreground,
+            "accent" => &mut self.link,
+            "accent_foreground" => &mut self.link_foreground,
+            "working" => &mut self.working,
+            "blocked" => &mut self.blocked,
+            "done" => &mut self.done,
+            "idle" => &mut self.idle,
+            "unknown" => &mut self.unknown,
+            "issue_backlog" => &mut self.issue_backlog,
+            "issue_todo" => &mut self.issue_todo,
+            "issue_in_progress" => &mut self.issue_in_progress,
+            "issue_in_review" => &mut self.issue_in_review,
+            "issue_blocked" => &mut self.issue_blocked,
+            "issue_done" => &mut self.issue_done,
+            "issue_canceled" => &mut self.issue_canceled,
+            "terminal_foreground" => &mut self.terminal_foreground,
+            "selection" => &mut self.terminal_selection,
+            "cursor" => &mut self.terminal_cursor,
+            _ => return None,
+        })
+    }
+}
