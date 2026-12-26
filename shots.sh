@@ -26,7 +26,7 @@ shoot() {
 }
 
 if [ "$1" = iphone ]; then
-  for device in $(list devices | grep '^iphone'); do
+  for device in $(list devices | grep '^ip'); do
     id=$(xcrun simctl list devices -j | jq -r --arg name "$device" '[.devices[][] | select(.name == $name)][0].udid')
     xcrun simctl bootstatus "$id" -b
     xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
@@ -45,12 +45,23 @@ else
   for device in $(list devices | grep '^android'); do
     case "$device" in
       android-small) adb shell wm size 720x1280; adb shell wm density 320 ;;
+      android-tablet) adb shell wm size 1200x1920; adb shell wm density 240 ;;
+      android-tablet-small) adb shell wm size 900x1440; adb shell wm density 240 ;;
       *) adb shell wm size 1080x2400; adb shell wm density 420 ;;
     esac
     for theme in $(list themes); do
       adb shell cmd uimode night "$([ "$theme" = dark ] && echo yes || echo no)"
       adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941 > /dev/null
       shoot "$(adb get-serialno)" "$device" "$theme"
+      if [ "$device" = android-tablet ] && [ -f "$flows/split-1.yaml" ]; then
+        all=("${files[@]}")
+        files=("$flows/split-1.yaml"); shoot "$(adb get-serialno)" "$device" "$theme"
+        adb shell wm size 720x1920; sleep 5
+        files=("$flows/split-2.yaml"); shoot "$(adb get-serialno)" "$device" "$theme"
+        adb shell wm size 1200x1920; sleep 5
+        files=("$flows/split-3.yaml"); shoot "$(adb get-serialno)" "$device" "$theme"
+        files=("${all[@]}")
+      fi
     done
   done
 fi

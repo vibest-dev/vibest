@@ -15,10 +15,11 @@ if [ "$RUNNER_OS" = Linux ]; then
 fi
 
 runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | max_by(.version | split(".") | map(tonumber)) | .identifier')
-for device in $(jq -r '.devices[] | select(startswith("iphone"))' "$REQUEST"); do
+for device in $(jq -r '.devices[] | select(startswith("ip"))' "$REQUEST"); do
   case "$device" in
     iphone-small) type="iPhone SE (3rd generation)" ;;
     iphone-large) type="iPhone 17 Pro Max" ;;
+    ipad) type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[].name | select(test("^iPad (Pro|Air) 11"))] | first') ;;
     *) type="iPhone 17" ;;
   esac
   udid=$(xcrun simctl create "$device" "$type" "$runtime")

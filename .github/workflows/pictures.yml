@@ -4,7 +4,7 @@ name: Pictures
 # Android emulator. One new file in requests/ is one request; README.md says what stands in it.
 on:
   push:
-    branches: [trial/pictures]
+    branches: [walk/phone-wide]
     paths: [requests/**]
 
 permissions:
@@ -23,6 +23,7 @@ jobs:
       ref: ${{ steps.read.outputs.ref }}
       iphone: ${{ steps.read.outputs.iphone }}
       android: ${{ steps.read.outputs.android }}
+      file: ${{ steps.read.outputs.file }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -35,8 +36,9 @@ jobs:
           {
             echo "request=$request"
             echo "ref=$(jq -r .ref "$request")"
-            echo "iphone=$(jq '.devices | any(startswith("iphone"))' "$request")"
+            echo "iphone=$(jq '.devices | any(startswith("ip"))' "$request")"
             echo "android=$(jq '.devices | any(startswith("android"))' "$request")"
+            echo "file=$(jq '.file == true' "$request")"
           } >> "$GITHUB_OUTPUT"
           jq 'del(.flows)' "$request" >> "$GITHUB_STEP_SUMMARY"
 
@@ -44,7 +46,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.iphone == 'true'
     runs-on: macos-26 # when none is free for 15 minutes the job is cancelled: run it again. An Intel machine is no way out, a simulator takes 10 minutes to start there.
-    timeout-minutes: 75
+    timeout-minutes: 100
     env:
       REQUEST: .kit/${{ needs.plan.outputs.request }}
     steps:
@@ -103,7 +105,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       REQUEST: .kit/${{ needs.plan.outputs.request }}
     steps:
@@ -167,3 +169,38 @@ jobs:
           path: maestro
           if-no-files-found: ignore
           retention-days: 3
+
+  file:
+    needs: plan
+    if: needs.plan.outputs.file == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - working-directory: apps/vibest-mobile
+        run: |
+          pnpm exec expo prebuild --platform android --no-install
+          sed -i 's/<application /&android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+          grep -n "MainActivity" android/app/src/main/AndroidManifest.xml
+          cat android/app/src/main/java/dev/vibest/mobile/MainActivity.kt
+      - working-directory: apps/vibest-mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --console=plain -q
+      - working-directory: apps/vibest-mobile
+        run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk out/vibest.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs out/vibest.apk
+          cd out && shasum -a 256 vibest.apk | tee SHA256SUMS-android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-file
+          path: apps/vibest-mobile/out
+          if-no-files-found: error
+          retention-days: 14
