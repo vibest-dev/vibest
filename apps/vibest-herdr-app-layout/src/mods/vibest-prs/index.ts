@@ -12,6 +12,7 @@ import {
   searchedNote,
   toggleFold,
 } from "@vibest/state/pulls"
+import { pullTask } from "@vibest/state/start"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { checking, exec, nextCommand, openOverlay, settings } from "herdr"
@@ -20,6 +21,8 @@ import { ASKED, Errands } from "../../shared/errands.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelProject } from "../../shared/project-selection.ts"
+import { startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -197,6 +200,7 @@ export default class PullRequests extends View {
         step: this.step(page, place, github, ref.repository),
         follow: this.follow(page, place),
         refused: page.refused,
+        startAgent: () => this.startAgent(page, place),
         notice: page.feed.notice,
         section: page.section,
         patch: page.patch ?? READING,
@@ -249,6 +253,14 @@ export default class PullRequests extends View {
     if (before && pushed(now.detail) !== pushed(before.detail)) page.patch = null
 
     if (JSON.stringify(now.next) !== JSON.stringify(before?.next)) page.refused = null
+  }
+
+  startAgent(page: PullPage, place: Place): void {
+    const { chosen } = panelProject(this.feed.state)
+    const detail = page.feed.value?.detail
+
+    if (chosen && detail)
+      startWithTask(chosen.group, pullTask(detail.number, detail.title, detail.head), place.environmentId)
   }
 
   ask(errand: Errand, page: PullPage, place: Place): void {

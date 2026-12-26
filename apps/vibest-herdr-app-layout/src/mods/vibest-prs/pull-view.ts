@@ -49,6 +49,7 @@ export interface PullUi {
   readonly step: PullStep | null
   readonly follow: PullStep | null
   readonly refused: string | null
+  readonly startAgent: () => void
   readonly section: PullSection
   readonly patch: PullPatch
   readonly width: number
@@ -361,6 +362,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
     .child(readable("pull-number", `#${ui.number}`).text_color(t.muted))
     .child(div().flex_1())
+    .when(!!detail, (el) =>
+      el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
+    )
     .child(
       iconButton(t, "pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", (cx) =>
         cx.write_to_clipboard(ui.url),
