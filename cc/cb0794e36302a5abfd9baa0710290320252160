@@ -1,0 +1,41 @@
+go/cli/doctor_test.go
+  s_284aa60bae795d::t_877f951e0a8d54 237,246,269-272
+  s_284aa60bae795d::t_017b3269d53702 273
+docs/features/harnesses.md
+  s_284aa60bae795d::t_4821c9a8b489d5 11
+packages/server/src/handlers/session.ts
+  s_284aa60bae795d::t_90bafb5b497fa4 484
+  s_284aa60bae795d::t_e1138638ba9e03 470-474
+go/cli/doctor.go
+  s_284aa60bae795d::t_d766a664c9b7f9 722
+docs/features/recovery.md
+  s_284aa60bae795d::t_d690cc4a3bbe57 13,18-21,49-57,67-68
+packages/cli/test/integration/server/session-steer.test.ts
+  s_284aa60bae795d::t_9d5c816e586fe7 5,29,31,50-51,60-71
+  s_284aa60bae795d::t_a3e6b153e9b9f2 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "cccb0794e36302a5abfd9baa0710290320252160",
+  "prompts": {},
+  "sessions": {
+    "s_284aa60bae795d": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bfb00bf8-aa71-40aa-925e-1e2e3c7dffe4",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4821c9a8b489d5": 1,
+    "t_877f951e0a8d54": 1,
+    "t_90bafb5b497fa4": 1,
+    "t_9d5c816e586fe7": 1,
+    "t_d690cc4a3bbe57": 1,
+    "t_d766a664c9b7f9": 1,
+    "t_e1138638ba9e03": 1
+  }
+}
