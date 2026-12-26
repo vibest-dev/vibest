@@ -540,7 +540,8 @@ each field, by its key, the value of an option or the person's own words. `metad
   "No", and `message` takes the words for a "No". Its `default` is the yes that allows the least.
 
 `experimental.session.form.cancel` declines a form. With a `message` Claude and OpenCode get those words and go on;
-without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words.
+without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words. agy's
+plan closes only with an answer: without a `message` it stays open and the call answers `InvalidFormAnswer`.
 
 | Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
 | -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
