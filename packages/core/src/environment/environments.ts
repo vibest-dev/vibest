@@ -1,4 +1,5 @@
 import { type Runtime } from "@vibest/plugin/builtin"
+import { Host } from "@vibest/plugin/host"
 import {
   type Environment,
   Name as EnvironmentName,
@@ -58,6 +59,7 @@ const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
 const RESTARTED_TIMEOUT = Duration.seconds(90)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
+const RESUBSCRIBE = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
 const cannotShow = (name: string, kind: string) =>
@@ -415,7 +417,7 @@ const make = Effect.gen(function* () {
         Effect.forEach(runtimes ?? [], (status) => changed(row, status), { discard: true }),
       )
 
-      yield* link.events(["runtime.status"]).pipe(
+      const followed = link.events(["runtime.status"]).pipe(
         Stream.runForEach((item) =>
           Match.value(item).pipe(
             Match.when({ type: "server.connected" }, () => reread),
@@ -428,8 +430,10 @@ const make = Effect.gen(function* () {
             ? Effect.failCause(cause)
             : Effect.logWarning(`${row.name}'s runtime status changes stopped reaching this vibestd`, cause),
         ),
-        Effect.forkScoped,
+        Effect.repeat({ schedule: RESUBSCRIBE, while: () => entries.get(row.environmentId)?.link === link }),
       )
+
+      if (link.offered.has("event.subscribe")) yield* Effect.forkScoped(followed)
 
       const outbox = link.outbox.pipe(
         Stream.runForEach((item) => receive(row, link, item)),

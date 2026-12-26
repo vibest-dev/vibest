@@ -90,7 +90,8 @@ can use the same label. A reuses the first connection. A target answering later 
 `unreachable`; A does not retarget old references. `vibest environment remove <environment>` stops the supervisor and
 forgets the registration, not B's sessions or its pending messages.
 
-A follows B's `runtime.status` through `event.subscribe`. Each time it answers `server.connected`, A calls
+A follows B's `runtime.status` through `event.subscribe`, and subscribes again, with backoff, when that stream ends or
+fails while the line stays up. Each time it answers `server.connected`, A calls
 `remote.hello` again for the runtimes: a status that changed before the subscription sends no event, and later changes
 arrive after this answer.
 
