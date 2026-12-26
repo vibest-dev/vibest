@@ -260,7 +260,7 @@ describe("Claude's requests", () => {
 
 describe("OpenCode's requests", () => {
   it("a form keeps its fields, and OpenCode gets the answer to them or that it was declined", () => {
-    const fields: ReadonlyArray<Form.Field> = [
+    const fields = [
       {
         key: "q0",
         type: "string",
@@ -271,7 +271,7 @@ describe("OpenCode's requests", () => {
       },
       { key: "q1", type: "multiselect", title: "Size", options: [{ value: "s", label: "Small" }] },
       { key: "q2", type: "string", when: [{ key: "q0", op: "eq", value: "red" }] },
-    ]
+    ] as const satisfies ReadonlyArray<Form.Field>
 
     const request = opencodeRequest({ id: "frm_1", title: "Questions", fields })
     const { form, answer, cancelled } = formOf(request)

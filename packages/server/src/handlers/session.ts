@@ -154,7 +154,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         return matches.length === 1 ? SessionId.make(matches[0]!) : yield* missing
       })
 
-    const stoppedBySteer = (id: Session.Id) =>
+    const stoppedBySteer = (id: string) =>
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 

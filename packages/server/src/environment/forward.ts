@@ -79,9 +79,7 @@ const DROPPED = new Set([
 const PASSED = (name: string) => !DROPPED.has(name)
 
 const neededFor = (method: string, url: string) =>
-  method === "event.subscribe" && new URL(url, PIPE_BASE).searchParams.has("sessionId")
-    ? "experimental.session.message.list"
-    : method
+  method === "event.subscribe" && /[?&]sessionId=/.test(url) ? "experimental.session.message.list" : method
 
 const ANSWER_HEADERS = ["etag", "last-modified", "cache-control", "accept-ranges", "content-range"]
 
