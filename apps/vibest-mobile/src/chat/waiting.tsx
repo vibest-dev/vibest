@@ -1,4 +1,4 @@
-import { waitsFor } from "@vibest/app-api/transcript"
+import { waitingText, waitsFor } from "@vibest/app-api/transcript"
 import type { Transcript } from "@vibest/schema/transcript"
 import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
@@ -31,7 +31,7 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
     <View style={[styles.message, large ? null : styles.across]}>
       <View style={large ? null : styles.words}>
         <Txt kind="subhead" numberOfLines={2}>
-          {[text, names].filter(Boolean).join(" · ")}
+          {[waitingText(message), names].filter(Boolean).join(" · ")}
         </Txt>
         <View style={styles.state}>
           <Icon
