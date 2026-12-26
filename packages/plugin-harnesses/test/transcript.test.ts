@@ -233,7 +233,9 @@ describe("transcript decoders", () => {
         return { file, shown: conversation(yield* readFrom(reader, file, "k", 0)) }
       })
 
-      const shown = [["assistant", ["tool:write_file:output-available::a.json", "edit:a.json:+1-0"]]]
+      const shown: Array<["assistant", Array<string>]> = [
+        ["assistant", ["tool:write_file:output-available::a.json", "edit:a.json:+1-0"]],
+      ]
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, shown })
       files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}' }))
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, shown })
