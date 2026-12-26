@@ -4,15 +4,13 @@ import { Effect, FiberMap, Predicate, type Schema } from "effect"
 import * as Reactor from "../reactor.ts"
 import { Delivery } from "./delivery.ts"
 import { SessionRequests } from "./requests.ts"
-import { STARTUP_DIALOG_POLL } from "./typed.ts"
+import { oncePainted } from "./typed.ts"
 
 const CALL = "plan-review"
 
 const WORDS = "q0"
 
 export const QUESTION = "The plan waits for you. Write your answer here, or review it in the terminal."
-
-const PAINT_TRIES = 5
 
 const written = (reply: Schema.Json | undefined) => !Predicate.isString(reply) || reply.trim() !== ""
 
@@ -47,8 +45,7 @@ export const make = Effect.gen(function* () {
       : FiberMap.run(
           watched,
           id,
-          shown.pipe(
-            Effect.repeat({ until: (shows) => shows, schedule: STARTUP_DIALOG_POLL, times: PAINT_TRIES }),
+          oncePainted(shown).pipe(
             Effect.flatMap((shows) =>
               shows
                 ? delivery.wake(id).pipe(

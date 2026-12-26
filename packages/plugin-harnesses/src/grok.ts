@@ -41,6 +41,17 @@ export const grokExecutionEnd = (event: Schema.JsonObject) => {
   }
 }
 
+const EMPTY_BOX = [/^\s*│ ❯\s*│\s*$/, /^\s*╰─.*─╯\s*$/, /^\s*Shift\+Tab:mode\s+│\s+Ctrl\+\.:shortcuts(\s+\[\w+\])?\s*$/]
+
+export const grokBoxIsEmpty = (screen: string) => {
+  const last = screen
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .slice(-EMPTY_BOX.length)
+
+  return EMPTY_BOX.every((mark, at) => mark.test(last[at] ?? ""))
+}
+
 const grokToolCall = claudeToolCall({
   shell: new Set(["run_terminal_command", "Shell"]),
   command: "command",
@@ -70,7 +81,7 @@ export const grok: Harness.HarnessDefinition = {
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
-  blockedByFailure: true,
+  blockedByFailure: grokBoxIsEmpty,
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   selfUpdate: { args: ["update"], paths: ["/.grok/"] },

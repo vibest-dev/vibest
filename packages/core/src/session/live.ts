@@ -12,7 +12,7 @@ export * as SessionLive from "./live.ts"
 const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
 
 export const blockedByFailure = (definition: HarnessDefinition | undefined, session: SessionRow) =>
-  definition?.blockedByFailure === true && executionStateOf(session) === "failed"
+  executionStateOf(session) === "failed" ? definition?.blockedByFailure : undefined
 
 export const afterTurn = <Seen extends AgentSeen>(
   definition: HarnessDefinition | undefined,
@@ -22,7 +22,7 @@ export const afterTurn = <Seen extends AgentSeen>(
   if (seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session)))
     return "idle" as const
 
-  return seen === "blocked" && blockedByFailure(definition, session) ? ("error" as const) : seen
+  return seen === "blocked" && blockedByFailure(definition, session) !== undefined ? ("error" as const) : seen
 }
 
 export interface Tracked {
