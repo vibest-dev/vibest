@@ -1,4 +1,4 @@
-import type { StartRequest } from "@vibest/state/project-page"
+import type { HeldConversation, StartRequest } from "@vibest/state/project-page"
 
 import { PROJECT_HOME } from "./layout-tree.ts"
 
@@ -13,13 +13,13 @@ interface PageTarget {
 export class ProjectPage {
   private originTab: string | null | undefined
 
-  sync(tab: string | null, start: StartRequest | null, homeKey: string | null): PageTarget | null {
-    if (start) this.originTab = start.originTab
+  sync(tab: string | null, page: StartRequest | HeldConversation | null, homeKey: string | null): PageTarget | null {
+    if (page) this.originTab = page.originTab
     else if (homeKey === null || this.originTab === undefined) this.originTab = tab
 
     if (this.originTab !== tab) return null
 
-    if (start) return { key: start.key, start, child: "start" }
+    if (page) return { key: page.key, start: "places" in page ? page : null, child: "start" }
 
     if (homeKey !== null) return { key: homeKey, start: null, child: PROJECT_HOME }
 
