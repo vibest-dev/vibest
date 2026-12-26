@@ -154,6 +154,25 @@ describe("Claude transcript paging", () => {
       }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("a line larger than one read is read whole, such as a picture Claude looked at", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      const source = { type: "base64", media_type: "image/png", data: "A".repeat(1_000_000) }
+
+      file.text =
+        record("u", null, "user", "look at it") +
+        record("a", "u", "assistant", [
+          { type: "tool_use", id: "toolu_look", name: "Read", input: { file_path: "cat.png" } },
+        ]) +
+        record("r", "a", "user", [
+          { type: "tool_result", tool_use_id: "toolu_look", content: [{ type: "image", source }] },
+        ]) +
+        record("b", "r", "assistant", [{ type: "text", text: "A cat." }])
+
+      assert.deepStrictEqual(texts(yield* service.page("ses_a", { limit: 50 })), ["look at it", "A cat."])
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect("an older page is read along the branch its place is on, whatever branch the lines after it are on", () =>
     Effect.gen(function* () {
       const service = yield* Transcript.Service

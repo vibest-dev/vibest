@@ -9,6 +9,9 @@ ln -sf "$tools/node_modules/@anthropic-ai/claude-code-linux-x64/claude" "$bin/cl
 for b in hc pi claude opencode grok; do printf '%s: ' "$b"; "$b" --version 2>&1 | head -1; done | tee walk-out/versions.txt
 pnpm --filter @vibest/protocol contract > walk-out/contract.log 2>&1; echo "contract $?" | tee walk-out/summary.txt
 git status --short | tee walk-out/changed.txt
+reader=packages/plugin-harnesses/src/transcript-file.ts; sed -i 's/bytes.subarray(0, -1).indexOf/bytes.indexOf/' "$reader"; git diff --stat | tee -a walk-out/summary.txt
+(cd packages/plugin-harnesses && timeout 90 bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-harnesses/test/transcript-paging.test.ts) > walk-out/before.log 2>&1; echo "test on the code before (must fail) $?" | tee -a walk-out/summary.txt
+git checkout -- "$reader"
 pnpm turbo run build typecheck lint test --continue > walk-out/check.log 2>&1; checked=$?; echo "check $checked" | tee -a walk-out/summary.txt; tail -8 walk-out/check.log
 (cd go && go vet ./... && go test ./...) > walk-out/go.log 2>&1; went=$?; echo "go $went" | tee -a walk-out/summary.txt; grep -E "FAIL|vet:" walk-out/go.log | head -20
 pnpm verify --no-cache --leg curl --jobs 2 S95 S95-pi S95-opencode S96 S96-pi S96-opencode S96-grok S97 S97-pi S97-opencode S98 S98-pi S98-opencode > walk-out/verify.log 2>&1; code=$?; echo "verify $code" | tee -a walk-out/summary.txt; tail -40 walk-out/verify.log
