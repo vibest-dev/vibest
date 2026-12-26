@@ -64,7 +64,7 @@ export const movesProgram = ({ session }: VibestSession): boolean =>
 const interruptsTurn = (session: VibestSession): boolean => {
   const { execution } = session.session
 
-  if (execution) return execution.outcome === undefined
+  if (execution) return execution.outcome === null
 
   const status = shownStatus(session)
 

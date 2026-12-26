@@ -12,9 +12,9 @@ const isLive = ({ session }: VibestSession): boolean => {
 
   if (session.state !== "open") return true
 
-  const works = session.execution ? session.execution.outcome === undefined : session.task !== undefined
+  const works = session.execution ? session.execution.outcome === null : session.task !== null
 
-  return session.terminal !== undefined || works
+  return session.terminal !== null || works
 }
 
 export const archivePrompt = (

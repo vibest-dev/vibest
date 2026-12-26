@@ -14,6 +14,13 @@ describe("archiving a session", () => {
     expect(prompt.detail).toContain("1 agent it started keeps running: Look.")
   })
 
+  it("calls it an agent only while a terminal or an open turn is there", () => {
+    const open = { executionId: 1, outcome: null, summary: "", endedAt: null }
+
+    expect(archivePrompt(sessionOf({}), false, false, []).detail).toContain("The session ends for good")
+    expect(archivePrompt(sessionOf({ execution: open }), false, false, []).detail).toContain("The agent ends for good")
+  })
+
   it("warns when the answer says something is still there", () => {
     const answer = { pane: "closed", processes: "exited", worktree: "kept", path: "/w/1" }
 
