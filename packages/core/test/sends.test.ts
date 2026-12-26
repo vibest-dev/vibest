@@ -13,12 +13,15 @@ import { SessionLocks } from "@vibest/core/session/locks"
 import { unwrapped } from "@vibest/core/session/replies"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
 import { Session } from "@vibest/schema/session"
 import { Effect, Fiber, Layer } from "effect"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const HELPER = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+
+const unread = new Set<number>()
 
 const layer = Sends.layer.pipe(
   Layer.provideMerge(SessionLocks.layer.pipe(Layer.provide(Drain.layer))),
@@ -29,6 +32,9 @@ const layer = Sends.layer.pipe(
       Layer.mock(Attachments.Service, {
         shown: (_session, { text }) => Effect.succeed({ text: unwrapped(text), files: [] }),
         remove: () => Effect.void,
+      }),
+      Layer.mock(Transcript.Service, {
+        lacks: (_session, delivered) => Effect.sync(() => delivered.filter((id) => unread.has(id))),
       }),
       Layer.succeed(Secret.Service, inertSecret),
       pathsLayer(new Map()),
@@ -103,6 +109,32 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
     ])
     assert.deepStrictEqual(yield* taken, [["/review"], undefined, undefined])
   }).pipe(Effect.provide(layer)),
+)
+
+it.effect("a message handed to the running turn stays in the list until the conversation has it or the turn ends", () =>
+  Effect.gen(function* () {
+    const inbox = yield* InboxStore.Service
+    const sends = yield* Sends.Service
+    const store = yield* SessionStore.Service
+    yield* store.insertSession(session(S), yield* projectOf("r"))
+    yield* sends.send(S, "Run the tests")
+    yield* inbox.takeInbox(S, undefined)
+    const [first] = yield* sends.waiting(S)
+    const execution = yield* store.acceptClaim(S, [first!.id])
+
+    yield* sends.send(S, "Also the docs", undefined, undefined, "steer")
+    const [steer] = yield* sends.waiting(S)
+    yield* inbox.takeInbox(S, undefined, "turn")
+    yield* store.acceptClaim(S, [steer!.id])
+    assert.isEmpty(yield* sends.waiting(S))
+
+    unread.add(steer!.id)
+    assert.deepStrictEqual(yield* sends.waiting(S), [steer!])
+    assert.strictEqual((yield* Effect.flip(sends.cancel(S, steer!.id)))._tag, "InboxItemNotWaiting")
+
+    yield* store.closeExecution(S, execution!, "completed")
+    assert.isEmpty(yield* sends.waiting(S))
+  }).pipe(Effect.ensuring(Effect.sync(() => unread.clear())), Effect.provide(layer)),
 )
 
 it("a text with a slash is a command only when its first word names one the program offers now", () => {

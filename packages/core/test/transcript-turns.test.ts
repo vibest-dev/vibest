@@ -206,6 +206,25 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("the conversation lacks a message the running turn was handed until its record has it", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, send, deliver } = yield* start
+      const task = (yield* inbox.untakenTask(S))!
+      const steer = yield* send("Also the docs")
+      yield* deliver([task.id, steer.id])
+      const lacks = transcript.lacks(S, [task.id, steer.id])
+
+      disk.hasRecord = false
+      assert.deepStrictEqual(yield* lacks, [task.id, steer.id])
+      disk.hasRecord = true
+      say("user", 100_500, text("Fix the test"))
+      say("assistant", 101_000, command("t1"))
+      assert.deepStrictEqual(yield* lacks, [steer.id])
+      say("user", 150_000, text("Also the docs"))
+      assert.deepStrictEqual(yield* lacks, [])
+    }).pipe(Effect.ensuring(Effect.sync(() => (disk.hasRecord = true))), Effect.provide(layer)),
+  )
+
   it.effect(
     "a turn that ends in the second it began has its messages, though their time is rounded up past its end",
     () =>

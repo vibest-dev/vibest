@@ -396,17 +396,18 @@ text.
 `experimental.session.inbox.list` (the user only, as the two below) lists the messages that wait for a session, from the
 person, agents and vibest, the oldest first: `queue` waits for the end of the turn, `steer` for the next step. One that
 could not be delivered is in it too, with the reason in `failed`: the person's own until they cancel it, any other until a
-later message is delivered. `experimental.session.inbox.update` changes the `delivery`; `steer` is a client's "Send now",
-and stops the turn of a harness that reads nothing while it works (Grok Build, agy). `experimental.session.inbox.cancel`
-takes a message out: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and
-send again. An agent whose message the person cancelled hears nothing. A message that is being handed to the agent or was
-handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
+later message is delivered. One the agent took into the turn that runs stays in it until the conversation (S89) has it,
+which can be as late as the end of the running step. `experimental.session.inbox.update` changes the `delivery`; `steer`
+is a client's "Send now", and stops the turn of a harness that reads nothing while it works (Grok Build, agy).
+`experimental.session.inbox.cancel` takes a message out: the agent never sees it, its folder is deleted, and the answer has
+its text and files, to change and send again. An agent whose message the person cancelled hears nothing. A message that is
+being handed to the agent or was handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it, or, when it is not the person's, until a later message is
 delivered. When the person stops a turn, a client first cancels what waits from the person and gives it back to them:
 `session.interrupt` leaves the inbox as it is.
 
 The `session.inbox` events on the event stream (`enqueued`, `delivery.changed`, `delivered`, `dropped`) say when to read
-the list again.
+the list again, and `session.message.updated` that the conversation may have one of it by now.
 
 ## S98. What an agent runs with, and changing it
 

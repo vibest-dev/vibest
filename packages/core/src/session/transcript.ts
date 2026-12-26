@@ -30,6 +30,7 @@ export interface ListQuery {
 export interface Interface {
   readonly list: (sessionId: string, query: ListQuery) => Effect.Effect<T.MessagePage, InvalidCursor>
   readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
+  readonly lacks: (sessionId: string, delivered: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<number>>
   readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
@@ -420,6 +421,21 @@ export const layer = Layer.effect(
         )
 
         return { ...message, metadata: sent.length === 0 ? metadata : { ...metadata, delivered }, parts }
+      }),
+      lacks: Effect.fn("Transcript.lacks")(function* (sessionId, delivered) {
+        const { session, reader, file, missing } = yield* source(sessionId)
+
+        if (reader === undefined || missing) return []
+
+        if (file === undefined) return delivered
+        const { placed } = yield* upTo(sessionId, file, reader, 1)
+        const messages = yield* withDelivered(session, sessionId, placed)
+
+        const known = new Set(
+          messages.flatMap(({ metadata }) => metadata.delivered?.map((each) => each.messageId) ?? []),
+        )
+
+        return delivered.filter((id) => !known.has(id))
       }),
       watch: (sessionId) =>
         Stream.fromEffectSchedule(lookAt(sessionId), LOOK).pipe(
