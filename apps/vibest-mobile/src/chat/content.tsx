@@ -1,0 +1,85 @@
+import type { TodoLine } from "@vibest/app-api/progress"
+import { contentOf, type StepContent } from "@vibest/app-api/step"
+import type { Step } from "@vibest/app-api/turns"
+import { StyleSheet, View } from "react-native"
+
+import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { space, useTheme } from "../theme.ts"
+import { Button, Txt } from "../ui.tsx"
+import { Markdown } from "./markdown.tsx"
+import { usePart } from "./part.ts"
+import { Spinner } from "./spinner.tsx"
+
+export const TODO_ICONS: Readonly<Record<TodoLine["state"], IconName>> = {
+  done: ICONS.answered,
+  current: ICONS.play,
+  open: ICONS.open,
+  canceled: ICONS.close,
+}
+
+function Drawn({ content }: { content: StepContent }) {
+  const theme = useTheme()
+
+  switch (content.type) {
+    case "plan":
+      return <Markdown text={content.text} />
+    case "todos":
+      return content.todos.map(({ state, text }, n) => (
+        <View key={n} style={styles.todo}>
+          <Icon color={theme.mutedForeground} name={TODO_ICONS[state]} size={16} />
+          <Txt
+            color={state === "current" ? theme.foreground : theme.mutedForeground}
+            kind="subhead"
+            style={styles.words}
+          >
+            {text}
+          </Txt>
+        </View>
+      ))
+    case "answers":
+      return content.answers.map(({ question, answer }, n) => (
+        <View key={n}>
+          <Txt color={theme.mutedForeground} kind="subhead" selectable>
+            {question}
+          </Txt>
+          <Txt kind="subhead" selectable>
+            {answer === "" ? "Not answered" : answer}
+          </Txt>
+        </View>
+      ))
+  }
+}
+
+export function Content({ step }: { step: Step }) {
+  const theme = useTheme()
+  const { data, isPending, refetch } = usePart(step.place, step.state)
+
+  if (isPending) return <Spinner style={styles.wait} />
+  const content = data === undefined ? null : contentOf(data)
+
+  if (content === null)
+    return (
+      <View style={styles.unread}>
+        <Txt color={theme.mutedForeground} kind="subhead">
+          Couldn't load this step
+        </Txt>
+        <Button kind="secondary" onPress={() => void refetch()} small>
+          Try again
+        </Button>
+      </View>
+    )
+
+  return (
+    <View style={styles.content}>
+      <Drawn content={content} />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  content: { gap: space.sm, paddingLeft: space.xl, paddingBottom: space.sm },
+  todo: { flexDirection: "row", gap: space.sm },
+  words: { flex: 1 },
+  wait: { alignSelf: "flex-start", paddingVertical: space.md },
+  unread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.xs },
+})

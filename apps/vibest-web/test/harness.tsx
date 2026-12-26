@@ -87,11 +87,11 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   )
 
   const events = Layer.succeed(LiveEvents, {
-    subscribe: (sessionId) =>
+    subscribe: (session) =>
       Stream.unwrap(
         Effect.map(Queue.unbounded<EventStream.Item, Cause.Done | Error>(), (queue) => {
-          if (sessionId === undefined) connections.push(queue)
-          else conversations.set(sessionId, queue)
+          if (session === undefined) connections.push(queue)
+          else conversations.set(session.sessionId, queue)
 
           return Stream.fromQueue(queue)
         }),
@@ -112,8 +112,10 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   if (options.dropUnused)
     queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, gcTime: 0 } })
 
-  const live = new LiveStore(api, invalidateFor(queryClient), 10)
+  const live = new LiveStore(api, 10)
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
+
+  live.events.on(invalidateFor(queryClient))
 
   void live.start()
 

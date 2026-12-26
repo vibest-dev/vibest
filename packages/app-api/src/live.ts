@@ -10,90 +10,167 @@ import {
   withInventory,
 } from "@vibest/state/watch-state"
 
-import type { Api } from "./api.ts"
+import type { Api, Heard } from "./api.ts"
+import { type Failure, type Problem, tooOldOf } from "./connection-problem.ts"
+import { listeners } from "./listeners.ts"
 
 export const CONNECTING = "Connecting…"
 
 export const EXPIRED = "Session expired: open again from herdr-app or `vibest web`"
 
-export const TOKEN_REFUSED = "The token was refused. Connect again."
-
 export const RETRY_MS = 3000
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export class LiveStore {
-  state: WatchedState = emptyState(CONNECTING)
-  readonly listeners = new Set<() => void>()
-  readonly abort = new AbortController()
-  order = new ListOrder()
-  pending: EventStream.Item[] | null = null
-  initialized = false
-  expired = false
+const nothing = () => undefined
 
-  constructor(
-    readonly api: Api,
-    readonly onEvent: (item: EventStream.Item) => void,
-    readonly retryMs = RETRY_MS,
-    readonly expiredNote = EXPIRED,
-  ) {}
+const failureOf = async (stream: Promise<void>): Promise<Failure> => {
+  try {
+    await stream
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
+    return new Error("the stream ended")
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
   }
+}
 
-  getSnapshot = (): WatchedState => this.state
+interface Hearing {
+  readonly api: Api
+  readonly retryMs: number
+  readonly abort: AbortController
+}
 
-  hear = (
-    session: { readonly sessionId: string; readonly environmentId: string },
-    hearer: (item: EventStream.Item) => void,
-  ): (() => void) => {
-    const abort = new AbortController()
+export const hearOf =
+  (live: Hearing) =>
+  (session: Heard, hearer: (item: EventStream.Item) => void): (() => void) => {
+    const heard = new AbortController()
 
     const listen = async () => {
-      while (!abort.signal.aborted && !this.expired) {
-        await this.api.follow(hearer, abort.signal, session).catch(() => undefined)
-        await wait(this.retryMs)
+      while (!heard.signal.aborted && !live.abort.signal.aborted) {
+        await live.api.follow(hearer, heard.signal, session).catch((error: Error) => {
+          if (tooOldOf(error) !== null) heard.abort()
+        })
+
+        await wait(live.retryMs)
       }
     }
 
     void listen()
 
-    return () => abort.abort()
+    return () => heard.abort()
   }
+
+export class LiveStore {
+  state: WatchedState = emptyState(CONNECTING)
+  readonly changes = listeners()
+  readonly events = listeners<[EventStream.Item]>()
+  readonly subscribe = this.changes.on
+  readonly hear = hearOf(this)
+  readonly abort = new AbortController()
+  order = new ListOrder()
+  pending: EventStream.Item[] | null = null
+  initialized = false
+  problem: Problem | null = null
+  paused = false
+  attempt = new AbortController()
+  wake: () => void = nothing
+  delay: number
+
+  constructor(
+    readonly api: Api,
+    readonly retryMs = RETRY_MS,
+    readonly expiredNote = EXPIRED,
+    readonly explain: (failure: Failure) => Problem | null = () => null,
+    readonly slowestMs = retryMs,
+  ) {
+    this.delay = retryMs
+  }
+
+  getSnapshot = (): WatchedState => this.state
 
   set(state: WatchedState): void {
     if (state === this.state) return
 
     this.state = state
-
-    for (const listener of this.listeners) listener()
+    this.changes.tell()
   }
 
   signedOut(): void {
-    this.expired = true
-    this.abort.abort()
+    this.problem = this.explain({ status: 401 })
+    this.stop()
     this.set({ ...this.state, note: this.expiredNote })
   }
 
   stop(): void {
     this.abort.abort()
+    this.attempt.abort()
+    this.wake()
+  }
+
+  pause(): void {
+    this.paused = true
+    this.attempt.abort()
+  }
+
+  resume(): void {
+    this.paused = false
+    this.delay = this.retryMs
+    this.wake()
+  }
+
+  async refresh(): Promise<void> {
+    if (!this.initialized) return
+
+    const { order, state } = this
+    const local = state.localEnvironmentId === null ? [] : [state.localEnvironmentId]
+
+    const peers = state.environments.flatMap(({ environmentId, status }) =>
+      status === "connected" ? [environmentId] : [],
+    )
+
+    await Promise.all([...new Set([...local, ...peers])].map((each) => this.read(order, order.begin(each))))
+  }
+
+  rest(ms?: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = ms === undefined ? undefined : setTimeout(resolve, ms)
+
+      this.wake = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
   }
 
   async start(): Promise<void> {
     while (!this.abort.signal.aborted) {
+      if (this.paused) {
+        await this.rest()
+        continue
+      }
+
+      const attempt = new AbortController()
+
+      this.attempt = attempt
       this.order = new ListOrder()
       this.pending = null
       this.initialized = false
 
-      await this.api.follow((item) => this.arrive(item), this.abort.signal).catch(() => undefined)
+      const failure = await failureOf(
+        this.api.follow((item) => attempt.signal.aborted || this.arrive(item), attempt.signal),
+      )
 
       if (this.abort.signal.aborted) return
 
+      if (this.paused) continue
+
+      this.problem = this.pending === null && !this.initialized ? this.explain(failure) : null
       this.set({ ...this.state, note: RECONNECTING })
-      await wait(this.retryMs)
+
+      const delay = this.initialized ? this.retryMs : this.delay
+
+      this.delay = Math.min(delay * 2, this.slowestMs)
+      await this.rest(delay)
     }
   }
 
@@ -105,9 +182,14 @@ export class LiveStore {
     }
 
     if (!this.initialized) {
+      const { attempt } = this
+
       this.pending = [item]
       void this.api.inventory().then(
         (inventory) => {
+          if (attempt.signal.aborted) return
+
+          this.problem = null
           this.set(withInventory(this.state, inventory))
           this.initialized = true
           const held = this.pending ?? []
@@ -116,7 +198,7 @@ export class LiveStore {
 
           for (const each of held) this.arrive(each)
         },
-        () => this.abort.signal.aborted || this.set({ ...this.state, note: RECONNECTING }),
+        () => attempt.abort(),
       )
 
       return
@@ -129,7 +211,7 @@ export class LiveStore {
 
     if (read !== null) void this.read(this.order, read)
 
-    this.onEvent(item)
+    this.events.tell(item)
   }
 
   async read(order: ListOrder, read: ListRead): Promise<void> {
@@ -154,7 +236,7 @@ export class LiveStore {
     if (lists === null) {
       await wait(this.retryMs)
 
-      return this.read(order, read)
+      return this.attempt.signal.aborted ? undefined : this.read(order, read)
     }
 
     const held = order.settle(read)

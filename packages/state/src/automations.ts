@@ -159,18 +159,31 @@ export const creatorOf = (automation: HubAutomation, group: ProjectGroup | null)
   return { name: known ? titleOf(known.session) : sessionId, opens: target?.session ? target : null }
 }
 
-const destination = ({ target }: HubAutomation, creator: Creator | null): string | null => {
+const destination = (
+  { environmentId, target }: HubAutomation,
+  creator: Creator | null,
+  group: ProjectGroup | null,
+): string | null => {
   if (target?.type === "run") return `starts a new ${target.agent} session each time`
 
-  if (target?.type === "send") return `sends to session ${target.sessionId}`
+  if (target?.type === "send") {
+    const { sessionId } = target
+    const known = group?.sessions.find((s) => sameSession(s.session, { environmentId, sessionId }))
+
+    return `sends to ${known ? titleOf(known.session) : `session ${sessionId}`}`
+  }
 
   return creator === null ? null : `sends to ${creator.name}, the session that created it`
 }
 
-export const targetText = (automation: HubAutomation, creator: Creator | null): string | null => {
+export const targetText = (
+  automation: HubAutomation,
+  creator: Creator | null,
+  group: ProjectGroup | null = null,
+): string | null => {
   if (automation.invalidTarget !== undefined) return `Can't send: ${automation.invalidTarget}`
 
-  const where = destination(automation, creator)
+  const where = destination(automation, creator, group)
 
   if (automation.action.type === "code")
     return where === null

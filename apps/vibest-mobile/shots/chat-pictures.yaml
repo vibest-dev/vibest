@@ -1,0 +1,39 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000033DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "The old picture of the shop.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-pictures-answer
+- scrollUntilVisible:
+    element: "Repair that, then look at all ten phones.*"
+    direction: UP
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-pictures
+- tapOn: "Image phone-1-light.png"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-picture
+- tapOn: "Close"
+- tapOn: "Show all 20 pictures"
+- extendedWaitUntil:
+    visible: "Edited src/checkout/page.ts.*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-pictures-steps
+- tapOn: "Read 20 files"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-pictures-opened

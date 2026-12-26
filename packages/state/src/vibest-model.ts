@@ -1,7 +1,7 @@
 import type { Environment, EnvironmentKind } from "@vibest/schema/environment"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
-import type { AgentStatus, HarnessStatus, Session } from "@vibest/schema/session"
+import type { AgentStatus, HarnessInfo, HarnessStatus, Session } from "@vibest/schema/session"
 
 export interface TurnReply {
   readonly id: string
@@ -44,6 +44,7 @@ export interface VibestSession {
   readonly address: string | null
   readonly status: AgentStatus
   readonly branch: string
+  readonly published?: boolean | undefined
 }
 
 export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSession): SessionRef | null =>
@@ -85,6 +86,7 @@ export interface VibestHarness {
   readonly id: string
   readonly availability: HarnessAvailability
   readonly fix?: readonly string[]
+  readonly switchModel?: NonNullable<HarnessInfo["switchModel"]>
 }
 
 export interface HarnessList {

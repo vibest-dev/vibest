@@ -1,0 +1,36 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /agent/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe/ses_000000000003DemoDemoDemoDe
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 60000
+- tapOn:
+    id: message
+- inputText: "Look at the old site too, and"
+- waitForAnimationToEnd:
+    timeout: 3000
+- launchApp
+- extendedWaitUntil:
+    visible: Needs you
+    timeout: 60000
+- scrollUntilVisible:
+    element: Reviewer
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: draft-home
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /project/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe
+- scrollUntilVisible:
+    element: Reviewer
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: draft-project

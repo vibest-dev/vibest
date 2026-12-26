@@ -9,10 +9,12 @@ import { executionCompletedMigration } from "./migration/20261214000000-executio
 import { guestMigration } from "./migration/20261222000000-guest.ts"
 import { sessionNeedsLookMigration } from "./migration/20261223000000-session-needs-look.ts"
 import { workflowMigration } from "./migration/20261225000000-workflow.ts"
+import { deviceMigration } from "./migration/20261226000000-device.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
   DatabaseOpenFailed,
+  DEVICE_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
   PROJECTION_SCHEMA,
@@ -33,6 +35,7 @@ export const migrations: ReadonlyArray<Migration> = [
   guestMigration,
   sessionNeedsLookMigration,
   workflowMigration,
+  deviceMigration,
 ]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
@@ -46,7 +49,13 @@ const markApplied = (sql: SqlClient.SqlClient, id: string) =>
 export const installBaseline = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
-  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA])
+  for (const statement of [
+    ...LOG_SCHEMA,
+    ...PROJECTION_SCHEMA,
+    ...AUTOMATION_SCHEMA,
+    ...WORKFLOW_SCHEMA,
+    ...DEVICE_SCHEMA,
+  ])
     yield* sql.unsafe(statement)
 
   const random = yield* SecureRandom.SecureRandom

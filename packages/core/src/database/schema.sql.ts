@@ -138,7 +138,7 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string>) =>
 
     const expected = pending
       ? []
-      : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA])
+      : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA, ...DEVICE_SCHEMA])
 
     for (const { type, name, statement } of expected) {
       const found = rows.find((row) => row.type === type && row.name === name)
@@ -411,6 +411,16 @@ export const WORKFLOW_SCHEMA = [
   ) STRICT`,
   `CREATE UNIQUE INDEX workflow_step_key ON workflow_step (workflow_run_id, key)`,
   `CREATE INDEX workflow_step_session ON workflow_step (session_id)`,
+]
+
+export const DEVICE_SCHEMA = [
+  `CREATE TABLE device (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    used_at    INTEGER NOT NULL
+  ) STRICT`,
 ]
 
 export const PROJECTION_TABLES = {

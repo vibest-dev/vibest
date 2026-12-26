@@ -1,342 +1,350 @@
-import { LegendList } from "@legendapp/list/react-native"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import type { SessionDetail } from "@vibest/app-api/api"
+import { useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
-import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { useConversation } from "@vibest/app-api/conversation"
+import { RETRY_MS } from "@vibest/app-api/live"
+import { cardOf, useDisconnected } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { type Message, type Part, useTranscript } from "@vibest/app-api/transcript"
-import { type Delivery, senderHead } from "@vibest/schema/session"
-import { firstBranch } from "@vibest/state/project-focus"
-import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
+import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation } from "expo-router"
-import { useEffect, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
-import { initialWindowMetrics } from "react-native-safe-area-context"
+import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native"
+import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
+import { useSharedValue } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useAppOpen } from "../app-open.ts"
-import { Icon } from "../icon.tsx"
+import { SessionAsks } from "../attention-form.tsx"
+import { AboutSheet } from "../chat/about.tsx"
+import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
+import { Dock, useAsked } from "../chat/dock.tsx"
+import { DRAFTS } from "../chat/drafts.ts"
+import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
+import { Spinner } from "../chat/spinner.tsx"
+import { ToEnd } from "../chat/to-end.tsx"
+import { Unsupported } from "../chat/unsupported.tsx"
+import { useComputers } from "../computers.ts"
+import { ICONS } from "../icon.tsx"
+import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
-import { useTheme } from "../theme.ts"
-import { Body, Ghost, Muted, Note, Row, Screen, Section, Segment, StaleBanner, Status, tap } from "../ui.tsx"
+import { Sheet } from "../sheet.tsx"
+import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
+import { Button, EmptyState, IconButton, Loading, press, Screen, Txt, useAfter } from "../ui.tsx"
+import { useWide } from "../wide.ts"
 
-const TOOL_STATE = {
-  "input-available": "running",
-  "output-available": "done",
-  "output-error": "failed",
-} as const
+const BOTTOM_GAP = 10
 
-const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
+const FIRST_HEIGHT = 130
 
-function PartView({ part, role }: { part: Part; role: Message["role"] }) {
-  switch (part.type) {
-    case "text":
-      return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
-    case "delivered": {
-      const { text, sender, files = [] } = part.data
+const UNDER_FIELD = 24
 
-      return (
-        <>
-          {sender === undefined ? null : <Muted>{senderHead(sender)}</Muted>}
-          {text === "" ? null : sender === undefined ? <Bubble>{text}</Bubble> : <Body>{text}</Body>}
-          {files.map((file, i) => (
-            <PartView key={i} part={file} role={role} />
-          ))}
-        </>
-      )
-    }
+const BESIDE_TITLE = IOS ? 76 : 60
 
-    case "file":
-      return <Muted>{part.filename ?? part.mediaType}</Muted>
-    case "reasoning":
-      return <Muted>Reasoning</Muted>
-    case "dynamic-tool": {
-      const { title } = part.callProviderMetadata.vibest
+const SLIDES_IN = 1000
 
-      return <Muted>{`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}</Muted>
-    }
-
-    case "data-vibest-edit":
-      return (
-        <Muted>
-          {part.data.path}
-          {part.data.added === undefined ? "" : ` +${part.data.added} −${part.data.removed}`}
-        </Muted>
-      )
-    case "data-vibest-notice":
-      return <Muted>{part.data.text}</Muted>
-  }
-}
-
-function MessageView({ message: { parts, role } }: { message: Message }) {
-  return (
-    <View style={styles.message}>
-      {parts.map((part, i) => (
-        <PartView key={i} part={part} role={role} />
-      ))}
-    </View>
-  )
-}
-
-function Bubble({ children, note }: { children: string; note?: string }) {
+function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
+  const window = useWindowDimensions()
+  const width = useWide()?.page ?? window.width
+  const status = shownStatus(agent)
 
   return (
-    <View style={styles.mine}>
-      <View style={[styles.bubble, { backgroundColor: theme.tint }]}>
-        <Text style={[styles.bubbleText, { color: theme.onTint }]}>{children}</Text>
+    <View
+      accessibilityLabel={`${agent.session.title}, ${harnessName(agent.session.harness)}, ${statusLabel(status)}`}
+      accessibilityRole="header"
+      accessible
+      style={[styles.title, { maxWidth: width - 2 * BESIDE_TITLE }]}
+    >
+      <Txt kind="headline" maxFontSizeMultiplier={1.3} numberOfLines={1}>
+        {agent.session.title}
+      </Txt>
+      <View style={styles.status}>
+        <StatusDot size={7} tone={toneOf(status)} />
+        <Txt color={theme.mutedForeground} kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}>
+          {statusLabel(status)} · {harnessName(agent.session.harness)}
+        </Txt>
       </View>
-      {note === undefined ? null : <Muted>{note}</Muted>}
     </View>
   )
 }
 
-type Line =
-  | { readonly kind: "message"; readonly key: string; readonly message: Message }
-  | { readonly kind: "echo"; readonly key: string; readonly text: string }
+const useStatusSaid = (agent: VibestSession) => {
+  const status = statusLabel(shownStatus(agent))
+  const before = useRef(status)
 
-export function AgentScreen({
-  projectId,
-  environmentId,
-  sessionId,
-}: {
-  projectId: string
-  environmentId: string
-  sessionId: string
-}) {
-  const { api } = useApp()
+  useEffect(() => {
+    if (before.current === status) return
+    before.current = status
+    AccessibilityInfo.announceForAccessibility(status)
+  }, [status])
+}
+
+function Conversation({ agent, detail }: { agent: VibestSession; detail: SessionDetail | undefined }) {
   const theme = useTheme()
   const navigation = useNavigation()
-  const found = useGroup(projectId, environmentId)
-  const local = useLive((s) => s.localEnvironmentId)
-  const disconnected = useDisconnected(environmentId)
+  const insets = useSafeAreaInsets()
+  const headerHeight = useHeaderHeight()
+  const top = IOS ? headerHeight : 0
+  const bottom = Math.max(insets.bottom, BOTTOM_GAP)
+  const underKeyboard = bottom - space.sm
+  const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
+  const [page, setPage] = useState<number>()
+  const { session } = agent
+  const { sessionId, environmentId, directory } = session
+  const connected = !useDisconnected(environmentId)
+  const list = useRef<ConversationListRef>(null)
+  const dockHeight = useSharedValue(FIRST_HEIGHT)
+  const [above, setAbove] = useState(false)
+  const [about, setAbout] = useState(false)
+  const [shown, setShown] = useState<Shown | null>(null)
+  const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
+  const appOpen = useAppOpen()
+  const { hostName, wake } = useComputers()
+  const watched = useIsFocused() && appOpen
+  const archived = session.state === "archived"
 
-  const live = useLive((state) =>
-    state.replies.findLast((r) => r.sessionId === sessionId && r.environmentId === environmentId),
+  const conversation = useConversation({ sessionId, environmentId }, status, {
+    above,
+    watched,
+    connected,
+    unpublished: agent.published === false && !archived,
+  })
+
+  const { rows, open, toggle, newest, transcript, failed, tooOld, unsupported, loadOlder } = conversation
+
+  const name = useLive(({ environments }) => environments.find((each) => each.environmentId === environmentId)?.name)
+  const old = tooOld === "computer" ? name : hostName(environmentId)
+  const needs = tooOld === null ? null : `Chat needs a newer Vibest on ${old}.`
+
+  const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
+
+  const { say } = chat
+  const asked = useAsked(conversation, chat.draft.text !== "")
+  const [leftAt, setLeftAt] = useState(newest)
+
+  if (!above && leftAt !== newest) setLeftAt(newest)
+
+  useMarkSeen(session, useAfter(SLIDES_IN) && watched)
+
+  useEffect(() => {
+    if (connected || !watched) return
+    const timer = setInterval(wake, RETRY_MS)
+
+    return () => clearInterval(timer)
+  }, [connected, wake, watched])
+
+  useStatusSaid(agent)
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => <HeaderTitle agent={agent} />,
+      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={() => setAbout(true)} />,
+    })
+  }, [agent, navigation])
+
+  const place = useMemo(
+    () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
+    [connected, directory, environmentId, open, say, sessionId, toggle],
   )
 
-  const { cards, issues } = useProjectData(found)
-  const listed = [...cards.active, ...cards.finished].find((c) => c.session.session.sessionId === sessionId)
+  const toEnd = useCallback(() => list.current?.toEnd(), [])
 
-  const detail = useQuery({
+  const stop = () => {
+    press()
+    chat.stop()
+  }
+
+  const header = (
+    <View style={{ paddingTop: top + space.sm }}>
+      {transcript?.before === null || transcript === null ? null : (
+        <Spinner accessibilityLabel="Loading older messages" style={styles.older} />
+      )}
+    </View>
+  )
+
+  const body = () => {
+    if (needs !== null || transcript === null)
+      return (
+        <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
+          {failed ? (
+            <EmptyState
+              icon={needs === null ? ICONS.offline : ICONS.computer}
+              title={needs ?? "Couldn't load this chat"}
+            >
+              <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
+                Try again
+              </Button>
+            </EmptyState>
+          ) : (
+            <Loading label="Loading the chat" />
+          )}
+        </View>
+      )
+
+    if (unsupported !== null && detail !== undefined)
+      return <Unsupported bottom={FIRST_HEIGHT + bottom} detail={detail} top={top} why={unsupported} />
+
+    if (rows.length === 0)
+      return (
+        <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
+          <HarnessIcon harness={session.harness} size={56} />
+          <Txt color={theme.mutedForeground} style={styles.centered}>
+            Nothing has been said yet.
+          </Txt>
+        </View>
+      )
+
+    return (
+      <ConversationList
+        dockHeight={dockHeight}
+        header={header}
+        loadOlder={loadOlder}
+        onAbove={setAbove}
+        open={open}
+        ref={list}
+        rows={rows}
+        sessionId={sessionId}
+        top={top}
+        underKeyboard={underKeyboard}
+      />
+    )
+  }
+
+  const asks = <SessionAsks environmentId={environmentId} sessionId={sessionId} />
+
+  const foot = () => {
+    if (archived)
+      return (
+        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+          This agent is archived.
+        </Txt>
+      )
+
+    if (needs !== null) return asks
+
+    return (
+      <Dock
+        agent={agent}
+        asked={asked}
+        chat={chat}
+        connected={connected}
+        conversation={conversation}
+        onDetails={() => setAbout(true)}
+        onSent={toEnd}
+        onStop={stop}
+      >
+        {asks}
+      </Dock>
+    )
+  }
+
+  return (
+    <ChatPlaceProvider value={place}>
+      <View
+        onLayout={({ nativeEvent }) => setPage(nativeEvent.layout.height)}
+        style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}
+      >
+        {body()}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.head,
+            { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
+          ]}
+        />
+        <KeyboardStickyView
+          offset={{ closed: 0, opened: underKeyboard }}
+          pointerEvents="box-none"
+          style={styles.sticky}
+        >
+          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {IOS ? (
+            <View
+              pointerEvents="none"
+              style={[styles.under, { height: bottom + UNDER_FIELD, backgroundColor: theme.bar }]}
+            />
+          ) : null}
+          <View
+            onLayout={({ nativeEvent }) => {
+              list.current?.dockChanges()
+              dockHeight.value = nativeEvent.layout.height
+            }}
+            style={[
+              styles.dock,
+              { paddingBottom: bottom, backgroundColor: IOS ? "transparent" : theme.background },
+              page === undefined ? null : { maxHeight: page - top - keyboard },
+            ]}
+          >
+            {foot()}
+          </View>
+        </KeyboardStickyView>
+      </View>
+      <AboutSheet
+        agent={agent}
+        onClose={() => setAbout(false)}
+        open={about}
+        task={detail?.session.task ?? session.task}
+        todo={conversation.todo}
+      />
+      <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
+        {shown?.body}
+      </Sheet>
+    </ChatPlaceProvider>
+  )
+}
+
+export function AgentScreen({ environmentId, sessionId }: { environmentId: string; sessionId: string }) {
+  const { api } = useApp()
+  const local = useLive((state) => state.localEnvironmentId)
+
+  const listed = useLive((state) =>
+    state.sessions.find(({ session }) => session.sessionId === sessionId && session.environmentId === environmentId),
+  )
+
+  const { data, isPending } = useQuery({
     queryKey: sessionKey(environmentId, sessionId),
     queryFn: () => api.session(sessionId, environmentId),
-    enabled: found !== null,
     staleTime: 0,
     refetchOnMount: "always",
   })
 
-  const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
-  const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
-  const [text, setText] = useState("")
-  const [delivery, setDelivery] = useState<Delivery>("queue")
-  const [sentAs, setSentAs] = useState<ReadonlyMap<string, Delivery>>(new Map())
-  const session = card?.session.session
-  const title = session?.title
+  const agent = listed ?? (data && cardOf(data.session, environmentId === local, []).session)
 
-  useEffect(() => {
-    if (title !== undefined) navigation.setOptions({ title })
-  }, [navigation, title])
-
-  useMarkSeen(session, useAppOpen())
-
-  const unsupported =
-    transcript !== null &&
-    transcript.before === null &&
-    transcript.after === null &&
-    transcript.messages.length === 1 &&
-    transcript.messages[0]?.id === "unsupported"
-
-  const snapshot = detail.data?.reply
-  const fromGet = snapshot !== undefined && snapshot !== null && snapshot.text !== null ? snapshot.text : null
-  const summary = session?.execution?.summary.trim() === "" ? null : (session?.execution?.summary ?? null)
-
-  const reply =
-    live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
-
-  const send = useMutation({
-    mutationFn: ({ message, mode }: { message: string; mode: Delivery }) =>
-      api.sendToSession({ sessionId, environmentId, text: message, delivery: mode }),
-    onMutate: ({ message, mode }) => {
-      if (!unsupported) echo(message)
-      setSentAs((known) => new Map(known).set(message, mode))
-      setText("")
-    },
-    onError: (_error, { message }) => {
-      unecho(message)
-      setText(message)
-    },
-  })
-
-  if (!found || !card) {
-    return (
-      <Screen>
-        <StaleBanner />
-        <Note>
-          {detail.isPending && found ? "Loading…" : "This agent isn't listed on this machine, or it was archived."}
-        </Note>
-      </Screen>
-    )
-  }
-
-  const s = card.session
-  const task = detail.data?.session.task ?? s.session.task
-  const branch = firstBranch(s.branch)
-  const status = shownStatus(s)
-  const archived = s.session.state === "archived"
-  const blocked = disconnected || send.isPending || text.trim() === ""
-
-  const rows: readonly Line[] =
-    transcript === null || unsupported
-      ? []
-      : [
-          ...transcript.messages
-            .filter(({ role }) => role !== "system")
-            .map((message): Line => ({ kind: "message", key: message.id, message })),
-          ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
-        ]
-
-  const header = (
-    <View style={styles.header}>
-      <StaleBanner />
-      <Row>
-        <Status tone={status}>{statusLabel(status)}</Status>
-        <Muted>{relativeTime(s.session.activeAt, Date.now())}</Muted>
-      </Row>
-      <Muted>
-        {s.session.harness}
-        {card.role === null ? "" : ` · ${card.role}`}
-        {branch === "" ? "" : ` · ${branch}`}
-      </Muted>
-      {failed ? <Muted>Couldn't read the conversation.</Muted> : null}
-      {transcript?.before === null || transcript === null ? null : <Ghost onPress={loadOlder}>Older messages</Ghost>}
-      {unsupported ? (
-        <>
-          {task === null || task.trim() === "" ? null : (
-            <Section title="Task">
-              <View style={styles.block}>
-                <Body>{task}</Body>
-              </View>
-            </Section>
-          )}
-          <Section title="Latest reply">
-            <View style={styles.block}>{reply === null ? <Muted>No reply yet.</Muted> : <Body>{reply}</Body>}</View>
-          </Section>
-        </>
-      ) : null}
-      {transcript === null && !failed ? <Muted>Loading…</Muted> : null}
-      {transcript !== null && !unsupported && rows.length === 0 ? <Note>No messages yet.</Note> : null}
-    </View>
-  )
+  if (agent !== undefined) return <Conversation agent={agent} detail={data} key={sessionId} />
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={8 - BOTTOM}
-      style={[styles.fill, { backgroundColor: theme.background }]}
-    >
-      <LegendList
-        alignItemsAtEnd
-        contentContainerStyle={styles.list}
-        {...(IOS ? { contentInsetAdjustmentBehavior: "automatic" as const } : {})}
-        data={rows}
-        estimatedItemSize={80}
-        initialScrollAtEnd
-        keyExtractor={(row) => row.key}
-        ListHeaderComponent={header}
-        maintainScrollAtEnd
-        onStartReached={loadOlder}
-        recycleItems={false}
-        renderItem={({ item }) =>
-          item.kind === "echo" ? (
-            <Bubble
-              note={
-                status === "working" && sentAs.get(item.text) === "queue" ? "Queued until the agent is free" : "Sent"
-              }
-            >
-              {item.text}
-            </Bubble>
-          ) : (
-            <MessageView message={item.message} />
-          )
-        }
-        style={styles.fill}
-      />
-      {archived ? null : (
-        <View style={[styles.composer, { borderTopColor: theme.separator, backgroundColor: theme.bar }]}>
-          {disconnected ? null : (
-            <Segment
-              onChange={(id) => setDelivery(id === "steer" ? "steer" : "queue")}
-              options={[
-                { id: "queue", label: "Queue" },
-                { id: "steer", label: "Steer" },
-              ]}
-              value={delivery}
-            />
-          )}
-          <View style={styles.compose}>
-            <TextInput
-              accessibilityLabel={`Message ${s.session.title}`}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!disconnected}
-              multiline
-              onChangeText={setText}
-              placeholder={delivery === "steer" ? "Steer the current turn" : "Message"}
-              placeholderTextColor={theme.faint}
-              style={[styles.input, { backgroundColor: theme.fill, color: theme.foreground }]}
-              value={text}
-            />
-            <Pressable
-              accessibilityLabel="Send"
-              accessibilityRole="button"
-              accessibilityState={{ disabled: blocked }}
-              disabled={blocked}
-              hitSlop={6}
-              onPress={() => {
-                tap()
-                send.mutate({ message: text.trim(), mode: delivery })
-              }}
-              style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
-            >
-              <Icon
-                color={theme.onTint}
-                name={{ ios: "arrow.up", android: "arrow_upward", web: "arrow_upward" }}
-                size={16}
-              />
-            </Pressable>
-          </View>
-        </View>
+    <Screen>
+      {isPending ? (
+        <Loading />
+      ) : (
+        <EmptyState
+          icon={ICONS.archive}
+          text="It is not on this computer, or it was archived."
+          title="This agent isn't here"
+        />
       )}
-    </KeyboardAvoidingView>
+    </Screen>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: { gap: 12, paddingBottom: 8 },
-  list: { padding: 16, gap: 12 },
-  message: { gap: 8, paddingVertical: 6 },
-  block: { paddingHorizontal: 16, paddingVertical: 11 },
-  mine: { alignItems: "flex-end", gap: 4 },
-  bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
-  bubbleText: { fontSize: 17, lineHeight: 22 },
-  composer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: BOTTOM,
-    gap: 8,
+  title: { alignItems: IOS ? "center" : "flex-start" },
+  status: { flexDirection: "row", alignItems: "center", gap: 5 },
+  head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  under: { position: "absolute", bottom: 0, left: 0, right: 0 },
+  older: { paddingVertical: space.md },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md },
+  centered: { textAlign: "center" },
+  sticky: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  dock: {
+    width: "100%",
+    maxWidth: READABLE_WIDTH,
+    alignSelf: "center",
+    paddingHorizontal: space.md,
+    paddingTop: space.sm,
   },
-  compose: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  input: {
-    flex: 1,
-    fontSize: 17,
-    minHeight: 36,
-    maxHeight: 140,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  send: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 })

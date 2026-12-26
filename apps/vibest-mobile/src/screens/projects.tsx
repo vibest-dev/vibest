@@ -1,85 +1,123 @@
-import { type ProjectPlace, useMachineSections } from "@vibest/app-api/project-data"
-import { agentInbox, firstInbox, INBOX_LABEL, type InboxGroup, inboxRank } from "@vibest/state/project-status"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect, useState } from "react"
+import { useGroups } from "@vibest/app-api/project-data"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { InboxGroup } from "@vibest/state/project-status"
+import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
+import { StyleSheet, View } from "react-native"
 
-import { useDisconnect } from "../connection.tsx"
+import { INBOX_TONE } from "../agent-row.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
+import { HeaderActions } from "../header-actions"
+import { type Home, inboxOfAgent, needYou } from "../home.ts"
+import { ICONS } from "../icon.tsx"
+import { useListPlace, useRowLink } from "../list-place.ts"
+import { ProjectMark, StatusPill } from "../marks.tsx"
+import { ProjectAgents } from "../project-agents.tsx"
+import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
-import { ListRow, Note, Screen, Section, StaleBanner, Status } from "../ui.tsx"
+import { useSearch } from "../search.ts"
+import { space } from "../theme.ts"
+import { EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 
-export const INBOX_TONE: Readonly<Record<InboxGroup, string>> = {
-  "needs-you": "warning",
-  done: "success",
-  working: "info",
-  idle: "idle",
+export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
+
+const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: number) => string }[] = [
+  { inbox: "needs-you", text: needYou },
+  { inbox: "working", text: (count) => `${count} working` },
+  { inbox: "done", text: (count) => `${count} finished` },
+]
+
+export const computersOf = (state: VibestState, group: ProjectGroup): string =>
+  group.members.flatMap((member) => environmentPlace(state, member.environmentId).label ?? []).join(", ")
+
+const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => {
+  const asks = home.asks.filter((item) => item.group.key === group.key)
+  const asking = new Set(asks.map(({ ask }) => ask.sessionId))
+  const away = new Set(home.away.map(({ environment }) => environment.environmentId))
+
+  const quiet = group.sessions.filter(
+    ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
+  )
+
+  const count = quiet.filter((each) => inboxOfAgent(each) === inbox).length
+
+  return inbox === "needs-you" ? count + asks.length : count
 }
 
-export function ProjectsScreen() {
-  const router = useRouter()
-  const navigation = useNavigation()
-  const disconnect = useDisconnect()
-  const sections = useMachineSections()
-  const [query, setQuery] = useState("")
-  const empty = sections.every((section) => section.places.length === 0)
-
-  useEffect(() => {
-    navigation.setOptions({
-      headerSearchBarOptions: {
-        placeholder: "Search projects",
-        hideWhenScrolling: true,
-        onChangeText: (event: { nativeEvent: { text: string } }) => setQuery(event.nativeEvent.text),
-      },
-    })
-  }, [navigation])
-
-  const groupOf = ({ group, member }: ProjectPlace): InboxGroup =>
-    firstInbox(
-      group.sessions
-        .filter(
-          (s) =>
-            s.session.environmentId === member.environmentId &&
-            s.session.projectId === member.project.project.projectId,
-        )
-        .map(agentInbox),
-    )
-
-  const wanted = query.trim().toLowerCase()
+function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly number[] }) {
+  const { state } = useHome()
+  const { environmentId, project } = group.members[0]!
+  const link = useRowLink(projectHref(environmentId, project.project.projectId))
+  const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
+  const pill = PILLS.find((_, i) => counts[i]! > 0)
 
   return (
-    <Screen>
-      <StaleBanner />
-      {empty ? <Note>Projects added with vibest show up here.</Note> : null}
-      {sections.map((section) => {
-        if (section.places.length === 0 && section.state === null) return null
-
-        const rows = section.places
-          .filter((place) => wanted === "" || place.group.label.toLowerCase().includes(wanted))
-          .map((place) => ({ place, inbox: groupOf(place) }))
-          .sort(
-            (a, b) => inboxRank(a.inbox) - inboxRank(b.inbox) || a.place.group.label.localeCompare(b.place.group.label),
-          )
-
-        return (
-          <Section footer={section.state ?? undefined} key={section.environmentId} title={section.name}>
-            {rows.map(({ place, inbox }) => {
-              const projectId = place.member.project.project.projectId
-
-              return (
-                <ListRow
-                  chevron
-                  key={`${place.member.environmentId}:${projectId}`}
-                  onPress={() => router.push(projectHref(place.member.environmentId, projectId))}
-                  title={place.group.label}
-                  trailing={<Status tone={INBOX_TONE[inbox]}>{INBOX_LABEL[inbox]}</Status>}
-                />
-              )
-            })}
-          </Section>
+    <ListRow
+      {...link}
+      chevron
+      label={group.label}
+      leading={<ProjectMark name={group.label} />}
+      subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
+      testID={`project-${group.label}`}
+      title={group.label}
+      trailing={
+        pill === undefined ? null : (
+          <View style={styles.pills}>
+            <StatusPill tone={INBOX_TONE[pill.inbox]}>{pill.text(counts[PILLS.indexOf(pill)]!)}</StatusPill>
+          </View>
         )
-      })}
-      <Section>
-        <ListRow onPress={disconnect} title="Disconnect" tone="destructive" />
-      </Section>
+      }
+    />
+  )
+}
+
+const FEW = 5
+
+export function ProjectsScreen() {
+  const { state, home } = useHome()
+  const beside = useListPlace() !== null
+  const groups = useGroups()
+  const refresh = useRefresh("lists", "attention")
+  const query = useSearch("Search projects")
+  const wanted = query.toLowerCase()
+
+  const shown = groups
+    .filter((group) => group.label.toLowerCase().includes(wanted))
+    .map((group) => ({ group, counts: PILLS.map(({ inbox }) => countOf(group, home, inbox)) }))
+    .sort(
+      (a, b) =>
+        Math.sign(b.counts[0]!) - Math.sign(a.counts[0]!) ||
+        Math.sign(b.counts[1]!) - Math.sign(a.counts[1]!) ||
+        a.group.label.localeCompare(b.group.label),
+    )
+
+  return (
+    <Screen onRefresh={refresh}>
+      <HeaderActions demo={useDemoExit()} />
+      <StaleBanner />
+      {groups.length === 0 && state.note === "" ? (
+        <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />
+      ) : null}
+      {groups.length > 0 && shown.length === 0 ? (
+        <EmptyState icon={ICONS.projects} title={`No project named “${query}”`} />
+      ) : null}
+      {beside ? (
+        shown.map(({ group, counts }) => (
+          <ProjectAgents few={FEW} group={group} key={group.key}>
+            <ProjectRow counts={counts} group={group} />
+          </ProjectAgents>
+        ))
+      ) : (
+        <Section inset={MARK_ROW_INSET}>
+          {shown.map(({ group, counts }) => (
+            <ProjectRow counts={counts} group={group} key={group.key} />
+          ))}
+        </Section>
+      )}
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  pills: { gap: space.xs, alignItems: "flex-end" },
+})

@@ -1,3 +1,4 @@
+import { hasForm, layout, surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import {
@@ -74,7 +75,6 @@ import { viewState } from "../../shared/view-state.ts"
 import { agentDetail, AgentQuestions, scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
-import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
 const PAGE_TOP = 2

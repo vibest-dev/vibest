@@ -1,92 +1,91 @@
-import { createContext, createElement, useContext, type ReactNode } from "react"
-import * as Native from "react-native"
-import { type ColorValue, Platform, useColorScheme } from "react-native"
+import { createContext, createElement, type ReactNode, useContext, useMemo } from "react"
+import { useColorScheme } from "react-native"
 
-export interface Theme {
+import { palette, type } from "./palette"
+import { GLASS, IOS } from "./platform.ts"
+import type { Palette, Tone } from "./theme-types.ts"
+
+export { type }
+
+export type { Tone }
+
+export type ToneName = "needs-you" | "working" | "done" | "error" | "idle"
+
+export interface Theme extends Palette {
   readonly dark: boolean
-  readonly background: ColorValue
-  readonly card: ColorValue
-  readonly foreground: ColorValue
-  readonly mutedForeground: ColorValue
-  readonly faint: ColorValue
-  readonly separator: ColorValue
-  readonly fill: ColorValue
-  readonly pressed: ColorValue
-  readonly bar: ColorValue
-  readonly tint: ColorValue
-  readonly onTint: ColorValue
-  readonly warning: ColorValue
-  readonly success: ColorValue
-  readonly info: ColorValue
-  readonly destructive: ColorValue
+  readonly tones: Readonly<Record<ToneName, Tone>>
+  readonly added: Tone
+  readonly removed: Tone
+  readonly warning: Tone["text"]
+  readonly success: Tone["text"]
+  readonly info: Tone["text"]
+  readonly destructive: Tone["text"]
 }
 
-const system = (name: string): ColorValue => Native.PlatformColor(name)
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
 
-const ios = (dark: boolean): Theme => ({
-  dark,
-  background: system("systemGroupedBackground"),
-  card: system("secondarySystemGroupedBackground"),
-  foreground: system("label"),
-  mutedForeground: system("secondaryLabel"),
-  faint: system("tertiaryLabel"),
-  separator: system("separator"),
-  fill: system("tertiarySystemFill"),
-  pressed: system("systemFill"),
-  bar: system("systemBackground"),
-  tint: system("systemBlue"),
-  onTint: "#ffffff",
-  warning: system("systemOrange"),
-  success: system("systemGreen"),
-  info: system("systemBlue"),
-  destructive: system("systemRed"),
-})
+export const radius = {
+  tile: IOS ? 9 : 12,
+  control: IOS ? 12 : 12,
+  group: GLASS ? 26 : IOS ? 12 : 20,
+  bubble: 20,
+  pill: 999,
+} as const
 
-const light: Theme = {
-  dark: false,
-  background: "#f2f2f7",
-  card: "#ffffff",
-  foreground: "#1c1b1f",
-  mutedForeground: "#5f5e66",
-  faint: "#8e8d94",
-  separator: "rgba(60,60,67,0.18)",
-  fill: "rgba(118,118,128,0.12)",
-  pressed: "rgba(118,118,128,0.2)",
-  bar: "#ffffff",
-  tint: "#3a5bd9",
-  onTint: "#ffffff",
-  warning: "#c25e00",
-  success: "#1b7f3b",
-  info: "#3a5bd9",
-  destructive: "#c62828",
+export const motion = { quick: 120, enter: 220, exit: 160 } as const
+
+export const READABLE_WIDTH = 720
+
+const ORANGE = {
+  light: { text: "#b34700", mark: "#f08c00", fill: "rgba(240,140,0,0.14)" },
+  dark: { text: "#ffb340", mark: "#ff9f0a", fill: "rgba(255,159,10,0.2)" },
 }
 
-const dark: Theme = {
-  dark: true,
-  background: "#000000",
-  card: "#1c1c1e",
-  foreground: "#f2f2f7",
-  mutedForeground: "#aeaeb2",
-  faint: "#76767c",
-  separator: "rgba(84,84,88,0.6)",
-  fill: "rgba(118,118,128,0.24)",
-  pressed: "rgba(118,118,128,0.36)",
-  bar: "#121212",
-  tint: "#8ea4ff",
-  onTint: "#0b1033",
-  warning: "#ffb454",
-  success: "#5fd47f",
-  info: "#8ea4ff",
-  destructive: "#ff6b6b",
+const BLUE = {
+  light: { text: "#1a56db", mark: "#2b7fff", fill: "rgba(43,127,255,0.12)" },
+  dark: { text: "#6cb0ff", mark: "#3d8bff", fill: "rgba(61,139,255,0.22)" },
 }
 
-const ThemeContext = createContext<Theme>(light)
+const GREEN = {
+  light: { text: "#00704e", mark: "#00a86b", fill: "rgba(0,168,107,0.13)" },
+  dark: { text: "#34d399", mark: "#10b981", fill: "rgba(16,185,129,0.2)" },
+}
+
+const RED = {
+  light: { text: "#c10007", mark: "#fb2c36", fill: "rgba(251,44,54,0.11)" },
+  dark: { text: "#ff7b7e", mark: "#ff4d55", fill: "rgba(255,77,85,0.2)" },
+}
+
+export const makeTheme = (dark: boolean): Theme => {
+  const base = palette(dark)
+  const shade = dark ? "dark" : "light"
+
+  return {
+    ...base,
+    dark,
+    tones: {
+      "needs-you": ORANGE[shade],
+      working: BLUE[shade],
+      done: GREEN[shade],
+      error: RED[shade],
+      idle: { text: base.mutedForeground, mark: base.faint, fill: base.fill },
+    },
+    added: GREEN[shade],
+    removed: RED[shade],
+    warning: ORANGE[shade].text,
+    success: GREEN[shade].text,
+    info: BLUE[shade].text,
+    destructive: RED[shade].text,
+  }
+}
+
+const ThemeContext = createContext<Theme>(makeTheme(false))
 
 export const useTheme = (): Theme => useContext(ThemeContext)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = useColorScheme() === "dark"
-  const value = Platform.OS === "ios" ? ios(scheme) : scheme ? dark : light
+  const dark = useColorScheme() === "dark"
+  const value = useMemo(() => makeTheme(dark), [dark])
 
   return createElement(ThemeContext.Provider, { value }, children)
 }

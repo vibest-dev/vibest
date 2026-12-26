@@ -1,0 +1,29 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /agent/00000000-0000-4000-8000-000000000002/prj_000000000003DemoDemoDemoDe/ses_000000000009DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "184 ms so far.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-computer
+- tapOn:
+    id: message
+- inputText: "And the second page"
+- tapOn:
+    id: send-or-stop
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible: "Send the waiting message now"
+    timeout: 10000
+- takeScreenshot: chat-computer-waiting
+- extendedWaitUntil:
+    visible: "Done: And the second page"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-computer-answered

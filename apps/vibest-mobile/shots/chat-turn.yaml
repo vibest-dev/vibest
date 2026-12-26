@@ -1,0 +1,71 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000028DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Nothing has been said.*"
+    timeout: 60000
+- tapOn:
+    id: message
+- inputText: "Say what the shop does when a card is refused"
+- tapOn:
+    id: send-or-stop
+    waitToSettleTimeoutMs: 200
+- takeScreenshot: chat-turn-working
+- extendedWaitUntil:
+    visible: "Done: Say what.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-turn-done
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /agent/00000000-0000-4000-8000-000000000002/prj_000000000003DemoDemoDemoDe/ses_000000000009DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "184 ms so far.*"
+    timeout: 60000
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "Stopped after .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-turn-stopped
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000030DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: ".*list of the provider.*"
+    timeout: 60000
+- tapOn:
+    id: message
+- inputText: "/"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-commands
+- tapOn: "Command compact.*"
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "The conversation was compacted"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-command-done
+- tapOn:
+    id: message
+- inputText: "Write down what the shop does when a card is refused, first for the person who pays, then for the person who packs the order, and then for the person who answers the mail, and say for each of them what they see, what they can do about it, and how long it takes until the order goes out after all"
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: "Done: Write down.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-turn-long

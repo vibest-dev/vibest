@@ -12,10 +12,12 @@ import { App, createAppRouter, toasts } from "./app.tsx"
 const runtime = ManagedRuntime.make(browserLayer({ expired: () => live.signedOut() }))
 const api = promiseApi(runtime)
 const queryClient = newQueryClient()
-const live = new LiveStore(api, invalidateFor(queryClient))
+const live = new LiveStore(api)
 const root = document.getElementById("app")
 
 applyStoredTheme()
+
+live.events.on(invalidateFor(queryClient))
 
 void live.start()
 

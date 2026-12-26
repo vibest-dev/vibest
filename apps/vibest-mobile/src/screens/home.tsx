@@ -1,0 +1,107 @@
+import { useRouter } from "expo-router"
+
+import { AgentRow } from "../agent-row.tsx"
+import { AgentSearch } from "../agent-search.tsx"
+import { ComputerStrip } from "../computer-strip.tsx"
+import { useDemoExit } from "../demo-mark.tsx"
+import { HeaderActions } from "../header-actions"
+import type { AgentLine } from "../home.ts"
+import { ICONS } from "../icon.tsx"
+import { LastSeen } from "../last-seen-section.tsx"
+import { useNow } from "../now.ts"
+import { IOS } from "../platform.ts"
+import { useRefresh } from "../refresh.ts"
+import { newAgentHref, SETTINGS } from "../routes.ts"
+import { useSearch } from "../search.ts"
+import { Button, Callout, EmptyState, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
+import { AskRow } from "./attention.tsx"
+import { ADD_PROJECT } from "./projects.tsx"
+
+const FEW = 5
+
+function Overview({ now, onStart }: { now: number; onStart: () => void }) {
+  const { state, home, loading } = useHome()
+  const [earlier, moreEarlier] = useSome(home.earlier, FEW)
+
+  const rows = (lines: readonly AgentLine[], old = false) =>
+    lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
+
+  const nothing = state.sessions.length === 0
+  const calm = !nothing && state.note === "" && !loading && home.needsYou.length + home.loose.length === 0
+
+  return (
+    <>
+      {nothing && state.note === "" ? (
+        <EmptyState
+          icon={ICONS.agents}
+          text={
+            state.projects.length === 0
+              ? ADD_PROJECT
+              : "Give an agent its first task. It works on your computer, and you follow it from here."
+          }
+          title={state.projects.length === 0 ? "No projects yet" : "No agents yet"}
+        >
+          {state.projects.length === 0 ? null : (
+            <Button icon={ICONS.add} onPress={onStart}>
+              New agent
+            </Button>
+          )}
+        </EmptyState>
+      ) : null}
+      {calm ? <Callout icon={ICONS.answered} title="Nothing needs you" tone="done" /> : null}
+      {home.needsYou.length + home.loose.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Needs you">
+          {home.loose.map((item) => (
+            <AskRow item={item} key={item.ask.attentionId} now={now} />
+          ))}
+          {rows(home.needsYou)}
+        </Section>
+      )}
+      {home.working.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Working">
+          {rows(home.working)}
+        </Section>
+      )}
+      {home.finished.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Finished">
+          {rows(home.finished)}
+        </Section>
+      )}
+      {home.earlier.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Earlier">
+          {rows(earlier)}
+          {moreEarlier}
+        </Section>
+      )}
+      {home.away.map(({ environment, agents }) => (
+        <LastSeen environment={environment} key={environment.environmentId} now={now}>
+          {rows(agents.slice(0, FEW), true)}
+        </LastSeen>
+      ))}
+    </>
+  )
+}
+
+export function HomeScreen() {
+  const router = useRouter()
+  const refresh = useRefresh("lists", "attention")
+  const now = useNow()
+  const query = useSearch("Search agents")
+  const start = () => router.push(newAgentHref())
+
+  return (
+    <>
+      <HeaderActions
+        demo={useDemoExit()}
+        left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
+        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start } : undefined}
+      />
+      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+        {query === "" ? <ComputerStrip /> : null}
+        <StaleBanner />
+        {query === "" ? <Overview now={now} onStart={start} /> : <AgentSearch now={now} query={query} />}
+      </Screen>
+    </>
+  )
+}
