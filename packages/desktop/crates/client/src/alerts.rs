@@ -31,7 +31,7 @@ pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec
         let mut known = before.state.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
         let another = || asks_another(before, after, session).then_some(News::NeedsYou);
-        let news = news_of(was, session).filter(|news| session.parent.is_none() || is_question(*news, session));
+        let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
         Some((news.or_else(another)?, session))
     };
     let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
