@@ -23,11 +23,15 @@ def of(prefix, all=None):
     keys = [k for k in all if k.startswith((prefix + "terminal:", prefix + "session:"))]
     return {k[len(prefix):]: [round(n) for n in all[k]["bounds"]] for k in keys}
 def row(): t = of("tab-"); return sorted(t, key=lambda k: t[k][0])
+def descendants(node):
+    for child in node.get('children') or []:
+        yield child
+        yield from descendants(child)
 def panes(all=None):
     # The panel owns the tab row; its current terminal only occupies the body.
     return {child["key"][5:]: [round(n) for n in panel["bounds"]]
             for key, panel in (all or page()).items() if key.startswith("terminal-panel-")
-            for child in panel["children"] if (child.get("key") or "").startswith(("pane-terminal:", "pane-session:"))}
+            for child in descendants(panel) if (child.get("key") or "").startswith(("pane-terminal:", "pane-session:"))}
 def keyboard():
     def walk(node, pane):
         key = node.get("key") or ""
@@ -108,7 +112,6 @@ def in_row(key):
     return at(r, 0.3)
 def put(key, by, side_): start = in_row(key); return drag(start, side(by, side_))
 def show(key): x, y = in_row(key); events({"type": "tap", "x": x, "y": y})
-def called(p): return at(bounds("project-name-" + p), 0.5)
 
 if len(sys.argv) > 2 and sys.argv[1] == "again":
     old = json.load(open(sys.argv[2])); names = old["names"]
@@ -138,7 +141,7 @@ if sys.argv[1:] == ["looks"]:
             drag(start, (start[0] + bounds("panel-bar")[2] - width - 1, start[1]))
         a = page(); bar = bounds("panel-bar", a); first = bounds("tab-overview", a)
         tell("Overview first, project named once in its card at " + str(width or "normal"),
-             lambda: (not width or abs(bar[2]-width)<=1) and first[0]==bar[0]+6
+             lambda: (not width or abs(bar[2]-width)<=1) and first[0]==bar[0]+8
              and bounds("context-project",a)[1]<bounds("context-machine",a)[1]
              and any(n.get("name")==ONE for n in a["context-project"]["children"])
              and "context-folder" not in a, str(bar))
@@ -181,7 +184,7 @@ def grip(k):
 def panel_order(s,k,where):
     a,b=panes()[s],panes()[k]; i=int(where in ('bottom','top')); j=1-i
     if where in ('bottom','right'): a,b=b,a
-    return abs(b[i]-a[i]-a[2+i]-6)<=1.1 and abs(a[j]-b[j])<1 and abs(a[2+i]-b[2+i])<2
+    return abs(b[i]-a[i]-a[2+i]-8)<=1.1 and abs(a[j]-b[j])<1 and abs(a[2+i]-b[2+i])<2
 names={}
 if sys.argv[1:2]==['old']:
     old=sys.argv[2]; _,_,(k,l,m)=json.load(open(SHOTS+"/ids.json"))
@@ -191,6 +194,19 @@ if sys.argv[1:2]==['old']:
 tap("project-"+SHOP)
 LINE=[k for k in get_tabs() if k.startswith('terminal:')][:3]; S1,S2,S3=LINE
 names=dict(zip(LINE,['A','B','C']));show(S1)
+if sys.argv[1:2]==['style']:
+    theme=sys.argv[2]
+    def toggle(shift,visible):
+        before=keyboard(); key='panel' if shift else 'sidebar'
+        events({'type':'key','name':'b','logo':True,'shift':shift})
+        tell(theme+' shortcut: '+key+(' opens' if visible else ' closes')+' without stealing the keyboard',lambda:(bounds(key)[2]>0)==visible and keyboard()==before and before is not None)
+    shot_tree(theme+'-one-open')
+    toggle(True,False); shot_tree(theme+'-one-closed')
+    toggle(False,False); shot_tree(theme+'-one-alone'); toggle(False,True)
+    put(S2,S1,'right'); put(S3,S2,'bottom')
+    tell(theme+' eight points around and between all three panes',lambda:len(panes())==3 and panel_order(S3,S2,'bottom') and abs(panes()[S2][0]-panes()[S1][0]-panes()[S1][2]-8)<=1 and panes()[S1][1]==8 and sum(panes()[S1][1::2])==832 and sum(panes()[S2][::2])==1392)
+    shot_tree(theme+'-three-closed'); toggle(True,True); shot_tree(theme+'-three-open')
+    print(theme,'style:',failed,'failed');sys.exit(failed)
 if sys.argv[1:]==['agents']:
     menu('tab-'+S2,'tab-menu-open-below'); tap('new-session-1'); tap('harness-pi'); time.sleep(4)
     agent=next(k for k in panes() if k.startswith('session:')); names[agent]='Pi'
@@ -212,7 +228,7 @@ tell('one panel with three tabs',lambda:len(rows())==1 and keyboard()==S1)
 tap('toggle-panel'); shot_tree('start')
 for i,where in enumerate(['left','right','top','bottom']):
     put(S2,S1,where)
-    tell('tab to the '+where+' makes a rounded panel, six apart',lambda: panel_order(S2,S1,where) and len(rows())==2 and keyboard()==S2)
+    tell('tab to the '+where+' makes a rounded panel, eight apart',lambda: panel_order(S2,S1,where) and len(rows())==2 and keyboard()==S2)
     shot_tree('drag-'+where)
     dest=side(S1,'middle') if i%2==0 else at(bounds('tab-'+S1),.4)
     drag(tab(S2),dest)
@@ -224,7 +240,7 @@ drag(grip(S2),side(S1,'middle'));tell('drop in the middle exchanges panels',lamb
 drag(grip(S2),side(S1,'middle'))
 tap('pane-zoom-'+S2); tell('maximize this panel',lambda: list(panes())==[S2]);shot('maximized')
 tap('pane-zoom-'+S2); tell('restore both panels',lambda:panel_order(S2,S1,'bottom'))
-a=panes()[S1]; gap=(a[0]+a[2]*.4,a[1]+a[3]+3); drag(gap,(gap[0],gap[1]+45));tell('resize the terminal panels',lambda:panes()[S1][3]>a[3]+35)
+a=panes()[S1]; gap=(a[0]+a[2]*.4,a[1]+a[3]+4); drag(gap,(gap[0],gap[1]+45));tell('resize the terminal panels',lambda:panes()[S1][3]>a[3]+35)
 menu('tab-'+S2,'tab-menu-open-below');time.sleep(1);shot_tree('alone-opens-terminal')
 S4=next(k for k in panes() if k not in LINE); names[S4]='new'
 tell('Open below on an only tab starts another terminal',lambda:over(S2,S4,panes()) and keyboard()==S4)
@@ -248,8 +264,8 @@ events({'type':'key','name':'Escape'});release(point)
 tell('Escape leaves both projects as they were',lambda:panes()==old and not shade() and 'cannot-drop' not in page())
 dest=side(D,'middle'); seen=drag(at(bounds('tab-issues'),.35),dest,False)
 tell('a right-side tab over a terminal gets the same refusal',lambda: not seen and 'cannot-drop' in page());release(dest)
-drag(called(DOCS),at(projects()[ONE],.5,.5)); tell('move project by name, including all its panels',lambda:before(D,S1,panes()) and len(rows())==4)
-drag(called(DOCS),at(projects()[ONE],.5,.5)); click(panes()[S1]);drag(at(bounds('tab-issues'),.3),at(places()['0'],.5,.92)); r=places()
+drag(sidebar(DOCS),at(projects()[ONE],.5,.5)); tell('move project from its sidebar row, including all its panels',lambda:before(D,S1,panes()) and len(rows())==4)
+drag(sidebar(DOCS),at(projects()[ONE],.5,.5)); click(panes()[S1]);drag(at(bounds('tab-issues'),.3),at(places()['0'],.5,.92)); r=places()
 tell('right side splits independently',lambda:len(r)==2 and right()==[ONE]);click(panes()[D]);tell('other project keeps an undivided right side',lambda:right()==[TWO] and len(places())==1)
 click(panes()[S1]); tell('returning brings both pages back',lambda:right()==[ONE] and places()==r)
 shot_tree('all-three-dark');json.dump({'all':all_of(),'names':names},open(os.environ['LEFT'],'w'))

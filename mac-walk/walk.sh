@@ -70,6 +70,9 @@ setInterval(() => {}, 1e9)' > /tmp/split-model.log 2>&1 < /dev/null &)
     echo "WORLD DONE"
     ;;
   trial)
+    for theme in dark light; do
+      client "$theme"; walk "style-$theme" "$HERE/trial.py" style "$theme"
+    done
     export LEFT=/tmp/split-trial.json
     client dark; walk "$1-dark" "$HERE/trial.py"; client light keep; walk "$1-light" "$HERE/trial.py" again $LEFT
     ;;
