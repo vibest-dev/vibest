@@ -1,0 +1,53 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/view.ts
+  s_d8cf4e104e0cca::t_e7a73e32bb3017 4,32,67-68
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_d8cf4e104e0cca::t_9c464006ff4a6f 5,14
+  s_d8cf4e104e0cca::t_a6fa6e6413683a 45
+apps/vibest-herdr-app-layout/README.md
+  s_d8cf4e104e0cca::t_ec9811b8bebfc5 182,184
+  s_d8cf4e104e0cca::t_8f99b1bd0374ab 183
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/agents-panel.ts
+  s_d8cf4e104e0cca::t_20b05d3598818f 73-79,100-110,133-143
+  s_d8cf4e104e0cca::t_141dde653cbbad 3,82
+  s_d8cf4e104e0cca::t_ba0059aa0ffa66 2
+  s_d8cf4e104e0cca::t_51b7571345a7c6 18,89-92,127
+  s_d8cf4e104e0cca::t_338dcb7f4b3bf7 4,169,180
+  s_d8cf4e104e0cca::t_292d781dee7cf9 22,40,81,93,121,166,187
+packages/state/src/panel-data.ts
+  s_d8cf4e104e0cca::t_20b05d3598818f 14,130-132
+  s_d8cf4e104e0cca::t_06af5f3256de9b 88,93,95-96,100-102,112,117,135
+  s_d8cf4e104e0cca::t_f4858ae352ff35 19,79-87,89-92,94,97-99,103-111,113-116,118-129,133-134,136
+  s_d8cf4e104e0cca::t_7918e15aed9777 137
+packages/state/test/project-focus.test.ts
+  s_d8cf4e104e0cca::t_d679c918d78a7f 84-89
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/index.ts
+  s_d8cf4e104e0cca::t_ba0059aa0ffa66 196-203
+  s_d8cf4e104e0cca::t_0188b1d84045c2 2,4,13,16,214,241
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/inspector-types.ts
+  s_d8cf4e104e0cca::t_54eacf2591052e 2,13
+packages/state/src/project-focus.ts
+  s_d8cf4e104e0cca::t_7c778c1a878d11 120,127,130
+  s_d8cf4e104e0cca::t_d679c918d78a7f 121-126
+packages/state/test/panel-data.test.ts
+  s_d8cf4e104e0cca::t_20b05d3598818f 330-335
+  s_d8cf4e104e0cca::t_ba0059aa0ffa66 317-321,325-326
+  s_d8cf4e104e0cca::t_485a52bc7a3aac 322,324
+  s_d8cf4e104e0cca::t_ce301a95c50717 7,25,310-316,323,327-329,336-342
+  s_d8cf4e104e0cca::t_730482974aaa46 343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6056bf32355156fb691e247648db5ed3088329e6",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
