@@ -25,8 +25,6 @@ const (
 	defaultHerdrReleasesURL = "https://releases.herdr.dev"
 	hcInstallScript         = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
 	noRuntimeHelp           = "no terminal runtime is installed. Install herdr-core with " + hcInstallScript + ", or install Rex or Herdr, then run vibest again"
-	hcPollInterval          = 250 * time.Millisecond
-	hcReadyTimeout          = 15 * time.Second
 	installerFetchTimeout   = 30 * time.Second
 )
 
@@ -187,10 +185,11 @@ func exitCodeOf(err error) int {
 	return -1
 }
 
-func runShown(file string, args ...string) int {
-	command := exec.Command(file, args...)
-	command.Stdout, command.Stderr = os.Stdout, os.Stderr
-	return exitCodeOf(command.Run())
+func withOutput(failed error, output []byte) error {
+	if len(output) == 0 {
+		return failed
+	}
+	return fmt.Errorf("%w\n%s", failed, bytes.TrimSuffix(output, []byte("\n")))
 }
 
 func ensureRuntime(client *api.Client, kind string, env HostEnv) error {
@@ -204,21 +203,10 @@ func ensureRuntime(client *api.Client, kind string, env HostEnv) error {
 	if hc == "" {
 		return errors.New(launchFailed("herdr-core is not running and no hc was found to start it"))
 	}
-	if runShown(hc, "server", "start") != 0 {
-		return errors.New(launchFailed(hc + " server start failed"))
+	if output, err := exec.Command(hc, "server", "start").CombinedOutput(); err != nil {
+		return withOutput(errors.New(launchFailed(hc+" server start failed")), output)
 	}
-	deadline := time.Now().Add(hcReadyTimeout)
-	for {
-		online, err := hcOnline(client)
-		if err != nil || online {
-			return err
-		}
-		now := time.Now()
-		if !now.Before(deadline) {
-			return errors.New(launchFailed("herdr-core did not answer after " + hc + " server start"))
-		}
-		time.Sleep(min(hcPollInterval, deadline.Sub(now)))
-	}
+	return nil
 }
 
 func installFailed(detail string) error {
@@ -254,11 +242,7 @@ func runInstallerScript(script []byte, env HostEnv) error {
 	if err == nil {
 		return nil
 	}
-	failed := installFailed("exit " + strconv.Itoa(exitCodeOf(err)))
-	if len(output) == 0 {
-		return failed
-	}
-	return fmt.Errorf("%w\n%s", failed, bytes.TrimSuffix(output, []byte("\n")))
+	return withOutput(installFailed("exit "+strconv.Itoa(exitCodeOf(err))), output)
 }
 
 func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {

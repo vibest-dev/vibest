@@ -65,7 +65,7 @@ describe("project archive", () => {
   )
 
   test(
-    "a project with only exited unarchived sessions archives without force, pauses automations and lists each dirty worktree it keeps once, never the repository",
+    "a project with only exited unarchived sessions archives without force, pauses automations and lists each worktree it cannot save once, never the repository",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const git = yield* FakeGit
@@ -95,6 +95,7 @@ describe("project archive", () => {
 
       yield* git.checkout(childWorktree, {
         state: { branch: "feat/wip", pushed: false, saved: false, why: "1 uncommitted change" },
+        refuseSave: "cannot write ref",
       })
 
       const sharing = yield* entry["server.session"]["session.run"]({
@@ -115,7 +116,7 @@ describe("project archive", () => {
         {
           sessionId: result.archivedSessionIds.findLast((id) => id !== entryId)!,
           path: childWorktree,
-          reasons: ["worktree kept: 1 uncommitted change"],
+          reasons: ["worktree kept: git refused: cannot write ref"],
         },
       ])
       assert.isTrue(yield* fs.exists(childWorktree))

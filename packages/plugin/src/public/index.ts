@@ -1,4 +1,4 @@
-export { PluginContext, Session } from "@vibest/schema"
+export { Generate, PluginContext, Session } from "@vibest/schema"
 
 export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type PluginOptions } from "./failures.ts"
 

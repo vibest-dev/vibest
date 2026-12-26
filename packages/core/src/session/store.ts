@@ -25,6 +25,7 @@ import {
   type RunBefore,
 } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { identifierSequence } from "../identifier.ts"
 import {
   acceptableIds,
@@ -48,7 +49,7 @@ import { Projectors } from "../reactor.ts"
 import { ofRemote, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
-import { carrierSql } from "./sql-carrier.ts"
+import { carrierSql, type RootHandoff } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
@@ -72,12 +73,6 @@ export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
-
-export type RootHandoff = {
-  readonly text: string
-  readonly resume: string | undefined
-  readonly atLaunch: boolean
-}
 
 type FirstSent = Pick<Parameters<typeof queueInbox>[2], "sender" | "request">
 
@@ -172,7 +167,7 @@ export const make = Effect.gen(function* () {
     )
 
   const environmentId = yield* pinnedOwner(sql)
-  const edges = sessionEdges(sql, bus, environmentId)
+  const { notifyLinks, ...edges } = sessionEdges(sql, bus, environmentId, yield* Harnesses.Service)
   const carrier = carrierSql(sql, bus, sessionLive, session)
   const queries = sessionReads(sql, environmentId)
 
@@ -273,15 +268,19 @@ export const make = Effect.gen(function* () {
               if (seen.has(key)) return Effect.void
               seen.add(key)
 
+              const target = { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) }
+
               return publish(
                 SessionEvent.Linked,
                 {
                   sessionId: Session.Id.make(from),
                   from: { environmentId, sessionId: Session.Id.make(from) },
-                  to: { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) },
+                  to: target,
                 },
                 { at: row.createdAt },
-              ).pipe(Effect.asVoid)
+              ).pipe(
+                Effect.andThen(from === row.id || from === parentSessionId ? Effect.void : notifyLinks(from, [target])),
+              )
             }
 
             if (parentSessionId !== undefined) {
@@ -996,5 +995,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node, Harnesses.node],
 })

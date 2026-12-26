@@ -10,6 +10,12 @@ import { openExecution, type sessionSql } from "./sql.ts"
 
 export type CarrierChoice = Omit<SessionEvent.HandedOff["data"], "sessionId">
 
+export type RootHandoff = {
+  readonly text: string
+  readonly resume: string | undefined
+  readonly atLaunch: boolean
+}
+
 export const carrierSql = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,

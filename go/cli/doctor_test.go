@@ -234,7 +234,7 @@ func doctorRoutes(version string) map[string]string {
 	}
 }
 
-func runDoctorAgainst(t *testing.T, routes map[string]string) outcome {
+func runDoctorAgainst(t *testing.T, routes map[string]string, args ...string) outcome {
 	t.Helper()
 	h := harnessWithHomeAndWorkdir(t)
 	startScriptedServer(t, h.home, func(method, path, _ string) (int, string) {
@@ -243,7 +243,7 @@ func runDoctorAgainst(t *testing.T, routes map[string]string) outcome {
 		}
 		return 404, "{}"
 	})
-	out := h.run(t, []string{"doctor"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, append([]string{"doctor"}, args...), "PATH=/usr/bin:/bin")
 	if h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
@@ -265,6 +265,11 @@ func TestDoctorCountsAnUnansweredCheckAsAnIssue(t *testing.T) {
 	clean := runDoctorAgainst(t, routes)
 	if clean.Code != 0 || clean.Stderr != "" || !strings.Contains(clean.Stdout, "\nConcurrency: at most 1 live harness process in this environment\n") || !strings.HasSuffix(clean.Stdout, "\n\n✔ No issues found.\n") {
 		t.Fatalf("%+v", clean)
+	}
+
+	verbose := runDoctorAgainst(t, routes, "--verbose")
+	if verbose.Code != 1 || !strings.Contains(verbose.Stdout, "\nRequests since vibestd started (most frequent)\nnot checked: vibestd did not list recent requests. Fix: vibest server restart\n") || !strings.HasSuffix(verbose.Stdout, "\n\n✘ 1 issue: requests not checked. Run the Fix lines above.\n") {
+		t.Fatalf("%+v", verbose)
 	}
 }
 

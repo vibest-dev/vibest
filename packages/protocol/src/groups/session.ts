@@ -1,5 +1,4 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { Chat } from "@vibest/schema/chat"
 import { Entry } from "@vibest/schema/entry"
 import {
   Environment,
@@ -12,6 +11,7 @@ import {
   EnvironmentNotFound,
 } from "@vibest/schema/environment"
 import { Event } from "@vibest/schema/event"
+import { HarnessState } from "@vibest/schema/harness-state"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionPrefix } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
@@ -277,7 +277,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: { [ENVIRONMENT_ID_HEADER]: Schema.optional(Environment.Id) },
     payload: Session.SendInput,
     success: Session.Ack,
-    error: [...PROCESS_ERRORS, RequestConflict, Session.FilesTooLarge],
+    error: [...PROCESS_ERRORS, RequestConflict, Session.FilesTooLarge, HarnessState.CommandNeedsTerminal],
   })
     .middleware(AdmissionMiddleware)
     .pipe(
@@ -381,9 +381,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Archive session", "owner", {
         cli: {
           command: "archive",
-          brief: "End one or more sessions for good and remove their clean worktrees",
+          brief: "End one or more sessions for good and remove their worktrees",
           about:
-            "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
+            "End one or more sessions for good. Closes each terminal. Saves unsaved work in refs/vibest/<session id> for 90 days before removing the worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           args: ["sessionId"],
           repeat: "sessionId",
           fields: {
@@ -463,9 +463,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
       description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),
   ),
-  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/message/:messageId", {
+  HttpApiEndpoint.delete("experimental.session.inboxCancel", "/api/experimental/session/:sessionId/inbox/:messageId", {
     params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
-    success: Session.TakenBack,
+    success: Session.InboxCancelled,
     error: [Forbidden, SessionNotFound, Session.MessageNotWaiting, ...LINE_ERRORS],
   }).pipe(
     described("Take back a message that waits for a session", "user", {
@@ -495,25 +495,45 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.chat", "/api/experimental/session/:sessionId/chat", {
+  HttpApiEndpoint.get("experimental.session.model", "/api/experimental/session/:sessionId/model", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Chat.Info,
+    success: HarnessState.Model,
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
-    described("Get a session's model, effort, context and commands", "user", {
+    described("Get the model and effort a session uses", "user", {
       description:
-        "What the running harness reports: the model and effort in use, how full the context is, the commands and skills that can be finished in the chat, and what became of the changes asked of it. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
+        "What the running harness reports; of a harness that reports nothing, or does not run, the model it was started with. session.model.changed on event.subscribe says when to read again.",
     }),
   ),
-  HttpApiEndpoint.post("experimental.session.control", "/api/experimental/session/:sessionId/chat", {
+  HttpApiEndpoint.post("experimental.session.switchModel", "/api/experimental/session/:sessionId/model", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    payload: Chat.Control,
-    success: Chat.Asked,
-    error: [Forbidden, SessionNotFound, Chat.ControlNotOffered, ...LINE_ERRORS],
+    payload: HarnessState.ModelChoice,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, HarnessState.ModelNotSwitched, ...LINE_ERRORS],
   }).pipe(
-    described("Change a running session's model or effort, or run a command of its harness", "user", {
+    described("Switch a running session's model and effort", "user", {
       description:
-        "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
+        "Answers once the harness has switched, or with its reason why not. For another effort, give the present provider and model with it. harness.models lists the models.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.contextUsage", "/api/experimental/session/:sessionId/context/usage", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: HarnessState.ContextUsage,
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Get how full a session's context is", "user", {
+      description:
+        "null when the harness does not report it. session.context.changed on event.subscribe says when to read again.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.commandList", "/api/experimental/session/:sessionId/command", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionCommandPage", HarnessState.Command),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("List the commands and skills of a session's harness", "user", {
+      description:
+        "A message of the person to session.send whose first word is / and the name of one of them runs it, once the turn has ended; one with terminal is refused. session.command.changed on event.subscribe says when to read again.",
     }),
   ),
 )

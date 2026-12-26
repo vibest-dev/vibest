@@ -269,7 +269,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
   {
     id: "G20",
     title:
-      "the shipped idle-stop plugin, once vibest.idle-stop is added to vibest.json with a short idleMinutes, stops a subagent idle that long, recorded as stopped by the plugin, and sends its creator one message from the plugin saying how to resume or archive it; a subagent with an open execution and the root session keep running",
+      "idle-stop silently stops an idle subagent and archives it after its issue closes; both actions name the plugin, and the busy agent and root keep running",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -284,14 +284,13 @@ const idleStopChecks: ReadonlyArray<Check> = [
           id,
         )[0]
 
-      const idleMessages = (recipient: string, about: string) =>
-        rows<{ content: string; status: string }>(
+      const actorOf = (id: string, type: string) =>
+        rows<{ data: string }>(
           w,
-          "SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_type = 'plugin' AND sender_plugin = ? AND text LIKE ?",
-          recipient,
-          IDLE_STOP,
-          `%(${about})%`,
-        )
+          "SELECT data FROM event WHERE aggregate_id = ? AND type = ? ORDER BY seq DESC LIMIT 1",
+          id,
+          type,
+        ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
 
       try {
         const m = await piEntry(w, "idle-stop", entryModel.url)
@@ -302,34 +301,29 @@ const idleStopChecks: ReadonlyArray<Check> = [
         await completed(w, quiet)
         await until("the busy subagent's model call held", () => busyModel.held() > 0, 60_000)
 
-        await configurePlugins(w, (list) => [...list, { plugin: IDLE_STOP, options: { idleMinutes: 0.05 } }])
+        await configurePlugins(w, (list) => [
+          ...list,
+          { plugin: IDLE_STOP, options: { idleMinutes: 0.05, archiveHours: 0.001 } },
+        ])
         await until("the idle subagent stopped", () => processOf(quiet)?.reason === "stopped", 60_000)
 
-        const by = rows<{ data: string }>(
-          w,
-          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.3' ORDER BY seq DESC LIMIT 1",
-          quiet,
-        ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
-
-        expect(
-          JSON.stringify(by) === JSON.stringify({ type: "plugin", plugin: IDLE_STOP }),
-          `stopped by ${JSON.stringify(by)}`,
-        )
+        const actor = JSON.stringify({ type: "plugin", plugin: IDLE_STOP })
+        expect(JSON.stringify(actorOf(quiet, "process.ended.3")) === actor, "stopped by idle-stop")
+        await w.ok(["issue", "create", "Quiet work", "--session", quiet, "--status", "done"], { cwd: m.repo })
         await until(
-          "the root session's model saw the idle-stop message",
-          () => seen(entryModel).includes(`<plugin>${IDLE_STOP}</plugin>`) && seen(entryModel).includes(quiet),
+          "the stopped subagent archived by idle-stop",
+          () => JSON.stringify(actorOf(quiet, "session.archived.3")) === actor,
           60_000,
         )
-        await Bun.sleep(5_000)
-        const told = idleMessages(entryId, quiet)
 
-        expect(
-          told.length === 1 &&
-            told[0]!.content.includes("was idle for 0.05 minutes and was stopped") &&
-            told[0]!.content.includes("vibest send") &&
-            told[0]!.content.includes("vibest archive"),
-          `messages about ${quiet}: ${JSON.stringify(told)}`,
+        const told = rows(
+          w,
+          "SELECT id FROM inbox WHERE recipient_session_id = ? AND sender_plugin = ?",
+          entryId,
+          IDLE_STOP,
         )
+
+        expect(told.length === 0, "idle-stop sent no message to the creator")
         expect(processOf(busy)?.reason === null, `the busy subagent's process ended ${processOf(busy)?.reason}`)
         expect(processOf(entryId)?.reason === null, `the root session's process ended ${processOf(entryId)?.reason}`)
       } finally {

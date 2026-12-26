@@ -150,18 +150,13 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
 }
 
 #[test]
-fn an_open_attention_item_changes_nothing_in_the_conversation() {
+fn an_open_attention_item_changes_nothing_on_the_tab_and_in_the_conversation() {
     let mut groups = groups();
     for status in [AgentStatus::Idle, AgentStatus::Working, AgentStatus::Blocked] {
         let agent = &mut groups[0].sessions[0];
         agent.status = status;
         agent.session.needs = Some(Some(SessionNeeds::Answer));
-        let shown = pane_status(&groups, None, &pane(1));
-        assert_eq!(
-            shown,
-            Some(AgentStatus::Blocked),
-            "the tab says that it needs the person"
-        );
+        assert_eq!(pane_status(&groups, None, &pane(1)), Some(status));
         assert_eq!(agent_status(&groups, &pane(1)), Some(status));
     }
 }

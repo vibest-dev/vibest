@@ -33,6 +33,7 @@ import { SessionStore, requireSession } from "./store.ts"
 export * as Archive from "./archive.ts"
 
 export type ArchiveOptions = {
+  readonly idleSinceAt?: number
   readonly keepWorktree?: boolean | undefined
   readonly actor?: Actor | undefined
   readonly yes?: boolean | undefined
@@ -63,6 +64,11 @@ export const make = Effect.gen(function* () {
   const release = (id: Session.Id) =>
     sessionStore.getSession(id).pipe(Effect.flatMap((row) => sessionLive.release(id, sessionEnded(row))))
 
+  const activeSince = (session: SessionRow, since: number) =>
+    session.lastActiveAt > since || session.openExecution !== null
+      ? Effect.succeed(true)
+      : inboxStore.waitingOn(session.id)
+
   const archiveOwned = (id: Session.Id, options: ArchiveOptions) =>
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
@@ -80,7 +86,17 @@ export const make = Effect.gen(function* () {
       const h = session.process === null ? undefined : yield* live(session)
       const owned = terminalOf(session)?.target
       const reasons: Array<string> = []
-      const execution = yield* sessionStore.openExecution(id)
+      const execution = session.openExecution?.id
+
+      if (
+        options.idleSinceAt !== undefined &&
+        (archived(session) ||
+          session.asks ||
+          session.status === "blocked" ||
+          (yield* activeSince(session, options.idleSinceAt)) ||
+          (h !== undefined && owned !== undefined && busy(yield* agentState(h, owned))))
+      )
+        return yield* new SessionBusy({ sessionId: id, message: `${id} is not idle` })
 
       if (execution !== undefined && h !== undefined && owned !== undefined) {
         reasons.push(
@@ -161,16 +177,10 @@ export const make = Effect.gen(function* () {
         const terminal = terminalOf(session)?.target
 
         if (terminal === undefined) return { stopped: false, message: `${id} is not running; a message resumes it` }
-        const execution = yield* sessionStore.openExecution(id)
+        const execution = session.openExecution?.id
         const state = stateOf(yield* agentState(h, terminal)) ?? "unknown"
 
-        if (
-          idleSince !== undefined &&
-          (session.lastActiveAt > idleSince ||
-            execution !== undefined ||
-            busy(state) ||
-            (yield* inboxStore.waitingOn(id)))
-        )
+        if (idleSince !== undefined && (busy(state) || (yield* activeSince(session, idleSince))))
           return { stopped: false, message: `${id} is not idle; it keeps running` }
         const working = yield* sessionStore.executionTaken(id)
         const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false

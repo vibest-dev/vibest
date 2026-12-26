@@ -1,4 +1,4 @@
-import { type ProjectPlace, useMachineSections, useOpenAttention } from "@vibest/app-api/project-data"
+import { type ProjectPlace, useMachineSections } from "@vibest/app-api/project-data"
 import { agentInbox, firstInbox, INBOX_LABEL, type InboxGroup, inboxRank } from "@vibest/state/project-status"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
@@ -19,7 +19,6 @@ export function ProjectsScreen() {
   const navigation = useNavigation()
   const disconnect = useDisconnect()
   const sections = useMachineSections()
-  const { open } = useOpenAttention()
   const [query, setQuery] = useState("")
   const empty = sections.every((section) => section.places.length === 0)
 
@@ -33,21 +32,16 @@ export function ProjectsScreen() {
     })
   }, [navigation])
 
-  const groupOf = ({ group, member }: ProjectPlace): InboxGroup => {
-    const waiting = open.some(
-      (item) =>
-        item.ask.projectId === member.project.project.projectId && item.ask.environmentId === member.environmentId,
+  const groupOf = ({ group, member }: ProjectPlace): InboxGroup =>
+    firstInbox(
+      group.sessions
+        .filter(
+          (s) =>
+            s.session.environmentId === member.environmentId &&
+            s.session.projectId === member.project.project.projectId,
+        )
+        .map(agentInbox),
     )
-
-    const agents = group.sessions
-      .filter(
-        (s) =>
-          s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
-      )
-      .map(agentInbox)
-
-    return firstInbox(waiting ? ["needs-you", ...agents] : agents)
-  }
 
   const wanted = query.trim().toLowerCase()
 

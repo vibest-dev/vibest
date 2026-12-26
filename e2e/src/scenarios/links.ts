@@ -95,6 +95,12 @@ const S67: Check = {
       const system = text(b.model.requests[0]!.find((x) => x.role === "system" || x.role === "developer"))
       expect(system.includes(a.id), `b's system prompt should mention linked session ${a.id}: ${system}`)
 
+      await until(
+        "a learned it can message b",
+        () => seen(a.model).includes(`You can now message: ${b.id} (agent `),
+        90_000,
+      )
+
       const toSelf = await tell(a, `${binary} send ${a.id} -- to-myself`)
       expect(toSelf.includes("Forbidden") && toSelf.includes("does not send to itself"), `a send to oneself: ${toSelf}`)
       expect(inboxFrom(w, a.id) === 0, "a's send to itself was queued")

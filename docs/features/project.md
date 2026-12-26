@@ -177,7 +177,7 @@ and `vibest issue create` outside any repository is refused.
 ## P12. Archiving a Project
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
-its active automations are paused and exited unarchived sessions are archived (keeping any worktree that has changes).
+its active automations are paused and exited unarchived sessions are archived (saving changes as in [S6](sessions.md#s6-archiving)).
 Archiving keeps the Project's own directory and its knowledge but removes each archived session’s folder, including
 [attachments](sessions.md#s57-attaching-files-to-a-run). The command names each remaining Vibest worktree once, with
 the reason it was kept and the `vibest archive <id>` that removes it once the reason is gone (`keptWorktrees`); it never

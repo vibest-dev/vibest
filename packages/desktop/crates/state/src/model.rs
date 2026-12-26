@@ -140,18 +140,18 @@ pub fn live_status(s: &Session) -> AgentStatus {
     }
 }
 
-/// What a session needs from the person comes before what its terminal says, and an error nobody has looked at is no
-/// "Done". A vibestd that does not keep it leaves the terminal's status.
+/// What its terminal says, and at rest whether somebody has looked at how it ended: an error is no "Done". It waits for
+/// the person only in its terminal, an open attention item is counted at Attention alone. A vibestd that does not keep
+/// what a session needs leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
     let live = live_status(s);
     match s.session.needs {
         None => live,
-        Some(Some(SessionNeeds::Answer)) => AgentStatus::Blocked,
         Some(_) if matches!(live, AgentStatus::Working | AgentStatus::Blocked | AgentStatus::Error) => live,
-        Some(Some(SessionNeeds::Look)) if has_failed(s) => AgentStatus::Error,
+        Some(Some(_)) if has_failed(s) => AgentStatus::Error,
         Some(Some(SessionNeeds::Look)) => AgentStatus::Done,
-        Some(None) if live == AgentStatus::Done => AgentStatus::Idle,
-        Some(None) => live,
+        Some(_) if live == AgentStatus::Done => AgentStatus::Idle,
+        Some(_) => live,
     }
 }
 

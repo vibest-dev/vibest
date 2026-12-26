@@ -218,7 +218,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Needs you\")",
+    "all(.elements[]; .text != \"Needs you\")",
     "all(.elements[]; (.text // \"\") | contains(\"in its terminal\") | not)",
     "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\")"
   ]
