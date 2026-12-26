@@ -1,7 +1,6 @@
 import type {
   AgentEndEvent,
   AgentSettledEvent,
-  BeforeAgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
@@ -35,7 +34,6 @@ interface Events {
     readonly event: ResourcesDiscoverEvent
     readonly result: ResourcesDiscoverResult | void
   }
-  readonly before_agent_start: { readonly event: BeforeAgentStartEvent; readonly result: void }
   readonly input: { readonly event: InputEvent; readonly result: InputEventResult | void }
   readonly tool_call: { readonly event: ToolCallEvent; readonly result: ToolCallEventResult | undefined }
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }
@@ -61,7 +59,6 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   project_trust: (handler) => api.on("project_trust", handler),
   session_start: (handler) => api.on("session_start", handler),
   resources_discover: (handler) => api.on("resources_discover", handler),
-  before_agent_start: (handler) => api.on("before_agent_start", handler),
   input: (handler) => api.on("input", handler),
   tool_call: (handler) => api.on("tool_call", handler),
   message_start: (handler) => api.on("message_start", handler),
