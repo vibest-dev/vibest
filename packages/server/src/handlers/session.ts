@@ -65,8 +65,6 @@ const PERSONS_FILES = {
   actionBy: "caller",
 } as const
 
-const notBuilt = Effect.die(new Error("not built yet"))
-
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
     const {
