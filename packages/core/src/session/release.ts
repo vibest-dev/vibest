@@ -163,13 +163,16 @@ export const make = Effect.gen(function* () {
       const confirmed = yield* Effect.gen(function* () {
         if (pane === "kept")
           return { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
+
         if (owned === undefined && !managedWorktree) return { state: "exited" as const, why: "" }
 
         const check =
           owned === undefined
             ? processes.cwdUsers([real, worktree])
             : Effect.filter(owned, (pid) => processes.liveness(pid).pipe(Effect.map((state) => state !== "exited")))
+
         let survivors: ReadonlyArray<number> | undefined
+
         const wait = Effect.gen(function* () {
           for (;;) {
             const users = yield* check
@@ -179,6 +182,7 @@ export const make = Effect.gen(function* () {
             yield* Effect.sleep(TREE_EXIT_POLL)
           }
         })
+
         const asked = yield* wait.pipe(Effect.timeoutOption(TREE_EXIT_WAIT))
         const users = Option.getOrElse(asked, () => survivors)
 
@@ -191,6 +195,7 @@ export const make = Effect.gen(function* () {
           }
 
         if (users.length === 0) return { state: "exited" as const, why: "" }
+
         if (owned === undefined)
           return { state: "alive" as const, why: `process ${users.join(", ")} has its working directory in it` }
 
@@ -199,6 +204,7 @@ export const make = Effect.gen(function* () {
 
         return { state: "alive" as const, why }
       })
+
       const processState: ProcessState = pane !== "kept" && exitedAt(session) !== null ? "exited" : confirmed.state
 
       if (pane !== "kept" && exitedAt(session) === null) {
