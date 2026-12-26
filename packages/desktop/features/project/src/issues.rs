@@ -25,7 +25,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
 use crate::issue_card::Cards;
-use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, pulls, scrolls};
+use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, pulls, scrolls, scrolls_beyond};
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
@@ -522,7 +522,7 @@ fn column(cards: &Cards, group: &IssueGroup) -> El {
         .radius(RADIUS)
         .fill(cards.p.hover)
         .child(heading(group, true, cards.p))
-        .child(scrolls(cards.app, &name, stack, cards.k))
+        .child(scrolls_beyond(cards.app, &name, stack, cards.k))
 }
 
 /// Lets a button open the menu with the statuses of an issue.
