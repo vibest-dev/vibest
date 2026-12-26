@@ -1,0 +1,97 @@
+name: Round 6 till
+on:
+  push:
+    branches: ["walk/round-6-till"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    name: Till · ses_d4e71c556ffekGXSGB4SM2BmQ5
+    runs-on: ubuntu-latest
+    timeout-minutes: 37
+    env:
+      ZIG_VERSION: 0.16.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev ffmpeg fonts-noto-core lsof zsh
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - run: bash scripts/rune.sh && cargo build --locked -p vibest-desktop
+        working-directory: packages/desktop
+      - run: |
+          rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --quiet --debug --git https://github.com/anomalyco/rune --rev "$rune" rune-cli --root "$RUNNER_TEMP/rune"
+          echo "$RUNNER_TEMP/rune/bin" >> "$GITHUB_PATH"
+        working-directory: packages/desktop
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 51854978677
+          github-token: ${{ github.token }}
+          name: vibest-linux-x64
+          path: kit
+      - run: bash walk.sh
+      - continue-on-error: true
+        run: bash walk.sh before
+      - id: phone
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 51854978677
+          github-token: ${{ github.token }}
+          name: android
+          path: kit
+      - run: |
+          bash train/maestro.sh
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: bash train/phone.sh
+      - if: always() && steps.phone.outcome != 'skipped'
+        run: timeout 180 bash walk.sh finish
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: |
+            walk-out/before/
+            walk-out/after/
+            walk-out/*.txt
+            walk-out/phone/
+            walk-out/*.mp4
+            walk-out/sessions.json
+          if-no-files-found: ignore
+          retention-days: 7
