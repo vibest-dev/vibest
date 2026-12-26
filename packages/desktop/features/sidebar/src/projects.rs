@@ -9,15 +9,13 @@ use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, conte
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::settings::Marks;
-use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::mark::{COLORS, project_mark};
+use vibest_state::mark::COLORS;
 use vibest_state::model::project_status;
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
@@ -381,29 +379,11 @@ fn dot(color: &str) -> El {
     el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0).fill(hex(color))
 }
 
-fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
-    store
-        .project_color(group)
-        .unwrap_or_else(|| project_mark(&group.name).color)
-}
-
 /// A project's app icon.
 fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
     project_tile(app, &group.name, chose, favicon, size)
-}
-
-/// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
-fn mark(app: &App, group: &ProjectGroup) -> El {
-    match app[&FILES].settings().project_marks {
-        Marks::Letter => tile(app, group, SIZE_TILE),
-        // The dot stands in the place of the tile.
-        Marks::Color => row()
-            .size(SIZE_TILE, SIZE_TILE)
-            .center()
-            .child(dot(color_of(&app[&STORE], group))),
-    }
 }
 
 fn row_key(project: &str) -> String {
@@ -457,7 +437,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     };
     let row = line
         .key(row_key(&group.key))
-        .child(mark(app, group))
+        .child(tile(app, group, SIZE_TILE))
         .child(words)
         .children(end)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(opened.clone())))
