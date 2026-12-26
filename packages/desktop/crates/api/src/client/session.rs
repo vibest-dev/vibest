@@ -57,14 +57,16 @@ impl Client {
         serde_json::from_value(page).map_err(Error::Decode)
     }
 
-    /// One message with the content of its files, to-do lists, plans and questions.
+    /// One part of a message by its `ref`, with all its content: a file, or a step such as a plan.
     pub async fn session_message_get(
         &self,
         target: &Target,
         session_id: &str,
         message_id: &str,
+        part: &str,
     ) -> Result<VibestUiMessage, Error> {
-        let path = format!("{}/{}", chat_path(session_id, "message"), encode(message_id));
+        let path = chat_path(session_id, "message");
+        let path = format!("{path}/{}?part={}", encode(message_id), encode(part));
         let mut answer: Value = self.get(path, target).await?;
         keep_known_parts(&mut answer["data"]);
         serde_json::from_value(answer["data"].take()).map_err(Error::Decode)
@@ -189,6 +191,11 @@ impl Client {
     ) -> Result<Option<SessionContextUsage>, Error> {
         let answer: SessionContextUsageAnswer = self.get(chat_path(session_id, "context/usage"), target).await?;
         Ok(answer.data)
+    }
+
+    /// The agent definitions of an environment, which are the roles to start an agent in.
+    pub async fn agent_list(&self, target: &Target) -> Result<Vec<AgentPageDataItem>, Error> {
+        self.list("/api/agent", &[], target).await
     }
 
     /// Starts a session of the target's project in a terminal, or opens one again there.

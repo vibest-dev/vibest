@@ -1,7 +1,7 @@
 //! harness-list.ts.
 
 use serde::Deserialize;
-use vibest_api::types::{HarnessInfo, HarnessListing, HarnessStatus};
+use vibest_api::types::{HarnessInfo, HarnessListing, HarnessStatus, HarnessSwitchModel};
 
 use crate::model::{Watched, cannot_watch, is_connected};
 use crate::watch::{List, why_unread};
@@ -45,6 +45,8 @@ pub struct Harness {
     pub availability: Availability,
     pub fix: Option<Vec<String>>,
     pub model_retry_at: Option<i64>,
+    /// What a change of the model from outside its terminal changes; None when only the terminal can.
+    pub switch_model: Option<HarnessSwitchModel>,
 }
 
 impl Harness {
@@ -81,6 +83,7 @@ fn harness_of(info: &HarnessInfo) -> Harness {
             HarnessListing::Failed(failure) => Some(failure.retry_at),
             _ => None,
         },
+        switch_model: info.switch_model,
     }
 }
 

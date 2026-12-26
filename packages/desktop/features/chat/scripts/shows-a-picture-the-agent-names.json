@@ -1,0 +1,102 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "programs": [
+    {
+      "words": ["files", "/home/me/shop/docs/page.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"400\"><rect width=\"640\" height=\"400\" fill=\"#4a7\"/><circle cx=\"320\" cy=\"200\" r=\"70\" fill=\"#fff\"/></svg>"
+    }
+  ],
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999960000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999900000,
+                "endedAt": 1799999960000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The mark stands in the middle:\n\n![The page](docs/page.svg)\n\nIt was ![further left](../old/page.svg), as ![the first one](https://example.com/first.png) is."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The logo is off centre. Fix it.",
+                "sender": {
+                  "type": "user"
+                }
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-named-c41:5/0:docs/page.svg\" and .rect[2] > 100)",
+    "any(.elements[]; (.text // \"\") | contains(\"It was further left, as the first one is.\"))"
+  ]
+}

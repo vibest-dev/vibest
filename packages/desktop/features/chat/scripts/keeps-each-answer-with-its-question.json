@@ -1,0 +1,51 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-question",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-choice-0-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 0.4,
+      "type": "tap",
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 0.7,
+      "type": "type",
+      "text": "Ten seconds"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 2,
+      "type": "tap",
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 2.3,
+      "type": "type",
+      "text": "Deletes"
+    },
+    {
+      "t": 3,
+      "type": "tap",
+      "key": "chat-back-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"textbox\" and .text == \"Deletes\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Question 2 of 2\"))",
+    "any(.elements[]; .key == \"chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\" and .label == \"Answer\" and (.disabled | not))"
+  ]
+}
