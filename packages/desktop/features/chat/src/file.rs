@@ -4,21 +4,24 @@ use rune::{El, SurfaceFit, Tx, col, el, icon, row, text};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
 
 use crate::conversation::open_all;
 use crate::line::{Drawing, INSIDE};
 use crate::turns::File;
 
-/// The room of a picture, which it has before it is read: nothing moves when it is there.
+/// The room of a picture.
 const PICTURE: [f32; 2] = [240.0, 160.0];
 /// The room of one that is folded into a line, under that line.
 const SMALL: [f32; 2] = [72.0, 48.0];
 
-/// So many small pictures stand side by side in a column of this width.
-pub fn small_in(column: f32) -> usize {
-    let room = column - CONTROL_INSET_X - INSIDE;
-    ((room + INLINE_GAP_TIGHT) / (SMALL[0] + INLINE_GAP_TIGHT)) as usize
+/// So many of the small pictures under a line are shown in a column of this width. Where there is no room for all, the
+/// last place says how many more there are.
+pub fn shown_in(column: f32, many: usize) -> usize {
+    let wide = column - CONTROL_INSET_X - INSIDE;
+    let room = ((wide + INLINE_GAP_TIGHT) / (SMALL[0] + INLINE_GAP_TIGHT)) as usize;
+    if many > room { room.saturating_sub(1) } else { many }
 }
 
 impl Drawing<'_> {
@@ -31,18 +34,14 @@ impl Drawing<'_> {
         (!files.is_empty()).then(|| row().gap(INLINE_GAP_TIGHT).flex_wrap().children(drawn))
     }
 
-    /// The pictures of what is folded into a line, as many as there is room for. The last place says how many more there
-    /// are, and opens the line with its groups: each then stands under its step.
+    /// The pictures of what is folded into a line, as many as there is room for. The place after them opens the line
+    /// with its groups: each then stands under its step.
     pub fn small_pictures(&self, fold: &str, groups: &[String], files: &[File]) -> El {
-        let room = small_in(self.width);
-        let shown = match files.len() > room {
-            true => room.saturating_sub(1),
-            false => files.len(),
-        };
+        let shown = shown_in(self.width, files.len());
         let pictures = files[..shown].iter().map(|file| self.picture(file, true));
         let more = (shown < files.len()).then(|| {
             let (pane, of, groups) = (self.pane.to_owned(), fold.to_owned(), groups.to_vec());
-            self.frame(format!("chat-more-{fold}"), SMALL)
+            frame(format!("chat-more-{fold}"), SMALL, self.p)
                 .label(format!("Show all {} pictures", files.len()))
                 .role("button")
                 .focusable(true)
@@ -53,45 +52,13 @@ impl Drawing<'_> {
         self.below(row().gap(INLINE_GAP_TIGHT).children(pictures).children(more))
     }
 
-    fn frame(&self, key: String, [wide, high]: [f32; 2]) -> El {
-        let p = self.p;
-        col()
-            .key(key)
-            .size(wide, high)
-            .center()
-            .radius(RADIUS)
-            .border(1.0, p.border)
-            .fill(p.canvas)
-            .clip_rounded(RADIUS)
-    }
-
-    /// A picture in a frame, which opens it over the window.
     fn picture(&self, file: &File, is_small: bool) -> El {
         let (name, room) = match is_small {
             true => ("chat-small", SMALL),
             false => ("chat-picture", PICTURE),
         };
-        let frame = self.frame(format!("{name}-{}", file.part), room);
-        let Some(Some(image)) = self.page.pictures.get(&file.part) else {
-            return frame;
-        };
-        if image.error().is_some() {
-            // Words have no room in a small one.
-            return frame.child(match is_small {
-                true => icon(&icons::IMAGE, INLINE_ICON).color(self.p.dim),
-                false => text("Unable to load the picture").font(META).color(self.p.dim),
-            });
-        }
-        // As large as it is, unless there is less room.
-        let [wide, high] = image.intrinsic_size().unwrap_or_default();
-        let (large, fit) = (image.clone(), SurfaceFit::Fit);
-        let small = el().w_full().h_full().max_w(wide).max_h(high);
-        frame
-            .label(format!("Open {}", file.name))
-            .role("button")
-            .focusable(true)
-            .on_press(move |app: &mut App| picture::open(app, large.clone()))
-            .child(small.pixels_fit(image.pixels(), fit))
+        let image = self.page.pictures.get(&file.part).and_then(Option::as_ref);
+        place(format!("{name}-{}", file.part), &file.name, image, room, self.p)
     }
 
     /// Another file by its name, which opens it in the panel, or in its own program when the panel cannot show it.
@@ -114,4 +81,39 @@ impl Drawing<'_> {
             .child(icon(&icons::FILE_TEXT, INLINE_ICON).color(p.muted))
             .child(text(file.name.as_str()).font(BODY).color(p.foreground).truncate())
     }
+}
+
+fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
+    col()
+        .key(key)
+        .size(wide, high)
+        .center()
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .fill(p.canvas)
+        .clip_rounded(RADIUS)
+}
+
+/// The place of a picture, which it has before it is read: nothing moves when it is there. From then on a click opens
+/// it over the window.
+pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: &Palette) -> El {
+    let empty = frame(key, room, p);
+    let Some(image) = image else { return empty };
+    if image.error().is_some() {
+        // Words have no room in a small one.
+        return empty.child(match room[0] < PICTURE[0] {
+            true => icon(&icons::IMAGE, INLINE_ICON).color(p.dim),
+            false => text("Unable to load the picture").font(META).color(p.dim),
+        });
+    }
+    // As large as it is, unless there is less room.
+    let [wide, high] = image.intrinsic_size().unwrap_or_default();
+    let (large, fit) = (image.clone(), SurfaceFit::Fit);
+    let shown = el().w_full().h_full().max_w(wide).max_h(high);
+    empty
+        .label(format!("Open {name}"))
+        .role("button")
+        .focusable(true)
+        .on_press(move |app: &mut App| picture::open(app, large.clone()))
+        .child(shown.pixels_fit(image.pixels(), fit))
 }

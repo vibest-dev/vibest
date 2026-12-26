@@ -6,14 +6,17 @@ use std::collections::HashMap;
 use rune::Image;
 use rune_kit::Markdown;
 use rune_kit::markdown::{Block, InputEdit, InputTransform, parse};
-use vibest_kernel::App;
+use vibest_client::preview::is_image;
+use vibest_client::store::STORE;
+use vibest_state::file_links::path_in;
 use vibest_state::panel_tabs::file_name;
-use vibest_ui::picture;
+use vibest_ui::tile::blank;
 
+use crate::file::place;
 use crate::line::Drawing;
 
-/// The most room a picture takes above the next words.
-const HIGHEST: f32 = 480.0;
+/// The room of a picture. In a narrow column it keeps its shape.
+const PICTURE: [f32; 2] = [480.0, 320.0];
 
 /// What a picture is read as: `words` are the id of those that name it, since other words may name a file that has
 /// changed.
@@ -40,6 +43,11 @@ pub fn named(words: &str) -> Vec<String> {
     all
 }
 
+/// Where the picture with this address is; None for one that is not in the `folder`.
+pub fn picture_in(folder: Option<&str>, address: &str) -> Option<String> {
+    path_in(folder?, address).filter(|path| is_image(path))
+}
+
 /// Writes these pictures as links. One without words of its own goes by the name of its file.
 fn as_links(words: &str, addresses: &[String]) -> Vec<InputEdit> {
     let edits = words.match_indices("![").filter_map(|(at, mark)| {
@@ -53,39 +61,36 @@ fn as_links(words: &str, addresses: &[String]) -> Vec<InputEdit> {
 }
 
 impl Drawing<'_> {
-    /// Puts the pictures into the words with this id. One that was not read, or not yet, is a link.
+    /// Puts the pictures into the words with this id. One of the agent's folder has its place from the start, and any
+    /// other is a link.
     pub fn with_named(&self, drawn: Markdown, id: &str, words: &str) -> Markdown {
         let named = named(words);
         if named.is_empty() {
             return drawn;
         }
+        let folder = self.app[&STORE].folder_of(self.pane).map(|(folder, _)| folder);
+        let is_here = |address: &String| picture_in(folder.as_deref(), address).is_some();
+        let (here, links): (Vec<String>, Vec<String>) = named.into_iter().partition(is_here);
         let read = |address: &String| {
             let image = self.page.pictures.get(&name_of(id, address))?.clone()?;
-            (image.is_ready() && image.error().is_none()).then(|| (address.clone(), image))
+            Some((address.clone(), image))
         };
-        let read: HashMap<String, Image> = named.iter().filter_map(read).collect();
-        let links = named.into_iter().filter(|address| !read.contains_key(address));
-        let links: Vec<String> = links.collect();
-        let key = links.clone();
-        let id = id.to_owned();
+        let read: HashMap<String, Image> = here.iter().filter_map(read).collect();
+        let (key, id, p) = (links.clone(), id.to_owned(), self.p.clone());
+        let wide = self.width.min(PICTURE[0]);
+        let room = [wide, wide * PICTURE[1] / PICTURE[0]];
+        // The kit draws only what is read, so it gets an empty picture for each, and its frame is the place.
+        let blank = blank(self.app);
         drawn
             .input_transform(InputTransform::new(move |words| as_links(words, &links)).key(key))
-            .images(move |address| read.get(address).cloned())
-            .image_frame(move |shown, frame| {
-                let image = frame.image.clone();
-                let [wide, high] = image.intrinsic_size().unwrap_or([1.0, 1.0]);
-                let name = if frame.alt.is_empty() {
-                    file_name(frame.src)
-                } else {
-                    frame.alt
+            .images(move |address| blank.clone().filter(|_| here.iter().any(|here| here == address)))
+            .image_frame(move |_, frame| {
+                let name = match frame.alt.is_empty() {
+                    true => file_name(frame.src),
+                    false => frame.alt,
                 };
-                shown
-                    .key(format!("chat-named-{}", name_of(&id, frame.src)))
-                    .max_w(wide.min(HIGHEST * wide / high))
-                    .label(format!("Open {name}"))
-                    .role("button")
-                    .focusable(true)
-                    .on_press(move |app: &mut App| picture::open(app, image.clone()))
+                let key = format!("chat-named-{}", name_of(&id, frame.src));
+                place(key, name, read.get(frame.src), room, &p).w_full().max_w(wide)
             })
     }
 }

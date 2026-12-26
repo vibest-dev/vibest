@@ -4,6 +4,7 @@
 //! A path in the text of a terminal leads to its file, on the machine of the terminal.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use vibest_state::file_links::meanings;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
@@ -88,7 +89,7 @@ impl Store {
 
     /// Reads a picture on the machine of a pane that the words of its conversation name, for `chat_file` by this `name`.
     pub fn read_named_picture(&self, pane: &str, name: &str, path: &str) {
-        let Some((_, on)) = self.folder_of(pane).filter(|_| is_image(path)) else {
+        let Some((_, on)) = self.folder_of(pane) else {
             return;
         };
         let file = PanelFile {
@@ -98,7 +99,12 @@ impl Store {
         };
         let (pane, name) = (pane.to_owned(), name.to_owned());
         let take = move |store: &mut Self, content: Content| {
-            if let (Content::Image(bytes), Some(reading)) = (content, store.reading_mut(&pane)) {
+            // One that cannot be read is a picture without content, so that its place says so.
+            let bytes = match content {
+                Content::Image(bytes) => bytes,
+                _ => Arc::default(),
+            };
+            if let Some(reading) = store.reading_mut(&pane) {
                 reading.files.insert(name, bytes);
             }
         };

@@ -41,7 +41,7 @@ pub fn register(app: &mut Builder) {
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)
-        .on_start(|app, waker| app[&tile::PICTURES].read = Some(rune::ImageCache::new(waker)))
+        .on_start(tile::start)
         .layer(Layer::Dialog, picture::draw)
         .layer(Layer::Dialog, choose::draw)
         .layer(Layer::Dialog, dialog::draw)

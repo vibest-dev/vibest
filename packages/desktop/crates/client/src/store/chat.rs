@@ -50,7 +50,8 @@ pub(super) struct Reading {
     pub(super) is_old: bool,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, Arc<SessionMessagePart>>,
-    /// The pictures that were read, by the `ref` of their part, or as `read_named_picture` was told.
+    /// The pictures that were read and that nobody has yet, by the `ref` of their part, or as `read_named_picture` was
+    /// told.
     pub(super) files: HashMap<String, Arc<[u8]>>,
     /// What the agent is writing.
     pub(super) live: Live,
@@ -126,11 +127,23 @@ impl Store {
         self.reading(pane)?.parts.get(part)
     }
 
-    /// The bytes of a picture that was read or is in a message that is sent now, by the `ref` of its part.
+    /// The bytes of a picture that was read, until `drop_chat_files`, or is in a message that is sent now, by the `ref`
+    /// of its part.
     pub fn chat_file(&self, pane: &str, part: &str) -> Option<&Arc<[u8]>> {
         let reading = self.reading(pane)?;
         let sent = || reading.chat.as_ref()?.sent_file(part);
         reading.files.get(part).or_else(sent)
+    }
+
+    pub fn has_chat_files(&self, pane: &str) -> bool {
+        self.reading(pane).is_some_and(|reading| !reading.files.is_empty())
+    }
+
+    /// Lets go of the bytes that were read: who shows the pictures has them.
+    pub fn drop_chat_files(&mut self, pane: &str) {
+        if let Some(reading) = self.reading_mut(pane) {
+            reading.files = HashMap::new();
+        }
     }
 
     /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.

@@ -15,7 +15,6 @@ use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
-use vibest_state::file_links::path_in;
 use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
@@ -26,9 +25,9 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
-use crate::file::small_in;
+use crate::file::shown_in;
 use crate::line::Drawing;
-use crate::named::{name_of, named};
+use crate::named::{name_of, named, picture_in};
 use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
@@ -47,7 +46,7 @@ const NEAR: f32 = 800.0;
 const AWAY: f32 = 60.0;
 /// How deep the lower edge of a line that opens or folds is soft.
 const FEATHER: f32 = 10.0;
-/// So many lines past those in sight have their pictures at least.
+/// So many lines past those in sight keep their pictures.
 const AHEAD: usize = 20;
 const EMPTY_TILE: f32 = 36.0;
 const TO_END: f32 = 28.0;
@@ -79,8 +78,9 @@ pub struct Page {
     version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
-    /// The lines about those in sight.
-    near: Range<usize>,
+    sight: Range<usize>,
+    /// The width of its column.
+    column: f32,
     /// The lines the person opened.
     pub open: HashSet<String>,
     /// The one they opened last, until what it opened to was brought into sight.
@@ -89,8 +89,8 @@ pub struct Page {
     pub shown: HashMap<String, Shown>,
     /// The parts of the steps that asked the person something: they are read for the answer.
     questions: Vec<String>,
-    /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None until
-    /// it was read.
+    /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None as
+    /// long as it is being read.
     pub pictures: HashMap<String, Option<Image>>,
     /// The keys of the lines that were there before the conversation had their words, by the keys they would have now.
     kept: HashMap<String, String>,
@@ -195,7 +195,7 @@ fn show_opened(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     is_new
 }
 
-/// Reads the pictures about those in sight; true when one is there now.
+/// Reads the pictures in sight; true when one is there now.
 fn show_pictures(app: &mut App, pane: &str) -> bool {
     let Some(mut page) = app[&CHATS].pages.remove(pane) else {
         return false;
@@ -204,7 +204,11 @@ fn show_pictures(app: &mut App, pane: &str) -> bool {
     let folder = store.folder_of(pane).map(|(folder, _)| folder);
     let unread = page.unread_pictures(folder.as_deref(), |part| store.chat_file(pane, part).is_some());
     let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
+    let has_read = store.has_chat_files(pane);
     app[&CHATS].pages.insert(pane.into(), page);
+    if has_read {
+        app[&STORE].drop_chat_files(pane);
+    }
     for (part, path) in unread {
         match path {
             Some(path) => app[&STORE].read_named_picture(pane, &part, &path),
@@ -212,13 +216,6 @@ fn show_pictures(app: &mut App, pane: &str) -> bool {
         }
     }
     is_new
-}
-
-/// The lines that have their pictures when these are in sight. It goes in steps: not every line that scrolls by is a
-/// change.
-fn near(sight: &Range<usize>) -> Range<usize> {
-    let first = (sight.start / AHEAD).saturating_sub(1);
-    first * AHEAD..(sight.end / AHEAD + 2) * AHEAD
 }
 
 impl Page {
@@ -359,35 +356,43 @@ impl Page {
         unread
     }
 
-    /// The pictures about those in sight that are still to be read, and the path of each that the words name in this
-    /// `folder`. The others go: a picture takes much more room than its file.
+    /// The pictures in sight that are still to be read, and the path of each that the words name in this `folder`. Those
+    /// far from there go.
     pub fn unread_pictures(
         &mut self,
         folder: Option<&str>,
         is_read: impl Fn(&str) -> bool,
     ) -> HashMap<String, Option<String>> {
-        let mut near = HashMap::new();
-        for row in self.rows.iter().skip(self.near.start).take(self.near.len()) {
+        let near = self.sight.start.saturating_sub(AHEAD)..self.sight.end + AHEAD;
+        let near = self.pictures_of(near, folder);
+        self.pictures.retain(|part, _| near.contains_key(part));
+        let mut unread = self.pictures_of(self.sight.clone(), folder);
+        unread.retain(|part, _| !self.pictures.contains_key(part));
+        self.pictures.extend(unread.keys().map(|part| (part.clone(), None)));
+        unread.retain(|part, _| !is_read(part));
+        unread
+    }
+
+    /// The pictures that these lines show.
+    fn pictures_of(&self, lines: Range<usize>, folder: Option<&str>) -> HashMap<String, Option<String>> {
+        let mut pictures = HashMap::new();
+        for row in self.rows.iter().skip(lines.start).take(lines.len()) {
             let files = match &row.line {
                 Line::Item(Item::Message(message)) => message.files.as_slice(),
                 Line::Item(Item::Files { files, .. }) => files,
                 Line::Item(Item::Step(step)) => &step.files,
-                Line::Pictures { files, .. } => &files[..files.len().min(small_in(COLUMN))],
+                Line::Pictures { files, .. } => &files[..shown_in(self.column, files.len())],
                 Line::Item(Item::Text { id, text }) => {
-                    let path = |address: String| Some((name_of(id, &address), Some(path_in(folder?, &address)?)));
-                    near.extend(named(text).into_iter().filter_map(path));
+                    let path = |address: String| Some((name_of(id, &address), Some(picture_in(folder, &address)?)));
+                    pictures.extend(named(text).into_iter().filter_map(path));
                     continue;
                 }
                 _ => continue,
             };
             let files = files.iter().filter(|file| file.is_picture);
-            near.extend(files.map(|file| (file.part.clone(), None)));
+            pictures.extend(files.map(|file| (file.part.clone(), None)));
         }
-        self.pictures.retain(|part, _| near.contains_key(part));
-        near.retain(|part, _| !self.pictures.contains_key(part));
-        self.pictures.extend(near.keys().map(|part| (part.clone(), None)));
-        near.retain(|part, _| !is_read(part));
-        near
+        pictures
     }
 
     /// Takes the pictures that were read since; false when there are none.
@@ -517,7 +522,7 @@ pub fn list_key(pane: &str) -> String {
 
 /// The lines of the conversation, of which only those in sight are built.
 fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
-    let [keys, draws, sees, near_top, away] = std::array::from_fn(|_| pane.to_owned());
+    let [keys, draws, sees, fits, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
         .key(format!("chat-lines-{pane}"))
@@ -557,11 +562,8 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
         )
         .virtual_rows_version(page.version)
         .on_visible_rows(move |app: &mut App, sight| {
-            let near = near(&sight);
-            if app[&CHATS].pages.get(&sees).is_none_or(|page| page.near == near) {
-                return false;
-            }
-            page_of(app, &sees).near = near;
+            let page = page_of(app, &sees);
+            (page.sight, page.column) = (sight, column);
             show_pictures(app, &sees)
         })
         .whole_rows();
@@ -570,6 +572,11 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
         .w_full()
         .h_full()
         .scroll(ScrollSpec { stick_bottom: true })
+        // A wider column has room for more of the small pictures.
+        .on_layout(move |app: &mut App, _| {
+            page_of(app, &fits).column = column;
+            show_pictures(app, &fits);
+        })
         .on_near_top_if(NEAR, move |app: &mut App, is_near| {
             let page = page_of(app, &near_top);
             page.is_near_top = is_near;
@@ -720,7 +727,7 @@ mod tests {
         let pictures = Line::Pictures {
             fold: "a/worked".into(),
             groups: vec![],
-            files: (0..40).map(file).collect(),
+            files: (0..12).map(file).collect(),
         };
         let words = Line::Item(Item::Text {
             id: "a/9".into(),
@@ -728,18 +735,24 @@ mod tests {
         });
         let mut page = Page {
             rows: vec![row(pictures), row(words)],
-            near: 0..2,
+            sight: 0..2,
+            column: 292.0,
             ..Page::default()
         };
         let mut unread = page.unread_pictures(Some("/work"), |_| false);
         let path = unread.remove("a/9:docs/now.png").flatten();
         assert_eq!(path.as_deref(), Some("/work/docs/now.png"));
-        assert_eq!(unread.len(), small_in(COLUMN), "and none from the web");
-        assert!(unread.contains_key("0") && !unread.contains_key("39"));
+        let mut unread: Vec<String> = unread.into_keys().collect();
+        unread.sort_unstable();
+        assert_eq!(
+            unread,
+            ["0", "1"],
+            "beside them stands +10, and nothing is read from the web"
+        );
     }
 
     #[test]
-    fn a_page_has_the_pictures_about_those_in_sight_and_no_others() {
+    fn a_page_reads_the_pictures_in_sight_and_keeps_those_about_them() {
         let row = |at: usize| {
             let (id, files) = (format!("a/{at}"), vec![file(at)]);
             Row {
@@ -753,7 +766,7 @@ mod tests {
             ..Page::default()
         };
         let mut unread = |sight: Range<usize>| {
-            page.near = near(&sight);
+            page.sight = sight;
             let mut unread: Vec<usize> = page
                 .unread_pictures(None, |_| false)
                 .keys()
@@ -762,8 +775,8 @@ mod tests {
             unread.sort_unstable();
             (unread.first().copied(), unread.last().copied(), page.pictures.len())
         };
-        assert_eq!(unread(190..200), (Some(160), Some(199), 40));
-        assert_eq!(unread(185..195), (None, None, 40), "a few lines further");
-        assert_eq!(unread(100..110), (Some(80), Some(139), 60), "the others went");
+        assert_eq!(unread(190..200), (Some(190), Some(199), 10));
+        assert_eq!(unread(185..195), (Some(185), Some(189), 15), "a few lines further");
+        assert_eq!(unread(100..110), (Some(100), Some(109), 10), "the others went");
     }
 }

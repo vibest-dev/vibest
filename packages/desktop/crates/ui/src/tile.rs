@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, el, row, text};
+use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
@@ -25,9 +25,25 @@ pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
 #[derive(Default)]
 pub(crate) struct Pictures {
     /// The pictures that were read. There are none before the window opens.
-    pub read: Option<ImageCache>,
+    read: Option<ImageCache>,
+    blank: Option<Image>,
     /// Those of files that are not decoded yet.
     decoding: RefCell<Vec<Image>>,
+}
+
+pub(crate) fn start(app: &mut App, waker: Waker) {
+    let read = ImageCache::new(waker);
+    let blank = read.rgba(1, 1, vec![0; 4]);
+    app[&PICTURES] = Pictures {
+        read: Some(read),
+        blank: Some(blank.clone()),
+        decoding: RefCell::new(vec![blank]),
+    };
+}
+
+/// A picture with nothing on it, for a place that wants one before it is there.
+pub fn blank(app: &App) -> Option<Image> {
+    app[&PICTURES].blank.clone()
 }
 
 /// The picture in these bytes of a file. It is decoded beside the window, which draws it when it is there.

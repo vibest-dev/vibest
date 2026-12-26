@@ -709,6 +709,8 @@ async fn a_picture_of_the_conversation_is_read_alone() {
     })
     .await;
     assert_eq!(store.chat_file(&pane, "c41:7").unwrap()[..], [1, 2, 3]);
+    store.drop_chat_files(&pane);
+    assert!(!store.has_chat_files(&pane));
     let asked = vibestd.asked(&format!("GET {CHAT}/message/c41%3A0"));
     assert!(asked[0].path.ends_with("?part=c41%3A7"), "{}", asked[0].path);
 }
