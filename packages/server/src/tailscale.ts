@@ -7,7 +7,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 export * as Tailscale from "./tailscale.ts"
 
-export const BINARIES = [
+const BINARIES = [
   "tailscale",
   "/opt/homebrew/bin/tailscale",
   "/usr/local/bin/tailscale",
