@@ -1,0 +1,32 @@
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-tools
+      # What the trial set handed out, not built again here.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for name in vibest-darwin-arm64 iphone-simulator iphone-device Vibest.app; do gh run download 51872631308 -n "$name" -D "built/$name"; done
+          find built -type f | xargs ls -la
+      - run: bash walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore

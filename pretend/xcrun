@@ -1,0 +1,34 @@
+#!/bin/bash
+# A pretend devicectl; every other tool of Xcode is the real one.
+p=$HOME/pretend
+[ "$1" = devicectl ] || exec /usr/bin/xcrun "$@"
+echo "$*" >> "$p/calls"
+next() { local first; first=$(head -1 "$p/$1"); [ "$(wc -l < "$p/$1")" -le 1 ] || sed -i '' 1d "$p/$1"; echo "$first"; }
+case "$2 $3 $4" in
+  "list devices "*)
+    while [ $# -gt 1 ] && [ "$1" != --json-output ]; do shift; done
+    cp "$p/phones/$(next phone).json" "$2" ;;
+  "manage pair "*) ;;
+  "device install app")
+    app=$7
+    case $(next install) in
+      ok) codesign --verify --deep --strict "$app" || { echo "ERROR: the signature is wrong"; exit 1; }
+        [ -f "$app/embedded.mobileprovision" ] || { echo "ERROR: no profile"; exit 1; }
+        rm -rf "$p/installed"; cp -R "$app" "$p/installed"; echo "App installed:" ;;
+      three) echo "ERROR: Failed to install the app on the device. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))"
+        echo "    This device has reached the maximum number of installed apps using a free developer profile: 0xe8008021"; exit 1 ;;
+      other) echo "ERROR: The device disconnected immediately after connecting. (com.apple.dt.CoreDeviceError error 4 (0x04))"; exit 1 ;;
+    esac ;;
+  "device process launch")
+    case $(next launch) in
+      ok) echo "Launched application" ;;
+      untrusted) echo 'ERROR: The application failed to launch. (com.apple.dt.CoreDeviceError error 10002 (0x2712))'
+        echo '  Unable to launch it because it has an invalid code signature, inadequate entitlements or its profile has not been explicitly trusted by the user. (FBSOpenApplicationErrorDomain error 3 (0x03))'
+        echo '  BSErrorCodeDescription = Security'; exit 1 ;;
+      locked) echo 'ERROR: The application failed to launch. (com.apple.dt.CoreDeviceError error 10002 (0x2712))'
+        echo '  Unable to launch it because the device was not, or could not be, unlocked. (FBSOpenApplicationErrorDomain error 7 (0x07))'
+        echo '  BSErrorCodeDescription = Locked'; exit 1 ;;
+      other) echo 'ERROR: The developer disk image could not be mounted'; exit 1 ;;
+    esac ;;
+  *) echo "the pretend devicectl does not know: $*" >&2; exit 2 ;;
+esac
