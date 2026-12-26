@@ -464,6 +464,21 @@ describe("Claude plugin launch execution", () => {
     ])
   })
 
+  it("a launch that was a command starts no turn and ends without an error", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.hooks["command.run"]!(
+      h.$,
+      { command: "compact", args: "", origin: { kind: "composer" } },
+      async (e: HookEvent) => e,
+    )
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [
+      { type: "accepted", executionId: 7 },
+      { type: "execution.end", reply: "", executionId: 7 },
+    ])
+  })
+
   it("a launch whose turn started within the 60 s keeps its execution, however long the turn takes", async () => {
     const h = host(WORKER, 7)
     await h.start()

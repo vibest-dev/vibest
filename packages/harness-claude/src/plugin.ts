@@ -161,6 +161,7 @@ export function register(on: On) {
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
+  let commandRan = false
   let launched: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
@@ -183,14 +184,14 @@ export function register(on: On) {
 
     if (running === undefined && !turnSeen) {
       running = LAUNCH_TURN
-      host.after(LAUNCH_START_MS, () => endUnsentLaunch(host, execution))
+      host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
     }
 
     await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
     void abortInterrupted(host)
   }
 
-  const endUnsentLaunch = (host: Host, executionId: number) => {
+  const endLaunchWithoutTurn = (host: Host, executionId: number) => {
     if (running !== LAUNCH_TURN) return
     running = undefined
     initialPending = undefined
@@ -202,7 +203,7 @@ export function register(on: On) {
       return report(host, hookRoute("claude", "execution-end"), {
         type: "execution.end",
         reply: "",
-        failure: LAUNCH_NOT_SENT,
+        ...(!commandRan && { failure: LAUNCH_NOT_SENT }),
         executionId,
       })
     })
@@ -502,6 +503,12 @@ export function register(on: On) {
     await ready
 
     if (await identity(host).catch(() => undefined)) void ask(host)
+
+    return next(e)
+  })
+
+  on("command.run", async ($, e, next) => {
+    if (e.origin.kind === "composer") commandRan = true
 
     return next(e)
   })
