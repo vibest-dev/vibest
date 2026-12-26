@@ -65,7 +65,7 @@ The notes (`<last>` is the last stable version):
 
    ```sh
    gh api -X POST repos/vibest-dev/vibest/releases/generate-notes -f tag_name=v<version> -f target_commitish=<commit> -f previous_tag_name=v<last> --jq .body |
-     perl -ne 's/ by @\S+ in \S+\/(\d+)$/ (#$1)/; s/ \(I-[^)]*\)//; s/^\* (?:[a-z]+(?:\([^)]*\))?!?: )?(.)/- \u$1/; s/^### (.*)/**$1**/; s/^\*\*Full Changelog\*\*/Full diff/; print unless /^## /'
+     perl -ne 's/ by @\S+ in \S+\/(\d+)$/ (#$1)/; s/ \(I-[^)]*\)//; s/^\* (?:[a-z]+(?:\([^)]*\))?!?: )?(.)/- \u$1/; s/^### (.*)/\n**$1**\n/; s/^\*\*Full Changelog\*\*/Full diff/; print unless /^(## |<!--)/'
    ```
 
 3. Write the section `## <version>` in `CHANGELOG.md`, in the form of 0.0.8: `### Highlights` with at most five points written by
