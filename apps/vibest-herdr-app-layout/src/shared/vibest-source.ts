@@ -4,6 +4,7 @@ import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import { withRemoteHelpers } from "@vibest/state/project-groups"
 import type { StartIssue } from "@vibest/state/project-page"
 import {
   type HarnessList,
@@ -303,7 +304,7 @@ export class SharedVibestState {
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = leadingInHc(viewOf(raw, CONNECTING))
+      this.value = leadingInHc(withRemoteHelpers(viewOf(raw, CONNECTING)))
     }
 
     return placed(this.value, sessionTerminals())
