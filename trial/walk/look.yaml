@@ -1,0 +1,23 @@
+appId: dev.vibest.mobile
+---
+# A picture of 1 MB that the agent looked at itself: in the step, then over the whole screen.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Look at the plants
+- extendedWaitUntil:
+    visible: "I looked at the plants.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: ".* · 1 step"
+- waitForAnimationToEnd
+- tapOn: ".*plants.png.*"
+- extendedWaitUntil:
+    visible: "Image .*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-look-step
+- tapOn: "Image .*"
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-look-picture
