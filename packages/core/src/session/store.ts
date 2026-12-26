@@ -39,6 +39,8 @@ import {
   moveInbox,
   queueInbox,
   queueSend,
+  type Said,
+  textOf,
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -382,8 +384,8 @@ export const make = Effect.gen(function* () {
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
           readonly title?: string | undefined
-          readonly firstInput?: string | undefined
-          readonly message?: string | undefined
+          readonly firstInput?: Said | undefined
+          readonly message?: Said | undefined
         },
       ) =>
         Effect.gen(function* () {
@@ -404,15 +406,15 @@ export const make = Effect.gen(function* () {
 
               const at = yield* now
 
-              const message =
-                creating && start.firstInput !== undefined
-                  ? yield* queueInbox(sql, publish, {
-                      recipient: targetId,
-                      sender: { type: "user" },
-                      text: start.firstInput,
-                      at,
-                    })
-                  : undefined
+              const queueFirst = (said: Said) =>
+                Effect.gen(function* () {
+                  const text = yield* textOf(sql, targetId, said)
+                  const sender = { type: "user" } as const
+
+                  return { text, id: yield* queueInbox(sql, publish, { recipient: targetId, sender, text, at }) }
+                })
+
+              let first = creating && start.firstInput !== undefined ? yield* queueFirst(start.firstInput) : undefined
 
               if (creating) {
                 yield* publish(
@@ -421,9 +423,9 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: start.title ?? entryLabel(start.projectDirectory ?? ""),
+                    title: start.title || entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
-                    ...(message !== undefined && { messageId: message }),
+                    ...(first !== undefined && { messageId: first.id }),
                     harness,
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
@@ -474,24 +476,24 @@ export const make = Effect.gen(function* () {
               if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
               const process = yield* startProcess(targetId, processStart, at)
 
-              if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
+              if (start.message !== undefined)
+                yield* queueSend(sql, publish, targetId, { type: "user" }, yield* textOf(sql, targetId, start.message))
 
               let execution: number | undefined
 
               if (start.firstInput !== undefined && resume === undefined) {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
-                if (message === undefined) {
-                  const queued = yield* queueInbox(sql, publish, {
-                    recipient: targetId,
-                    sender: { type: "user" },
-                    text: start.firstInput,
-                    at,
-                  })
+                if (first === undefined) {
+                  first = yield* queueFirst(start.firstInput)
 
-                  yield* moveInbox(sql, bus, sql`recipient_session_id = ${targetId} AND id = ${queued}`, "delivering", {
-                    execution,
-                  })
+                  yield* moveInbox(
+                    sql,
+                    bus,
+                    sql`recipient_session_id = ${targetId} AND id = ${first.id}`,
+                    "delivering",
+                    { execution },
+                  )
                 }
 
                 yield* linkTask(sql, publish, targetId, execution, at)
@@ -505,7 +507,7 @@ export const make = Effect.gen(function* () {
                 projectId: project,
                 process,
                 ...(execution !== undefined && { execution }),
-                firstInput: resume === undefined ? start.firstInput : undefined,
+                firstInput: first?.text,
               } as const
             }),
           )

@@ -13,18 +13,12 @@ export interface Computers {
   readonly lastAnswer: (environmentId: string) => number | null
 }
 
-const nothing = async () => undefined
+export const ComputersContext = createContext<Computers | null>(null)
 
-export const ComputersContext = createContext<Computers>({
-  list: [],
-  demo: false,
-  refresh: nothing,
-  wake: () => undefined,
-  readLists: nothing,
-  remove: nothing,
-  showDemo: nothing,
-  leaveDemo: nothing,
-  lastAnswer: () => null,
-})
+export const useComputers = (): Computers => {
+  const computers = useContext(ComputersContext)
 
-export const useComputers = (): Computers => useContext(ComputersContext)
+  if (computers === null) throw new Error("useComputers outside the connection")
+
+  return computers
+}

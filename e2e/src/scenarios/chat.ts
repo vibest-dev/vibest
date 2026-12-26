@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import zlib from "node:zlib"
 
+import type { Entry } from "@vibest/schema/entry"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
@@ -98,8 +99,8 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         await w.ok(["api", "session.send", "--session-id", agent, "--data", "@" + given], at)
       }
 
-      const page = () =>
-        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", agent], at)
+      const page = (id = agent) =>
+        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", id], at)
 
       const takeBack = (messageId: number) =>
         w.json<typeof Session.TakenBack.Encoded>(
@@ -157,19 +158,26 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the model got the picture")
       await model.next("READ-THEM")
 
-      const conversation = async () => {
-        const { messages, waiting: left } = await page()
+      const conversation = async (words: string, id = agent) => {
+        const { messages, waiting: left } = await page(id)
 
         return {
           left,
-          message: messages
-            .flatMap(({ metadata }) => metadata.delivered ?? [])
-            .find(({ text }) => text === "SEND-ME-NOW"),
+          message: messages.flatMap(({ metadata }) => metadata.delivered ?? []).find(({ text }) => text === words),
         }
       }
 
-      await until("the message in the conversation", async () => (await conversation()).message !== undefined, 60_000)
-      const { message, left } = await conversation()
+      const inConversation = async (words: string, id = agent) => {
+        await until(
+          `${words} in the conversation`,
+          async () => (await conversation(words, id)).message !== undefined,
+          60_000,
+        )
+
+        return conversation(words, id)
+      }
+
+      const { message, left } = await inConversation("SEND-ME-NOW")
       await keep("delivered", { message: message ?? null, left: left ?? [] })
       expect(namesOf(message) === "photo.png,notes.txt" && left?.length === 0, "the conversation names the files")
 
@@ -185,6 +193,37 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         "the conversation opens the photo",
       )
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
+
+      await fs.writeFile(
+        given,
+        JSON.stringify({
+          harness,
+          runtime: "hc",
+          focus: false,
+          title: "Login page",
+          prompt: "BEGIN-WITH-A-PHOTO",
+          files: [{ name: "photo.png", content: files.photo }],
+        }),
+      )
+
+      const { sessionId } = await w.json<typeof Entry.Launched.Encoded>(
+        ["api", "session.launch", "--data", "@" + given],
+        at,
+      )
+
+      const begun = (request: string | undefined) => request?.includes("BEGIN-WITH-A-PHOTO") === true
+      await until("the agent started with a photo", () => begun(model.requests.at(-1)), 60_000)
+      const before = model.requests.length
+      await model.next(reading[harness](told("photo\\.png")))
+      await until("its photo read", () => model.requests.length > before && begun(model.requests.at(-1)), 60_000)
+      expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the first task came with its picture")
+      await model.next("SAW-IT")
+
+      const { session } = await w.json<typeof Session.Result.Encoded>(["result", sessionId], at)
+      const first = await inConversation("BEGIN-WITH-A-PHOTO", sessionId)
+      await keep("launched", { title: session.title, first: first.message ?? null })
+      expect(session.title === "Login page", "the new session has the name it was given: " + session.title)
+      expect(namesOf(first.message) === "photo.png", "its conversation names the photo")
     }),
 })
 
@@ -561,7 +600,7 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
 })
 
 const FILES =
-  "(fake model) gets a photo of several megabytes and a text file of the person while it works: they wait under their names, a message taken back is not read, and the one sent now reaches the model in the same turn with the paths of its files, which the agent reads; the conversation names both files and opens the photo"
+  "(fake model) gets a photo of several megabytes and a text file of the person while it works: they wait under their names, a message taken back is not read, and the one sent now reaches the model in the same turn with the paths of its files, which the agent reads; the conversation names both files and opens the photo; an agent started with a name and a photo has that name and reads the photo with its first task"
 
 const checks: ReadonlyArray<Check> = [
   sent("S95", "claude", `a real Claude ${FILES}`),

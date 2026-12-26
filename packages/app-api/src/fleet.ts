@@ -16,6 +16,7 @@ import {
 } from "./api.ts"
 import { type Problem, problemOf } from "./connection-problem.ts"
 import type { Live } from "./context.ts"
+import { listeners } from "./listeners.ts"
 import { CONNECTING, LiveStore, RETRY_MS } from "./live.ts"
 import type { Computer } from "./pairing.ts"
 
@@ -154,7 +155,6 @@ const join = (link: FleetLink, seen: Seen | undefined, retryMs: number): Member 
 
   const live = new LiveStore(
     promiseApi(runtime),
-    () => undefined,
     retryMs,
     undefined,
     (failure) => problemOf(failure, link.computer),
@@ -173,8 +173,10 @@ export class Fleet implements Live {
   readonly runtime: ManagedRuntime.ManagedRuntime<AppServices, never>
   readonly api: Api
   state: WatchedState
-  readonly listeners = new Set<() => void>()
-  readonly hearers = new Set<(item: EventStream.Item) => void>()
+  readonly changes = listeners()
+  readonly events = listeners<[EventStream.Item]>()
+  readonly subscribe = this.changes.on
+  readonly hear = this.events.on
   readonly answeredAt: Map<string, number>
 
   constructor(links: readonly FleetLink[], seen: LastSeen = {}, retryMs = RETRY_MS) {
@@ -190,19 +192,7 @@ export class Fleet implements Live {
     }
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
-  }
-
   getSnapshot = (): WatchedState => this.state
-
-  hear = (hearer: (item: EventStream.Item) => void): (() => void) => {
-    this.hearers.add(hearer)
-
-    return () => this.hearers.delete(hearer)
-  }
 
   seen(): readonly (Member & SeenComputer)[] {
     return this.members.map((member) => ({
@@ -256,14 +246,11 @@ export class Fleet implements Live {
     if (live.getSnapshot().note === "") this.answeredAt.set(computer.id, Date.now())
 
     this.state = steady(this.state, mergedState(this.seen()))
-
-    for (const listener of this.listeners) listener()
+    this.changes.tell()
   }
 
   heard(member: Member, item: EventStream.Item): void {
-    if (hostOf(this.seen(), item.environmentId)?.computer.id !== member.computer.id) return
-
-    for (const hearer of this.hearers) hearer(item)
+    if (hostOf(this.seen(), item.environmentId)?.computer.id === member.computer.id) this.events.tell(item)
   }
 
   routedLayer(): Layer.Layer<AppServices> {

@@ -6,7 +6,7 @@ import type { AgentEntry, HarnessInfo } from "@vibest/schema/session"
 
 import { BACKUP_ASK, SPEC_ASK } from "./demo-asks.ts"
 import { STORIES } from "./demo-stories.ts"
-import type { Mutable } from "./demo-story.ts"
+import { demoId, MINUTE, type Mutable, type Place } from "./demo-story.ts"
 import type { Computer } from "./pairing.ts"
 
 export const DEMO_URL = "demo"
@@ -16,8 +16,6 @@ export const DEMO_MACHINE = "00000000-0000-4000-8000-000000000001"
 export const DEMO_SERVER = "00000000-0000-4000-8000-000000000002"
 
 export const DEMO_LAPTOP = "00000000-0000-4000-8000-000000000003"
-
-export const demoId = (prefix: string, n: number) => `${prefix}_${String(n).padStart(12, "0")}DemoDemoDemoDe`
 
 export const DEMO = {
   vibest: demoId("prj", 1),
@@ -66,23 +64,15 @@ export type DemoAsk = Mutable<typeof Attention.Info.Encoded>
 
 export type DemoAutomation = Mutable<typeof Automation.Info.Encoded>
 
-const MINUTE = 60_000
-
 const HOUR = 60 * MINUTE
 
 const DAY = 24 * HOUR
-
-export interface Place {
-  readonly environmentId: string
-  readonly projectId: string
-  readonly directory: string
-}
 
 export const VIBEST: Place = { environmentId: DEMO_MACHINE, projectId: DEMO.vibest, directory: "/work/vibest" }
 
 export const WEBSITE: Place = { environmentId: DEMO_MACHINE, projectId: DEMO.website, directory: "/work/website" }
 
-const SHOP: Place = { environmentId: DEMO_MACHINE, projectId: DEMO.shop, directory: "/work/shop" }
+export const SHOP: Place = { environmentId: DEMO_MACHINE, projectId: DEMO.shop, directory: "/work/shop" }
 
 export const VIBEST_ON_SERVER: Place = {
   environmentId: DEMO_SERVER,

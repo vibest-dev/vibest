@@ -46,6 +46,44 @@ interface TurnFacts {
 
 const SECOND = 1000
 
+export const MINUTE = 60 * SECOND
+
+export interface Place {
+  readonly environmentId: string
+  readonly projectId: string
+  readonly directory: string
+}
+
+export const demoId = (prefix: string, n: number) => `${prefix}_${String(n).padStart(12, "0")}DemoDemoDemoDe`
+
+export const demoSession = (
+  sessionId: string,
+  place: Place,
+  title: string,
+  more: Partial<SessionInfo> = {},
+): Mutable<SessionInfo> => ({
+  environmentId: place.environmentId,
+  sessionId,
+  projectId: place.projectId,
+  parentSessionId: null,
+  title,
+  agent: "general",
+  harness: "claude",
+  provider: null,
+  model: null,
+  runtime: "herdr",
+  directory: place.directory,
+  terminal: null,
+  to: [],
+  task: null,
+  execution: null,
+  state: "running",
+  needs: null,
+  createdAt: Date.now() - 90 * MINUTE,
+  activeAt: Date.now(),
+  ...more,
+})
+
 export const storyteller = (full: Map<string, Part>) => {
   let count = 0
 

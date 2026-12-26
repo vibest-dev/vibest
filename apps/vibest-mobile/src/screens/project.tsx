@@ -1,7 +1,7 @@
 import { useLive } from "@vibest/app-api/context"
 import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
 import { isClosedIssue, ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
-import { type AgentRow as TreeRow, type ProjectGroup } from "@vibest/state/project-groups"
+import { agentTree, type ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, inboxRank } from "@vibest/state/project-status"
 import {
   environmentPlace,
@@ -55,29 +55,16 @@ export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>
 const byUrgency = (a: VibestSession, b: VibestSession): number =>
   inboxRank(agentInbox(a)) - inboxRank(agentInbox(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
-const MAX_DEPTH = 3
-
 const FEW = 20
 
 const FEW_EARLIER = 5
 
-const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
-  const helpers = new Map<string, VibestSession[]>()
+const treeOf = ({ sessions, tops }: ProjectGroup) => {
+  const sorted = [...sessions].sort(byUrgency)
 
-  for (const each of [...group.sessions].sort(byUrgency)) {
-    const key = `${each.session.environmentId}:${each.parent}`
-    const known = helpers.get(key)
-
-    if (known === undefined) helpers.set(key, [each])
-    else known.push(each)
-  }
-
-  const under = (session: VibestSession, depth: number): readonly TreeRow[] => [
-    { session, depth: Math.min(depth, MAX_DEPTH) },
-    ...(helpers.get(sessionKey(session.session)) ?? []).flatMap((each) => under(each, depth + 1)),
-  ]
-
-  return [...group.tops].sort(byUrgency).flatMap((top) => under(top, 0))
+  return [...tops]
+    .sort(byUrgency)
+    .flatMap((session) => [{ session, depth: 0 }, ...agentTree(sorted, session.session, 1)])
 }
 
 const whereOf = (state: VibestState, { session }: VibestSession): string | null =>

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
+import { ChangesScreen } from "../src/screens/changes.tsx"
 import { mount } from "./harness.tsx"
 import { previewed } from "./picked.ts"
 
@@ -16,7 +17,7 @@ const open = (sessionId: string, own?: Partial<Api>) => {
   const app = mount(own)
 
   mounted.push(app)
-  app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={sessionId} />)
+  app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={sessionId} />)
 
   return app
 }
@@ -52,6 +53,48 @@ describe("the conversation of an agent", () => {
     expect(DRAFTS.read(DEMO.chats.failed)).toBe("")
   })
 
+  it("shows at once what was read before, also while the computer cannot be reached", async () => {
+    let away = false
+
+    const app = mount({
+      transcript: async (...asked) => {
+        if (away) throw new Error("The computer cannot be reached")
+
+        return app.api.transcript(...asked)
+      },
+    })
+
+    mounted.push(app)
+
+    const show = () => app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    const first = show()
+
+    await screen.findByText(/The test measured real time/)
+    expect(screen.getByRole("button", { name: "Vibest: Check the three callers finished" })).toBeTruthy()
+    first.unmount()
+    away = true
+    show()
+    expect(screen.getByText(/The test measured real time/)).toBeTruthy()
+  })
+
+  it("says over the field how far a main agent is, and opens its to-dos and helpers", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.release)
+    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 2 of 5"))
+    expect(await screen.findByText("Write the notes")).toBeTruthy()
+    expect(screen.getByText("Its helpers")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(2)
+    expect(screen.getAllByRole("button", { name: "Reviewer" })).toHaveLength(2)
+  })
+
+  it("has no such line for a helper", async () => {
+    open(DEMO.runner)
+    await screen.findByText("Ran the web and phone tests")
+    expect(screen.queryByTestId("progress")).toBeNull()
+  })
+
   it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
     const user = userEvent.setup()
 
@@ -63,6 +106,27 @@ describe("the conversation of an agent", () => {
     await user.click(await button(/^Edited src\/retry\.ts/))
 
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
+  })
+
+  it("leads from what a turn changed to all changes of the folder", async () => {
+    const app = open(DEMO.chats.retry)
+
+    await userEvent.setup().click(await button(/^2 files \+6 −4 · /))
+    expect(app.pushed).toEqual([`/changes/${DEMO_MACHINE}/${DEMO.chats.retry}`])
+  })
+
+  it("shows the changes of a folder file by file, each to be folded", async () => {
+    const user = userEvent.setup()
+    const app = mount()
+
+    mounted.push(app)
+    app.show(<ChangesScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await screen.findByText("2 files +6 −4")).toBeTruthy()
+    expect(screen.getByText(/const wait = Math\.min/)).toBeTruthy()
+    await user.click(await button("src/retry.ts, 3 added, 2 removed"))
+    expect(screen.queryByText(/const wait = Math\.min/)).toBeNull()
+    expect(screen.getByText(/const clock = fakeClock/)).toBeTruthy()
   })
 
   it("shows the way back to the end as soon as one has scrolled up", async () => {
@@ -360,6 +424,7 @@ describe("the conversation of an agent", () => {
     await user.click(await button("openai / GPT-6.3"))
     expect(await button("GPT-6.3 · high")).toBeTruthy()
     expect(await button("Show all 11 models")).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>("Search models").value).toBe("")
   })
 
   it("stops an agent that works", async () => {

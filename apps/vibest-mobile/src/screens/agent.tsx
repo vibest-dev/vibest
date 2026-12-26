@@ -3,6 +3,7 @@ import type { SessionDetail } from "@vibest/app-api/api"
 import { useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useConversation } from "@vibest/app-api/conversation"
+import { RETRY_MS } from "@vibest/app-api/live"
 import { cardOf, useDisconnected } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
@@ -25,6 +26,7 @@ import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
+import { useComputers } from "../computers.ts"
 import { ICONS } from "../icon.tsx"
 import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
@@ -101,6 +103,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
+  const { wake } = useComputers()
   const watched = useIsFocused() && appOpen
   const archived = session.state === "archived"
 
@@ -129,6 +132,14 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   if (!above && leftAt !== newest) setLeftAt(newest)
 
   useMarkSeen(session, useAfter(SLIDES_IN) && watched)
+
+  useEffect(() => {
+    if (connected || !watched) return
+    const timer = setInterval(wake, RETRY_MS)
+
+    return () => clearInterval(timer)
+  }, [connected, wake, watched])
+
   useStatusSaid(agent)
 
   useEffect(() => {
@@ -253,6 +264,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
                 chat={chat}
                 connected={connected}
                 conversation={conversation}
+                onDetails={() => setAbout(true)}
                 onSent={toEnd}
                 onStop={stop}
               >
@@ -267,6 +279,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         onClose={() => setAbout(false)}
         open={about}
         task={detail?.session.task ?? session.task}
+        todo={conversation.todo}
       />
       <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
         {shown?.body}
@@ -275,14 +288,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   )
 }
 
-export function AgentScreen({
-  environmentId,
-  sessionId,
-}: {
-  projectId: string
-  environmentId: string
-  sessionId: string
-}) {
+export function AgentScreen({ environmentId, sessionId }: { environmentId: string; sessionId: string }) {
   const { api } = useApp()
   const local = useLive((state) => state.localEnvironmentId)
 

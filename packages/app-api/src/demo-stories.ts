@@ -4,11 +4,20 @@ import { Transcript } from "@vibest/schema/transcript"
 
 import { UNREPORTED } from "./chat.ts"
 import { CART_PICTURE, CHECKS_PICTURE } from "./demo-pictures.ts"
-import { type Delivered, type Mutable, type SessionInfo, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
+import {
+  type Delivered,
+  demoId,
+  demoSession,
+  MINUTE,
+  type Mutable,
+  type Place,
+  type SessionInfo,
+  type Story,
+  type Storyteller,
+  tellTurn,
+} from "./demo-story.ts"
 
-const MINUTE = 60_000
-
-const id = (n: number) => `ses_${String(n).padStart(12, "0")}DemoDemoDemoDe`
+const id = (n: number) => demoId("ses", n)
 
 export const STORIES = {
   retry: id(21),
@@ -262,33 +271,6 @@ const said = (messageId: number, text: string, others: Partial<Delivered> = {}):
   ...others,
 })
 
-const session = (
-  sessionId: string,
-  title: string,
-  harness: string,
-  others: Partial<SessionInfo> = {},
-): Mutable<SessionInfo> => ({
-  environmentId: "",
-  sessionId,
-  projectId: "",
-  parentSessionId: null,
-  title,
-  agent: "general",
-  harness,
-  provider: null,
-  model: null,
-  runtime: "herdr",
-  directory: "/work/shop",
-  terminal: null,
-  to: [],
-  task: null,
-  execution: null,
-  state: "running",
-  createdAt: Date.now() - 90 * MINUTE,
-  activeAt: Date.now() - 5 * MINUTE,
-  ...others,
-})
-
 export const storyOf = (
   info: Mutable<SessionInfo>,
   status: AgentStatus,
@@ -306,11 +288,8 @@ export const storyOf = (
   ...others,
 })
 
-export const tellStories = (
-  tell: Storyteller,
-  { environmentId, projectId, now }: { environmentId: string; projectId: string; now: number },
-): readonly Story[] => {
-  const place = { environmentId, projectId }
+export const tellStories = (tell: Storyteller, place: Place, now: number): readonly Story[] => {
+  const { environmentId } = place
   const ago = (minutes: number) => now - minutes * MINUTE
 
   const actor = (sessionId: string, title: string) => ({
@@ -321,20 +300,16 @@ export const tellStories = (
     agent: "general",
   })
 
-  const retry = storyOf(
-    session(STORIES.retry, "Fix the retry test", "claude", { ...place, activeAt: ago(1) }),
-    "working",
-    {
-      chat: chatOf("claude", 164_000),
-      waiting: [
-        said(11, "Then open a pull request for both.", { delivery: "queue" }),
-        said(12, "The release notes are ready for your part.", {
-          sender: actor(STORIES.markdown, "Compare the payment providers"),
-        }),
-        said(13, "Also raise the version.", { failed: "the agent ended its turn before it took the message" }),
-      ],
-    },
-  )
+  const retry = storyOf(demoSession(STORIES.retry, place, "Fix the retry test", { activeAt: ago(1) }), "working", {
+    chat: chatOf("claude", 164_000),
+    waiting: [
+      said(11, "Then open a pull request for both.", { delivery: "queue" }),
+      said(12, "The release notes are ready for your part.", {
+        sender: actor(STORIES.markdown, "Compare the payment providers"),
+      }),
+      said(13, "Also raise the version.", { failed: "the agent ended its turn before it took the message" }),
+    ],
+  })
 
   tellTurn(
     retry,
@@ -376,7 +351,7 @@ export const tellStories = (
     {
       startedAt: ago(9),
       said: [
-        said(3, "Check the three callers finished\n\nAll three now use the new form. Nothing else calls it.", {
+        said(3, `${STORIES.helper} (Check the three callers) (claude) finished\n\nAll three now use the new form.`, {
           sender: { type: "vibest" },
         }),
       ],
@@ -408,7 +383,10 @@ export const tellStories = (
   )
 
   const permission = storyOf(
-    session(STORIES.permission, "Publish the package", "claude", { ...place, needs: "answer", activeAt: ago(3) }),
+    demoSession(STORIES.permission, place, "Publish the package", {
+      needs: "answer",
+      activeAt: ago(3),
+    }),
     "blocked",
     {
       requests: [
@@ -464,7 +442,11 @@ export const tellStories = (
   ])
 
   const questions = storyOf(
-    session(STORIES.questions, "Choose the storage", "opencode", { ...place, needs: "answer", activeAt: ago(6) }),
+    demoSession(STORIES.questions, place, "Choose the storage", {
+      harness: "opencode",
+      needs: "answer",
+      activeAt: ago(6),
+    }),
     "blocked",
     {
       requests: [
@@ -511,7 +493,7 @@ export const tellStories = (
   )
 
   const plan = storyOf(
-    session(STORIES.plan, "Plan the import", "claude", { ...place, needs: "answer", activeAt: ago(8) }),
+    demoSession(STORIES.plan, place, "Plan the import", { needs: "answer", activeAt: ago(8) }),
     "blocked",
     {
       requests: [
@@ -539,7 +521,7 @@ export const tellStories = (
   ])
 
   const terminal = storyOf(
-    session(STORIES.terminal, "Update the tools", "grok", { ...place, needs: "answer", activeAt: ago(10) }),
+    demoSession(STORIES.terminal, place, "Update the tools", { harness: "grok", needs: "answer", activeAt: ago(10) }),
     "blocked",
     { screen: TERMINAL },
   )
@@ -550,8 +532,8 @@ export const tellStories = (
   ])
 
   const failed = storyOf(
-    session(STORIES.failed, "Move the orders", "pi", {
-      ...place,
+    demoSession(STORIES.failed, place, "Move the orders", {
+      harness: "pi",
       needs: "look",
       activeAt: ago(14),
       execution: { executionId: 2, outcome: "failed", summary: "The model is overloaded (529)", endedAt: ago(14) },
@@ -582,7 +564,10 @@ export const tellStories = (
     ],
   )
 
-  const long = storyOf(session(STORIES.long, "Speed up the checkout", "agy", { ...place, activeAt: ago(22) }), "idle")
+  const long = storyOf(
+    demoSession(STORIES.long, place, "Speed up the checkout", { harness: "agy", activeAt: ago(22) }),
+    "idle",
+  )
 
   for (let n = 1; n <= 60; n += 1) {
     const before = 1900 - n * 24
@@ -606,13 +591,13 @@ export const tellStories = (
     )
   }
 
-  const empty = storyOf(session(STORIES.empty, "New agent", "claude", { ...place, activeAt: ago(30) }), "idle", {
+  const empty = storyOf(demoSession(STORIES.empty, place, "New agent", { activeAt: ago(30) }), "idle", {
     chat: chatOf("claude", 0),
   })
 
   const unsupported = storyOf(
-    session(STORIES.unsupported, "Old conversation", "codex", {
-      ...place,
+    demoSession(STORIES.unsupported, place, "Old conversation", {
+      harness: "codex",
       activeAt: ago(35),
       task: "Tidy the names of the test files.",
     }),
@@ -627,8 +612,8 @@ export const tellStories = (
   })
 
   const markdown = storyOf(
-    session(STORIES.markdown, "Compare the payment providers", "opencode", {
-      ...place,
+    demoSession(STORIES.markdown, place, "Compare the payment providers", {
+      harness: "opencode",
       needs: "look",
       activeAt: ago(18),
       execution: { executionId: 1, outcome: "completed", summary: "Start with the card field", endedAt: ago(18) },
@@ -647,8 +632,7 @@ export const tellStories = (
   )
 
   const helper = storyOf(
-    session(STORIES.helper, "Check the three callers", "claude", {
-      ...place,
+    demoSession(STORIES.helper, place, "Check the three callers", {
       parentSessionId: STORIES.retry,
       state: "archived",
       activeAt: ago(10),
@@ -674,7 +658,7 @@ export const tellStories = (
   )
 
   const writing = storyOf(
-    session(STORIES.writing, "Explain the slow page", "pi", { ...place, activeAt: ago(0) }),
+    demoSession(STORIES.writing, place, "Explain the slow page", { harness: "pi", activeAt: ago(0) }),
     "working",
     { writing: [{ type: "text", text: SLOW_PAGE }] },
   )

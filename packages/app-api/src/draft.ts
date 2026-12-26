@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
 
+import { listeners } from "./listeners.ts"
 import type { Attached } from "./turns.ts"
 
 export interface Attachment extends Omit<Attached, "ref"> {
@@ -35,22 +36,29 @@ export const joined = (first: Draft, then: Draft): Draft => ({
 
 const drafts = new Map<string, Kept>()
 
-const listeners = new Set<() => void>()
+const changes = listeners()
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
+const keptOf = (sessionId: string, stored: StoredWords): Kept => {
+  const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [], typed: [] }
 
-  return () => listeners.delete(listener)
+  drafts.set(sessionId, known)
+
+  return known
+}
+
+export const useUnsentText = (sessionId: string, stored: StoredWords): string =>
+  useSyncExternalStore(changes.on, () => keptOf(sessionId, stored).text.trim())
+
+export const useUnsent = (sessionIds: readonly string[], stored: StoredWords): ReadonlySet<string> => {
+  const unsent = useSyncExternalStore(changes.on, () =>
+    sessionIds.filter((sessionId) => keptOf(sessionId, stored).text.trim() !== "").join(" "),
+  )
+
+  return useMemo(() => new Set(unsent.split(" ")), [unsent])
 }
 
 export const useDraft = (sessionId: string, stored: StoredWords) => {
-  const read = useCallback(() => {
-    const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [], typed: [] }
-
-    drafts.set(sessionId, known)
-
-    return known
-  }, [sessionId, stored])
+  const read = useCallback(() => keptOf(sessionId, stored), [sessionId, stored])
 
   const change = useCallback(
     (update: (now: Kept) => Kept) => {
@@ -62,10 +70,10 @@ export const useDraft = (sessionId: string, stored: StoredWords) => {
 
       if (next.text !== before.text) stored.write(sessionId, next.text)
 
-      for (const listener of listeners) listener()
+      changes.tell()
     },
     [read, sessionId, stored],
   )
 
-  return [useSyncExternalStore(subscribe, read), change] as const
+  return [useSyncExternalStore(changes.on, read), change] as const
 }

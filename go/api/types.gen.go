@@ -1912,18 +1912,29 @@ func (v *EntryHarnessSession) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type EntryLaunchInputFilesItem struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+func (v EntryLaunchInputFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EntryLaunchInput struct {
-	SessionId        *string              `json:"sessionId,omitzero"`
-	HarnessSession   *EntryHarnessSession `json:"harnessSession,omitzero"`
-	Harness          *string              `json:"harness,omitzero"`
-	Provider         *string              `json:"provider,omitzero"`
-	Model            *string              `json:"model,omitzero"`
-	Agent            *string              `json:"agent,omitzero"`
-	Focus            *bool                `json:"focus,omitzero"`
-	CallerEnv        map[string]string    `json:"callerEnv,omitzero"`
-	RuntimeSessionId *string              `json:"runtimeSessionId,omitzero"`
-	Runtime          *string              `json:"runtime,omitzero"`
-	Prompt           *string              `json:"prompt,omitzero"`
+	SessionId        *string                     `json:"sessionId,omitzero"`
+	HarnessSession   *EntryHarnessSession        `json:"harnessSession,omitzero"`
+	Harness          *string                     `json:"harness,omitzero"`
+	Provider         *string                     `json:"provider,omitzero"`
+	Model            *string                     `json:"model,omitzero"`
+	Agent            *string                     `json:"agent,omitzero"`
+	Focus            *bool                       `json:"focus,omitzero"`
+	CallerEnv        map[string]string           `json:"callerEnv,omitzero"`
+	RuntimeSessionId *string                     `json:"runtimeSessionId,omitzero"`
+	Runtime          *string                     `json:"runtime,omitzero"`
+	Title            *string                     `json:"title,omitzero"`
+	Prompt           *string                     `json:"prompt,omitzero"`
+	Files            []EntryLaunchInputFilesItem `json:"files,omitzero"`
 }
 
 func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {

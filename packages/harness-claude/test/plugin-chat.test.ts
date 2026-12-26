@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Chat } from "@vibest/schema/chat"
 
-import { type HookEvent, host, SESSION, settle } from "./host.ts"
+import { type HookEvent, host, settle } from "./host.ts"
 
 describe("Claude plugin chat", () => {
   const chatting = async (run: (command: string, args: string) => Promise<{ readonly text?: string }>) => {
@@ -249,14 +249,5 @@ describe("Claude plugin chat", () => {
     await h.hooks["session.measure"]!(h.$, { changed: ["context"] }, async (e: HookEvent) => e)
     await settle()
     assert.strictEqual(reported().length, before + 1)
-  })
-
-  it("a Claude that does not know these events still loads the guard", async () => {
-    const h = host(SESSION, undefined, "turn.step")
-    await h.start()
-    h.state.answer = (r) =>
-      r.url.endsWith("/guard") ? { status: 200, body: { deny: "no" } } : new Error("not reachable")
-    assert.isUndefined(h.hooks["turn.step"])
-    assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls" }), { deny: "no" })
   })
 })

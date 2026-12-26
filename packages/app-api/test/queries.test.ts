@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 
 import { DEMO } from "../src/demo-data.ts"
-import { demoSession } from "../src/demo-work.ts"
+import { demoSession } from "../src/demo-story.ts"
 import { endedKey, invalidateFor, issueKey, sessionKey } from "../src/queries.ts"
 
 const item = Schema.decodeUnknownSync(EventStream.Item)
