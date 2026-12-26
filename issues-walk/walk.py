@@ -36,6 +36,8 @@ def say(what, ok, note=""):
     global failed
     failed += not ok; print("PASS" if ok else "FAIL", what, note, flush=True); return ok
 def shot(name, crop=None):
+    # The hand goes where nothing is, so that no hint covers the picture.
+    if re.match(r"\d", name): events({"type": "move", "x": 150, "y": 600})
     path = SHOTS + "/" + name + ".png"
     if os.path.exists(path): os.remove(path)
     rune("snap", path)
@@ -94,8 +96,8 @@ def narrow():
     now = page()
     say("610 points: a list, no board", "issues-list" in now and "issues-board" not in now)
     say("no card names an archived or stopped agent", not any(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
-    row = json.dumps(now[card(CART)])
-    say("a row has its working agent, the count of files and the pull request", "Write the cart page" in row and "3 files" in row and "#31 Open" in words(), now[card(CART)].get("name"))
+    row = json.dumps(now[card(CART)]); seen = words()
+    say("a row has its working agent, the count of files and the pull request", all(t in seen for t in ["3 files", "1 link"]) and all(t in row for t in ["Write the cart page", "#31 Open"]), now[card(CART)].get("name"))
     say("the issue whose agent failed is the first in progress", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
     events({"type": "move", "key": card(CART)}); shot("list-hover", "panel")
     wheel("issues-list", -500); shot("list-scrolled", "panel"); wheel("issues-list", -9000); shot("list-end", "panel")
@@ -134,11 +136,13 @@ def issue_page():
     say("the agent opens from the page in the middle", bool(keys("tab-session:")) , keys("tab-session:"))
     if own not in page(): tap("tab-issues")
     if own in page(): tap(own)
+    for other in [k for k in keys("tab-file-") if k.endswith("-close") and k != own + "-close"]:
+        events({"type": "move", "key": other[:-6]}); tap(other)
     events({"type": "move", "key": own})
     tap(own + "-close"); say("the tab closes and Issues is shown", own not in page() and "issues-list" in page(), [k for k in keys("tab-") if selected(k)]); shot("page-closed", "panel")
 def status():
     global own, iss, items, to
-    iss = card(REFUND)[len("issue-"):]
+    tap("tab-issues"); iss = card(REFUND)[len("issue-"):]
     tap("issue-status-button-" + iss); shot("status-menu", "panel")
     items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-status-" + iss)}
     print("menu:", items, flush=True)
@@ -154,6 +158,8 @@ def status():
     tap("issue-page-start", 2); shot("page-start-agent"); events({"type": "key", "name": "Escape"})
     tap("issue-back"); say("back goes to the list", "issues-list" in page())
     events({"type": "secondary-click", "key": card(REFUND)}); shot("card-menu", "panel"); events({"type": "key", "name": "Escape"})
+    tap("issues-new"); events({"type": "type", "text": "Open on Sundays"}); shot("new-issue"); events({"type": "key", "name": "Enter"}, wait=3)
+    say("a new issue opens its page", "Open on Sundays" in words() and any(selected(k) for k in keys("tab-file-:iss_")), [page()[k].get("name") for k in keys("tab-file-:iss_") if not k.endswith("-close")]); shot("new-issue-page", "panel")
 def dark():
     global own, iss, items, to
     start(NEW, "dark", "1400x760", 380); shot("3-list-380-dark", "panel")
@@ -162,7 +168,7 @@ def dark():
 def wide():
     global own, iss, items, to
     for name, theme in [("4-board-1100-light", "light"), ("5-board-1100-dark", "dark")]:
-        start(NEW, theme, "1116x800", "full"); shot(name, "panel")
+        start(NEW, theme, "1380x800", "full"); shot(name, "panel")
         now = page(); room = box("issues-board", now); columns = [box(k, now) for k in keys("issues-open-", now)]
         say("1100 points: only whole columns", len(columns) == 4 and max(c[0] + c[2] for c in columns) <= room[0] + room[2] + 1, columns)
         say("Done and Canceled are counters", "issues-column-done" in now and "issues-column-canceled" in now, [now[k].get("name") for k in keys("issues-column-", now)])
@@ -171,6 +177,7 @@ def wide():
     tap("issues-column-done"); shot("board-done-open", "panel"); say("a counter opens its column", "issues-open-done" in page() and "issues-more-done" in page())
     tap("issues-view"); shot("board-as-list", "panel"); say("the button shows the list", "issues-list" in page()); tap("issues-view")
     say("and the board again", "issues-board" in page())
+    tap("issues-column-in_review"); say("a counter brings a column back", CART in group_order("in_review"), group_order("in_review"))
     tap(card(CART), 2); shot("page-1100-dark", "panel")
 def widths():
     global own, iss, items, to
