@@ -333,6 +333,7 @@ describe("steadyAgents", () => {
 
     const show = (...folds: string[]) =>
       agentRows(makeSession(), steadyAgents(rows, []), new Set(["pin"]), new Set(folds))
+
     const key = (sessionId: string) => sessionKey({ environmentId: LOCAL, sessionId })
 
     expect(show().map(({ session, depth }) => [session.session.sessionId, depth])).toEqual([
