@@ -1,0 +1,22 @@
+docs/design/schema.md
+  s_afa05c03468cab::t_0cd1c5a6ae9451 225,287-288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "93fa49189b4c7020a0d8f8d922adae4b8a096a21",
+  "prompts": {},
+  "sessions": {
+    "s_afa05c03468cab": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3a65f11f-641f-48f4-ad5d-5c1adcfe06f1",
+        "model": "gemini-helium-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0cd1c5a6ae9451": 4
+  }
+}
