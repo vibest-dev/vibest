@@ -63,6 +63,7 @@ pub const BUTTON_ICON_XS_SIZE: f32 = 24.0;
 pub const BUTTON_ICON_XS_ROUNDED: f32 = RADIUS_MD;
 pub const BUTTON_ICON_XS_ICON: f32 = SIZE_ICON;
 pub const TAB_HEIGHT: f32 = 28.0;
+pub const TAB_MIN_WIDTH: f32 = 128.0;
 pub const TAB_MAX_WIDTH: f32 = 200.0;
 pub const TAB_ROUNDED: f32 = RADIUS_MD;
 pub const TAB_PADDING: f32 = SPACING_2;
