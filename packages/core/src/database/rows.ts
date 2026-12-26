@@ -8,7 +8,7 @@ import {
 } from "@vibest/schema/event"
 import { ProjectId, SessionId } from "@vibest/schema/id"
 import { Routing } from "@vibest/schema/plugin"
-import { AgentStatus, ExecutionState, type InboxRow } from "@vibest/schema/session"
+import { AgentStatus, ExecutionState, type InboxRow, Ref } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { Effect, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
@@ -91,6 +91,7 @@ export const SessionRow = Schema.Struct({
   lastActiveAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
   parentSessionId: Schema.NullOr(SessionId),
+  remoteParent: Schema.NullOr(Ref),
   choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),

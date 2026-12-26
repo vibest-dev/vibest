@@ -20,6 +20,7 @@ export interface Cli {
   readonly output?: "terminal" | "none" | "object" | "page"
   readonly aliases?: ReadonlyArray<string>
   readonly preflight?: boolean
+  readonly repeat?: string
 }
 
 export const TEXT_HELP = "The text, or - to read it from stdin. Put -- before it when it starts with -"

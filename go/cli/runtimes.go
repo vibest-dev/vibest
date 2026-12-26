@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,46 +246,41 @@ func fetchInstallerScript(rawURL string) ([]byte, error) {
 	return body, nil
 }
 
-func runInstallerScript(script []byte, env HostEnv) int {
+func runInstallerScript(script []byte, env HostEnv) error {
 	command := exec.Command("/bin/sh")
-	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	command.Stdin = bytes.NewReader(script)
 	command.Env = append(os.Environ(), "HC_VERSION="+env.HCVersion, "HC_INSTALL_DIR="+env.BinDir, "HERDR_RELEASES_URL="+env.ReleasesURL)
-	stdin, err := command.StdinPipe()
-	if err != nil {
-		return -1
+	output, err := command.CombinedOutput()
+	if err == nil {
+		return nil
 	}
-	if command.Start() != nil {
-		return -1
+	failed := installFailed("exit " + strconv.Itoa(exitCodeOf(err)))
+	if len(output) == 0 {
+		return failed
 	}
-	_, _ = stdin.Write(script)
-	if len(script) == 0 || script[len(script)-1] != '\n' {
-		_, _ = stdin.Write([]byte("\n"))
-	}
-	_ = stdin.Close()
-	return exitCodeOf(command.Wait())
+	return fmt.Errorf("%w\n%s", failed, bytes.TrimSuffix(output, []byte("\n")))
 }
 
 func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
-	prompt := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
+	prompt := "vibest opens agents in terminals of herdr-core, which is not installed. Install it now?"
 	if !ui.AskConfirm(prompt, true) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
 	}
+	ui.WriteStdout("Installing herdr-core…")
 	script, err := fetchInstallerScript(env.ReleasesURL + "/core/install.sh")
 	if err != nil {
 		return "", err
 	}
-	if code := runInstallerScript(script, env); code != 0 {
-		return "", errors.New(launchFailed("installing herdr-core failed (exit " + strconv.Itoa(code) + ")"))
+	if err := runInstallerScript(script, env); err != nil {
+		return "", err
 	}
 	if err := ensureRuntime(client, hcRuntime, env); err != nil {
 		return "", err
 	}
-	inPath := false
-	for _, entry := range strings.Split(env.PathEnv, ":") {
-		inPath = inPath || entry == env.BinDir
+	line := "herdr-core is installed and running."
+	if !slices.Contains(strings.Split(env.PathEnv, ":"), env.BinDir) {
+		line += " Add " + env.BinDir + " to your PATH to run hc directly."
 	}
-	if !inPath {
-		ui.WriteStdout("Note: add " + env.BinDir + " to your PATH to run hc directly")
-	}
+	ui.WriteStdout(line)
 	return hcRuntime, nil
 }
