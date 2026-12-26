@@ -41,8 +41,7 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
 
       const turn =
         begun.find(({ endedAt }) => (endedAt ?? time) >= time) ??
-        begun.findLast(({ endedAt }) => (endedAt ?? time) >= time - ROUNDED_UP) ??
-        executions.find(({ allocatedAt }) => allocatedAt > time && allocatedAt <= time + ROUNDED_UP)
+        begun.findLast(({ endedAt }) => (endedAt ?? time) >= time - ROUNDED_UP)
 
       executionId = turn?.executionId
     }

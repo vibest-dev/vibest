@@ -131,7 +131,7 @@ const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
 const FINISHED =
   /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
-const SECOND = 1000
+const endOfSecond = (at = "") => Date.parse(at) + 999
 
 export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, isFull = false) => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
@@ -139,8 +139,8 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
   const background = new Map<number, string>()
   let latest: number | undefined
 
-  const timeOf = ({ type, created_at }: typeof Step.Type) => {
-    const time = Date.parse(created_at ?? "") + (type === "USER_INPUT" ? SECOND - 1 : 0)
+  const timeOf = ({ created_at }: typeof Step.Type) => {
+    const time = endOfSecond(created_at)
 
     if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time)
 
@@ -206,7 +206,7 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
 
         if (toolCallId === undefined) break
         background.delete(Number(task))
-        transcript.resolve(toolCallId, { at: ended, output: () => content, exitCode: Number(exit ?? 0) })
+        transcript.resolve(toolCallId, { at: endOfSecond(ended), output: () => content, exitCode: Number(exit ?? 0) })
         break
       }
 
