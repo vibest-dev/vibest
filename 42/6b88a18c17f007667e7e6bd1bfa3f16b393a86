@@ -1,0 +1,28 @@
+packages/core/src/session/reconcile.ts
+  s_4e5a1fd5782d95::t_ec6d6781171974 378
+packages/core/src/inbox/store.ts
+  s_4e5a1fd5782d95::t_e0a4ba2f62e026 173-195
+packages/core/src/session/delivery.ts
+  s_4e5a1fd5782d95::t_688faf1f561257 124,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "426b88a18c17f007667e7e6bd1bfa3f16b393a86",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_688faf1f561257": 2,
+    "t_e0a4ba2f62e026": 2,
+    "t_ec6d6781171974": 2
+  }
+}
