@@ -319,7 +319,6 @@ pub fn file_glyph(path: &str, p: &Palette) -> El {
     })
 }
 
-const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
 const BADGE_LEAST: f32 = 26.0;
 const BADGE_INSET: f32 = 3.0;
 
@@ -332,7 +331,7 @@ pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
     let Some(letters) = letters(&visual) else {
         return badge.child(icon(&icons::FILE, SIZE_ICON_SM).color(tone));
     };
-    let letters = text(letters).font(FILE_KIND).color(tone);
+    let letters = text(letters).font(TEXT_XS_MEDIUM).color(tone);
     badge
         .px(BADGE_INSET)
         .radius(RADIUS_XS)
@@ -342,7 +341,7 @@ pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
 
 /// How wide the compact one is.
 pub fn file_badge_width(path: &str) -> f32 {
-    let letters = letters(&file_visual(path)).map_or(0.0, |letters| written(letters, FILE_KIND));
+    let letters = letters(&file_visual(path)).map_or(0.0, |letters| written(letters, TEXT_XS_MEDIUM));
     (letters + 2.0 * BADGE_INSET).max(BADGE_LEAST)
 }
 
