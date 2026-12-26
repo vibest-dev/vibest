@@ -42,6 +42,12 @@ const idleGrok = Effect.gen(function* () {
         who,
         JSON.stringify({ hook_event_name: "Stop", reason: "end_turn", lastAssistantMessage: reply }),
       ),
+    fails: (error: string) =>
+      integration.executionEnd(who, JSON.stringify({ hook_event_name: "Stop", reason: "end_turn", error })),
+    blocked: Effect.andThen(
+      rt.updateAgent(id, (agent) => ({ ...agent, status: "blocked" })),
+      sessions.check(id),
+    ),
     typed,
     confirmTimeout: Effect.andThen(TestClock.adjust("9 seconds"), sessions.check(id)),
     state: Effect.map(sessionStore.getSession(id), (session) => executionStateOf(session!)),
@@ -187,6 +193,32 @@ describe.concurrent("a message typed into a harness", () => {
       yield* grok.confirmTimeout
       assert.strictEqual(yield* grok.state, "not_started")
       assert.deepStrictEqual(yield* grok.waiting, ["/tmp is full"])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "Grok says blocked after a turn that failed on its key: the next message is typed all the same; blocked after another turn, it waits",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+      yield* grok.take("FIRST")
+      yield* grok.reports("FIRST")
+      yield* grok.fails("authentication_failed")
+      yield* grok.blocked
+      yield* grok.send("SECOND")
+      const calls = yield* untilVirtual(rt.callsTo("send"), (all) => all.at(-1)?.text === "SECOND")
+      assert.isTrue(calls.at(-1)?.force)
+      yield* grok.typed
+      yield* grok.reports("SECOND")
+      yield* grok.ends("did SECOND")
+      assert.deepStrictEqual(yield* grok.waiting, [])
+
+      yield* grok.blocked
+      yield* grok.send("THIRD")
+      yield* grok.typed
+      assert.deepStrictEqual(yield* grok.waiting, ["THIRD"])
+      assert.strictEqual((yield* rt.callsTo("send")).at(-1)?.text, "SECOND")
     }),
     { hooked: ["grok"] },
   )

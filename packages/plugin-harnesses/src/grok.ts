@@ -70,6 +70,7 @@ export const grok: Harness.HarnessDefinition = {
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
+  blockedByFailure: true,
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   selfUpdate: { args: ["update"], paths: ["/.grok/"] },

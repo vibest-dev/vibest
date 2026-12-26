@@ -85,12 +85,13 @@ export const make = Effect.gen(function* () {
     if (archived(session))
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
-    const blocked = session.status === "blocked"
+    const definition = harnesses.find(harnessIdOf(session))
+    const blocked = SessionLive.afterTurn(definition, session, session.status) === "blocked"
 
     if (
       ((yield* sessionStore.isRoot(id)) && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
-      (blocked && harnesses.find(harnessIdOf(session))?.planWaits === undefined) ||
+      (blocked && definition?.planWaits === undefined) ||
       session.process === null ||
       session.process.placedAt === null ||
       exitedAt(session) !== null

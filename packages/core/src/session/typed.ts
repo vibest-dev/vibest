@@ -148,7 +148,7 @@ export const make = Effect.gen(function* () {
     kept: number | undefined,
     text: string,
     onHandover: Effect.Effect<void>,
-    answersPlan = false,
+    force = false,
   ) {
     const open = yield* sessionStore.openExecution(session.id)
 
@@ -173,7 +173,7 @@ export const make = Effect.gen(function* () {
 
     typedByVibest.set(session.id, execution)
 
-    yield* type(h, session.id, terminal, text, answersPlan).pipe(
+    yield* type(h, session.id, terminal, text, force).pipe(
       Effect.catchTag("RuntimeError", (error) =>
         Effect.gen(function* () {
           if (already) return
@@ -195,8 +195,10 @@ export const make = Effect.gen(function* () {
     const kept = yield* sessionStore.openExecution(session.id)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     yield* awaitReady(h, terminal, adapter, session.id)
+    const force = SessionLive.blockedByFailure(adapter, session)
 
-    return (text: string, onHandover: Effect.Effect<void>) => prompt(h, session, terminal, kept, text, onHandover)
+    return (text: string, onHandover: Effect.Effect<void>) =>
+      prompt(h, session, terminal, kept, text, onHandover, force)
   })
 
   const openFirst = Effect.fn("Typed.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
