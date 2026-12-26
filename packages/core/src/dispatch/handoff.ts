@@ -19,19 +19,15 @@ import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
-import { InboxStore } from "../inbox/store.ts"
-import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { Runtimes, type Terminal } from "../runtime/registry.ts"
 import { Executions } from "../session/executions.ts"
+import { carrierLabel } from "../session/handoff-input.ts"
 import { Launcher } from "../session/launcher.ts"
 import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
-import { noticeEnvelope } from "../session/replies.ts"
-import { actorLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
 import { withTask } from "../session/system-prompt.ts"
-import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import type * as Start from "./start.ts"
 
 export interface HandoffInput {
@@ -75,8 +71,6 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const launcher = yield* Launcher.Service
     const executions = yield* Executions.Service
     const self = yield* Identity.Service
-    const issueStore = yield* IssueStore.Service
-    const inboxStore = yield* InboxStore.Service
     const { startOf, provided, chosenRuntime } = start
 
     const closed = (terminal: ReturnType<typeof terminalOf>) =>
@@ -212,38 +206,17 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const switched = yield* locks.withLock(id)(
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
-            const carried = (yield* inboxStore.untakenTask(id)) !== undefined
 
-            const text = carried
-              ? undefined
-              : yield* Effect.gen(function* () {
-                  const record = yield* sessionStore.sessionRecord(
-                    id,
-                    resumed && earlier !== undefined ? earlier.lastExecution : 0,
-                  )
+            const notice = yield* launcher.handoffNotice(session, {
+              actor,
+              interrupted: candidate !== undefined && before?.openExecution != null,
+              resumedAfter: resumed ? earlier?.lastExecution : undefined,
+            })
 
-                  const issues = (yield* issueStore.list(session.projectId)).filter((issue) =>
-                    issue.sessions.some((ref) => ref.environmentId === self.id && ref.sessionId === id),
-                  )
+            const bootstrap = !resumed && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
 
-                  const recordText = handoffInput({
-                    id,
-                    agent: session.agent,
-                    from: carrierLabel(from),
-                    actor: actorLabel(actor, self.id),
-                    interrupted: candidate !== undefined && before?.openExecution != null,
-                    resumed,
-                    task: record.task?.text,
-                    taskFrom: record.task?.from,
-                    issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
-                    entries: record.entries,
-                  })
-
-                  const notice = noticeEnvelope(recordText)
-                  const bootstrap = !resumed && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
-
-                  return bootstrap ? withTask(yield* launcher.systemPromptOf(session), notice) : notice
-                })
+            const text =
+              notice !== undefined && bootstrap ? withTask(yield* launcher.systemPromptOf(session), notice) : notice
 
             const done = yield* sessionStore.switchCarrier(
               id,
