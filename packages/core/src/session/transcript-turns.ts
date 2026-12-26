@@ -58,8 +58,13 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
   })
 }
 
+const withLines = (sum: T.FileCounts, { added, removed }: T.FileCounts): T.FileCounts =>
+  sum.added === undefined || sum.removed === undefined || added === undefined || removed === undefined
+    ? { path: sum.path }
+    : { path: sum.path, added: sum.added + added, removed: sum.removed + removed }
+
 const factsOf = (messages: Messages, execution: Execution): Pick<T.Idle, "files" | "commands"> => {
-  const files = new Map<string, T.Idle["files"][number]>()
+  const files = new Map<string, T.FileCounts>()
   const commands = { total: 0, failed: 0 }
 
   const parts = messages.flatMap((message) =>
@@ -68,9 +73,8 @@ const factsOf = (messages: Messages, execution: Execution): Pick<T.Idle, "files"
 
   for (const part of parts) {
     if (part.type === "data-vibest-edit") {
-      const { path, added, removed } = part.data
-      const before = files.get(path) ?? { added: 0, removed: 0 }
-      files.set(path, { path, added: added + before.added, removed: removed + before.removed })
+      const { path } = part.data
+      files.set(path, withLines(files.get(path) ?? { path, added: 0, removed: 0 }, part.data))
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {

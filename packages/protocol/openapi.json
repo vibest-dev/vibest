@@ -49034,7 +49034,8 @@
                   "added": {
                     "type": "integer",
                     "minimum": -9007199254740991,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "Absent, as `removed` is, when the harness does not record what the file held before"
                   },
                   "removed": {
                     "type": "integer",
@@ -49043,9 +49044,7 @@
                   }
                 },
                 "required": [
-                  "path",
-                  "added",
-                  "removed"
+                  "path"
                 ],
                 "additionalProperties": false
               }
@@ -49274,7 +49273,8 @@
                 "added": {
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Absent, as `removed` is, when the harness does not record what the file held before"
                 },
                 "removed": {
                   "type": "integer",
@@ -49283,9 +49283,7 @@
                 }
               },
               "required": [
-                "path",
-                "added",
-                "removed"
+                "path"
               ],
               "additionalProperties": false
             },
