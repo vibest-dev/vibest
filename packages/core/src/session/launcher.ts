@@ -45,7 +45,7 @@ import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { processKey, SessionStore } from "./store.ts"
 import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
-import { Pickup, Typed } from "./typed.ts"
+import { launchLog, Pickup, Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
 
@@ -237,12 +237,21 @@ export const make = Effect.gen(function* () {
       env,
     }
 
-    const launch = {
-      harness: adapter.id,
-      argv: PluginHarness.harnessArgv(adapter, launchInput, first),
-      ...(first !== undefined && { prompt: first }),
-      ...PluginHarness.harnessEnv(adapter, launchInput, caller),
-    } satisfies Launch
+    const inArgv = adapter.takesFirstMessage === undefined ? first : undefined
+
+    const launch = (process: number | undefined): Launch => {
+      const logFile = launchLog(layout.scratchRoot, session.id, process)
+
+      return withProcess(
+        {
+          harness: adapter.id,
+          argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, inArgv),
+          ...(inArgv !== undefined && { prompt: inArgv }),
+          ...PluginHarness.harnessEnv(adapter, launchInput, caller),
+        },
+        process,
+      )
+    }
 
     return { launch, conversation: id }
   }, provided)
@@ -273,9 +282,8 @@ export const make = Effect.gen(function* () {
     first?: FirstInput,
     caller?: Readonly<Record<string, string>>,
   ) {
-    const { launch: base, conversation } = yield* launchOf(session, first?.text, caller)
+    const { launch, conversation } = yield* launchOf(session, first?.text, caller)
     const execution = yield* Ref.make<number | undefined>(undefined)
-    const launch = (process: number | undefined) => withProcess(base, process)
 
     const beforeStart =
       first === undefined
@@ -284,7 +292,9 @@ export const make = Effect.gen(function* () {
 
     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
       Effect.flatMap(Ref.get(execution), (opened) =>
-        opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened),
+        opened === undefined || first === undefined
+          ? Effect.succeed(Pickup.Taken())
+          : launched(h, row, terminal, opened, first.text),
       )
 
     const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
