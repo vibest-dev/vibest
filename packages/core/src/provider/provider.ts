@@ -49,6 +49,8 @@ export const entries = (catalog: ModelsDev.Catalog, configured: Configured): Rea
     })
     .toSorted((a, b) => a.name.localeCompare(b.name))
 
+const EMPTY_CONFIGURED: Configured = {}
+
 export const make = Effect.gen(function* () {
   const config = yield* Config.Service
   const modelsDev = yield* ModelsDev.Service
@@ -62,11 +64,27 @@ export const make = Effect.gen(function* () {
     if (loaded.providersProblem !== undefined)
       return Effect.fail(new InvalidRequest({ message: loaded.providersProblem, field: "providers" }))
 
-    return Effect.succeed(loaded.providers ?? {})
+    return Effect.succeed(loaded.providers ?? EMPTY_CONFIGURED)
   })
 
+  let cachedCatalog: ModelsDev.Catalog | undefined
+  let cachedConfigured: Configured | undefined
+  let cachedEntries: ReadonlyArray<Entry> | undefined
+
   const definitions = Effect.gen(function* () {
-    return entries(yield* modelsDev.catalog, (yield* config.current).providers ?? {})
+    const catalog = yield* modelsDev.catalog
+    const currentConfigured = (yield* config.current).providers ?? EMPTY_CONFIGURED
+
+    if (catalog === cachedCatalog && currentConfigured === cachedConfigured && cachedEntries !== undefined) {
+      return cachedEntries
+    }
+
+    const next = entries(catalog, currentConfigured)
+    cachedCatalog = catalog
+    cachedConfigured = currentConfigured
+    cachedEntries = next
+
+    return next
   })
 
   return Service.of({ configured, definitions })

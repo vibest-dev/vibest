@@ -8,7 +8,7 @@ import {
   type ServiceUnavailable,
 } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Config, Context, Duration, Effect, Exit, Fiber, Layer, Option, Scope } from "effect"
+import { Cause, Clock, ConfigProvider, Context, Duration, Effect, Exit, Fiber, Layer, Option, Scope } from "effect"
 
 import { Credential } from "../provider/credential.ts"
 import { Provider } from "../provider/provider.ts"
@@ -77,21 +77,29 @@ type Attempt =
       readonly time: AttemptTime
     }
 
-const envSet = (name: string) =>
-  Config.String(name).pipe(
-    Config.option,
-    Effect.map((value) => Option.isSome(value) && value.value.length > 0),
+const envSet = (provider: ConfigProvider.ConfigProvider, name: string) =>
+  provider.load([name]).pipe(
+    Effect.map((node) => node !== undefined && node.value !== undefined && node.value.length > 0),
     Effect.orElseSucceed(() => false),
   )
 
-const connections = (definition: Definition, saved: ReadonlyArray<Schemas.Entry>) =>
+const connections = (
+  definition: Definition,
+  savedByIntegration: ReadonlyMap<string, ReadonlyArray<Schemas.Entry>>,
+  isEnvSet: (name: string) => Effect.Effect<boolean>,
+) =>
   Effect.gen(function* () {
-    const stored = saved
-      .filter((credential) => credential.integrationID === definition.id)
-      .toSorted((a, b) => Number(b.active) - Number(a.active))
+    const stored = savedByIntegration.get(definition.id) ?? []
 
-    const names = definition.methods.flatMap((method) => (method.type === "env" ? method.names : []))
-    const env = yield* Effect.filter(names, envSet)
+    const names: Array<string> = []
+
+    for (const method of definition.methods) {
+      if (method.type === "env") {
+        for (const name of method.names) names.push(name)
+      }
+    }
+
+    const env = names.length === 0 ? [] : yield* Effect.filter(names, isEnvSet)
 
     return [
       ...stored.map((credential) => ({
@@ -130,11 +138,46 @@ export const make = Effect.gen(function* () {
   })
 
   const list = Effect.gen(function* () {
-    const all = (yield* definitions).toSorted((a, b) => a.name.localeCompare(b.name))
-    const saved = (yield* credentials.list).toReversed()
+    const lists = yield* Effect.forEach(sources, (source) => source)
+    const nonEmpty = lists.filter((entries) => entries.length > 0)
+
+    const all =
+      nonEmpty.length === 0
+        ? []
+        : nonEmpty.length === 1 && nonEmpty[0] === lists[0]
+          ? nonEmpty[0]!
+          : nonEmpty.flat().toSorted((a, b) => a.name.localeCompare(b.name))
+
+    const saved = yield* credentials.list
+    const savedByIntegration = new Map<string, Array<Schemas.Entry>>()
+
+    for (let i = saved.length - 1; i >= 0; i--) {
+      const entry = saved[i]!
+      const bucket = savedByIntegration.get(entry.integrationID)
+
+      if (bucket === undefined) savedByIntegration.set(entry.integrationID, [entry])
+      else bucket.push(entry)
+    }
+
+    for (const bucket of savedByIntegration.values()) {
+      if (bucket.length > 1) bucket.sort((a, b) => Number(b.active) - Number(a.active))
+    }
+
+    const configProvider = yield* ConfigProvider.ConfigProvider
+    const envMemo = new Map<string, boolean>()
+
+    const isEnvSet = (name: string) => {
+      const cached = envMemo.get(name)
+
+      if (cached !== undefined) return Effect.succeed(cached)
+
+      return envSet(configProvider, name).pipe(
+        Effect.tap((present) => Effect.sync(() => void envMemo.set(name, present))),
+      )
+    }
 
     return yield* Effect.forEach(all, (definition) =>
-      connections(definition, saved).pipe(
+      connections(definition, savedByIntegration, isEnvSet).pipe(
         Effect.map((found): Integration.Info => {
           const info = {
             id: Integration.ID.make(definition.id),

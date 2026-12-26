@@ -178,10 +178,62 @@ export const make = Effect.gen(function* () {
   const lock = Semaphore.makeUnsafe(1)
   const retryAt = yield* Ref.make(0)
 
+  const emptyCatalog: Catalog = new Map()
+
   const read = (body: string | undefined): Catalog =>
     body === undefined
-      ? new Map()
-      : Option.match(decodeCatalogText(body), { onNone: (): Catalog => new Map(), onSome: normalize })
+      ? emptyCatalog
+      : Option.match(decodeCatalogText(body), { onNone: (): Catalog => emptyCatalog, onSome: normalize })
+
+  type StatKey = {
+    readonly dev: bigint
+    readonly ino: bigint | undefined
+    readonly size: bigint
+    readonly mtimeMs: number | undefined
+  }
+
+  type CachedFile = {
+    readonly stat: StatKey
+    readonly entry: typeof CacheEntry.Type | undefined
+    readonly catalog: Catalog
+  }
+
+  let diskCache: CachedFile | undefined
+
+  const statKeyOf = (info: FileSystem.File.Info): StatKey => ({
+    dev: info.dev,
+    ino: Option.getOrUndefined(info.ino),
+    size: BigInt(info.size),
+    mtimeMs: Option.getOrUndefined(info.mtime)?.getTime(),
+  })
+
+  const sameStat = (a: StatKey, b: StatKey) =>
+    a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs
+
+  const readCachedFile = Effect.gen(function* () {
+    const info = yield* fs.stat(file).pipe(Effect.option)
+
+    if (Option.isNone(info)) {
+      diskCache = undefined
+
+      return { entry: undefined, catalog: emptyCatalog }
+    }
+
+    const key = statKeyOf(info.value)
+
+    if (diskCache !== undefined && sameStat(diskCache.stat, key)) {
+      return { entry: diskCache.entry, catalog: diskCache.catalog }
+    }
+
+    const entry = Option.getOrUndefined(
+      decodeCache(yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))),
+    )
+
+    const catalog = read(entry?.body)
+    diskCache = { stat: key, entry, catalog }
+
+    return { entry, catalog }
+  })
 
   const fetch = (etag: string | undefined) =>
     HttpClientRequest.get(`${source}${catalogPath}`).pipe(
@@ -199,21 +251,29 @@ export const make = Effect.gen(function* () {
       Effect.timeout("10 seconds"),
     )
 
-  const store = (entry: typeof CacheEntry.Type) =>
+  const store = (entry: typeof CacheEntry.Type, parsedCatalog: Catalog) =>
     PrivateFile.writeAtomic(fs, path, file, JSON.stringify(entry)).pipe(
+      Effect.andThen(
+        fs.stat(file).pipe(
+          Effect.tap((info) =>
+            Effect.sync(() => {
+              diskCache = { stat: statKeyOf(info), entry, catalog: parsedCatalog }
+            }),
+          ),
+          Effect.ignore,
+        ),
+      ),
       Effect.catch((error) => Effect.logWarning("failed to cache the models.dev catalog", { error: error.message })),
     )
 
   const catalog = lock.withPermit(
     Effect.gen(function* () {
-      const cached = Option.getOrUndefined(
-        decodeCache(yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""))),
-      )
+      const { entry: cached, catalog: cachedCatalog } = yield* readCachedFile
 
       const now = yield* Clock.currentTimeMillis
       const fresh = cached !== undefined && now - cached.updatedAt < Duration.toMillis(TTL)
 
-      if (fresh || now < (yield* Ref.get(retryAt))) return read(cached?.body)
+      if (fresh || now < (yield* Ref.get(retryAt))) return cachedCatalog
 
       const fetched = yield* fetch(cached?.etag).pipe(
         Effect.tapError((error) =>
@@ -225,13 +285,13 @@ export const make = Effect.gen(function* () {
       if (Option.isNone(fetched)) {
         yield* Ref.set(retryAt, now + Duration.toMillis(RETRY_AFTER))
 
-        return read(cached?.body)
+        return cachedCatalog
       }
 
       if (Option.isNone(fetched.value)) {
-        if (cached !== undefined) yield* store({ ...cached, updatedAt: now })
+        if (cached !== undefined) yield* store({ ...cached, updatedAt: now }, cachedCatalog)
 
-        return read(cached?.body)
+        return cachedCatalog
       }
 
       const { text, etag } = fetched.value.value
@@ -241,12 +301,13 @@ export const make = Effect.gen(function* () {
         yield* Effect.logWarning("ignored an unreadable models.dev catalog")
         yield* Ref.set(retryAt, now + Duration.toMillis(RETRY_AFTER))
 
-        return read(cached?.body)
+        return cachedCatalog
       }
 
-      yield* store({ updatedAt: now, etag, body: text })
+      const normalized = normalize(raw.value)
+      yield* store({ updatedAt: now, etag, body: text }, normalized)
 
-      return normalize(raw.value)
+      return normalized
     }),
   )
 
