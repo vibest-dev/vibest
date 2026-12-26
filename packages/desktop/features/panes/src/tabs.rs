@@ -118,7 +118,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let is_short = wide < SHORT_BAR;
     let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
     let has_words = wide >= 380.0 && !is_beside;
-    let least = if is_short && !divided { 0.0 } else { DRAG_MIN_W };
+    let (bar, least) = if wide < 225. {
+        (bar.gap(0.).pr(0.), if divided { 8. } else { 0. })
+    } else if is_short && !divided {
+        (bar, 0.)
+    } else {
+        (bar, DRAG_MIN_W)
+    };
     let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
     let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
@@ -174,7 +180,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
         true => switch(app, &tab.key(), &k),
         false => small_switch(app, &tab.key(), &k),
     });
-    let grip = spacer().key(free).min_w(least);
+    let grip = spacer().key(free).h(TAB_HEIGHT).min_w(least);
     let grip = if divided {
         let moved = Moved {
             project: project.to_owned(),
