@@ -15,6 +15,7 @@ use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
+use vibest_state::file_links::path_in;
 use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
@@ -25,7 +26,9 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
+use crate::file::small_in;
 use crate::line::Drawing;
+use crate::named::{name_of, named};
 use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
@@ -86,7 +89,8 @@ pub struct Page {
     pub shown: HashMap<String, Shown>,
     /// The parts of the steps that asked the person something: they are read for the answer.
     questions: Vec<String>,
-    /// The pictures of the lines, by the part each is read from; None until it was read.
+    /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None until
+    /// it was read.
     pub pictures: HashMap<String, Option<Image>>,
     /// The keys of the lines that were there before the conversation had their words, by the keys they would have now.
     kept: HashMap<String, String>,
@@ -194,11 +198,15 @@ fn show_pictures(app: &mut App, pane: &str) -> bool {
         return false;
     };
     let store = &app[&STORE];
-    let unread = page.unread_pictures(|part| store.chat_file(pane, part).is_some());
+    let folder = store.folder_of(pane).map(|(folder, _)| folder);
+    let unread = page.unread_pictures(folder.as_deref(), |part| store.chat_file(pane, part).is_some());
     let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
     app[&CHATS].pages.insert(pane.into(), page);
-    for part in unread {
-        app[&STORE].read_chat_part(pane, &part);
+    for (part, path) in unread {
+        match path {
+            Some(path) => app[&STORE].read_named_picture(pane, &part, &path),
+            None => app[&STORE].read_chat_part(pane, &part),
+        }
     }
     is_new
 }
@@ -348,23 +356,35 @@ impl Page {
         unread
     }
 
-    /// The pictures about those in sight that are still to be read. The others go: a picture takes much more room than
-    /// its file.
-    pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
-        let rows = self.rows.iter().skip(self.near.start).take(self.near.len());
-        let files = rows.flat_map(|row| match &row.line {
-            Line::Item(Item::Message(message)) => message.files.as_slice(),
-            Line::Item(Item::Files { files, .. }) => files,
-            Line::Item(Item::Step(step)) => &step.files,
-            _ => &[],
-        });
-        let files = files.filter(|file| file.is_picture).map(|file| file.part.as_str());
-        let near: HashSet<&str> = files.collect();
-        self.pictures.retain(|part, _| near.contains(part.as_str()));
-        let new = near.into_iter().filter(|part| !self.pictures.contains_key(*part));
-        let new: Vec<String> = new.map(String::from).collect();
-        self.pictures.extend(new.iter().map(|part| (part.clone(), None)));
-        new.into_iter().filter(|part| !is_read(part)).collect()
+    /// The pictures about those in sight that are still to be read, and the path of each that the words name in this
+    /// `folder`. The others go: a picture takes much more room than its file.
+    pub fn unread_pictures(
+        &mut self,
+        folder: Option<&str>,
+        is_read: impl Fn(&str) -> bool,
+    ) -> HashMap<String, Option<String>> {
+        let mut near = HashMap::new();
+        for row in self.rows.iter().skip(self.near.start).take(self.near.len()) {
+            let files = match &row.line {
+                Line::Item(Item::Message(message)) => message.files.as_slice(),
+                Line::Item(Item::Files { files, .. }) => files,
+                Line::Item(Item::Step(step)) => &step.files,
+                Line::Pictures { files, .. } => &files[..files.len().min(small_in(COLUMN))],
+                Line::Item(Item::Text { id, text }) => {
+                    let path = |address: String| Some((name_of(id, &address), Some(path_in(folder?, &address)?)));
+                    near.extend(named(text).into_iter().filter_map(path));
+                    continue;
+                }
+                _ => continue,
+            };
+            let files = files.iter().filter(|file| file.is_picture);
+            near.extend(files.map(|file| (file.part.clone(), None)));
+        }
+        self.pictures.retain(|part, _| near.contains_key(part));
+        near.retain(|part, _| !self.pictures.contains_key(part));
+        self.pictures.extend(near.keys().map(|part| (part.clone(), None)));
+        near.retain(|part, _| !is_read(part));
+        near
     }
 
     /// Takes the pictures that were read since; false when there are none.
@@ -672,15 +692,45 @@ mod tests {
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
     }
 
+    fn file(at: usize) -> File {
+        File {
+            part: at.to_string(),
+            name: "logo.png".into(),
+            is_picture: true,
+        }
+    }
+
+    #[test]
+    fn a_page_reads_the_small_pictures_it_has_room_for_and_those_its_words_name() {
+        let row = |line: Line| Row {
+            key: String::new(),
+            is_inside: false,
+            line,
+        };
+        let pictures = Line::Pictures {
+            fold: "a/worked".into(),
+            files: (0..40).map(file).collect(),
+        };
+        let words = Line::Item(Item::Text {
+            id: "a/9".into(),
+            text: "![Now](docs/now.png) ![Web](https://a.b/web.png)".into(),
+        });
+        let mut page = Page {
+            rows: vec![row(pictures), row(words)],
+            near: 0..2,
+            ..Page::default()
+        };
+        let mut unread = page.unread_pictures(Some("/work"), |_| false);
+        let path = unread.remove("a/9:docs/now.png").flatten();
+        assert_eq!(path.as_deref(), Some("/work/docs/now.png"));
+        assert_eq!(unread.len(), small_in(COLUMN), "and none from the web");
+        assert!(unread.contains_key("0") && !unread.contains_key("39"));
+    }
+
     #[test]
     fn a_page_has_the_pictures_about_those_in_sight_and_no_others() {
         let row = |at: usize| {
-            let file = File {
-                part: at.to_string(),
-                name: "logo.png".into(),
-                is_picture: true,
-            };
-            let (id, files) = (format!("a/{at}"), vec![file]);
+            let (id, files) = (format!("a/{at}"), vec![file(at)]);
             Row {
                 key: id.clone(),
                 is_inside: false,
@@ -694,8 +744,8 @@ mod tests {
         let mut unread = |sight: Range<usize>| {
             page.near = near(&sight);
             let mut unread: Vec<usize> = page
-                .unread_pictures(|_| false)
-                .iter()
+                .unread_pictures(None, |_| false)
+                .keys()
                 .map(|at| at.parse().unwrap())
                 .collect();
             unread.sort_unstable();

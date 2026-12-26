@@ -258,7 +258,7 @@ impl Drawing<'_> {
             }
             Said::Plan(plan) => {
                 let key = format!("opened-{part}");
-                markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k)
+                markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k)
             }
             Said::Words(words) if words.is_empty() => text("No output").font(META).color(p.muted),
             Said::Words(words) => line::words(words).color(p.foreground),

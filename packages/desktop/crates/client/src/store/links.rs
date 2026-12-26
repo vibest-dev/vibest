@@ -11,6 +11,7 @@ use vibest_state::panel_tabs::{FileMark, PanelFile};
 use super::chat_live::files_of;
 use super::{Event, Store};
 use crate::exec::{Command, Output};
+use crate::preview::{Content, is_image, read_file};
 use crate::work::blocking;
 
 const PROBLEM: &str = "Cannot open this link";
@@ -40,12 +41,6 @@ for path do
   exit
 done
 exit 3"#;
-
-fn is_image(path: &str) -> bool {
-    let extension = path.rsplit_once('.').map(|(_, extension)| extension.to_lowercase());
-    let images = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
-    extension.is_some_and(|extension| images.contains(&extension.as_str()))
-}
 
 /// Writes a file of a conversation where the programs of this computer find it, and tells where that is.
 fn put(folder: &str, name: &str, bytes: &[u8]) -> std::io::Result<String> {
@@ -89,6 +84,25 @@ impl Store {
             Err(why) => store.fail(problem, why),
         };
         self.after(path, open).detach();
+    }
+
+    /// Reads a picture on the machine of a pane that the words of its conversation name, for `chat_file` by this `name`.
+    pub fn read_named_picture(&self, pane: &str, name: &str, path: &str) {
+        let Some((_, on)) = self.folder_of(pane).filter(|_| is_image(path)) else {
+            return;
+        };
+        let file = PanelFile {
+            path: path.into(),
+            on,
+            ..PanelFile::default()
+        };
+        let (pane, name) = (pane.to_owned(), name.to_owned());
+        let take = move |store: &mut Self, content: Content| {
+            if let (Content::Image(bytes), Some(reading)) = (content, store.reading_mut(&pane)) {
+                reading.files.insert(name, bytes);
+            }
+        };
+        self.after(read_file(&self.exec, &file), take).detach();
     }
 
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its

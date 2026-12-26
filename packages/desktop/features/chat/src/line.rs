@@ -84,10 +84,11 @@ impl Drawing<'_> {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
             Line::Item(item) => self.item(key, item, is_last),
-            Line::Writes(text) => self.words(key, text, true),
+            Line::Writes(text) => self.words(key, key, text, true),
             Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
+            Line::Pictures { fold, files } => self.small_pictures(fold, files),
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;
@@ -126,7 +127,7 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { id, text } => self.words(key, text, false).hover_group_shared(self.over(id)),
+            Item::Text { id, text } => self.words(key, id, text, false).hover_group_shared(self.over(id)),
             Item::Reasoning { .. } => self.thought(key, is_last),
             Item::Files { files, .. } => col().w_full().py(INLINE_GAP).children(self.files(files)),
             Item::Step(step) => self.step(key, step),
@@ -139,10 +140,11 @@ impl Drawing<'_> {
         }
     }
 
-    /// The agent's words, which it may be writing just now.
-    fn words(&self, key: &str, words: &str, is_live: bool) -> El {
-        let words = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
-        col().w_full().py(EDGE).child(words)
+    /// The agent's words with this id, which it may be writing just now.
+    fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
+        let drawn = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
+        let drawn = self.with_named(drawn, id, words).build(self.k);
+        col().w_full().py(EDGE).child(drawn)
     }
 
     /// What an answer and the line under it share: the pointer over one is over both.
@@ -433,7 +435,7 @@ impl Drawing<'_> {
 /// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
-pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> El {
+pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
     let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
     // Always there under code that is wider than the page: nothing else says that its lines go on.
@@ -462,7 +464,6 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_l
                 .child(code)
                 .child(corner.group_opacity(0.0, 1.0).child(copy))
         })
-        .build(k)
 }
 
 /// A text as it was written. A path that is longer than a line breaks.

@@ -499,7 +499,7 @@ impl Drawn<'_> {
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
-                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, false, self.k);
+                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, false, self.k).build(self.k);
                 let lines = col()
                     .key(name)
                     .label("The edit")
@@ -662,7 +662,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = markdown(app, pane, "plan", plan, p.foreground, false, &k);
+    let words = markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k);
     let words = col()
         .w_full()
         .px(2.0 * CARD_INSET_X)

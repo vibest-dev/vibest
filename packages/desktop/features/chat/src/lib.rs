@@ -10,6 +10,7 @@ mod field;
 mod file;
 mod line;
 mod model;
+mod named;
 mod progress;
 mod request;
 mod rows;

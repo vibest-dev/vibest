@@ -6,7 +6,7 @@
 use vibest_api::types::SessionStepKind as Kind;
 use vibest_state::chat::{Doing, duration};
 
-use crate::turns::{Item, Outcome, Step, StepState, Turn, TurnResult};
+use crate::turns::{File, Item, Outcome, Step, StepState, Turn, TurnResult};
 
 /// The key of the line that says what the agent does now.
 pub const NOW: &str = "now";
@@ -35,6 +35,11 @@ pub enum Line {
     },
     /// How the turn went, above its answer.
     Worked(String),
+    /// The pictures of what is folded into the line above, by its key.
+    Pictures {
+        fold: String,
+        files: Vec<File>,
+    },
     /// Why the turn failed.
     Failed(i64, String),
     Ended {
@@ -119,7 +124,11 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let mut at = 0;
     while at < items.len() {
         if folds(at) {
-            rows.extend(worked.take());
+            if let Some(worked) = worked.take() {
+                let within = (at..items.len()).filter(|at| folds(*at)).map(|at| &items[at]);
+                let pictures = is_folded.then(|| pictures(&worked.key, within)).flatten();
+                rows.extend([worked].into_iter().chain(pictures));
+            }
             if is_folded {
                 at += 1;
                 continue;
@@ -136,7 +145,9 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
                 .iter()
                 .any(|item| matches!(item, Item::Step(step) if step.state == StepState::Running));
             let title = group_title(together);
+            let pictures = (!is_shown).then(|| pictures(&key, together)).flatten();
             rows.push(row(key, Line::Group { title, is_running }));
+            rows.extend(pictures);
         }
         if is_shown {
             rows.extend(together.iter().map(|item| Row {
@@ -172,6 +183,24 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     }));
     rows.extend(notes);
     rows
+}
+
+/// The line with the pictures of what is folded into another, in their order; None when it has none.
+fn pictures<'a>(fold: &str, items: impl IntoIterator<Item = &'a Item>) -> Option<Row> {
+    let files = items.into_iter().flat_map(|item| match item {
+        Item::Step(step) => step.files.as_slice(),
+        Item::Files { files, .. } => files,
+        _ => &[],
+    });
+    let files: Vec<File> = files.filter(|file| file.is_picture).cloned().collect();
+    (!files.is_empty()).then(|| Row {
+        key: format!("{fold}/pictures"),
+        is_inside: false,
+        line: Line::Pictures {
+            fold: fold.into(),
+            files,
+        },
+    })
 }
 
 /// The step when it only looks at something; several of them are one line. One that failed keeps its own.
@@ -379,6 +408,44 @@ mod tests {
         let rows = turn_rows(&turn, |key| key == "s1/group");
         assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
         assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn the_pictures_of_what_is_folded_stand_under_its_line() {
+        let done = "output-available";
+        let picture = |name: &str| {
+            json!({ "type": "file", "mediaType": "image/png", "filename": name, "url": "",
+                "providerMetadata": { "vibest": { "ref": name, "size": 1 } } })
+        };
+        let parts = [
+            tool("s1", "read", "a.png", done),
+            picture("a"),
+            tool("s2", "read", "b.png", done),
+            picture("b"),
+            tool("s3", "other", "browser: take screenshot", done),
+            picture("c"),
+            tool("s4", "command", "pnpm shot", done),
+            picture("d"),
+        ];
+        let turn = turn(&parts, Some(20_000));
+        let small = |open: &[&str]| {
+            let rows = turn_rows(&turn, |key| open.contains(&key));
+            let rows = rows.iter().filter_map(|row| match &row.line {
+                Line::Pictures { files, .. } => {
+                    let files: String = files.iter().map(|file| file.part.as_str()).collect();
+                    Some(format!("{} {files}", row.key))
+                }
+                _ => None,
+            });
+            rows.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            small(&[]),
+            ["turn-1/worked/pictures abc"],
+            "the last stands with the answer"
+        );
+        assert_eq!(small(&["turn-1/worked"]), ["s1/group/pictures ab"]);
+        assert!(small(&["turn-1/worked", "s1/group"]).is_empty());
     }
 
     #[test]

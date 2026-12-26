@@ -91,7 +91,9 @@ click opens the steps. A step is one line: what it did, the lines an edit change
 one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
 invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
-with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window.
+with the answer, those of its steps stand under them, and small in one row under the line the steps are folded into; "+12"
+at its end opens the steps. A picture that the agent names in its words, as `![The page](docs/page.png)`, shows there when
+it is a file of its folder, and is a link when it is not. A click shows a picture over the window.
 Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to show says why: Vibest cannot
 read the record, the machine is away, or its Vibest is too old for the chat. The terminal goes on working.
 

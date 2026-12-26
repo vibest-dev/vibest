@@ -8,7 +8,7 @@ use std::sync::Arc;
 use vibest_state::file_meta::markdown_document;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
-use crate::exec::{Command, Output};
+use crate::exec::{Command, Exec, Output};
 use crate::store::Store;
 use crate::work::Job;
 
@@ -91,26 +91,30 @@ impl Preview {
     }
 
     fn read(&mut self, store: &Store) {
-        let Some(PanelFile { path, on, as_text, .. }) = self.file.clone() else {
-            return;
-        };
-        let image = !as_text && is_image(&path);
-        let script = if image { READ } else { READ_START };
-        let read = store
-            .exec()
-            .run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
-        self.reading = Some(store.work().start(async move {
-            match read.await {
-                Ok(output) => content(&path, as_text, output),
-                Err(why) => Content::Message(why),
-            }
-        }));
+        let file = self.file.as_ref();
+        self.reading = file.map(|file| store.work().start(read_file(store.exec(), file)));
     }
 
     fn fill(&mut self, content: Content) {
         if self.content != content {
             self.content = content;
             self.version += 1;
+        }
+    }
+}
+
+/// Reads what is shown of a file, on its machine.
+pub(crate) fn read_file(exec: &Exec, file: &PanelFile) -> impl Future<Output = Content> + Send + 'static + use<> {
+    let PanelFile { path, on, as_text, .. } = file.clone();
+    let script = match !as_text && is_image(&path) {
+        true => READ,
+        false => READ_START,
+    };
+    let read = exec.run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
+    async move {
+        match read.await {
+            Ok(output) => content(&path, as_text, output),
+            Err(why) => Content::Message(why),
         }
     }
 }

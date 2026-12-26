@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cx, El, col, el};
+use rune::{Cx, El, Image, ImageCache, col, el};
 use rune_kit::KitCx as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -356,6 +356,51 @@ fn files(app: &mut App) {
     play(app, &chat(messages, ends), AgentStatus::Idle, &[], json!({}));
 }
 
+/// A made-up picture, a wide or a high one.
+fn drawing(at: usize) -> Option<Image> {
+    let (wide, high) = if at % 4 == 2 { (300, 600) } else { (640, 400) };
+    let ink = ["#4a7", "#d64", "#47a", "#a74", "#749"][at % 5];
+    let (across, x, y) = (wide - 80, wide / 2, high / 2 + 40);
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}">
+        <rect width="{wide}" height="{high}" fill="{ink}"/><circle cx="{x}" cy="{y}" r="70" fill="#fff"/>
+        <rect x="40" y="40" width="{across}" height="60" fill="#fff"/></svg>"##
+    );
+    let cache = ImageCache::new(Arc::new(|| {}));
+    let image = cache.load(svg.into_bytes());
+    image.wait().is_ok().then_some(image)
+}
+
+/// Turns that are folded, with one, three and twenty pictures in their steps.
+fn pictures(app: &mut App) {
+    let turns = [(1, 1), (2, 3), (3, 20)];
+    let name = |many: usize, at: usize| format!("{many}-{at}.svg");
+    let messages = turns.into_iter().flat_map(|(turn, many)| {
+        let looks = (0..many).flat_map(|at| {
+            let name = name(many, at);
+            let look = step(&format!("look-{name}"), "read", &format!("shots/{name}"), (390, 1));
+            [look, file(&name)]
+        });
+        let words = says("The mark stands in the middle on each of them.");
+        let parts: Vec<Value> = looks.chain([words]).collect();
+        let asked = given(turn, turn, 400, "Look at how the page is now.", person());
+        [
+            asked,
+            message(&format!("a{turn}"), "assistant", turn, 390, json!(parts)),
+        ]
+    });
+    let messages: Vec<Value> = messages.collect();
+    let ends = turns.map(|(turn, _)| end(turn, 400, 280, "completed"));
+    let chat = chat(json!(messages), json!(ends));
+    play(app, &chat, AgentStatus::Idle, &[], json!({}));
+    if let Some(page) = app[&CHATS].pages.get_mut(&pane()) {
+        let pictures = turns
+            .into_iter()
+            .flat_map(|(_, many)| (0..many).map(move |at| (many, at)));
+        page.pictures = pictures.map(|(many, at)| (name(many, at), drawing(at))).collect();
+    }
+}
+
 /// The agent thinks and writes: its words end in the middle of a block of code. Before that the person
 /// ran a command themselves.
 fn writes(app: &mut App) {
@@ -528,6 +573,14 @@ pub const STORIES: &[Story] = &[
     ("chat-ended", ended),
     ("chat-messages", messages),
     ("chat-files", files),
+    ("chat-pictures", pictures),
+    ("chat-pictures-narrow", |app| {
+        pictures(app);
+        show(app, |app, cx, _| {
+            let size = (340.0, cx.window_size().1);
+            el().size(size.0, size.1).child(view(app, cx, &pane(), size))
+        });
+    }),
     ("chat-writes", writes),
     ("chat-path", path),
     ("chat-long", long),
