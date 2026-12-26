@@ -1,6 +1,5 @@
 import { Command } from "@vibest/schema/command"
 import { type Actor } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
 import { InboxItem } from "@vibest/schema/inbox-item"
 import type { Project } from "@vibest/schema/project"
 import { type Delivery, type Session, SessionNotFound } from "@vibest/schema/session"
@@ -227,13 +226,6 @@ export const make = Effect.gen(function* () {
 
         if (dropped.length === 0) return yield* notWaiting
         yield* attachments.remove(session, inboxId)
-
-        if (row.sender.type === "session" && row.status === "pending")
-          yield* inboxStore.tellSenders(
-            id,
-            [row],
-            `A message to ${sessionLabel(session)} was not delivered: the user took it back`,
-          )
 
         return { ...itemOf(row), payload: { text, files: copies } } satisfies InboxItem.Cancelled
       }),

@@ -399,7 +399,7 @@ could not be delivered is in it too, with the reason in `failed`: the person's o
 later message is delivered. `experimental.session.inbox.update` changes the `delivery`; `steer` is a client's "Send now",
 and stops the turn of a harness that reads nothing while it works (Grok Build, agy). `experimental.session.inbox.cancel`
 takes a message out: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and
-send again. An agent whose message the person cancelled gets a notice. A message that is being handed to the agent or was
+send again. An agent whose message the person cancelled hears nothing. A message that is being handed to the agent or was
 handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it. When the person stops a turn, a client first cancels what
 waits from the person and gives it back to them: `session.interrupt` leaves the inbox as it is.
