@@ -31,7 +31,8 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
-import { PlanReview } from "./plan-review.ts"
+import * as PlanReview from "./plan-review.ts"
+import { SessionRequests } from "./requests.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
@@ -54,7 +55,7 @@ export const make = Effect.gen(function* () {
   const { track } = sessionLive
   const locks = yield* SessionLocks.Service
   const delivery = yield* Delivery.Service
-  const planReview = yield* PlanReview.Service
+  const planReview = yield* PlanReview.make
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
   const { finishArchive } = yield* Archive.Service
@@ -413,11 +414,11 @@ export const node = LayerNode.make({
     Identity.node,
     Inbox.node,
     Launcher.node,
-    PlanReview.node,
     Processes.node,
     Runtimes.node,
     Screen.node,
     SessionLive.node,
     SessionLocks.node,
+    SessionRequests.node,
   ],
 })

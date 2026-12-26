@@ -1,8 +1,8 @@
-import { replaceEqualDeep } from "@tanstack/react-query"
+import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { useApp } from "./context.ts"
+import { TRANSCRIPTS, useApp } from "./context.ts"
 import type { Row } from "./rows.ts"
 import { type Attached, shownActor } from "./turns.ts"
 
@@ -28,15 +28,11 @@ export interface Transcript {
 
 const EMPTY: Transcript = { messages: [], turns: [], before: null, after: null, queued: null, sent: [] }
 
-const isUnsupported = ({ parts: [part, ...others] }: Message) =>
-  others.length === 0 && part?.type === "data-vibest-notice" && part.data.kind === "unsupported"
-
 export const unsupportedOf = ({ messages: [message, ...others] }: Transcript): string | null => {
-  const part = message?.parts[0]
+  const [part, ...more] = message?.parts ?? []
+  const alone = others.length === 0 && more.length === 0
 
-  return message !== undefined && others.length === 0 && isUnsupported(message) && part?.type === "data-vibest-notice"
-    ? part.data.text
-    : null
+  return alone && part?.type === "data-vibest-notice" && part.data.kind === "unsupported" ? part.data.text : null
 }
 
 const settled = (sent: readonly Sent[], { waiting = [] }: Schema.Page) =>
@@ -189,10 +185,15 @@ export const useTranscript = (
   { works = false, watched = true, follows = false }: Reader = {},
 ) => {
   const { api, live } = useApp()
+  const queryClient = useQueryClient()
   const [writing, setWriting] = useState(NOTHING)
-  const [transcript, setTranscript] = useState<Transcript | null>(null)
+
+  const [transcript, setTranscript] = useState(
+    () => queryClient.getQueryData<Transcript>([TRANSCRIPTS, environmentId, sessionId]) ?? null,
+  )
+
   const [failed, setFailed] = useState(false)
-  const current = useRef<Transcript | null>(null)
+  const current = useRef(transcript)
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
   const count = useRef(0)
@@ -225,11 +226,11 @@ export const useTranscript = (
       const after = current.current?.after ?? null
       const page = await api.transcript(sessionId, environmentId, after === null ? {} : { after })
 
-      commit(
-        after === null || current.current === null
-          ? firstPage(page, current.current ?? EMPTY)
-          : withNewer(current.current, page),
-      )
+      const read = (t: Transcript | null | undefined) =>
+        after === null || !t ? firstPage(page, t ?? EMPTY) : withNewer(t, page)
+
+      commit(read(current.current))
+      queryClient.setQueryData<Transcript>([TRANSCRIPTS, environmentId, sessionId], read)
 
       if (ended && written.current === "ended") {
         written.current = "nothing"
@@ -238,7 +239,7 @@ export const useTranscript = (
 
       setFailed(false)
     })
-  }, [api, changeSent, enqueue, environmentId, sessionId])
+  }, [api, changeSent, enqueue, environmentId, queryClient, sessionId])
 
   const loadOlder = useCallback(() => {
     const before = current.current?.before

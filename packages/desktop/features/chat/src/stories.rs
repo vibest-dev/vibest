@@ -159,6 +159,7 @@ fn works(app: &mut App) {
             70,
             json!([
                 says("I look at what the test does with a wait of zero."),
+                step("b0", "other", "To-dos · Cover a wait of zero · 2 of 3", (65, 0)),
                 step("b1", "read", "test/retry.test.ts", (60, 0)),
                 step("b2", "search", "setTimeout\\(", (55, 1)),
                 step("b3", "read", "src/retry.ts", (50, 0)),

@@ -19,7 +19,12 @@ export const endedKey = (environmentId: string) => ["ended", environmentId] as c
 
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
+export const modelsKey = (environmentId: string, harness: string, provider: string | null) =>
+  ["models", environmentId, harness, provider] as const
+
 export const chatKey = (environmentId: string, sessionId: string) => ["chat", environmentId, sessionId] as const
+
+export const changesKey = (environmentId: string, sessionId: string) => ["changes", environmentId, sessionId] as const
 
 export const requestsKey = (environmentId: string, sessionId: string) => ["requests", environmentId, sessionId] as const
 
@@ -54,6 +59,7 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: endedKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: ["requests", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["models", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
@@ -101,6 +107,11 @@ export const invalidateFor =
         client.setQueryData<readonly Session.Info[]>(endedKey(item.environmentId), (list) =>
           list?.filter((each) => each.sessionId !== item.data.sessionId),
         )
+
+        return
+      case "harness.updated":
+        void client.invalidateQueries({ queryKey: ["models", item.environmentId, item.data.harness.harnessId] })
+        void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
 
         return
       case "session.request.changed":

@@ -1,11 +1,9 @@
 import { useLive } from "@vibest/app-api/context"
 import { useGroups } from "@vibest/app-api/project-data"
-import { ago } from "@vibest/state/automations"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect } from "react"
+import { useRouter } from "expo-router"
 import { Alert, StyleSheet, View } from "react-native"
 
-import { computerIcon, computerLook } from "../computer-state.ts"
+import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
 import { useComputers } from "../computers.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -24,15 +22,12 @@ const nextOf = (noProjects: boolean, noAgents: boolean) => {
 export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const theme = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
   const now = useNow()
   const groups = useGroups()
   const { demo, list, remove, lastAnswer } = useComputers()
   const environment = useLive((state) => state.environments.find((each) => each.environmentId === environmentId))
   const idle = useLive((state) => state.sessions.every(({ session }) => session.environmentId !== environmentId))
   const paired = list.find((each) => each.id === environmentId)
-
-  useEffect(() => navigation.setOptions({ title: "" }), [navigation])
 
   if (environment === undefined) {
     return (
@@ -81,7 +76,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         )}
         {seen === null ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
-            Last seen {ago(seen, now)}
+            Last seen {seenAgo(seen, now)}
           </Txt>
         )}
         {environment.status === "needs_login" && paired !== undefined ? (
@@ -106,7 +101,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
       </Section>
       {paired === undefined || demo ? null : (
         <Section>
-          <ListRow onPress={forget} testID="remove-computer" title="Remove from this phone" tone="destructive" />
+          <ListRow onPress={forget} testID="remove-computer" title="Remove from this phone" tone="error" />
         </Section>
       )}
     </Screen>

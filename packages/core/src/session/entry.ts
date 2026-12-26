@@ -27,10 +27,12 @@ import { Harness, harnessList, startable } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { terminalPresence } from "../inbox.ts"
+import type { Said } from "../inbox/sql.ts"
 import { Plugins } from "../plugin.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
+import { type Attachment, Attachments, withFiles } from "./attachments.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { defaultSessionName } from "./name.ts"
@@ -76,8 +78,8 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
 
 const firstTexts = (
   existing: SessionRow | undefined,
-  decided: string,
-  message: string | undefined,
+  decided: Said,
+  message: Said | undefined,
   systemPromptInPrompt: boolean,
 ) => {
   const bootstrap = systemPromptInPrompt ? ROOT_FIRST_INPUT : undefined
@@ -87,8 +89,8 @@ const firstTexts = (
     : { firstInput: bootstrap, message }
 }
 
-const titleOf = (existing: SessionRow | undefined, task = "", directory: string) =>
-  existing?.title || (task.trim() === "" ? entryLabel(directory) : defaultSessionName(task))
+const titleOf = (given: string | undefined, task = "", directory: string) =>
+  given || (task.trim() === "" ? entryLabel(directory) : defaultSessionName(task))
 
 const firstStart = new SessionLaunchFailed({
   message:
@@ -113,6 +115,7 @@ const make = Effect.gen(function* () {
   const projectLocked = yield* KeyedMutex.make<Project.Id>()
   const locks = yield* SessionLocks.Service
   const launcher = yield* Launcher.Service
+  const attachments = yield* Attachments.Service
 
   const sessionCwd = (existing: SessionRow | undefined, fallback: string) =>
     existing === undefined
@@ -209,9 +212,11 @@ const make = Effect.gen(function* () {
     readonly model: string | undefined
     readonly runtime: string | undefined
     readonly prompt: string | undefined
+    readonly files: ReadonlyArray<string>
   }) =>
     Effect.gen(function* () {
-      const facts = { directory: input.root, parentSessionId: undefined, prompt: input.prompt ?? "", files: [] }
+      const { root: directory, prompt = "", files } = input
+      const facts = { directory, parentSessionId: undefined, prompt, files }
       const agent = input.agent ?? (yield* plugins.agent(facts, true))
 
       const stored = input.current?.process
@@ -343,9 +348,11 @@ const make = Effect.gen(function* () {
     readonly focus: boolean
     readonly runtime: string | undefined
     readonly agent: string | undefined
+    readonly title?: string | undefined
     readonly prompt?: string | undefined
+    readonly files?: ReadonlyArray<Attachment> | undefined
   }) {
-    const { projectId: id, root, runtimeTarget } = input
+    const { projectId: id, root, runtimeTarget, files = [] } = input
     const current = yield* targetSession(id, input.sessionId, input.harnessSession)
     const chosenAgent = yield* rootAgent(current, input.agent)
 
@@ -358,6 +365,7 @@ const make = Effect.gen(function* () {
       model: input.model,
       runtime: input.runtime,
       prompt: current === undefined ? input.prompt : undefined,
+      files: current === undefined ? files.map(({ name }) => name) : [],
     }).pipe(
       Effect.catchTag("HarnessUnavailable", (error) =>
         Effect.fail(new SessionLaunchFailed({ message: error.message })),
@@ -425,7 +433,10 @@ const make = Effect.gen(function* () {
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
-              const title = titleOf(existing, input.prompt, root)
+              const title = titleOf(existing?.title || input.title, input.prompt, root)
+              const said = withFiles(attachments, { projectId: id, id: sessionId }, files)
+
+              const message = input.prompt === undefined && files.length === 0 ? undefined : said(input.prompt ?? "")
 
               const near =
                 runtimeTarget === undefined || runtimeTarget === ""
@@ -462,7 +473,7 @@ const make = Effect.gen(function* () {
                     projectDirectory: root,
                     agent,
                     title,
-                    ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
+                    ...firstTexts(existing, said(decision.prompt), message, definition.systemPromptInPrompt),
                     ...(existing === undefined ? { sessionId } : { targetSessionId: existing.id }),
                   },
                 )
@@ -534,6 +545,7 @@ const make = Effect.gen(function* () {
       model: input.model,
       runtime: input.runtime,
       prompt: initial === undefined ? input.prompt : undefined,
+      files: [],
     })
 
     if (decision.harness === undefined) return yield* firstStart
@@ -562,7 +574,7 @@ const make = Effect.gen(function* () {
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
-        const title = titleOf(existing, input.prompt, directory)
+        const title = titleOf(existing?.title, input.prompt, directory)
 
         let claimed:
           | (Effect.Success<ReturnType<typeof sessionStore.startRoot>> & { readonly runtime: string })
@@ -653,6 +665,7 @@ export const node = LayerNode.make({
   layer,
   deps: [
     Agents.node,
+    Attachments.node,
     Bus.node,
     SessionStore.node,
     Identity.node,

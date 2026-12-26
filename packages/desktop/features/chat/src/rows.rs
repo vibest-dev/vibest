@@ -211,6 +211,36 @@ fn group_title(items: &[Item]) -> String {
     title[..1].to_uppercase() + &title[1..]
 }
 
+/// The first line of a notice: a session goes by its title, without the id before it and the program after it.
+pub fn notice_title(notice: &str) -> String {
+    let first = notice.lines().next().unwrap_or_default();
+    let named = first.find("ses_").and_then(|at| {
+        let (_, rest) = first[at..].split_once(' ')?;
+        let (title, rest) = in_brackets(rest)?;
+        let rest = rest
+            .strip_prefix(' ')
+            .and_then(in_brackets)
+            .map_or(rest, |(_, rest)| rest);
+        Some(format!("{}{title}{rest}", &first[..at]))
+    });
+    named.unwrap_or_else(|| first.into())
+}
+
+/// What is in the brackets that the words begin with, and what follows them.
+fn in_brackets(words: &str) -> Option<(&str, &str)> {
+    let words = words.strip_prefix('(')?;
+    let mut open = 1;
+    let end = words.find(|letter: char| {
+        open += match letter {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        open == 0
+    })?;
+    Some((&words[..end], &words[end + 1..]))
+}
+
 pub fn count(many: usize, one: &str, more: &str) -> String {
     format!("{many} {}", if many == 1 { one } else { more })
 }
@@ -319,6 +349,24 @@ mod tests {
         let rows = turn_rows(&turn, |key| key == "s1/group");
         assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
         assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn a_notice_names_a_session_by_its_title() {
+        let title = |rest: &str| notice_title(&format!("ses_2ab7c0315001Qm4RtY8uIoPaSd {rest}\nMore."));
+        assert_eq!(
+            title("(Pickup time) (pi) is reported blocked by its terminal runtime since 00:05"),
+            "Pickup time is reported blocked by its terminal runtime since 00:05"
+        );
+        assert_eq!(
+            title("(Fix (again)) failed to start pi: gone"),
+            "Fix (again) failed to start pi: gone"
+        );
+        assert_eq!(
+            notice_title("A message to ses_2ab7c0315001Qm4RtY8uIoPaSd (Pickup time) was not delivered: it ended"),
+            "A message to Pickup time was not delivered: it ended"
+        );
+        assert_eq!(notice_title("CI finished (2 failed)"), "CI finished (2 failed)");
     }
 
     #[test]

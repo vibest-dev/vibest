@@ -239,6 +239,19 @@ export interface Attached {
   readonly size?: number | undefined
 }
 
+const MEDIA_TYPES = new Map([
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+  ["svg", "image/svg+xml"],
+  ["pdf", "application/pdf"],
+])
+
+export const mediaTypeOf = (name: string) =>
+  MEDIA_TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
+
 const bytesOf = (dataUrl: string) =>
   Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
 
@@ -282,9 +295,10 @@ export type Result = { readonly output: string } | { readonly error: string }
 export interface ToolEnd {
   readonly endedAt?: number | undefined
   readonly exitCode?: number | undefined
+  readonly title?: string | undefined
 }
 
-export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }: ToolEnd = {}): ToolPart => {
+export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode, title }: ToolEnd = {}): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
   const size = lengthOf(input) + ("output" in result ? result.output : result.error).length
@@ -294,6 +308,7 @@ export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode }
     size,
     ...(endedAt !== undefined && { endedAt }),
     ...(exitCode !== undefined && { exitCode }),
+    ...(title !== undefined && { title }),
   }
 
   return "output" in result

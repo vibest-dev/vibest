@@ -12,6 +12,7 @@ import {
 
 import type { Api } from "./api.ts"
 import type { Failure, Problem } from "./connection-problem.ts"
+import { listeners } from "./listeners.ts"
 
 export const CONNECTING = "Connecting…"
 
@@ -35,13 +36,14 @@ const failureOf = async (stream: Promise<void>): Promise<Failure> => {
 
 export class LiveStore {
   state: WatchedState = emptyState(CONNECTING)
-  readonly listeners = new Set<() => void>()
-  readonly hearers = new Set<(item: EventStream.Item) => void>()
+  readonly changes = listeners()
+  readonly events = listeners<[EventStream.Item]>()
+  readonly subscribe = this.changes.on
+  readonly hear = this.events.on
   readonly abort = new AbortController()
   order = new ListOrder()
   pending: EventStream.Item[] | null = null
   initialized = false
-  expired = false
   problem: Problem | null = null
   paused = false
   attempt = new AbortController()
@@ -50,7 +52,6 @@ export class LiveStore {
 
   constructor(
     readonly api: Api,
-    readonly onEvent: (item: EventStream.Item) => void,
     readonly retryMs = RETRY_MS,
     readonly expiredNote = EXPIRED,
     readonly explain: (failure: Failure) => Problem | null = () => null,
@@ -59,30 +60,16 @@ export class LiveStore {
     this.delay = retryMs
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
-  }
-
   getSnapshot = (): WatchedState => this.state
-
-  hear = (hearer: (item: EventStream.Item) => void): (() => void) => {
-    this.hearers.add(hearer)
-
-    return () => this.hearers.delete(hearer)
-  }
 
   set(state: WatchedState): void {
     if (state === this.state) return
 
     this.state = state
-
-    for (const listener of this.listeners) listener()
+    this.changes.tell()
   }
 
   signedOut(): void {
-    this.expired = true
     this.problem = this.explain({ status: 401 })
     this.stop()
     this.set({ ...this.state, note: this.expiredNote })
@@ -198,9 +185,7 @@ export class LiveStore {
 
     if (read !== null) void this.read(this.order, read)
 
-    this.onEvent(item)
-
-    for (const hearer of this.hearers) hearer(item)
+    this.events.tell(item)
   }
 
   async read(order: ListOrder, read: ListRead): Promise<void> {

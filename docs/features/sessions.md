@@ -355,6 +355,7 @@ needs no path on the machine that runs the agent. vibestd writes them to a folde
 `<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
 `<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+`session.launch` takes them with a first prompt ([S90](entry.md#s90-a-first-prompt-vibest----prompt)).
 
 The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
@@ -402,7 +403,8 @@ a client shows the model the session started on, and the rest stays in the termi
 typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
 record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
 OpenCode, Grok and agy are read; another harness answers one `unsupported` notice, and what waits for it. A record whose
-form vibest does not know answers one `unsupported` notice too, and the terminal goes on working.
+form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record that is
+not found, once a turn of that conversation has ended; before that the page is empty.
 
 A message has these parts:
 
@@ -411,7 +413,8 @@ A message has these parts:
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
   about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
-  each: `✓` done, `▸` at it, `○` to do. A command the person ran themselves
+  each: `✓` done, `→` at it, `○` to do, `✕` cancelled. While a to-do is open its title is `To-dos · <current to-do> · 2 of 5`: the
+  first one at it, else the first to do, and its place in the list; else `To-dos`. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,

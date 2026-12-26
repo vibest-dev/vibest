@@ -106,7 +106,31 @@ const ASKS = [
     ],
   ],
   [/wait a while/i, [{ shell: "node wait.mjs", words: "Ask the warehouse" }, { say: "The warehouse answered." }]],
+  // A main agent with a list and a helper, which works for 40 seconds and then asks.
+  [
+    /do it with a helper/i,
+    [
+      { todo: 0, words: "Write the list" },
+      {
+        shell: "vibest run --harness opencode --title 'Ask the warehouse' -- 'Plan the delivery'",
+        words: "Start a helper",
+      },
+      { todo: 1, words: "Go on with the list" },
+      { shell: "node wait.mjs", words: "Wait for the helper" },
+      { todo: 3, words: "Close the list" },
+      { say: "The notes are written." },
+    ],
+  ],
+  [
+    /plan the delivery/i,
+    [
+      { shell: "node -e 'setTimeout(() => {}, 40000)'", words: "Ask the warehouse" },
+      { question: QUESTION },
+      { say: "Thank you, I go on with that." },
+    ],
+  ],
 ]
+const TODOS = ["Ask the warehouse", "Write the notes", "Run the tests"]
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
 const text = (m) =>
@@ -240,6 +264,17 @@ const callOf = (step, tools) => {
     )
 
     return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }, step.words) }
+  }
+  if (step.todo !== undefined) {
+    const tool = able.find((t) => /^(todo_?write|update_steps)$/i.test(t.name))
+
+    // The others keep no list: they do nothing here.
+    if (tool === undefined) return callOf({ shell: "true", words: step.words }, tools)
+    const at = (n) => (n < step.todo ? "completed" : n === step.todo ? "in_progress" : "pending")
+    const todos = TODOS.map((content, n) => ({ id: String(n + 1), content, status: at(n), priority: "medium" }))
+    const steps = todos.map(({ content, status }) => ({ title: content, status: status.replace("completed", "done") }))
+
+    return { name: tool.name, input: tool.fields.steps ? { steps } : { merge: false, todos } }
   }
   if (step.write !== undefined) {
     const tool = able.find(

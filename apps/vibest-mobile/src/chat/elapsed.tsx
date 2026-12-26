@@ -1,23 +1,10 @@
 import { duration } from "@vibest/app-api/rows"
-import { useEffect, useState } from "react"
 import { type ColorValue, useWindowDimensions } from "react-native"
 
+import { useNow } from "../now.ts"
 import { Txt } from "../ui.tsx"
 
-const SECOND = 1000
-
-export const useNow = (runs: boolean): number => {
-  const [now, setNow] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (!runs) return
-    const timer = setInterval(() => setNow(Date.now()), SECOND)
-
-    return () => clearInterval(timer)
-  }, [runs])
-
-  return now
-}
+export const SECOND = 1000
 
 const LETTER = 8.5
 
@@ -37,7 +24,7 @@ export function Took({ children, color, kind }: { children: string; color: Color
 }
 
 export function Elapsed({ since, color }: { since: number; color: ColorValue }) {
-  const now = useNow(true)
+  const now = useNow(SECOND)
 
   return (
     <Took color={color} kind="subhead">

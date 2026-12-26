@@ -362,6 +362,51 @@ describe("vibest.sock", () => {
   )
 
   test(
+    "S90: session.launch names the new session and puts the person's files with its first prompt, or alone",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const fs = yield* FileSystem.FileSystem
+      const repo = yield* makeRepository
+      const raw = yield* client
+      const c = yield* asCli(raw, repo)
+      const files = [{ name: "photo.jpg", content: new Uint8Array([1, 2, 3]) }]
+      const place = { agent: "general", harness: "pi", focus: false, runtime: "herdr", callerEnv: {} }
+
+      const launched = (given: { readonly title?: string; readonly prompt?: string }) =>
+        Effect.gen(function* () {
+          const { sessionId } = yield* c["server.session"]["session.launch"]({
+            headers: {},
+            payload: { ...place, ...given, files },
+          })
+
+          const { session } = yield* c["server.session"]["session.get"]({ params: { sessionId } })
+
+          const [first] = yield* sql<{ text: string }>`SELECT text FROM inbox
+            WHERE recipient_session_id = ${sessionId}`
+
+          const [, words, photo] = /^([^]*?)<attachment>(\/.*\/files\/1\/photo\.jpg)<\/attachment>$/.exec(first!.text)!
+          assert.deepStrictEqual(yield* fs.readFile(photo!), files[0]!.content)
+
+          return { title: session.title, words }
+        })
+
+      assert.deepStrictEqual(yield* launched({ title: "Login page", prompt: "What is wrong here?" }), {
+        title: "Login page",
+        words: "What is wrong here?\n\n",
+      })
+      assert.strictEqual((yield* launched({})).words, "")
+
+      const agent = yield* asEntry(raw, repo)
+
+      const refused = yield* Effect.flip(
+        agent["server.session"]["session.launch"]({ headers: {}, payload: { ...place, files } }),
+      )
+
+      assert.strictEqual(refused._tag, "Forbidden")
+    }),
+  )
+
+  test(
     "Launch with an exited child sessionId opens in the child worktree with the child system prompt",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

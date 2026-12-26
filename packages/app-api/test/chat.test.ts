@@ -1,6 +1,7 @@
+import { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
-import { enteredOf, fillOf, mediaTypeOf, saidOf, settingsOf, settled, tooLarge } from "../src/chat.ts"
+import { enteredOf, fillOf, saidOf, settingsOf, settled, tooLarge } from "../src/chat.ts"
 import { chatOf, modelsOf } from "../src/demo-stories.ts"
 import { joined } from "../src/draft.ts"
 
@@ -59,7 +60,10 @@ describe("the field of the chat", () => {
 
   it("puts a message that comes back before what was typed since", () => {
     expect(joined({ text: "First", files }, { text: "Then", files: [] })).toEqual({ text: "First\n\nThen", files })
-    expect([mediaTypeOf("a.b.PNG"), mediaTypeOf("notes")]).toEqual(["image/png", "application/octet-stream"])
+    expect([Transcript.mediaTypeOf("a.b.PNG"), Transcript.mediaTypeOf("notes")]).toEqual([
+      "image/png",
+      "application/octet-stream",
+    ])
   })
 
   it("knows how full the context is, and which files are too large", () => {

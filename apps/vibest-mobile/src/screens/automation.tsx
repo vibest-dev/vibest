@@ -18,8 +18,8 @@ import {
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect, useState } from "react"
+import { useRouter } from "expo-router"
+import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { Markdown } from "../chat/markdown.tsx"
@@ -30,7 +30,7 @@ import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { automationHref } from "../routes.ts"
 import { space, type ToneName } from "../theme.ts"
-import { Body, Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner, Title } from "../ui.tsx"
+import { Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner, Title, Txt } from "../ui.tsx"
 
 const FEW = 3
 
@@ -142,18 +142,12 @@ function Actions({ item }: { item: VibestAutomation }) {
 }
 
 export function AutomationDetail({ automationId, environmentId }: { automationId: string; environmentId: string }) {
-  const navigation = useNavigation()
   const { loading, missing, automations } = useAutomations()
   const groups = useGroups()
   const away = useDisconnected(environmentId)
   const refresh = useRefresh("automations")
   const now = useNow()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
-  const name = item?.name
-
-  useEffect(() => {
-    if (name !== undefined) navigation.setOptions({ title: "" })
-  }, [navigation, name])
 
   if (item === undefined) {
     return (
@@ -201,7 +195,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
       {item.lastOutput === undefined ? null : (
         <Section title="Last output">
           <View style={styles.block}>
-            <Body>{item.lastOutput}</Body>
+            <Txt>{item.lastOutput}</Txt>
           </View>
         </Section>
       )}

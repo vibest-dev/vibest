@@ -7,7 +7,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 export * as Tailscale from "./tailscale.ts"
 
-export const BINARIES = [
+const BINARIES = [
   "tailscale",
   "/opt/homebrew/bin/tailscale",
   "/usr/local/bin/tailscale",
@@ -61,6 +61,7 @@ const make = Effect.gen(function* () {
       ? Effect.fail(unavailable("not_installed"))
       : Host.capture(binary, args, {
           stdin: "ignore",
+          env: { TAILSCALE_BE_CLI: "1" },
           extendEnv: true,
           timeout: TIMEOUT,
           forceKillAfter: Duration.seconds(1),

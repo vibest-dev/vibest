@@ -8,7 +8,7 @@ import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
-const writer = Effect.gen(function* () {
+const writer = Effect.fnUntraced(function* (outgrown = false) {
   const recorded = ["Let me look."]
   const ends = yield* PubSub.unbounded<{ readonly data: { readonly sessionId: Session.Id } }>()
 
@@ -16,7 +16,7 @@ const writer = Effect.gen(function* () {
     Layer.provide([
       Layer.mock(Bus.Service, { subscribe: (() => PubSub.subscribe(ends)) as never }),
       Layer.mock(Transcript.Service, {
-        page: () =>
+        page: (_id, { after }) =>
           Effect.sync(() => ({
             messages: [
               {
@@ -27,7 +27,7 @@ const writer = Effect.gen(function* () {
               },
             ],
             cursor: { before: null, after: "c1:0" },
-            replaced: false,
+            replaced: outgrown && after !== undefined,
           })),
       }),
     ]),
@@ -46,9 +46,12 @@ const writer = Effect.gen(function* () {
 })
 
 describe("the text a session's agent writes", () => {
-  it.effect("stays until the transcript has it", () =>
+  it.effect.each([
+    { turn: "a turn", outgrown: false },
+    { turn: "a turn longer than a page", outgrown: true },
+  ])("stays until the transcript has it: $turn", ({ outgrown }) =>
     Effect.gen(function* () {
-      const { recorded, writing, seen, says } = yield* writer
+      const { recorded, writing, seen, says } = yield* writer(outgrown)
       yield* writing.write(S, says("All tests pa"))
       yield* Effect.forkScoped(writing.write(S, { parts: [] }))
       yield* TestClock.adjust("300 millis")
@@ -62,7 +65,7 @@ describe("the text a session's agent writes", () => {
 
   it.effect("goes when the turn ends and the harness says nothing more", () =>
     Effect.gen(function* () {
-      const { writing, ends, seen, says } = yield* writer
+      const { writing, ends, seen, says } = yield* writer()
       yield* writing.write(S, says("I was goi"))
       yield* PubSub.publish(ends, { data: { sessionId: S } })
       yield* TestClock.adjust("3 seconds")

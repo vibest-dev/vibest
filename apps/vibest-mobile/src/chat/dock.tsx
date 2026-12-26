@@ -10,6 +10,7 @@ import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, StaleBanner, Txt } from "../ui.tsx"
 import { Composer } from "./composer.tsx"
+import { Progress } from "./progress.tsx"
 import { AskedCard } from "./request.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
 import { Waiting } from "./waiting.tsx"
@@ -61,6 +62,7 @@ export function Dock({
   connected,
   onSent,
   onStop,
+  onDetails,
   children,
 }: {
   agent: VibestSession
@@ -70,6 +72,7 @@ export function Dock({
   connected: boolean
   onSent: () => void
   onStop: () => void
+  onDetails: () => void
   children?: ReactNode
 }) {
   const theme = useTheme()
@@ -107,6 +110,9 @@ export function Dock({
         <View style={[styles.stale, { backgroundColor: theme.raised }]}>
           <StaleBanner environmentId={session.environmentId} />
         </View>
+      )}
+      {request !== undefined || agent.status === "blocked" ? null : (
+        <Progress agent={agent} onPress={onDetails} todo={conversation.todo} />
       )}
       {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
       {conversation.requestsUnread && agent.status === "blocked" ? (

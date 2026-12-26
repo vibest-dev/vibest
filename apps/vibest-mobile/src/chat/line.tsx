@@ -1,12 +1,15 @@
-import { count, type Doing, type Line, type Row } from "@vibest/app-api/rows"
+import { count, type Line, type Row } from "@vibest/app-api/rows"
 import type { Item, TurnResult } from "@vibest/app-api/turns"
+import { useRouter } from "expo-router"
 import { memo } from "react"
-import { StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
+import { IOS } from "../platform.ts"
+import { changesHref } from "../routes.ts"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
-import { Button, Txt } from "../ui.tsx"
+import { Button, tap, Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { CopyButton } from "./copy.tsx"
 import { Elapsed } from "./elapsed.tsx"
@@ -105,12 +108,34 @@ const resultText = ({ files, added, removed, commands, failed }: TurnResult) =>
 
 function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
   const theme = useTheme()
+  const router = useRouter()
+  const { environmentId, sessionId } = useChatPlace()
+  const words = [line.took, ...resultText(line.result)].filter(Boolean).join(" · ")
 
   return (
     <View style={styles.ended}>
-      <Txt color={theme.mutedForeground} kind="footnote" style={styles.endedText}>
-        {[line.took, ...resultText(line.result)].filter(Boolean).join(" · ")}
-      </Txt>
+      {line.result.files === 0 ? (
+        <Txt color={theme.mutedForeground} kind="footnote" style={styles.endedText}>
+          {words}
+        </Txt>
+      ) : (
+        <Pressable
+          accessibilityHint="Shows all changes"
+          accessibilityLabel={words}
+          accessibilityRole="button"
+          android_ripple={{ color: theme.pressed }}
+          onPress={() => {
+            tap()
+            router.push(changesHref(environmentId, sessionId))
+          }}
+          style={({ pressed }) => [styles.changes, pressed && IOS ? styles.pressed : null]}
+        >
+          <Txt color={theme.mutedForeground} kind="footnote" style={styles.changesText}>
+            {words}
+          </Txt>
+          <Icon color={theme.faint} name={ICONS.chevron} size={13} />
+        </Pressable>
+      )}
       {line.answer === null ? null : <CopyButton label="Copy answer" text={line.answer} />}
     </View>
   )
@@ -130,10 +155,8 @@ function Publish() {
   )
 }
 
-function Now({ doing }: { doing: Doing }) {
+function Now({ since }: { since: number | null }) {
   const theme = useTheme()
-
-  if (doing.type !== "works") return null
 
   return (
     <View accessibilityLabel="Working" accessible style={styles.now}>
@@ -141,7 +164,7 @@ function Now({ doing }: { doing: Doing }) {
       <Txt color={theme.mutedForeground} kind="subhead">
         Working
       </Txt>
-      {doing.since === null ? null : <Elapsed color={theme.mutedForeground} since={doing.since} />}
+      {since === null ? null : <Elapsed color={theme.mutedForeground} since={since} />}
     </View>
   )
 }
@@ -179,7 +202,7 @@ function LineView({ row }: { row: Row }) {
     case "publish":
       return <Publish />
     case "now":
-      return <Now doing={line.doing} />
+      return <Now since={line.since} />
   }
 }
 
@@ -210,6 +233,9 @@ const styles = StyleSheet.create({
   failedText: { flex: 1, gap: 2 },
   ended: { flexDirection: "row", alignItems: "center", minHeight: 44, marginRight: -13 },
   endedText: { flex: 1, fontVariant: ["tabular-nums"] },
+  changes: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 44 },
+  changesText: { flexShrink: 1, fontVariant: ["tabular-nums"] },
+  pressed: { opacity: 0.55 },
   publish: { alignItems: "flex-start", paddingVertical: space.sm },
   now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
 })

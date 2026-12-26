@@ -1,5 +1,5 @@
 import type { OpenAsk } from "@vibest/state/project-focus"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 
 import { AgentRow, LineRow } from "../agent-row.tsx"
@@ -41,6 +41,7 @@ export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number;
       label={ask.summary}
       now={now}
       onPress={() => router.push(askHref(ask.environmentId, ask.projectId, ask.attentionId))}
+      state={old ? undefined : statusLabel("blocked")}
       testID={`ask-${ask.attentionId}`}
       text={ask.summary}
       title={asker?.session.title ?? group.label}

@@ -1,8 +1,10 @@
 import { useLive } from "@vibest/app-api/context"
+import { useUnsent } from "@vibest/app-api/draft"
 import { type OpenAsk, useGroups, useOpenAttention } from "@vibest/app-api/project-data"
 import { sessionKey, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
 import { createContext, createElement, type ReactNode, useContext, useMemo } from "react"
 
+import { DRAFTS } from "./chat/drafts.ts"
 import { askKey, type Home, homeOf, lineOf } from "./home.ts"
 
 interface HomeView {
@@ -18,7 +20,13 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const state = useLive((each) => each)
   const groups = useGroups()
   const { open, unread } = useOpenAttention()
-  const home = useMemo(() => homeOf(state, groups, open), [state, groups, open])
+
+  const unsent = useUnsent(
+    state.sessions.map(({ session }) => session.sessionId),
+    DRAFTS,
+  )
+
+  const home = useMemo(() => homeOf(state, groups, open, unsent), [state, groups, open, unsent])
 
   const loading = state.environments.some(
     ({ environmentId, status }) =>

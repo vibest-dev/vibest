@@ -58,38 +58,27 @@ const relativeTo = (directory: string) => {
 
 const SENT_FILE = /^file:(\d+)\/(.+)$/
 
-const MEDIA_TYPES = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-  ["svg", "image/svg+xml"],
-  ["pdf", "application/pdf"],
-])
-
-const mediaTypeOf = (name: string) =>
-  MEDIA_TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
-
 const sentFile = (messageId: number, name: string, size: number, url = ""): typeof T.FilePart.Type => ({
   type: "file",
-  mediaType: mediaTypeOf(name),
+  mediaType: T.mediaTypeOf(name),
   filename: name,
   url,
   providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
 })
 
-const unsupported = (harness: string): T.Page => ({
+const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
+
+const unsupported = (harness: string, why: string, replaced: boolean): T.Page => ({
   messages: [
     {
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", why)],
     },
   ],
   cursor: { before: null, after: null },
-  replaced: false,
+  replaced,
 })
 
 type Messages = ReadonlyArray<T.Read>
@@ -139,9 +128,11 @@ export const layer = Layer.effect(
       const configured = configDir === undefined ? undefined : yield* written({ ...at, configDir })
       const path = configured ?? (yield* written(at))
 
-      const file = path === undefined ? undefined : { key, path, directory: row.directory }
+      if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
+      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const turns = yield* sessionStore.executionsSince(sessionId, since)
 
-      return { harness, session: row, reader, file }
+      return { harness, session: row, reader, file: undefined, missing: turns.some(({ endedAt }) => endedAt !== null) }
     })
 
     const shownTo = <R extends InboxRow & { readonly handoff: boolean }>(
@@ -222,13 +213,18 @@ export const layer = Layer.effect(
         const cursor = given === undefined ? undefined : parseRef(given)
 
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
-        const { harness, session, reader, file } = yield* source(sessionId)
+        const { harness, session, reader, file, missing } = yield* source(sessionId)
 
-        if (reader === undefined) {
+        if (reader === undefined || missing) {
           const undelivered = yield* inboxStore.undeliveredTo(sessionId)
           const waiting = undelivered.filter(({ status }) => status !== "delivered")
 
-          return { ...unsupported(harness), waiting: waitingIn(yield* shownTo(session, waiting), []) }
+          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
+
+          return {
+            ...unsupported(harness, why, query.after !== undefined),
+            waiting: waitingIn(yield* shownTo(session, waiting), []),
+          }
         }
 
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
@@ -268,7 +264,7 @@ export const layer = Layer.effect(
             .read(session, messageId, sent[2]!)
             .pipe(Effect.mapError(() => new T.PartNotFound({ part: ref })))
 
-          const url = `data:${mediaTypeOf(name)};base64,${Base64.encode(content)}`
+          const url = `data:${T.mediaTypeOf(name)};base64,${Base64.encode(content)}`
 
           return { part: sentFile(messageId, name, content.length, url) }
         }

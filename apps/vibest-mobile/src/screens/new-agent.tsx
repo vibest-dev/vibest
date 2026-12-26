@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { LaunchRequest } from "@vibest/app-api/api"
-import { modelSetting, tooLarge } from "@vibest/app-api/chat"
+import { modelSetting, tooLarge, useModels } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
 import { issueKey } from "@vibest/app-api/queries"
+import { isPicture } from "@vibest/app-api/turns"
 import type { Chat } from "@vibest/schema/chat"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
@@ -17,7 +17,7 @@ import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
-import { Choices } from "../chat/settings-sheet.tsx"
+import { Choices, modelsFailed } from "../chat/settings-sheet.tsx"
 import { isConnecting } from "../computer-state.ts"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
@@ -64,12 +64,12 @@ const placeOf = ({ member }: ProjectPlace): Place => ({
 
 type Open = "project" | "program" | "role" | "model" | "files" | null
 
-const NOT_SENT = "The agent started, but your task did not reach it"
-
 const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
     ? `The terminal service isn't running on ${host}. Run \`vibest\` there, then try again.`
     : `Your task is still here. Try again, or look at ${host} in Settings.`
+
+const titleOf = (file: Attachment): string => (isPicture(file) ? "Photo" : file.name)
 
 const names = (task: string, { number }: VibestIssue): boolean => new RegExp(`\\bI-${number}\\b`).test(task)
 
@@ -107,7 +107,6 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const [task, setTask] = useState(issue === undefined ? "" : `Work on I-${issue.number}: ${issue.title}\n`)
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
-  const [launched, setLaunched] = useState<string | null>(null)
   const close = () => setOpen(null)
 
   const known = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
@@ -132,15 +131,14 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
   const harness = chosenHarness(view.harnesses, harnessId)
 
-  const models = useQuery({
-    queryKey: ["models", environmentId, harness?.id, null],
-    queryFn: () => api.models({ harness: harness?.id ?? "", provider: null, environmentId }),
-    enabled: harness !== null && online,
-  })
+  const { models, missing } = useModels(
+    { harness: harness?.id ?? "", provider: null, environmentId },
+    harness !== null && online,
+  )
 
   const program = `${environmentId}:${harness?.id}`
   const model = chosen?.of === program ? chosen.model : null
-  const usual = models.data?.find((each) => each.default)
+  const usual = models.find((each) => each.default)
 
   const ofRole =
     role?.model === undefined || role.harness !== harness?.id
@@ -149,7 +147,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   const setting = modelSetting(
     model ?? ofRole ?? (usual === undefined ? null : { provider: usual.provider ?? null, model: usual.modelId }),
-    models.data ?? [],
+    models,
   )
 
   const prompt = task.trim()
@@ -157,22 +155,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const linked = issue !== undefined && place !== undefined && isAt(place, given) && names(prompt, issue) ? issue : null
 
   const start = useMutation({
-    mutationFn: async (request: LaunchRequest) => {
-      if (launched === null && files.length === 0) return api.launch({ ...request, prompt })
-
-      const sessionId = launched ?? (await api.launch(request))
-
-      setLaunched(sessionId)
-      await api.sendToSession({
-        sessionId,
-        environmentId: request.environmentId,
-        text: prompt,
-        files: files.map(({ name, content }) => ({ name, content })),
-        delivery: "queue",
-      })
-
-      return sessionId
-    },
+    mutationFn: api.launch,
     onSuccess: (sessionId, { environmentId: where, projectId, harness: used }) => {
       changePreferences({ harness: used, place: { environmentId: where, projectId } })
 
@@ -220,8 +203,8 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             {start.error === null ? null : (
               <Callout
                 icon={ICONS.error}
-                text={launched === null ? whyNot(start.error, host) : "It is still here. Send it again."}
-                title={launched === null ? "Couldn't start the agent" : NOT_SENT}
+                text={whyNot(start.error, host)}
+                title="Couldn't start the agent"
                 tone="error"
               />
             )}
@@ -244,11 +227,13 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
                       harness: harness.id,
                       ...(role && { agent: role.agentId }),
                       model,
+                      ...(prompt === "" ? { title: titleOf(files[0]!) } : { prompt }),
+                      ...(files.length > 0 && { files: files.map(({ name, content }) => ({ name, content })) }),
                     })
                   }
                   testID="start-agent"
                 >
-                  {launched === null ? "Start agent" : "Send the task"}
+                  Start agent
                 </Button>
               </View>
             </View>
@@ -266,7 +251,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             style={styles.bleed}
           >
             <Chip
-              disabled={launched !== null || places.length === 0}
+              disabled={places.length === 0}
               label={`Project: ${place.group.label}`}
               leading={<ProjectMark name={place.group.label} size={20} />}
               onPress={() => setOpen("project")}
@@ -277,7 +262,6 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             </Chip>
             {harness === null ? null : (
               <Chip
-                disabled={launched !== null}
                 label={`Coding agent: ${harnessName(harness.id)}`}
                 leading={<HarnessGlyph harness={harness.id} size={16} />}
                 onPress={() => setOpen("program")}
@@ -306,11 +290,13 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             )}
           </Section>
           {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
-          <Section>
+          <Section
+            footer={harness !== null && missing === "failed" ? modelsFailed(harnessName(harness.id)) : undefined}
+          >
             <ListRow
               chevron
               detail={role?.agentId ?? "None"}
-              disabled={launched !== null || roles.data === undefined || roles.data.length === 0}
+              disabled={roles.data === undefined || roles.data.length === 0}
               leading={<RowIcon name={ICONS.role} />}
               onPress={() => setOpen("role")}
               testID="role"
@@ -319,7 +305,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             <ListRow
               chevron
               detail={setting.value ?? "Default"}
-              disabled={launched !== null || setting.options.length === 0}
+              disabled={setting.options.length === 0}
               leading={<RowIcon name={ICONS.model} />}
               onPress={() => setOpen("model")}
               testID="model"

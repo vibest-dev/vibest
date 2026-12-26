@@ -207,7 +207,7 @@ export const statusCore = async (
     ANTHROPIC_AUTH_TOKEN: undefined,
     CLAUDE_CODE_OAUTH_TOKEN: undefined,
     CLAUDE_CODE_DISABLE_TERMINAL_TITLE: undefined,
-    SHELL: "/bin/sh",
+    SHELL: "/bin/bash",
     PI_PROGRAM_STATUS: undefined,
     PATH: path.join(w.root, "bin") + ":" + w.env().PATH,
     PI_PACKAGE_DIR: await fs.realpath(path.join(w.home, ".pix/current")).catch(() => undefined),

@@ -1,4 +1,5 @@
-import type { VibestEnvironment, VibestState } from "@vibest/state/vibest-model"
+import { ago } from "@vibest/state/automations"
+import { relativeTime, type VibestEnvironment, type VibestState } from "@vibest/state/vibest-model"
 
 import { ICONS, type IconName } from "./icon.tsx"
 import type { ToneName } from "./theme.ts"
@@ -22,6 +23,9 @@ export const isConnecting = ({ environments }: VibestState): boolean =>
   environments.some(({ status }) => status === "connecting")
 
 export const isAway = ({ status }: VibestEnvironment): boolean => status !== "connected" && status !== "connecting"
+
+export const seenAgo = (at: number, now: number): string =>
+  relativeTime(at, now) === "now" ? "just now" : ago(at, now)
 
 const KIND_ICONS = new Map<string, IconName>([
   ["laptop", ICONS.laptop],

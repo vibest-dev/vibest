@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
+import { Transcript } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
 import { type Attachment, type Draft, EMPTY, joined, type Kept, type StoredWords, useDraft } from "./draft.ts"
-import { chatKey } from "./queries.ts"
+import { chatKey, modelsKey } from "./queries.ts"
 
 export interface Setting {
   readonly label: string
@@ -143,22 +144,29 @@ export const UNREPORTED: Chat.Info = {
   controls: [],
 }
 
-const PICTURES = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-  ["heic", "image/heic"],
-])
-
-export const mediaTypeOf = (name: string): string =>
-  PICTURES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
-
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
 
 export const tooLarge = (files: readonly Attachment[]): string | null =>
   sizeOf(files) > SEND_FILES_LIMIT ? `The files are too large: a message takes ${SEND_FILES_LIMIT_MIB} MB.` : null
+
+const LIST_AGAIN_MS = 30_000
+
+export const useModels = ({ harness, provider, environmentId }: ModelsRequest, enabled: boolean) => {
+  const { api } = useApp()
+
+  const {
+    data: models = [],
+    isLoading,
+    isLoadingError,
+  } = useQuery({
+    queryKey: modelsKey(environmentId, harness, provider),
+    queryFn: () => api.models({ harness, provider, environmentId }),
+    enabled,
+    refetchInterval: ({ state }) => state.status === "error" && LIST_AGAIN_MS,
+  })
+
+  return { models, missing: isLoadingError ? ("failed" as const) : isLoading ? ("loading" as const) : null }
+}
 
 export const useChat = ({
   sessionId,
@@ -180,11 +188,7 @@ export const useChat = ({
 
   const chat = data ?? UNREPORTED
 
-  const { data: models = [] } = useQuery({
-    queryKey: ["models", environmentId, harness, provider],
-    queryFn: () => api.models({ harness, provider, environmentId }),
-    enabled: chat.changes !== null,
-  })
+  const { models, missing } = useModels({ harness, provider, environmentId }, chat.changes !== null)
 
   const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
 
@@ -224,7 +228,10 @@ export const useChat = ({
     mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
       const { text, files } = await api.takeBack({ sessionId, environmentId, messageId })
 
-      return { text, files: files.map((file) => ({ ...file, mediaType: mediaTypeOf(file.name), url: null })) }
+      return {
+        text,
+        files: files.map((file) => ({ ...file, mediaType: Transcript.mediaTypeOf(file.name), url: null })),
+      }
     },
     onSuccess: (taken, { now }) => {
       if (now) send.mutate({ ...taken, delivery: "steer" })
@@ -258,6 +265,7 @@ export const useChat = ({
 
   return {
     settings: settingsOf(chat, models),
+    missing,
     becomesDefault: chat.changes === "default",
     fill: fillOf(chat.context),
     commands: chat.commands,
