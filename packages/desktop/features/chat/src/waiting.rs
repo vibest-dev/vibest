@@ -12,6 +12,7 @@ use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::field::choose;
+use crate::rows::notice_title;
 use crate::turns::{Sender, sender};
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
@@ -86,9 +87,29 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
 /// The words of a message and the names of its files, in one line.
 fn summary(message: &SessionInboxMessage) -> String {
     let files = message.files.iter().filter_map(|file| file.filename.as_deref());
-    let words = one_line(&message.text);
+    let words = match sender(message.sender.as_ref()) {
+        Sender::System(_) => notice_title(&message.text),
+        _ => one_line(&message.text),
+    };
     let parts = std::iter::once(words.as_str())
         .chain(files)
         .filter(|part| !part.is_empty());
     parts.collect::<Vec<_>>().join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_a_notice_leaves_out_the_id_of_a_session() {
+        let says = |sender| {
+            let text = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
+            summary(&serde_json::from_value(json!({ "messageId": 9, "text": text, "sender": sender })).unwrap())
+        };
+        assert_eq!(says(json!({ "type": "vibest" })), "Ask the warehouse is blocked");
+        assert!(says(json!(null)).starts_with("ses_"));
+    }
 }
