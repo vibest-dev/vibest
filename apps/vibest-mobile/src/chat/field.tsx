@@ -73,7 +73,10 @@ export function MessageField({
   const [sending, setSending] = useState(false)
   const [empty, setEmpty] = useState(value === "")
 
-  useEffect(() => setEmpty(value === ""), [value])
+  useEffect(() => {
+    setEmpty(value === "")
+    if (value === "") input.current?.clear()
+  }, [value])
 
   const sendNow = useEffectEvent(() => {
     setSending(false)
@@ -126,7 +129,7 @@ export function MessageField({
             },
           ]}
           testID="message"
-          value={value}
+          defaultValue={value}
         />
         {tools === undefined ? button : null}
       </View>
