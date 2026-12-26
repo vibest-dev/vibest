@@ -1,6 +1,6 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidRequest } from "@vibest/schema/error"
-import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout, UserUid, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type {
   HarnessInfo,
@@ -17,6 +17,7 @@ import {
   Clock,
   Config,
   Context,
+  Deferred,
   Duration,
   Effect,
   Exit,
@@ -62,9 +63,6 @@ const decodeModelCacheKey = Schema.decodeSync(
     Schema.Tuple([Schema.String, Schema.String, Schema.Array(Schema.Tuple([Schema.String, Schema.String]))]),
   ),
 )
-
-const LOCATE_ON_PATH =
-  'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
 
 const VERSION_TIMEOUT = Duration.seconds(3)
 
@@ -272,24 +270,55 @@ export const make = Effect.gen(function* () {
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
 
-  const locateOn = (dirs: string, binary: string) =>
-    spawner
-      .string(
-        ChildProcess.make("/bin/sh", ["-c", LOCATE_ON_PATH, "sh", binary], {
-          stdin: "ignore",
-          env: { PATH: dirs },
-          extendEnv: false,
-        }),
-      )
-      .pipe(
-        Effect.map((out) => out.trim() || undefined),
-        Effect.orElseSucceed(() => undefined),
-      )
+  const userUid = yield* UserUid
+
+  const canExecute = (info: FileSystem.File.Info): boolean => {
+    if (info.type !== "File" || (info.mode & 0o111) === 0) return false
+
+    if (userUid === undefined || userUid === 0 || Option.isNone(info.uid)) return true
+
+    if (info.uid.value === userUid) return (info.mode & 0o100) !== 0
+
+    return (info.mode & 0o011) !== 0
+  }
+
+  const locateOn = (dirs: string, binary: string, checked?: ReadonlySet<string>) =>
+    Effect.gen(function* () {
+      for (const dir of dirs.split(":")) {
+        if (dir.length === 0 || checked?.has(dir)) continue
+        const candidate = `${dir}/${binary}`
+        const info = yield* fs.stat(candidate).pipe(Effect.option)
+
+        if (Option.isSome(info) && canExecute(info.value)) return candidate
+      }
+
+      return undefined
+    })
 
   const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
     LoginShell.environment(loginShell).pipe(Effect.provide(pinned)),
     Duration.infinity,
   )
+
+  let refreshingLogin: Deferred.Deferred<string> | undefined
+
+  const refreshLoginShellEnv = Effect.suspend(() => {
+    if (refreshingLogin !== undefined) return Deferred.await(refreshingLogin)
+    const deferred = Deferred.makeUnsafe<string>()
+    refreshingLogin = deferred
+
+    return Effect.forkIn(
+      forgetLoginShellEnv.pipe(
+        Effect.andThen(loginShellEnv),
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (refreshingLogin === deferred) refreshingLogin = undefined
+          }).pipe(Effect.andThen(Deferred.done(deferred, exit))),
+        ),
+      ),
+      scope,
+    ).pipe(Effect.andThen(Deferred.await(deferred)))
+  })
 
   const loginEnv = Effect.fn("Harness.loginEnv")((name: string) =>
     Effect.map(loginShellEnv, (env) => LoginShell.valueIn(env, name)),
@@ -299,24 +328,30 @@ export const make = Effect.gen(function* () {
     runPath = LoginShell.widen(login, runPath)
   }
 
-  const onLoginPath = (binary: string) =>
-    Effect.flatMap(loginEnv("PATH"), (login) =>
-      login === undefined
+  const onPathFromEnv = (env: Effect.Effect<string>, binary: string, checked?: ReadonlySet<string>) =>
+    Effect.flatMap(env, (raw) => {
+      const login = LoginShell.valueIn(raw, "PATH")
+
+      return login === undefined
         ? Effect.succeed(undefined)
-        : locateOn(login, binary).pipe(
+        : locateOn(login, binary, checked).pipe(
             Effect.tap((late) => (late === undefined ? Effect.void : Effect.sync(() => widenTo(login)))),
-          ),
-    )
+          )
+    })
 
   const located = (binary: string) =>
-    Effect.flatMap(
-      Effect.suspend(() => locateOn(runPath, binary)),
-      (found) => (found !== undefined ? Effect.succeed(found) : onLoginPath(binary)),
-    )
+    Effect.suspend(() => {
+      const dirs = runPath
+      const checked = new Set(dirs.split(":").filter(Boolean))
+
+      return Effect.flatMap(locateOn(dirs, binary), (found) =>
+        found !== undefined ? Effect.succeed(found) : onPathFromEnv(loginShellEnv, binary, checked),
+      )
+    })
 
   const locatedAfresh = (binary: string) =>
     Effect.flatMap(located(binary), (found) =>
-      found !== undefined ? Effect.succeed(found) : Effect.andThen(forgetLoginShellEnv, onLoginPath(binary)),
+      found !== undefined ? Effect.succeed(found) : onPathFromEnv(refreshLoginShellEnv, binary),
     )
 
   const stampOf = (binary: string) =>
@@ -589,9 +624,9 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
     return yield* new HarnessUnavailable({ harness: id, message: status.message, status })
 })
 
-const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition) {
+const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition, knownOnPath?: boolean) {
   const harness = yield* Service
-  const onPath = yield* harness.available(definition.id)
+  const onPath = knownOnPath ?? (yield* harness.available(definition.id))
   const installed = onPath ? yield* harness.version(definition.id) : undefined
   const upgrade = onPath ? yield* harness.upgrade(definition.id) : undefined
 
@@ -624,14 +659,14 @@ const found = (id: string) =>
   })
 
 export const harnessList = Effect.flatMap(Harnesses.Service, (harnesses) =>
-  Effect.forEach(harnesses.all, infoOf, { concurrency: "unbounded" }),
+  Effect.forEach(harnesses.all, (definition) => infoOf(definition), { concurrency: "unbounded" }),
 )
 
 export const harnessGet = Effect.fn("Harness.harnessGet")(function* (id: string) {
   const definition = yield* found(id)
-  yield* Effect.flatMap(Service, (harness) => harness.lookUp(id))
+  const onPath = yield* Effect.flatMap(Service, (harness) => harness.lookUp(id))
 
-  return yield* infoOf(definition)
+  return yield* infoOf(definition, onPath)
 })
 
 export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: string, provider: string | null) {

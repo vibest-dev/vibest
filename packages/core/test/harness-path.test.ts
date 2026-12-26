@@ -106,7 +106,7 @@ describe("harness lookup", () => {
     return Effect.gen(function* () {
       yield* harnessList
       assert.strictEqual(w.shells(), 1)
-      assert.strictEqual(w.lookups(), 2)
+      assert.strictEqual(w.lookups(), 0)
 
       yield* harnessList
       yield* harnessList
