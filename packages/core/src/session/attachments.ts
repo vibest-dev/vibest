@@ -4,7 +4,8 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
-import { splitAttachments, unwrapped } from "./replies.ts"
+import type { Said } from "../inbox/sql.ts"
+import { splitAttachments, unwrapped, withAttachments } from "./replies.ts"
 
 export * as Attachments from "./attachments.ts"
 
@@ -39,6 +40,17 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Attachments") {}
+
+export const withFiles =
+  ({ add }: Pick<Interface, "add">, session: Owner, files: ReadonlyArray<Attachment>) =>
+  (text: string): Said =>
+    files.length === 0
+      ? text
+      : (messageId) =>
+          add(session, files, messageId).pipe(
+            Effect.map((paths) => withAttachments(text, paths)),
+            Effect.orDie,
+          )
 
 const UNNAMED = new Set(["", ".", ".."])
 
