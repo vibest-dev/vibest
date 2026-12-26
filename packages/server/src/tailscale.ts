@@ -61,6 +61,7 @@ const make = Effect.gen(function* () {
       ? Effect.fail(unavailable("not_installed"))
       : Host.capture(binary, args, {
           stdin: "ignore",
+          env: { TAILSCALE_BE_CLI: "1" },
           extendEnv: true,
           timeout: TIMEOUT,
           forceKillAfter: Duration.seconds(1),

@@ -175,11 +175,12 @@ impl Store {
         let answer = async move { client.session_chat(&target, &session_id).await };
         let pane = pane.to_string();
         let take = move |store: &mut Self, answer: Result<SessionChat, Error>| {
-            // An older vibestd does not say it: then the chat goes without.
-            let Ok(chat) = answer else { return };
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
             };
+            reading.is_old = answer.as_ref().is_err_and(Error::is_unknown_call);
+            // Without it the chat does not say what the agent runs with.
+            let Ok(chat) = answer else { return };
             let (whys, letters) = reading.running.take(chat);
             for why in whys {
                 store.fail(NOT_CHANGED, why);

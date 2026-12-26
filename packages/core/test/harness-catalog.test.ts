@@ -4,7 +4,7 @@ import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
-import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "@vibest/core/harness"
+import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels, MODELS_TTL } from "@vibest/core/harness"
 import { MODELS_TIMEOUT } from "@vibest/core/harness/models"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
@@ -75,11 +75,13 @@ const world = () => {
 
   const probes = (id: string) => counted.get(id) ?? 0
 
-  const started = (id: string): Effect.Effect<void> =>
+  const started = (id: string, times = 1): Effect.Effect<void> =>
     Effect.suspend(() =>
-      probes(id) > 0
+      probes(id) >= times
         ? Effect.void
-        : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(started(id))),
+        : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(
+            Effect.andThen(started(id, times)),
+          ),
     )
 
   const signIn = () => {
@@ -154,6 +156,37 @@ describe("harness availability and models", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("keeps the models it knows when a later listing takes too long, and lists again after 30 seconds", () => {
+    const w = world()
+    const busy = { now: false }
+    w.install("quick", () => ({ stdout: busy.now ? Stream.never : "quick-model\n" }))
+
+    return Effect.gen(function* () {
+      yield* models("quick")
+      const { listing } = yield* harnessGet("quick")
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+
+      busy.now = true
+      yield* TestClock.adjust(MODELS_TTL)
+      yield* models("quick")
+      yield* w.started("quick", 2)
+      yield* TestClock.adjust(MODELS_TIMEOUT)
+      yield* PubSub.take(changes)
+
+      assert.deepStrictEqual((yield* harnessGet("quick")).listing, listing)
+      const known = yield* models("quick")
+      assert.isNull(known.failure)
+      assert.deepStrictEqual(
+        known.models.map((m) => m.model),
+        ["quick-model"],
+      )
+
+      yield* TestClock.adjust(FAILED_MODELS_TTL)
+      yield* models("quick")
+      yield* w.started("quick", 3)
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect(
     "lists again at once when the binary is replaced: the read that sees it announces the row as pending, the end of the listing announces it again",

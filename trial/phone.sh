@@ -28,8 +28,8 @@ fi
 
 acts_of() {
   case $1 in
-    claude) echo read everything stop queue steer photo model commands edit permission question ;;
-    pi) echo read everything stop queue steer photo model commands edit question form new ;;
+    claude) echo read everything stop queue steer photo model commands edit permission question newphoto ;;
+    pi) echo read everything stop queue steer photo model commands edit question form new newphoto ;;
     # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
     opencode) echo read everything stop queue steer photo model commands edit question ;;
     # These two tell vibest neither their models nor their commands: the chat has no list of either.
@@ -44,6 +44,7 @@ for each in "${who[@]}"; do
   model=".*[Ll]ocal[ -][Ll]arge"
   if [ "$each" = claude ]; then model=".*Sonnet.*"; fi
   for act in ${ACTS:-$(acts_of "$each")}; do
+    [ "$act" != empty ] || chat=$EMPTY
     printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \
       "$act" "$each" "$(names "$each")" "$chat" "$model" > "$flows/$each-$act.yaml"
     order+=("$each-$act")
