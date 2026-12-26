@@ -2,20 +2,19 @@ import { Text } from "@vibest/schema/text"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { countsOf, type FileChange, patchOf } from "./patch.ts"
+import type { FileCounts } from "./patch.ts"
 
 export interface Step {
   readonly toolName: string
   readonly input: Schema.Json
   readonly detail: Schema.Json | undefined
-  readonly output?: string
 }
 
 export interface Dialect {
   readonly harness: string
   readonly kinds: Readonly<Record<string, T.ToolKind>>
   readonly titleKeys: ReadonlyArray<string>
-  readonly editsOf: (step: Step) => ReadonlyArray<FileChange>
+  readonly editsOf: (step: Step) => ReadonlyArray<FileCounts>
 }
 
 export const TITLE_KEYS = [
@@ -71,6 +70,8 @@ const decodeTodos = Schema.decodeUnknownOption(
   }),
 )
 
+const READABLE = new Set(["Question", "Plan", TODOS])
+
 const MCP = /^mcp__(.+?)__(.+)$/
 
 const nameOf = (toolName: string) => {
@@ -125,12 +126,12 @@ const decodeAck = Schema.decodeUnknownOption(
   ),
 )
 
-const launchOf = (input: Schema.Json, output: string): T.Launch | undefined => {
+const launchOf = (input: Schema.Json, output: () => string): T.Launch | undefined => {
   const command = T.field(input, ["command"])
 
   if (command === undefined || !RUN.test(command)) return undefined
 
-  const ack = output
+  const ack = output()
     .split("\n")
     .map((line) => Option.getOrUndefined(decodeAck(line.trim())))
     .findLast(Predicate.isNotUndefined)
@@ -172,15 +173,23 @@ interface Call {
 
 interface End {
   readonly at: At
+  readonly output: () => string
+  readonly failed?: boolean
   readonly detail?: Schema.Json | undefined
   readonly exitCode?: number | undefined
   readonly files?: ReadonlyArray<T.Attached>
 }
 
+interface Open {
+  readonly parts: Array<T.Part>
+  readonly part: T.ToolPart
+  readonly input: Schema.Json
+}
+
 export const transcriptBuilder = (dialect: Dialect) => {
   const { harness, editsOf } = dialect
   const messages: Array<T.Read> = []
-  const open = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
+  const open = new Map<string, Open>()
   let assistant: T.Message | undefined
 
   const metadataOf = (at: At) => {
@@ -207,8 +216,9 @@ export const transcriptBuilder = (dialect: Dialect) => {
       messages.push(assistant)
     }
 
-    if (part.type === "dynamic-tool") open.set(part.toolCallId, { parts: assistant.parts, part })
     assistant.parts.push(part)
+
+    return assistant.parts
   }
 
   const stepOf = (at: At, { ref, toolCallId, toolName, input }: Call) =>
@@ -218,45 +228,46 @@ export const transcriptBuilder = (dialect: Dialect) => {
       toolName,
       kind: kindOf(dialect, toolName),
       title: titleOf(dialect, toolName, input),
-      input,
+      input: READABLE.has(nameOf(toolName)) ? input : undefined,
       startedAt: timeOf(at),
     })
 
-  const call = (ref: string, at: At, made: Call) => add(ref, at, stepOf(at, made))
+  const call = (ref: string, at: At, made: Call) => {
+    const part = stepOf(at, made)
 
-  const resolve = (toolCallId: string, result: T.Result, { at, detail, exitCode = 0, files = [] }: End) => {
+    open.set(made.toolCallId, { parts: add(ref, at, part), part, input: made.input })
+  }
+
+  const resolve = (toolCallId: string, end: End) => {
+    const { at, output, detail, exitCode = 0, files = [] } = end
     const found = open.get(toolCallId)
 
     if (found === undefined) return
 
     open.delete(toolCallId)
 
-    const { parts, part } = found
-    const { toolName, input } = part
+    const { parts, part, input } = found
+    const { toolName } = part
     const { ref } = part.callProviderMetadata.vibest
-    const output = "error" in result ? result.error : result.output
-    const failed = "error" in result || exitCode !== 0
-    const edits = failed ? [] : editsOf({ toolName, input, detail, output })
+    const failed = end.failed === true || exitCode !== 0
+    const edits = failed ? [] : editsOf({ toolName, input, detail })
     const launch = failed ? undefined : launchOf(input, output)
     const todos = failed ? undefined : (todosIn(toolName, detail) ?? todosIn(toolName, input))
-    const answer = todos === undefined ? output : todoLines(todos)
+    const readable = todos === undefined ? output : () => todoLines(todos)
 
     const ended = {
+      failed,
+      output: READABLE.has(nameOf(toolName)) ? readable() : undefined,
       endedAt: timeOf(at),
       ...(exitCode !== 0 && { exitCode }),
       ...(todos !== undefined && { title: todoTitle(todos) }),
     }
 
-    const shown = edits.length === 0 ? answer : edits.map(patchOf).join("\n")
-
     parts.splice(
       parts.indexOf(part),
       1,
-      T.toolResult(part, failed ? { error: shown } : { output: shown }, ended),
-      ...edits.map((edit) => ({
-        type: "data-vibest-edit" as const,
-        data: { toolCallId, path: edit.path, ...countsOf(edit) },
-      })),
+      T.toolResult(part, ended),
+      ...edits.map((edit) => ({ type: "data-vibest-edit" as const, data: { toolCallId, ...edit } })),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
       ...files.map((file, n) =>
         T.file(`${ref}.file${n}`, { ...file, filename: (file.filename ?? T.pathIn(input))?.split("/").at(-1) }),
@@ -265,16 +276,17 @@ export const transcriptBuilder = (dialect: Dialect) => {
   }
 
   const ran = (ref: string, at: At, toolName: string, command: string) => {
-    const part = stepOf(at, { ref, toolCallId: ref, toolName, input: { command } })
+    const input = { command }
+    const part = stepOf(at, { ref, toolCallId: ref, toolName, input })
     const parts: Array<T.Part> = [{ type: "text", text: `!${command}` }, part]
     user(ref, at, parts)
-    open.set(ref, { parts, part })
+    open.set(ref, { parts, part, input })
   }
 
-  const reported = (ref: string, at: At, title: string, output: string) => {
+  const reported = (ref: string, at: At, title: string) => {
     assistant = undefined
-    const step = T.toolCall({ ref, toolCallId: ref, toolName: "Background task", kind: "other", title, input: {} })
-    add(ref, at, T.toolResult(step, { output }))
+    const step = T.toolCall({ ref, toolCallId: ref, toolName: "Background task", kind: "other", title })
+    add(ref, at, T.toolResult(step, { failed: false }))
   }
 
   return { user, given, add, call, resolve, ran, reported, messages }

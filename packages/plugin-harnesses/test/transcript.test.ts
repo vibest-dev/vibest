@@ -29,31 +29,11 @@ const validated = (messages: ReadonlyArray<T.Message>) =>
     },
   })
 
-const patch = (path: string, ...lines: ReadonlyArray<string>) => [`--- ${path}`, `+++ ${path}`, ...lines].join("\n")
-
-const SUM_PATCH = patch(
-  "/work/repo/src/sum.ts",
-  "@@ -1,3 +1,3 @@",
-  " export const sum = (a, b) => {",
-  "-  return a - b",
-  "+  return a + b",
-  " }",
-)
-
-const README_PATCH = patch(
-  "/work/repo/README.md",
-  "@@ -1,2 +1,3 @@",
-  " # sum",
-  "-Adds two numbers.",
-  "+Adds.",
-  "+Two numbers.",
-)
-
 const assignable: UIMessage<T.Metadata, T.DataParts, never> = {} as T.Message
 const assignableToAny: UIMessage = {} as T.Message
 
 describe("transcript decoders", () => {
-  it("Claude: the active branch after a rewind, a tool and its result as one part, an edit as its diff (Claude's own patch, else a line diff) with the lines it changed, compaction and unknown lines as notices", async () => {
+  it("Claude: the active branch after a rewind, a tool and its result as one part, an edit with the lines it changed (Claude's own patch, else a line diff), compaction and unknown lines as notices", async () => {
     const lines = fixture("claude-transcript.jsonl")
     const messages = claudeTranscript(lines)
 
@@ -62,14 +42,14 @@ describe("transcript decoders", () => {
       [
         "assistant",
         [
-          "reasoning:The sum looks wrong.",
+          "reasoning:",
           "text:I'll run the tests.",
-          "tool:Bash:output-available:1 failed:Run the tests",
-          `tool:Edit:output-available:${SUM_PATCH}:/work/repo/src/sum.ts`,
+          "tool:Bash:output-available::Run the tests",
+          "tool:Edit:output-available::/work/repo/src/sum.ts",
           "edit:/work/repo/src/sum.ts:+1-1",
-          `tool:Write:output-available:${README_PATCH}:/work/repo/README.md`,
+          "tool:Write:output-available::/work/repo/README.md",
           "edit:/work/repo/README.md:+2-1",
-          "tool:Read:output-error:File does not exist.:/work/repo/missing.ts",
+          "tool:Read:output-error:failed:/work/repo/missing.ts",
           "text:Fixed.",
           "notice:unsupported:a Claude server_tool_use block",
         ],
@@ -81,9 +61,8 @@ describe("transcript decoders", () => {
     ])
 
     const thinking = lines.find((line) => line.text.includes("The sum looks wrong."))!
-    const reasoning = messages[1]!.parts[0]!
     assert.strictEqual(messages[1]!.id, thinking.ref)
-    assert.strictEqual(T.refOf(reasoning), thinking.ref)
+    assert.deepStrictEqual(messages[1]!.parts[0], T.reasoning(thinking.ref))
     assert.deepStrictEqual(messages[0]!.metadata, { harness: "claude", time: Date.parse("2026-12-19T10:00:00.000Z") })
     assert.lengthOf(await validated(messages), messages.length)
     assert.lengthOf(await validated(messages.map((m) => ({ ...m, parts: m.parts.map(T.summary) }))), messages.length)
@@ -107,11 +86,11 @@ describe("transcript decoders", () => {
       [
         "assistant",
         [
-          "reasoning:Run the tests first.",
+          "reasoning:",
           "text:I'll run the tests.",
-          "tool:run_command:output-available:1 failed:run tests",
-          "tool:view_file:output-error:file not found:/work/repo/missing.ts",
-          `tool:replace_file_content:output-available:${SUM_PATCH}:/work/repo/src/sum.ts`,
+          "tool:run_command:output-available::run tests",
+          "tool:view_file:output-error:failed:/work/repo/missing.ts",
+          "tool:replace_file_content:output-available::/work/repo/src/sum.ts",
           "edit:/work/repo/src/sum.ts:+1-1",
           "text:Fixed.",
           "text:quota exceeded",
@@ -161,17 +140,17 @@ describe("transcript decoders", () => {
       [
         "assistant",
         [
-          `tool:edit_file:output-available:${patch("a.ts", "@@ -1,1 +1,2 @@", "-a", "+b", "+c")}:a.ts`,
+          "tool:edit_file:output-available::a.ts",
           "edit:a.ts:+2-1",
-          "tool:run_command:output-error:no:Wait",
-          "tool:run_command:output-error:Step was canceled:Watch",
+          "tool:run_command:output-error:failed:Wait",
+          "tool:run_command:output-error:failed:Watch",
           "tool:update_steps:output-available:✓ Read\n→ Change\n○ Tell:To-dos · Change · 2 of 3",
         ],
       ],
     ])
   })
 
-  it("to-dos: the title names the current one and its place in the list while one is open, and the opened step is the list", () => {
+  it("to-dos: the title names the current one and its place in the list while one is open, and its part has the list", () => {
     const transcript = transcriptBuilder({ harness: "claude", kinds: {}, titleKeys: TITLE_KEYS, editsOf: () => [] })
     const long = "Ask the warehouse for the stock of every plant in the cart at once"
 
@@ -191,7 +170,7 @@ describe("transcript decoders", () => {
     lists.forEach((todos, n) => {
       const toolCallId = `t${n}`
       transcript.call(toolCallId, undefined, { ref: toolCallId, toolCallId, toolName: "TodoWrite", input: { todos } })
-      transcript.resolve(toolCallId, { output: "Todos have been modified successfully" }, { at: undefined })
+      transcript.resolve(toolCallId, { at: undefined, output: () => "Todos have been modified successfully" })
     })
     const input = { todos: lists[1]!, merge: true }
     transcript.call("t2", undefined, { ref: "t2", toolCallId: "t2", toolName: "TodoWrite", input })
@@ -222,7 +201,7 @@ describe("transcript decoders", () => {
 
         const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
         const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
-        const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
+        const step = "tool:read_file:output-available::/w/logo.png"
         const read = (fs: FileSystem.FileSystem) => readFrom(agyReader(fs), "/t.jsonl", "k", 0)
 
         const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
@@ -237,76 +216,71 @@ describe("transcript decoders", () => {
       const logs = "/home/u/.gemini/antigravity-cli/brain/c1/.system_generated/logs"
       const source = { userHome: "/home/u", directory: "/w", harnessSessionId: "c1" }
 
-      const planned = (Content: string) =>
-        `${JSON.stringify({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "write_file", args: { Content } }] })}\n`
+      const wrote = (args: Schema.JsonObject) =>
+        [
+          { type: "PLANNER_RESPONSE", tool_calls: [{ name: "write_file", args }] },
+          { type: "GENERIC", status: "DONE" },
+        ]
+          .map((step) => `${JSON.stringify(step)}\n`)
+          .join("")
 
-      const files = new Map([[`${logs}/transcript.jsonl`, planned(JSON.stringify('{"port":1}'))]])
+      const files = new Map([[`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"' })]])
       const reader = agyReader(textFiles((path) => files.get(path)))
 
       const written = Effect.gen(function* () {
         const file = (yield* reader.file(source))!
-        const [message] = yield* readFrom(reader, file, "k", 0)
 
-        return { file, input: message!.parts.flatMap((part) => (part.type === "dynamic-tool" ? [part.input] : [])) }
+        return { file, shown: conversation(yield* readFrom(reader, file, "k", 0)) }
       })
 
-      const input = [{ Content: '{"port":1}' }]
-      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, input })
-      files.set(`${logs}/transcript_full.jsonl`, planned('{"port":1}'))
-      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, input })
+      const shown = [["assistant", ["tool:write_file:output-available::a.json", "edit:a.json:+1-0"]]]
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, shown })
+      files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}' }))
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, shown })
     }),
   )
 
-  it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
-    const call = T.toolCall({
-      ref: "k:9",
-      toolCallId: "t",
-      toolName: "Bash",
-      kind: "command",
-      title: "ls",
-      input: { command: "ls" },
+  it("a step has its name, title, times and exit code but not its input and output; a question, a plan and a to-do list keep theirs, which a page leaves out", () => {
+    const transcript = transcriptBuilder({
+      harness: "claude",
+      kinds: { Bash: "command" },
+      titleKeys: TITLE_KEYS,
+      editsOf: () => [],
     })
 
-    const done = T.toolResult(call, { output: "a\nb" })
+    const ran = (ref: string, toolName: string, input: Schema.Json, output: string, exitCode = 0) => {
+      transcript.call(ref, 1000, { ref, toolCallId: ref, toolName, input })
+      transcript.resolve(ref, { at: 2000, output: () => output, exitCode })
+    }
 
-    assert.deepStrictEqual(T.summary(done), {
+    ran("k:1", "Bash", { command: "cat /etc/secret" }, "permission denied", 1)
+    ran("k:2", "ExitPlanMode", { plan: "# Do it" }, "Approved")
+    const [step, plan] = transcript.messages[0]!.parts
+
+    assert.deepStrictEqual(step, {
       type: "dynamic-tool",
       toolName: "Bash",
-      toolCallId: "t",
+      toolCallId: "k:1",
       input: null,
-      state: "output-available",
-      output: null,
-      callProviderMetadata: { vibest: { ref: "k:9", size: 19, title: "ls", kind: "command" } },
-    })
-    assert.deepInclude(T.summary(T.toolResult(call, { error: "permission denied: /etc/secret" })), {
       state: "output-error",
       errorText: "failed",
+      callProviderMetadata: {
+        vibest: {
+          ref: "k:1",
+          size: 0,
+          title: "cat /etc/secret",
+          kind: "command",
+          startedAt: 1000,
+          endedAt: 2000,
+          exitCode: 1,
+        },
+      },
     })
-    assert.deepStrictEqual(T.summary(T.reasoning("k:1", "why")), {
-      type: "reasoning",
-      text: "",
-      providerMetadata: { vibest: { ref: "k:1", size: 3 } },
-    })
+    assert.deepInclude(plan, { input: { plan: "# Do it" }, output: "Approved" })
+    assert.deepInclude(plan?.type === "dynamic-tool" ? plan.callProviderMetadata.vibest : undefined, { size: 26 })
+    assert.deepInclude(T.summary(plan!), { input: null, output: null })
     assert.isDefined(assignable)
     assert.isDefined(assignableToAny)
-  })
-
-  it("a summary of a pending edit keeps its name, path and status but not the text it replaces", () => {
-    const pending = (messages: ReadonlyArray<T.Message>) =>
-      messages
-        .flatMap((m) => m.parts.map(T.summary))
-        .filter((p) => p.type === "dynamic-tool")
-        .at(-1)
-
-    const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").slice(0, 8)))
-    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)).messages)
-
-    assert.deepInclude(claude, { toolName: "Edit", state: "input-available", input: { path: "/work/repo/src/sum.ts" } })
-    assert.deepInclude(agy, {
-      toolName: "replace_file_content",
-      state: "input-available",
-      input: { path: "/work/repo/src/sum.ts" },
-    })
   })
 
   it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {
@@ -398,13 +372,10 @@ describe("transcript decoders", () => {
     ])
 
     assert.deepStrictEqual(conversation(messages), [
-      ["user", ["text:!git status", "tool:Bash:output-available:clean:git status"]],
+      ["user", ["text:!git status", "tool:Bash:output-available::git status"]],
       ["user", ["text:/review 12"]],
       ["user", ["text:Run the tests"]],
-      [
-        "assistant",
-        ["tool:Bash:output-error:Exit code 2\n1 failed:Run the tests", "tool:Grep:input-available::inStock"],
-      ],
+      ["assistant", ["tool:Bash:output-error:failed:Run the tests", "tool:Grep:input-available::inStock"]],
     ])
 
     const [command] = messages[3]!.parts
@@ -489,7 +460,7 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
-  it("Claude: a picture and a document in a message, and a picture a tool returned, are files whose content only an opened part carries", async () => {
+  it("Claude: a picture and a document in a message, and a picture a tool returned, are files whose content a page leaves out", async () => {
     const attached = (type: string, media_type: string, data: string) => ({
       type,
       source: { type: "base64", media_type, data },
@@ -583,7 +554,7 @@ describe("transcript decoders", () => {
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Read both"]],
-      ["assistant", ["tool:Read:output-available:text of a:/a", "tool:Read:output-available:text of b:/b"]],
+      ["assistant", ["tool:Read:output-available::/a", "tool:Read:output-available::/b"]],
       ["user", ["text:And the third"]],
       ["assistant", ["tool:Background task:output-available::The build ended", "text:Done."]],
     ])

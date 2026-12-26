@@ -211,12 +211,12 @@ const SUMMARY_TEXT = 200
 
 const cut = (text: string) => Text.cut(text, SUMMARY_TEXT)
 
-const lengthOf = (value: Schema.Json) => (Predicate.isString(value) ? value.length : JSON.stringify(value).length)
+const lengthOf = (value: Schema.Json | undefined) => (value === undefined ? 0 : JSON.stringify(value).length)
 
-export const reasoning = (ref: string, text: string): Part => ({
+export const reasoning = (ref: string): Part => ({
   type: "reasoning",
-  text,
-  providerMetadata: { vibest: { ref, size: text.length } },
+  text: "",
+  providerMetadata: { vibest: { ref, size: 0 } },
 })
 
 export interface Attached {
@@ -243,7 +243,7 @@ export interface ToolCall {
   readonly toolName: string
   readonly kind: ToolKind
   readonly title: string
-  readonly input: Schema.Json
+  readonly input?: Schema.Json | undefined
   readonly startedAt?: number | undefined
 }
 
@@ -251,7 +251,7 @@ export const toolCall = (call: ToolCall): ToolPart => ({
   type: "dynamic-tool",
   toolName: call.toolName,
   toolCallId: call.toolCallId,
-  input: call.input,
+  input: call.input ?? null,
   state: "input-available",
   callProviderMetadata: {
     vibest: {
@@ -264,30 +264,29 @@ export const toolCall = (call: ToolCall): ToolPart => ({
   },
 })
 
-export type Result = { readonly output: string } | { readonly error: string }
-
 export interface ToolEnd {
+  readonly failed: boolean
+  readonly output?: string | undefined
   readonly endedAt?: number | undefined
   readonly exitCode?: number | undefined
   readonly title?: string | undefined
 }
 
-export const toolResult = (part: ToolPart, result: Result, { endedAt, exitCode, title }: ToolEnd = {}): ToolPart => {
+export const toolResult = (part: ToolPart, { failed, output, endedAt, exitCode, title }: ToolEnd): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
-  const size = lengthOf(input) + ("output" in result ? result.output : result.error).length
 
   const vibest = {
     ...callProviderMetadata.vibest,
-    size,
+    size: callProviderMetadata.vibest.size + (output?.length ?? 0),
     ...(endedAt !== undefined && { endedAt }),
     ...(exitCode !== undefined && { exitCode }),
     ...(title !== undefined && { title }),
   }
 
-  return "output" in result
-    ? { ...base, state: "output-available", output: result.output, callProviderMetadata: { vibest } }
-    : { ...base, state: "output-error", errorText: result.error, callProviderMetadata: { vibest } }
+  return failed
+    ? { ...base, state: "output-error", errorText: output ?? "failed", callProviderMetadata: { vibest } }
+    : { ...base, state: "output-available", output: output ?? null, callProviderMetadata: { vibest } }
 }
 
 export const notice = (kind: typeof NoticeKind.Type, text: string): Part => ({
@@ -311,30 +310,19 @@ const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "
 
 export const pathIn = (input: Schema.Json) => field(input, PATH_KEYS)
 
-const summaryInput = (input: Schema.Json): Schema.Json => {
-  const path = pathIn(input)
-
-  return path === undefined ? null : { path: cut(path) }
-}
-
 export const summary = (part: Part): Part => {
   switch (part.type) {
-    case "reasoning":
-      return { ...part, text: "" }
     case "file":
       return { ...part, url: "" }
-    case "dynamic-tool": {
-      const input = summaryInput(part.input)
-
+    case "dynamic-tool":
       switch (part.state) {
         case "input-available":
-          return { ...part, input }
+          return { ...part, input: null }
         case "output-available":
-          return { ...part, input, output: null }
+          return { ...part, input: null, output: null }
         case "output-error":
-          return { ...part, input, errorText: "failed" }
+          return { ...part, input: null, errorText: "failed" }
       }
-    }
   }
 
   return part
@@ -342,7 +330,6 @@ export const summary = (part: Part): Part => {
 
 export const refOf = (part: Part) => {
   switch (part.type) {
-    case "reasoning":
     case "file":
       return part.providerMetadata.vibest.ref
     case "dynamic-tool":

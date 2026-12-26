@@ -181,6 +181,8 @@ export const layer = Layer.effect(
     })
 
     const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
+      if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.size === 0) return undefined
+
       if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
       const bytes = yield* reader.attachment(file, part.url)
 
