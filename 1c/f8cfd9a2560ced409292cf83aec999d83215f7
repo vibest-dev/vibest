@@ -1,0 +1,19 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_d8cf4e104e0cca::t_54150b501de473 13,20,42-46,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1cf8cfd9a2560ced409292cf83aec999d83215f7",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
