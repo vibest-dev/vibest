@@ -178,7 +178,8 @@ and both start an agent. Notes shows the project's `notes.md`.
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. It follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
+pictures. One that is not kept closes when you go on in another folder, such as that of a helper with a worktree. Files
+follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
 repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
 the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
 matching text without scrolling the page and disappears if the match is gone. On this Mac the file menu opens a file in

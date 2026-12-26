@@ -186,6 +186,8 @@ pub struct Store {
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
     seats: Vec<(String, Beside)>,
     panels: Panels,
+    /// The machine and the folder that the person worked in last, by project.
+    worked_in: HashMap<String, (Option<String>, Option<String>)>,
     /// The lines to show of a file that was just opened.
     lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
@@ -279,6 +281,7 @@ impl Store {
             given_up: false,
             seats: vec![],
             panels: Panels::new(),
+            worked_in: HashMap::new(),
             lines: None,
             picks: HashMap::new(),
             changes_of: HashMap::new(),
@@ -529,6 +532,7 @@ impl Store {
             let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
             project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
         });
+        self.follow_work_place();
     }
 
     /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
