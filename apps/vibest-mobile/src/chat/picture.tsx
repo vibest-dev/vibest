@@ -85,10 +85,15 @@ export function NamedPicture({ path, name }: { path: string; name: string }) {
   if (content.failed) return <Txt>{name}</Txt>
 
   const { width, height } = size
-  const maxWidth = Math.min(width, (NAMED_TALLEST * width) / height)
+  const maxHeight = Math.min(height, NAMED_TALLEST)
+  const maxWidth = (maxHeight * width) / height
 
   return (
-    <PictureButton content={content} name={name} style={{ width: "100%", maxWidth, aspectRatio: width / height }}>
+    <PictureButton
+      content={content}
+      name={name}
+      style={{ width: "100%", maxWidth, maxHeight, aspectRatio: width / height }}
+    >
       {(url) => (
         <Image
           contentFit="cover"
