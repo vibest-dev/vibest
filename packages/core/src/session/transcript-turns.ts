@@ -14,6 +14,8 @@ type Row = InboxRow & { readonly handoff: boolean }
 
 const TYPED_BEFORE = 10_000
 
+export const ROUNDED_UP = 999
+
 const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
 
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
@@ -24,9 +26,14 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
     const { time } = message.metadata
 
     if (time !== undefined) {
-      const open = executions.find(({ endedAt }) => endedAt === null || endedAt >= time)
       const early = message.role === "user" ? TYPED_BEFORE : 0
-      executionId = open !== undefined && open.allocatedAt - early <= time ? open.executionId : undefined
+      const begun = executions.filter(({ allocatedAt }) => allocatedAt - early <= time)
+
+      const turn =
+        begun.find(({ endedAt }) => (endedAt ?? time) >= time) ??
+        begun.findLast(({ endedAt }) => (endedAt ?? time) >= time - ROUNDED_UP)
+
+      executionId = turn?.executionId
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
