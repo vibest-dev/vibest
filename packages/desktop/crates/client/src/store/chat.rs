@@ -30,6 +30,9 @@ use super::{Event, Store};
 use crate::live::now;
 use crate::work::{Job, Queue};
 
+/// What some news change of the conversation in a pane.
+type Take = Box<dyn FnOnce(&mut Store, &str) + Send>;
+
 /// So many conversations are kept that are not on screen.
 const KEPT: usize = 8;
 
@@ -400,7 +403,7 @@ impl Store {
         let pane = pane.to_string();
         self.work.start(async move {
             loop {
-                let take: Box<dyn FnOnce(&mut Self, &str) + Send> = match news.recv().await {
+                let take: Take = match news.recv().await {
                     Ok(News::Said(of)) if of == pane => Box::new(Self::refresh_chat),
                     Ok(News::Queued(of, request, number)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &str| {
