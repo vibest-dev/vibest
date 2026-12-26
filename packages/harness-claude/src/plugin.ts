@@ -564,14 +564,6 @@ export function register(on: On) {
 
         return next(e)
       })
-      on("command.run", { command: "effort" }, async ($, e, next) => {
-        printed = undefined
-        const result = await next(e)
-        effort = effortAfter(plain(result.text) ?? printed, effort)
-        void reportState(nativeHost($))
-
-        return result
-      })
       on("classic.PostModelSwitch", ($, e, next) => {
         effort = null
 
@@ -657,7 +649,13 @@ export function register(on: On) {
   on("command.run", async ($, e, next) => {
     if (e.origin.kind === "composer") commandRan = true
 
-    return next(e)
+    if (e.command !== "effort") return next(e)
+    printed = undefined
+    const result = await next(e)
+    effort = effortAfter(plain(result.text) ?? printed, effort)
+    void reportState(nativeHost($))
+
+    return result
   })
 
   on("session.compact", async ($, e, next) => {
