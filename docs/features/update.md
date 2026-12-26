@@ -50,7 +50,8 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset
 less than 24 hours away. That is Claude Code's own setting, "Continue automatically at usage limit" in its `/config`, on
-by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset.
+by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset;
+a person can ask for one in the [desktop client](desktop.md).
 
 ## U6. Restarting agents onto another vibest
 

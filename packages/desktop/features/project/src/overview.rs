@@ -8,7 +8,7 @@ use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
-use vibest_client::store::{ProjectData, STORE};
+use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
@@ -48,7 +48,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
     let focus = &data.focus;
     let cards = |items: &[FocusItem]| -> Vec<El> {
-        let card = |item: &FocusItem| focus_card(item, environment_id, disconnected, &k);
+        let card = |item: &FocusItem| focus_card(store, item, environment_id, disconnected, &k);
         items.iter().map(card).collect()
     };
     let problem = data.problem.as_ref();
@@ -159,7 +159,7 @@ fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p
 }
 
 /// A click opens an item of Attention there, and an agent that asks in its terminal or its chat, in its tab.
-fn focus_card(item: &FocusItem, environment_id: &str, disconnected: bool, k: &Kit) -> El {
+fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnected: bool, k: &Kit) -> El {
     let p = &k.ext::<Palette>();
     let unanswerable = disconnected && item.kind == FocusKind::Attention;
     let detail = match (unanswerable, item.detail.as_str()) {
@@ -191,7 +191,7 @@ fn focus_card(item: &FocusItem, environment_id: &str, disconnected: bool, k: &Ki
     let recovery = session
         .as_ref()
         .filter(|_| item.kind == FocusKind::Session)
-        .and_then(|s| vibest_ui::recovery::recovery(s, k));
+        .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
     card.children(recovery)
         .hover_fill(p.hover)
         .focusable(true)
