@@ -14,7 +14,7 @@ def rune(command, *rest):
 def events(*all, wait=0.9): rune("input", json.dumps(all)); time.sleep(wait)
 def slot(*args):
     return subprocess.run(["bun", "acceptance/src/main.ts", "exec", "issues", "repos/market", *args], capture_output=True, text=True).stdout
-def issue(n): return json.loads(slot("vibest", "issue", "get", str(n)))
+def issue(n): return json.loads(slot("vibest", "issue", "get", str(n)))["issue"]
 def nodes():
     found = []
     def walk(node):
@@ -26,7 +26,7 @@ def page():
     for node in nodes():
         if node.get("key"): found.setdefault(node["key"], node)
     return found
-def words(): return " | ".join(str(n.get("name") or n.get("value") or "") for n in nodes())
+def words(): return rune("tree")
 def box(key, all=None): n = (all or page()).get(key); return n and [round(b) for b in n["bounds"]]
 def keys(prefix, all=None): return [k for k in (all or page()) if k.startswith(prefix)]
 def tap(key, wait=0.9):
@@ -97,7 +97,7 @@ def narrow():
     say("610 points: a list, no board", "issues-list" in now and "issues-board" not in now)
     say("no card names an archived or stopped agent", not any(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
     row = json.dumps(now[card(CART)]); seen = words()
-    say("a row has its working agent, the count of files and the pull request", all(t in seen for t in ["3 files", "1 link"]) and all(t in row for t in ["Write the cart page", "#31 Open"]), now[card(CART)].get("name"))
+    say("a row has its working agent, the count of files and the pull request", all('"%s"' % t in seen for t in ["3 files", "1 link"]) and all(t in row for t in ["Write the cart page", "#31 Open"]), now[card(CART)].get("name"))
     say("the issue whose agent failed is the first in progress", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
     events({"type": "move", "key": card(CART)}); shot("list-hover", "panel")
     wheel("issues-list", -500); shot("list-scrolled", "panel"); wheel("issues-list", -9000); shot("list-end", "panel")
