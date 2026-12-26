@@ -114,9 +114,10 @@ export const factsOf = async (ctx: ChatContext, shown: Shown, read?: Conversatio
   return {
     ...(model !== undefined && { model: { providerId: model.providerID, id: model.id, variant } }),
     usage: info === undefined || measured === null ? null : { window: { measured, limit: info.limit.context } },
-    variants: models.data.map(({ providerID, id, variants }) => ({
+    variants: models.data.map(({ providerID, id, name, variants }) => ({
       providerId: providerID,
       id,
+      name,
       variants: variants.map((each) => each.id),
     })),
     commands: [
