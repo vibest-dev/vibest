@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use vibest_client::exec::Exec;
-use vibest_client::fake::FakeVibestd;
+use vibest_client::fake::{FakeVibestd, page};
 use vibest_client::store::{Page, Store};
 use vibest_client::workflows::Workflows;
 use vibest_state::panel_state::PanelItem;
@@ -77,6 +77,11 @@ async fn settle(store: &mut Store, workflows: &mut Workflows) {
 async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
     let fixture = fixture();
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let listed = page(&json!([run("running")]));
+    vibestd
+        .data()
+        .answers
+        .insert("GET /api/experimental/workflow".into(), listed);
     vibestd.data().answers.insert(GET.into(), run("running"));
     let (mut store, _woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
     store.open(Page::Project("h/cards".into()));
@@ -86,33 +91,40 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
         creator_session_id: CREATOR.into(),
         title: "Review".into(),
     };
-    let page = PanelFile {
+    let file = PanelFile {
         path: at.run_id.clone(),
         workflow: Some(at.clone().into()),
         ..PanelFile::default()
     };
-    let item = PanelItem::File(page);
+    let item = PanelItem::File(file);
+    let [agent, message] = changes(&fixture);
     let mut workflows = Workflows::default();
+    // The Overview lists the run and reads no detail of it, whatever is said.
     settle(&mut store, &mut workflows).await;
+    vibestd.say(std::slice::from_ref(&agent));
+    settle(&mut store, &mut workflows).await;
+    assert_eq!(vibestd.asked(GET).len(), 0);
     store.open_item(item.clone(), false);
     settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 1);
-    let [agent, message] = changes(&fixture);
+    // Nothing of it is kept or read once its tab is closed.
+    store.update_panel("h/cards", |panel| panel.close_item(&item));
+    settle(&mut store, &mut workflows).await;
     vibestd.say(std::slice::from_ref(&agent));
     settle(&mut store, &mut workflows).await;
+    assert!(workflows.run(&at).is_none());
+    assert_eq!(vibestd.asked(GET).len(), 1);
+    store.open_item(item, false);
+    settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 2);
+    vibestd.say(std::slice::from_ref(&agent));
+    settle(&mut store, &mut workflows).await;
+    assert_eq!(vibestd.asked(GET).len(), 3);
     vibestd.data().answers.insert(GET.into(), run("completed"));
     vibestd.say(std::slice::from_ref(&message));
     settle(&mut store, &mut workflows).await;
-    assert_eq!(vibestd.asked(GET).len(), 3);
+    assert_eq!(vibestd.asked(GET).len(), 4);
     vibestd.say(&[agent, message]);
-    settle(&mut store, &mut workflows).await;
-    assert_eq!(vibestd.asked(GET).len(), 3);
-    // Nothing of it is kept once its tab is closed, so it is read again when it is opened again.
-    store.update_panel("h/cards", |panel| panel.close_item(&item));
-    settle(&mut store, &mut workflows).await;
-    assert!(workflows.run(&at).is_none());
-    store.open_item(item, false);
     settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 4);
 }

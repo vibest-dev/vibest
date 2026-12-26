@@ -54,8 +54,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let room = cx.layout_size(&body_key).map_or(SIZE_READ, |[width, _]| width);
     let workflows = &app[&WORKFLOWS];
     let Some(run) = workflows.run(at) else {
-        let words = workflows.problem(at).unwrap_or("Loading workflow…");
-        let words = pane_text(words, &p);
+        // A machine that is gone is not read: it says so, rather than that it loads.
+        let down = environment_down(&app[&STORE].snapshot().state, &at.environment_id);
+        let words = down.as_deref().or_else(|| workflows.problem(at));
+        let words = pane_text(words.unwrap_or("Loading workflow…"), &p);
         return col().w_full().px(PANEL_INSET).child(bar(&k)).child(words);
     };
     let page = Page {

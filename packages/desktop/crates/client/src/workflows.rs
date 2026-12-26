@@ -191,55 +191,39 @@ impl Workflows {
         self.stops.push(((at.environment_id.clone(), at.run_id.clone()), job));
     }
 
-    /// Every run of an environment that was read, on a page or in a list.
-    fn known<'a>(&'a self, environment_id: &'a str) -> impl Iterator<Item = &'a Run> {
-        let alone = self.runs.iter().filter(move |(key, _)| key.0 == environment_id);
-        let alone = alone.filter_map(|(_, read)| read.value.as_ref());
-        let listed = self.lists.iter().filter(move |(key, _)| key.0 == environment_id);
-        let listed = listed.filter_map(|(_, read)| read.value.as_ref()).flatten();
-        alone.chain(listed)
-    }
-
-    /// Marks what something that was said can have changed. A run that ended is left as it is.
+    /// Marks what something that was said can have changed: the list of the starter, and the open pages of its runs.
     fn hear(&mut self, news: Option<News>) {
-        let (runs, list) = match news {
+        let (environment_id, creator, session_id) = match news {
             Some(News::Runs {
                 environment_id,
                 creator_session_id,
                 session_id,
-            }) => {
-                let theirs = || {
-                    let known = self.known(&environment_id);
-                    known.filter(|run| run.creator_session_id.as_str() == creator_session_id)
-                };
-                let has = |run: &&Run| {
-                    run.steps
-                        .iter()
-                        .any(|step| step.session_id.as_deref() == session_id.as_ref())
-                };
-                let owner = session_id.as_ref().and_then(|_| theirs().find(has));
-                let is_running = |run: &&Run| run.status == Status::Running;
-                // The run that has the agent; all that run when none is known to have it.
-                let runs: Vec<String> = theirs()
-                    .filter(|run| owner.is_none_or(|owner| owner.workflow_run_id == run.workflow_run_id))
-                    .filter(is_running)
-                    .map(|run| run.workflow_run_id.clone())
-                    .collect();
-                // An agent that no run is known to have can be the first of a new one; so can a message, when none runs.
-                let is_new = owner.is_none() && (session_id.is_some() || runs.is_empty());
-                let runs: Vec<Key> = runs.into_iter().map(|run| (environment_id.clone(), run)).collect();
-                (runs, is_new.then_some((environment_id, creator_session_id)))
-            }
-            Some(News::Connected(environment_id)) => {
-                return self.hear_all(Some(&environment_id));
-            }
+            }) => (environment_id, creator_session_id, session_id),
+            Some(News::Connected(environment_id)) => return self.hear_all(Some(&environment_id)),
             None => return self.hear_all(None),
             Some(News::Said(_) | News::Asked(_)) => return,
         };
-        for key in runs {
-            self.runs.entry(key).or_default().is_stale = true;
+        // The run that has the agent; every one when none is known to have it, for it can be a new step of any.
+        let has = |run: &&Run| {
+            let mut steps = run.steps.iter();
+            session_id.is_some() && steps.any(|step| step.session_id.as_deref() == session_id.as_ref())
+        };
+        let pages = self.runs.iter().filter(|(key, _)| key.0 == environment_id);
+        let lists = self.lists.iter().filter(|(key, _)| key.0 == environment_id);
+        let listed = lists.filter_map(|(_, read)| read.value.as_ref()).flatten();
+        let mut known = pages.filter_map(|(_, read)| read.value.as_ref()).chain(listed);
+        let owner = known.find(has).map(|run| run.workflow_run_id.clone());
+        for ((on, run_id), read) in &mut self.runs {
+            // A run that ended is left as it is.
+            let can_change = read
+                .value
+                .as_ref()
+                .is_none_or(|run| run.status == Status::Running && run.creator_session_id.as_str() == creator);
+            if *on == environment_id && can_change && owner.as_ref().is_none_or(|owner| owner == run_id) {
+                read.is_stale = true;
+            }
         }
-        if let Some(read) = list.and_then(|key| self.lists.get_mut(&key)) {
+        if let Some(read) = self.lists.get_mut(&(environment_id, creator)) {
             read.is_stale = true;
         }
     }
@@ -258,36 +242,21 @@ impl Workflows {
     /// What is to be read now. This alone says so.
     fn due(&self, wanted: &Wanted) -> Wanted {
         let is_here = |key: &Key| !self.gone.contains_key(&key.0);
-        let is_due = |key: &Key| is_here(key) && self.runs.get(key).is_none_or(Read::is_due);
         let list = wanted.list.clone().filter(is_here);
         let list = list.filter(|key| self.lists.get(key).is_none_or(Read::is_due));
-        // A run of the list that changed is read alone.
-        let listed = wanted.list.as_ref().and_then(|key| {
-            let runs = self.lists.get(key)?.value.as_ref()?;
-            let keys = runs.iter().map(|run| (key.0.clone(), run.workflow_run_id.clone()));
-            Some(keys.filter(|key| is_here(key) && self.runs.get(key).is_some_and(Read::is_due)))
-        });
-        let mut pages: Vec<Key> = wanted.pages.iter().filter(|key| is_due(key)).cloned().collect();
-        let listed: Vec<Key> = listed
-            .into_iter()
-            .flatten()
-            .filter(|key| !pages.contains(key))
-            .collect();
-        pages.extend(listed);
-        Wanted { list, pages }
+        let pages = wanted.pages.iter().filter(|key| is_here(key));
+        let pages = pages.filter(|key| self.runs.get(*key).is_none_or(Read::is_due));
+        Wanted {
+            list,
+            pages: pages.cloned().collect(),
+        }
     }
 
     /// Whether something is kept that nothing shows any more.
     fn holds_more(&self, (runs, list): &(Option<HashSet<Key>>, Option<Key>)) -> bool {
         let other = |key: &Key| list.as_ref().is_some_and(|list| list != key);
-        let left = |runs: &HashSet<Key>| self.runs.keys().any(|key| !runs.contains(key) && !self.is_listed(key));
+        let left = |runs: &HashSet<Key>| self.runs.keys().any(|key| !runs.contains(key));
         self.lists.keys().any(other) || runs.as_ref().is_some_and(left)
-    }
-
-    fn is_listed(&self, (environment_id, run_id): &Key) -> bool {
-        let lists = self.lists.iter().filter(|(key, _)| key.0 == *environment_id);
-        let mut runs = lists.filter_map(|(_, read)| read.value.as_ref()).flatten();
-        runs.any(|run| run.workflow_run_id == *run_id)
     }
 
     /// Drops what nothing shows any more, and ends what is still read of it.
@@ -295,10 +264,9 @@ impl Workflows {
         if let Some(list) = list {
             self.lists.retain(|key, _| key == list);
         }
-        let Some(runs) = runs else { return };
-        let mut read = std::mem::take(&mut self.runs);
-        read.retain(|key, _| runs.contains(key) || self.is_listed(key));
-        self.runs = read;
+        if let Some(runs) = runs {
+            self.runs.retain(|key, _| runs.contains(key));
+        }
     }
 
     /// The machines of what is read, where one went or came back since the last time.
@@ -348,17 +316,6 @@ impl Workflows {
             })
     }
 
-    /// Puts a run that was read into the lists that have it.
-    fn relist(&mut self, environment_id: &str, run: &Run) {
-        let lists = self.lists.iter_mut().filter(|(key, _)| key.0 == environment_id);
-        for list in lists.filter_map(|(_, read)| read.value.as_mut()) {
-            if let Some(row) = list.iter_mut().find(|row| row.workflow_run_id == run.workflow_run_id) {
-                row.clone_from(run);
-                sort(list);
-            }
-        }
-    }
-
     /// Takes what came.
     fn take(&mut self) -> Vec<String> {
         let mut refused = vec![];
@@ -366,8 +323,14 @@ impl Workflows {
         for (key, mut job) in stopped {
             match job.take() {
                 Some(Ok(run)) => {
-                    self.relist(&key.0, &run);
-                    self.keep(&key.0, run);
+                    // The list says it once it is read again: it holds no outputs.
+                    let starter = (key.0.clone(), run.creator_session_id.to_string());
+                    if let Some(read) = self.lists.get_mut(&starter) {
+                        read.is_stale = true;
+                    }
+                    if self.runs.contains_key(&key) {
+                        self.keep(&key.0, run);
+                    }
                 }
                 Some(Err(error)) => refused.push(error.message()),
                 None => {}
@@ -377,15 +340,10 @@ impl Workflows {
             // A vibestd that cannot list them has no section.
             read.take();
         }
-        let mut read_alone = vec![];
-        for (key, read) in &mut self.runs {
-            let Some(run) = read.take() else { continue };
-            read_alone.push((key.0.clone(), run.clone()));
+        for read in self.runs.values_mut() {
+            let ended = read.take().is_some_and(|run| run.status != Status::Running);
             // What was said while it was read is over with it.
-            read.is_stale &= run.status == Status::Running;
-        }
-        for (environment_id, run) in read_alone {
-            self.relist(&environment_id, &run);
+            read.is_stale &= !ended;
         }
         refused
     }
