@@ -1,0 +1,28 @@
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_e2ae623027207c::t_8f7a23e0dd76c2 19,23
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_e2ae623027207c::t_cf41e259893065 19,23,71
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_e2ae623027207c::t_d3947982190758 19,23,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6ba6feeee52b6afe8989bd6b77bebf2c8b85772e",
+  "prompts": {},
+  "sessions": {
+    "s_e2ae623027207c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6c74d1-39d2-4bc8-a6e4-f667373a2384",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_8f7a23e0dd76c2": 3,
+    "t_cf41e259893065": 3,
+    "t_d3947982190758": 3
+  }
+}
