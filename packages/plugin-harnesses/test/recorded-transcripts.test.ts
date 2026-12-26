@@ -12,7 +12,7 @@ import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { piTranscript } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
-import { readFrom } from "./shown.ts"
+import { countsOf, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
 
@@ -35,7 +35,7 @@ const shown = (part: T.Part) => {
     }
 
     case "data-vibest-edit":
-      return `${part.data.path} +${part.data.added}-${part.data.removed}`
+      return `${part.data.path} ${countsOf(part.data)}`.trim()
     case "data-vibest-session":
       return `session ${part.data.title}`
     case "data-vibest-notice":
@@ -65,7 +65,7 @@ describe("conversations recorded from the real programs", () => {
         "edit src/cart.js ended",
         "src/cart.js +2-5",
         "edit docs/cart.md ended",
-        "docs/cart.md +3-0",
+        "docs/cart.md",
         "The cart now asks for the stock of all plants at once: - ten plants ta",
       ],
       ["user", "Message from User Wait until the warehouse answers."],
@@ -120,7 +120,7 @@ describe("conversations recorded from the real programs", () => {
           "edit src/cart.js ended",
           "src/cart.js +2-5",
           "edit docs/cart.md ended",
-          "docs/cart.md +3-0",
+          "docs/cart.md",
           "other To-dos · Measure the checkout · 2 of 3 ended",
           "The cart now asks for the stock of all plants at once: - ten plants ta",
         ],
