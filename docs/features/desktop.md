@@ -25,6 +25,7 @@ command by its name and runs it, and leaves out those that do nothing where you 
 project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
 agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
 agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
+The client asks each computer for Earlier without downloading its archived agents.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
