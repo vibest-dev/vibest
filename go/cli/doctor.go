@@ -719,7 +719,7 @@ func (r *doctorReport) checkConfigProblems(label, subject string, problems *[]st
 
 func (r *doctorReport) checkRequests(rows *api.ExperimentalServerRequestsResponse) {
 	if rows == nil {
-		r.requests = []string{"not checked: vibestd did not list recent requests"}
+		r.unanswered(&r.requests, "", "requests", "vibestd did not list recent requests")
 		return
 	}
 	for i, row := range rows.Data {
