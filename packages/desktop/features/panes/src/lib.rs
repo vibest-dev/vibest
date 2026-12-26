@@ -26,7 +26,7 @@ use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
 use peek::Looked;
-pub use peek::{close as close_look, look, look_into};
+pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;

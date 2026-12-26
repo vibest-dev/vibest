@@ -21,7 +21,7 @@ use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, open_session, scrolls, show_ask};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, scrolls, show_ask};
 
 const DETAIL_ROW: f32 = 28.0;
 
@@ -195,7 +195,7 @@ fn focus_card(item: &FocusItem, environment_id: &str, disconnected: bool, k: &Ki
         .hover_fill(p.hover)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
-            Some(session) => open_session(app, session),
+            Some(session) => app[&STORE].open_session(session.environment_id(), session.id()),
             None => app[&STORE].show_tab(PanelTab::Issues),
         })
 }

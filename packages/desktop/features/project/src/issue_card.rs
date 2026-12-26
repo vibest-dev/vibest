@@ -21,7 +21,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::issues::{ISSUES, Issues, MenuOf, TITLE, key, save_title, start_agent, status_menu};
-use crate::{HEADING_HEIGHT, TAG_INSET_X, open_session};
+use crate::{HEADING_HEIGHT, TAG_INSET_X};
 
 /// How high a card is at least, with and without a line under its title.
 const TALL: f32 = 58.0;
@@ -52,7 +52,7 @@ fn opens(target: &IssueTarget) -> Option<Open> {
 fn open(app: &mut App, target: &Open, tx: &mut Tx) {
     match target {
         Open::File(path) => app[&STORE].open_artifact(path),
-        Open::Session(session) => open_session(app, session),
+        Open::Session(session) => app[&STORE].open_session(session.environment_id(), session.id()),
         Open::Pull(url) if app[&STORE].open_pull(url) => {}
         Open::Pull(url) | Open::Url(url) => {
             if let Err(error) = tx.open_url(url) {
