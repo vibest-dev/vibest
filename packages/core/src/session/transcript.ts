@@ -9,7 +9,7 @@ import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
-import { earlier, endOf, later, type Stretch, stretchAt } from "./transcript-file.ts"
+import { earlier, endOf, later, refAt, type Stretch, stretchAt } from "./transcript-file.ts"
 import { deliveredIn, inTurns, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -123,11 +123,13 @@ export const layer = Layer.effect(
       file: File,
       reader: PluginHarness.TranscriptReader,
       { lines }: Stretch,
-      firstIsShown = false,
+      shown?: number,
     ): Messages => {
       const local = relativeTo(file.directory)
 
-      return reader.decode(lines, firstIsShown).map((m) => ({ ...m, parts: m.parts.map(local) }))
+      const messages = reader.decode(lines, shown === undefined ? undefined : refAt(file.key, shown))
+
+      return messages.map((m) => ({ ...m, parts: m.parts.map(local) }))
     }
 
     const inTheirTurns = Effect.fnUntraced(function* (sessionId: string, messages: Messages) {
@@ -156,7 +158,7 @@ export const layer = Layer.effect(
             ? yield* earlier(fs, file, stretch, nextRead(middle - stretch.from), (isRefresh && after) || 0)
             : yield* later(fs, file, stretch, nextRead(stretch.to - middle))
 
-        const read = readIn(file, reader, stretch)
+        const read = readIn(file, reader, stretch, before)
 
         if (isRefresh && stretch.from === after) {
           if (read[0] !== undefined && offsetOf(read[0].id) === after && read.length <= limit)
@@ -255,7 +257,7 @@ export const layer = Layer.effect(
 
         while (true) {
           stretch = yield* later(fs, file, stretch, nextRead(stretch.to - stretch.from))
-          const messages = readIn(file, reader, stretch, true)
+          const messages = readIn(file, reader, stretch, at.offset)
           const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === ref))
           const part = messages[holder]?.parts.find((p) => T.refOf(p) === ref)
 

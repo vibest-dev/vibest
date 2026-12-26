@@ -137,6 +137,24 @@ describe("Claude transcript paging", () => {
       }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("an older page is read along the branch its place is on, whatever branch the lines after it are on", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      const aside = record("aside", null, "user", "a branch of its own") + snapshot("aside").repeat(100)
+
+      const at = history.indexOf('{"uuid":"u100"')
+      const after = history.indexOf('{"uuid":"u101"')
+      file.text = history.slice(0, after) + aside + history.slice(after)
+
+      const older = yield* service.page("ses_a", { before: `${CONVERSATION}:${at}`, limit: 4 })
+      assert.deepStrictEqual(
+        older.messages.map((message) => message.role),
+        ["user", "assistant", "user", "assistant"],
+      )
+      assert.include(texts(older), "prompt 99")
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect("a step of several at once is answered by its own result, in whatever order the results came", () =>
     Effect.gen(function* () {
       const service = yield* Transcript.Service

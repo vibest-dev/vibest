@@ -143,7 +143,7 @@ const claudeEdit = ({ toolName, input, detail }: Step): FileChange | undefined =
 
 export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit }
 
-const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
+const activeBranch = (links: ReadonlyArray<Link | undefined>, shown: string | undefined) => {
   const known = links.flatMap((link) => (link?.uuid === undefined ? [] : [{ ...link, uuid: link.uuid }]))
 
   const parents = new Map(
@@ -152,7 +152,8 @@ const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
 
   const active = new Set<string>()
 
-  for (let id = known.at(-1)?.uuid; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
+  for (const leaf of [known.at(-1)?.uuid, shown])
+    for (let id = leaf; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
 
   return active
 }
@@ -170,12 +171,9 @@ const outputOf = (content: Schema.Json | undefined): string =>
 const activeRecords = (
   links: ReadonlyArray<Link | undefined>,
   records: ReadonlyArray<ClaudeRecord | undefined>,
-  firstIsShown: boolean,
+  shown: string | undefined,
 ) => {
-  const active = activeBranch(links)
-  const first = links[0]?.uuid
-
-  if (firstIsShown && first !== undefined) active.add(first)
+  const active = activeBranch(links, shown)
 
   const messages = new Set(
     records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
@@ -206,14 +204,14 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, firstIsShown = false) => {
+export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, shownRef) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
   const read = shown.map(recordIn)
   const links = read.map(({ link }) => link)
   const records = read.map(({ record }) => record)
-  const active = activeRecords(links, records, firstIsShown)
+  const active = activeRecords(links, records, links[shown.findIndex(({ ref }) => ref === shownRef)]?.uuid)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")

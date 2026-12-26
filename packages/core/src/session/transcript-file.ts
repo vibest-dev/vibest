@@ -3,7 +3,7 @@ import { Effect, type FileSystem, Stream } from "effect"
 
 const NEWLINE = 10
 
-const refAt = (key: string, offset: number) => `${key}:${offset}`
+export const refAt = (key: string, offset: number) => `${key}:${offset}`
 
 export const linesOf = (
   bytes: Uint8Array,
