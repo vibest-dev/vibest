@@ -1,5 +1,5 @@
 // Acts 1, 2 and 8: a day's work on 0.0.7, "vibest upgrade" in a terminal, and everything goes on.
-import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, offer, reply, say, sessions, settled, sleep, terminal, title, until } from "./lib.mjs"
+import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, offer, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 const MAIN = process.env.MAIN ?? "claude"
@@ -11,7 +11,7 @@ check("it is 0.0.7", cmd("vibest --version").out.trim() === "vibest v0.0.7")
 title("act 1: vibest in a Git project")
 const one = terminal("main", shop)
 await firstStart(one, MAIN)
-if (/agy/.test(process.env.HELPERS ?? "")) cmd("yes | vibest harness setup agy")
+if (/agy/.test(process.env.HELPERS ?? "")) await setUpAgy(shop)
 await one.type("Start two helpers, one for the cart and one for the payment.")
 await until("Cart and Payment are there", () => byTitle(shop, "Cart") && byTitle(shop, "Payment"))
 const main = mainOf(shop).sessionId, cart = byTitle(shop, "Cart").sessionId, payment = byTitle(shop, "Payment").sessionId

@@ -12,7 +12,7 @@ concurrency:
 env:
   TURBO_CONCURRENCY: 100%
   # The commit of main that is packed.
-  PACKED: 1bf021019bebb35b3b6b66f59bf685cbf172a5a5
+  PACKED: 626ade8d263b1e6f5a01fea27bc6c56ab44acc5e
 jobs:
   pack:
     runs-on: ${{ matrix.runner }}

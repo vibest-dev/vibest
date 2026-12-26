@@ -14,6 +14,8 @@ if [ "$(uname -s)" = Darwin ]; then
   sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist
 else
   P=pat PH=/home/pat LOGIN="bash -lic" RC=/home/pat/.bashrc
+  # Ubuntu's own file: the runner's names folders of its own user for everybody.
+  echo 'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"' | sudo tee /etc/environment > /dev/null
   sudo useradd -m -k /dev/null -s /bin/bash pat; sudo chmod 755 /home/pat
   printf 'if [ -n "$BASH_VERSION" ]; then . "$HOME/.bashrc"; fi\nif [ -d "$HOME/.local/bin" ]; then PATH="$HOME/.local/bin:$PATH"; fi\n' | sudo -u pat tee /home/pat/.profile > /dev/null
   printf '# If not running interactively, do nothing\ncase $- in *i*) ;; *) return;; esac\n' | sudo -u pat tee /home/pat/.bashrc > /dev/null

@@ -67,7 +67,7 @@ for n in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:8765/releases/late
 echo "packed build: $(cat "$PACK/built.txt"); $(cat "$R/download/v0.0.8/SHA256SUMS")"
 for c in claude pi opencode grok agy; do echo "$c: $(env -i HOME="$H" PATH="$H/.local/bin:$NODE:/usr/bin:/bin" "$c" --version 2>&1 | head -1)"; done
 
-( cd "$KIT" && npm install --silent --no-audit --no-fund --no-save playwright-core@1.66.1 )
+( cd "$KIT" && npm install --no-audit --no-fund --no-package-lock 2>&1 | tail -2 )
 if [ -e "$KIT/$ACT.sh" ]; then bash "$KIT/$ACT.sh"; else node "$KIT/$ACT.mjs"; fi
 CODE=$?
 kill $HTTP $MODEL

@@ -1,5 +1,5 @@
 // Act 5: what is new in 0.0.8.
-import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, reply, say, sessions, settled, sleep, terminal, title, until } from "./lib.mjs"
+import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 title("0.0.8 on a new computer, a main agent on Pi")
@@ -52,6 +52,20 @@ title("act 5: vibest archive with two ids")
 const two = cmd("vibest archive " + left + " " + right, { cwd: shop })
 check("both are archived", two.code === 0 && !sessions(shop).some((s) => [left, right].includes(s.sessionId)), sessions(shop).map(brief).join("; "))
 sessions(shop, "--stopped").forEach((s) => say(brief(s)))
+
+title("act 5: an idle Antigravity agent with a clean worktree is archived")
+await setUpAgy(shop)
+cmd("vibest run --harness agy --title Pond 'Say hello from the pond.'", { cwd: shop })
+const pond = await until("Pond", () => byTitle(shop, "Pond"))
+if (pond) {
+  await settled(pond.sessionId, shop)
+  await sleep(3000)
+  cmd("vibest read " + pond.sessionId + " | tail -25", { cwd: shop })
+  cmd("git -C " + pond.directory + " status --short; git -C " + shop + " worktree list", { cwd: shop })
+  const gone = cmd("vibest archive " + pond.sessionId, { cwd: shop })
+  check("its worktree is removed", /"worktree":"removed"/.test(gone.out), gone.out)
+  cmd("ls -d " + pond.directory + "; git -C " + shop + " worktree list", { cwd: shop })
+}
 
 title("act 5: vibest handoff of the main agent from Pi to Grok Build")
 cmd("vibest handoff " + main + " --harness grok", { cwd: shop })

@@ -129,6 +129,29 @@ export const firstStart = async (window, program, line = "vibest") => {
   return ok
 }
 
+// Antigravity asks some things the first time it is opened; then vibest sets up its hooks after a yes.
+export const setUpAgy = async (cwd) => {
+  const window = terminal("agy", cwd)
+  await window.type("agy")
+  for (let n = 0; n < 16; n++) {
+    await sleep(3500)
+    const seen = window.screen()
+    if (/\? for shortcuts/i.test(seen)) break
+    window.key(/enter Toggle/i.test(seen) ? "Down" : />\s+Previous/.test(seen) ? "Right" : "Enter")
+  }
+  window.shot("agy-by-itself")
+  await window.type("/exit")
+  await sleep(2500)
+  window.key("C-l")
+  await window.type("vibest harness setup agy")
+  await window.wait("vibest asks before it changes agy", /\[y\/n\]/i, 20000)
+  window.shot("setup-agy-asks")
+  await window.type("y")
+  await sleep(5000)
+  window.shot("setup-agy-done")
+  window.close()
+}
+
 export const install = (from) => {
   if (from === "0.0.7") return cmd("curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh")
   return cmd("curl -fsSL http://127.0.0.1:8765/releases/latest/download/install.sh | sh -s -- --releases http://127.0.0.1:8765/releases")
