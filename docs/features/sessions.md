@@ -330,14 +330,16 @@ the reason, the event log ends the new process as `launch_failed` with that reas
 execution untouched. Once the new harness is ready, one switch records `session.handoff.done` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
-issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
+issues the session is on, the messages it received and sent, what a person typed in its terminal, each execution's reply or failure, a note naming the
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
 history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
 receives its `<vibest>` block, those instructions included, in that handoff input, once. A stopped session only has its choice
 switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
+--harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
+new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
+30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness.
 

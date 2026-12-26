@@ -22,7 +22,7 @@ func defaultCommand() *Command {
 		Args: []*Arg{
 			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id", Conflicts: []string{"continue"}},
 			{ID: "continue", Long: "continue", Help: "Reopen the root session of this project you last opened in a terminal, instead of starting a new one", Action: SetTrue},
-			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
+			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; another one goes on with the session from its task, messages and replies so far. A new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
 			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultVibestAgent. While that is not set, an interactive terminal asks each time, with coordinator preselected; without a terminal the session runs as general. A reopened session keeps the agent it started with", ValueName: "agent"},
@@ -139,7 +139,7 @@ func recognisedCallerEnv(key string) bool {
 	return slices.Contains(sock.CallerEnvKeys, key)
 }
 
-func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*string, error) {
+func resolveRunning(running *api.EntryAttachedRunning, harness *string, ui Ui) (*string, error) {
 	if running == nil {
 		return nil, nil
 	}
@@ -149,6 +149,9 @@ func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*string, error) {
 	}
 	choices := []string{"Move it to this terminal", "Cancel"}
 	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
+	if harness != nil && *harness != running.Harness {
+		prompt += " " + *harness + " continues it with this session's task, messages and replies so far."
+	}
 	if picked, ok := ui.AskChoice(prompt, choices); ok && picked == 0 {
 		return new(running.SessionId), nil
 	}
@@ -240,7 +243,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	}
 	harnessSession := cmd.harnessSession()
 	sessionID := cmd.Resume
-	moved, err := resolveRunning(placed.Running, ui)
+	moved, err := resolveRunning(placed.Running, cmd.Harness, ui)
 	if err != nil {
 		return entryOutcome{}, err
 	}

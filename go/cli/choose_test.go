@@ -31,7 +31,7 @@ func newScriptedUI(interactive bool, input string) *scriptedUI {
 func (u *scriptedUI) IsInteractive() bool { return u.interactive }
 
 func (u *scriptedUI) AskChoice(prompt string, choices []string) (int, bool) {
-	return askChoiceWith(prompt, choices, u.input, io.Discard)
+	return askChoiceWith(prompt, choices, u.input, &u.asked)
 }
 
 func (u *scriptedUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {

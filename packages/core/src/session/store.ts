@@ -32,6 +32,7 @@ import {
   confirmBatch,
   confirmTask,
   dropUnsent,
+  HANDOFF_REQUEST,
   handoffNotice,
   insertInboxRow,
   linkLate,
@@ -69,6 +70,12 @@ export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
+
+export type RootHandoff = {
+  readonly text: string
+  readonly resume: string | undefined
+  readonly atLaunch: boolean
+}
 
 export type SessionFilter = {
   readonly projectId?: string
@@ -383,6 +390,7 @@ export const make = Effect.gen(function* () {
           readonly agent: string
           readonly firstInput?: string | undefined
           readonly message?: string | undefined
+          readonly handoff?: RootHandoff | undefined
         },
       ) =>
         Effect.gen(function* () {
@@ -451,13 +459,32 @@ export const make = Effect.gen(function* () {
 
               const harnessSessionId = current?.harnessSessionId ?? null
 
+              const { handoff } = start
+
               const resume =
-                !creating &&
-                current?.start.harness === harness &&
-                harnessSessionId !== null &&
-                (yield* canResumeConversation(targetId, harnessSessionId))
-                  ? harnessSessionId
-                  : undefined
+                handoff !== undefined
+                  ? handoff.resume
+                  : !creating &&
+                      current?.start.harness === harness &&
+                      harnessSessionId !== null &&
+                      (yield* canResumeConversation(targetId, harnessSessionId))
+                    ? harnessSessionId
+                    : undefined
+
+              const handedOff = handoff && {
+                sender: { type: "vibest" as const },
+                text: handoff.text,
+                request: `${HANDOFF_REQUEST}${at}`,
+              }
+
+              const firstInput =
+                handoff === undefined
+                  ? resume === undefined
+                    ? start.firstInput
+                    : undefined
+                  : handoff.atLaunch
+                    ? handoff.text
+                    : undefined
 
               const processStart = {
                 harness,
@@ -473,18 +500,20 @@ export const make = Effect.gen(function* () {
               if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
               const process = yield* startProcess(targetId, processStart, at)
 
+              if (handedOff !== undefined && firstInput === undefined)
+                yield* queueInbox(sql, publish, { recipient: targetId, ...handedOff, at })
+
               if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
 
               let execution: number | undefined
 
-              if (start.firstInput !== undefined && resume === undefined) {
+              if (firstInput !== undefined) {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
                 if (message === undefined) {
                   const queued = yield* queueInbox(sql, publish, {
                     recipient: targetId,
-                    sender: { type: "user" },
-                    text: start.firstInput,
+                    ...(handedOff ?? { sender: { type: "user" }, text: firstInput }),
                     at,
                   })
 
@@ -504,7 +533,7 @@ export const make = Effect.gen(function* () {
                 projectId: project,
                 process,
                 ...(execution !== undefined && { execution }),
-                firstInput: resume === undefined ? start.firstInput : undefined,
+                firstInput,
               } as const
             }),
           )
