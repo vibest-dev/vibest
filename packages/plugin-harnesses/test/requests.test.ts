@@ -57,10 +57,15 @@ describe("Claude's requests", () => {
     assert.deepStrictEqual(given("reject", "Use bun"), decided({ behavior: "deny", message: "Use bun" }))
   })
 
-  it("a tool without a kind of its own is named as Claude names it", () => {
+  it("a tool without a kind of its own is named as Claude names it, and its title names it before what it is about", () => {
     const { permission } = permissionOf(claudeAsks("mcp__db__drop", { table: "users" }))
     assert.strictEqual(permission.action, "mcp__db__drop")
+    assert.strictEqual(permission.title, "db: drop")
     assert.isNull(permission.always)
+
+    const search = permissionOf(claudeAsks("mcp__github__search_issues", { query: "live text" }))
+    assert.strictEqual(search.permission.title, "github: search issues · live text")
+    assert.strictEqual(search.subject, "live text", "a notice names the tool itself")
   })
 
   it("an edit to allow shows its patch", () => {

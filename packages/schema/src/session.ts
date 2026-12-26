@@ -115,7 +115,9 @@ export type Result = typeof Result.Type
 
 const written = {
   sessionId: Id,
-  ordinal: Schema.Int.annotate({ description: "Which text or reasoning of the turn it is, counted from 0" }),
+  ordinal: Schema.Int.annotate({
+    description: "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed",
+  }),
 }
 
 export const Event = {

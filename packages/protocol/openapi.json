@@ -9112,7 +9112,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "What the agent should do instead. Without it the agent stops, as in its terminal"
+                  "description": "What the agent should do instead. Without it the agent stops, as in its terminal; a form that closes only with an answer stays open, and the call answers InvalidFormAnswer"
                 }
               ]
             },
@@ -9206,11 +9206,18 @@
             "description": "<No Content>"
           },
           "400": {
-            "description": "InvalidRequest",
+            "description": "InvalidFormAnswer | InvalidRequest",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidFormAnswerEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -11941,7 +11948,7 @@
             }
           }
         },
-        "summary": "Report the text the agent writes now; the answer says whether a client shows it",
+        "summary": "Report the text the agent writes now; the answer says whether a client shows it. Without parts it comes when a client does",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29596,7 +29603,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29647,7 +29654,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   },
                                   "delta": {
                                     "type": "string"
@@ -29702,7 +29709,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29753,7 +29760,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29804,7 +29811,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -47871,38 +47878,6 @@
         ],
         "additionalProperties": false
       },
-      "FormNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "FormNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "formId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "sessionId",
-          "formId"
-        ],
-        "additionalProperties": false
-      },
       "InvalidFormAnswerEncoded": {
         "type": "object",
         "properties": {
@@ -47931,6 +47906,38 @@
         "required": [
           "_tag",
           "message",
+          "sessionId",
+          "formId"
+        ],
+        "additionalProperties": false
+      },
+      "FormNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FormNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "formId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
           "sessionId",
           "formId"
         ],

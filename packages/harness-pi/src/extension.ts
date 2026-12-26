@@ -483,10 +483,11 @@ const writing = (sessionId: string): Role =>
             Effect.gen(function* () {
               const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
 
-              return yield* Effect.flatten(
-                hookCall(layout.socket, headers, (client) =>
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
                   client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
                 ),
+                headers,
               )
             }),
           ),
