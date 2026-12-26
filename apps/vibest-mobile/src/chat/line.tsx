@@ -115,7 +115,7 @@ function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
           style={({ pressed }) => [styles.changes, pressed && IOS ? styles.pressed : null]}
         >
           <Txt color={theme.mutedForeground} kind="footnote" style={styles.changesText}>
-            {words}
+            {words}{" "}
           </Txt>
           <Icon color={theme.faint} name={ICONS.chevron} size={13} />
         </Pressable>
@@ -229,9 +229,9 @@ const styles = StyleSheet.create({
   },
   failedText: { flex: 1, gap: 2 },
   ended: { flexDirection: "row", alignItems: "center", minHeight: 44, marginRight: -13 },
-  endedText: { flex: 1 },
+  endedText: { flex: 1, fontVariant: ["tabular-nums"] },
   changes: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 44 },
-  changesText: { flexShrink: 1 },
+  changesText: { flexShrink: 1, fontVariant: ["tabular-nums"] },
   pressed: { opacity: 0.55 },
   publish: { alignItems: "flex-start", paddingVertical: space.sm },
   now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
