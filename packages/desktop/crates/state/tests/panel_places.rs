@@ -61,7 +61,7 @@ fn the_page_of_an_issue_is_a_tab_that_leads_back_to_issues() {
         };
         PanelItem::File(PanelFile {
             path: at.issue_id.clone(),
-            issue: Some(at),
+            issue: Some(at.into()),
             ..PanelFile::default()
         })
     };
