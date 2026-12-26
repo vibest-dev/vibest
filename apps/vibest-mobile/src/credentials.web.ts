@@ -1,16 +1,17 @@
-import type { Computer } from "@vibest/app-api/pairing"
+import { DEMO_URL } from "@vibest/app-api/demo"
+import type { Credentials } from "@vibest/app-api/pairing"
 
-import type { ComputerStore } from "./credentials.ts"
+import type { CredentialStore } from "./credentials.ts"
 
-const held = new Map<string, Computer>()
+const held = new Map<"demo", Credentials>()
 
-export const deviceStore: ComputerStore = {
+export const deviceStore: CredentialStore = {
   demoOnly: true,
-  read: async () => [...held.values()],
-  add: async (computer) => {
-    held.set(computer.id, computer)
+  read: async () => held.get("demo") ?? null,
+  write: async (credentials) => {
+    if (credentials.url === DEMO_URL) held.set("demo", credentials)
   },
-  remove: async (id) => {
-    held.delete(id)
+  clear: async () => {
+    held.clear()
   },
 }

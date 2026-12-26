@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/settings/mod.rs at aa0908a79; changed: Rune's
 //! elements, and the controls of a row are in `rows`.
 //!
-//! The settings: a page for the look, the alerts, the machines and the phones. A control changes the person's settings,
+//! The settings: a page for the look, the alerts and the machines. A control changes the person's settings,
 //! and whoever draws with them draws again.
 
 #![forbid(unsafe_code)]
@@ -10,7 +10,6 @@ mod add_machine;
 mod alerts;
 mod look;
 mod machines;
-mod phones;
 mod rows;
 
 use std::collections::BTreeMap;
@@ -48,7 +47,6 @@ const PAGES: &[(&str, Contents)] = &[
     ("Look", look::page),
     ("Alerts", alerts::page),
     (machines::NAME, machines::page),
-    (phones::NAME, phones::page),
 ];
 
 /// The pages of this feature, for `--scene`.
@@ -56,10 +54,6 @@ pub const STORIES: &[Story] = &[
     ("settings", |app| show(app, 0)),
     ("settings-alerts", |app| show(app, 1)),
     ("settings-machines", |app| show(app, 2)),
-    ("settings-phones", |app| {
-        phones::story(app);
-        show(app, 3);
-    }),
 ];
 
 pub(crate) static OPEN: Slot<Open> = Slot::new();
@@ -77,7 +71,6 @@ pub(crate) struct Open {
 pub fn register(app: &mut Builder) {
     app.slot(&OPEN).layer(Layer::Menu, open_list);
     app.slot(&machines::MACHINES).on_poll(machines::poll);
-    app.slot(&phones::PHONES).on_poll(phones::poll);
     app.slot(&add_machine::ADDING)
         .layer(Layer::Dialog, add_machine::draw)
         .on_poll(add_machine::poll);

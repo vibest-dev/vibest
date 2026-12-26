@@ -8,7 +8,6 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-qrcodegen.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 serde_json.workspace = true

@@ -41,8 +41,6 @@ pub struct Row {
     pub key: String,
     title: String,
     about: String,
-    /// A button under the words. They stand at the top then, beside a control that is higher than they are.
-    under: Option<El>,
     control: Control,
     /// Brings the usual value back. None while it has that.
     reset: Option<Change>,
@@ -72,7 +70,6 @@ impl Row {
             key: title.to_lowercase().replace(' ', "-"),
             title: title.into(),
             about: String::new(),
-            under: None,
             control,
             reset: None,
         }
@@ -103,11 +100,6 @@ impl Row {
 
     pub fn about(mut self, words: impl Into<String>) -> Self {
         self.about = words.into();
-        self
-    }
-
-    pub fn under(mut self, button: El) -> Self {
-        self.under = Some(button);
         self
     }
 
@@ -199,11 +191,9 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 
-fn setting(app: &App, mut item: Row, k: &Kit) -> El {
+fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let about = (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted).wrap());
-    let under = item.under.take();
-    let is_high = under.is_some();
     let words = col()
         .grow(1.0)
         .flex_basis(WORDS_WIDTH)
@@ -211,30 +201,30 @@ fn setting(app: &App, mut item: Row, k: &Kit) -> El {
         .min_w(0.0)
         .gap(ABOUT_GAP)
         .child(text(item.title.as_str()).font(TITLE).color(p.foreground).wrap())
-        .children(about)
-        .children(under.map(|under| row().pt(ROW_PAD).child(under)));
+        .children(about);
     let reset = item.reset.clone().map(|back| {
         icon_button(&icons::REFRESH_CW, "Back to the usual", false)
             .on_press(move |app: &mut App| back(app))
             .build(k)
             .key(format!("reset-{}", item.key))
     });
-    let line = row()
+    row()
         .key(format!("setting-{}", item.key))
         .w_full()
         .flex_wrap()
         .gap(ROW_GAP)
-        .py(ROW_PAD);
-    let line = if is_high { line.items_start() } else { line.center_y() };
-    line.child(words).child(
-        row()
-            .shrink()
-            .min_w(0.0)
-            .gap(INLINE_GAP)
-            .center_y()
-            .children(reset)
-            .child(control(app, item, k).shrink().min_w(0.0)),
-    )
+        .py(ROW_PAD)
+        .center_y()
+        .child(words)
+        .child(
+            row()
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP)
+                .center_y()
+                .children(reset)
+                .child(control(app, item, k).shrink().min_w(0.0)),
+        )
 }
 
 fn control(app: &App, item: Row, k: &Kit) -> El {

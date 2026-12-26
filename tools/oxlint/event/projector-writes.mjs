@@ -12,7 +12,6 @@ const writers = [
   "/packages/core/src/issue/projector.ts",
   "/packages/core/src/attention/projector.ts",
   "/packages/core/src/automation/sql.ts",
-  "/packages/core/src/device/store.ts",
   "/packages/core/src/workflow/sql.ts",
   "/packages/core/src/database/schema.sql.ts",
   "/packages/core/src/database/migration",

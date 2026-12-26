@@ -1,69 +1,34 @@
-import { type Computer, signOut } from "@vibest/app-api/pairing"
-import { Schema } from "effect"
+import { credentialsFromManual, type Credentials } from "@vibest/app-api/pairing"
 import * as SecureStore from "expo-secure-store"
-import { Alert } from "react-native"
 
-const LIST = "vibest.computers"
+const URL_KEY = "vibest.serverUrl"
+const TOKEN_KEY = "vibest.token"
 
-const keyOf = (id: string) => `vibest.computer.${id}`
-
-const options: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
-
-const Ids = Schema.fromJsonString(Schema.Array(Schema.String))
-
-const Saved = Schema.fromJsonString(
-  Schema.Struct({
-    id: Schema.String,
-    name: Schema.String,
-    url: Schema.String,
-    token: Schema.String,
-    deviceId: Schema.String,
-  }),
-)
-
-export interface ComputerStore {
+export interface CredentialStore {
   readonly demoOnly: boolean
-  readonly read: () => Promise<readonly Computer[]>
-  readonly add: (computer: Computer) => Promise<void>
-  readonly remove: (id: string) => Promise<void>
+  readonly read: () => Promise<Credentials | null>
+  readonly write: (credentials: Credentials) => Promise<void>
+  readonly clear: () => Promise<void>
 }
 
-const ids = async (): Promise<readonly string[]> =>
-  Schema.decodeUnknownSync(Ids)((await SecureStore.getItemAsync(LIST)) ?? "[]")
-
-const saved = async (id: string): Promise<readonly Computer[]> => {
-  const text = await SecureStore.getItemAsync(keyOf(id))
-
-  return text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]
-}
-
-const leave = async (computer: Computer) => {
-  if (!computer.url.startsWith("http") || (await signOut(computer))) return
-  Alert.alert(
-    "Removed on this phone only",
-    `${computer.name} did not answer, so it still lists this phone. Remove it there too: run vibest device ls, then vibest device remove with the id of this phone.`,
-  )
-}
-
-export const deviceStore: ComputerStore = {
+export const deviceStore: CredentialStore = {
   demoOnly: false,
-  read: async () => (await Promise.all((await ids()).map(saved))).flat(),
-  add: async (computer) => {
-    const known = await ids()
+  read: async () => {
+    const url = await SecureStore.getItemAsync(URL_KEY)
+    const token = await SecureStore.getItemAsync(TOKEN_KEY)
 
-    for (const before of await saved(computer.id)) void signOut(before)
+    if (url === null || token === null || url === "" || token === "") return null
 
-    await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
-
-    if (!known.includes(computer.id))
-      await SecureStore.setItemAsync(LIST, JSON.stringify([...known, computer.id]), options)
+    return credentialsFromManual(url, token)
   },
-  remove: async (id) => {
-    const removed = await saved(id)
+  write: async (credentials) => {
+    const next = credentialsFromManual(credentials.url, credentials.token)
 
-    await SecureStore.setItemAsync(LIST, JSON.stringify((await ids()).filter((each) => each !== id)), options)
-    await SecureStore.deleteItemAsync(keyOf(id))
-
-    for (const computer of removed) void leave(computer)
+    await SecureStore.setItemAsync(URL_KEY, next.url)
+    await SecureStore.setItemAsync(TOKEN_KEY, next.token)
+  },
+  clear: async () => {
+    await SecureStore.deleteItemAsync(URL_KEY)
+    await SecureStore.deleteItemAsync(TOKEN_KEY)
   },
 }

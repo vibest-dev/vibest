@@ -8,7 +8,6 @@ import { CodeModeGroup, type CodeModeEndpoint } from "./groups/codemode.ts"
 import { CommandGroup, type CommandEndpoint } from "./groups/command.ts"
 import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts"
 import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
-import { DeviceGroup, type DeviceEndpoint } from "./groups/device.ts"
 import { EnvironmentGroup, type EnvironmentEndpoint } from "./groups/environment.ts"
 import { EventGroup, type EventEndpoint } from "./groups/event.ts"
 import { FsGroup, type FsEndpoint } from "./groups/fs.ts"
@@ -63,7 +62,6 @@ const api = HttpApi.make("server")
   .add(FsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(VcsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(WebGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
-  .add(DeviceGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .annotateMerge(
     OpenApi.annotations({
       title: "vibest HttpApi",
@@ -87,7 +85,6 @@ export type DefinedEndpoint =
   | CommandEndpoint
   | CredentialEndpoint
   | DebugEndpoint
-  | DeviceEndpoint
   | EventEndpoint
   | FsEndpoint
   | GenerateEndpoint

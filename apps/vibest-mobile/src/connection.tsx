@@ -1,17 +1,15 @@
 import { remoteLayer, promiseApi, type AppServices } from "@vibest/app-api/api"
-import { problemOf } from "@vibest/app-api/connection-problem"
 import { newQueryClient, AppProvider } from "@vibest/app-api/context"
 import { DEMO_URL, makeDemo } from "@vibest/app-api/demo"
-import { LiveStore } from "@vibest/app-api/live"
-import type { Computer } from "@vibest/app-api/pairing"
+import { LiveStore, TOKEN_REFUSED } from "@vibest/app-api/live"
+import type { Credentials } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
 import { type Layer, ManagedRuntime } from "effect"
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import { Alert } from "react-native"
 
-import { useAppOpen } from "./app-open.ts"
 import { Connect } from "./connect.tsx"
-import type { ComputerStore } from "./credentials.ts"
+import type { CredentialStore } from "./credentials.ts"
 import { Note, Screen } from "./ui.tsx"
 
 const DisconnectContext = createContext<() => void>(() => undefined)
@@ -27,49 +25,39 @@ class SignedOutRelay {
   live: LiveStore | undefined
 }
 
-const layerFor = (computer: Computer, relay: SignedOutRelay): Layer.Layer<AppServices> => {
+const layerFor = (credentials: Credentials, relay: SignedOutRelay): Layer.Layer<AppServices> => {
   const signedOut = { expired: () => relay.live?.signedOut() }
 
-  return computer.url === DEMO_URL ? makeDemo().layer(signedOut) : remoteLayer(computer, signedOut)
+  return credentials.url === DEMO_URL ? makeDemo().layer(signedOut) : remoteLayer(credentials, signedOut)
 }
 
 function Connected({
-  computer,
+  credentials,
   onDisconnect,
   children,
 }: {
-  computer: Computer
+  credentials: Credentials
   onDisconnect: () => void
   children: ReactNode
 }) {
-  const open = useAppOpen()
-
   const session = useMemo(() => {
     const queryClient = newQueryClient()
     const relay = new SignedOutRelay()
-    const runtime = ManagedRuntime.make(layerFor(computer, relay))
+    const runtime = ManagedRuntime.make(layerFor(credentials, relay))
     const api = promiseApi(runtime)
-
-    const live = new LiveStore(api, invalidateFor(queryClient), undefined, undefined, (failure) =>
-      problemOf(failure, computer),
-    )
+    const live = new LiveStore(api, invalidateFor(queryClient), undefined, TOKEN_REFUSED)
 
     relay.live = live
     void live.start()
 
     return { services: { api, live, notify: alerts }, queryClient, runtime }
-  }, [computer])
-
-  useEffect(() => {
-    if (open) session.services.live.resume()
-    else session.services.live.pause()
-  }, [session, open])
+  }, [credentials])
 
   useEffect(() => {
     const { live } = session.services
 
     const stop = live.subscribe(() => {
-      if (live.expired) onDisconnect()
+      if (live.getSnapshot().note === TOKEN_REFUSED) onDisconnect()
     })
 
     return () => {
@@ -86,22 +74,16 @@ function Connected({
   )
 }
 
-export function Connection({ store, children }: { store: ComputerStore; children: ReactNode }) {
-  const [computers, setComputers] = useState<readonly Computer[]>()
-  const computer = computers?.at(-1)
+export function Connection({ store, children }: { store: CredentialStore; children: ReactNode }) {
+  const [credentials, setCredentials] = useState<Credentials | null | undefined>(undefined)
 
   useEffect(() => {
-    void store.read().then(setComputers)
+    void store.read().then(setCredentials)
   }, [store])
 
-  const disconnect = useMemo(
-    () => () => {
-      if (computer !== undefined) void store.remove(computer.id).then(() => store.read().then(setComputers))
-    },
-    [store, computer],
-  )
+  const disconnect = useMemo(() => () => void store.clear().then(() => setCredentials(null)), [store])
 
-  if (computers === undefined) {
+  if (credentials === undefined) {
     return (
       <Screen>
         <Note>Loading…</Note>
@@ -109,12 +91,11 @@ export function Connection({ store, children }: { store: ComputerStore; children
     )
   }
 
-  if (computer === undefined)
-    return <Connect onConnected={(added) => setComputers([...computers, added])} store={store} />
+  if (credentials === null) return <Connect onConnected={() => void store.read().then(setCredentials)} store={store} />
 
   return (
     <DisconnectContext value={disconnect}>
-      <Connected computer={computer} onDisconnect={disconnect}>
+      <Connected credentials={credentials} onDisconnect={disconnect}>
         {children}
       </Connected>
     </DisconnectContext>

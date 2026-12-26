@@ -91,9 +91,9 @@ click opens the steps. A step is one line: what it did, the lines an edit change
 one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
 invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
-with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
-show says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal
-goes on working.
+with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window.
+Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to show says why: Vibest cannot
+read the record, the machine is away, or its Vibest is too old for the chat. The terminal goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
 long as it is open, the field takes the answer in one's own words; what stood in it before stays a message. It goes away
@@ -107,12 +107,11 @@ question of the agent itself stands there first.
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. Its button and Escape stop the agent; what you wrote and it has not taken yet goes back into the field
 first. A message the agent has not taken yet stands over the field: it is sent now, or taken back into the field with
-its files, as is one that was not delivered. One sent now waits for the next
-step of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the
-model and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the
-context is, from the first message on. What a harness does not say or cannot change is not there for it. Words that
-were not sent are there again after a restart, on the start page too, with the harness, the role and the model chosen
-there; files are not.
+its files, as is one that was not delivered. One sent now waits for the next step of the turn, so for the end of a long
+answer; Grok Build stops its answer for it. A menu in the field changes the model and the effort, and says when the
+harness keeps that for later sessions. The ring under it says how full the context is, from the first message on. What a
+harness does not say or cannot change is not there for it. Words that were not sent are there again after a restart, on
+the start page too, with the harness, the role and the model chosen there; files are not.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.
@@ -199,9 +198,7 @@ or failed goes to the agent that started it.
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that signs a phone in over
-Tailscale, once and within five minutes; what is missing for it, with what helps; and the phones that are signed in,
-each with when it was last used and a button that removes it.
+invite code, remove it, log in, and update vibest there or herdr-core here.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.

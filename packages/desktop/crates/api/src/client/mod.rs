@@ -3,7 +3,6 @@
 
 mod attention;
 mod automation;
-mod device;
 mod environment;
 mod event;
 mod files;
@@ -21,7 +20,7 @@ use serde_json::Value;
 use crate::transport::{Body, Request, Response, Transport};
 use crate::types::PageCursor;
 
-pub use event::{Events, LiveText};
+pub use event::Events;
 pub use files::Location;
 
 /// Where a call goes: another environment through the local vibestd, and the project it is about.

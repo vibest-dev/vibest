@@ -1,315 +1,134 @@
 import { useLive } from "@vibest/app-api/context"
-import { Children, type ReactNode, useState } from "react"
-import {
-  ActivityIndicator,
-  type ColorValue,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  type TextProps,
-  TextInput,
-  View,
-  type ViewStyle,
-} from "react-native"
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import * as Haptics from "expo-haptics"
+import { Children, type ReactNode } from "react"
+import { type ColorValue, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
 
-import { press, success, tap } from "./haptics.ts"
-import { Icon, type IconName, ICONS } from "./icon.tsx"
-import { StatusDot } from "./marks.tsx"
-import { IOS } from "./platform.ts"
-import type { TypeKind } from "./theme-types.ts"
-import { radius, READABLE_WIDTH, space, type Theme, type ToneName, type, useTheme } from "./theme.ts"
+import { Icon } from "./icon.tsx"
+import { GLASS, IOS } from "./platform.ts"
+import { SegmentedPicker } from "./segmented-picker"
+import { type Theme, useTheme } from "./theme.ts"
 
-export { Segment } from "./segmented-picker"
+const RADIUS = GLASS ? 26 : IOS ? 10 : 16
 
-export { press, success, tap }
-
-const RAMPS: Readonly<Record<TypeKind, TextProps["dynamicTypeRamp"]>> = {
-  largeTitle: "largeTitle",
-  title: "title2",
-  title3: "title3",
-  headline: "headline",
-  body: "body",
-  callout: "callout",
-  subhead: "subheadline",
-  footnote: "footnote",
-  caption: "caption1",
-  mono: "footnote",
+export const tap = () => {
+  if (Platform.OS !== "web") void Haptics.selectionAsync()
 }
 
-const TONES = new Map<string, ToneName>([
-  ["working", "working"],
-  ["info", "working"],
-  ["blocked", "needs-you"],
-  ["warning", "needs-you"],
-  ["done", "done"],
-  ["success", "done"],
-  ["error", "error"],
-  ["destructive", "error"],
-])
+export const success = () => {
+  if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+}
 
-const toneNamed = (tone: string | undefined): ToneName => TONES.get(tone ?? "") ?? "idle"
+export const toneColor = (theme: Theme, tone: string | undefined): ColorValue =>
+  tone === "working" || tone === "info"
+    ? theme.info
+    : tone === "blocked" || tone === "warning"
+      ? theme.warning
+      : tone === "done" || tone === "success"
+        ? theme.success
+        : tone === "destructive" || tone === "error"
+          ? theme.destructive
+          : theme.mutedForeground
 
-export const toneColor = (theme: Theme, tone: string | undefined): ColorValue => theme.tones[toneNamed(tone)].text
-
-export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind?: TypeKind; color?: ColorValue }) {
+export function StaleBanner() {
+  const note = useLive((s) => s.note)
   const theme = useTheme()
 
+  if (note === "") return null
+
   return (
-    <Text dynamicTypeRamp={RAMPS[kind]} style={[type[kind], { color: color ?? theme.foreground }, style]} {...rest} />
+    <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: theme.card }]}>
+      <Icon color={theme.warning} name={{ ios: "wifi.exclamationmark", android: "wifi_off", web: "wifi_off" }} />
+      <View style={styles.fill}>
+        <Text style={[styles.subhead, { color: theme.foreground }]}>{note}</Text>
+        <Text style={[styles.footnote, { color: theme.mutedForeground }]}>Showing what was last seen.</Text>
+      </View>
+    </View>
   )
 }
 
-export function Screen({
-  children,
-  form = false,
-  onRefresh,
-}: {
-  children: ReactNode
-  form?: boolean
-  onRefresh?: () => Promise<void>
-}) {
+export function Screen({ children }: { children: ReactNode }) {
   const theme = useTheme()
-  const insets = useSafeAreaInsets()
-  const [refreshing, setRefreshing] = useState(false)
-  const Scroll = form ? KeyboardAwareScrollView : ScrollView
-
-  const refresh = () => {
-    setRefreshing(true)
-    void onRefresh?.().finally(() => setRefreshing(false))
-  }
 
   return (
-    <Scroll
-      contentContainerStyle={[styles.screen, { paddingBottom: IOS ? space.xxl : insets.bottom + space.xxl }]}
+    <ScrollView
+      contentContainerStyle={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      refreshControl={
-        onRefresh === undefined ? undefined : (
-          <RefreshControl
-            colors={IOS ? undefined : [theme.tint]}
-            onRefresh={refresh}
-            progressBackgroundColor={IOS ? undefined : theme.raised}
-            refreshing={refreshing}
-          />
-        )
-      }
       style={{ backgroundColor: theme.background }}
     >
       {children}
-    </Scroll>
+    </ScrollView>
   )
 }
 
 export function Title({ children }: { children: ReactNode }) {
+  const theme = useTheme()
+
   return (
-    <Txt accessibilityRole="header" kind="title">
+    <Text accessibilityRole="header" style={[styles.title, { color: theme.foreground }]}>
       {children}
-    </Txt>
+    </Text>
   )
 }
 
 export function Body({ children, tone }: { children: ReactNode; tone?: string }) {
   const theme = useTheme()
 
-  return <Txt color={tone === undefined ? theme.foreground : toneColor(theme, tone)}>{children}</Txt>
+  return (
+    <Text style={[styles.body, { color: tone === undefined ? theme.foreground : toneColor(theme, tone) }]}>
+      {children}
+    </Text>
+  )
 }
 
 export function Muted({ children }: { children: ReactNode }) {
-  return (
-    <Txt color={useTheme().mutedForeground} kind="subhead">
-      {children}
-    </Txt>
-  )
+  const theme = useTheme()
+
+  return <Text style={[styles.subhead, { color: theme.mutedForeground }]}>{children}</Text>
 }
 
 export function Note({ children }: { children: ReactNode }) {
-  return (
-    <Txt color={useTheme().mutedForeground} kind="subhead" style={styles.note}>
-      {children}
-    </Txt>
-  )
+  const theme = useTheme()
+
+  return <Text style={[styles.note, { color: theme.mutedForeground }]}>{children}</Text>
 }
 
 export function Status({ children, tone }: { children: ReactNode; tone?: string }) {
   const theme = useTheme()
+  const color = toneColor(theme, tone)
 
   return (
     <View style={styles.status}>
-      <StatusDot tone={toneNamed(tone)} />
-      <Txt color={toneColor(theme, tone)} kind="subhead">
-        {children}
-      </Txt>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Text style={[styles.subhead, { color }]}>{children}</Text>
     </View>
   )
 }
 
-export function StaleBanner() {
-  const note = useLive((s) => s.note)
-
-  return note === "" ? null : <Callout icon={ICONS.offline} text="Showing what was last seen." title={note} />
-}
-
-export function Callout({
-  icon,
-  title,
-  text,
-  tone = "needs-you",
-  action,
-}: {
-  icon: IconName
-  title: string
-  text?: string
-  tone?: ToneName
-  action?: { readonly label: string; readonly onPress: () => void }
-}) {
-  const theme = useTheme()
-  const colors = theme.tones[tone]
-
-  return (
-    <View accessibilityRole="alert" style={[styles.callout, { backgroundColor: colors.fill }]}>
-      <Icon color={colors.text} name={icon} size={20} />
-      <View style={styles.fill}>
-        <Txt kind="subhead" style={styles.strong}>
-          {title}
-        </Txt>
-        {text === undefined ? null : (
-          <Txt color={theme.mutedForeground} kind="footnote">
-            {text}
-          </Txt>
-        )}
-      </View>
-      {action === undefined ? null : (
-        <Button kind="secondary" onPress={action.onPress} small>
-          {action.label}
-        </Button>
-      )}
-    </View>
-  )
-}
-
-export function EmptyState({
-  icon,
-  title,
-  text,
-  children,
-}: {
-  icon: IconName
-  title: string
-  text?: string
-  children?: ReactNode
-}) {
-  const theme = useTheme()
-
-  return (
-    <View style={styles.empty}>
-      <View style={[styles.emptyIcon, { backgroundColor: theme.fill }]}>
-        <Icon color={theme.mutedForeground} name={icon} size={28} />
-      </View>
-      <Txt accessibilityRole="header" kind="title3" style={styles.centered}>
-        {title}
-      </Txt>
-      {text === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-          {text}
-        </Txt>
-      )}
-      {children}
-    </View>
-  )
-}
-
-export function Loading({ label = "Loading" }: { label?: string }) {
-  const theme = useTheme()
-
-  return (
-    <View accessibilityLabel={label} accessible style={styles.loading}>
-      <ActivityIndicator color={IOS ? undefined : theme.tint} size={IOS ? "small" : "large"} />
-    </View>
-  )
-}
-
-const cornersOf = (index: number, count: number): ViewStyle => {
-  const top = index === 0 ? radius.group : radius.inner
-  const bottom = index === count - 1 ? radius.group : radius.inner
-
-  return {
-    borderTopLeftRadius: top,
-    borderTopRightRadius: top,
-    borderBottomLeftRadius: bottom,
-    borderBottomRightRadius: bottom,
-  }
-}
-
-export function Section({
-  title,
-  footer,
-  accessory,
-  inset = space.lg,
-  children,
-}: {
-  title?: string
-  footer?: ReactNode
-  accessory?: ReactNode
-  inset?: number
-  children: ReactNode
-}) {
+export function Section({ title, footer, children }: { title?: string; footer?: ReactNode; children: ReactNode }) {
   const theme = useTheme()
   const rows = Children.toArray(children)
 
   return (
     <View style={styles.section}>
       {title === undefined ? null : (
-        <View style={styles.sectionHead}>
-          <Txt
-            accessibilityRole="header"
-            color={IOS ? theme.mutedForeground : theme.tint}
-            kind="subhead"
-            style={[styles.fill, styles.strong]}
-          >
-            {title}
-          </Txt>
-          {accessory}
-        </View>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.mutedForeground }]}>
+          {IOS ? title.toUpperCase() : title}
+        </Text>
       )}
       {rows.length === 0 ? null : (
-        <View style={IOS ? [styles.group, { backgroundColor: theme.card }] : styles.stack}>
+        <View style={[styles.group, { backgroundColor: theme.card }]}>
           {rows.map((row, i) => (
-            <View
-              key={i}
-              style={IOS ? null : [styles.item, cornersOf(i, rows.length), { backgroundColor: theme.card }]}
-            >
-              {IOS && i > 0 ? (
-                <View style={[styles.separator, { backgroundColor: theme.separator, marginLeft: inset }]} />
-              ) : null}
+            <View key={i}>
+              {i === 0 ? null : <View style={[styles.separator, { backgroundColor: theme.separator }]} />}
               {row}
             </View>
           ))}
         </View>
       )}
       {footer === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind="footnote" style={styles.sectionFooter}>
-          {footer}
-        </Txt>
+        <Text style={[styles.sectionFooter, { color: theme.mutedForeground }]}>{footer}</Text>
       )}
-    </View>
-  )
-}
-
-export const ICON_ROW_INSET = space.lg + 28 + space.md
-
-export const MARK_ROW_INSET = space.lg + 36 + space.md
-
-export function RowIcon({ name, color }: { name: IconName; color?: ColorValue }) {
-  const theme = useTheme()
-
-  return (
-    <View style={styles.rowIcon}>
-      <Icon color={color ?? theme.mutedForeground} name={name} size={22} />
     </View>
   )
 }
@@ -318,71 +137,58 @@ export function ListRow({
   title,
   subtitle,
   detail,
-  leading,
   children,
   onPress,
-  onLongPress,
   label,
   tone,
   chevron,
   checked,
   disabled,
   trailing,
-  lines = 2,
-  testID,
 }: {
   title: string
   subtitle?: string
   detail?: string
-  leading?: ReactNode
   children?: ReactNode
   onPress?: () => void
-  onLongPress?: () => void
   label?: string
   tone?: string
   chevron?: boolean
   checked?: boolean
   disabled?: boolean
   trailing?: ReactNode
-  lines?: number
-  testID?: string
 }) {
   const theme = useTheme()
-  const color = tone === undefined || tone === "tint" ? theme.foreground : toneColor(theme, tone)
-  const limit = onPress === undefined ? undefined : lines
+  const color = tone === undefined ? theme.foreground : tone === "tint" ? theme.tint : toneColor(theme, tone)
+  const lines = onPress === undefined ? undefined : 2
 
   const content = (
     <>
-      {leading}
       <View style={styles.rowText}>
-        <Txt color={color} numberOfLines={limit}>
+        <Text numberOfLines={lines} style={[styles.body, { color }]}>
           {title}
-        </Txt>
+        </Text>
         {subtitle === undefined || subtitle === "" ? null : (
-          <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={limit}>
+          <Text numberOfLines={lines} style={[styles.subhead, { color: theme.mutedForeground }]}>
             {subtitle}
-          </Txt>
+          </Text>
         )}
         {children}
       </View>
-      {detail === undefined ? null : (
-        <Txt color={theme.mutedForeground} kind={IOS ? "body" : "subhead"} numberOfLines={1} style={styles.detail}>
-          {detail}
-        </Txt>
-      )}
+      {detail === undefined ? null : <Text style={[styles.body, { color: theme.mutedForeground }]}>{detail}</Text>}
       {trailing}
-      {checked ? <Icon color={theme.tint} name={ICONS.check} size={20} /> : null}
-      {chevron && IOS ? <Icon color={theme.faint} name={ICONS.chevron} size={13} /> : null}
+      {checked ? <Icon color={theme.tint} name={{ ios: "checkmark", android: "check", web: "check" }} /> : null}
+      {chevron && IOS ? (
+        <Icon
+          color={theme.faint}
+          name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }}
+          size={14}
+        />
+      ) : null}
     </>
   )
 
-  if (onPress === undefined) {
-    return (
-      <View style={styles.row} testID={testID}>
-        {content}
-      </View>
-    )
-  }
+  if (onPress === undefined) return <View style={styles.row}>{content}</View>
 
   return (
     <Pressable
@@ -391,181 +197,57 @@ export function ListRow({
       accessibilityState={{ disabled: disabled === true, selected: checked === true }}
       android_ripple={{ color: theme.pressed }}
       disabled={disabled}
-      onLongPress={onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        disabled ? styles.disabled : null,
-        pressed && IOS ? { backgroundColor: theme.pressed } : null,
-      ]}
-      testID={testID}
+      style={({ pressed }) => [styles.row, pressed && IOS ? { backgroundColor: theme.pressed } : null]}
     >
       {content}
     </Pressable>
   )
 }
 
-export type ButtonKind = "primary" | "secondary" | "plain" | "destructive"
-
-interface ButtonColors {
-  readonly back: ColorValue
-  readonly text: ColorValue
-}
-
-const buttonColors = (theme: Theme, kind: ButtonKind): ButtonColors => {
-  if (kind === "primary") return { back: theme.tint, text: theme.onTint }
-
-  if (kind === "secondary") return { back: theme.tintFill, text: theme.onTintFill }
-
-  if (kind === "destructive") return { back: theme.tones.error.fill, text: theme.destructive }
-
-  return { back: "transparent", text: theme.tint }
-}
-
 export function Button({
   children,
   onPress,
   disabled,
-  busy,
   label,
-  kind = "primary",
-  icon,
-  small,
-  testID,
 }: {
   children: string
   onPress: () => void
   disabled?: boolean
-  busy?: boolean
   label?: string
-  kind?: ButtonKind
-  icon?: IconName
-  small?: boolean
-  testID?: string
-}) {
-  const theme = useTheme()
-  const colors = buttonColors(theme, kind)
-  const off = disabled === true || busy === true
-
-  return (
-    <View style={[styles.button, { backgroundColor: colors.back, opacity: disabled ? 0.38 : 1 }]}>
-      <Pressable
-        accessibilityLabel={label ?? children}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: off, busy: busy === true }}
-        android_ripple={{ color: theme.pressed }}
-        disabled={off}
-        hitSlop={small ? 8 : undefined}
-        onPress={() => {
-          tap()
-          onPress()
-        }}
-        style={({ pressed }) => [
-          styles.buttonInner,
-          small ? styles.buttonSmall : null,
-          pressed && IOS ? styles.pressed : null,
-        ]}
-        testID={testID}
-      >
-        {busy ? <ActivityIndicator color={colors.text} size="small" /> : null}
-        {icon === undefined || busy ? null : <Icon color={colors.text} name={icon} size={small ? 16 : 19} />}
-        <Txt color={colors.text} kind={small ? "subhead" : "headline"} numberOfLines={2} style={styles.buttonText}>
-          {children}
-        </Txt>
-      </Pressable>
-    </View>
-  )
-}
-
-export function Ghost({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Button disabled={disabled} kind="plain" onPress={onPress}>
-      {children}
-    </Button>
-  )
-}
-
-export function IconButton({
-  name,
-  label,
-  onPress,
-  color,
-  disabled,
-  testID,
-}: {
-  name: IconName
-  label: string
-  onPress: () => void
-  color?: ColorValue
-  disabled?: boolean
-  testID?: string
 }) {
   const theme = useTheme()
 
   return (
     <Pressable
-      accessibilityLabel={label}
+      accessibilityLabel={label ?? children}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled === true }}
-      android_ripple={{ color: theme.pressed, borderless: true, radius: 22 }}
       disabled={disabled}
-      hitSlop={4}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.iconButton,
-        disabled ? styles.disabled : null,
-        pressed && IOS ? styles.pressed : null,
+        styles.button,
+        { backgroundColor: theme.tint, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
       ]}
-      testID={testID}
     >
-      <Icon color={color ?? theme.foreground} name={name} size={22} />
+      <Text style={[styles.buttonText, { color: theme.onTint }]}>{children}</Text>
     </Pressable>
   )
 }
 
-export function Chip({
-  children,
-  selected,
-  onPress,
-  leading,
-  testID,
-}: {
-  children: string
-  selected?: boolean
-  onPress: () => void
-  leading?: ReactNode
-  testID?: string
-}) {
+export function Ghost({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) {
   const theme = useTheme()
 
   return (
-    <View
-      style={[
-        styles.chip,
-        selected
-          ? { backgroundColor: theme.tintFill, borderColor: "transparent" }
-          : { backgroundColor: "transparent", borderColor: theme.separator },
-      ]}
+    <Pressable
+      accessibilityLabel={children}
+      accessibilityRole="button"
+      disabled={disabled}
+      hitSlop={8}
+      onPress={onPress}
+      style={({ pressed }) => [styles.ghost, { opacity: disabled ? 0.4 : pressed ? 0.5 : 1 }]}
     >
-      <Pressable
-        accessibilityLabel={children}
-        accessibilityRole="button"
-        accessibilityState={{ selected: selected === true }}
-        android_ripple={{ color: theme.pressed }}
-        onPress={() => {
-          tap()
-          onPress()
-        }}
-        style={({ pressed }) => [styles.chipInner, pressed && IOS ? styles.pressed : null]}
-        testID={testID}
-      >
-        {leading}
-        {selected && leading === undefined ? <Icon color={theme.onTintFill} name={ICONS.check} size={15} /> : null}
-        <Txt color={selected ? theme.onTintFill : theme.foreground} kind="subhead" numberOfLines={1}>
-          {children}
-        </Txt>
-      </Pressable>
-    </View>
+      <Text style={[styles.body, { color: theme.tint }]}>{children}</Text>
+    </Pressable>
   )
 }
 
@@ -577,9 +259,6 @@ export function Field({
   placeholder,
   multiline,
   url,
-  prose,
-  autoFocus,
-  testID,
 }: {
   label: string
   value: string
@@ -588,29 +267,22 @@ export function Field({
   placeholder?: string
   multiline?: boolean
   url?: boolean
-  prose?: boolean
-  autoFocus?: boolean
-  testID?: string
 }) {
   const theme = useTheme()
 
   return (
     <TextInput
       accessibilityLabel={label}
-      autoCapitalize={prose ? "sentences" : "none"}
-      autoCorrect={prose === true}
-      autoFocus={autoFocus}
-      clearButtonMode={multiline ? "never" : "while-editing"}
-      cursorColor={theme.tint}
+      autoCapitalize="none"
+      autoCorrect={false}
+      clearButtonMode="while-editing"
       keyboardType={url ? "url" : "default"}
       multiline={multiline}
       onChangeText={onChange}
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
       secureTextEntry={secret}
-      selectionColor={IOS ? undefined : theme.tint}
-      style={[styles.input, type.body, multiline ? styles.inputTall : null, { color: theme.foreground }]}
-      testID={testID}
+      style={[styles.input, { color: theme.foreground }]}
       textContentType={secret ? "password" : url ? "URL" : "none"}
       value={value}
     />
@@ -621,93 +293,76 @@ export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.inline}>{children}</View>
 }
 
+export function Segment({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { id: string; label: string }[]
+  value: string
+  onChange: (id: string) => void
+}) {
+  const theme = useTheme()
+
+  if (IOS) return <SegmentedPicker onChange={onChange} options={options} value={value} />
+
+  return (
+    <View accessibilityRole="tablist" style={[styles.segment, { borderColor: theme.separator }]}>
+      {options.map((option) => {
+        const on = option.id === value
+
+        return (
+          <Pressable
+            accessibilityLabel={option.label}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            key={option.id}
+            onPress={() => {
+              tap()
+              onChange(option.id)
+            }}
+            style={[styles.segmentItem, on ? { backgroundColor: theme.fill } : null]}
+          >
+            <Text style={[styles.subhead, { color: theme.foreground, fontWeight: on ? "600" : "400" }]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  strong: { fontWeight: "600" },
-  centered: { textAlign: "center" },
-  disabled: { opacity: 0.38 },
-  pressed: { opacity: 0.55 },
-  screen: {
-    width: "100%",
-    maxWidth: READABLE_WIDTH,
-    alignSelf: "center",
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    gap: space.xl,
-  },
-  note: { textAlign: "center", paddingHorizontal: space.lg, paddingVertical: space.xl },
+  banner: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: RADIUS, padding: 12 },
+  screen: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 24 },
+  title: { fontSize: 22, fontWeight: "700", lineHeight: 28 },
+  body: { fontSize: 17, lineHeight: 22 },
+  subhead: { fontSize: 15, lineHeight: 20 },
+  footnote: { fontSize: 13, lineHeight: 18 },
+  note: { fontSize: 15, lineHeight: 20, textAlign: "center", paddingHorizontal: 16, paddingVertical: 24 },
   status: { flexDirection: "row", alignItems: "center", gap: 6 },
-  callout: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.md,
-    borderRadius: radius.group,
-    borderCurve: "continuous",
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-  },
-  empty: { alignItems: "center", gap: space.sm, paddingHorizontal: space.xl, paddingVertical: 56 },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: space.sm,
-  },
-  loading: { alignItems: "center", justifyContent: "center", paddingVertical: 48 },
-  section: { gap: space.sm },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg },
-  sectionFooter: { paddingHorizontal: space.lg },
-  group: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
-  stack: { gap: 2 },
-  item: { overflow: "hidden" },
-  separator: { height: StyleSheet.hairlineWidth },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  section: { gap: 6 },
+  sectionTitle: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  sectionFooter: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  group: { borderRadius: RADIUS, overflow: "hidden" },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.md,
-    minHeight: IOS ? 48 : 56,
-    paddingVertical: IOS ? 11 : space.md,
-    paddingHorizontal: space.lg,
+    gap: 10,
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
   },
-  rowIcon: { width: 28, alignItems: "center" },
   rowText: { flex: 1, gap: 2 },
-  detail: { flexShrink: 0, maxWidth: "45%" },
-  button: { borderRadius: radius.pill, overflow: "hidden" },
-  buttonInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: space.sm,
-    minHeight: IOS ? 50 : 52,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.sm,
-  },
-  buttonSmall: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 6 },
-  buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600" },
-  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  chip: {
-    borderRadius: IOS ? radius.pill : 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-    alignSelf: "flex-start",
-  },
-  chipInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  input: { minHeight: IOS ? 48 : 56, paddingHorizontal: space.lg, paddingVertical: space.md },
-  inputTall: { minHeight: 120, textAlignVertical: "top" },
-  inline: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.sm,
-    flexWrap: "wrap",
-  },
+  button: { borderRadius: 999, minHeight: 50, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
+  buttonText: { fontSize: 17, fontWeight: "600" },
+  ghost: { minHeight: 44, justifyContent: "center", alignItems: "center", paddingHorizontal: 12 },
+  input: { fontSize: 17, minHeight: 44, paddingHorizontal: 16, paddingVertical: 11 },
+  inline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  segment: { flexDirection: "row", borderRadius: 999, borderWidth: 1, overflow: "hidden" },
+  segmentItem: { flex: 1, alignItems: "center", paddingVertical: 8 },
 })

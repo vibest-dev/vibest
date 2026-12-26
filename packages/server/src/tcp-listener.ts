@@ -13,25 +13,14 @@ import { protocolMismatch } from "@vibest/protocol/protocol"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
+import { Context, Data, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
-import {
-  Etag,
-  Headers,
-  HttpBody,
-  HttpMiddleware,
-  HttpPlatform,
-  HttpRouter,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http"
+import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { Devices } from "./devices.ts"
 import { Forward } from "./environment/forward.ts"
 import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
@@ -42,7 +31,6 @@ import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
-import { TailnetDoor } from "./tailnet-door.ts"
 import { WebAssets } from "./web-assets.ts"
 import { sameToken, WebLogin } from "./web-login.ts"
 import { Web } from "./web.ts"
@@ -109,7 +97,6 @@ const listener = Layer.unwrap(
     const listen = yield* ListenerLayer
     const random = yield* SecureRandom.SecureRandom
     const webLogin = yield* WebLogin.Service
-    const devices = yield* Devices.Service
     const assets = yield* WebAssets.Service
     const token = Hex.encode(yield* random.randomBytes(32))
     let closing = false
@@ -120,51 +107,44 @@ const listener = Layer.unwrap(
       (effect) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
-          const url = new URL(`http://127.0.0.1${request.url}`)
-          const path = url.pathname
 
-          if (path === Web.ENTER) yield* HttpMiddleware.withLoggerDisabled(Effect.void)
-          const method = `${request.method} ${path}`
-
-          if (closing) return HttpServerResponse.jsonUnsafe(new ServerStopping({ method }), { status: 503 })
+          if (closing)
+            return HttpServerResponse.jsonUnsafe(new ServerStopping({ method: `${request.method} ${request.url}` }), {
+              status: 503,
+            })
 
           const read = (name: string) => Option.getOrUndefined(Headers.get(request.headers, name))
-          const bearer = bearerToken(read(AUTHORIZATION_HEADER))
-          const outside = TailnetDoor.proxied(read)
-          const tailnet = devices.tailnet()
-          const device = outside && bearer !== undefined ? yield* devices.admit(bearer) : undefined
+          const url = new URL(`http://127.0.0.1${request.url}`)
 
-          const admitted = outside
-            ? TailnetDoor.admission({ method: request.method, path, tailnet, read, device: device !== undefined })
-            : Web.admission({
-                method: request.method,
-                path,
-                host,
-                read,
-                bearer: TailnetDoor.onLoopback(read) && sameToken(token, bearer),
-                cookie: webLogin.admits(request.cookies[cookie]),
-              })
+          const admitted = Web.admission({
+            method: request.method,
+            path: url.pathname,
+            host,
+            read,
+            bearer: sameToken(token, bearerToken(read(AUTHORIZATION_HEADER))),
+            cookie: webLogin.admits(request.cookies[cookie]),
+          })
 
           if (admitted.type === "refused") {
             const answer =
               admitted.status === 403
-                ? HttpServerResponse.jsonUnsafe(new Forbidden({ method, message: admitted.message }), { status: 403 })
+                ? HttpServerResponse.jsonUnsafe(
+                    new Forbidden({ method: `${request.method} ${request.url}`, message: admitted.message }),
+                    { status: 403 },
+                  )
                 : HttpServerResponse.jsonUnsafe(new Unauthorized({ message: admitted.message }), {
                     status: 401,
                     headers: { "www-authenticate": "Bearer" },
                   })
 
-            return Web.isPage(request.method, path) ? Web.secured(answer) : answer
+            return Web.isPage(request.method, url.pathname) ? Web.secured(answer) : answer
           }
-
-          if (admitted.type === "link")
-            return TailnetDoor.linkPage(tailnet ?? "", String(HttpServerRequest.searchParamsFromURL(url)["code"] ?? ""))
 
           if (admitted.type === "page")
             return yield* Web.page(
               {
                 method: request.method,
-                path,
+                path: url.pathname,
                 query: HttpServerRequest.searchParamsFromURL(url),
                 read,
                 cookie,
@@ -185,18 +165,6 @@ const listener = Layer.unwrap(
             Effect.provideService(
               HttpServerRequest.HttpServerRequest,
               request.modify({ headers: Headers.fromInput(kept) }),
-            ),
-            Effect.map((response) =>
-              device !== undefined && Predicate.isTagged(response.body, "Stream")
-                ? HttpServerResponse.setBody(
-                    response,
-                    HttpBody.stream(
-                      response.body.stream.pipe(Stream.interruptWhen(devices.signedOut(device))),
-                      response.body.contentType,
-                      response.body.contentLength,
-                    ),
-                  )
-                : response,
             ),
           )
         }),
@@ -236,7 +204,6 @@ const listener = Layer.unwrap(
         host = `127.0.0.1:${port}`
         cookie = Web.cookieName(port)
         yield* webLogin.listen(`http://${host}`)
-        yield* devices.listen(`http://${host}`)
 
         return {
           url: `http://127.0.0.1:${port}`,

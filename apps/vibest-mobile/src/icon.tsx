@@ -1,49 +1,9 @@
-import { SymbolView, type SymbolViewProps } from "expo-symbols"
+import { SymbolView } from "expo-symbols"
+import type { ComponentProps } from "react"
 import type { ColorValue } from "react-native"
 
-import { useTheme } from "./theme.ts"
+type Name = ComponentProps<typeof SymbolView>["name"]
 
-export type IconName = SymbolViewProps["name"]
-
-export const ICONS = {
-  add: { ios: "plus", android: "add", web: "add" },
-  agents: { ios: "sparkles.rectangle.stack", android: "smart_toy", web: "smart_toy" },
-  answered: { ios: "checkmark.circle", android: "check_circle", web: "check_circle" },
-  archive: { ios: "archivebox", android: "archive", web: "archive" },
-  asleep: { ios: "moon.zzz", android: "bedtime", web: "bedtime" },
-  attention: { ios: "bell", android: "notifications", web: "notifications" },
-  automation: { ios: "clock", android: "schedule", web: "schedule" },
-  branch: { ios: "arrow.triangle.branch", android: "account_tree", web: "account_tree" },
-  camera: { ios: "camera", android: "photo_camera", web: "photo_camera" },
-  check: { ios: "checkmark", android: "check", web: "check" },
-  chevron: { ios: "chevron.right", android: "chevron_right", web: "chevron_right" },
-  close: { ios: "xmark", android: "close", web: "close" },
-  computer: { ios: "desktopcomputer", android: "computer", web: "computer" },
-  conversation: { ios: "bubble.left.and.text.bubble.right", android: "forum", web: "forum" },
-  copy: { ios: "doc.on.doc", android: "content_copy", web: "content_copy" },
-  demo: { ios: "play.rectangle", android: "slideshow", web: "slideshow" },
-  dropdown: { ios: "chevron.up.chevron.down", android: "arrow_drop_down", web: "arrow_drop_down" },
-  error: { ios: "exclamationmark.triangle", android: "error", web: "error" },
-  file: { ios: "doc.text", android: "description", web: "description" },
-  folder: { ios: "folder", android: "folder", web: "folder" },
-  helper: { ios: "arrow.turn.down.right", android: "subdirectory_arrow_right", web: "subdirectory_arrow_right" },
-  issue: { ios: "circle.dashed", android: "radio_button_unchecked", web: "radio_button_unchecked" },
-  link: { ios: "arrow.up.right", android: "open_in_new", web: "open_in_new" },
-  offline: { ios: "wifi.slash", android: "wifi_off", web: "wifi_off" },
-  pause: { ios: "pause.fill", android: "pause", web: "pause" },
-  photo: { ios: "photo", android: "image", web: "image" },
-  play: { ios: "play.fill", android: "play_arrow", web: "play_arrow" },
-  projects: { ios: "folder", android: "folder", web: "folder" },
-  retry: { ios: "arrow.clockwise", android: "refresh", web: "refresh" },
-  send: { ios: "arrow.up", android: "arrow_upward", web: "arrow_upward" },
-  settings: { ios: "gearshape", android: "settings", web: "settings" },
-  signedOut: { ios: "person.crop.circle.badge.xmark", android: "no_accounts", web: "no_accounts" },
-  theme: { ios: "circle.lefthalf.filled", android: "contrast", web: "contrast" },
-  trash: { ios: "trash", android: "delete", web: "delete" },
-} as const satisfies Record<string, IconName>
-
-export function Icon({ name, size = 18, color }: { name: IconName; size?: number; color?: ColorValue }) {
-  const theme = useTheme()
-
-  return <SymbolView name={name} size={size} tintColor={color ?? theme.mutedForeground} />
+export function Icon({ name, size = 17, color }: { name: Name; size?: number; color: ColorValue }) {
+  return <SymbolView name={name} size={size} tintColor={color} />
 }
