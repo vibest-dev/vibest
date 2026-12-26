@@ -144,7 +144,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             })
 
           yield* transcript.follow(row.id)
-          const asked = requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
+          const asked = yield* requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
           const answer = asked && (yield* requests.report(row.id, asked))
 
           return answer === undefined

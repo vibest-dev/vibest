@@ -18,9 +18,9 @@ const asking: HarnessDefinition = {
   request: ({ type, command }) => {
     const call = String(command)
 
-    if (type !== "ask") return { call }
+    if (type !== "ask") return Effect.succeed({ call })
 
-    return {
+    return Effect.succeed({
       call,
       asks: {
         type: "permission",
@@ -29,7 +29,7 @@ const asking: HarnessDefinition = {
         permission: { action: "command", title: call, detail: call, facts: [], always: null },
         answer: ({ decision, message = "" }) => ({ [decision]: message }),
       },
-    }
+    })
   },
 }
 

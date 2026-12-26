@@ -1,5 +1,5 @@
 import { Harness } from "@vibest/plugin/builtin"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
 import { piRequest } from "./pi-request.ts"
@@ -96,6 +96,6 @@ export const pi: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  request: piRequest,
+  request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
 }

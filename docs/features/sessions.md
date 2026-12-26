@@ -526,10 +526,13 @@ Only the user may read and answer it. The event stream says when a request opens
 client gave it.
 
 `experimental.session.permission.list` lists what the agent wants to do: the `action`, what would run (the command, the
-patch of an edit, the content of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside
-the sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does
-not know shows its whole input. `experimental.session.permission.reply` answers `once`, `reject` or, when Claude suggests
-a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when it is not offered.
+patch of an edit or of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside the
+sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does not
+know shows its whole input. The patch of a file to write compares it with the file on the disk, which is still the old one;
+a file that is not there is all new. When the old text cannot be read, or is too large to compare, the detail is the text to
+write alone, and a client marks no line of it as new. `experimental.session.permission.reply` answers `once`, `reject` or,
+when Claude suggests a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when
+it is not offered.
 
 `experimental.session.form.list` lists the other requests as forms, and `experimental.session.form.reply` answers one: for
 each field, by its key, the value of an option or the person's own words. `metadata.kind` says what the form is:

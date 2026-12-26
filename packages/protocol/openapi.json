@@ -39604,7 +39604,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it"
+            "description": "What would run: the command, the patch of an edit or of a file to write, or the tool's whole input as JSON when they would not say all of it. A file to write whose old text cannot be read is its content alone, without the header of a patch"
           },
           "facts": {
             "type": "array",
