@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A real run of each kind with scripted agents, then the client is walked through them. Pictures go to walk-out/."""
 
-import base64, json, os, subprocess, sys, time, uuid
+import base64, json, os, shutil, subprocess, sys, time, uuid
 
 REPO = os.getcwd()
 OUT = REPO + "/walk-out"
@@ -69,11 +69,11 @@ return await {merge}
 """
     failed = f"""// Check the release branch
 await {review(1740, submit({"pr": 1740, "bugs": []}))}
-await {review(1741, 'vibest stop "$VIBEST_SESSION_ID"')}
+await {review(1741, "kill -9 $PPID")}
 return "done"
 """
     running = f"""// Review four open pull requests
-const broken = async () => {{ try {{ await {review(1751, 'vibest stop "$VIBEST_SESSION_ID"')} }} catch {{}} }}
+const broken = async () => {{ try {{ await {review(1751, "kill -9 $PPID")} }} catch {{}} }}
 await Promise.all([{review(1749, submit({"pr": 1749, "bugs": []}))}, {review(1750, "sleep 1500")}, broken(), {review(1752, "sleep 1500")}])
 return "done"
 """
@@ -138,7 +138,10 @@ CLIENT = None
 
 
 def rune(*args, check=False):
-    return sh(["rune", "inspect", *args], cwd="/tmp/wf-shots", check=check, timeout=60)
+    done = subprocess.run(["rune", "inspect", *args], cwd=WORK, capture_output=True, text=True, timeout=60)
+    if check and done.returncode:
+        raise RuntimeError(done.stderr)
+    return done.stdout or done.stderr
 
 
 def idle(seconds=1.5):
@@ -174,11 +177,11 @@ def tap(key):
 
 
 def pic(name):
-    rune("snap", "--socket", SOCK, name + ".png")
-    if os.path.exists(f"/tmp/wf-shots/{name}.png"):
-        os.replace(f"/tmp/wf-shots/{name}.png", f"{OUT}/{name}.png")
+    said = rune("snap", "--socket", SOCK, name + ".png")
+    if os.path.exists(f"{WORK}/{name}.png"):
+        shutil.move(f"{WORK}/{name}.png", f"{OUT}/{name}.png")
     else:
-        FAILED.append("no picture " + name)
+        FAILED.append(f"no picture {name}: {said}")
 
 
 def client(theme, size):
