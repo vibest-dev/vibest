@@ -1,0 +1,54 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 25000
+- waitForAnimationToEnd
+- tapOn: '.*[Ss]tart a helper.*'
+- extendedWaitUntil:
+    visible: 'A helper is checking.*'
+    timeout: 15000
+- tapOn:
+    id: message
+- inputText: Keep pickup at gate seven
+- hideKeyboard:
+    optional: true
+- takeScreenshot: 14-lead-draft
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 15-restarted
+- tapOn: '.*[Ss]tart a helper.*'
+- extendedWaitUntil:
+    visible: 'A helper is checking.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 16-lead-restarted
+- back
+- waitForAnimationToEnd
+- evalScript: ${http.get("http://127.0.0.1:18933/off").body}
+- evalScript: ${http.get("http://127.0.0.1:18933/ride").body}
+- tapOn: '.*[Ss]tart a helper.*'
+- waitForAnimationToEnd
+- takeScreenshot: 17-lead-offline
+- evalScript: ${http.get("http://127.0.0.1:18933/on").body}
+- evalScript: ${http.get("http://127.0.0.1:18933/observe").body}
+- extendedWaitUntil:
+    visible: 'A helper is checking.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 18-lead-back
+- runFlow:
+    when:
+      visible: 'Keep pickup at gate seven.*'
+    commands:
+      - tapOn:
+          id: send-or-stop
+      - extendedWaitUntil:
+          visible: '.*Keep pickup at gate seven.*'
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: 19-lead-sent

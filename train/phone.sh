@@ -4,7 +4,10 @@ export MAESTRO_CLI_NO_ANALYTICS=1
 out=$PWD/walk-out
 mkdir -p "$out/phone"
 port=$(jq -r .port "$out/server.json")
-python3 train/network.py "$port" > "$out/clock.txt" &
+mkdir -p "$out/delay"
+python3 train/network.py "$port" > "$out/clock.txt" 2> "$RUNNER_TEMP/network.log" < /dev/null &
+network=$!
+trap 'kill "$network" || true' EXIT
 adb install -r kit/vibest.apk
 adb reverse tcp:$port tcp:18932
 ffmpeg -loglevel error -f lavfi -i color=ivory:s=640x360 -vf "drawtext=text='TICKET PICKUP':fontsize=56:x=80:y=80,drawtext=text='Gate 7     6 PM':fontsize=54:x=80:y=195" -frames:v 1 train/sign.png
@@ -21,11 +24,10 @@ play() {
   wait "$rec" || true
   adb pull /sdcard/$step.mp4 "$out/$step.mp4" || true
   find "$temp" -name '*.png' ! -name '*failed*' -print0 | while IFS= read -r -d '' f; do
-    ffmpeg -nostdin -loglevel error -i "$f" -vf scale=405:-2 "$out/phone/$(basename "$f")"
+    ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=405:-2 "$out/phone/$(basename "$f")"
   done
 }
 play connect
 if [ -f "$out/phone/connect-stopped.png" ]; then exit 1; fi
 play answer
-play picture
-play issue
+play resume

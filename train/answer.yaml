@@ -31,25 +31,42 @@ appId: dev.vibest.mobile
 - hideKeyboard:
     optional: true
 - takeScreenshot: 05-draft
+- back
+- waitForAnimationToEnd
+- takeScreenshot: 06-list
+- tapOn: Projects
+- tapOn:
+    id: 'project-.*'
+    index: 0
+- extendedWaitUntil:
+    visible: Issues
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 07-project
+- tapOn: '.*[Pp]ickup time, Thank you.*|Pickup time.*|Thank you, I go on.*'
+- extendedWaitUntil:
+    visible: 'Thank you, I go on.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 08-online-again
 - evalScript: ${http.get("http://127.0.0.1:18933/off").body}
 - evalScript: ${http.get("http://127.0.0.1:18933/ride").body}
 - waitForAnimationToEnd
-- takeScreenshot: 06-tunnel
+- takeScreenshot: 09-tunnel
 - back
 - waitForAnimationToEnd
-- takeScreenshot: 07-list
-- tapOn:
-    id: "agent-.*"
-    index: 0
+- takeScreenshot: 10-project-offline
+- tapOn: '.*[Pp]ickup time, Thank you.*|Pickup time.*|Thank you, I go on.*'
 - waitForAnimationToEnd
-- takeScreenshot: 08-reopen
+- takeScreenshot: 11-helper-offline
 - evalScript: ${http.get("http://127.0.0.1:18933/on").body}
+- evalScript: ${http.get("http://127.0.0.1:18933/observe").body}
 - extendedWaitUntil:
     visible: 'Thank you, I go on.*'
     timeout: 30000
 - evalScript: ${http.get("http://127.0.0.1:18933/back-with-reply").body}
 - waitForAnimationToEnd
-- takeScreenshot: 09-back
+- takeScreenshot: 12-back
 - runFlow:
     when:
       visible: 'Use the time on the sign.*'
@@ -59,4 +76,4 @@ appId: dev.vibest.mobile
       - extendedWaitUntil:
           visible: 'Understood: .*'
           timeout: 15000
-      - takeScreenshot: 10-sent
+      - takeScreenshot: 13-sent

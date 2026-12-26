@@ -15,13 +15,6 @@ if [ "${1:-}" = finish ]; then
   timeout 8 hc server stop || true
   exit 0
 fi
-(
-  cd packages/desktop
-  bash scripts/rune.sh
-  cargo build --locked -p vibest-desktop
-  rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
-  cargo install --locked --debug --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
-) 2>&1 | tail -24
 mkdir -p "$HOME/.local/bin" "$HOME/hc"
 npm install --prefix "$HOME/agents" --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
 ln -s "$HOME/agents/node_modules/.bin/pi" "$HOME/.local/bin/pi"
@@ -38,4 +31,3 @@ cd "$HOME/shop"
 vibest issue create 'Confirm the pickup time at checkout'
 sleep 8
 vibest ls | jq -c '.data[] | [.title,.harness,.state,.needs,.execution.outcome]'
-python3 "$root/train/desk.py" start

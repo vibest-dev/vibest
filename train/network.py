@@ -18,6 +18,13 @@ class Switch(http.server.BaseHTTPRequestHandler):
             relay = None
         elif self.path == '/ride':
             time.sleep(7)
+        elif self.path == '/observe':
+            for delay in (0.1, 0.6, 1.2, 2.2, 3):
+                time.sleep(delay)
+                name = str(round(1000*time.time()))
+                pic = subprocess.check_output(['adb','exec-out','screencap','-p'])
+                print(round(1000*time.time()), name, flush=True)
+                subprocess.run(['ffmpeg','-loglevel','error','-i','-','-vf','scale=405:-2','walk-out/delay/'+name+'.png'],input=pic)
         elif self.path == '/on':
             connect()
         self.send_response(200)
