@@ -1,0 +1,29 @@
+tools/bench/results/main-1.json
+  s_4e5a1fd5782d95::t_32c1b242b6e42a 1-2889
+tools/bench/results/main-2.json
+  s_4e5a1fd5782d95::t_bfa0e11c2b529e 1-2889
+tools/bench/results/main-3.json
+  s_4e5a1fd5782d95::t_391892b9c41aa7 1-2889
+tools/bench/results/new-1.json
+  s_4e5a1fd5782d95::t_95fa23ce2b6b3b 1-2889
+tools/bench/results/new-2.json
+  s_4e5a1fd5782d95::t_255674f139e757 1-2889
+tools/bench/results/new-3.json
+  s_4e5a1fd5782d95::t_8c78d0f3c9e87b 1-2889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ab6dcd1cbb4a9224b18bb02446c23c4f040afcf3",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
