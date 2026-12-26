@@ -1,0 +1,32 @@
+docs/features/desktop.md
+  s_53331f2fedd6ec::t_38d7a3ce0f968d 156
+  s_53331f2fedd6ec::t_6b4a1ce99330c0 144-151
+packages/desktop/crates/state/src/focus.rs
+  s_53331f2fedd6ec::t_0f79715c01494a 371
+  s_53331f2fedd6ec::t_7e35943c27c13c 357-358
+packages/desktop/crates/state/tests/waiting.rs
+  s_53331f2fedd6ec::t_0c8877a09357cb 74-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "97ccb498bcf428a825d1261a913fb9b581c06d37",
+  "prompts": {},
+  "sessions": {
+    "s_53331f2fedd6ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "985ce942-1717-4777-8e07-7a1b9d3c7921",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0c8877a09357cb": 5,
+    "t_0f79715c01494a": 5,
+    "t_38d7a3ce0f968d": 5,
+    "t_6b4a1ce99330c0": 5,
+    "t_7e35943c27c13c": 5
+  }
+}
