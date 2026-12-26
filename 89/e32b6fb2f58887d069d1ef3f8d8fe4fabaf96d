@@ -1,0 +1,29 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-panel-tabs/index.ts
+  s_d8be06920bcf10::t_ee62ec9a0d12b1 249,252-263
+  s_d8be06920bcf10::t_ab5974425db2e7 212
+  s_d8be06920bcf10::t_33b0aaf86f302d 92,271,274,278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "89e32b6fb2f58887d069d1ef3f8d8fe4fabaf96d",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_325a20fa0c4144": 4,
+    "t_33b0aaf86f302d": 4,
+    "t_406b492fae4889": 4,
+    "t_437b8b8d456084": 4,
+    "t_ab5974425db2e7": 4,
+    "t_ee62ec9a0d12b1": 4
+  }
+}
