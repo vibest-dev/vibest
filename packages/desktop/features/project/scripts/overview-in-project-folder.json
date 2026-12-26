@@ -10,13 +10,13 @@
       "t": 0.6,
       "type": "drag",
       "key": "panel-edge",
-      "dx": -20
+      "dx": -24
     }
   ],
   "expect": [
     "any(.elements[]; .text == \"shop\" and (.path | contains(\"/overview-context/context-project/\")))",
     "all(.elements[]; .key != \"context-folder\")",
     "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 480 | fabs) < 1)",
-    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 6 | fabs) < 0.1)"
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)"
   ]
 }

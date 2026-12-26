@@ -9,13 +9,16 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::takes;
-use vibest_ui::style::EDGE;
+use vibest_ui::style::PANE_RADIUS;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
     pub project: String,
     pub part: Part<TabEntry>,
 }
+/// The terminal itself adds another four points around the text.
+pub const TERMINAL_INSET: f32 = 6.;
+
 /// How the project in use is arranged, when it has more than one pane.
 pub fn layout(app: &App) -> Option<SplitLayout> {
     app[&STORE].shown_layout().cloned().filter(SplitLayout::is_split)
@@ -63,7 +66,8 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
     let p = k.ext::<Palette>();
     let fade = app[&FILES].settings().pane_fade as f32;
     let faded = (fade > 0. && !active).then(|| {
-        el().absolute(EDGE, EDGE)
+        el().absolute(TERMINAL_INSET, TERMINAL_INSET)
+            .radius(PANE_RADIUS)
             .size(size.0, size.1)
             .fill(p.background.alpha(fade))
             .a11y_hidden()

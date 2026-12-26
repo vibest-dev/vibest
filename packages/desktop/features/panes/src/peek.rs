@@ -15,7 +15,7 @@ use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
-use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, RADIUS, SECTION};
+use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, PANE_RADIUS, SECTION};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -113,9 +113,14 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
     let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
-    let inside = (width - 4.0 * EDGE, height - above - 4.0 * EDGE);
+    let inset = 2. * (EDGE + crate::split::TERMINAL_INSET);
+    let inside = (width - inset, height - above - inset);
     let contents = contents(app, cx, &pane, inside);
-    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(contents);
+    let page = col()
+        .padding(crate::split::TERMINAL_INSET)
+        .radius(PANE_RADIUS)
+        .fill(p.background)
+        .child(contents);
     let sheet = col()
         .size(width, height)
         .child(bar)
@@ -127,7 +132,8 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 close(app);
             }
         });
-    let sheet = popover::raised(&k, sheet, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let sheet =
+        popover::raised(&k, sheet, PANE_RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("peek")
         .open(true)
         .modal(true)

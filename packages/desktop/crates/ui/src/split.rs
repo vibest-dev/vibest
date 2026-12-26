@@ -11,7 +11,7 @@ use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEven
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
-use crate::style::{CONTROL_INSET_X, GAP, META_MEDIUM, RADIUS_SMALL, ROW_HEIGHT};
+use crate::style::{CONTROL_INSET_X, GAP, META_MEDIUM, PANE_RADIUS, RADIUS_SMALL, ROW_HEIGHT};
 use crate::theme::Palette;
 
 /// A press that moves less than this is a click.
@@ -140,7 +140,7 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
         .size(wide, tall)
         .items_center()
         .pt(WORDS_TOP)
-        .radius(RADIUS_SMALL)
+        .radius(PANE_RADIUS)
         .fill(p.foreground.alpha(SHADE))
         .border(1.0, p.muted)
         .child(label)
