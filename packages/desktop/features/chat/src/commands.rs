@@ -1,23 +1,20 @@
-//! The list over the field while the name of a command of the agent's program or, after "@", of a file is typed, and what
-//! came of a command.
+//! The list over the field while the name of a command of the agent's program or, after "@", of a file is typed.
 
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, Tx, col, text};
+use rune::{Cx, El, Key, KeyEvent, Tx};
 use rune_kit::list_nav::{NavAction, NavPolicy, page_size};
-use rune_kit::{Kit, KitCx as _, PopupItem, PopupList};
+use rune_kit::{KitCx as _, PopupItem, PopupList};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::mentioned;
 use vibest_state::file_meta::filter_repo_files;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
-use vibest_ui::parts::card;
-use vibest_ui::style::{BODY, INLINE_GAP, MENU_ROW};
-use vibest_ui::theme::Palette;
+use vibest_ui::style::{INLINE_GAP, MENU_ROW};
 
 use crate::field::{DRAFTS, choose, name};
 
 const LIST: &str = "chat-commands";
-/// The most of the list, and of what came of a command, that shows at once.
+/// The most of the list that shows at once.
 const HEIGHT: f32 = 240.0;
 /// So many files are offered for what is typed.
 const FILES: usize = 20;
@@ -27,6 +24,8 @@ struct Row {
     id: String,
     label: String,
     about: String,
+    /// A command that the chat cannot give. These are the last ones.
+    is_in_terminal: bool,
 }
 
 impl Row {
@@ -36,6 +35,7 @@ impl Row {
             id: path.into(),
             label: name.into(),
             about: path[..path.len() - name.len()].trim_end_matches('/').into(),
+            is_in_terminal: false,
         }
     }
 }
@@ -54,7 +54,11 @@ fn listed(app: &App, pane: &str) -> Vec<Row> {
     let rows = commands.map(|each| Row {
         id: each.name.clone(),
         label: format!("/{}", each.name),
-        about: each.description.clone(),
+        about: match each.terminal {
+            true => "Only in the terminal".into(),
+            false => each.description.clone(),
+        },
+        is_in_terminal: each.terminal,
     });
     rows.collect()
 }
@@ -65,10 +69,11 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let Some([width, _]) = cx.layout_size(&name("frame", pane)).filter(|_| !rows.is_empty()) else {
             continue;
         };
-        let at = draft.at.min(rows.len() - 1);
-        let items = rows
-            .into_iter()
-            .map(|row| PopupItem::new(row.id, row.label).description(row.about));
+        let last = rows.iter().rposition(|row| !row.is_in_terminal);
+        let items = rows.into_iter().map(|row| {
+            let item = PopupItem::new(row.id, row.label).description(row.about);
+            item.disabled(row.is_in_terminal)
+        });
         let label = match draft.mention() {
             Some(_) => "Files",
             None => "Commands",
@@ -80,7 +85,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .width(width)
             .max_height(HEIGHT)
             .items(items)
-            .active(Some(at))
+            .active(last.map(|last| draft.at.min(last)))
             .on_active(move |app: &mut App, at: usize| app[&DRAFTS].of(&marked).at = at)
             .on_choose(move |app: &mut App, id: &str, tx: &mut Tx| fill(app, &chosen, id, tx))
             .build(&for_list(&cx.kit()), over);
@@ -93,18 +98,24 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
 /// What the keys do in the list, while the person types in the field.
 pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let rows = listed(app, pane);
+    let mut rows = listed(app, pane);
+    let is_open = !rows.is_empty();
+    rows.retain(|row| !row.is_in_terminal);
     let draft = app[&DRAFTS].of(pane);
+    let action = NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ROW));
+    if is_open && matches!(action, Some(NavAction::Escape)) {
+        draft.is_shut = true;
+        return true;
+    }
     let Some(Row { id, .. }) = rows.get(draft.at.min(rows.len().saturating_sub(1))) else {
         return false;
     };
-    match NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ROW)) {
+    match action {
         Some(NavAction::Move { step, .. }) => {
             if let Some(at) = step.target(Some(draft.at), rows.len(), true) {
                 draft.at = at;
             }
         }
-        Some(NavAction::Escape) => draft.is_shut = true,
         // A name that is there whole goes out as any message does.
         Some(NavAction::Activate) if draft.edit.text.strip_prefix('/') == Some(&**id) => return false,
         Some(NavAction::Activate) => fill(app, pane, id, tx),
@@ -126,24 +137,4 @@ fn fill(app: &mut App, pane: &str, id: &str, tx: &mut Tx) {
         None => draft.write(format!("/{id} ")),
     }
     choose(pane, tx);
-}
-
-/// What came of the commands that were given since the last message.
-pub fn said(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let said = app[&STORE].said(pane);
-    if said.is_empty() {
-        return None;
-    }
-    let lines = said
-        .into_iter()
-        .map(|line| text(line).font(BODY).color(p.muted).wrap().w_full());
-    let lines = col()
-        .key(format!("chat-said-{pane}"))
-        .label("What came of it")
-        .role("group")
-        .w_full()
-        .max_h(HEIGHT)
-        .scroll(ScrollSpec::default())
-        .children(lines);
-    Some(card(p).key("said").w_full().child(k.scroll_bar(lines)))
 }

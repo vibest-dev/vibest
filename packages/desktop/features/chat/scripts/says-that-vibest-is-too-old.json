@@ -16,9 +16,9 @@
       "_tag": "EndpointNotFound",
       "message": "No GET /transcript/live"
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/chat": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
       "_tag": "EndpointNotFound",
-      "message": "No GET /chat"
+      "message": "No GET /model"
     }
   },
   "events": [

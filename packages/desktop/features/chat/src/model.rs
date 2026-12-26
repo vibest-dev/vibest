@@ -137,12 +137,12 @@ fn state_of(app: &mut App) -> &mut MenuState {
 }
 
 fn item(pane: &str, offer: &Offer) -> MenuItem {
-    let (pane, control) = (pane.to_string(), offer.control.clone());
+    let (pane, to) = (pane.to_string(), offer.to.clone());
     MenuItem::new(&offer.name)
         .key(format!("chat-run-{}", offer.name))
         .radio(offer.is_now)
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            app[&STORE].control(&pane, control.clone());
+            app[&STORE].switch_model(&pane, to.clone());
             field::choose(&pane, tx);
         })
 }
@@ -157,7 +157,7 @@ fn choose_model(app: &mut App, pane: &str) {
         let provider = offer.provider.unwrap_or_else(|| "Models".into());
         let of = pane.to_string();
         let choice = Choice::new(format!("{provider}/{}", offer.name), offer.name, move |app, tx| {
-            app[&STORE].control(&of, offer.control);
+            app[&STORE].switch_model(&of, offer.to);
             field::choose(&of, tx);
         });
         let choice = choice.words(provider.clone()).here(offer.is_now);

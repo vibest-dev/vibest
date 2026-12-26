@@ -323,7 +323,9 @@ impl Store {
                 let read: fn(&mut Self, &str) = match news.recv().await {
                     Ok(News::Said(of)) if of == pane => Self::refresh_chat,
                     Ok(News::Asked(of)) if of == pane => Self::read_requests,
-                    Ok(News::Runs(of)) if of == pane => Self::read_runs,
+                    Ok(News::Model(of)) if of == pane => Self::read_model,
+                    Ok(News::Context(of)) if of == pane => Self::read_usage,
+                    Ok(News::Commands(of)) if of == pane => Self::read_commands,
                     Ok(News::Connected(on)) if environment_of(&pane) == Some(on.as_str()) => Self::read_all,
                     Ok(_) => continue,
                     Err(RecvError::Lagged(_)) => Self::read_all,

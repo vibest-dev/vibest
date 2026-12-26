@@ -427,7 +427,9 @@ pub fn environment_of(event: &Event) -> &str {
         SessionRemoved,
         SessionStatus,
         SessionTranscriptChanged,
-        SessionChatChanged,
+        SessionModelChanged,
+        SessionContextChanged,
+        SessionCommandChanged,
         SessionRequestChanged,
         EnvironmentUpdated,
         RuntimeStatus,
@@ -470,34 +472,36 @@ pub enum News {
     /// What the agent in this pane asks.
     Asked(String),
     /// What the agent in this pane runs with.
-    Runs(String),
+    Model(String),
+    /// How full its context is.
+    Context(String),
+    /// The commands of its program.
+    Commands(String),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
 }
 
 /// What an event says of the conversations.
 pub fn news_of(event: &Event) -> Option<News> {
-    let session_id = match event {
+    let (news, session_id): (fn(String) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
-        Event::SessionRequestChanged(e) => {
-            return Some(News::Asked(session_tab_key(&e.environment_id, &e.data.session_id)));
-        }
-        Event::SessionChatChanged(e) => {
-            return Some(News::Runs(session_tab_key(&e.environment_id, &e.data.session_id)));
-        }
-        Event::SessionTranscriptChanged(e) => e.data.session_id.as_str(),
-        Event::SessionInboxEnqueued(e) => &e.data.session_id,
-        Event::SessionInboxDelivered(e) => &e.data.session_id,
-        Event::SessionInboxFailed(e) => &e.data.session_id,
-        Event::SessionInboxDropped(e) => &e.data.session_id,
-        Event::SessionExecutionStarted(e) => &e.data.session_id,
-        Event::SessionExecutionCompleted(e) => &e.data.session_id,
-        Event::SessionExecutionFailed(e) => &e.data.session_id,
-        Event::SessionExecutionInterrupted(e) => &e.data.session_id,
-        Event::SessionExecutionUnresolved(e) => &e.data.session_id,
+        Event::SessionRequestChanged(e) => (News::Asked, &e.data.session_id),
+        Event::SessionModelChanged(e) => (News::Model, &e.data.session_id),
+        Event::SessionContextChanged(e) => (News::Context, &e.data.session_id),
+        Event::SessionCommandChanged(e) => (News::Commands, &e.data.session_id),
+        Event::SessionTranscriptChanged(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxEnqueued(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxDelivered(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxFailed(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxDropped(e) => (News::Said, &e.data.session_id),
+        Event::SessionExecutionStarted(e) => (News::Said, &e.data.session_id),
+        Event::SessionExecutionCompleted(e) => (News::Said, &e.data.session_id),
+        Event::SessionExecutionFailed(e) => (News::Said, &e.data.session_id),
+        Event::SessionExecutionInterrupted(e) => (News::Said, &e.data.session_id),
+        Event::SessionExecutionUnresolved(e) => (News::Said, &e.data.session_id),
         _ => return None,
     };
-    Some(News::Said(session_tab_key(environment_of(event), session_id)))
+    Some(news(session_tab_key(environment_of(event), session_id)))
 }
 
 /// Whether an event changes this list.

@@ -16,7 +16,7 @@
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
 //!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
 //!   - Conversations: `show_chat` reads the one of a session, `shown_chats`, `chat` is what was read, `read_older_chat`,
-//!     `read_chat_part` for `chat_part`, `open_chat_file`, and `reply` to what the agent asks. `runs`, `used` and `control`
+//!     `read_chat_part` for `chat_part`, `open_chat_file`, and `reply` to what the agent asks. `runs`, `used` and `switch_model`
 //!     are for the model, the effort and the context; `take_back` and `send_now` for a message that waits.
 //!   - The panel: `panel`, `update_panel`, `change_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`,
 //!     `shows`, `work_place`, `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.

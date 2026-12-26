@@ -154,7 +154,7 @@ pub fn keep_unsent(app: &mut App) {
     }
 }
 
-/// Puts the messages that came back into their fields. The keyboard stays where it is: a command can come back late.
+/// Puts the messages that came back into their fields. The keyboard stays where it is.
 fn take_returned(app: &mut App) -> bool {
     if !app[&STORE].has_returned() {
         return false;
@@ -219,7 +219,6 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
         .gap(INLINE_GAP)
         .children(crate::card(app, cx, pane))
         .children(waiting::view(app, pane, &k, &p))
-        .children(commands::said(app, pane, &k, &p))
         .child(
             col()
                 .w_full()

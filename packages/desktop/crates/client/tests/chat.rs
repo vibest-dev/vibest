@@ -117,8 +117,8 @@ async fn a_conversation_that_cannot_be_read_says_why() {
 async fn an_empty_conversation_says_that_vibest_is_too_old_for_it() {
     let mut old = fixture();
     let page = old["answers"][format!("GET {CHAT}/transcript")].clone();
-    let unknown = json!({ "_tag": "EndpointNotFound", "message": "No GET /chat" });
-    old["answers"][format!("GET {CHAT}/chat")] = unknown;
+    let unknown = json!({ "_tag": "EndpointNotFound", "message": "No GET /model" });
+    old["answers"][format!("GET {CHAT}/model")] = unknown;
     old["answers"][format!("GET {CHAT}/transcript")] =
         json!({ "messages": [], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
     let (vibestd, mut store, woken, pane) = store_over(&old).await;
@@ -277,7 +277,7 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
 #[tokio::test]
 async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
-    let (take_back, send) = (format!("DELETE {CHAT}/message/9"), format!("POST {SESSION}/send"));
+    let (take_back, send) = (format!("DELETE {CHAT}/inbox/9"), format!("POST {SESSION}/send"));
     let back = json!({ "text": "Then open a pull request.", "files": [{ "name": "a.png", "content": "cG5n" }] });
     vibestd.data().answers.insert(take_back.clone(), back.clone());
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
@@ -322,120 +322,104 @@ async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
 
 #[tokio::test]
 async fn what_the_agent_runs_with_is_read_and_changed() {
-    let read = format!("GET {CHAT}/chat");
-    let runs = |model: &str, controls: Value| {
-        json!({
-            "model": { "provider": null, "model": model }, "effort": "high", "efforts": ["low", "high"],
-            "context": { "tokens": 50, "window": 200 }, "commands": [], "terminalCommands": [],
-            "changes": "session", "controls": controls,
-        })
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let runs = |store: &Store| {
+        store
+            .runs(&pane)
+            .map(|runs| (runs.model.unwrap(), runs.effort.unwrap()))
     };
-    let models = json!([
-        { "modelId": "opus", "name": "Opus", "default": true },
-        { "modelId": "haiku", "name": "Haiku", "default": false },
-    ]);
-    let mut runs_opus = fixture();
-    runs_opus["answers"][&read] = runs("opus", json!([]));
-    runs_opus["answers"]["GET /api/harness/claude/model"] = json!({ "data": models, "cursor": {} });
-    let (vibestd, mut store, woken, pane) = store_over(&runs_opus).await;
-    let model = |store: &Store| store.runs(&pane).and_then(|runs| runs.model);
+    let says = |model: &str, effort: &str| Some((model.to_string(), effort.to_string()));
     until(&woken, || {
         store.poll();
-        model(&store).as_deref() == Some("Opus")
+        runs(&store) == says("Opus 5.6", "High") && store.used(&pane).is_some()
     })
     .await;
-    assert_eq!(store.used(&pane).unwrap().share, 0.25);
 
-    let control = json!({ "type": "model", "provider": null, "model": "haiku" });
-    let asked =
-        |status: &str| json!({ "controlId": "c1", "control": control, "status": status, "text": "No such model" });
-    vibestd
-        .data()
-        .answers
-        .insert(format!("POST {CHAT}/chat"), asked("waiting"));
-    vibestd
-        .data()
-        .answers
-        .insert(read.clone(), runs("opus", json!([asked("failed")])));
-    let haiku = store.run_offers(&pane).unwrap().models.remove(1);
+    let switch = format!("POST {CHAT}/model");
+    vibestd.data().answers.insert(switch.clone(), json!(""));
+    let haiku = store.run_offers(&pane).unwrap().models.remove(2);
+    store.switch_model(&pane, haiku.to);
+    assert_eq!(runs(&store), says("Haiku 5.5", "High"), "it shows at once");
+    let low = store.run_offers(&pane).unwrap().efforts.remove(0);
+    let refusal = json!({ "_tag": "ModelNotSwitched", "message": "Haiku has no effort" });
+    until(&woken, || {
+        store.poll();
+        !vibestd.asked(&switch).is_empty()
+    })
+    .await;
+    vibestd.data().answers.insert(switch.clone(), refusal);
     store.take_events();
-    store.control(&pane, haiku.control);
+    store.switch_model(&pane, low.to);
+    assert_eq!(runs(&store), says("Haiku 5.5", "Low"));
     let mut events = vec![];
     until(&woken, || {
         store.poll();
         events.extend(store.take_events());
-        !events.is_empty()
+        runs(&store) == says("Opus 5.6", "High")
     })
     .await;
-    assert_eq!(
-        vibestd.asked(&format!("POST {CHAT}/chat"))[0].body,
-        Some(control.clone())
-    );
     assert!(matches!(&events[0], Event::Failed { title, .. } if title.starts_with("Couldn't change")));
-    assert_eq!(model(&store).as_deref(), Some("Opus"));
+    let asked: Vec<_> = vibestd.asked(&switch).into_iter().map(|asked| asked.body).collect();
+    let to = |effort: Value| Some(json!({ "provider": null, "model": "claude-haiku-5-5", "effort": effort }));
+    assert_eq!(asked, [to(Value::Null), to(json!("low"))]);
 }
 
 #[tokio::test]
-async fn a_command_goes_to_the_program_of_the_agent_and_says_what_came_of_it() {
-    let read = format!("GET {CHAT}/chat");
-    let control = json!({ "type": "command", "name": "compact", "args": "keep the plan" });
-    let asked =
-        |status: &str, text: Value| json!({ "controlId": "c1", "control": control, "status": status, "text": text });
-    let chat = |controls: Value| {
-        json!({
-            "model": null, "effort": null, "efforts": [], "context": null, "terminalCommands": ["login"],
-            "commands": [{ "name": "compact", "description": "Compact the conversation" }],
-            "changes": null, "controls": controls,
+async fn each_event_has_only_its_own_part_read_again() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let parts = ["model", "context/usage", "command"].map(|part| format!("GET {CHAT}/{part}"));
+    let count = || parts.each_ref().map(|part| vibestd.asked(part).len());
+    let stop = format!("POST {SESSION}/interrupt");
+    vibestd.data().answers.insert(stop.clone(), json!({ "sessionId": ID }));
+    until(&woken, || {
+        store.poll();
+        count() == [1, 1, 1]
+    })
+    .await;
+    for (at, event) in ["model", "context", "command"].into_iter().enumerate() {
+        let changed = json!({
+            "type": format!("session.{event}.changed"), "eventId": format!("evt_00000000009{at}FixtureFixture"),
+            "createdAt": 99, "environmentId": LOCAL, "data": { "sessionId": ID },
+        });
+        vibestd.data().after.insert(stop.clone(), vec![changed]);
+        store.stop_turn(&pane);
+        until(&woken, || {
+            store.poll();
+            count()[at] == 2
         })
-    };
+        .await;
+        assert_eq!(count().iter().sum::<usize>(), 4 + at, "{event}");
+    }
+}
+
+#[tokio::test]
+async fn a_command_goes_out_as_a_message() {
     let mut knows = fixture();
-    knows["answers"][&read] = chat(json!([]));
+    let command = |name: &str, terminal| json!({ "name": name, "description": "", "terminal": terminal });
+    let commands = json!({ "data": [command("login", true), command("compact", false)] });
+    knows["answers"][format!("GET {CHAT}/command")] = commands;
+    let send = format!("POST {SESSION}/send");
+    knows["answers"][&send] = json!({ "sessionId": ID });
     let (vibestd, mut store, woken, pane) = store_over(&knows).await;
     until(&woken, || {
         store.poll();
-        store.commands(&pane, "/com").len() == 1
+        store.commands(&pane, "/").len() == 2
     })
     .await;
-    store.take_events();
-    assert_eq!(store.send_chat(&pane, letter("/login")), Err(letter("/login")));
-    assert!(matches!(&store.take_events()[0], Event::Failed { title, .. } if title == "Couldn't send the message"));
-
-    let give = format!("POST {CHAT}/chat");
-    vibestd
-        .data()
-        .answers
-        .insert(give.clone(), asked("waiting", json!(null)));
-    let done = asked("done", json!("84k became 12k"));
-    vibestd.data().answers.insert(read.clone(), chat(json!([done])));
-    assert!(store.said(&pane).is_empty());
     store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
-    until(&woken, || {
-        store.poll();
-        store.said(&pane) == ["/compact: 84k became 12k"]
-    })
-    .await;
-    assert_eq!(vibestd.asked(&give)[0].body, Some(control.clone()));
     assert_eq!(
         waiting(&store, &pane),
-        ["Then open a pull request."],
-        "it is no message"
+        ["Then open a pull request.", "/compact keep the plan"]
     );
-    store.send_chat(&pane, letter("Go on")).unwrap();
-    assert!(store.said(&pane).is_empty(), "the next message goes on from there");
-
-    let failed = asked("failed", json!("Nothing to compact"));
-    vibestd.data().answers.insert(read, chat(json!([failed])));
-    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
     until(&woken, || {
         store.poll();
-        store.has_returned()
+        !vibestd.asked(&send).is_empty()
     })
     .await;
     assert_eq!(
-        store.take_returned(),
-        [(pane.clone(), letter("/compact keep the plan"))]
+        vibestd.asked(&send)[0].body,
+        Some(json!({ "text": "/compact keep the plan" }))
     );
-    assert_eq!(store.said(&pane), ["/compact failed: Nothing to compact"]);
 }
 
 #[tokio::test]

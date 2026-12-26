@@ -1,17 +1,18 @@
 //! The field of the start page: what the agent starts with, what there is to choose from, and the start itself with what
 //! the person wrote.
 
-use vibest_api::types::{AgentPageDataItem as Role, EntryLaunchInput, EntryLaunched, SessionSendInputDelivery};
+use vibest_api::types::{
+    AgentPageDataItem as Role, EntryLaunchInput, EntryLaunched, HarnessModel, SessionModel, SessionSendInputDelivery,
+};
 use vibest_api::{Error, Target};
 use vibest_state::composer::Letter;
 use vibest_state::harness::harness_view;
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::runs::{Offers, Runs, starts};
+use vibest_state::runs::starts;
 use vibest_state::start::{chosen_harness, is_start, names, start_key, with_task};
 
 use super::Store;
 use super::chat::input_of;
-use super::chat_controls::NOT_SENT;
 use super::launch::Task;
 
 impl Store {
@@ -56,12 +57,13 @@ impl Store {
         }
     }
 
-    /// What the agent of the start page will run with, and what can be chosen in its place.
-    pub(super) fn starts(&self) -> Option<(Runs, Offers)> {
+    /// What the agent of the start page will run with, and the models of its harness.
+    pub(super) fn starts(&self) -> Option<(SessionModel, &[HarnessModel])> {
         let (on, harness) = (self.start()?.environment_id.clone(), self.start_harness()?);
         let (provider, model) = self.chosen.runs(&harness);
         let models = self.models.get(&(on, harness.clone(), None));
-        Some(starts(provider, model, models.map_or(&[], Vec::as_slice)))
+        let models = models.map_or(&[][..], Vec::as_slice);
+        Some((starts(provider, model, models), models))
     }
 
     /// The machine and the harness that the choices of the start page on screen are of.
@@ -184,7 +186,7 @@ impl Store {
         };
         let take = move |store: &mut Self, answer: Result<_, Error>| {
             if let Err(error) = answer {
-                store.fail(NOT_SENT, error.message());
+                store.fail("Couldn't send the message", error.message());
                 store.give_back(&pane, back);
             }
         };

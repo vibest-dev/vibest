@@ -88,31 +88,48 @@ impl Client {
         Ok(())
     }
 
-    /// `experimental.session.chat`: what the agent runs with, and what can be changed about it.
-    pub async fn session_chat(&self, target: &Target, session_id: &str) -> Result<SessionChat, Error> {
-        let path = format!("/api/experimental/session/{}/chat", encode(session_id));
+    /// `experimental.session.model`: what the agent runs with, and whether that can be changed from outside.
+    pub async fn session_model(&self, target: &Target, session_id: &str) -> Result<SessionModel, Error> {
+        let path = format!("/api/experimental/session/{}/model", encode(session_id));
         self.get(path, target).await
     }
 
-    /// `experimental.session.control`: asks the agent for a change. `session_chat` says what became of it.
-    pub async fn session_control(
+    /// `experimental.session.switchModel`: answers once the agent runs with it, or as `ModelNotSwitched` why not.
+    pub async fn session_switch_model(
         &self,
         target: &Target,
         session_id: &str,
-        control: &SessionChatControl,
-    ) -> Result<SessionChatAsked, Error> {
-        let path = format!("/api/experimental/session/{}/chat", encode(session_id));
-        self.post(path, target, Some(control)).await
+        to: &SessionModelSwitch,
+    ) -> Result<(), Error> {
+        let path = format!("/api/experimental/session/{}/model", encode(session_id));
+        self.send(Method::POST, path, target, Some(json_body(to)?)).await?;
+        Ok(())
     }
 
-    /// `experimental.session.takeBack`: refused as `MessageNotWaiting` once the agent has it.
-    pub async fn session_take_back(
+    /// `experimental.session.contextUsage`: None as long as the agent did not say it.
+    pub async fn session_context_usage(
+        &self,
+        target: &Target,
+        session_id: &str,
+    ) -> Result<Option<SessionContextUsage>, Error> {
+        let path = format!("/api/experimental/session/{}/context/usage", encode(session_id));
+        self.get(path, target).await
+    }
+
+    /// `experimental.session.commandList`: a message that begins with one of them runs it.
+    pub async fn session_command_list(&self, target: &Target, session_id: &str) -> Result<SessionCommandList, Error> {
+        let path = format!("/api/experimental/session/{}/command", encode(session_id));
+        self.get(path, target).await
+    }
+
+    /// `experimental.session.inboxCancel`: refused as `MessageNotWaiting` once the agent has it.
+    pub async fn session_inbox_cancel(
         &self,
         target: &Target,
         session_id: &str,
         message_id: i64,
-    ) -> Result<SessionTakenBack, Error> {
-        let path = format!("/api/experimental/session/{}/message/{message_id}", encode(session_id));
+    ) -> Result<SessionInboxCanceled, Error> {
+        let path = format!("/api/experimental/session/{}/inbox/{message_id}", encode(session_id));
         self.json(Method::DELETE, path, target, None).await
     }
 

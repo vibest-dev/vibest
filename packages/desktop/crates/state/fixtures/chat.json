@@ -314,21 +314,19 @@
       "data": [],
       "cursor": {}
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/chat": {
-      "model": {
-        "provider": null,
-        "model": "claude-opus-5-6"
-      },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
+      "provider": null,
+      "model": "claude-opus-5-6",
       "effort": "high",
       "efforts": ["low", "medium", "high", "xhigh", "max"],
-      "context": {
-        "tokens": 84300,
-        "window": 200000
-      },
-      "commands": [],
-      "terminalCommands": [],
-      "changes": "default",
-      "controls": []
+      "switchable": "default"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
+      "tokens": 84300,
+      "window": 200000
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": {
+      "data": []
     },
     "GET /api/harness/claude/model": {
       "data": [

@@ -116,10 +116,9 @@ there; files are not.
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.
 
-A slash at the start of the field lists the commands and skills of the harness that can be finished in the chat, by the
-letters after it: the arrows choose one, Enter or Tab writes it into the field, and Enter gives it to the harness. What
-it answers stands over the field until the next message. One that works only in the terminal says so and stays in the
-field.
+A slash at the start of the field lists the commands and skills of the harness, by the letters after it: the arrows
+choose one, Enter or Tab writes it into the field, and Enter sends it as any message: it waits its turn, can be taken
+back, and says why when it did not work. One that works only in the terminal says so in the list and cannot be chosen.
 
 ## Panel
 
