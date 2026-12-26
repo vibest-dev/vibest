@@ -2,12 +2,13 @@
 # Sessions of the real agy 1.6.4 that Vibest starts while the feature flags of agy come late, without the repair and with it; results in walk-out/
 export SHELL=/bin/bash
 REPO=$PWD
+TOOLS=$PATH
 mkdir -p /tmp/out ~/.local/bin ~/tools "$REPO/walk-out"
 exec > >(tee /tmp/out/trial.log) 2>&1
 finish() { cp ~/.vibest/vibestd.log /tmp/out/ 2>/dev/null; cp -R /tmp/out/. "$REPO/walk-out/"; exit 0; }
 trap finish EXIT
 command -v lsof strace tmux > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq lsof strace tmux; }
-build() { (cd "$REPO" && pnpm exec turbo run build --filter=@vibest/cli) > /tmp/out/build-$1.log 2>&1 || { tail -40 /tmp/out/build-$1.log; exit 1; }; echo "built $1 after $SECONDS s"; }
+build() { (cd "$REPO" && PATH="$TOOLS" pnpm exec turbo run build --filter=@vibest/cli) > /tmp/out/build-$1.log 2>&1 || { tail -40 /tmp/out/build-$1.log; exit 1; }; echo "built $1 after $SECONDS s"; }
 git apply -R walk/fix.patch
 build before
 NODE=$(dirname "$(command -v node)"); BUN=$(dirname "$(command -v bun)")

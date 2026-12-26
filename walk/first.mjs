@@ -31,12 +31,14 @@ const ended = async (id, more, wait) => {
   }
   return session
 }
-const outcome = (session) => find(session, "outcome")
+const outcome = (session) => session.session?.execution?.outcome
+const executionOf = (session) => session.session?.execution?.executionId
 
 const turn = async (label, id, start, { frames } = {}) => {
   const n = ++count, tag = "number " + n + ".", t0 = Date.now()
   const earlier = id === undefined ? 0 : hooksOf(id).length
   const seen = []
+  const past = id === undefined ? undefined : executionOf(await get(id))
   const ran = await start("Read the project " + tag, n)
   id ??= /ses_[0-9A-Za-z]{26}/.exec(ran.out + ran.err)?.[0]
   if (id === undefined) return { label, n, verdict: "NOT RUN", ran }
@@ -47,14 +49,14 @@ const turn = async (label, id, start, { frames } = {}) => {
     await Bun.sleep(700)
     const mine = hooksOf(id).slice(earlier)
     session = await get(id)
-    if (mine.some((h) => h.event === "stop") && outcome(session) !== undefined && outcome(session) !== null) break
-    if (outcome(session) === "not_started" && Date.now() - t0 > 62000) break
+    if (mine.some((h) => h.event === "stop") && executionOf(session) !== past && outcome(session)) break
+    if (executionOf(session) !== past && outcome(session) === "not_started" && Date.now() - t0 > 62000) break
   }
   await watch
   const mine = hooksOf(id).slice(earlier), asked = turnsOf(tag)
   const kinds = [...new Set(mine.map((h) => h.event))]
   const verdict = asked.length === 0 ? "NEVER ASKED" : mine.length === 0 ? "MISSING" : ["prompt", "guard", "stop"].every((k) => kinds.includes(k)) && outcome(session) === "completed" ? "ok" : "PART"
-  const row = { kind: KIND, label, n, id, verdict, outcome: outcome(session), summary: String(find(session, "summary") ?? "").slice(0, 300), asked: asked.map((a) => Date.parse(a.at) - t0), length: asked.map((a) => a.length), head: asked[0]?.head?.slice(0, 80), hooks: mine.map((h) => h.event + "@" + (h.at - t0)).join(" "), conversation: find(session, "harnessSessionId") }
+  const row = { kind: KIND, label, n, id, verdict, outcome: outcome(session), execution: executionOf(session), summary: String(session.session?.execution?.summary ?? "").slice(0, 120), asked: asked.map((a) => Date.parse(a.at) - t0), length: asked.map((a) => a.length), head: asked[0]?.head?.slice(0, 80), hooks: mine.map((h) => h.event + "@" + (h.at - t0)).join(" "), conversation: find(session, "harnessSessionId") }
   fs.appendFileSync(OUT + "/rows.jsonl", JSON.stringify(row) + "\n")
   if (frames || verdict !== "ok") {
     const dir = OUT + "/sessions/" + KIND + "-" + label.replace(/\W+/g, "-") + "-" + verdict + "-" + n

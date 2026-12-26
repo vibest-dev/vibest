@@ -72,7 +72,7 @@ const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m
 const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
 // What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
 const own = (m) => {
-  const plain = text(m).replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
+  const plain = text(m).replace(/^The following is a <SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/, "").replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
   const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
 
   return (given?.[1] ?? plain).trim()
@@ -304,7 +304,8 @@ http
     const step = side ? { say: "Work on the shop" } : next(messages)
     const call = side ? undefined : callOf(step, tools)
     const said = call === undefined && step.say === undefined ? { say: "This program has no way to do that." } : step
-    fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, length: text(messages.at(-1)).length, head: text(messages.at(-1)).slice(0, 160), text: text(messages.at(-1)).slice(-6000), step: said, call }) + "\n")
+    const person = messages.findLast((m) => m.role === "user" && !blocks(m).some(isResult) && own(m) !== "")
+    fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, length: text(person).length, head: text(person).slice(0, 160), text: text(person).slice(-6000), step: said, call }) + "\n")
     await sleep(300)
     if (body.contents) return gemini(response, said, call, url.pathname.endsWith(":streamGenerateContent"))
     await (url.pathname.endsWith("/messages") ? anthropic : openai)(response, body, said, call)
