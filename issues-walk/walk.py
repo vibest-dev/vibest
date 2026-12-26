@@ -1,6 +1,6 @@
 # Walks through Issues as a person: narrow and wide, light and dark. It clicks and types through rune, looks at the page and
 # asks vibest whether what it did has happened.
-import json, os, re, signal, subprocess, time
+import json, os, re, signal, subprocess, time, traceback
 from PIL import Image
 REPO, SOCK, WORK = os.getcwd(), "/tmp/issues.sock", "/tmp/dg/issues/work"
 SHOTS, failed, client = WORK + "/shots", 0, None
@@ -81,89 +81,107 @@ def tidy(field):
 
 NEW, OLD = "/tmp/vibest-desktop-new", "/tmp/vibest-desktop-old"
 CART, PARTS, PHONE, REFUND = number("The cart"), number("Which parts"), number("Pair a phone"), number("Refunds")
-if os.path.exists(OLD):
-    start(OLD, "light", "1400x790", 610); shot("1-before-610-light", "panel")
-
-start(NEW, "light", "1400x790", 610)
-shot("2-list-610-light", "panel")
-json.dump(json.loads(rune("tree")), open("walk-out/tree-list.json", "w"))
-now = page()
-say("610 points: a list, no board", "issues-list" in now and "issues-board" not in now)
-say("no card names an archived or stopped agent", not any(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
-row = json.dumps(now[card(CART)])
-say("a row has its working agent, the count of files and the pull request", "Write the cart page" in row and "3 files" in row and "#31 Open" in words(), now[card(CART)].get("name"))
-say("the issue whose agent failed is the first in progress", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
-events({"type": "move", "key": card(CART)}); shot("list-hover", "panel")
-wheel("issues-list", -500); shot("list-scrolled", "panel"); wheel("issues-list", -9000); shot("list-end", "panel")
-done = page().get("issues-done")
-say("Done stands closed at the end of the list", bool(done) and "expanded" not in (done.get("states") or []), done and done.get("states"))
-if done:
-    tap("issues-done"); wheel("issues-list", -9000); shot("list-done-open", "panel")
-    say("Done opens twenty at a time", "issues-more-done" in page()); tap("issues-more-done"); say("the rest of Done is shown", "issues-more-done" not in page()); tap("issues-done")
-wheel("issues-list", 20000)
-
-tap("issues-search"); events({"type": "type", "text": "refund"}); time.sleep(1); shot("search-word", "panel")
-found = keys("issue-iss_"); say("a word finds the issue by its title and others by their file", card(REFUND) in found and len(found) >= 2, len(found))
-tidy("issues-search"); events({"type": "type", "text": "I-%d" % CART}); time.sleep(1); shot("search-number", "panel")
-say("a number finds its issue", keys("issue-iss_") == [card(CART)])
-tidy("issues-search"); events({"type": "type", "text": str(PHONE)}); time.sleep(1)
-say("a bare number finds it too", card(PHONE) in keys("issue-iss_"))
-tidy("issues-search"); events({"type": "key", "name": "Escape"}); time.sleep(0.5)
-say("without words all issues are back", len(keys("issue-iss_")) > 5)
-
-tap(card(CART), 2); shot("6-issue-page-610-light", "panel")
-json.dump(json.loads(rune("tree")), open("walk-out/tree-page.json", "w"))
-own = next((k for k in keys("tab-file-:iss_") if not k.endswith("-close")), None)
-say("a click opens the issue in a tab of its own", own is not None and selected(own), own and page()[own].get("name"))
-say("the page has the working agent, three files, a pull request and a link", len(keys("page-agent-")) >= 1 and len(keys("page-file-")) == 3 and len(keys("page-pull-")) == 1 and len(keys("page-link-")) == 1, keys("page-"))
-tap("issue-ended"); shot("page-ended-open", "panel")
-say("the agents that ended are there too", all(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
-tap("page-file-cart-design.md", 2); shot("page-file", "panel")
-say("a file opens from the page", "The total stays in sight" in words())
-tap(own); say("the tab of the issue is still there", selected(own))
-tap(keys("page-pull-")[0], 3); shot("page-pull", "panel")
-say("the pull request opens from the page", "#31" in words() and "Include discounts" in words())
-tap(own)
-agent = keys("page-agent-")[0]; tap(agent, 3); shot("page-agent")
-say("the agent opens from the page in the middle", bool(keys("tab-session:")) , keys("tab-session:"))
-if own not in page(): tap("tab-issues")
-if own in page(): tap(own)
-events({"type": "move", "key": own})
-tap(own + "-close"); say("the tab closes and Issues is shown", own not in page() and "issues-list" in page(), [k for k in keys("tab-") if selected(k)]); shot("page-closed", "panel")
-
-iss = card(REFUND)[len("issue-"):]
-tap("issue-status-button-" + iss); shot("status-menu", "panel")
-items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-status-" + iss)}
-print("menu:", items, flush=True)
-to = next((k for k, n in items.items() if (n or "").startswith("In review")), None)
-if say("the status menu has In review", to is not None):
-    tap(to, 2); say("the issue is in review, for vibest too", issue(REFUND)["status"] == "in_review" and REFUND in group_order("in_review"), group_order("in_review")); shot("status-moved", "panel")
-tap(card(REFUND), 2); tap("issue-page-status"); shot("page-status-menu", "panel")
-items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-page-status-" + iss)}
-to = next((k for k, n in items.items() if (n or "").startswith("In progress")), None)
-if say("the page has the same menu", to is not None): tap(to, 2); say("the page moves it back", issue(REFUND)["status"] == "in_progress")
-tap("issue-page-rename"); events({"type": "type", "text": "Refunds: the customer sees every step"}); events({"type": "key", "name": "Enter"}, wait=2)
-say("the page changes the title", issue(REFUND)["title"].endswith("every step"), issue(REFUND)["title"]); shot("page-renamed", "panel")
-tap("issue-page-start", 2); shot("page-start-agent"); events({"type": "key", "name": "Escape"})
-tap("issue-back"); say("back goes to the list", "issues-list" in page())
-events({"type": "secondary-click", "key": card(REFUND)}); shot("card-menu", "panel"); events({"type": "key", "name": "Escape"})
-
-start(NEW, "dark", "1400x760", 380); shot("3-list-380-dark", "panel")
-say("380 points: a list", "issues-list" in page())
-tap(card(CART), 2); shot("page-380-dark", "panel")
-
-for name, theme in [("4-board-1100-light", "light"), ("5-board-1100-dark", "dark")]:
-    start(NEW, theme, "1116x800", "full"); shot(name, "panel")
-    now = page(); room = box("issues-board", now); columns = [box(k, now) for k in keys("issues-open-", now)]
-    say("1100 points: only whole columns", len(columns) == 4 and max(c[0] + c[2] for c in columns) <= room[0] + room[2] + 1, columns)
-    say("Done and Canceled are counters", "issues-column-done" in now and "issues-column-canceled" in now, [now[k].get("name") for k in keys("issues-column-", now)])
-    say("the failed one is first in its column", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
-wheel("issues-cards-todo", -400); shot("board-scrolled", "panel")
-tap("issues-column-done"); shot("board-done-open", "panel"); say("a counter opens its column", "issues-open-done" in page() and "issues-more-done" in page())
-tap("issues-view"); shot("board-as-list", "panel"); say("the button shows the list", "issues-list" in page()); tap("issues-view")
-say("and the board again", "issues-board" in page())
-tap(card(CART), 2); shot("page-1100-dark", "panel")
-start(NEW, "light", "1400x790", 760); shot("board-760-light", "panel"); say("760 points: three whole columns", len(keys("issues-open-")) == 3, [box(k) for k in keys("issues-open-")])
-start(NEW, "light", "1400x790", 740); shot("list-740-light", "panel"); say("740 points: a list", "issues-list" in page())
+own = iss = items = to = None
+def before():
+    global own, iss, items, to
+    if os.path.exists(OLD):
+        start(OLD, "light", "1400x790", 610); shot("1-before-610-light", "panel")
+def narrow():
+    global own, iss, items, to
+    start(NEW, "light", "1400x790", 610)
+    shot("2-list-610-light", "panel")
+    json.dump(json.loads(rune("tree")), open("walk-out/tree-list.json", "w"))
+    now = page()
+    say("610 points: a list, no board", "issues-list" in now and "issues-board" not in now)
+    say("no card names an archived or stopped agent", not any(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
+    row = json.dumps(now[card(CART)])
+    say("a row has its working agent, the count of files and the pull request", "Write the cart page" in row and "3 files" in row and "#31 Open" in words(), now[card(CART)].get("name"))
+    say("the issue whose agent failed is the first in progress", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
+    events({"type": "move", "key": card(CART)}); shot("list-hover", "panel")
+    wheel("issues-list", -500); shot("list-scrolled", "panel"); wheel("issues-list", -9000); shot("list-end", "panel")
+    done = page().get("issues-done")
+    say("Done stands closed at the end of the list", bool(done) and "expanded" not in (done.get("states") or []), done and done.get("states"))
+    if done:
+        tap("issues-done"); wheel("issues-list", -9000); shot("list-done-open", "panel")
+        say("Done opens twenty at a time", "issues-more-done" in page()); tap("issues-more-done"); say("the rest of Done is shown", "issues-more-done" not in page()); tap("issues-done")
+    wheel("issues-list", 20000)
+def search():
+    global own, iss, items, to
+    tap("issues-search"); events({"type": "type", "text": "refund"}); time.sleep(1); shot("search-word", "panel")
+    found = keys("issue-iss_"); say("a word finds the issue by its title and others by their file", card(REFUND) in found and len(found) >= 2, len(found))
+    tidy("issues-search"); events({"type": "type", "text": "I-%d" % CART}); time.sleep(1); shot("search-number", "panel")
+    say("a number finds its issue", keys("issue-iss_") == [card(CART)])
+    tidy("issues-search"); events({"type": "type", "text": str(PHONE)}); time.sleep(1)
+    say("a bare number finds it too", card(PHONE) in keys("issue-iss_"))
+    tidy("issues-search"); events({"type": "key", "name": "Escape"}); time.sleep(0.5)
+    say("without words all issues are back", len(keys("issue-iss_")) > 5)
+def issue_page():
+    global own, iss, items, to
+    tap(card(CART), 2); shot("6-issue-page-610-light", "panel")
+    json.dump(json.loads(rune("tree")), open("walk-out/tree-page.json", "w"))
+    own = next((k for k in keys("tab-file-:iss_") if not k.endswith("-close")), None)
+    say("a click opens the issue in a tab of its own", own is not None and selected(own), own and page()[own].get("name"))
+    say("the page has the working agent, three files, a pull request and a link", len(keys("page-agent-")) >= 1 and len(keys("page-file-")) == 3 and len(keys("page-pull-")) == 1 and len(keys("page-link-")) == 1, keys("page-"))
+    tap("issue-ended"); shot("page-ended-open", "panel")
+    say("the agents that ended are there too", all(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
+    tap("page-file-cart-design.md", 2); shot("page-file", "panel")
+    say("a file opens from the page", "The total stays in sight" in words())
+    tap(own); say("the tab of the issue is still there", selected(own))
+    tap(keys("page-pull-")[0], 3); shot("page-pull", "panel")
+    say("the pull request opens from the page", "#31" in words() and "Include discounts" in words())
+    tap(own)
+    agent = keys("page-agent-")[0]; tap(agent, 3); shot("page-agent")
+    say("the agent opens from the page in the middle", bool(keys("tab-session:")) , keys("tab-session:"))
+    if own not in page(): tap("tab-issues")
+    if own in page(): tap(own)
+    events({"type": "move", "key": own})
+    tap(own + "-close"); say("the tab closes and Issues is shown", own not in page() and "issues-list" in page(), [k for k in keys("tab-") if selected(k)]); shot("page-closed", "panel")
+def status():
+    global own, iss, items, to
+    iss = card(REFUND)[len("issue-"):]
+    tap("issue-status-button-" + iss); shot("status-menu", "panel")
+    items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-status-" + iss)}
+    print("menu:", items, flush=True)
+    to = next((k for k, n in items.items() if (n or "").startswith("In review")), None)
+    if say("the status menu has In review", to is not None):
+        tap(to, 2); say("the issue is in review, for vibest too", issue(REFUND)["status"] == "in_review" and REFUND in group_order("in_review"), group_order("in_review")); shot("status-moved", "panel")
+    tap(card(REFUND), 2); tap("issue-page-status"); shot("page-status-menu", "panel")
+    items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-page-status-" + iss)}
+    to = next((k for k, n in items.items() if (n or "").startswith("In progress")), None)
+    if say("the page has the same menu", to is not None): tap(to, 2); say("the page moves it back", issue(REFUND)["status"] == "in_progress")
+    tap("issue-page-rename"); events({"type": "type", "text": "Refunds: the customer sees every step"}); events({"type": "key", "name": "Enter"}, wait=2)
+    say("the page changes the title", issue(REFUND)["title"].endswith("every step"), issue(REFUND)["title"]); shot("page-renamed", "panel")
+    tap("issue-page-start", 2); shot("page-start-agent"); events({"type": "key", "name": "Escape"})
+    tap("issue-back"); say("back goes to the list", "issues-list" in page())
+    events({"type": "secondary-click", "key": card(REFUND)}); shot("card-menu", "panel"); events({"type": "key", "name": "Escape"})
+def dark():
+    global own, iss, items, to
+    start(NEW, "dark", "1400x760", 380); shot("3-list-380-dark", "panel")
+    say("380 points: a list", "issues-list" in page())
+    tap(card(CART), 2); shot("page-380-dark", "panel")
+def wide():
+    global own, iss, items, to
+    for name, theme in [("4-board-1100-light", "light"), ("5-board-1100-dark", "dark")]:
+        start(NEW, theme, "1116x800", "full"); shot(name, "panel")
+        now = page(); room = box("issues-board", now); columns = [box(k, now) for k in keys("issues-open-", now)]
+        say("1100 points: only whole columns", len(columns) == 4 and max(c[0] + c[2] for c in columns) <= room[0] + room[2] + 1, columns)
+        say("Done and Canceled are counters", "issues-column-done" in now and "issues-column-canceled" in now, [now[k].get("name") for k in keys("issues-column-", now)])
+        say("the failed one is first in its column", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
+    wheel("issues-cards-todo", -400); shot("board-scrolled", "panel")
+    tap("issues-column-done"); shot("board-done-open", "panel"); say("a counter opens its column", "issues-open-done" in page() and "issues-more-done" in page())
+    tap("issues-view"); shot("board-as-list", "panel"); say("the button shows the list", "issues-list" in page()); tap("issues-view")
+    say("and the board again", "issues-board" in page())
+    tap(card(CART), 2); shot("page-1100-dark", "panel")
+def widths():
+    global own, iss, items, to
+    start(NEW, "light", "1400x790", 760); shot("board-760-light", "panel"); say("760 points: three whole columns", len(keys("issues-open-")) == 3, [box(k) for k in keys("issues-open-")])
+    start(NEW, "light", "1400x790", 740); shot("list-740-light", "panel"); say("740 points: a list", "issues-list" in page())
+for part in [before, narrow, search, issue_page, status, dark, wide, widths]:
+    print("==", part.__name__, flush=True)
+    try: part()
+    except Exception:
+        failed += 1; print("FAIL", part.__name__, "broke off", traceback.format_exc(), flush=True)
+        try: shot("broke-off-" + part.__name__)
+        except Exception: pass
 close()
 print("WALK DONE", failed, "failed", flush=True)

@@ -88,9 +88,11 @@ for (const [title, status, ...artifacts] of issues) {
 const of = (words: string) => String([...number].find(([title]) => title.startsWith(words))![1])
 const script = (command: string) => `vbe-entry-run:${crypto.randomUUID()}:${Buffer.from(command).toString("base64")}`
 const ids: Record<string, string> = {}
+const root = /ses_[0-9A-Za-z]{26}/.exec(await v("--harness", "pi", "--runtime", "hc", "--detach"))![0]
+await Bun.sleep(5_000)
 const agent = async (issue: string, title: string, message: string) => {
   const run = Bun.spawn([cli.binary, "run", "--harness", "pi", "--runtime", "hc", "--agent", "general", "--title", title, "--issue", of(issue), "--", message],
-    { cwd: market, env: slot.env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    { cwd: market, env: { ...slot.env(), VIBEST_SESSION_ID: root }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   void run.exited.then(async (code) => console.log(title, code, (await new Response(run.stdout).text()).slice(0, 200), (await new Response(run.stderr).text()).slice(0, 300)))
   for (let i = 0; i < 120 && !ids[title]; i++) {
     await Bun.sleep(500)
