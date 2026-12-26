@@ -744,13 +744,16 @@ export const seedWorkspace = async (options: {
       let automationUpdateId = ""
       let automationRunNowId = ""
 
-      type CreateAutomationInput = Parameters<typeof automationStore.create>[0]
+      const AutomationId = Schema.String.pipe(Schema.brand("Automation.ID"))
+      const SessionSelector = Schema.String.pipe(Schema.brand("Session.Selector"))
+      const decodeAutomationId = Schema.decodeUnknownSync(AutomationId)
+      const decodeSessionSelector = Schema.decodeUnknownSync(SessionSelector)
 
       for (let i = 0; i < AUTOMATION_COUNT; i++) {
         const projectId =
           i < 10 ? primaryProjectId : createdProjectIds[1 + (i % (PROJECT_COUNT - ARCHIVED_PROJECT_COUNT - 2))]!
 
-        const id = `aut_000000000000bench${String(i).padStart(9, "0")}` as CreateAutomationInput["id"]
+        const id = decodeAutomationId(`aut_000000000000bench${String(i).padStart(9, "0")}`)
         const isCode = i === 2 || i % 2 === 0
 
         yield* automationStore.create({
@@ -767,10 +770,7 @@ export const seedWorkspace = async (options: {
             ? null
             : {
                 type: "send",
-                sessionId: sessions.sendTarget as unknown as Extract<
-                  NonNullable<CreateAutomationInput["target"]>,
-                  { readonly type: "send" }
-                >["sessionId"],
+                sessionId: decodeSessionSelector(sessions.sendTarget),
               },
           nextDueAt: futureDue + i * 60_000,
           expiresAt: null,

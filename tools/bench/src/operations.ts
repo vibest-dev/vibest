@@ -1,5 +1,7 @@
 import fs from "node:fs/promises"
 
+import { Schema } from "effect"
+
 import type { BenchFixture } from "./seed.ts"
 
 const PROJECT_HEADER = "vibest-project-id"
@@ -25,16 +27,114 @@ export interface ApiClient {
   readonly call: (spec: RequestSpec) => Promise<{ readonly status: number; readonly body: string }>
 }
 
-function expect(condition: unknown, message: string): asserts condition {
+const expect = (condition: boolean, message: string) => {
   if (!condition) throw new Error(`benchmark verification failed: ${message}`)
 }
 
-const parseJson = (op: string, body: string): Record<string, unknown> => {
-  const parsed: unknown = JSON.parse(body)
-  expect(typeof parsed === "object" && parsed !== null && !Array.isArray(parsed), `${op}: expected JSON object`)
+const jsonDecoder = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
+  Schema.decodeUnknownSync(Schema.fromJsonString(schema))
 
-  return parsed as Record<string, unknown>
-}
+const decodePing = jsonDecoder(Schema.Struct({ protocol: Schema.Number }))
+
+const decodeConcurrency = jsonDecoder(
+  Schema.Struct({ problems: Schema.Array(Schema.String), unsupported: Schema.Array(Schema.String) }),
+)
+
+const decodeDataList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.Unknown) }))
+const decodeStringList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.String) }))
+const decodeProjectRepo = Schema.Struct({ path: Schema.String, identity: Schema.NullOr(Schema.String) })
+
+const decodeProjectInfo = jsonDecoder(
+  Schema.Struct({
+    projectId: Schema.String,
+    archivedAt: Schema.NullOr(Schema.Number),
+    repositories: Schema.Array(decodeProjectRepo),
+  }),
+)
+
+const decodeProjectList = jsonDecoder(
+  Schema.Struct({
+    data: Schema.Array(Schema.Struct({ projectId: Schema.String, repositories: Schema.Array(decodeProjectRepo) })),
+  }),
+)
+
+const decodeProjectCurrent = jsonDecoder(Schema.Struct({ directory: Schema.String }))
+
+const decodeSessionPage = jsonDecoder(
+  Schema.Struct({
+    data: Schema.Array(Schema.Struct({ sessionId: Schema.String })),
+    cursor: Schema.optional(Schema.Struct({ next: Schema.optional(Schema.NullOr(Schema.String)) })),
+  }),
+)
+
+const decodeSessionGet = jsonDecoder(
+  Schema.Struct({ session: Schema.Struct({ sessionId: Schema.String }), reply: Schema.NullOr(Schema.String) }),
+)
+
+const decodeSessionAck = jsonDecoder(Schema.Struct({ sessionId: Schema.String }))
+const decodeSessionEdges = jsonDecoder(Schema.Struct({ edges: Schema.Array(Schema.Unknown) }))
+
+const decodeSessionStatuses = jsonDecoder(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      git: Schema.NullOr(Schema.Struct({ type: Schema.String, branch: Schema.optional(Schema.String) })),
+    }),
+  ),
+)
+
+const decodeContextUsage = jsonDecoder(Schema.Struct({ data: Schema.Unknown }))
+const decodeInboxWait = jsonDecoder(Schema.Struct({ ready: Schema.Boolean }))
+
+const decodeWorktreeList = jsonDecoder(
+  Schema.Struct({
+    data: Schema.Array(Schema.Struct({ projectId: Schema.String, worktrees: Schema.Array(Schema.Unknown) })),
+  }),
+)
+
+const decodeAgentList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.Struct({ agentId: Schema.String })) }))
+const decodeHarnessInfo = jsonDecoder(Schema.Struct({ harnessId: Schema.String }))
+
+const decodeHarnessList = jsonDecoder(
+  Schema.Struct({ data: Schema.Array(Schema.Struct({ harnessId: Schema.String })) }),
+)
+
+const decodeMcpServer = jsonDecoder(Schema.Struct({ name: Schema.String }))
+const decodeMcpList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.Struct({ name: Schema.String })) }))
+const decodeDecls = jsonDecoder(Schema.Struct({ declarations: Schema.String }))
+const decodeCodeMode = jsonDecoder(Schema.Struct({ outcome: Schema.String, value: Schema.optional(Schema.Unknown) }))
+
+const decodeAutomation = jsonDecoder(
+  Schema.Struct({ automationId: Schema.String, status: Schema.optional(Schema.String) }),
+)
+
+const decodeAutomationList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.Struct({ name: Schema.String })) }))
+const decodeWorkflow = jsonDecoder(Schema.Struct({ workflowRunId: Schema.String, status: Schema.String }))
+
+const decodeWorkflowList = jsonDecoder(
+  Schema.Struct({ data: Schema.Array(Schema.Struct({ workflowRunId: Schema.String })) }),
+)
+
+const decodeCredentialList = jsonDecoder(
+  Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })) }),
+)
+
+const decodeSecret = jsonDecoder(Schema.Struct({ name: Schema.String }))
+const decodeSecretList = jsonDecoder(Schema.Struct({ data: Schema.Array(Schema.Struct({ name: Schema.String })) }))
+const decodeSecretRead = jsonDecoder(Schema.Struct({ content: Schema.String }))
+const decodeIssueInfo = jsonDecoder(Schema.Struct({ issueId: Schema.String, status: Schema.String }))
+
+const decodeIssueGet = jsonDecoder(
+  Schema.Struct({ issue: Schema.Struct({ issueId: Schema.String }), sessions: Schema.Array(Schema.Unknown) }),
+)
+
+const decodeAttentionOpen = jsonDecoder(Schema.Struct({ attentionId: Schema.String }))
+
+const decodeAttentionResolve = jsonDecoder(
+  Schema.Struct({ data: Schema.Array(Schema.Struct({ resolvedAt: Schema.NullOr(Schema.Number) })) }),
+)
+
+const decodeWebOpen = jsonDecoder(Schema.Struct({ url: Schema.String }))
 
 export const buildOperations = (
   fixture: BenchFixture,
@@ -65,45 +165,28 @@ export const buildOperations = (
     {
       name: "server.ping",
       build: () => ({ method: "GET", path: "/api/server/ping" }),
-      verify: (_s, body) => {
-        const data = parseJson("server.ping", body)
-        expect(typeof data.protocol === "number" && data.protocol > 0, "server.ping missing protocol")
-      },
+      verify: (_s, body) => expect(decodePing(body).protocol > 0, "server.ping missing protocol"),
     },
     {
       name: "experimental.server.concurrency",
       build: () => ({ method: "GET", path: "/api/experimental/server/concurrency" }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.server.concurrency", body)
-        expect(Array.isArray(data.problems) && Array.isArray(data.unsupported), "concurrency missing problems")
-      },
+      verify: (_s, body) => void decodeConcurrency(body),
     },
     {
       name: "experimental.server.requests",
       build: () => ({ method: "GET", path: "/api/experimental/server/requests" }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.server.requests", body)
-        expect(Array.isArray(data.data), "requests missing data array")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "project.list",
       build: () => ({ method: "GET", path: "/api/project" }),
       verify: (_s, body) => {
-        const data = parseJson("project.list", body)
-        const list = data.data as ReadonlyArray<{
-          readonly projectId: string
-          readonly repositories: ReadonlyArray<{ readonly path: string; readonly identity: string | null }>
-        }>
-        expect(
-          Array.isArray(list) && list.length === 18,
-          `project.list expected 18 active projects, got ${list?.length}`,
-        )
+        const list = decodeProjectList(body).data
+        expect(list.length === 18, `project.list expected 18 active projects, got ${list.length}`)
         const primary = list.find((p) => p.projectId === fixture.primaryProjectId)
-        expect(primary !== undefined, "project.list missing primary project")
         expect(
-          primary.repositories[0]?.identity === fixture.primaryRemoteIdentity,
-          `project.list primary remote mismatch: ${JSON.stringify(primary.repositories)}`,
+          primary?.repositories[0]?.identity === fixture.primaryRemoteIdentity,
+          "project.list primary remote mismatch",
         )
       },
     },
@@ -114,12 +197,12 @@ export const buildOperations = (
         path: `/api/project/location?directory=${encodeURIComponent(fixture.primaryProjectDir)}`,
       }),
       verify: (_s, body) => {
-        const data = parseJson("project.locate", body)
-        expect(data.projectId === fixture.primaryProjectId, `project.locate wrong projectId ${data.projectId}`)
-        const repos = data.repositories as ReadonlyArray<{ readonly path: string; readonly identity: string | null }>
+        const data = decodeProjectInfo(body)
         expect(
-          repos?.[0]?.path === fixture.primaryProjectDir && repos[0]?.identity === fixture.primaryRemoteIdentity,
-          `project.locate bad repo: ${JSON.stringify(repos)}`,
+          data.projectId === fixture.primaryProjectId &&
+            data.repositories[0]?.path === fixture.primaryProjectDir &&
+            data.repositories[0]?.identity === fixture.primaryRemoteIdentity,
+          "project.locate mismatch",
         )
       },
     },
@@ -130,12 +213,12 @@ export const buildOperations = (
         path: `/api/project/location?directory=${encodeURIComponent(fixture.primaryWorktreeDir)}`,
       }),
       verify: (_s, body) => {
-        const data = parseJson("project.locate[worktree]", body)
-        expect(data.projectId === fixture.primaryProjectId, `project.locate[worktree] wrong projectId`)
-        const repos = data.repositories as ReadonlyArray<{ readonly path: string; readonly identity: string | null }>
+        const data = decodeProjectInfo(body)
         expect(
-          repos?.[0]?.path === fixture.primaryProjectDir && repos[0]?.identity === fixture.primaryRemoteIdentity,
-          `project.locate[worktree] bad repo: ${JSON.stringify(repos)}`,
+          data.projectId === fixture.primaryProjectId &&
+            data.repositories[0]?.path === fixture.primaryProjectDir &&
+            data.repositories[0]?.identity === fixture.primaryRemoteIdentity,
+          "project.locate[worktree] mismatch",
         )
       },
     },
@@ -147,26 +230,20 @@ export const buildOperations = (
         body: JSON.stringify({ directory: fixture.primaryProjectDir }),
       }),
       verify: (_s, body) => {
-        const data = parseJson("project.add", body)
-        expect(data.projectId === fixture.primaryProjectId && data.archivedAt === null, "project.add bad answer")
-        const repos = data.repositories as ReadonlyArray<{ readonly identity: string | null }>
-        expect(repos?.[0]?.identity === fixture.primaryRemoteIdentity, "project.add wrong remote identity")
+        const data = decodeProjectInfo(body)
+        expect(
+          data.projectId === fixture.primaryProjectId &&
+            data.archivedAt === null &&
+            data.repositories[0]?.identity === fixture.primaryRemoteIdentity,
+          "project.add mismatch",
+        )
       },
     },
     {
       name: "project.current",
-      build: () => ({
-        method: "GET",
-        path: "/api/project/current",
-        headers: primaryProjectHeader,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("project.current", body)
-        expect(
-          typeof data.directory === "string" && data.directory.includes(fixture.primaryProjectId),
-          "project.current wrong directory",
-        )
-      },
+      build: () => ({ method: "GET", path: "/api/project/current", headers: primaryProjectHeader }),
+      verify: (_s, body) =>
+        expect(decodeProjectCurrent(body).directory.includes(fixture.primaryProjectId), "project.current"),
     },
     {
       name: "project.search",
@@ -175,63 +252,35 @@ export const buildOperations = (
         path: "/api/project/current/search?query=architecture",
         headers: primaryProjectHeader,
       }),
-      verify: (_s, body) => {
-        const data = parseJson("project.search", body)
-        const hits = data.data as ReadonlyArray<string>
-        expect(Array.isArray(hits) && hits.length >= 10, `project.search expected >=10 hits, got ${hits?.length}`)
-      },
+      verify: (_s, body) => expect(decodeStringList(body).data.length >= 10, "project.search expected >=10 hits"),
     },
     {
       name: "session.list",
       build: () => ({ method: "GET", path: "/api/session?allProjects=true" }),
-      verify: (_s, body) => {
-        const data = parseJson("session.list", body)
-        const rows = data.data as ReadonlyArray<{ readonly sessionId: string }>
-        expect(
-          Array.isArray(rows) && rows.length === 40,
-          `session.list expected 40 active sessions, got ${rows?.length}`,
-        )
-      },
+      verify: (_s, body) => expect(decodeSessionPage(body).data.length === 40, "session.list expected 40"),
     },
     {
       name: "session.list[stopped]",
       build: () => ({ method: "GET", path: "/api/session?stopped=true&allProjects=true" }),
       verify: (_s, body) => {
-        const data = parseJson("session.list[stopped]", body)
-        const rows = data.data as ReadonlyArray<{ readonly sessionId: string }>
-        const cursor = data.cursor as { readonly next?: unknown } | undefined
-        expect(
-          Array.isArray(rows) && rows.length === 50 && cursor?.next !== undefined,
-          "session.list[stopped] bad page",
-        )
+        const page = decodeSessionPage(body)
+        expect(page.data.length === 50 && page.cursor?.next !== undefined, "session.list[stopped] bad page")
       },
     },
     {
       name: "session.get",
       build: () => ({ method: "GET", path: `/api/session/${fixture.sessions.get}` }),
-      verify: (_s, body) => {
-        const data = parseJson("session.get", body)
-        const session = data.session as { readonly sessionId: string } | undefined
-        expect(session?.sessionId === fixture.sessions.get && "reply" in data, "session.get mismatch")
-      },
+      verify: (_s, body) => expect(decodeSessionGet(body).session.sessionId === fixture.sessions.get, "session.get"),
     },
     {
       name: "session.status",
-      build: () => ({
-        method: "GET",
-        path: "/api/session/status",
-        headers: primaryProjectHeader,
-      }),
+      build: () => ({ method: "GET", path: "/api/session/status", headers: primaryProjectHeader }),
       verify: (_s, body) => {
-        const data = parseJson("session.status", body)
-        const keys = Object.keys(data)
-        expect(keys.length === 20, `session.status expected 20 sessions in primary project, got ${keys.length}`)
-        const entry = data[fixture.sessions.get] as {
-          readonly git?: { readonly type: string; readonly branch?: string }
-        }
+        const map = decodeSessionStatuses(body)
+        const entry = map[fixture.sessions.get]
         expect(
-          entry?.git?.type === "known" && entry.git.branch === "main",
-          `session.status bad git: ${JSON.stringify(entry)}`,
+          Object.keys(map).length === 20 && entry?.git?.type === "known" && entry.git.branch === "main",
+          "session.status mismatch",
         )
       },
     },
@@ -242,31 +291,20 @@ export const buildOperations = (
         path: `/api/session/${fixture.sessions.sendTarget}/send`,
         body: JSON.stringify({ text: `bench send payload ${seq}` }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("session.send", body)
-        expect(data.sessionId === fixture.sessions.sendTarget, "session.send wrong sessionId")
-      },
+      verify: (_s, body) => expect(decodeSessionAck(body).sessionId === fixture.sessions.sendTarget, "session.send"),
       afterOperation: async () => {
         const res = await client.call({
           method: "GET",
           path: `/api/experimental/session/${fixture.sessions.sendTarget}/inbox`,
         })
-        expect(res.status === 200, `inbox verify status ${res.status}`)
-        const data = parseJson("session.send.verify", res.body)
-        const items = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(items) && items.length > 0, "session.send did not enqueue inbox items")
+
+        expect(res.status === 200 && decodeDataList(res.body).data.length > 0, "session.send did not enqueue inbox")
       },
     },
     {
       name: "session.markSeen",
-      build: () => ({
-        method: "POST",
-        path: `/api/session/${fixture.sessions.markSeen}/mark-seen`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("session.markSeen", body)
-        expect(data.sessionId === fixture.sessions.markSeen, "session.markSeen mismatch")
-      },
+      build: () => ({ method: "POST", path: `/api/session/${fixture.sessions.markSeen}/mark-seen` }),
+      verify: (_s, body) => expect(decodeSessionAck(body).sessionId === fixture.sessions.markSeen, "session.markSeen"),
     },
     {
       name: "session.link",
@@ -282,10 +320,7 @@ export const buildOperations = (
           },
         }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("session.link", body)
-        expect(Array.isArray(data.edges), "session.link missing edges")
-      },
+      verify: (_s, body) => void decodeSessionEdges(body),
     },
     {
       name: "session.unlink",
@@ -301,79 +336,37 @@ export const buildOperations = (
           },
         }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("session.unlink", body)
-        expect(Array.isArray(data.edges), "session.unlink missing edges")
-      },
+      verify: (_s, body) => void decodeSessionEdges(body),
     },
     {
       name: "experimental.session.log",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.richLog}/log`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.log", body)
-        const events = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(events) && events.length > 0, "session.log empty")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.richLog}/log` }),
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "session.log empty"),
     },
     {
       name: "experimental.session.message.list",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.transcript}/message`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.message.list", body)
-        const messages = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(messages) && messages.length > 0, "session.message.list empty")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.transcript}/message` }),
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "session.message.list empty"),
     },
     {
       name: "experimental.session.inbox.list",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.inboxWait}/inbox`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.inbox.list", body)
-        const items = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(items) && items.length >= 1, "session.inbox.list expected waiting item")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.inboxWait}/inbox` }),
+      verify: (_s, body) => expect(decodeDataList(body).data.length >= 1, "session.inbox.list empty"),
     },
     {
       name: "experimental.session.permission.list",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.get}/permission`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.permission.list", body)
-        expect(Array.isArray(data.data), "session.permission.list missing data")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.get}/permission` }),
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "experimental.session.form.list",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.get}/form`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.form.list", body)
-        expect(Array.isArray(data.data), "session.form.list missing data")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.get}/form` }),
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "experimental.session.contextUsage",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/session/${fixture.sessions.get}/context/usage`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.session.contextUsage", body)
-        expect("data" in data, "session.contextUsage missing data key")
-      },
+      build: () => ({ method: "GET", path: `/api/experimental/session/${fixture.sessions.get}/context/usage` }),
+      verify: (_s, body) => void decodeContextUsage(body),
     },
     {
       name: "inbox.take",
@@ -383,9 +376,7 @@ export const buildOperations = (
         headers: { [SESSION_HEADER]: `${fixture.sessions.inboxEmpty};process=1` },
         body: JSON.stringify({}),
       }),
-      verify: (status) => {
-        expect(status === 204, `inbox.take expected 204 on empty inbox, got ${status}`)
-      },
+      verify: (status) => expect(status === 204, `inbox.take expected 204, got ${status}`),
     },
     {
       name: "inbox.wait",
@@ -394,10 +385,7 @@ export const buildOperations = (
         path: "/api/inbox/wait",
         headers: { [SESSION_HEADER]: `${fixture.sessions.inboxWait};process=1` },
       }),
-      verify: (_s, body) => {
-        const data = parseJson("inbox.wait", body)
-        expect(data.ready === true, `inbox.wait expected ready=true, got ${body}`)
-      },
+      verify: (_s, body) => expect(decodeInboxWait(body).ready, "inbox.wait expected ready=true"),
     },
     {
       name: "hook.ready",
@@ -407,9 +395,7 @@ export const buildOperations = (
         headers: hookSessionHeader,
         body: JSON.stringify({ harnessSessionId: "bench-hook-conv" }),
       }),
-      verify: (status) => {
-        expect(status === 204 || status === 200, `hook.ready unexpected status ${status}`)
-      },
+      verify: (status) => expect(status === 204 || status === 200, `hook.ready status ${status}`),
     },
     {
       name: "hook.prompt",
@@ -420,9 +406,7 @@ export const buildOperations = (
         contentType: "text/plain",
         body: JSON.stringify({ type: "compaction", running: false }),
       }),
-      verify: (status) => {
-        expect(status === 204 || status === 200, `hook.prompt unexpected status ${status}`)
-      },
+      verify: (status) => expect(status === 204 || status === 200, `hook.prompt status ${status}`),
     },
     {
       name: "hook.executionEnd",
@@ -433,9 +417,7 @@ export const buildOperations = (
         contentType: "text/plain",
         body: JSON.stringify({ type: "noop" }),
       }),
-      verify: (status) => {
-        expect(status === 204 || status === 200, `hook.executionEnd unexpected status ${status}`)
-      },
+      verify: (status) => expect(status === 204 || status === 200, `hook.executionEnd status ${status}`),
     },
     {
       name: "hook.guard",
@@ -450,9 +432,7 @@ export const buildOperations = (
           cwd: fixture.primaryProjectDir,
         }),
       }),
-      verify: (status) => {
-        expect(status === 204 || status === 200, `hook.guard unexpected status ${status}`)
-      },
+      verify: (status) => expect(status === 204 || status === 200, `hook.guard status ${status}`),
     },
     {
       name: "hook.request",
@@ -461,103 +441,65 @@ export const buildOperations = (
         path: "/api/hook/claude/request",
         headers: hookSessionHeader,
         contentType: "text/plain",
-        body: JSON.stringify({
-          type: "settled",
-          tool_name: "Bash",
-          tool_input: { command: "ls -la" },
-        }),
+        body: JSON.stringify({ type: "settled", tool_name: "Bash", tool_input: { command: "ls -la" } }),
       }),
-      verify: (status) => {
-        expect(status === 204 || status === 200, `hook.request unexpected status ${status}`)
-      },
+      verify: (status) => expect(status === 204 || status === 200, `hook.request status ${status}`),
     },
     {
       name: "worktree.list",
       build: () => ({ method: "GET", path: "/api/worktree" }),
       verify: (_s, body) => {
-        const data = parseJson("worktree.list", body)
-        const projects = data.data as ReadonlyArray<{
-          readonly projectId: string
-          readonly worktrees: ReadonlyArray<{ readonly path: string }>
-        }>
-        const primary = projects?.find((p) => p.projectId === fixture.primaryProjectId)
-        expect(
-          primary !== undefined && primary.worktrees.length === fixture.managedWorktrees.length,
-          `worktree.list expected ${fixture.managedWorktrees.length} managed worktrees, got ${JSON.stringify(primary)}`,
-        )
+        const primary = decodeWorktreeList(body).data.find((p) => p.projectId === fixture.primaryProjectId)
+        expect(primary?.worktrees.length === fixture.managedWorktrees.length, "worktree.list mismatch")
       },
     },
     {
       name: "agent.list",
       build: () => ({ method: "GET", path: "/api/agent" }),
-      verify: (_s, body) => {
-        const data = parseJson("agent.list", body)
-        const agents = data.data as ReadonlyArray<{ readonly agentId: string }>
+      verify: (_s, body) =>
         expect(
-          agents?.some((a) => a.agentId === "general"),
-          "agent.list missing general",
-        )
-      },
+          decodeAgentList(body).data.some((a) => a.agentId === "general"),
+          "agent.list",
+        ),
     },
     {
       name: "experimental.agent.outdated",
       build: () => ({ method: "GET", path: "/api/experimental/agent/outdated" }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.agent.outdated", body)
-        expect(Array.isArray(data.data), "agent.outdated missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "harness.list",
       build: () => ({ method: "GET", path: "/api/harness" }),
-      verify: (_s, body) => {
-        const data = parseJson("harness.list", body)
-        const harnesses = data.data as ReadonlyArray<{ readonly harnessId: string }>
+      verify: (_s, body) =>
         expect(
-          harnesses?.some((h) => h.harnessId === "claude"),
-          "harness.list missing claude",
-        )
-      },
+          decodeHarnessList(body).data.some((h) => h.harnessId === "claude"),
+          "harness.list",
+        ),
     },
     {
       name: "harness.get",
       build: () => ({ method: "GET", path: "/api/harness/claude" }),
-      verify: (_s, body) => {
-        const data = parseJson("harness.get", body)
-        expect(data.harnessId === "claude", "harness.get mismatch")
-      },
+      verify: (_s, body) => expect(decodeHarnessInfo(body).harnessId === "claude", "harness.get"),
     },
     {
       name: "plugin.list",
       build: () => ({ method: "GET", path: "/api/plugin" }),
-      verify: (_s, body) => {
-        const data = parseJson("plugin.list", body)
-        expect(Array.isArray(data.data) && data.data.length > 0, "plugin.list empty")
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "plugin.list empty"),
     },
     {
       name: "mcp.list",
       build: () => ({ method: "GET", path: "/api/mcp" }),
-      verify: (_s, body) => {
-        const data = parseJson("mcp.list", body)
-        expect(Array.isArray(data.data), "mcp.list missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "mcp.tools",
       build: () => ({ method: "GET", path: "/api/mcp/tool" }),
-      verify: (_s, body) => {
-        const data = parseJson("mcp.tools", body)
-        expect(Array.isArray(data.data), "mcp.tools missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "mcp.search",
       build: () => ({ method: "GET", path: "/api/mcp/tool/search?query=test" }),
-      verify: (_s, body) => {
-        const data = parseJson("mcp.search", body)
-        expect(Array.isArray(data.data), "mcp.search missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "mcp.add",
@@ -571,32 +513,21 @@ export const buildOperations = (
           body: JSON.stringify({ type: "local", command: ["echo"], disabled: true }),
         }
       },
-      verify: (_s, body, seq) => {
-        const data = parseJson("mcp.add", body)
-        expect(data.name === `bench-mcp-${seq}`, `mcp.add wrong name ${data.name}`)
-      },
+      verify: (_s, body, seq) => expect(decodeMcpServer(body).name === `bench-mcp-${seq}`, "mcp.add mismatch"),
     },
     {
       name: "mcp.remove",
-      build: () => ({
-        method: "DELETE",
-        path: `/api/mcp/server/${takeFrom(mcpCreated, "mcp.remove")}`,
-      }),
+      build: () => ({ method: "DELETE", path: `/api/mcp/server/${takeFrom(mcpCreated, "mcp.remove")}` }),
       afterOperation: async () => {
         const res = await client.call({ method: "GET", path: "/api/mcp" })
-        expect(res.status === 200, "mcp.list after remove failed")
-        const data = parseJson("mcp.remove.verify", res.body)
-        const items = data.data as ReadonlyArray<{ readonly name: string }>
-        expect(items.filter((i) => i.name.startsWith("bench-mcp-")).length === 0, "mcp.remove left servers behind")
+        const left = decodeMcpList(res.body).data.filter((i) => i.name.startsWith("bench-mcp-"))
+        expect(res.status === 200 && left.length === 0, "mcp.remove left servers behind")
       },
     },
     {
       name: "experimental.codemode.declarations",
       build: () => ({ method: "GET", path: "/api/experimental/codemode/declarations" }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.codemode.declarations", body)
-        expect(typeof data.declarations === "string" && data.declarations.length > 100, "codemode.declarations empty")
-      },
+      verify: (_s, body) => expect(decodeDecls(body).declarations.length > 100, "codemode.declarations empty"),
     },
     {
       name: "experimental.codemode.execute",
@@ -606,26 +537,19 @@ export const buildOperations = (
         body: JSON.stringify({ code: "return 1 + 1" }),
       }),
       verify: (_s, body) => {
-        const data = parseJson("experimental.codemode.execute", body)
-        expect(data.outcome === "succeeded" && data.value === 2, `codemode.execute expected value=2, got ${body}`)
+        const data = decodeCodeMode(body)
+        expect(data.outcome === "succeeded" && data.value === 2, "codemode.execute mismatch")
       },
     },
     {
       name: "automation.list",
       build: () => ({ method: "GET", path: "/api/automation" }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.list", body)
-        const list = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(list) && list.length === 20, `automation.list expected 20, got ${list?.length}`)
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length === 20, "automation.list expected 20"),
     },
     {
       name: "automation.get",
       build: () => ({ method: "GET", path: `/api/automation/${fixture.automationGetId}` }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.get", body)
-        expect(data.automationId === fixture.automationGetId, "automation.get mismatch")
-      },
+      verify: (_s, body) => expect(decodeAutomation(body).automationId === fixture.automationGetId, "automation.get"),
     },
     {
       name: "automation.create",
@@ -639,11 +563,7 @@ export const buildOperations = (
           action: { type: "code", codeFile: "bench-auto.js" },
         }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.create", body)
-        expect(typeof data.automationId === "string", "automation.create missing automationId")
-        automationCreated.push(data.automationId as string)
-      },
+      verify: (_s, body) => void automationCreated.push(decodeAutomation(body).automationId),
     },
     {
       name: "automation.update",
@@ -652,56 +572,33 @@ export const buildOperations = (
         path: `/api/automation/${fixture.automationUpdateId}`,
         body: JSON.stringify({ trigger: { type: "every", every: "24 hours" } }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.update", body)
-        expect(data.automationId === fixture.automationUpdateId, "automation.update mismatch")
-      },
+      verify: (_s, body) =>
+        expect(decodeAutomation(body).automationId === fixture.automationUpdateId, "automation.update"),
     },
     {
       name: "automation.pause",
-      build: () => ({
-        method: "POST",
-        path: `/api/automation/${fixture.automationUpdateId}/pause`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.pause", body)
-        expect(data.status === "paused", `automation.pause expected paused, got ${data.status}`)
-      },
+      build: () => ({ method: "POST", path: `/api/automation/${fixture.automationUpdateId}/pause` }),
+      verify: (_s, body) => expect(decodeAutomation(body).status === "paused", "automation.pause"),
     },
     {
       name: "automation.resume",
-      build: () => ({
-        method: "POST",
-        path: `/api/automation/${fixture.automationUpdateId}/resume`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.resume", body)
-        expect(data.status === "active", `automation.resume expected active, got ${data.status}`)
-      },
+      build: () => ({ method: "POST", path: `/api/automation/${fixture.automationUpdateId}/resume` }),
+      verify: (_s, body) => expect(decodeAutomation(body).status === "active", "automation.resume"),
     },
     {
       name: "automation.remove",
-      build: () => ({
-        method: "DELETE",
-        path: `/api/automation/${takeFrom(automationCreated, "automation.remove")}`,
-      }),
+      build: () => ({ method: "DELETE", path: `/api/automation/${takeFrom(automationCreated, "automation.remove")}` }),
       afterOperation: async () => {
         const res = await client.call({ method: "GET", path: "/api/automation" })
-        const data = parseJson("automation.remove.verify", res.body)
-        const items = data.data as ReadonlyArray<{ readonly name: string }>
-        expect(items.filter((a) => a.name.startsWith("bench-tmp-")).length === 0, "automation.remove left rows")
+        const left = decodeAutomationList(res.body).data.filter((a) => a.name.startsWith("bench-tmp-"))
+        expect(left.length === 0, "automation.remove left rows")
       },
     },
     {
       name: "automation.runNow",
-      build: () => ({
-        method: "POST",
-        path: `/api/automation/${fixture.automationRunNowId}/run-now`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("automation.runNow", body)
-        expect(data.automationId === fixture.automationRunNowId, "automation.runNow mismatch")
-      },
+      build: () => ({ method: "POST", path: `/api/automation/${fixture.automationRunNowId}/run-now` }),
+      verify: (_s, body) =>
+        expect(decodeAutomation(body).automationId === fixture.automationRunNowId, "automation.runNow"),
     },
     {
       name: "experimental.workflow.list",
@@ -709,24 +606,18 @@ export const buildOperations = (
         method: "GET",
         path: `/api/experimental/workflow?sessionId=${encodeURIComponent(fixture.sessions.workflowCreator)}`,
       }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.workflow.list", body)
-        const runs = data.data as ReadonlyArray<{ readonly workflowRunId: string }>
+      verify: (_s, body) =>
         expect(
-          runs?.some((r) => r.workflowRunId === fixture.workflowRunId),
-          "workflow.list missing seeded run",
-        )
-      },
+          decodeWorkflowList(body).data.some((r) => r.workflowRunId === fixture.workflowRunId),
+          "workflow.list",
+        ),
     },
     {
       name: "experimental.workflow.get",
-      build: () => ({
-        method: "GET",
-        path: `/api/experimental/workflow/${fixture.workflowRunId}`,
-      }),
+      build: () => ({ method: "GET", path: `/api/experimental/workflow/${fixture.workflowRunId}` }),
       verify: (_s, body) => {
-        const data = parseJson("experimental.workflow.get", body)
-        expect(data.workflowRunId === fixture.workflowRunId && data.status === "completed", "workflow.get mismatch")
+        const run = decodeWorkflow(body)
+        expect(run.workflowRunId === fixture.workflowRunId && run.status === "completed", "workflow.get")
       },
     },
     {
@@ -737,29 +628,17 @@ export const buildOperations = (
         headers: { [SESSION_HEADER]: `${fixture.sessions.workflowCreator};process=1` },
         body: JSON.stringify({ codeFile: "bench-workflow.js" }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.workflow.run", body)
-        expect(typeof data.workflowRunId === "string" && data.status === "running", "workflow.run bad answer")
-      },
+      verify: (_s, body) => expect(decodeWorkflow(body).status === "running", "workflow.run"),
     },
     {
       name: "experimental.workflow.stop",
-      build: () => ({
-        method: "POST",
-        path: `/api/experimental/workflow/${fixture.workflowRunId}/stop`,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.workflow.stop", body)
-        expect(data.workflowRunId === fixture.workflowRunId, "workflow.stop mismatch")
-      },
+      build: () => ({ method: "POST", path: `/api/experimental/workflow/${fixture.workflowRunId}/stop` }),
+      verify: (_s, body) => expect(decodeWorkflow(body).workflowRunId === fixture.workflowRunId, "workflow.stop"),
     },
     {
       name: "integration.list",
       build: () => ({ method: "GET", path: "/api/integration" }),
-      verify: (_s, body) => {
-        const data = parseJson("integration.list", body)
-        expect(Array.isArray(data.data) && data.data.length > 0, "integration.list empty")
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "integration.list empty"),
     },
     {
       name: "integration.connectKey",
@@ -770,11 +649,9 @@ export const buildOperations = (
       }),
       afterOperation: async () => {
         const res = await client.call({ method: "GET", path: "/api/credential" })
-        expect(res.status === 200, `credential list after connectKey returned ${res.status}`)
-        const data = parseJson("integration.connectKey.verify", res.body)
-        const items = data.data as ReadonlyArray<{ readonly id: string; readonly label: string }>
+        expect(res.status === 200, `credential list returned ${res.status}`)
 
-        for (const entry of items) {
+        for (const entry of decodeCredentialList(res.body).data) {
           if (entry.label.startsWith("bench-tmp-")) credentialCreated.push(entry.id)
         }
 
@@ -784,48 +661,30 @@ export const buildOperations = (
     {
       name: "credential.list",
       build: () => ({ method: "GET", path: "/api/credential" }),
-      verify: (_s, body) => {
-        const data = parseJson("credential.list", body)
-        const items = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(items) && items.length >= 2, "credential.list expected seeded credentials")
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length >= 2, "credential.list expected >=2"),
     },
     {
       name: "credential.activate",
-      build: () => ({
-        method: "POST",
-        path: `/api/credential/${fixture.credentialActivateId}/activate`,
-      }),
+      build: () => ({ method: "POST", path: `/api/credential/${fixture.credentialActivateId}/activate` }),
     },
     {
       name: "credential.remove",
-      build: () => ({
-        method: "DELETE",
-        path: `/api/credential/${takeFrom(credentialCreated, "credential.remove")}`,
-      }),
+      build: () => ({ method: "DELETE", path: `/api/credential/${takeFrom(credentialCreated, "credential.remove")}` }),
       afterOperation: async () => {
         const res = await client.call({ method: "GET", path: "/api/credential" })
-        const data = parseJson("credential.remove.verify", res.body)
-        const items = data.data as ReadonlyArray<{ readonly label: string }>
-        expect(items.filter((i) => i.label.startsWith("bench-tmp-")).length === 0, "credential.remove left rows")
+        const left = decodeCredentialList(res.body).data.filter((i) => i.label.startsWith("bench-tmp-"))
+        expect(left.length === 0, "credential.remove left rows")
       },
     },
     {
       name: "secret.list",
       build: () => ({ method: "GET", path: "/api/secret" }),
-      verify: (_s, body) => {
-        const data = parseJson("secret.list", body)
-        const items = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(items) && items.length >= 5, "secret.list expected >=5 secrets")
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length >= 5, "secret.list expected >=5"),
     },
     {
       name: "secret.get",
       build: () => ({ method: "GET", path: "/api/secret/bench-secret-1" }),
-      verify: (_s, body) => {
-        const data = parseJson("secret.get", body)
-        expect(data.name === "bench-secret-1", "secret.get mismatch")
-      },
+      verify: (_s, body) => expect(decodeSecret(body).name === "bench-secret-1", "secret.get"),
     },
     {
       name: "secret.set",
@@ -839,21 +698,15 @@ export const buildOperations = (
           body: JSON.stringify({ value: `bench-secret-tmp-${seq}`, description: "bench" }),
         }
       },
-      verify: (status) => {
-        expect(status === 204, `secret.set expected 204, got ${status}`)
-      },
+      verify: (status) => expect(status === 204, `secret.set expected 204, got ${status}`),
     },
     {
       name: "secret.remove",
-      build: () => ({
-        method: "DELETE",
-        path: `/api/secret/${takeFrom(secretCreated, "secret.remove")}`,
-      }),
+      build: () => ({ method: "DELETE", path: `/api/secret/${takeFrom(secretCreated, "secret.remove")}` }),
       afterOperation: async () => {
         const res = await client.call({ method: "GET", path: "/api/secret" })
-        const data = parseJson("secret.remove.verify", res.body)
-        const items = data.data as ReadonlyArray<{ readonly name: string }>
-        expect(items.filter((s) => s.name.startsWith("bench-tmp-")).length === 0, "secret.remove left secrets")
+        const left = decodeSecretList(res.body).data.filter((s) => s.name.startsWith("bench-tmp-"))
+        expect(left.length === 0, "secret.remove left secrets")
       },
     },
     {
@@ -864,13 +717,10 @@ export const buildOperations = (
         body: JSON.stringify({ path: fixture.sampleSecretFile }),
       }),
       verify: (_s, body) => {
-        const data = parseJson("secret.readFile", body)
-        const content = data.content as string
+        const { content } = decodeSecretRead(body)
         expect(
-          typeof content === "string" &&
-            content.includes("<vibest-secret:bench-secret-1>") &&
-            !content.includes("bench-secret-value-0001"),
-          "secret.readFile failed to redact secret",
+          content.includes("<vibest-secret:bench-secret-1>") && !content.includes("bench-secret-value-0001"),
+          "secret.readFile failed to redact",
         )
       },
     },
@@ -890,34 +740,18 @@ export const buildOperations = (
       },
       afterOperation: async () => {
         const written = await fs.readFile(`${secretOutputPrefix}-${lastSecretSlot}.txt`, "utf8")
-        expect(written.includes("TOKEN=bench-secret-value-0001"), "secret.writeFile did not expand secret on disk")
+        expect(written.includes("TOKEN=bench-secret-value-0001"), "secret.writeFile did not expand secret")
       },
     },
     {
       name: "issue.list",
-      build: () => ({
-        method: "GET",
-        path: "/api/issue",
-        headers: primaryProjectHeader,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("issue.list", body)
-        const list = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(list) && list.length > 0, "issue.list empty")
-      },
+      build: () => ({ method: "GET", path: "/api/issue", headers: primaryProjectHeader }),
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "issue.list empty"),
     },
     {
       name: "issue.get",
-      build: () => ({
-        method: "GET",
-        path: `/api/issue/${fixture.issueId}`,
-        headers: primaryProjectHeader,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("issue.get", body)
-        const issue = data.issue as { readonly issueId: string } | undefined
-        expect(issue?.issueId === fixture.issueId && Array.isArray(data.sessions), "issue.get mismatch")
-      },
+      build: () => ({ method: "GET", path: `/api/issue/${fixture.issueId}`, headers: primaryProjectHeader }),
+      verify: (_s, body) => expect(decodeIssueGet(body).issue.issueId === fixture.issueId, "issue.get"),
     },
     {
       name: "issue.create",
@@ -928,9 +762,7 @@ export const buildOperations = (
         body: JSON.stringify({ title: `Bench issue ${seq}` }),
       }),
       verify: (_s, body) => {
-        const data = parseJson("issue.create", body)
-        expect(typeof data.issueId === "string", "issue.create missing issueId")
-        lastCreatedIssueId = data.issueId as string
+        lastCreatedIssueId = decodeIssueInfo(body).issueId
       },
       afterOperation: async () => {
         const res = await client.call({
@@ -938,6 +770,7 @@ export const buildOperations = (
           path: `/api/issue/${lastCreatedIssueId}`,
           headers: mutationProjectHeader,
         })
+
         expect(res.status === 200, "issue.create persisted check failed")
       },
     },
@@ -950,22 +783,14 @@ export const buildOperations = (
         body: JSON.stringify({ status: "in_progress" }),
       }),
       verify: (_s, body) => {
-        const data = parseJson("issue.update", body)
-        expect(data.issueId === fixture.issueId && data.status === "in_progress", "issue.update mismatch")
+        const issue = decodeIssueInfo(body)
+        expect(issue.issueId === fixture.issueId && issue.status === "in_progress", "issue.update")
       },
     },
     {
       name: "attention.list",
-      build: () => ({
-        method: "GET",
-        path: "/api/attention",
-        headers: primaryProjectHeader,
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("attention.list", body)
-        const list = data.data as ReadonlyArray<unknown>
-        expect(Array.isArray(list) && list.length > 0, "attention.list empty")
-      },
+      build: () => ({ method: "GET", path: "/api/attention", headers: primaryProjectHeader }),
+      verify: (_s, body) => expect(decodeDataList(body).data.length > 0, "attention.list empty"),
     },
     {
       name: "attention.open",
@@ -975,11 +800,7 @@ export const buildOperations = (
         headers: mutationProjectHeader,
         body: JSON.stringify({ summary: `Bench attention ${seq}` }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("attention.open", body)
-        expect(typeof data.attentionId === "string", "attention.open missing attentionId")
-        attentionCreated.push(data.attentionId as string)
-      },
+      verify: (_s, body) => void attentionCreated.push(decodeAttentionOpen(body).attentionId),
     },
     {
       name: "attention.resolve",
@@ -989,11 +810,8 @@ export const buildOperations = (
         headers: mutationProjectHeader,
         body: JSON.stringify({ attentionId: takeFrom(attentionCreated, "attention.resolve") }),
       }),
-      verify: (_s, body) => {
-        const data = parseJson("attention.resolve", body)
-        const items = data.data as ReadonlyArray<{ readonly resolvedAt?: number | null }>
-        expect(typeof items?.[0]?.resolvedAt === "number", `attention.resolve expected resolvedAt, got ${body}`)
-      },
+      verify: (_s, body) =>
+        expect(decodeAttentionResolve(body).data[0]?.resolvedAt !== null, "attention.resolve expected resolvedAt"),
     },
     {
       name: "experimental.attention.ui",
@@ -1002,25 +820,17 @@ export const buildOperations = (
         path: `/api/experimental/attention/${fixture.attentionUiId}/ui`,
         headers: primaryProjectHeader,
       }),
-      verify: (_s, body) => {
-        expect(body.includes("Approve release?"), "attention.ui missing compiled text")
-      },
+      verify: (_s, body) => expect(body.includes("Approve release?"), "attention.ui missing compiled text"),
     },
     {
       name: "experimental.usage.list",
       build: () => ({ method: "GET", path: "/api/experimental/usage" }),
-      verify: (_s, body) => {
-        const data = parseJson("experimental.usage.list", body)
-        expect(Array.isArray(data.data), "usage.list missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "environment.list",
       build: () => ({ method: "GET", path: "/api/environment" }),
-      verify: (_s, body) => {
-        const data = parseJson("environment.list", body)
-        expect(Array.isArray(data.data), "environment.list missing data")
-      },
+      verify: (_s, body) => void decodeDataList(body),
     },
     {
       name: "fs.read",
@@ -1028,9 +838,7 @@ export const buildOperations = (
         method: "GET",
         path: `/api/fs/read?location[project]=${encodeURIComponent(fixture.primaryProjectId)}&path=${encodeURIComponent("src/file-00.ts")}`,
       }),
-      verify: (_s, body) => {
-        expect(body.includes("MODULE_0"), "fs.read missing file content")
-      },
+      verify: (_s, body) => expect(body.includes("MODULE_0"), "fs.read missing file content"),
     },
     {
       name: "fs.find",
@@ -1038,23 +846,12 @@ export const buildOperations = (
         method: "GET",
         path: `/api/fs/find?location[project]=${encodeURIComponent(fixture.primaryProjectId)}&query=file`,
       }),
-      verify: (_s, body) => {
-        const data = parseJson("fs.find", body)
-        const hits = data.data as ReadonlyArray<string>
-        expect(Array.isArray(hits) && hits.length >= 40, `fs.find expected >=40 matches, got ${hits?.length}`)
-      },
+      verify: (_s, body) => expect(decodeDataList(body).data.length >= 40, "fs.find expected >=40 matches"),
     },
     {
       name: "web.open",
-      build: () => ({
-        method: "POST",
-        path: "/api/web",
-        body: JSON.stringify({ next: "/" }),
-      }),
-      verify: (_s, body) => {
-        const data = parseJson("web.open", body)
-        expect(typeof data.url === "string" && data.url.startsWith("http"), "web.open missing url")
-      },
+      build: () => ({ method: "POST", path: "/api/web", body: JSON.stringify({ next: "/" }) }),
+      verify: (_s, body) => expect(decodeWebOpen(body).url.startsWith("http"), "web.open missing url"),
     },
   ]
 }

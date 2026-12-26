@@ -4,12 +4,46 @@ import os from "node:os"
 import path from "node:path"
 import util from "node:util"
 
-import { buildOperations, type ApiClient, type OperationDef, type RequestSpec } from "./operations.ts"
+import { Schema } from "effect"
+
+import {
+  copyDirectory,
+  decodeFixture,
+  PROTOCOL_HEADER,
+  rssBytes,
+  seedSecretsThroughServer,
+  SESSION_HEADER,
+  startServer,
+  unixRequest,
+} from "./harness.ts"
+import { buildOperations, type ApiClient, type OperationDef } from "./operations.ts"
 import type { BenchFixture } from "./seed.ts"
 import { mib, quantile, spread } from "./stats.ts"
 
-const PROTOCOL_HEADER = "vibest-protocol"
-const SESSION_HEADER = "vibest-session-id"
+const decodeWorkflowStart = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ workflowRunId: Schema.String, status: Schema.String })),
+)
+
+const decodeWorkflowDone = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      status: Schema.String,
+      output: Schema.optional(Schema.Struct({ ok: Schema.optional(Schema.Boolean) })),
+    }),
+  ),
+)
+
+const decodeAgentList = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schema.Struct({ agentId: Schema.String })) })),
+)
+
+const decodeCodeMode = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ value: Schema.optional(Schema.Unknown) })),
+)
+
+const decodeMcpTools = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schema.Struct({ name: Schema.String })) })),
+)
 
 interface LatencySummary {
   readonly p50: number
@@ -108,231 +142,6 @@ interface BenchOutput {
       readonly concurrentP95: ReturnType<typeof spread>
     }>
   }
-}
-
-const rssBytes = (pid: number): number => {
-  const proc = Bun.spawnSync({ cmd: ["ps", "-p", String(pid), "-o", "rss="] })
-
-  if (proc.exitCode !== 0) throw new Error(`memory sample failed: ps exited ${proc.exitCode} for pid ${pid}`)
-  const kib = Number(proc.stdout.toString().trim())
-
-  if (!Number.isFinite(kib) || kib <= 0)
-    throw new Error(`memory sample failed: unexpected rss for pid ${pid}: ${proc.stdout.toString()}`)
-
-  return kib * 1024
-}
-
-const serverEnv = (dirs: {
-  readonly vibestHome: string
-  readonly homeDir: string
-  readonly tmpDir: string
-  readonly zdotDir: string
-  readonly ceilingDir: string
-}) => ({
-  HOME: dirs.homeDir,
-  VIBEST_HOME: dirs.vibestHome,
-  TMPDIR: dirs.tmpDir,
-  ZDOTDIR: dirs.zdotDir,
-  SHELL: "/bin/sh",
-  PATH: "/usr/bin:/bin",
-  LANG: "C.UTF-8",
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CEILING_DIRECTORIES: dirs.ceilingDir,
-})
-
-const unixRequest = (
-  agent: http.Agent,
-  socketPath: string,
-  protocol: number | undefined,
-  spec: RequestSpec,
-): Promise<{ readonly status: number; readonly body: string }> =>
-  new Promise((resolve, reject) => {
-    const headers: http.OutgoingHttpHeaders = {
-      ...(protocol !== undefined && { [PROTOCOL_HEADER]: String(protocol) }),
-      ...spec.headers,
-    }
-
-    if (spec.body !== undefined) {
-      headers["content-type"] = spec.contentType ?? "application/json"
-      headers["content-length"] = String(Buffer.byteLength(spec.body))
-    }
-
-    const req = http.request(
-      {
-        agent,
-        socketPath,
-        method: spec.method,
-        path: spec.path,
-        headers,
-      },
-      (res) => {
-        const chunks: Array<Buffer> = []
-        res.on("data", (chunk: Buffer) => chunks.push(chunk))
-        res.on("end", () => {
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") })
-        })
-      },
-    )
-
-    req.on("error", reject)
-
-    if (spec.body !== undefined) req.write(spec.body)
-    req.end()
-  })
-
-const startServer = async (
-  repoRoot: string,
-  dirs: {
-    readonly vibestHome: string
-    readonly homeDir: string
-    readonly tmpDir: string
-    readonly zdotDir: string
-    readonly ceilingDir: string
-  },
-) => {
-  await Promise.all([
-    fs.mkdir(dirs.tmpDir, { recursive: true, mode: 0o700 }),
-    fs.mkdir(dirs.zdotDir, { recursive: true, mode: 0o700 }),
-  ])
-
-  const entry = path.join(repoRoot, "e2e", "src", "memory", "probed-vibestd.ts")
-  const socketPath = path.join(dirs.vibestHome, "vibest.sock")
-
-  if (Buffer.byteLength(socketPath) >= 100) {
-    throw new Error(`unix socket path too long (${Buffer.byteLength(socketPath)} bytes): ${socketPath}`)
-  }
-
-  const startedAt = performance.now()
-
-  const proc = Bun.spawn([process.execPath, entry], {
-    cwd: repoRoot,
-    env: serverEnv(dirs),
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-
-  const stderrChunks: Array<string> = []
-  void new Response(proc.stderr).text().then((text) => stderrChunks.push(text))
-
-  const probeAgent = new http.Agent({ keepAlive: false })
-  let protocol = 0
-  let startupMs = 0
-
-  try {
-    const deadline = Date.now() + 30_000
-
-    while (Date.now() < deadline) {
-      if (proc.exitCode !== null) {
-        await Bun.sleep(50)
-        throw new Error(`vibestd exited early with ${proc.exitCode}: ${stderrChunks.join("")}`)
-      }
-
-      try {
-        const res = await unixRequest(probeAgent, socketPath, undefined, { method: "GET", path: "/api/server/ping" })
-
-        if (res.status === 200) {
-          startupMs = performance.now() - startedAt
-          const parsed = JSON.parse(res.body) as { readonly protocol?: number }
-
-          if (typeof parsed.protocol !== "number" || parsed.protocol <= 0) {
-            throw new Error(`invalid ping response: ${res.body}`)
-          }
-
-          protocol = parsed.protocol
-          break
-        }
-      } catch {}
-
-      await Bun.sleep(5)
-    }
-  } finally {
-    probeAgent.destroy()
-  }
-
-  if (protocol === 0) {
-    proc.kill("SIGKILL")
-    await proc.exited
-    throw new Error(`vibestd did not answer ping within 30s: ${stderrChunks.join("")}`)
-  }
-
-  const stop = async () => {
-    if (proc.exitCode !== null) return
-    proc.kill("SIGTERM")
-    const exited = await Promise.race([proc.exited.then(() => true), Bun.sleep(10_000).then(() => false)])
-
-    if (!exited) {
-      proc.kill("SIGKILL")
-      await proc.exited
-    }
-  }
-
-  return { proc, pid: proc.pid, socketPath, protocol, startupMs, stop }
-}
-
-const seedSecretsThroughServer = async (
-  repoRoot: string,
-  templateDirs: {
-    readonly vibestHome: string
-    readonly homeDir: string
-    readonly tmpDir: string
-    readonly zdotDir: string
-    readonly ceilingDir: string
-  },
-  fixture: BenchFixture,
-) => {
-  const srv = await startServer(repoRoot, templateDirs)
-  const agent = new http.Agent({ keepAlive: true, maxSockets: 4 })
-
-  try {
-    for (let i = 1; i <= 5; i++) {
-      const res = await unixRequest(agent, srv.socketPath, srv.protocol, {
-        method: "PUT",
-        path: `/api/secret/bench-secret-${i}`,
-        body: JSON.stringify({
-          value: `bench-secret-value-${String(i).padStart(4, "0")}`,
-          description: `Benchmark secret ${i}`,
-        }),
-      })
-
-      if (res.status < 200 || res.status >= 300) {
-        throw new Error(`seed secret ${i} failed with ${res.status}: ${res.body}`)
-      }
-    }
-
-    for (const [integration, key, label] of [
-      ["openai", "sk-bench-primary-0001", "Bench OpenAI Primary"],
-      ["anthropic", "sk-ant-bench-primary-0001", "Bench Anthropic Primary"],
-    ] as const) {
-      const res = await unixRequest(agent, srv.socketPath, srv.protocol, {
-        method: "POST",
-        path: `/api/integration/${integration}/connect/key`,
-        body: JSON.stringify({ key, label }),
-      })
-
-      if (res.status < 200 || res.status >= 300) {
-        throw new Error(`seed credential ${integration} failed with ${res.status}: ${res.body}`)
-      }
-    }
-
-    const listed = await unixRequest(agent, srv.socketPath, srv.protocol, { method: "GET", path: "/api/credential" })
-
-    if (listed.status !== 200) throw new Error(`seed credential list failed with ${listed.status}`)
-    const parsed = JSON.parse(listed.body) as {
-      readonly data: ReadonlyArray<{ readonly id: string; readonly label: string }>
-    }
-    const primary = parsed.data.find((entry) => entry.label === "Bench OpenAI Primary")
-
-    if (!primary) throw new Error("seeded primary credential not found")
-    fixture.credentialActivateId = primary.id
-  } finally {
-    agent.destroy()
-    await srv.stop()
-  }
-
-  await fs.rm(path.join(templateDirs.vibestHome, "vibestd.log"), { force: true })
-  await fs.rm(path.join(templateDirs.vibestHome, "vibestd.json"), { force: true })
-  await fs.rm(path.join(templateDirs.vibestHome, "vibest.sock"), { force: true })
 }
 
 const openEventStream = (socketPath: string, protocol: number, matcher: RegExp, streamPath = "/api/event") =>
@@ -526,9 +335,9 @@ const measureWorkflowLifecycle = async (
       throw new Error(`workflow lifecycle run failed with ${res.status}: ${res.body}`)
     }
 
-    const parsed = JSON.parse(res.body) as { readonly workflowRunId?: string; readonly status?: string }
+    const parsed = decodeWorkflowStart(res.body)
 
-    if (typeof parsed.workflowRunId !== "string" || parsed.status !== "running") {
+    if (parsed.status !== "running") {
       throw new Error(`workflow lifecycle unexpected start answer: ${res.body}`)
     }
 
@@ -597,7 +406,7 @@ const measureWorkflowLifecycle = async (
       const check = await client.call({ method: "GET", path: `/api/experimental/workflow/${lastId}` })
 
       if (check.status !== 200) throw new Error(`workflow verify get failed: ${check.status}`)
-      const run = JSON.parse(check.body) as { readonly status?: string; readonly output?: { readonly ok?: boolean } }
+      const run = decodeWorkflowDone(check.body)
 
       if (run.status !== "completed" || run.output?.ok !== true) {
         throw new Error(`workflow ${lastId} did not complete with expected output: ${check.body}`)
@@ -671,25 +480,28 @@ const measurePackedStart = async (
       const yamlAgentMs = performance.now() - yamlStart
 
       if (agentRes.status !== 200) throw new Error(`packed agent.list failed: ${agentRes.status}`)
-      const agents = (JSON.parse(agentRes.body) as { readonly data: ReadonlyArray<{ readonly agentId: string }> }).data
+      const agents = decodeAgentList(agentRes.body).data
 
       if (!agents.some((a) => a.agentId === "bench-agent")) {
         throw new Error(`packed start did not load YAML agent bench-agent: ${agentRes.body.slice(0, 300)}`)
       }
 
       const scriptStart = performance.now()
+
       const scriptRes = await unixRequest(agent, srv.socketPath, srv.protocol, {
         method: "POST",
         path: "/api/experimental/codemode/execute",
         body: JSON.stringify({ code: "return 2 + 2" }),
       })
+
       const firstScriptMs = performance.now() - scriptStart
 
-      if (scriptRes.status !== 200 || (JSON.parse(scriptRes.body) as { readonly value?: unknown }).value !== 4) {
+      if (scriptRes.status !== 200 || decodeCodeMode(scriptRes.body).value !== 4) {
         throw new Error(`packed codemode.execute failed (${scriptRes.status}): ${scriptRes.body}`)
       }
 
       const mcpStart = performance.now()
+
       const addRes = await unixRequest(agent, srv.socketPath, srv.protocol, {
         method: "PUT",
         path: "/api/mcp/server/bench-live",
@@ -713,10 +525,11 @@ const measurePackedStart = async (
         method: "GET",
         path: "/api/mcp/tool?server=bench-live",
       })
+
       const firstMcpMs = performance.now() - mcpStart
 
       if (toolsRes.status !== 200) throw new Error(`packed mcp.tools failed (${toolsRes.status}): ${toolsRes.body}`)
-      const tools = (JSON.parse(toolsRes.body) as { readonly data: ReadonlyArray<{ readonly name: string }> }).data
+      const tools = decodeMcpTools(toolsRes.body).data
 
       if (!tools.some((t) => t.name === "bench_ping")) {
         throw new Error(`packed mcp.tools missing bench_ping: ${toolsRes.body}`)
@@ -797,11 +610,6 @@ const measureOperation = async (
   }
 }
 
-const copyDirectory = async (src: string, dest: string) => {
-  await fs.rm(dest, { recursive: true, force: true })
-  await fs.cp(src, dest, { recursive: true })
-}
-
 const gitCommit = (repoRoot: string) =>
   Bun.spawnSync({ cmd: ["git", "rev-parse", "--short", "HEAD"], cwd: repoRoot })
     .stdout.toString()
@@ -837,6 +645,7 @@ const main = async () => {
   const concurrency = Number(values.concurrency)
   const quietMs = Number(values["quiet-ms"])
   const filter = values.filter ? new RegExp(values.filter) : undefined
+
   const workParent = path.resolve(
     values["work-dir"] ?? path.join(os.homedir(), "Library", "Caches", "vibest-team", "bench"),
   )
@@ -849,7 +658,7 @@ const main = async () => {
 
   if (values["from-seed"]) {
     seedDir = path.resolve(values["from-seed"])
-    fixture = JSON.parse(await fs.readFile(path.join(seedDir, "fixture.json"), "utf8")) as BenchFixture
+    fixture = { ...decodeFixture(await fs.readFile(path.join(seedDir, "fixture.json"), "utf8")) }
   } else {
     const created = await fs.mkdtemp(path.join(workParent, "s"))
     seedDir = created
