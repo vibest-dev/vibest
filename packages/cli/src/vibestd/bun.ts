@@ -61,6 +61,7 @@ export const platformNode = LayerNode.make({ name: "@vibest/cli/Platform", layer
 
 export const replacements: LayerNode.Replacements = [
   PlatformNode.fileSystem.replace(platformNode),
+  PlatformNode.fileExecutable.replace(platformNode),
   PlatformNode.path.replace(platformNode),
   PlatformNode.digest.replace(platformNode),
   PlatformNode.secureRandom.replace(platformNode),

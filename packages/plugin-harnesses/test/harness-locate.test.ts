@@ -1,5 +1,8 @@
+import fs from "node:fs/promises"
+
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
@@ -7,7 +10,16 @@ import { pi } from "@vibest/plugin-harnesses"
 import { VibestCommand } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 
-describe("Harness.available runs the PATH lookup through /bin/sh", () => {
+const fileExecutable = Layer.succeed(PlatformNode.FileExecutable, (file) =>
+  Effect.promise(() =>
+    fs.access(file, fs.constants.X_OK).then(
+      () => true,
+      () => false,
+    ),
+  ),
+)
+
+describe("Harness.available checks regular executable files on PATH via X_OK", () => {
   it.effect(
     "a harness is available only through a file on PATH this user may execute, not a plain file, a directory or a file executable only by others",
     () =>
@@ -23,6 +35,7 @@ describe("Harness.available runs the PATH lookup through /bin/sh", () => {
               Layer.provide(memoryBus),
               Layer.provide(harnessesLayer([pi])),
               Layer.provide(BunServices.layer),
+              Layer.provide(fileExecutable),
               Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),
               Layer.provide(
                 ConfigProvider.layer(

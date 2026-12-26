@@ -11,6 +11,12 @@ import type { DatabaseOpenFailed, SchemaMismatch } from "../database/schema.sql.
 export * as PlatformNode from "./platform.ts"
 
 export const fileSystem = LayerNode.unbound(FileSystem.FileSystem)
+
+export class FileExecutable extends Context.Service<FileExecutable, (path: string) => Effect.Effect<boolean>>()(
+  "@vibest/FileExecutable",
+) {}
+
+export const fileExecutable = LayerNode.unbound(FileExecutable)
 export const path = LayerNode.unbound(Path.Path)
 export const digest = LayerNode.unbound(Digest.Digest)
 export const secureRandom = LayerNode.unbound(SecureRandom.SecureRandom)

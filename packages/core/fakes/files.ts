@@ -1,5 +1,7 @@
 import { ByteSize, Effect, FileSystem, Layer, Option, Stream } from "effect"
 
+import { PlatformNode } from "../src/effect/platform.ts"
+
 export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
   type: "File",
   mtime: Option.some(new Date(mtime)),
@@ -20,17 +22,20 @@ export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
 const noFiles = FileSystem.makeNoop({})
 
 export const pathsLayer = (paths: ReadonlyMap<string, number>, links: ReadonlyMap<string, string> = new Map()) =>
-  FileSystem.layerNoop({
-    exists: (path) => Effect.sync(() => paths.has(path)),
-    realPath: (path) => Effect.sync(() => links.get(path) ?? path),
-    stat: (path) =>
-      Effect.suspend(() => {
-        const mtime = paths.get(path)
+  Layer.mergeAll(
+    FileSystem.layerNoop({
+      exists: (path) => Effect.sync(() => paths.has(path)),
+      realPath: (path) => Effect.sync(() => links.get(path) ?? path),
+      stat: (path) =>
+        Effect.suspend(() => {
+          const mtime = paths.get(path)
 
-        return mtime === undefined ? noFiles.stat(path) : Effect.succeed(fileInfo(mtime))
-      }),
-    makeDirectory: () => Effect.void,
-  })
+          return mtime === undefined ? noFiles.stat(path) : Effect.succeed(fileInfo(mtime))
+        }),
+      makeDirectory: () => Effect.void,
+    }),
+    Layer.succeed(PlatformNode.FileExecutable, (path) => Effect.sync(() => paths.has(path))),
+  )
 
 export interface ReadRange {
   readonly from: number
