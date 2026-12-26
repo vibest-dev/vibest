@@ -51,13 +51,11 @@ export const failureOf = ({ execution }: VibestSession["session"]): string | nul
 export const shownStatus = ({ session, status }: VibestSession): AgentStatus => {
   const live = status === "unknown" && session.state === "running" ? "working" : status
 
-  if (session.needs === undefined) return live
+  if (session.needs === undefined || live === "working" || live === "blocked" || live === "error") return live
 
-  if (session.needs === "answer") return "blocked"
+  if (session.needs !== null && failureOf(session) !== null) return "error"
 
-  if (live === "working" || live === "blocked" || live === "error") return live
-
-  if (session.needs === "look") return failureOf(session) === null ? "done" : "error"
+  if (session.needs === "look") return "done"
 
   return live === "done" ? "idle" : live
 }

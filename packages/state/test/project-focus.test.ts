@@ -80,7 +80,7 @@ describe("focusOf", () => {
 })
 
 describe("a failed agent in the Overview", () => {
-  it("stopped with an error, and why, until it was seen; one with a question still waits for you", () => {
+  it("stopped with an error, and why, until it was seen, also with an open attention item", () => {
     const execution = { executionId: 1, outcome: "failed", summary: "usage limit reached", endedAt: 1 } as const
 
     const lines = (needs: "answer" | "look" | null) =>
@@ -91,7 +91,7 @@ describe("a failed agent in the Overview", () => {
       ).needsYou.map((item) => [item.title, item.detail])
 
     expect(lines("look")).toEqual([["Coordinator stopped with an error", "usage limit reached"]])
-    expect(lines("answer")).toEqual([["Coordinator is waiting for you", ""]])
+    expect(lines("answer")).toEqual(lines("look"))
     expect(lines(null)).toEqual([])
   })
 })
