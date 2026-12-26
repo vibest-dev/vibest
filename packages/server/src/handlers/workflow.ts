@@ -4,6 +4,7 @@ import { Workflow, WorkflowEngine } from "@vibest/core/workflow"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { AgentCaller, Caller } from "@vibest/protocol/middleware"
+import { pageReply, pageRequest } from "@vibest/schema/page"
 import { NoCallingSession } from "@vibest/schema/session"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -29,6 +30,24 @@ export const WorkflowHandler = HttpApiBuilder.group(VibestApi, "server.workflow"
           const code = yield* readCodeFile(caller.projectId, caller.sessionId, codeFile)
 
           return yield* engine.run(caller.sessionId, codeFile, code)
+        }),
+      )
+      .handle("experimental.workflow.list", ({ query: { sessionId, limit, cursor } }) =>
+        Effect.gen(function* () {
+          const caller = yield* Caller
+          const own = Predicate.isTagged(caller, "Session") ? caller.sessionId : undefined
+          const given = sessionId ?? own
+
+          if (given === undefined)
+            return yield* new NoCallingSession({
+              message: "vibest workflow ls without --session lists the calling session's runs; this caller is none",
+              action: "Run `vibest workflow ls --session <id>`.",
+            })
+          const page = yield* pageRequest({ limit, cursor })
+          const creator = yield* sessionStore.resolveSession(given)
+          yield* checks.sessionInOwnProject("workflow.list", creator)
+
+          return pageReply(yield* engine.list(creator, page))
         }),
       )
       .handle("experimental.workflow.get", ({ params }) =>

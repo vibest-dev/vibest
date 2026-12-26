@@ -89,3 +89,10 @@ Such an agent runs until the run has ended, so a limit on running harnesses
 The option `worktree` names an agent of the same script that has had a task: the new agent works in its directory, as
 with `vibest run --worktree`. For an agent without a task the call throws `worktree: "Author" has not started; give it a
 task first`.
+
+## WF10. The runs a session started can be listed
+
+`vibest workflow ls --session <id>` prints the runs of workflows that the session started, newest first, a page at a
+time (`cursor.next`, `--limit`), for the user and for a session of the same project. Without `--session`, an agent gets
+its own runs; the user has to name one. Each run is what `vibest workflow get` prints, without the output of the run and
+of its steps.
