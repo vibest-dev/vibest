@@ -231,6 +231,7 @@ describe("transcript decoders", () => {
       const files = new Map([
         [`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"', Overwrite: "false" })],
       ])
+
       const reader = agyReader(textFiles((path) => files.get(path)))
 
       const written = Effect.gen(function* () {

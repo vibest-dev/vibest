@@ -459,7 +459,7 @@ A message has these parts:
   done, `→` at it, `○` to do, `✕` cancelled), and what the person answered.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
-  as when Pi or agy writes a whole file again.
+  as when Pi writes a whole file, or agy one that may have been there.
 - a picture or a document the person added or a tool returned: its type, name and size in bytes. In a list its `url` is
   empty; the message alone has the content as a data URL.
 - a notice, for a compaction or a record vibest does not know.
