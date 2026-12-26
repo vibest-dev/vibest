@@ -1,0 +1,86 @@
+packages/desktop/features/project/scripts/overview-goes-on-taken-back.json
+  s_e2ae623027207c::t_f9f1903ab2a8f9 1-152
+docs/features/update.md
+  s_e2ae623027207c::t_48cba82ef143e0 53-54
+packages/desktop/features/project/scripts/agent-goes-on-at-the-reset.json
+  s_e2ae623027207c::t_8e131ee41deb2b 1-176
+packages/desktop/features/project/src/agents.rs
+  s_e2ae623027207c::t_d6e6cb0ce38acb 208
+docs/features/desktop.md
+  s_e2ae623027207c::t_bd342f0feb587c 74-75
+packages/desktop/crates/state/src/handoff.rs
+  s_e2ae623027207c::t_3022b4de7c6c65 78-81
+  s_e2ae623027207c::t_d64a45b517fd01 93-151
+  s_e2ae623027207c::t_11eb1d361b12f1 1,4-6
+  s_e2ae623027207c::t_1f99e52a5971ae 63-67
+  s_e2ae623027207c::t_6519644f3a433f 7-9,152-155
+packages/desktop/crates/client/src/store/go_on.rs
+  s_e2ae623027207c::t_3e2c25c3bb2939 1-63
+  s_e2ae623027207c::t_948440d0fe8b4e 64-68
+packages/desktop/crates/client/src/store/mod.rs
+  s_e2ae623027207c::t_f1f46d90afee12 421
+  s_e2ae623027207c::t_a79efe8227242f 273
+  s_e2ae623027207c::t_700b76136a81cb 13
+  s_e2ae623027207c::t_ccd9a47b0f3e89 206-207
+packages/desktop/features/chat/src/line.rs
+  s_e2ae623027207c::t_791550327d9928 87
+packages/desktop/crates/api/src/client/automation.rs
+  s_e2ae623027207c::t_82ccfb3abce42d 18-25
+  s_e2ae623027207c::t_036afe0e4e0fd2 6
+packages/desktop/crates/ui/src/recovery.rs
+  s_e2ae623027207c::t_828149c6ec8509 4,8,12-13,15-23,25-38,40,44-49,55
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_e2ae623027207c::t_01afc1ccc8ffc3 67-69
+packages/desktop/features/project/src/overview.rs
+  s_e2ae623027207c::t_299d3929410451 11
+  s_e2ae623027207c::t_c237af08b73a3d 194
+  s_e2ae623027207c::t_3f3e44b26031a0 162
+  s_e2ae623027207c::t_951361f4bea204 51
+packages/desktop/crates/state/tests/logic/status.rs
+  s_e2ae623027207c::t_47a31e9429f226 4-5
+  s_e2ae623027207c::t_6728f04f57f361 114-167
+  s_e2ae623027207c::t_fb84a8541f9053 2,168-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ea026643de10c8cb28dfe45318a7a01cb1809643",
+  "prompts": {},
+  "sessions": {
+    "s_e2ae623027207c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6c74d1-39d2-4bc8-a6e4-f667373a2384",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01afc1ccc8ffc3": 1,
+    "t_036afe0e4e0fd2": 1,
+    "t_11eb1d361b12f1": 1,
+    "t_1f99e52a5971ae": 1,
+    "t_299d3929410451": 1,
+    "t_3022b4de7c6c65": 1,
+    "t_3e2c25c3bb2939": 1,
+    "t_3f3e44b26031a0": 1,
+    "t_47a31e9429f226": 1,
+    "t_48cba82ef143e0": 1,
+    "t_6728f04f57f361": 1,
+    "t_700b76136a81cb": 1,
+    "t_791550327d9928": 1,
+    "t_828149c6ec8509": 1,
+    "t_82ccfb3abce42d": 1,
+    "t_8e131ee41deb2b": 1,
+    "t_951361f4bea204": 1,
+    "t_a79efe8227242f": 1,
+    "t_bd342f0feb587c": 1,
+    "t_c237af08b73a3d": 1,
+    "t_ccd9a47b0f3e89": 1,
+    "t_d64a45b517fd01": 1,
+    "t_d6e6cb0ce38acb": 1,
+    "t_f1f46d90afee12": 1,
+    "t_f9f1903ab2a8f9": 1
+  }
+}
