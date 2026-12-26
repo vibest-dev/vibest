@@ -13,7 +13,7 @@ import { protocolMismatch } from "@vibest/protocol/protocol"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Option, Schema } from "effect"
+import { Context, Data, Effect, Layer, Option, Schema, Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
@@ -216,8 +216,17 @@ const listener = Layer.unwrap(
 
     const serve = Layer.effectDiscard(
       Effect.gen(function* () {
+        const scope = yield* Effect.scope
         const memoMap = yield* Layer.makeMemoMap
-        const app = yield* HttpRouter.toHttpEffect(apiRoutes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
+
+        const build = HttpRouter.toHttpEffect(apiRoutes).pipe(
+          Effect.provideService(Layer.CurrentMemoMap, memoMap),
+          Scope.provide(scope),
+        )
+
+        const context = yield* Effect.context<Effect.Services<typeof build>>()
+        const getApp = yield* Effect.cached(build.pipe(Effect.setContext(context)))
+        const app = Effect.flatMap(getApp, (built) => built)
         yield* HttpServer.serveEffect(errorResponseLogger(Requests.counted(app)))
       }),
     )
