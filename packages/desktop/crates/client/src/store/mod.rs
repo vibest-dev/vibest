@@ -136,6 +136,8 @@ pub struct Store {
     last_project: Option<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
+    /// The last conversation shown in each project, for Agents beside a plain terminal.
+    last_agent: BTreeMap<String, String>,
     attention: usize,
     automations: usize,
     /// Answered here, hidden until vibestd's list no longer has them.
@@ -227,6 +229,7 @@ impl Store {
             groups: vec![],
             last_project: None,
             project: None,
+            last_agent: BTreeMap::new(),
             attention: 0,
             automations: 0,
             answered: HashSet::new(),
@@ -446,6 +449,7 @@ impl Store {
             .extend(sessions.map(|session| (session.key(), session.title.clone())));
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
         self.statuses
             .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
@@ -469,6 +473,7 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
+                carry(&mut self.last_agent, &from, to);
                 if self.last_project.as_ref() == Some(&from) {
                     self.last_project = Some(to.clone());
                 }
@@ -480,10 +485,14 @@ impl Store {
     }
 
     fn derive_project(&mut self) {
-        self.project = self
-            .group()
-            .zip(self.member())
-            .map(|(group, member)| project::project_data(&self.snapshot, group, member, self.session()));
+        if let Some((group, session)) = self.group().zip(self.session()) {
+            let (key, pane) = (group.key.clone(), pane_of(session));
+            self.last_agent.insert(key, pane);
+        }
+        self.project = self.group().zip(self.member()).map(|(group, member)| {
+            let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
+            project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
+        });
     }
 
     /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
