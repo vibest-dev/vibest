@@ -22,6 +22,7 @@ import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
 import { Icon, type IconName, ICONS } from "./icon.tsx"
 import { StatusDot } from "./marks.tsx"
+import { useOwnText } from "./own-text.ts"
 import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
@@ -780,6 +781,7 @@ export function Field({
   testID?: string
 }) {
   const theme = useTheme()
+  const own = useOwnText(value, onChange)
 
   return (
     <TextInput
@@ -791,7 +793,6 @@ export function Field({
       cursorColor={theme.tint}
       keyboardType={url ? "url" : "default"}
       multiline={multiline}
-      onChangeText={onChange}
       onFocus={onFocus}
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
@@ -800,7 +801,7 @@ export function Field({
       style={[styles.input, type.body, multiline ? styles.inputTall : null, { color: theme.foreground }]}
       testID={testID}
       textContentType={secret ? "password" : url ? "URL" : "none"}
-      value={value}
+      {...own}
     />
   )
 }

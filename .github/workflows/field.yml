@@ -1,0 +1,75 @@
+name: Fast typing
+
+on:
+  push:
+    branches: [walk/phone-field]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node pnpm bun
+          add_shims_to_path: false
+      - run: pnpm install --frozen-lockfile --prefer-offline --filter '@vibest/mobile...'
+      - run: |
+          for which in new old; do
+            [ $which = new ] || cp walk-field/ui-old.tsx apps/vibest-mobile/src/ui.tsx
+            out=$PWD/bundle/$which
+            mkdir -p "$out"
+            (cd apps/vibest-mobile && CI=1 pnpm exec expo export:embed --platform ios --dev false --eager --bytecode --reset-cache --bundle-output "$out/main.jsbundle" --assets-dest "$RUNNER_TEMP/assets-$which")
+          done
+          shasum -a 256 bundle/*/main.jsbundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle
+          path: bundle
+          retention-days: 3
+
+  type:
+    needs: bundle
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: REQUEST=walk-field/request.json bash walk-field/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bundle
+          path: bundle
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51863622890 -R "$GITHUB_REPOSITORY" -n iphone-simulator -D phone
+          for which in new old; do
+            mkdir -p "app/$which"
+            ditto -x -k phone/vibest-simulator.zip "app/$which"
+            app=$(ls -d app/$which/*.app)
+            cp "bundle/$which/main.jsbundle" "$app/main.jsbundle"
+            codesign --force --sign - "$app"
+          done
+      - run: bash walk-field/type.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: typed
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7

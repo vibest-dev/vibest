@@ -1,0 +1,315 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- openLink: vibest://typing?kind=one-value&busy=0
+- extendedWaitUntil:
+    visible: "one-value busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-value-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-own&busy=0
+- extendedWaitUntil:
+    visible: "one-own busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-own-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-plain&busy=0
+- extendedWaitUntil:
+    visible: "one-plain busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-plain-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-value&busy=0
+- extendedWaitUntil:
+    visible: "many-value busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-value-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-own&busy=0
+- extendedWaitUntil:
+    visible: "many-own busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-own-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-plain&busy=0
+- extendedWaitUntil:
+    visible: "many-plain busy 0 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-plain-0
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-value&busy=1
+- extendedWaitUntil:
+    visible: "one-value busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-value-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-own&busy=1
+- extendedWaitUntil:
+    visible: "one-own busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-own-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-plain&busy=1
+- extendedWaitUntil:
+    visible: "one-plain busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: one-plain-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-value&busy=1
+- extendedWaitUntil:
+    visible: "many-value busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-value-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-own&busy=1
+- extendedWaitUntil:
+    visible: "many-own busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-own-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-plain&busy=1
+- extendedWaitUntil:
+    visible: "many-plain busy 1 .*"
+    timeout: 60000
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- takeScreenshot: many-plain-1
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300

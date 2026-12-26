@@ -1,0 +1,111 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn:
+    id: connect-link
+    waitToSettleTimeoutMs: 300
+- inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+- copyTextFrom:
+    id: connect-link
+- assertTrue:
+    condition: ${maestro.copiedText == 'https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0'}
+    optional: true
+- takeScreenshot: link-1
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn:
+    id: connect-link
+    waitToSettleTimeoutMs: 300
+- inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+- copyTextFrom:
+    id: connect-link
+- assertTrue:
+    condition: ${maestro.copiedText == 'https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0'}
+    optional: true
+- takeScreenshot: link-2
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn:
+    id: connect-link
+    waitToSettleTimeoutMs: 300
+- inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+- copyTextFrom:
+    id: connect-link
+- assertTrue:
+    condition: ${maestro.copiedText == 'https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0'}
+    optional: true
+- takeScreenshot: link-3
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn:
+    id: connect-link
+    waitToSettleTimeoutMs: 300
+- inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+- copyTextFrom:
+    id: connect-link
+- assertTrue:
+    condition: ${maestro.copiedText == 'https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0'}
+    optional: true
+- takeScreenshot: link-4
+- runFlow: common/demo.yaml
+- openLink: vibest://new
+- extendedWaitUntil:
+    visible: Start agent
+    timeout: 30000
+- tapOn:
+    id: task
+    waitToSettleTimeoutMs: 300
+- inputText: Look at the list of orders and tell me which of them are late today
+- copyTextFrom:
+    id: task
+- assertTrue:
+    condition: ${maestro.copiedText == 'Look at the list of orders and tell me which of them are late today'}
+    optional: true
+- takeScreenshot: task-1
+- runFlow: common/demo.yaml
+- openLink: vibest://new
+- extendedWaitUntil:
+    visible: Start agent
+    timeout: 30000
+- tapOn:
+    id: task
+    waitToSettleTimeoutMs: 300
+- inputText: Look at the list of orders and tell me which of them are late today
+- copyTextFrom:
+    id: task
+- assertTrue:
+    condition: ${maestro.copiedText == 'Look at the list of orders and tell me which of them are late today'}
+    optional: true
+- takeScreenshot: task-2
+- runFlow: common/demo.yaml
+- openLink: vibest://new
+- extendedWaitUntil:
+    visible: Start agent
+    timeout: 30000
+- tapOn:
+    id: task
+    waitToSettleTimeoutMs: 300
+- inputText: Look at the list of orders and tell me which of them are late today
+- copyTextFrom:
+    id: task
+- assertTrue:
+    condition: ${maestro.copiedText == 'Look at the list of orders and tell me which of them are late today'}
+    optional: true
+- takeScreenshot: task-3
