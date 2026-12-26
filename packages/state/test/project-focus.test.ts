@@ -2,7 +2,7 @@ import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
 import { describe, expect, it } from "vitest"
 
-import { LOCAL, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
+import { environmentOf, LOCAL, MINI, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
 import {
   agentCards,
   focusOf,
@@ -10,9 +10,11 @@ import {
   projectRows,
   type VibestAttention,
   type VibestIssue,
+  waitingAgents,
 } from "../src/project-focus.ts"
 import { projectStatus } from "../src/project-status.ts"
 import type { VibestSession } from "../src/vibest-model.ts"
+import { emptyState } from "../src/watch-state.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
@@ -30,6 +32,51 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
     to: [],
     ...overrides,
   })
+
+it("counts terminal questions and unseen failures once, leaving out failed helpers and offline agents", () => {
+  const ask: VibestAttention = {
+    environmentId: LOCAL,
+    attentionId: "att_1",
+    projectId: "prj_1",
+    sessionId: "listed",
+    issueId: null,
+    summary: "Pick one",
+    ui: null,
+    createdAt: 1,
+    updatedAt: 1,
+    resolvedAt: null,
+  }
+
+  const sessions = [
+    makeSession({ sessionId: "listed", needs: "answer" }),
+    makeSession({ sessionId: "waiting", needs: "answer" }),
+    makeSession({ sessionId: "helper", status: "blocked", parentSessionId: "waiting" }),
+    makeSession({ sessionId: "failure", status: "error" }),
+    makeSession({ sessionId: "seen", status: "error", needs: null }),
+    makeSession({ sessionId: "failed-helper", status: "error", parentSessionId: "waiting" }),
+    makeSession({
+      sessionId: "remote-helper",
+      status: "error",
+      remoteParent: { environmentId: MINI, sessionId: "elsewhere" },
+    }),
+    makeSession({ sessionId: "offline", status: "blocked", environmentId: MINI }),
+    makeSession({ sessionId: "finished", needs: "look", status: "done" }),
+    makeSession({
+      sessionId: "failed-turn",
+      needs: "look",
+      execution: { executionId: 1, outcome: "failed", summary: "Stopped", endedAt: 1 },
+    }),
+  ]
+
+  const state = { ...emptyState(""), sessions, environments: [environmentOf(MINI, "Mini", "unreachable")] }
+
+  expect(waitingAgents(state, [ask]).map(({ session }) => session.sessionId)).toEqual([
+    "waiting",
+    "helper",
+    "failure",
+    "failed-turn",
+  ])
+})
 
 describe("focusOf", () => {
   it("agrees with the project status the sidebar row shows", () => {
