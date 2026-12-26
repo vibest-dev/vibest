@@ -19,6 +19,7 @@ for device in $(jq -r '.devices[] | select(startswith("ip"))' "$REQUEST"); do
   case "$device" in
     iphone-small) type="iPhone SE (3rd generation)" ;;
     iphone-large) type="iPhone 17 Pro Max" ;;
+    ipad-large) type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[].name | select(test("^iPad (Pro|Air) 13"))] | first') ;;
     ipad) type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[].name | select(test("^iPad (Pro|Air) 11"))] | first') ;;
     *) type="iPhone 17" ;;
   esac
