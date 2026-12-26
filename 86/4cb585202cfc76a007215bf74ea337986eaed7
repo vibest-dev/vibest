@@ -1,0 +1,22 @@
+packages/core/src/workflow/store.ts
+  s_4e5a1fd5782d95::t_5f1cd4159795d2 76-79
+packages/core/src/workflow/engine.ts
+  s_4e5a1fd5782d95::t_5fd659f83dbb1d 382-383,399,401-409
+  s_4e5a1fd5782d95::t_6f9c9ce0243797 400,410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "864cb585202cfc76a007215bf74ea337986eaed7",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
