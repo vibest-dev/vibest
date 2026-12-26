@@ -39,6 +39,7 @@ jobs:
           gh run download "$run" -n "${{ matrix.app }}" -D files
           if [ "${{ matrix.part }}" = first ]; then
             gh run download "$run" -n iphone-simulator -D files
+            for part in vibest-darwin-arm64 Vibest.app iphone-simulator; do gh run download 51889181789 -n "$part" -D before; done
             gh release download v0.0.7 -p vibest-darwin-arm64.tar.gz -D released
           fi
           ls -l files

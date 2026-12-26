@@ -75,6 +75,30 @@ for _ in $(seq 100); do rune inspect wait --socket "$SOCKET" --idle --timeout 10
 node first.mjs || wrong=1
 double_click "$folder/Stop.command"
 sleep 10
+
+echo "===== this set over the one before, with an agent of that one"
+new_folder=$folder
+export folder=$HOME/Vibest-trial-before
+cp -R showing/new/. before/
+sh before/place.sh "$folder" before > "$OUT/place-before.txt" 2>&1 || cat "$OUT/place-before.txt"
+double_click "$folder/Start.command"
+sleep 25
+own
+kept=$(agent | tail -1); echo "  agent $kept"
+said "$kept" before || wrong=1
+sh new-files/place.sh "$folder" new-files > "$OUT/place-refused.txt" 2>&1 && fail "it was replaced while it ran" || tail -1 "$OUT/place-refused.txt"
+double_click "$folder/Stop.command"
+sleep 15
+sh new-files/place.sh "$folder" new-files > "$OUT/place-over.txt" 2>&1 || fail "$(tail -5 "$OUT/place-over.txt")"
+ls "$HOME/Backups"/*
+cmp "$folder/app/bin/vibest" "$new_folder/app/bin/vibest" || fail "not the programs of this set"
+double_click "$folder/Start.command"
+sleep 25
+own
+said "$kept" over || wrong=1
+shot 06-over-the-one-before
+double_click "$folder/Stop.command"
+sleep 10
 [ "$installed" = "$(jq -r .pid "$HOME/.vibest/vibestd.json")" ] && kill -0 "$installed" && echo "===== the installed Vibest was not touched" || fail "the installed Vibest has another server"
 for name in Vibest-trial; do cp "$HOME/$name/data/vibest/vibestd.log" "$OUT/$name.log" 2> /dev/null; done
 exit $wrong

@@ -17,6 +17,6 @@ if ! pgrep -f "Simulator.*$devices" > /dev/null; then
   open -n -a Simulator --args -DeviceSetPath "$devices" -CurrentDeviceUDID "$device"
 fi
 sim bootstatus "$device" -b > /dev/null
-sim listapps "$device" | grep -q dev.vibest.mobile || sim install "$device" "$trial/phone/Vibest.app"
+sim install "$device" "$trial/phone/Vibest.app"
 sim launch "$device" dev.vibest.mobile > /dev/null
 echo "The phone app is open. This window can be closed. To end it all: Stop.command"
