@@ -22,6 +22,9 @@ export const afterTurn = <Seen extends AgentSeen>(
   if (seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session)))
     return "idle" as const
 
+  if (seen === "idle" && definition?.idleAfterFailure === true && executionStateOf(session) === "failed")
+    return "error" as const
+
   return seen === "blocked" && blockedByFailure(definition, session) !== undefined ? ("error" as const) : seen
 }
 

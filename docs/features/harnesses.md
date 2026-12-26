@@ -91,7 +91,8 @@ with `agy --conversation`. After `/clear` the session follows the new conversati
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
 within 10 seconds the turn may still be running, so the execution stays open and the command says so. While agy asks
-something in its terminal, Esc only skips the question; Vibest then presses it once more, if the same turn still runs.
+something in its terminal, Esc only skips the question; Vibest then presses it once more, if the same turn still runs. Of
+several questions agy asks at once, Esc skips one, so each needs an interrupt of its own; the last one ends the turn.
 
 When agy's turn left a plan to review, a message the person wrote is typed as their answer to it: `vibest send` from their
 own terminal, a client, or an answer to the listed question ([S96](sessions.md#s96-answering-what-an-agent-asks)). A
@@ -167,7 +168,8 @@ OpenCode's own config or credential files and never signs in.
 OpenCode plugin, the system prompt (the plugin's `systemBase64` option, base64 so OpenCode expands no `{env:…}` or `{file:…}` in it; the plugin appends it to the system prompt of every model request), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
-the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is
+the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit; OpenCode's terminal says `idle` then, and the
+session's status is `error` until the next turn), and is
 interrupted when OpenCode reports it interrupted. `vibest interrupt` presses no key: it reaches the plugin over the session's
 inbox stream, and the plugin calls OpenCode's plain session interrupt for the session it reports to vibestd, so the interrupted
 message stays in OpenCode's history and nothing is put into or taken from the input box; a message sent right after the interrupt

@@ -175,7 +175,8 @@ the runtime owns its connections to its product.
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
   execution. One reading puts the two together, [`SessionLive.afterTurn`](../../packages/core/src/session/live.ts): `working` counts as `idle` once the turn of a
-  harness with `promptStartsTurn` completed, failed or was interrupted. `session.status` and the delivery of messages both read through it; the
+  harness with `promptStartsTurn` completed, failed or was interrupted, and `idle` counts as `error` while the last turn of a
+  harness with `idleAfterFailure` (OpenCode, which reports no error) failed. `session.status` and the delivery of messages both read through it; the
   stored status stays the terminal's. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no

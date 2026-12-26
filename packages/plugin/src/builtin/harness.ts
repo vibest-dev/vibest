@@ -136,6 +136,7 @@ export interface HarnessDefinition {
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
   readonly blockedByFailure?: (screen: string) => boolean
+  readonly idleAfterFailure?: boolean
   readonly unreported?: ReadonlyArray<string>
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
