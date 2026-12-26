@@ -27,12 +27,21 @@ const lineOf = (...statuses: AgentStatus[]) => {
   return line === null ? null : [line.all, line.working, line.needs].filter(Boolean).join(" · ")
 }
 
+const REPORT = "A helper reports"
+
 const todoOf = (...titles: string[]) => {
   const tell = storyteller(new Map())
   const story = storyOf(demoSession(DEMO.release, VIBEST, "Ship 1.4"), "idle")
 
   for (const [n, title] of titles.entries())
-    tellTurn(story, { startedAt: n, said: [{ messageId: n, text: "Go on" }] }, [tell.use("TodoWrite", title, "")])
+    tellTurn(
+      story,
+      {
+        startedAt: n,
+        said: [{ messageId: n, text: "Go on", ...(title === REPORT && { sender: { type: "vibest" } }) }],
+      },
+      [tell.use("TodoWrite", title, "")],
+    )
 
   const todo = openTodo(turnsOf(recorded(story.messages), story.turns, false))
 
@@ -54,6 +63,7 @@ describe("how far a main agent is", () => {
     expect(todoOf("To-dos · Read · 1 of 5", open)).toEqual(["Run the tests", "2 of 5"])
     expect(todoOf(open, "Notes")).toEqual(["Run the tests", "2 of 5"])
     expect(todoOf(open, "To-dos")).toBeNull()
+    expect(todoOf(open, REPORT, REPORT, REPORT)).toEqual(["Run the tests", "2 of 5"])
     expect(todoOf(open, "Notes", "Notes")).toBeNull()
   })
 

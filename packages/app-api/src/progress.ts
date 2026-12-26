@@ -42,14 +42,16 @@ export interface OpenTodo {
 const isTodos = (step: Step): boolean => step.state === "done" && /^To-dos( · |$)/.test(step.title)
 
 export const openTodo = (turns: readonly Turn[]): OpenTodo | null => {
-  const step = turns
-    .slice(-2)
-    .flatMap(({ items }) => items.flatMap((item) => (item.type === "step" && isTodos(item) ? [item] : [])))
-    .at(-1)
+  const items = turns.flatMap((turn) => turn.items)
+  const step = items.filter((item) => item.type === "step" && isTodos(item)).at(-1)
 
-  const [, words, done] = /^To-dos · (.+) · (\d+ of \d+)$/.exec(step?.title ?? "") ?? []
+  if (step?.type !== "step") return null
 
-  return step === undefined || words === undefined || done === undefined ? null : { ref: step.ref, words, done }
+  const later = items.slice(items.indexOf(step))
+  const asked = later.filter((item) => item.type === "message" && item.from.type === "person").length
+  const [, words, done] = /^To-dos · (.+) · (\d+ of \d+)$/.exec(step.title) ?? []
+
+  return asked > 1 || words === undefined || done === undefined ? null : { ref: step.ref, words, done }
 }
 
 export interface TodoLine {
