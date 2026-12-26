@@ -17,6 +17,7 @@ interface Execution {
 type Messages = ReadonlyArray<T.Read>
 
 export type Row = InboxRow & {
+  readonly enqueuedAt: number
   readonly shown: string
   readonly files: ReadonlyArray<typeof T.FilePart.Type>
 }
@@ -143,7 +144,7 @@ const byText =
   (message, rows) => {
     let rest = paragraphs(shownIn(message))
 
-    return rows.filter((row) => {
+    const said = rows.toReversed().filter((row) => {
       const form = paragraphs(formOf(row))
       const place = rest.indexOf(form)
 
@@ -152,7 +153,11 @@ const byText =
 
       return true
     })
+
+    return said.toReversed()
   }
+
+const byId: Recognise = ({ messageIds = [] }, rows) => rows.filter(({ id }) => messageIds.includes(id))
 
 const RECOGNISED: ReadonlyArray<Recognise> = [
   byText(
@@ -171,19 +176,26 @@ export const deliveredIn = (
   const found = new Map<string, ReadonlyArray<Row>>()
   const placed = new Set<Row>()
 
-  for (const recognise of RECOGNISED)
+  const place = (recognise: Recognise, handedTo: (executionId: number) => ReadonlyArray<Row>) => {
     for (const message of messages) {
-      const { executionId } = message.metadata
+      const { executionId, time = Infinity } = message.metadata
 
       if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
-      const steers = handed.get(executionId - 1)?.filter(({ delivery }) => delivery === "steer") ?? []
-      const rows = [...steers, ...(handed.get(executionId) ?? [])].filter((row) => !placed.has(row))
-      const taken = recognise(message, rows)
+
+      const waiting = handedTo(executionId).filter((row) => !placed.has(row) && row.enqueuedAt <= time + ROUNDED_UP)
+
+      const taken = recognise(message, waiting)
 
       if (taken.length === 0) continue
       found.set(message.id, taken)
       taken.forEach((row) => placed.add(row))
     }
+  }
+
+  const handedIn = (executionId: number) => handed.get(executionId) ?? []
+
+  place(byId, (executionId) => [...handedIn(executionId - 1), ...handedIn(executionId)])
+  RECOGNISED.forEach((recognise) => place(recognise, handedIn))
 
   return messages.map(({ id, role, metadata, parts }) => {
     const delivered = found.get(id)?.map(messageOf)

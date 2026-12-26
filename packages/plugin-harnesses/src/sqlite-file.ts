@@ -27,7 +27,7 @@ export const versionIn =
   (file, conversation) =>
     version(conversation).pipe(
       Effect.provide(sqlite(file)),
-      Effect.catchCause(() => Effect.succeed(undefined)),
+      Effect.orElseSucceed(() => undefined),
     )
 
 export const END = Number.MAX_SAFE_INTEGER
@@ -77,8 +77,8 @@ export const openStore =
         ),
       ).pipe(
         Effect.provide(sqlite(file)),
-        Effect.catchCause((cause) =>
-          Effect.as(Effect.logDebug(`a ${store.harness} conversation could not be read`, cause), undefined),
+        Effect.catch((error) =>
+          Effect.as(Effect.logDebug(`a ${store.harness} conversation could not be read`, error), undefined),
         ),
         Effect.map((stretch) => stretch ?? unreadable(store.harness, conversation)),
       )

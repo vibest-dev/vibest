@@ -44,7 +44,11 @@ type Block = typeof Block.Type
 const Data = Schema.Struct({
   text: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
-  metadata: Schema.optional(Schema.Struct({ vibest: Schema.optional(Schema.Json) })),
+  metadata: Schema.optional(
+    Schema.Struct({
+      vibest: Schema.optional(Schema.Struct({ ids: Schema.optional(Schema.Array(Schema.Int)) })),
+    }),
+  ),
   files: Schema.optional(Schema.Array(Stored)),
   time: Schema.optional(Time),
   name: Schema.optional(Schema.String),
@@ -233,7 +237,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   const synthetic = (ref: string, time: number, { text = "", description, metadata }: Data) => {
     if (metadata?.vibest !== undefined) {
       transcript.user(ref, time, [{ type: "text", text: description ?? text }])
-      transcript.given(text)
+      transcript.given(text, metadata.vibest.ids)
     } else if (description !== undefined) transcript.reported(ref, time, description)
   }
 

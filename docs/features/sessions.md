@@ -487,21 +487,24 @@ A list has 50 messages, or `limit`; the end of a turn counts and comes with the 
 reads the older ones, and is absent when there are none. `cursor.previous` reads the last turn again and what came since,
 because a tool's result lands in the message that called it: a message of an id the client has takes its place. When
 nothing was written since and no turn began or ended, it answers no messages and the same cursor, and does not read the
-record. A cursor answers `InvalidCursor` when its record is gone: a new harness session id (Claude's `/clear`), or a last
-turn that is no longer on the active branch (a Claude rewind). So does `cursor.previous` after more than a page of new
-messages. The client then lists again without one, and its view starts over. A partial last line is left out until it
-ends. The cursor carries what tells that nothing is new: how far the turns and deliveries of the session were, and the
-size of the file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the id of the newest root (Grok).
+record. While a command that agy started in an earlier turn of the page still runs, it reads from that turn on. A cursor
+answers `InvalidCursor` when its record is gone: a new harness session id (Claude's `/clear`), or a last turn that is no
+longer on the active branch (a Claude rewind). So does `cursor.previous` when it would answer more than `limit` messages,
+or more than 50 with a smaller `limit`. The client then lists again without one, and its view starts over. A partial last
+line is left out until it ends. The cursor carries what tells that nothing is new: how far the turns and deliveries of
+the session were, and the size of the file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the
+id of the newest root (Grok).
 
-`session.message.updated` on the event stream says that the messages changed. vibestd looks at the same marks at each
-hook report (a prompt, a tool call, a turn end, a new harness session id), and every half second while the turn runs and
-until two seconds after it, and sends the event once for what it finds. A client that missed one misses nothing: it reads
-with the `cursor.previous` it has. What a person does in the terminal between two turns without a hook, such as
-`!git status`, comes with the next report.
+`session.message.updated` says that the messages changed. It comes on `event.subscribe` with the session's `sessionId`,
+for the user only, as the text while it is written does (S97), and on no other stream: once when the stream opens and
+once for each change, also one that a person made in the terminal between two turns. While such a stream is open vibestd
+looks at the same marks every half second; while none is, it does not look. A client that missed one misses nothing: it
+reads with the `cursor.previous` it has.
 
 A read costs what it answers, however long the file: a list is read backwards from the end or from its cursor until the
-turns it shows are complete, `cursor.previous` from its byte offset on, and one message from its line to the end of its
-turn. Lines that are no part of a conversation (Claude's file history snapshots) are passed over unread.
+turns it shows are complete, `cursor.previous` from its byte offset on, and one message from its line to the next message.
+A list keeps no picture and no long output of the lines it reads. Lines that are no part of a conversation (Claude's file
+history snapshots) are passed over unread.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
