@@ -244,11 +244,16 @@ export const compare = (
 
   const [old, present] = [names(was), names(now)]
 
+  const next = new Map(
+    differences.flatMap(({ token, now: value }) => (token.stance === "follows" ? [[token.name, value] as const] : [])),
+  )
+
   return {
     changed: differences.flatMap(({ token, now: value }) => {
-      const ours = resolved(all, token)
+      const pointed = target(all, token)
+      const ours = pointed ? (next.get(pointed.name) ?? pointed.text) : token.text
 
-      return token.stance === "follows" && ours !== value ? [{ token, was: ours, now: value }] : []
+      return token.stance === "follows" && ours !== value ? [{ token, was: resolved(all, token), now: value }] : []
     }),
     differing: differences.filter(
       ({ token, was: before, now: value }) => token.stance === "differs" && before !== value,
@@ -258,7 +263,7 @@ export const compare = (
   }
 }
 
-const written = (all: Tokens, token: Token, value: string) => {
+const written = (all: Tokens, next: ReadonlyMap<string, string>, token: Token, value: string) => {
   if (token.path[0] === "typography") {
     const [size, line] = value.split("/")
     const fields = { ...token.fields, fontSize: size, lineHeight: line }
@@ -272,8 +277,10 @@ const written = (all: Tokens, token: Token, value: string) => {
   const group = pointed?.path.slice(0, -1).join(".")
 
   const other = [...all.values()].find(
-    ({ path, text, fields }) =>
-      path.slice(0, -1).join(".") === group && text === value && fields.fontWeight === pointed?.fields.fontWeight,
+    (one) =>
+      one.path.slice(0, -1).join(".") === group &&
+      (next.get(one.name) ?? one.text) === value &&
+      one.fields.fontWeight === pointed?.fields.fontWeight,
   )
 
   if (other) return `"{${other.name}}"`
@@ -285,11 +292,13 @@ const written = (all: Tokens, token: Token, value: string) => {
 
 export const takeOver = (design: string, { changed }: Comparison, revision: string) => {
   const all = tokens(design)
+  const next = new Map(changed.map(({ token, now }) => [token.name, now]))
 
   return [...changed]
     .sort((a, b) => b.token.range[0] - a.token.range[0])
     .reduce(
-      (text, { token, now }) => text.slice(0, token.range[0]) + written(all, token, now) + text.slice(token.range[1]),
+      (text, { token, now }) =>
+        text.slice(0, token.range[0]) + written(all, next, token, now) + text.slice(token.range[1]),
       design,
     )
     .replace(/^coss: .+$/m, `coss: ${revision}`)
