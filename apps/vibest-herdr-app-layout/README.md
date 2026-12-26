@@ -9,8 +9,10 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   shows as one project.
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
-  project's last conversation shows its start page.
-- **The middle**: the conversation's terminal, or the project start page where you pick a harness.
+  project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
+  helper started from another computer counts under its starter.
+- **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
+  in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
@@ -18,12 +20,26 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
 
+The number beside Attention is its open items plus the agents that wait for you; the Dock icon shows it too.
+
+**Changes** has the files beside the diff: drag the edge to make their list wider, or hide it with the button in the
+header. A click on a group's heading folds it. Long lines wrap. Below them, a message commits what is staged, or
+every change when nothing is. When git refuses, the panel shows what git said.
+The button under it is the next step, up to the pull request: "Commit, push and open a pull request", "Push", or the
+pull request that has it all. It asks the agent that works in that folder, or opens the start page of a new one with
+the task. A repository without a remote has no such button.
+
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
-machine's GitHub CLI (`gh`) while the tab is visible. Click a row to open the pull request in a panel tab. The layout
-never asks for a token or changes a pull request. The interface never shows vibest's raw error text.
+machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
+are, what blocks the merge and which agent works on the branch. Click a row to open the pull request in a panel tab,
+where Changes shows its diff. Under its branches stands the one next step: "Ready for review", "Fix the failing
+checks", "Resolve the conflicts", "Address the review" or "Merge", or what it waits for. Merge asks once. "Follow until
+merged" has an agent watch it, and "Start an agent" opens the start page with the pull request as its task. The layout
+changes a pull request only on such a click and never asks for a token. The interface never shows
+vibest's raw error text.
 
 ## Keyboard shortcuts (macOS)
 
@@ -101,7 +117,7 @@ a filled background. The file toolbar and explorer use one theme-coloured hairli
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
-`vibest-new-menu` and `vibest-panel-menu` are overlays the other mods open.
+`vibest-new-menu`, `vibest-panel-menu` and `vibest-handoff` are overlays the other mods open.
 
 ## Mods
 
@@ -176,11 +192,22 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once.
 
+Attention lists open items and agents waiting in their terminals, newest first within each project. Select an agent to read its question, plan or permission request and open its session to answer. Failed helpers stay with their starters.
+
+Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
+form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
+see **Closed elsewhere** and leave or choose another item.
+
+Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
+how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
+
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
-open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues.
+open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
+**New issue** to create one from a title. Issue links in Attention, Overview and Agents reveal the card, and a pull
+request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.

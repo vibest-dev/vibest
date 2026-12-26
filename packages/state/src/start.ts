@@ -1,5 +1,33 @@
 import { harnessProblem } from "./harness-list.ts"
+import type { StartTask } from "./project-page.ts"
 import type { VibestHarness } from "./vibest-model.ts"
+
+export const issueTask = (number: number, title: string): Pick<StartTask, "name" | "words"> => ({
+  name: `I-${number} ${title}`,
+  words: `Work on I-${number}: ${title}\n`,
+})
+
+export const pullTask = (number: string | number, title: string, branch: string): StartTask => ({
+  name: `#${number} ${title}`,
+  words: `Work on pull request #${number}: ${title}\nStart from its branch, ${branch}, in a worktree of its own.\n`,
+})
+
+export const branchTask = (branch: string): StartTask => ({
+  name: branch,
+  words: `Work on the branch ${branch}, in a worktree of its own.\n`,
+})
+
+export const withTask = (draft: string, before: string | null, task: string): string => {
+  const typed = (before === null ? draft : draft.replace(before.trimEnd(), "")).trim()
+
+  return typed === "" ? task : `${typed}\n\n${task}`
+}
+
+export const stillNames = (text: string, task: StartTask): boolean => {
+  const what = task.name.split(" ")[0]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+  return new RegExp(`(?<![A-Za-z0-9-])${what}(?![A-Za-z0-9-])`).test(text)
+}
 
 export const usable = (harness: VibestHarness): boolean => harnessProblem(harness.availability) === ""
 

@@ -3,7 +3,9 @@ import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
 import { LOCAL, MINI, environmentOf, issueOf, projectOf, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
+import { revealIssue } from "../src/issues.ts"
 import {
+  agentRows,
   artifactFile,
   artifactRelPath,
   environmentNote,
@@ -17,10 +19,12 @@ import {
   steadyAgents,
   withFeedIssues,
 } from "../src/panel-data.ts"
+import { projectPanel } from "../src/panel-state.ts"
 import { agentCards, focusOf, type VibestIssue } from "../src/project-focus.ts"
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "../src/project-groups.ts"
 import {
   MODS_OUTDATED,
+  sessionKey,
   REFUSED,
   type VibestEnvironment,
   type VibestSession,
@@ -297,6 +301,13 @@ describe("a remote project's open panel", () => {
   })
 })
 
+it("reveals a linked issue in either view without unfolding unrelated groups", () => {
+  const panel = { ...projectPanel({}, "app"), flipped: ["column-todo", "blocked"] }
+
+  expect(revealIssue(panel, "todo")).toEqual(["blocked"])
+  expect(revealIssue({ ...panel, issuesView: "list" }, "done")).toEqual(["column-todo", "blocked", "done"])
+})
+
 describe("steadyAgents", () => {
   const agent = (sessionId: string, createdAt: number, over: SessionFields = {}) => ({
     session: makeSession({ sessionId, createdAt, parentSessionId: "ses_1", status: "done", ...over }),
@@ -304,6 +315,40 @@ describe("steadyAgents", () => {
   })
 
   const ids = (rows: ReturnType<typeof agent>[]) => steadyAgents(rows, []).map((c) => c.session.session.sessionId)
+
+  it("puts waiting branches before pins and counts helpers hidden by nested folds", () => {
+    const remote = agent("sibling", 4, { environmentId: MINI, parentSessionId: null, parent: "starter" })
+
+    const rows = [
+      agent("new", 6),
+      agent("pinned", 5, { address: "pin" }),
+      agent("starter", 1, { title: "Starter on this machine" }),
+      agent("child", 3, { parentSessionId: "starter" }),
+      agent("question", 2, { parentSessionId: "child", status: "blocked" }),
+      { session: { ...remote.session, parentEnvironmentId: LOCAL }, depth: 0 },
+      agent("other", 7, { parentSessionId: "elsewhere" }),
+    ]
+
+    const show = (...folds: string[]) =>
+      agentRows(makeSession(), steadyAgents(rows, []), new Set(["pin"]), new Set(folds))
+
+    const key = (sessionId: string) => sessionKey({ environmentId: LOCAL, sessionId })
+
+    expect(show().map(({ session, depth }) => [session.session.sessionId, depth])).toEqual([
+      ["starter", 0],
+      ["child", 1],
+      ["question", 2],
+      ["sibling", 1],
+      ["pinned", 0],
+      ["new", 0],
+    ])
+    expect(show()[3]?.startedBy).toBe("Starter on this machine")
+    const folded = show(key("starter"), key("child"))
+
+    expect(folded).toHaveLength(3)
+    expect(folded[0]).toMatchObject({ folded: true, under: 3, waiting: 1 })
+    expect(folded[1]).toMatchObject({ pinned: true })
+  })
 
   it("keeps every agent in its place, newest first, when one starts working or was active last", () => {
     const quiet = [agent("a", 1), agent("b", 2), agent("c", 3)]

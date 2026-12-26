@@ -478,8 +478,10 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
             mode: 0o755,
           },
         )
+        const loginShell = path.join(w.root, "hanging-login-shell")
+        await fs.writeFile(loginShell, "#!/bin/sh\nexec env\n", { mode: 0o755 })
         const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
-        await w.freshServer({ env: serverEnv })
+        await w.freshServer({ env: { ...serverEnv, SHELL: loginShell } })
 
         const listing = async () =>
           (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"])).data.find((h) => h.harnessId === "grok")
