@@ -7,7 +7,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::iter::successors;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use rune::{
     Color, El, PayloadHover, PayloadHoverPhase, PointerEvent, ScrollPos, ScrollSnapAlign, ScrollSnapType, ScrollSource,
@@ -119,24 +119,23 @@ pub struct Places {
 impl Places {
     pub fn new(room: f32, tabs: &[Tab]) -> Self {
         let whole: Vec<f32> = tabs.iter().map(|tab| tab.whole(room)).collect();
-        Self::fit(room, &whole)
+        Self::fit(room, &whole, tabs.iter().position(|tab| tab.is_on))
     }
 
     /// Each tab is as wide as it is whole. Where the row has no room for that the widest ones are cut first, down to the
-    /// least width of a tab, and then the row scrolls.
-    fn fit(room: f32, whole: &[f32]) -> Self {
+    /// least width of a tab, and then the row scrolls. The chosen one, `on`, is whole again in a row that scrolls.
+    fn fit(room: f32, whole: &[f32], on: Option<usize>) -> Self {
         let cut = |most: f32| whole.iter().map(move |width| width.min(most));
         let fits = |most: &f32| cut(*most).map(|width| width + GAP).sum::<f32>() - GAP <= room;
         let narrower = |most: &f32| (*most > TAB_MIN_WIDTH).then_some(most - 1.0);
-        let most = match room < NAMED {
-            true => TAB_HEIGHT,
-            false => successors(Some(TAB_MAX_WIDTH), narrower)
-                .find(fits)
-                .unwrap_or(TAB_MIN_WIDTH)
-                .min(room),
+        let (most, chosen) = match successors(Some(TAB_MAX_WIDTH), narrower).find(fits) {
+            _ if room < NAMED => (TAB_HEIGHT, TAB_HEIGHT),
+            Some(most) => (most, most),
+            None => (TAB_MIN_WIDTH.min(room), TAB_MAX_WIDTH.min(room)),
         };
+        let width = |(at, whole): (usize, &f32)| whole.min(if on == Some(at) { chosen } else { most });
         Self {
-            widths: cut(most).collect(),
+            widths: whole.iter().enumerate().map(width).collect(),
             room,
         }
     }
@@ -165,12 +164,23 @@ impl Places {
             .frame_motion(motion::glide(motion::MEDIUM))
     }
 
+    /// The first tab from which all to the last one fit. The row is scrolled no further than to this one.
+    fn end(&self) -> usize {
+        let last = self.widths.len().saturating_sub(1);
+        let fits = |at: &usize| self.wide() - self.start(*at) <= self.room;
+        (0..last).find(fits).unwrap_or(last)
+    }
+
     /// What stands after the last tab, so that the last tabs too can be scrolled until one begins where the row does.
     fn rest(&self) -> Option<El> {
-        let fits = |at: &usize| self.wide() - self.start(*at) <= self.room;
-        let first = (0..self.widths.len()).find(fits).filter(|first| *first > 0)?;
-        let free = self.room - (self.wide() - self.start(first)) - GAP;
-        (free > 0.0).then(|| el().size(free, TAB_HEIGHT).a11y_hidden())
+        let free = self.room - (self.wide() - self.start(self.end())) - GAP;
+        (self.end() > 0 && free > 0.0).then(|| el().size(free, TAB_HEIGHT).a11y_hidden())
+    }
+
+    /// The one of these places that begins nearest to a point of the row.
+    fn nearest(&self, x: f32, among: RangeInclusive<usize>) -> usize {
+        let away = |at: &usize| (self.start(*at) - x).abs();
+        among.min_by(|a, b| away(a).total_cmp(&away(b))).unwrap_or(0)
     }
 }
 
@@ -214,10 +224,11 @@ pub fn strip(app: &App, key: &str, places: Places, tabs: Vec<Tab>, p: &Palette) 
 pub struct Unseen {
     /// Where its tabs stand, as they were last drawn.
     places: Places,
-    /// Where the row begins in the window and how wide it is, as it was last laid out.
+    /// Where the row begins in the window, as it was last laid out.
     left: f32,
-    width: f32,
-    offset: f32,
+    /// The place of the tab with which the view begins, or of the nearest one while the row moves. When the widths of the
+    /// tabs change it still begins there.
+    first: usize,
     /// The chosen tab when the person has scrolled it out of sight, and the place of the first one that shows instead.
     passed: Option<(String, usize)>,
     /// What is dragged now goes before the tab at this place.
@@ -232,45 +243,39 @@ pub fn unseen(app: &App, key: &str) -> Unseen {
     app[&ROWS].get(key).cloned().unwrap_or_default()
 }
 
-/// Lets the chosen tab of the row with this key come back into view after the person has scrolled it out of sight.
-pub fn comes_back(app: &mut App, key: &str) {
+/// Brings a tab of the row with this key into view, also after the person has scrolled it out of sight.
+pub fn show(app: &mut App, key: &str, tab: &str, tx: &mut Tx) {
     if let Some(row) = app[&ROWS].get_mut(key) {
         row.passed = None;
     }
+    tx.scroll_into_view_in(key, tab);
 }
 
 impl Unseen {
-    /// The tabs that show whole. Another one does not show at all; a list beside the row has it. One that is wider than the
-    /// row shows when it begins there.
+    /// The tabs that show whole. Another one does not show at all; a list beside the row has it. The first one shows also
+    /// when it is wider than the row.
     fn seen(&self) -> Range<usize> {
-        let (places, all) = (&self.places, self.places.widths.len());
-        // Not laid out yet.
-        if self.width == 0.0 {
-            return 0..all;
-        }
-        let begins = |at: usize| places.start(at) - self.offset;
-        let first = (0..all).take_while(|at| begins(*at) < -1.0).count();
+        let places = &self.places;
+        let first = self.first.min(places.end());
         let is_whole = |at: &usize| {
             let width = places.widths[*at];
-            begins(*at) + width <= self.width.max(width) + 1.0
+            places.start(*at) + width - places.start(first) <= places.row().max(width) + 1.0
         };
-        first..first + (first..all).take_while(is_whole).count()
+        first..first + (first..places.widths.len()).take_while(is_whole).count()
     }
 
     /// The place between the first `tabs` that is nearest a point of the window, among those that show.
     fn gap_at(&self, x: f32, tabs: usize) -> usize {
-        let x = x - self.left + self.offset;
-        let widths = self.places.widths.iter().enumerate();
-        let is_before = |(at, width): &(usize, &f32)| self.places.start(*at) + (*width + GAP) / 2.0 < x;
-        let seen = self.seen();
-        let gap = widths.filter(is_before).count();
-        gap.clamp(seen.start.min(tabs), seen.end.min(tabs))
+        let Range { start, end } = self.seen();
+        let x = x - self.left + self.places.start(start);
+        self.places.nearest(x, start.min(tabs)..=end.min(tabs))
     }
 
     /// Where the line begins that shows where the tab goes which is dragged now.
     fn line_at(&self) -> Option<f32> {
         let x = self.places.start(self.gap?) - (GAP + LINE) / 2.0;
-        Some(x.min(self.offset + self.width - LINE).max(self.offset))
+        let begin = self.places.start(self.seen().start);
+        Some(x.min(begin + self.places.row() - LINE).max(begin))
     }
 
     fn line(&self, p: &Palette) -> Option<El> {
@@ -287,8 +292,8 @@ impl Unseen {
         };
         match &self.passed {
             Some((passed, first)) if passed == tab => {
-                self.offset = self.places.start(*first);
-                tx.scroll_to_x(key, self.offset);
+                self.first = *first;
+                tx.scroll_to_x(key, self.places.start(*first));
             }
             _ => tx.scroll_into_view_in(key, tab.as_str()),
         }
@@ -348,13 +353,15 @@ pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> 
 /// of the tab that stays in view.
 fn scrolls(row: El, key: &str, places: Places, chosen: Option<(String, usize)>) -> El {
     let (scrolled, laid_out, placed) = (key.to_string(), key.to_string(), key.to_string());
-    let (passes, narrowed, moved) = (chosen.clone(), chosen.clone(), chosen);
+    let (passes, moved) = (chosen.clone(), chosen);
     let rest = places.rest();
     // There is another one of these for all other places, so that it is mounted when they change.
-    let mark = el().key(format!("{:?}", places.widths)).absolute(0.0, 0.0);
+    let mark = el()
+        .key(format!("{:?} of {}", places.widths, places.row()))
+        .absolute(0.0, 0.0);
     let mark = mark.a11y_hidden().on_mount(move |app: &mut App, tx| {
         let row = app[&ROWS].entry(placed.clone()).or_default();
-        if row.places.widths == places.widths {
+        if row.places.widths == places.widths && row.places.row() == places.row() {
             return tx.live_only();
         }
         row.places = places.clone();
@@ -368,9 +375,10 @@ fn scrolls(row: El, key: &str, places: Places, chosen: Option<(String, usize)>) 
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let row = app[&ROWS].entry(scrolled.clone()).or_default();
             let drawn = (row.seen(), row.line_at());
-            row.offset = at.offset[0];
-            // Else the row is about to be laid out with another width.
-            if (row.width - at.viewport[0]).abs() <= 0.5 {
+            let last = row.places.widths.len().saturating_sub(1);
+            row.first = row.places.nearest(at.offset[0], 0..=last);
+            // Else the row is about to be drawn with another width.
+            if (row.places.row() - at.viewport[0]).abs() <= 0.5 {
                 let seen = row.seen();
                 let passed = passes.as_ref().filter(|(_, tab)| !seen.contains(tab));
                 // Where the row comes to rest after the person has let go is still their place.
@@ -383,14 +391,9 @@ fn scrolls(row: El, key: &str, places: Places, chosen: Option<(String, usize)>) 
                 tx.live_only();
             }
         })
-        .on_layout_tx(move |app: &mut App, [left, _, width, _], tx: &mut Tx| {
-            let row = app[&ROWS].entry(laid_out.clone()).or_default();
-            row.left = left;
-            if row.width == width {
-                return tx.live_only();
-            }
-            row.width = width;
-            row.stays(&laid_out, narrowed.as_ref(), tx);
+        .on_layout_tx(move |app: &mut App, [left, ..], tx: &mut Tx| {
+            app[&ROWS].entry(laid_out.clone()).or_default().left = left;
+            tx.live_only();
         })
 }
 
@@ -436,7 +439,8 @@ mod tests {
 
     #[test]
     fn a_tab_is_as_wide_as_it_is_whole_until_the_row_is_full() {
-        let widths = |room, whole: &[f32]| Places::fit(room, whole).widths;
+        let chosen = |room, whole: &[f32], on| Places::fit(room, whole, on).widths;
+        let widths = |room, whole: &[f32]| chosen(room, whole, None);
         assert_eq!(widths(424.0, &[86.0, 94.0, 65.0]), [86.0, 94.0, 65.0]);
         assert_eq!(widths(f32::INFINITY, &[86.0, 420.0]), [86.0, TAB_MAX_WIDTH]);
         // The widest one gives way, then the two widest.
@@ -447,31 +451,37 @@ mod tests {
             widths(300.0, &[190.0, 65.0, 180.0]),
             [TAB_MIN_WIDTH, 65.0, TAB_MIN_WIDTH]
         );
+        assert_eq!(
+            chosen(300.0, &[190.0, 65.0, 180.0], Some(2)),
+            [TAB_MIN_WIDTH, 65.0, 180.0]
+        );
         assert_eq!(widths(100.0, &[190.0, 65.0]), [100.0, 65.0]);
+        assert_eq!(chosen(150.0, &[190.0, 240.0], Some(1)), [TAB_MIN_WIDTH, 150.0]);
         assert_eq!(widths(40.0, &[190.0, 65.0]), [TAB_HEIGHT, TAB_HEIGHT]);
     }
 
-    /// A row of these tabs, `width` wide and scrolled by `offset`.
-    fn scrolled(whole: &[f32], width: f32, offset: f32) -> Unseen {
+    /// A row of these tabs with so much room that begins with the tab at a place.
+    fn scrolled(whole: &[f32], room: f32, first: usize) -> Unseen {
         Unseen {
-            places: Places::fit(width, whole),
-            width,
-            offset,
+            places: Places::fit(room, whole, None),
+            first,
             ..Unseen::default()
         }
     }
 
     #[test]
     fn a_tab_that_shows_in_part_is_out_of_sight() {
-        let whole = [86.0, 94.0, 65.0, 105.0];
-        let seen = |offset| scrolled(&whole, 200.0, offset).seen();
-        let start = |at| Places::fit(200.0, &whole).start(at);
-        assert_eq!(seen(0.0), 0..2);
-        assert_eq!(seen(start(1)), 1..3);
-        assert_eq!(seen(start(2)), 2..4);
-        assert_eq!(seen(40.0), 1..2);
-        assert_eq!(scrolled(&whole, 200.0, start(1)).counts(), (1, 1));
-        assert_eq!(scrolled(&[86.0], 25.0, 0.0).seen(), 0..1);
+        let row = |first| scrolled(&[86.0, 94.0, 65.0, 105.0], 200.0, first);
+        assert_eq!([0, 1, 2].map(|first| row(first).seen()), [0..2, 1..3, 2..4]);
+        assert_eq!(row(1).counts(), (1, 1));
+        // The row is scrolled no further than until the last ones fit.
+        assert_eq!(row(3).seen(), 2..4);
+        assert_eq!(scrolled(&[86.0], 25.0, 0).seen(), 0..1);
+        // While it moves it is on its way to the nearest one: these begin at 0, 90, 188 and 257.
+        assert_eq!(
+            [0.0, 40.0, 50.0, 140.0, 257.0].map(|x| row(0).places.nearest(x, 0..=3)),
+            [0, 0, 1, 2, 3]
+        );
     }
 
     #[test]
@@ -479,13 +489,16 @@ mod tests {
         // The first one is chosen instead of the fourth, and with it goes the room for the button that closes it.
         let before = [80.0, 105.0, 100.0, 110.0, 90.0, 110.0];
         let after = [100.0, 105.0, 100.0, 90.0, 90.0, 110.0];
-        assert_eq!(scrolled(&before, 200.0, 0.0).seen(), 0..2);
-        assert_eq!(scrolled(&after, 200.0, 0.0).seen(), 0..1);
+        assert_eq!(scrolled(&before, 200.0, 0).seen(), 0..2);
+        assert_eq!(scrolled(&after, 200.0, 0).seen(), 0..1);
         assert_eq!(
-            scrolled(&after, 200.0, 0.0)
-                .after(&["a", "b", "c", "d", "e", "f"])
-                .len(),
+            scrolled(&after, 200.0, 0).after(&["a", "b", "c", "d", "e", "f"]).len(),
             5
+        );
+        // Both are as wide as the row, which gets wider and narrower with the button beside it.
+        assert_eq!(
+            [100.0, 68.0].map(|room| scrolled(&[150.0, 150.0], room, 1).seen()),
+            [1..2, 1..2]
         );
     }
 
@@ -493,7 +506,7 @@ mod tests {
     fn a_tab_goes_where_it_is_dropped_between_two_others() {
         let row = Unseen {
             left: 200.0,
-            ..scrolled(&[100.0, 60.0, 140.0], 308.0, 0.0)
+            ..scrolled(&[100.0, 60.0, 140.0], 308.0, 0)
         };
         assert_eq!(
             [0.0, 240.0, 260.0, 320.0, 340.0, 450.0, 900.0].map(|x| row.gap_at(x, 3)),
@@ -505,26 +518,16 @@ mod tests {
 
     #[test]
     fn a_tab_is_dropped_beside_one_that_shows() {
-        let whole = [100.0, 110.0, 100.0];
-        let line = |offset, gap| {
+        let row = |first| scrolled(&[100.0, 110.0, 100.0], 200.0, first);
+        let gaps = |first| [0.0, 60.0, 180.0].map(|x| row(first).gap_at(x, 3));
+        let line = |first, gap| {
             let gap = Some(gap);
-            Unseen {
-                gap,
-                ..scrolled(&whole, 200.0, offset)
-            }
-            .line_at()
+            Unseen { gap, ..row(first) }.line_at()
         };
-        // The first one shows alone.
-        assert_eq!(
-            [0.0, 60.0, 180.0].map(|x| scrolled(&whole, 200.0, 0.0).gap_at(x, 3)),
-            [0, 1, 1]
-        );
-        assert_eq!([0, 1].map(|gap| line(0.0, gap)), [Some(0.0), Some(101.0)]);
-        // The second one does.
-        assert_eq!(
-            [0.0, 60.0, 180.0].map(|x| scrolled(&whole, 200.0, 104.0).gap_at(x, 3)),
-            [1, 2, 2]
-        );
-        assert_eq!([1, 2].map(|gap| line(104.0, gap)), [Some(104.0), Some(215.0)]);
+        // The first one shows alone, then the second one.
+        assert_eq!(gaps(0), [0, 1, 1]);
+        assert_eq!([0, 1].map(|gap| line(0, gap)), [Some(0.0), Some(101.0)]);
+        assert_eq!(gaps(1), [1, 2, 2]);
+        assert_eq!([1, 2].map(|gap| line(1, gap)), [Some(104.0), Some(215.0)]);
     }
 }

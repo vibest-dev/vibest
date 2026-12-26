@@ -22,12 +22,12 @@ use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
     TEXT_XS,
 };
-use vibest_ui::tab_row::{Places, Tab, close_button, comes_back, lists, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
 use crate::split::Moved;
-use crate::{MenuOf, PANES, close, opens, switch};
+use crate::{MenuOf, PANES, close, opens};
 
 /// A narrower pane combines its overflow controls.
 const SHORT_BAR: f32 = 300.0;
@@ -76,8 +76,9 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     if *before == shown {
         return false;
     }
-    for (strip, tab) in shown.iter().filter(|each| !before.contains(each)) {
-        tx.scroll_into_view_in(strip.as_str(), tab.as_str());
+    let new: Vec<_> = shown.iter().filter(|each| !before.contains(each)).collect();
+    for (strip, tab) in new {
+        show(app, strip, tab, tx);
     }
     app[&PANES].shown = shown;
     true
@@ -88,7 +89,6 @@ pub(crate) fn keep_in_view(app: &mut App) {
     if let Some(group) = store.group() {
         let used = strip_of(&group.key, store.focused_row(&group.key));
         app[&PANES].shown.retain(|(strip, _)| *strip != used);
-        comes_back(app, &used);
     }
 }
 
@@ -116,14 +116,9 @@ pub fn view(
     let on = selected(store, project, id).map(|(_, at)| at);
     let count = tabs.len();
     let has_start = store.start_in(project).is_some() && store.focused_row(project) == id;
-    let all = count + usize::from(has_start);
     // What is free beside the row is there for its tabs too.
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
-    let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
-    // Leave enough room to see a second tab beside the overflow button.
-    let switch_width = if all > 2 { 480.0 } else { 380.0 };
-    let has_words = wide >= switch_width && !is_beside;
     let stacked = wide < 225.;
     let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
     let bar = if stacked { bar.gap(0.) } else { bar };
@@ -163,10 +158,7 @@ pub fn view(
         });
         back.key("back-to-starter")
     });
-    let switch = tab.and_then(|tab| match has_words {
-        true => switch(app, &tab.key(), &k),
-        false => small_switch(app, &tab.key(), &k),
-    });
+    let switch = tab.and_then(|tab| switch(app, &tab.key(), &k));
     let grip = spacer().key(free).h(TAB_HEIGHT).min_w(least);
     let grip = if divided {
         let moved = Moved {
@@ -215,7 +207,9 @@ pub fn view(
     (line, SIZE_BAR)
 }
 
-pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+/// The button that shows the conversation of a session in place of its terminal, or the terminal again. Its icon and its
+/// name are of what a press leads to. None where there is no session.
+fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {
