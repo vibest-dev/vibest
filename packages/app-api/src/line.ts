@@ -84,14 +84,19 @@ export const lineLayer = (dial: Dial, renewed: Renewed = () => () => undefined):
     HttpClient.HttpClient,
     Effect.gen(function* () {
       const run = yield* FiberSet.makeRuntime()
+      let refused = false
 
       const held: RcRef.RcRef<HttpClient.HttpClient, LineFailed | LineRefused> = yield* RcRef.make({
         acquire: Effect.gen(function* () {
+          if (refused) return yield* new LineRefused({ message: "signed out" })
           const line = yield* dial
           const http = yield* pipeHttpClient(socketOf(line)).pipe(Effect.catch((error) => reasonOf(line, error)))
 
           yield* Effect.promise(() => line.closed()).pipe(
-            Effect.map(() => run(RcRef.invalidate(held))),
+            Effect.map((message) => {
+              refused = message.includes(REFUSED)
+              run(RcRef.invalidate(held))
+            }),
             Effect.forkScoped,
           )
 

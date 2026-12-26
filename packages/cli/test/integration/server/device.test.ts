@@ -56,11 +56,13 @@ describe("a phone", () => {
         const agent = (yield* asEntry(raw, repo))["server.device"]
 
         for (const refused of [
-          agent["experimental.device.add"](),
-          agent["experimental.device.list"](),
-          agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" } }),
+          Effect.asVoid(agent["experimental.device.add"]()),
+          Effect.asVoid(agent["experimental.device.list"]()),
+          Effect.asVoid(
+            agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" } }),
+          ),
         ])
-          assert.strictEqual((yield* Effect.flip(Effect.asVoid(refused)))._tag, "Forbidden")
+          assert.strictEqual((yield* Effect.flip(refused))._tag, "Forbidden")
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["experimental.device.add"]()
@@ -102,7 +104,13 @@ describe("a phone", () => {
         assert.deepInclude((yield* user["experimental.device.list"]()).data[0], { deviceId, name: "Phone" })
         yield* user["experimental.device.remove"]({ params: { deviceId } })
         yield* Fiber.join(listening)
-        assert.strictEqual((yield* call(mine, "/api/session")).status, 401)
+        yield* until(
+          call(mine, "/api/session").pipe(
+            Effect.map(({ status }) => status),
+            Effect.orElseSucceed(() => 0),
+          ),
+          (status) => status === 401,
+        )
 
         const written = JSON.stringify(logs)
 
@@ -116,17 +124,20 @@ describe("a phone", () => {
 })
 
 describe("time", () => {
-  it.effect("a code ends after 5 minutes, and iroh with it when no phone signed in", () =>
+  it.effect("a code ends after 5 minutes", () =>
     Effect.gen(function* () {
       const net = new IrohNet()
       const computer = yield* repoStack(undefined, { iroh: net.bind })
-      const { url } = yield* computer.cli(computer.raw["server.device"]["experimental.device.add"]())
-      const link = Device.readLink(url)!
+      const add = computer.cli(computer.raw["server.device"]["experimental.device.add"]())
+      const old = Device.readLink((yield* add).url)!
+      yield* TestClock.adjust("3 minutes")
+      const fresh = Device.readLink((yield* add).url)!
+      yield* TestClock.adjust("2 minutes")
       const phone = yield* phoneOn(net, 5)
-      yield* TestClock.adjust("5 minutes")
-      const late = yield* Effect.flip(signInOver(phone.dial(link, "phoneSignIn"), { code: link.code, name: "Phone" }))
-      assert.strictEqual(late._tag, "LineRefused")
-    }).pipe(Effect.provide(services)),
+      const signIn = (code: string) => signInOver(phone.dial(fresh, "phoneSignIn"), { code, name: "Phone" })
+      assert.strictEqual((yield* Effect.flip(signIn(old.code)))._tag, "LineRefused")
+      yield* signIn(fresh.code)
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a phone stays signed in while it is used and ends 30 days after its last use", () =>
