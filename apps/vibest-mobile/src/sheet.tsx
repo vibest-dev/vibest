@@ -59,7 +59,11 @@ export function Sheet({
       {scrolls ? (
         <View style={styles.tall}>
           <View style={styles.tallHead}>{head}</View>
-          <BottomSheetScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">
+          <BottomSheetScrollView
+            contentContainerStyle={content}
+            keyboardShouldPersistTaps="handled"
+            scrollsChildToFocus={false}
+          >
             {children}
           </BottomSheetScrollView>
         </View>

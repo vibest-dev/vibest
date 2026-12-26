@@ -5,7 +5,6 @@ import { Transcript } from "@vibest/schema/transcript"
 import type { Vcs } from "@vibest/schema/vcs"
 import { Predicate, Schema, Struct } from "effect"
 
-import { mediaTypeOf } from "./chat.ts"
 import { modelsOf } from "./demo-stories.ts"
 import { type Delivered, type Part, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
 import { diffOf } from "./diff.ts"
@@ -213,7 +212,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       text,
       ...(files.length > 0 && {
         files: files.flatMap(({ name, content }) =>
-          tell.file(name, mediaTypeOf(name), `data:${mediaTypeOf(name)};base64,${content}`),
+          tell.file(name, Transcript.mediaTypeOf(name), `data:${Transcript.mediaTypeOf(name)};base64,${content}`),
         ),
       }),
     }
