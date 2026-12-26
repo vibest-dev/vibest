@@ -231,9 +231,12 @@ const own = (m) => {
     "",
   )
 
-  const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
+  // After a turn that failed Claude Code hands its message over again, before the new one.
+  const given = [
+    ...plain.matchAll(/The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/g),
+  ].at(-1)?.[1]
 
-  return (given?.[1] ?? plain).trim()
+  return (given ?? plain).trim()
 }
 
 const isResult = (b) => b.type === "tool_result"

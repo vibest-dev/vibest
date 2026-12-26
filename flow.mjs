@@ -119,7 +119,12 @@ for (const [harness, session] of Object.entries(by)) {
     const note = `${seen} looks, line ${highest}; the end was gone in ${lost}, behind the field in ${below}`
     mark("An answer while it is written", highest > 5 && lost === 0 && below <= seen / 20, note)
 
-    // The person reads further up while it goes on.
+    // The person reads further up while it goes on, once it is longer than the window.
+    await until(
+      (all) => Math.min(...lines(all).map(([number]) => number)) > 12,
+      90,
+      "that it is longer than the window",
+    )
     await input({ type: "wheel", x: 640, y: 400, dy: 400 })
     const places = new Set()
     const first = lines(nodes()).find(([, top]) => top > 120)
@@ -176,7 +181,7 @@ for (const [harness, session] of Object.entries(by)) {
 
   await part("Send now at the end of a turn", async () => {
     const stays = []
-    for (const [turn, wait] of [5500, 7000, 8000, 8800].entries()) {
+    for (const [turn, wait] of [4500, 5600, 6200, 6800].entries()) {
       const text = `Look at the seed ${turn + 1}`
       await ask("Do the work")
       await until(hasWords(/all\.js|Run all tests/), 60, "the command that takes a while")
@@ -208,9 +213,10 @@ for (const [harness, session] of Object.entries(by)) {
     await sleep(12_000)
     await rests()
     await shot("turn-failed")
-    const why = nodes()
-      .map(said)
-      .filter((words) => /no room for this conversation/.test(words))
+    // In the chat: the panel and the message at the edge say it too.
+    const [left, , wide] = nodes().find((n) => n.key === "chat-" + pane).bounds
+    const inChat = (n) => n.bounds && n.bounds[0] >= left && n.bounds[0] < left + wide
+    const why = nodes().filter((n) => inChat(n) && /no room for this conversation/.test(said(n)))
     mark("A turn that fails", why.length === 1, "its reason stands " + why.length + " times")
   })
 
