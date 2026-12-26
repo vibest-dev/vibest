@@ -1,0 +1,16 @@
+{
+ "ref": "1826b4e0b7ddfb97d20113de530f73a28c538fa7",
+ "pages": [
+  "large"
+ ],
+ "devices": [
+  "ipad-large"
+ ],
+ "themes": [
+  "dark"
+ ],
+ "flows": {
+  "large.yaml": "appId: dev.vibest.mobile\n---\n- setOrientation: PORTRAIT\n- runFlow: common/demo.yaml\n- extendedWaitUntil:\n    visible:\n      id: \"list-pane\"\n    timeout: 40000\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: large-upright-list\n- runFlow:\n    file: row-low.yaml\n    env:\n      ROW: \"agent-Fix the retry test\"\n- extendedWaitUntil:\n    visible:\n      id: \"message\"\n    timeout: 40000\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: large-upright-conversation\n- setOrientation: LANDSCAPE_LEFT\n- extendedWaitUntil:\n    visible:\n      id: \"message\"\n    timeout: 40000\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: large-sideways-conversation\n- setOrientation: PORTRAIT\n",
+  "row-low.yaml": "appId: dev.vibest.mobile\n---\n- repeat:\n    times: 10\n    while:\n      notVisible:\n        id: \"${ROW}\"\n    commands:\n      - swipe:\n          start: 15%, 70%\n          end: 15%, 45%\n          duration: 500\n- swipe:\n    start: 15%, 65%\n    end: 15%, 50%\n    duration: 500\n- waitForAnimationToEnd:\n    timeout: 2000\n- tapOn:\n    id: \"${ROW}\"\n"
+ }
+}
