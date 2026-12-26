@@ -229,7 +229,7 @@ impl Store {
     pub fn show_issue(&mut self, at: &IssueRef) {
         let page = PanelFile {
             path: at.issue_id.clone(),
-            issue: Some(at.clone()),
+            issue: Some(at.clone().into()),
             ..PanelFile::default()
         };
         self.open_item(PanelItem::File(page), false);

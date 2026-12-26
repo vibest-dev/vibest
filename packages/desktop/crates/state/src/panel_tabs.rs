@@ -172,7 +172,7 @@ pub struct PanelFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull: Option<FilePull>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub issue: Option<IssueRef>,
+    pub issue: Option<Box<IssueRef>>,
 }
 
 impl PanelFile {

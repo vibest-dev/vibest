@@ -47,7 +47,7 @@ pub const STORIES: &[Story] = &[
         };
         let page = PanelFile {
             path: at.issue_id.clone(),
-            issue: Some(at),
+            issue: Some(at.into()),
             ..PanelFile::default()
         };
         app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));

@@ -205,7 +205,7 @@ async fn a_page_works_for_another_tab_that_shows_what_it_knows() {
     sync(&mut app);
     assert_eq!((app[&LISTS].shown(list), app[&LISTS][list].as_str()), (None, "read"));
     app[&STORE].show_tab(PanelTab::Prs);
-    assert_eq!(sync(&mut app), [list]);
+    assert!(sync(&mut app) == [list]);
     assert_eq!(app[&LISTS].shown(list), Some(&LIST));
 }
 
