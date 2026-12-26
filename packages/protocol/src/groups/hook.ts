@@ -1,7 +1,6 @@
 import { HarnessState } from "@vibest/schema/harness-state"
 import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
-import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -64,7 +63,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     ),
   HttpApiEndpoint.post("hook.live", "/api/hook/:harness/live", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Transcript.Live,
+    payload: Hook.LiveInput,
     success: Hook.LiveAnswer,
     error: [Forbidden, HarnessUnavailable],
   })

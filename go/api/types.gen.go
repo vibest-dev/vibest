@@ -3701,6 +3701,36 @@ func (v HookLive) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookLiveInputPartsItemType string
+
+const HookLiveInputPartsItemTypeText HookLiveInputPartsItemType = "text"
+const HookLiveInputPartsItemTypeReasoning HookLiveInputPartsItemType = "reasoning"
+
+func (v HookLiveInputPartsItemType) union() union {
+	return union{variants: []string{"text", "reasoning"}}
+}
+
+func (v *HookLiveInputPartsItemType) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type HookLiveInputPartsItem struct {
+	Type HookLiveInputPartsItemType `json:"type"`
+	Text string                     `json:"text"`
+}
+
+func (v HookLiveInputPartsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookLiveInput struct {
+	Parts []HookLiveInputPartsItem `json:"parts"`
+}
+
+func (v HookLiveInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type HookReady struct {
 	ProcessId   *Float `json:"processId,omitzero"`
 	ExecutionId *Float `json:"executionId,omitzero"`
@@ -7719,36 +7749,6 @@ func (v SessionSwitchModelInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionTranscriptLivePartsItemType string
-
-const SessionTranscriptLivePartsItemTypeText SessionTranscriptLivePartsItemType = "text"
-const SessionTranscriptLivePartsItemTypeReasoning SessionTranscriptLivePartsItemType = "reasoning"
-
-func (v SessionTranscriptLivePartsItemType) union() union {
-	return union{variants: []string{"text", "reasoning"}}
-}
-
-func (v *SessionTranscriptLivePartsItemType) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptLivePartsItem struct {
-	Type SessionTranscriptLivePartsItemType `json:"type"`
-	Text string                             `json:"text"`
-}
-
-func (v SessionTranscriptLivePartsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptLive struct {
-	Parts []SessionTranscriptLivePartsItem `json:"parts"`
-}
-
-func (v SessionTranscriptLive) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type Spilled struct {
 	Truncated  bool   `json:"truncated"`
 	OutputFile string `json:"outputFile"`
@@ -10676,7 +10676,7 @@ type HarnessModelsResponse = HarnessModelPage
 
 type HookGuardResponse = json.RawMessage
 
-type HookLiveRequest = SessionTranscriptLive
+type HookLiveRequest = HookLiveInput
 
 type HookLiveResponse = HookLive
 

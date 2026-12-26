@@ -201,12 +201,6 @@ export const KnownPage = MessagePage.mapFields(Struct.assign({ data: Schema.Arra
 
 export const KnownAnswer = MessageAnswer.mapFields(Struct.assign({ data: KnownMessage }))
 
-export const Live = Schema.Struct({
-  parts: Schema.Array(Schema.Struct({ type: Schema.Literals(["text", "reasoning"]), text: Schema.String })),
-}).annotate({ identifier: "SessionTranscriptLive" })
-
-export type Live = typeof Live.Type
-
 export class MessageNotFound extends GuidedError<MessageNotFound>()(
   "MessageNotFound",
   { sessionId: Schema.String, messageId: Schema.String },
