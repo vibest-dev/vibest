@@ -1,0 +1,101 @@
+# The walk from Vibest 0.0.7 to the coming 0.0.8 as a person does it. Never merge this branch.
+# Everything here is public: a scripted model, no sign-in, no key, nothing private in the log.
+name: Walk
+on:
+  push:
+    branches: ["walk/upgrade-0.0.8"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TURBO_CONCURRENCY: 100%
+  # The commit of main that is packed.
+  PACKED: 1bf021019bebb35b3b6b66f59bf685cbf172a5a5
+jobs:
+  pack:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+    steps:
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/pack
+          key: walk-pack-1-${{ matrix.target }}-${{ env.PACKED }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.PACKED }}
+          persist-credentials: false
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup
+      # The commands of release.yml; only the version is raised, in a commit that stays on this runner.
+      - if: steps.built.outputs.cache-hit != 'true'
+        name: Pack as a release does
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          for p in cli plugin schema; do
+            jq '.version = "0.0.8"' "packages/$p/package.json" > "$RUNNER_TEMP/m" && mv "$RUNNER_TEMP/m" "packages/$p/package.json"
+          done
+          git -c user.name=walk -c user.email=walk@example.com commit -qam "0.0.8 on this runner only"
+          mkdir -p ~/pack
+          if [ "$TARGET" = linux-x64 ]; then
+            pnpm run verify --no-cache --stage build,archive,pack --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+            cp "$RUNNER_TEMP/release/github/vibest-$TARGET.tar.gz" ~/pack/
+          else
+            TURBO_FORCE=true pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target "$TARGET" --no-wrapper --archives dist/github
+            cp "packages/cli/dist/github/vibest-$TARGET.tar.gz" ~/pack/
+          fi
+          cp packages/cli/install.sh ~/pack/
+          echo "main at $PACKED, packed as 0.0.8 for $TARGET" > ~/pack/built.txt
+          ls -l ~/pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pack-${{ matrix.target }}
+          path: ~/pack/
+          if-no-files-found: error
+  linux:
+    needs: pack
+    name: linux · ${{ matrix.name || matrix.act }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
+          - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
+          - { act: ssh }
+          - { act: chat }
+          - { act: behaviour }
+          - { act: clean, name: clean-claude, FIRST: claude }
+          - { act: clean, name: clean-grok, FIRST: grok }
+          - { act: rollback }
+    env:
+      MAIN: ${{ matrix.MAIN }}
+      HELPERS: ${{ matrix.HELPERS || 'pi opencode' }}
+      HOLD: ${{ matrix.HOLD }}
+      FIRST: ${{ matrix.FIRST || 'claude' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pack-linux-x64
+          path: pack
+      - run: bash walk/run.sh ${{ matrix.act }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-linux-${{ matrix.name || matrix.act }}
+          path: walk-out/
+          if-no-files-found: ignore
