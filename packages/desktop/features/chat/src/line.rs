@@ -77,12 +77,13 @@ impl Drawing<'_> {
         self.page.open.contains(key)
     }
 
-    pub fn line(&self, line: &Row) -> El {
+    /// A line of the page; whether it is the last one of an agent that works.
+    pub fn line(&self, line: &Row, is_last: bool) -> El {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
-            Line::Item(item, is_last) => self.item(key, item, *is_last),
+            Line::Item(item) => self.item(key, item, is_last),
             Line::Writes(text) => self.words(key, text, true),
-            Line::Thinks => self.thought(key, true),
+            Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
             Line::Failed(id, why) => {

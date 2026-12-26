@@ -23,14 +23,16 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
-    /// Whether the agent is still at it, for what it thinks.
-    Item(Item, bool),
+    Item(Item),
     /// What the agent is writing.
     Writes(String),
-    /// That the agent is thinking.
+    /// That the agent thinks, before the conversation has it.
     Thinks,
     /// Steps that only look at something, in one line.
-    Group { title: String, is_running: bool },
+    Group {
+        title: String,
+        is_running: bool,
+    },
     /// How the turn went, above its answer.
     Worked(String),
     /// Why the turn failed.
@@ -140,7 +142,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             rows.extend(together.iter().map(|item| Row {
                 key: item.id().into(),
                 is_inside: looks > 0,
-                line: Line::Item(item.clone(), took.is_none() && items.last() == Some(item)),
+                line: Line::Item(item.clone()),
             }));
         }
     }
@@ -148,7 +150,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let notes = rows
         .iter()
         .rev()
-        .take_while(|row| matches!(row.line, Line::Item(Item::Note { .. }, _)))
+        .take_while(|row| matches!(row.line, Line::Item(Item::Note { .. })))
         .count();
     let notes = rows.split_off(rows.len() - notes);
     rows.extend(
@@ -315,7 +317,7 @@ mod tests {
         let rows = turn_rows(over, |_| true);
         assert_eq!(rows[1].line, Line::Worked("20s · 2 steps".into()));
         let steps = rows.iter().filter_map(|row| match &row.line {
-            Line::Item(Item::Step(step), _) => Some((step.part.as_str(), step.state, step.exit_code, step.lines)),
+            Line::Item(Item::Step(step)) => Some((step.part.as_str(), step.state, step.exit_code, step.lines)),
             _ => None,
         });
         assert_eq!(

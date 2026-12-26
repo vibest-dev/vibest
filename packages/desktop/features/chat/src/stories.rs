@@ -355,6 +355,7 @@ fn writes(app: &mut App) {
             false,
             "The wait is in **seconds**, not in milliseconds:\n\n```ts\nawait wait(2",
         ),
+        writing(3, true, "Is it the only one?"),
     ];
     let turns = json!([
         turn(1, 90, Some(90), json!("completed")),
