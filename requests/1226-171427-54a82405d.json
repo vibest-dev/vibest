@@ -1,0 +1,16 @@
+{
+  "ref": "54a82405d35a62a31838a560e3c7150fdc69ee0f",
+  "pages": [
+    "chat-turn",
+    "chat-pictures",
+    "new-agent"
+  ],
+  "devices": [
+    "iphone-small",
+    "iphone-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
