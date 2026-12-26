@@ -26,6 +26,8 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]
 
+const KEEPS_ITS_ROUND_ENDS_ON_ANDROID = { collapsable: false } as const
+
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 }
 
 const NOT_FROM_THE_LIST = /^\/(changes|connect|demo|new)\b/
@@ -61,7 +63,10 @@ function TabButton({
       onPress={onPress}
       style={styles.tab}
     >
-      <View collapsable={false} style={[styles.tabIcon, selected ? { backgroundColor: theme.tintFill } : null]}>
+      <View
+        {...KEEPS_ITS_ROUND_ENDS_ON_ANDROID}
+        style={[styles.tabIcon, selected ? { backgroundColor: theme.tintFill } : null]}
+      >
         <Icon color={color} name={icon} size={22} />
         {count === 0 ? null : (
           <View style={[styles.badge, { backgroundColor: theme.tones.error.mark }]}>
