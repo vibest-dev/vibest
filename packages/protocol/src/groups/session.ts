@@ -523,7 +523,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Follow what a session's agent writes now", "user", {
       description:
-        "A stream of the text and reasoning the agent is writing and the transcript does not have yet. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
+        "A stream of the text the agent is writing and the transcript does not have yet; a reasoning part has no text and only says that it thinks. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
     }),
   ),
 )
