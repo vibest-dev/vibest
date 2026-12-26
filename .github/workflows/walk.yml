@@ -1,0 +1,63 @@
+# A person upgrades Vibest on another Mac over ssh (pull request 1707). Never merge this branch.
+# Everything here is public: a stand-in for the agent program, no sign-in, no key kept, nothing private in the log.
+name: Walk
+on:
+  push:
+    branches: ["walk/upgrade-over-ssh"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TURBO_CONCURRENCY: 100%
+  PR_HEAD: 6f425fcc1dcdbfd1b51f1603e74931ae626bcfd3
+jobs:
+  walk:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: What this branch adds to the pull request's head
+        run: |
+          git fetch -q --depth=1 origin "$PR_HEAD"
+          git diff --name-only "$PR_HEAD" HEAD
+          test -z "$(git diff --name-only "$PR_HEAD" HEAD -- ':!walk.sh' ':!.github/workflows/walk.yml')"
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/pr-build
+          key: pr-build-${{ runner.os }}-${{ runner.arch }}-${{ env.PR_HEAD }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup
+      # As release.yml builds an archive; the version alone is raised, so that vibest upgrade takes it over 0.0.7.
+      - name: Build the pull request as 0.0.8
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          for p in cli plugin schema; do
+            perl -pi -e 's/"version": "0\.0\.7"/"version": "0.0.8"/' "packages/$p/package.json"
+            grep '"version"' "packages/$p/package.json"
+          done
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) target=linux-x64 ;; macOS-ARM64) target=darwin-arm64 ;; macOS-X64) target=darwin-x64 ;;
+          esac
+          TURBO_FORCE=true pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target "$target" --no-wrapper --archives dist/github
+          mkdir -p ~/pr-build && cp packages/cli/dist/github/*.tar.gz ~/pr-build/ && ls -l ~/pr-build
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/pr-build
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - run: bash walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-${{ matrix.os }}
+          path: walk-out/
+          if-no-files-found: ignore
