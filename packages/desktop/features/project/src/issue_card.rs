@@ -80,12 +80,13 @@ impl Cards<'_> {
                 .fill(p.background)
                 .hover_border(hover_border(p))
                 .child(
+                    // The icon stands above the first letter of the title, not the button around it.
                     row()
-                        .w_full()
+                        .ml((INLINE_ICON - BODY.line_height) / 2.0)
                         .h(BODY.line_height)
                         .center_y()
                         .gap(INLINE_GAP_TIGHT)
-                        .child(self.status_button(issue).ml((INLINE_ICON - BODY.line_height) / 2.0))
+                        .child(self.status_button(issue))
                         .child(number)
                         .child(spacer())
                         .child(age),

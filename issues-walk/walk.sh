@@ -30,7 +30,7 @@ export PATH
 pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout 2>&1 | tail -5
 python3 -m venv /tmp/probe; /tmp/probe/bin/pip install pillow -q || exit 1
 jq '[.programs[] | select(.words[0] == "gh")]' packages/desktop/features/project/scripts/issue-pull.json | sed 's/vibest/market/g' > /tmp/issues-gh.json
-(setsid nohup bun issues-walk/world.ts > walk-out/world.txt 2>&1 < /dev/null &)
+(setsid nohup bun acceptance/src/issues-world.ts > walk-out/world.txt 2>&1 < /dev/null &)
 for _ in $(seq 900); do grep -q "WORLD DONE\|error:" walk-out/world.txt && break; sleep 0.5; done
 cat walk-out/world.txt
 grep -q "WORLD DONE" walk-out/world.txt || exit 1

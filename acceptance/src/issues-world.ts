@@ -4,9 +4,9 @@ import path from "node:path"
 
 import * as cli from "@vibest/cli/workspace"
 
-import { Slot } from "../acceptance/src/slot.ts"
-import { entryModel } from "../e2e/src/fake-model.ts"
-import { piShadow, piTrust } from "../e2e/src/world/shadow.ts"
+import { Slot } from "./slot.ts"
+import { entryModel } from "../../e2e/src/fake-model.ts"
+import { piShadow, piTrust } from "../../e2e/src/world/shadow.ts"
 
 const slot = new Slot("issues")
 await slot.make()
@@ -29,7 +29,7 @@ const model = Bun.serve({
 })
 await piShadow(slot.pi, "first-run", { fake: { baseUrl: `http://127.0.0.1:${model.port}/v1` } })
 await piTrust(slot.pi, market)
-await fs.copyFile(path.resolve(import.meta.dirname, "gh"), path.join(path.dirname(cli.binary), "gh"))
+await fs.copyFile(path.resolve("issues-walk/gh"), path.join(path.dirname(cli.binary), "gh"))
 await fs.chmod(path.join(path.dirname(cli.binary), "gh"), 0o755)
 await slot.start()
 const v = (...args: string[]) => slot.vibest(market, args, 120_000)

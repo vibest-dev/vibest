@@ -19,6 +19,6 @@
     "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"issue-iss_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"issue-iss_000000000003FixtureFixture\")",
-    "all(.elements[]; (.key // \"\") | startswith(\"issue-agent-\") | not)"
+    "[.elements[] | .key // \"\" | select(startswith(\"issue-agent-\"))] == [\"issue-agent-iss_000000000001FixtureFixture-00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\"]"
   ]
 }
