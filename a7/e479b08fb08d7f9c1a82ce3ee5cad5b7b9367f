@@ -1,0 +1,28 @@
+packages/core/src/worktree/git.ts
+  s_4e5a1fd5782d95::t_7f4156a527baca 686
+  s_4e5a1fd5782d95::t_7100020fcee605 8,169,649-651,653-655,657-658,660-662,664-665,667-669,671-684,687-688
+  s_4e5a1fd5782d95::t_de4988ca434c36 685
+packages/core/src/session/infos.ts
+  s_4e5a1fd5782d95::t_e06e8e097e245c 100-104,106-111,129-140,238-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a7e479b08fb08d7f9c1a82ce3ee5cad5b7b9367f",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7100020fcee605": 2,
+    "t_7f4156a527baca": 2,
+    "t_e06e8e097e245c": 2
+  }
+}
