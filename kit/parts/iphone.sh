@@ -14,7 +14,11 @@ say() { printf '\n%s\n' "$*"; }
 stop() { say "$*"; exit 1; }
 log_has() { grep -qiE "$1" "$work/log.txt"; }
 xcode() { xcodebuild -version | sed -n 's/^Xcode //p'; }
-too_old="It needs Xcode 27 from the App Store, and that needs macOS 26.6 or later (System Settings > General > Software Update). Then double-click this again."
+too_old="It needs Xcode 27:
+  1. System Settings > General > Software Update: macOS 26.6 or later. The Mac restarts once.
+  2. App Store > Xcode > Update (3 GB).
+  3. Open Xcode once, let it finish, then Settings > Components > iOS > Get (several GB).
+  4. Double-click this again."
 
 [ -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ] || stop "Xcode is missing. Install it from the App Store, open it once, then double-click this again."
 xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || stop "Xcode was never opened on this Mac. Open it once, let it finish, then double-click this again."
@@ -188,7 +192,7 @@ if ! build "id=$udid" && { ! log_has 'Unable to find a (destination|device)|Time
 fi
 
 made=$work/build/Build/Products/Release-iphoneos/Vibest-Trial.app
-security cms -D -i "$made/embedded.mobileprovision" > "$work/profile.plist" 2> /dev/null
+security cms -D -i "$made/embedded.mobileprovision" > "$work/profile.plist" 2> /dev/null || true
 grep -qF "$udid" "$work/profile.plist" || stop "Xcode $(xcode) could not register $name (iOS $ios) with Apple. $too_old"
 rm -rf "$work/app"
 ditto -x -k "$trial/phone/vibest-unsigned.ipa" "$work/app"
