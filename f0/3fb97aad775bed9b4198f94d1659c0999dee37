@@ -1,0 +1,26 @@
+packages/mcp/test/oauth-callback.test.ts
+  s_4e5a1fd5782d95::t_bc9558489b5620 4-6,11,15,149-205
+  s_4e5a1fd5782d95::t_b5bb4e9eb273df 206-208
+packages/mcp/src/service.ts
+  s_4e5a1fd5782d95::t_4e611144ff52a4 116-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f03fb97aad775bed9b4198f94d1659c0999dee37",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4e611144ff52a4": 5,
+    "t_bc9558489b5620": 5
+  }
+}
