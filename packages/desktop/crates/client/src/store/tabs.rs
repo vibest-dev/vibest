@@ -4,12 +4,12 @@
 
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
-use vibest_state::places::{Moved, TabDrop};
+use vibest_state::places::Moved;
 use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, TerminalLayout};
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, Page, PanelMode, Store, session_of};
+use super::{Beside, Event, Page, PanelMode, Store, pane_of, session_of};
 
 impl Store {
     pub fn terminal_layout(&self, project: &str) -> Option<&TerminalLayout> {
@@ -47,6 +47,13 @@ impl Store {
             )
         });
         rows
+    }
+
+    /// A helper is represented by the row of the conversation that started it.
+    pub fn group_row_key(&self, pane: String) -> String {
+        self.session_at(&pane)
+            .and_then(|session| self.snapshot().state.root_of(session))
+            .map_or(pane, pane_of)
     }
 
     pub fn place_group_row(&mut self, project: &str, key: &str, target: &str, after: bool) {
@@ -211,13 +218,6 @@ impl Store {
             self.open(Page::Project(project.into()));
         }
     }
-    pub fn put_tab(&mut self, project: &str, tab: &TabEntry, target: &str, at: usize) {
-        if let Some(list) = self.tabs.by_project.get_mut(project) {
-            list.layout.move_tab(tab, target, TabDrop::Row(at));
-            list.layout.focused_mut().options.arranged = true;
-            self.open(Page::Project(project.into()));
-        }
-    }
 
     pub(super) fn activate(&mut self, project: String, entry: TabEntry) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
@@ -240,20 +240,22 @@ impl Store {
         }
     }
 
-    /// Moves a tab to this place in the row, from 0.
-    pub fn place_tab(&mut self, project: &str, key: &str, to: usize) {
-        self.tabs.place(project, key, to);
-    }
-
-    /// Moves the tab on screen by `by` places in the row, and on at its other end.
-    pub fn move_tab(&mut self, by: isize) {
-        let Some((project, key)) = self.group().zip(self.tab()).map(|(g, tab)| (g.key.clone(), tab.key())) else {
+    /// Move within the sessions or within the terminals, just like dragging a sidebar row.
+    pub fn move_group_row(&mut self, by: isize) {
+        let Some((group, tab)) = self.group().zip(self.tab()) else {
             return;
         };
-        let tabs = self.tabs(&project);
-        if let Some(at) = tabs.iter().position(|tab| tab.key() == key) {
-            let to = (at as isize + by).rem_euclid(tabs.len() as isize) as usize;
-            self.place_tab(&project, &key, to);
+        let project = group.key.clone();
+        let key = self.group_row_key(tab.key());
+        let keys: Vec<_> = self
+            .group_rows(&project)
+            .into_iter()
+            .filter(|other| std::mem::discriminant(*other) == std::mem::discriminant(tab))
+            .map(TabEntry::key)
+            .collect();
+        if let Some(at) = keys.iter().position(|k| k == &key) {
+            let to = (at as isize + by).rem_euclid(keys.len() as isize) as usize;
+            self.place_group_row(&project, &key, &keys[to], to > at);
         }
     }
 
@@ -269,13 +271,13 @@ impl Store {
         }
     }
 
-    /// Shows the tab that is `by` places further in the row, and goes on at its other end.
-    pub fn step_tab(&mut self, by: isize) {
+    /// Cycle through the rows in sidebar order, including rows shown in other panels.
+    pub fn step_group_row(&mut self, by: isize) {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        let keys: Vec<String> = self.tabs(&project).iter().map(TabEntry::key).collect();
-        let shown = self.tab().map(TabEntry::key);
+        let keys: Vec<_> = self.group_rows(&project).into_iter().map(TabEntry::key).collect();
+        let shown = self.tab().map(|tab| self.group_row_key(tab.key()));
         let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
             Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
             None => 0,

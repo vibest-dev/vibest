@@ -54,15 +54,12 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     let Some(layout) = store.terminal_layout(project) else {
         return vec![];
     };
-    let Some((row, tab)) = layout.places.values().find_map(|row| {
-        let tab = row.tabs.iter().find(|tab| tab.key() == key)?;
-        Some((&row.tabs, tab))
-    }) else {
+    let Some(tab) = store.all_tabs(project).find(|tab| tab.key() == key) else {
         return vec![];
     };
     let of = (project.to_string(), key.to_string());
     let (renamed, put_away) = (of.clone(), of);
-    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename tab…", move |app, _| {
+    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
     entries.extend(splits(project, tab, layout.focused().current()));
@@ -72,16 +69,14 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     }));
     entries.extend(of_pane(store, key));
     entries.extend(of_session(store, project, key));
-    let others = row.iter().filter(|other| other.closable()).map(TabEntry::key);
-    let others: Vec<String> = others.filter(|other| other != key).collect();
-    let own = tab
-        .closable()
-        .then(|| closes("close", "Close tab", project, vec![key.into()]));
-    let others = (!others.is_empty()).then(|| closes("close-others", "Close other tabs", project, others));
-    if own.is_some() || others.is_some() {
+    if tab.closable() {
+        let (project, key) = (project.to_owned(), key.to_owned());
         entries.push(MenuEntry::Separator);
+        entries.push(item("close", &icons::X, "Close", move |app, _| {
+            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
+            close(app, closing);
+        }));
     }
-    entries.extend(own.into_iter().chain(others));
     entries
 }
 
@@ -227,14 +222,6 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
 fn item(name: &str, glyph: &'static Icon, label: &str, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
     let row = MenuItem::new(label).key(format!("tab-menu-{name}")).icon(glyph);
     MenuEntry::item(row.on_select_tx(choose))
-}
-
-fn closes(name: &str, label: &str, project: &str, tabs: Vec<String>) -> MenuEntry {
-    let project = project.to_string();
-    item(name, &icons::X, label, move |app, _| {
-        let closing = app[&STORE].close_tabs(&project, &tabs);
-        close(app, closing);
-    })
 }
 
 /// Stops a session, and with it the agents it started that still run: then it asks first and names them.

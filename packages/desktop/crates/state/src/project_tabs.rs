@@ -635,20 +635,6 @@ impl ProjectTabs {
         }
     }
 
-    pub fn place(&mut self, project: &str, key: &str, to: usize) {
-        let Some(list) = self.by_project.get_mut(project) else {
-            return;
-        };
-        let row = list.layout.focused_mut();
-        if let Some(from) = row.tabs.iter().position(|tab| tab.key() == key) {
-            let selected = row.active().key();
-            let tab = row.tabs.remove(from);
-            row.tabs.insert(to.min(row.tabs.len()), tab);
-            row.options.arranged = true;
-            row.choose(&selected);
-        }
-    }
-
     pub fn put_away(&mut self, project: &str, key: &str) {
         if let Some(list) = self.by_project.get_mut(project)
             && let Some(entry) = list.take(key)

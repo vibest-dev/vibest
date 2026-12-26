@@ -14,7 +14,9 @@ const RESIZE: f32 = 40.0;
 
 pub fn register(app: &mut Builder) {
     let has_project = |app: &App| app[&STORE].group().is_some();
-    let has_tab = |app: &App| !is_awaited(app) && app[&STORE].start().is_none() && app[&STORE].tab().is_some();
+    fn has_tab(app: &App) -> bool {
+        !is_awaited(app) && app[&STORE].tab().is_some()
+    }
     let has_agents = |app: &App| app[&STORE].groups().iter().any(|group| !group.tops.is_empty());
     let commands = [
         Command::new("session.new", "New session", |app, _| {
@@ -40,22 +42,28 @@ pub fn register(app: &mut Builder) {
             }
         })
         .when(has_project),
-        Command::new("tab.next", "Next tab", |app, _| app[&STORE].step_tab(1)).when(has_project),
-        Command::new("tab.previous", "Previous tab", |app, _| app[&STORE].step_tab(-1)).when(has_project),
-        Command::new("tab.rename", "Rename tab", |app, _| {
+        Command::new("tab.next", "Next session or terminal", |app, _| {
+            app[&STORE].step_group_row(1)
+        })
+        .when(has_project),
+        Command::new("tab.previous", "Previous session or terminal", |app, _| {
+            app[&STORE].step_group_row(-1)
+        })
+        .when(has_project),
+        Command::new("tab.rename", "Rename session or terminal", |app, _| {
             if let Some((project, tab)) = shown_project(app).zip(shown_tab(app)) {
                 tabs::rename(app, &project, &tab);
             }
         })
         .when(has_tab),
-        Command::new("tab.put-away", "Put tab away", |app, _| {
+        Command::new("tab.put-away", "Put away", |app, _| {
             if let Some((project, tab)) = shown_project(app).zip(shown_tab(app)) {
                 app[&STORE].put_away(&project, &tab);
             }
         })
-        .when(has_tab),
-        move_by("tab.move:left", "Move tab left", -1).when(has_tab),
-        move_by("tab.move:right", "Move tab right", 1).when(has_tab),
+        .when(|app| has_tab(app) && shown_helper(app).is_none()),
+        move_by("tab.move:left", "Move row up", -1).when(has_tab),
+        move_by("tab.move:right", "Move row down", 1).when(has_tab),
         Command::new("agent.next", "Next agent", |app, _| app[&STORE].step_agent(1)).when(has_agents),
         Command::new("agent.previous", "Previous agent", |app, _| app[&STORE].step_agent(-1)).when(has_agents),
     ];
@@ -147,7 +155,7 @@ const SIDES: [(Side, &str, &str); 4] = [
 
 fn move_by(name: &str, label: &str, by: isize) -> Command {
     Command::new(name, label, move |app, _| {
-        app[&STORE].move_tab(by);
+        app[&STORE].move_group_row(by);
     })
 }
 
