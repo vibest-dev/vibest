@@ -8,7 +8,7 @@ import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
 import { type Attachment, type Draft, EMPTY, joined, type Kept, type StoredWords, useDraft } from "./draft.ts"
-import { chatKey } from "./queries.ts"
+import { chatKey, modelsKey } from "./queries.ts"
 
 export interface Setting {
   readonly label: string
@@ -149,6 +149,8 @@ const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content })
 export const tooLarge = (files: readonly Attachment[]): string | null =>
   sizeOf(files) > SEND_FILES_LIMIT ? `The files are too large: a message takes ${SEND_FILES_LIMIT_MIB} MB.` : null
 
+const LIST_AGAIN_MS = 30_000
+
 export const useChat = ({
   sessionId,
   environmentId,
@@ -169,10 +171,15 @@ export const useChat = ({
 
   const chat = data ?? UNREPORTED
 
-  const { data: models = [] } = useQuery({
-    queryKey: ["models", environmentId, harness, provider],
+  const {
+    data: models = [],
+    isLoading,
+    isLoadingError,
+  } = useQuery({
+    queryKey: modelsKey(environmentId, harness, provider),
     queryFn: () => api.models({ harness, provider, environmentId }),
     enabled: chat.changes !== null,
+    refetchInterval: ({ state }) => state.status === "error" && LIST_AGAIN_MS,
   })
 
   const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
@@ -250,6 +257,7 @@ export const useChat = ({
 
   return {
     settings: settingsOf(chat, models),
+    missing: isLoadingError ? ("failed" as const) : isLoading ? ("loading" as const) : null,
     becomesDefault: chat.changes === "default",
     fill: fillOf(chat.context),
     commands: chat.commands,
