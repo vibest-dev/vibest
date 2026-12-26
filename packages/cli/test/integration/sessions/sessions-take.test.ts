@@ -186,8 +186,10 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
       yield* sessions.compaction(entryId, true)
       const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
+      const told = yield* sessionStore.latestReply(entryId)
       yield* TestClock.adjust("2 minutes")
-      assert.isUndefined(yield* sessionStore.latestReply(entryId))
+      assert.deepStrictEqual(yield* sessionStore.latestReply(entryId), told)
+      assert.isUndefined(told)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       yield* sessions.compaction(entryId, false)
       yield* TestClock.adjust("7 seconds")
@@ -208,6 +210,20 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
+    }),
+  )
+
+  test(
+    "a program closed while it compacts leaves no batch taken: its message fails like any undelivered one",
+    Effect.gen(function* () {
+      const { sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      yield* inbox.take(entryId, undefined)
+      yield* sessions.compaction(entryId, true)
+      yield* TestClock.adjust("2 minutes")
+      yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
+      yield* sessions.check(entryId)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["failed"])
     }),
   )
 

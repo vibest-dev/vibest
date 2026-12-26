@@ -324,11 +324,9 @@ export const make = Effect.gen(function* () {
       return `${sessionLabel(session)} did not start the execution it was sent; it takes queued messages again${batch}${shows}`
     })
 
-  const compacting = new Set<string>()
-
   const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
     Effect.gen(function* () {
-      if (compacting.has(id)) return
+      if (yield* sessionLive.isCompacting(id)) return
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
@@ -343,12 +341,7 @@ export const make = Effect.gen(function* () {
   const armClaim = (id: SessionId) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
 
   const compaction = (id: SessionId, running: boolean) =>
-    Effect.suspend(() => {
-      if (running) return Effect.asVoid(Effect.sync(() => compacting.add(id)))
-      compacting.delete(id)
-
-      return armClaim(id)
-    })
+    sessionLive.setCompacting(id, running).pipe(Effect.andThen(running ? Effect.void : armClaim(id)))
 
   const armClaims = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
@@ -391,7 +384,6 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
   yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(SessionId.make(event.data.sessionId)))
-  yield* reactor.on([ProcessEvent.Ended], (event) => Effect.sync(() => compacting.delete(event.data.sessionId)))
   yield* reactor.on([ProcessEvent.Ended], (event) =>
     Effect.gen(function* () {
       const left = yield* sessionStore.leftTerminal(event.data.sessionId, event.data.processId)
