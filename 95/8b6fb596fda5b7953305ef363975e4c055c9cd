@@ -1,0 +1,55 @@
+tools/bench/src/mcp-dummy.ts
+  s_4e5a1fd5782d95::t_9b395e307fa065 1-55
+tools/bench/src/server.ts
+  s_4e5a1fd5782d95::t_daf0a3d1255d79 1-320,324-857,866,871,877,880,888,891,897-1125
+  s_4e5a1fd5782d95::t_f0ef1d14183297 321-323
+  s_4e5a1fd5782d95::t_25d9157497bc99 858-865,867-870,872-876,878-879,881-887,889-890,892-896
+tools/bench/src/seed.ts
+  s_4e5a1fd5782d95::t_8e0141ff46980d 1-16,18-440,442-746,749-752,754-765,775-875
+  s_4e5a1fd5782d95::t_6e0684cbf1c27e 441
+  s_4e5a1fd5782d95::t_3a438eaa8a3e56 17
+  s_4e5a1fd5782d95::t_f8c6eeaec84fde 770
+  s_4e5a1fd5782d95::t_3918f8df6b9c54 747-748,753,766-769,771-774
+tools/bench/src/operations.ts
+  s_4e5a1fd5782d95::t_7927ce8d45a5ca 78,375,386-387,399,597-598,610,842-843,1032
+  s_4e5a1fd5782d95::t_44287fa8fabb92 1-27,29-77,79-97,102-164,169-189,194-202,207-228,236-374,376-385,388-398,400-495,500-515,520-596,599-609,611-714,719-841,844-917,920-993,996-1031,1033-1060
+  s_4e5a1fd5782d95::t_f0ef1d14183297 98-101,165-168,190-193,203-206,229-235,496-499,516-519,715-718
+  s_4e5a1fd5782d95::t_6a0a3c99269112 28
+  s_4e5a1fd5782d95::t_0515a0f074d187 918-919
+  s_4e5a1fd5782d95::t_53a806226b3cd0 994-995
+tools/bench/src/stats.ts
+  s_4e5a1fd5782d95::t_72781fc2ab1df3 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "958b6fb596fda5b7953305ef363975e4c055c9cd",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0515a0f074d187": 3,
+    "t_25d9157497bc99": 3,
+    "t_3918f8df6b9c54": 3,
+    "t_3a438eaa8a3e56": 3,
+    "t_44287fa8fabb92": 3,
+    "t_53a806226b3cd0": 3,
+    "t_6a0a3c99269112": 3,
+    "t_6e0684cbf1c27e": 3,
+    "t_72781fc2ab1df3": 3,
+    "t_7927ce8d45a5ca": 3,
+    "t_8e0141ff46980d": 3,
+    "t_9b395e307fa065": 3,
+    "t_daf0a3d1255d79": 3,
+    "t_f0ef1d14183297": 3,
+    "t_f8c6eeaec84fde": 3
+  }
+}
