@@ -78,7 +78,12 @@ export const make = Effect.gen(function* () {
   )
 
   const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {
-    return SessionLive.afterTurn(harnesses.find(harnessIdOf(session)), session, yield* agentState(h, terminal))
+    const definition = harnesses.find(harnessIdOf(session))
+    const seen = yield* agentState(h, terminal)
+
+    return seen === "blocked" && SessionLive.blockedByFailure(definition, session) !== undefined
+      ? ("error" as const)
+      : SessionLive.afterTurn(definition, session, seen)
   })
 
   const startup = Effect.fn("Typed.startup")(function* (

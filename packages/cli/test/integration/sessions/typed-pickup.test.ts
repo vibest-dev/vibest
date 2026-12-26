@@ -7,7 +7,7 @@ import { Integration } from "@vibest/core/harness/integration"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { Actor } from "@vibest/schema/event"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 const EMPTY_BOX = "Shift+Tab:mode  │  Ctrl+.:shortcuts"
@@ -26,6 +26,7 @@ const idleGrok = Effect.gen(function* () {
   const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
 
   return {
+    id,
     checking: rt.hold("state", id),
     queue: (text: string) => sessions.send(id, text, { type: "vibest" }),
     held: rt.hold("send", id),
@@ -44,6 +45,13 @@ const idleGrok = Effect.gen(function* () {
         who,
         JSON.stringify({ hook_event_name: "Stop", reason: "end_turn", lastAssistantMessage: reply }),
       ),
+    stopped: integration.executionEnd(
+      who,
+      JSON.stringify({ hook_event_name: "StopCancelled", reason: "user_cancelled", cancelledBy: "user" }),
+    ),
+    interrupt: sessions.interrupt(id),
+    check: sessions.check(id),
+    keys: Effect.map(rt.callsTo("send"), (calls) => calls.flatMap(({ keys }) => (keys === undefined ? [] : [keys]))),
     fails: (error: string) =>
       integration.executionEnd(who, JSON.stringify({ hook_event_name: "Stop", reason: "end_turn", error })),
     blocked: (screen: string) =>
@@ -233,6 +241,47 @@ describe.concurrent("a message typed into a harness", () => {
       assert.strictEqual((yield* rt.callsTo("send")).at(-1)?.text, "SECOND")
     }),
     { hooked: ["grok"] },
+  )
+
+  test(
+    "a stop while the harness asks in its terminal takes the question away and, while the same turn still runs, stops that too; not once the turn ended",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+
+      const status = (now: "working" | "done" | "idle") =>
+        rt.updateAgent(grok.id, (agent) => ({ ...agent, status: now }))
+
+      yield* grok.take("ASK")
+      yield* grok.reports("ASK")
+      yield* grok.blocked("Which wait?")
+      const stop = yield* Effect.forkChild(grok.interrupt)
+      yield* untilVirtual(grok.keys, (keys) => keys.length === 1)
+      yield* TestClock.adjust("1 second")
+      assert.deepStrictEqual(yield* grok.keys, [["ctrl+c"]])
+      yield* status("working")
+      yield* untilVirtual(grok.keys, (keys) => keys.length === 2)
+      yield* grok.stopped
+      assert.include((yield* Fiber.join(stop)).message, "interrupted")
+      assert.strictEqual(yield* grok.state, "interrupted")
+      const before = [["ctrl+c"], ["ctrl+c"], ["ctrl+a", "ctrl+k"]]
+      assert.deepStrictEqual(yield* grok.keys, before)
+      yield* status("idle")
+      yield* grok.check
+
+      yield* grok.take("ASK AGAIN")
+      yield* grok.reports("ASK AGAIN")
+      yield* grok.blocked("Which wait?")
+      const late = yield* Effect.forkChild(grok.interrupt)
+      yield* untilVirtual(grok.keys, (keys) => keys.length === 4)
+      yield* status("done")
+      yield* TestClock.adjust("1 second")
+      yield* grok.ends("went on")
+      yield* Fiber.join(late)
+      assert.strictEqual(yield* grok.state, "completed")
+      assert.deepStrictEqual(yield* grok.keys, [...before, ["ctrl+c"], ["ctrl+a", "ctrl+k"]])
+    }),
+    { hooked: ["grok"], interruptIgnored: true },
   )
 
   test(
