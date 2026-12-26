@@ -493,7 +493,7 @@ export const make = Effect.gen(function* () {
       Effect.sync(() => {
         const listed = latest.get(id)
 
-        return listed === undefined ? [] : Result.getOrElse(listed.models, () => []).map(withVariants)
+        return listed === undefined ? [] : Result.getOrElse(listed.models, () => [])
       }),
     listing: Effect.fn("Harness.listing")(function* (id) {
       const definition = harnesses.find(id)
