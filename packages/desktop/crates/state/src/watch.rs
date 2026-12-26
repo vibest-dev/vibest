@@ -491,7 +491,7 @@ pub enum News {
     Waits(String),
     /// The same: a message waits that was sent with this request, and has this number.
     Queued(String, String, i64),
-    /// The same, with the next page of its conversation: a message went to its agent, or a turn of it ended.
+    /// The same, if something waits: a message went to its agent, or a turn of it ended.
     Taken(String),
     /// What the agent in this pane asks.
     Asked(String),

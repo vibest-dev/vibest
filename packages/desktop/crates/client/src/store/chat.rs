@@ -61,9 +61,9 @@ pub(super) struct Reading {
     is_reading: bool,
     /// The messages that came or changed are wanted.
     is_stale: bool,
-    /// What waits is wanted with them.
+    /// What waits is wanted, and they with it.
     wants_inbox: bool,
-    /// The same, if something waits: the agent took a message, or ended a turn.
+    /// The same, if something waits here: the agent took a message, or ended a turn.
     is_taken: bool,
     /// The page before the first message is wanted.
     wants_older: bool,
@@ -297,9 +297,9 @@ impl Store {
             reading.sending = reading.sending.saturating_sub(1);
             if let Some(id) = id {
                 if let Some(chat) = &mut reading.chat {
-                    chat.sent(id, answer.map_err(|error| error.message()));
+                    // What becomes of it, the events say, if there are any.
+                    reading.wants_inbox |= chat.sent(id, answer.map_err(|error| error.message()));
                 }
-                // What becomes of it, the events say.
                 return store.read_chat(&pane);
             }
             if let Err(error) = answer {
@@ -428,6 +428,7 @@ impl Store {
                     Ok(News::Taken(of)) if of == pane => Box::new(|store: &mut Self, pane: &str| {
                         if let Some(reading) = store.reading_mut(pane) {
                             reading.is_taken = true;
+                            store.read_chat(pane);
                         }
                     }),
                     Ok(News::Asked(of)) if of == pane => Box::new(Self::read_asks),
@@ -459,7 +460,7 @@ impl Store {
     pub(super) fn refresh_chat(&mut self, pane: &str) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.wants_inbox = true;
-            self.read_newer_chat(pane);
+            self.read_chat(pane);
         }
     }
 
@@ -582,10 +583,11 @@ impl Reading {
         if self.is_reading || self.sending > 0 {
             return None;
         }
-        let next = if std::mem::take(&mut self.is_stale) {
+        let is_taken = std::mem::take(&mut self.is_taken) && self.chat.as_ref().is_some_and(Chat::has_waiting);
+        let with_inbox = std::mem::take(&mut self.wants_inbox) || is_taken;
+        // What waits is not read alone: a message that is gone there is in the page.
+        let next = if std::mem::take(&mut self.is_stale) || with_inbox {
             self.live.ask();
-            let is_taken = std::mem::take(&mut self.is_taken) && self.chat.as_ref().is_some_and(Chat::has_waiting);
-            let with_inbox = std::mem::take(&mut self.wants_inbox) || is_taken;
             if let Some(chat) = self.chat.as_mut().filter(|_| with_inbox) {
                 chat.ask();
             }
