@@ -1,0 +1,27 @@
+packages/server/src/tcp-listener.ts
+  s_4e5a1fd5782d95::t_1d1c3b2f3e5b10 16,219,222-225,227,229
+  s_4e5a1fd5782d95::t_5c23089febf6d6 221,226
+  s_4e5a1fd5782d95::t_0b69ee38267cd5 228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "fd4f7db5af1b1bcb12310de86e436e8681c0f53e",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0b69ee38267cd5": 2,
+    "t_1d1c3b2f3e5b10": 2,
+    "t_5c23089febf6d6": 2,
+    "t_652c9afaaba666": 2
+  }
+}
