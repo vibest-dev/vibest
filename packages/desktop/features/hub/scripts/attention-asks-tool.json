@@ -7,10 +7,10 @@
           "requestId": "req_1",
           "asked": {
             "type": "permission",
-            "toolName": "WebFetch",
-            "kind": "web",
-            "title": "https://example.com/retry",
-            "detail": "{\n  \"url\": \"https://example.com/retry\"\n}",
+            "toolName": "mcp__github__create_issue",
+            "kind": "other",
+            "title": "Retry",
+            "detail": "{\n  \"title\": \"Retry\"\n}",
             "facts": [],
             "options": [
               {
@@ -43,7 +43,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Stuck wants to use WebFetch\")",
+    "any(.elements[]; .text == \"Stuck wants to use github: create issue\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }
