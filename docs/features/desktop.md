@@ -54,9 +54,17 @@ takes a task and starts a session with the harness, on the machine and in the pr
 its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task
 written, and the tab takes that name; a session started from an issue is linked to it.
 
-The menu of a tab, the line over a pane and the menu File split a tab to the right or down, with a new terminal or an
-agent. The splits are resized, swapped, zoomed and closed by pointer. The line over a pane names its program, folder,
-branch and status.
+Each terminal panel has its own tabs, plus button and maximize button. Drag a tab to an edge to make another panel,
+or onto another row or the middle of a panel to join it. Drag the free part of a row to move the panel or swap two
+panels. An empty panel goes away. Drag a divider to resize. “Open to the right” and “Open below” move the tab there,
+or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
+panel used in that project.
+
+A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag its
+name in the top left panel to move the whole project. The × beside the project controls removes it from this view
+without ending anything. Selecting a project changes the right side to match. Returning to a project brings back the
+others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
+tabs go in the first panel.
 
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.

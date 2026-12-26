@@ -24,44 +24,43 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "menu": "pane.split-right-with"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-split-right"
-    },
-    {
-      "t": 2.1,
-      "type": "tap",
-      "key": "harness-pi"
-    },
-    {
-      "t": 2.6,
-      "menu": "panel.toggle"
-    },
-    {
-      "t": 3.1,
-      "type": "tap",
-      "key": "tab-agents"
-    },
-    {
-      "t": 3.6,
-      "menu": "palette.open"
-    },
-    {
-      "t": 4.1,
       "type": "type",
-      "text": "go to left"
+      "text": "pi"
     },
     {
-      "t": 5.1,
+      "t": 2.17,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 5.6,
+      "t": 2.67,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 3.17,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 3.67,
+      "menu": "palette.open"
+    },
+    {
+      "t": 4.17,
+      "type": "type",
+      "text": "go to left"
+    },
+    {
+      "t": 5.17,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 5.67,
       "menu": "tab.close"
     }
   ],

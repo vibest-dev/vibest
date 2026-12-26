@@ -18,8 +18,6 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Rename tab…\")",
-    "any(.elements[]; .text == \"Split right\")",
-    "any(.elements[]; .text == \"Split down\")",
     "any(.elements[]; .text == \"Open to the right\")",
     "any(.elements[]; .text == \"Open below\")",
     "any(.elements[]; .text == \"Put away\")",

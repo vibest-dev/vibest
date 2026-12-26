@@ -25,15 +25,16 @@
     },
     {
       "t": 2.3,
-      "type": "tap",
-      "key": "pane-own-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+      "type": "drag",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "to": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+      "dur": 0.3
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
-    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) > first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0])",
-    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\") | .rect[0])"
+    "all(.elements[]; .key != \"pane-edge-0\")"
   ]
 }

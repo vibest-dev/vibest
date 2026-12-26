@@ -30,7 +30,7 @@
   "expect": [
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1])",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0])",
-    "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
   ]
 }

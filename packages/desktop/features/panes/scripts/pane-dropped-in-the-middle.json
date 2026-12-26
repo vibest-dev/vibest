@@ -26,9 +26,10 @@
     {
       "t": 2.3,
       "type": "drag",
-      "key": "pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "key": "session-tabs-h/cards-1-free",
       "dy": -200,
-      "dur": 0.3
+      "dur": 0.3,
+      "dx": -130
     }
   ],
   "expect": [

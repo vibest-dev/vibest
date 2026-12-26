@@ -1,12 +1,5 @@
 {
   "fixture": "../state/fixtures/machines.json",
-  "programs": [
-    {
-      "words": ["git", "branch", "--show-current"],
-      "in": "/work",
-      "stdout": "main\n"
-    }
-  ],
   "answers": {
     "POST /api/session/launch": {
       "sessionId": "ses_000000000002FixtureFixture",
@@ -31,21 +24,27 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "menu": "pane.split-right-with"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-split-right"
+      "type": "type",
+      "text": "pi"
     },
     {
-      "t": 2.1,
+      "t": 2.17,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.67,
       "type": "tap",
-      "key": "harness-pi"
+      "key": "new-session-1"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"pane-place-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and (.text | endswith(\" · main\")))"
+    "any(.elements[]; .key == \"new-terminal\")",
+    "any(.elements[]; .key == \"harness-pi\")",
+    "any(.elements[]; .key == \"start-with-task\")"
   ]
 }

@@ -26,8 +26,8 @@
     {
       "t": 2.3,
       "type": "drag",
-      "key": "pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-      "to": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "to": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
       "dur": 0.3
     }
   ],
@@ -35,6 +35,7 @@
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
-    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")"
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\")"
   ]
 }
