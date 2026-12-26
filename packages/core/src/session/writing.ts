@@ -2,6 +2,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import type { Hook } from "@vibest/schema/hook"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
+import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Queue, Schedule, Stream } from "effect"
 
