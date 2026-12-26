@@ -98,7 +98,7 @@ export const demoWork = (tell: Storyteller, now: number): readonly Story[] => {
       needs: "look",
       ...ended("completed", "Approved with two nits: rename a hook, drop a comment.", now - 12 * MINUTE),
     }),
-    "idle",
+    "blocked",
   )
 
   tellTurn(reviewer, { startedAt: now - 13 * MINUTE, said: [] }, [
