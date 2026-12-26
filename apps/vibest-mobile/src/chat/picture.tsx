@@ -2,7 +2,8 @@ import type { Line } from "@vibest/app-api/rows"
 import type { Attached } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { type ReactNode, useState } from "react"
-import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native"
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native"
+import { useSafeAreaFrame } from "react-native-safe-area-context"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
@@ -117,8 +118,8 @@ function SmallPicture({ file, width }: { file: Attached; width: number }) {
 export function PicturesRow({ files, folds }: Pick<Extract<Line, { readonly type: "pictures" }>, "files" | "folds">) {
   const theme = useTheme()
   const { toggle } = useChatPlace()
-  const window = useWindowDimensions()
-  const page = useWide()?.page ?? window.width
+  const frame = useSafeAreaFrame()
+  const page = useWide()?.page ?? frame.width
   const room = Math.min(page, READABLE_WIDTH) - 2 * space.lg
   const places = Math.floor((room + GAP) / (SMALL + GAP))
   const width = (room - (places - 1) * GAP) / places
