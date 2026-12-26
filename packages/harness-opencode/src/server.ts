@@ -42,7 +42,7 @@ const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
-const WRITING = ["session.text.delta", "session.reasoning.delta", "session.step.ended"]
+const WRITING = ["session.text.delta", "session.reasoning.started", "session.step.ended"]
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -337,8 +337,8 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.data.sessionID !== session) return
 
           if (event.type === "session.step.ended") live.clear()
-          else
-            live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
+          else if (event.type === "session.text.delta") live.add("text", event.data.ordinal, event.data.delta)
+          else live.add("reasoning", event.data.ordinal)
         })
 
       const ended = (event: ExecutionEvent) =>
