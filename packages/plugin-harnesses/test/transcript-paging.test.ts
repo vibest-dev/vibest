@@ -343,6 +343,7 @@ describe("agy started without a task", () => {
               delivery: "queue",
               handoff: false,
               failed: null,
+              recallable: false,
             },
           ]),
         ),

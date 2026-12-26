@@ -1,4 +1,4 @@
-import { ByteSize, Effect, FileSystem, Option, Stream } from "effect"
+import { ByteSize, Effect, FileSystem, Layer, Option, Stream } from "effect"
 
 export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
   type: "File",
@@ -63,3 +63,6 @@ export const textFiles = (textOf: (path: string) => string | undefined, reads: A
       })
     },
   })
+
+export const textFilesLayer = (...files: Parameters<typeof textFiles>) =>
+  Layer.succeed(FileSystem.FileSystem, textFiles(...files))

@@ -99,7 +99,7 @@ Session level. `vibest archive <id>` ends the session for good. While the sessio
 
 Make before break. The current process keeps running, untouched, while vibestd checks the new choice (preflight) and starts a new process in the same worktree, without taking another admission slot. When the new process fails to start or is not ready in time, it is ended with the reason, the command exits non-zero with that reason, and the session, its current process, inbox and edges are unchanged. When it is ready, vibestd writes `session.handoff.done` in one transaction with the switch, an open execution is recorded `interrupted` (reason handoff), and the old process ends with reason `handoff`. The new harness gets a handoff input built from vibestd's own records: the task, the issues the session is on, the messages it received and sent, each execution's reply or failure, and a note naming the previous harness and model that asks it to read `git status` and `git diff`. Handing back to a harness and provider the session ran on before resumes that harness session, and its handoff input holds only what happened since it left. A session with no live process takes the new choice at once; its next input starts it. A second handoff while one is in progress is refused. A handoff stays in the owning environment ([multi-environment.md](multi-environment.md)).
 
-vibest never hands a session over on its own, and a root session is switched with `vibest --resume <id> --harness <h>` instead.
+vibest never hands a session over on its own, and a root session is switched with `vibest --resume <id> --harness <h>` instead, with the same handoff input.
 
 ## Other environments
 
