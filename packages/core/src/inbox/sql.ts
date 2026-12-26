@@ -4,7 +4,7 @@ import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Clock, Effect, Match, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
@@ -259,23 +259,32 @@ export const linkLate = (
 
 export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>
   Effect.gen(function* () {
-    const actor = Match.value(sender).pipe(
-      Match.when(
-        { type: "session" },
-        (session) =>
-          sql`sender_type='session' AND sender_session_id=${session.sessionId} AND (source_environment_id=${session.environmentId} OR source_environment_id IS NULL)`,
-      ),
-      Match.when({ type: "plugin" }, (plugin) => sql`sender_type='plugin' AND sender_plugin=${plugin.plugin}`),
-      Match.orElse(({ type }) => sql`sender_type=${type}`),
-    )
-
-    const [before] = yield* sql<{
-      session: string
-      id: number
-      sourceEnvironmentId: string | null
-    }>`SELECT recipient_session_id AS session,id,source_environment_id FROM inbox
-      WHERE run_project_id IS NULL AND request_id=${request} AND ${actor}
-      ORDER BY source_environment_id IS NULL DESC LIMIT 1`
+    const [before] =
+      sender.type === "session"
+        ? yield* sql<{
+            session: string
+            id: number
+            sourceEnvironmentId: string | null
+          }>`SELECT session, id, source_environment_id FROM (
+              SELECT recipient_session_id AS session, id, source_environment_id FROM inbox
+                WHERE run_project_id IS NULL AND request_id=${request}
+                  AND sender_type='session' AND sender_session_id=${sender.sessionId} AND source_environment_id IS NULL
+              UNION ALL
+              SELECT recipient_session_id AS session, id, source_environment_id FROM inbox
+                WHERE run_project_id IS NULL AND request_id=${request}
+                  AND sender_type='session' AND sender_session_id=${sender.sessionId} AND source_environment_id=${sender.environmentId}
+            ) ORDER BY source_environment_id IS NULL DESC LIMIT 1`
+        : yield* sql<{
+            session: string
+            id: number
+            sourceEnvironmentId: string | null
+          }>`SELECT recipient_session_id AS session, id, source_environment_id FROM inbox
+              WHERE run_project_id IS NULL AND request_id=${request} AND ${
+                sender.type === "plugin"
+                  ? sql`sender_type='plugin' AND sender_plugin=${sender.plugin}`
+                  : sql`sender_type IN ('user', 'vibest') AND sender_type=${sender.type}`
+              }
+              ORDER BY source_environment_id IS NULL DESC LIMIT 1`
 
     if (sender.type === "session" && before?.sourceEnvironmentId === null)
       return yield* new RequestConflict({ message: "The original send has an unresolved sender environment" })
