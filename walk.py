@@ -155,7 +155,7 @@ def nodes():
 
 
 def keys(prefix):
-    return [n["key"] for n in nodes() if (n.get("key") or "").startswith(prefix)]
+    return [n["key"] for n in nodes() if n.get("key") and n["key"].startswith(prefix)]
 
 
 def send(event):
@@ -279,6 +279,8 @@ def main():
 try:
     main()
 except Exception as error:
+    import traceback
+    traceback.print_exc()
     FAILED.append(repr(error))
 finally:
     print("\n".join(FAILED) or "walked")
