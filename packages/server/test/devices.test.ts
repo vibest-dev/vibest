@@ -32,6 +32,7 @@ const tailscaleOf = (host: Host) =>
     if (command !== (host.installed ?? "tailscale"))
       return Effect.fail(
         PlatformError.systemError({
+          // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- systemError is the constructor
           _tag: "NotFound",
           module: "ChildProcess",
           method: "spawn",
