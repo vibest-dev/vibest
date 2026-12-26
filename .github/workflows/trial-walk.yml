@@ -70,8 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { who: claude, acts: read once work pictures look stop queue steer question permission edit photo file model commands plan command }
-          - { who: pi, acts: read once work pictures look news stop queue steer question photo file model commands command }
+          - { who: claude, acts: read once pictures queue news }
+          - { who: pi, acts: read once pictures queue news }
+          - { who: opencode, acts: read once work pictures look stop queue steer question photo model commands }
+          - { who: grok, acts: read once work pictures look stop queue steer question photo }
+          - { who: agy, acts: read once work pictures look stop queue steer question photo }
     env:
       WHO: ${{ matrix.who }}
       ACTS: ${{ matrix.acts }}

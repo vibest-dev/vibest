@@ -53,7 +53,7 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-news-next-turn
 - evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=This%20one%20goes%20back')}
 - extendedWaitUntil:
-    visible: "Waiting"
+    visible: "Send the waiting message now"
     timeout: 10000
 - assertVisible: ".*This one goes back.*"
 - takeScreenshot: ${WHO}-news-waits

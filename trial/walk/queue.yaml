@@ -14,7 +14,7 @@ appId: dev.vibest.mobile
     env:
       TEXT: And then this
 - extendedWaitUntil:
-    visible: "Waiting"
+    visible: "Send the waiting message now"
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-queued

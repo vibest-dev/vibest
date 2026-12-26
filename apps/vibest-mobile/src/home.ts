@@ -1,4 +1,4 @@
-import type { OpenAsk, VibestAttention } from "@vibest/state/project-focus"
+import { isAsking, type OpenAsk, type VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
 import {
@@ -57,7 +57,7 @@ export const lineOf = (agent: VibestSession, ask?: VibestAttention, reply?: stri
 
   if (ask !== undefined) return ask.summary
 
-  if (status === "blocked") return "Waiting for your answer"
+  if (isAsking(agent)) return "Waiting for your answer"
 
   if (status === "error") return firstLine(failureOf(agent.session)) || "Stopped with an error"
 
@@ -71,8 +71,8 @@ export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${
 export const recent = (a: AgentLine, b: AgentLine): number =>
   (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
 
-const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
-  const inbox = agentInbox(session)
+export const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
+  const inbox = isAsking(session) ? "needs-you" : agentInbox(session)
 
   return inbox === "idle" && helpers > 0 ? "working" : inbox
 }

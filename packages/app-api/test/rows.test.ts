@@ -215,8 +215,11 @@ describe("the lines of a turn", () => {
 
     expect(picturesIn(rowsWith())).toEqual([["turn-1/worked/pictures", "abc"]])
     expect(picturesIn(rowsWith("turn-1/worked"))).toEqual([["s1/group/pictures", "ab"]])
-    expect(picturesIn(rowsWith("turn-1/worked", "s1/group"))).toEqual([])
     expect(keys(rowsWith())).toContain("a/7")
+
+    const { line } = rowsWith()[2]!
+
+    expect(line.type === "pictures" && picturesIn(rowsWith(...line.folds))).toEqual([])
   })
 })
 

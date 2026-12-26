@@ -103,8 +103,10 @@ export const useConversation = (
   )
 
   const toggle = useCallback(
-    (key: string) =>
-      setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
+    (key: string, ...inside: readonly string[]) =>
+      setOpen((now) =>
+        now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key, ...inside]),
+      ),
     [],
   )
 

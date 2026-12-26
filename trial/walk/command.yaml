@@ -13,7 +13,7 @@ appId: dev.vibest.mobile
     timeout: 4000
 - takeScreenshot: ${WHO}-command
 - extendedWaitUntil:
-    visible: "The conversation was shortened"
+    visible: "The conversation was .*"
     timeout: 60000
     optional: true
 - takeScreenshot: ${WHO}-command-done

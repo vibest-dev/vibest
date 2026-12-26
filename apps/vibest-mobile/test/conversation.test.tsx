@@ -192,7 +192,6 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.chats.retry)
-    await user.click(await button("1 more waiting"))
     await user.click(await button("Edit the waiting message"))
 
     const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Fix the retry test")
@@ -201,6 +200,21 @@ describe("the conversation of an agent", () => {
     await user.click(await button("Send"))
     await user.click(await button("Send the waiting message now"))
     expect(await screen.findByText("Done: Then open a pull request for both.", undefined, SOON)).toBeTruthy()
+  })
+
+  it("keeps what the person wrote in sight while messages wait, and the others behind one line", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.retry)
+
+    const line = await button("7 messages waiting")
+
+    expect(screen.getByText("Also raise the version.")).toBeTruthy()
+    expect(screen.queryByText("The release notes are ready for your part.")).toBeNull()
+    await user.click(line)
+    expect(await screen.findByText("The release notes are ready for your part.")).toBeTruthy()
+    expect(screen.getByText("Read the callers finished")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(1)
   })
 
   it("answers a permission with a choice, and refuses the next one in the person's own words", async () => {
@@ -283,7 +297,6 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.chats.retry)
-    await user.click(await button("1 more waiting"))
     await user.click(await button("Edit the waiting message"))
     cleanup()
     open(DEMO.chats.retry)
@@ -445,6 +458,7 @@ describe("the conversation of an agent", () => {
     expect(screen.getByLabelText("Image time.png")).toBeTruthy()
     await user.click(more)
     expect(await screen.findByLabelText(/^Edited src\/checkout\/page\.ts/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Show all \d+ pictures$/ })).toBeNull()
   })
 
   it("shows a picture of the agent's folder that an answer names, and leads to one of the web", async () => {

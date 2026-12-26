@@ -11,6 +11,13 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-work
+- tapOn: "7 messages waiting"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-waiting
+- tapOn: "7 messages waiting"
+- waitForAnimationToEnd:
+    timeout: 3000
 - swipe:
     start: 50%,30%
     end: 50%,42%

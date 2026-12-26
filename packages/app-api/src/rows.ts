@@ -16,7 +16,7 @@ export type Line =
       readonly steps: string
       readonly asked: readonly Step[]
     }
-  | { readonly type: "pictures"; readonly fold: string; readonly files: readonly Attached[] }
+  | { readonly type: "pictures"; readonly folds: readonly string[]; readonly files: readonly Attached[] }
   | { readonly type: "failed"; readonly why: string }
   | {
       readonly type: "ended"
@@ -95,12 +95,18 @@ const isWork = (item: Item): item is Step => item.type === "step" && !item.own
 
 const hasAsked = ({ state, title }: Step) => state === "done" && /^Question( · |$)/.test(title)
 
+const groupKey = ({ id }: Item) => `${id}/group`
+
 const picturesUnder = (fold: string, items: readonly Item[]): readonly Row[] => {
   const files = items.flatMap((item) =>
     item.type === "step" || item.type === "files" ? item.files.filter(isPicture) : [],
   )
 
-  return files.length === 0 ? [] : [{ key: `${fold}/pictures`, inside: false, line: { type: "pictures", fold, files } }]
+  const folds = [fold, ...items.map(groupKey)]
+
+  return files.length === 0
+    ? []
+    : [{ key: `${fold}/pictures`, inside: false, line: { type: "pictures", folds, files } }]
 }
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
@@ -167,7 +173,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
 
     const end = groupEnd(items, at)
     const together = items.slice(at, Math.max(end, at + 1))
-    const group = `${item.id}/group`
+    const group = groupKey(item)
 
     if (end > at) {
       const looked = together.filter(lookedWell)

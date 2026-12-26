@@ -8,7 +8,7 @@ appId: dev.vibest.mobile
       TEXT: Take one step
 - assertNotVisible:
     text: ".*Take one step.*"
-    index: 1
+    index: 2
 - takeScreenshot: ${WHO}-once-sent
 - extendedWaitUntil:
     visible: "One step is done.*"
@@ -18,10 +18,10 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-once-done
 - assertNotVisible:
     text: "One step is done.*"
-    index: 1
+    index: 2
 - assertNotVisible:
     text: ".*Take one step.*"
-    index: 1
+    index: 2
 - stopApp
 - runFlow: common/open.yaml
 - extendedWaitUntil:
@@ -32,7 +32,7 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-once-again
 - assertNotVisible:
     text: "One step is done.*"
-    index: 1
+    index: 2
 - assertNotVisible:
     text: ".*Take one step.*"
-    index: 1
+    index: 2
