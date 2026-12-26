@@ -32,11 +32,16 @@ export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
 
-export const showsPlan = (h: Runtime, terminal: Terminal, planWaits: NonNullable<HarnessDefinition["planWaits"]>) =>
+const PAINT_TRIES = 5
+
+export const shows = (h: Runtime, terminal: Terminal, mark: (screen: string) => boolean) =>
   h.read(terminal, 0).pipe(
-    Effect.map(planWaits),
+    Effect.map(mark),
     Effect.orElseSucceed(() => false),
   )
+
+export const oncePainted = (shown: Effect.Effect<boolean>) =>
+  shown.pipe(Effect.repeat({ until: (now) => now, schedule: STARTUP_DIALOG_POLL, times: PAINT_TRIES }))
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -148,7 +153,7 @@ export const make = Effect.gen(function* () {
     kept: number | undefined,
     text: string,
     onHandover: Effect.Effect<void>,
-    answersPlan = false,
+    force = false,
   ) {
     const open = yield* sessionStore.openExecution(session.id)
 
@@ -173,7 +178,7 @@ export const make = Effect.gen(function* () {
 
     typedByVibest.set(session.id, execution)
 
-    yield* type(h, session.id, terminal, text, answersPlan).pipe(
+    yield* type(h, session.id, terminal, text, force).pipe(
       Effect.catchTag("RuntimeError", (error) =>
         Effect.gen(function* () {
           if (already) return
@@ -195,8 +200,16 @@ export const make = Effect.gen(function* () {
     const kept = yield* sessionStore.openExecution(session.id)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     yield* awaitReady(h, terminal, adapter, session.id)
+    const boxIsEmpty = SessionLive.blockedByFailure(adapter, session)
 
-    return (text: string, onHandover: Effect.Effect<void>) => prompt(h, session, terminal, kept, text, onHandover)
+    return (text: string, onHandover: Effect.Effect<void>) =>
+      Effect.gen(function* () {
+        const force = boxIsEmpty !== undefined && (yield* agentState(h, terminal)) === "blocked"
+
+        if (force && !(yield* oncePainted(shows(h, terminal, boxIsEmpty)))) return Pickup.Unproved()
+
+        return yield* prompt(h, session, terminal, kept, text, onHandover, force)
+      })
   })
 
   const openFirst = Effect.fn("Typed.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
@@ -301,7 +314,7 @@ export const make = Effect.gen(function* () {
     const kept = yield* sessionStore.openExecution(session.id)
     const { planWaits } = yield* harnesses.get(harnessIdOf(session))
 
-    if (planWaits === undefined || !(yield* showsPlan(h, terminal, planWaits))) return
+    if (planWaits === undefined || !(yield* shows(h, terminal, planWaits))) return
 
     yield* hand(session, (text, onHandover) => prompt(h, session, terminal, kept, text, onHandover, true), fromUser)
   })

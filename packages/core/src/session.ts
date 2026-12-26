@@ -55,7 +55,9 @@ export { CONFIRM_TIMEOUT, READY_TIMEOUT } from "./session/typed.ts"
 
 export { START_TIMEOUT } from "./session/reconcile.ts"
 
-export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
+export { type Accepted, type RunInput } from "./dispatch/dispatch.ts"
+
+export { defaultSessionName } from "./session/name.ts"
 
 export type { HandedOff, HandoffInput } from "./dispatch/handoff.ts"
 

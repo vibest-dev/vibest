@@ -240,7 +240,10 @@ The agy integration is described in [its README](../../packages/harness-agy/READ
 since 1.4.0, seen with 1.6.4 on herdr-core: `working`, `done`, and `blocked` while a question or a permission is open in its
 terminal, and also after a turn that left a plan to review. Its definition's `planWaits` says from the screen that this plan
 is what waits. The person's messages are then typed with `send`'s `force`, because herdr-core otherwise refuses text
-for a blocked program; vibest forces nothing else. The screen is read right before. Classic herdr detects its state from its screen (it finds agy
+for a blocked program. The screen is read right before. Vibest forces one other text: a message for Grok after a turn that
+failed, because Grok reports `blocked` after refused credentials while its input box is open. Its definition's
+`blockedByFailure` says from the screen, also read right before, that the box is open and empty; else the message waits in
+the list, as on Grok's `/login` screen. Classic herdr detects its state from its screen (it finds agy
 by process name). With the cursor on the last line, its
 `clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
