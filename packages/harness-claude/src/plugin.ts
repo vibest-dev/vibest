@@ -115,6 +115,7 @@ export function register(on: On) {
   let launchOpen = true
   let turnSeen = false
   let commandRan = false
+  let launchTimer: ReturnType<Host["after"]> | undefined
   let launched: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
@@ -137,16 +138,16 @@ export function register(on: On) {
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
     await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
-    host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
+    launchTimer = host.after(LAUNCH_START_MS, () =>
+      endLaunch(host, execution, commandRan ? undefined : LAUNCH_NOT_SENT),
+    )
     void abortInterrupted(host)
   }
 
-  const endLaunchWithoutTurn = (host: Host, executionId: number) => {
+  const endLaunch = (host: Host, executionId: number, failure: string | undefined) => {
     if (running !== LAUNCH_TURN) return
     running = undefined
     initialPending = undefined
-
-    const failure = commandRan ? notCompacted : LAUNCH_NOT_SENT
 
     void inOrder(() => {
       bound = undefined
@@ -648,6 +649,21 @@ export function register(on: On) {
 
   on("command.run", async ($, e, next) => {
     if (e.origin.kind === "composer") commandRan = true
+
+    if (e.command === "compact") {
+      await launched
+      const execution = running === LAUNCH_TURN ? bound : undefined
+
+      if (execution === undefined) return next(e)
+      launchTimer?.cancel()
+      initialPending = undefined
+
+      try {
+        return await next(e)
+      } finally {
+        endLaunch(nativeHost($), execution, notCompacted)
+      }
+    }
 
     if (e.command !== "effort") return next(e)
     printed = undefined
