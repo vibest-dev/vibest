@@ -204,6 +204,16 @@ export const takeHubItem = (): HubItem | null => {
   return item
 }
 
+export const showProjectHome = (group: ProjectGroup, environmentId = group.members[0]!.environmentId): void => {
+  remember(group.key)
+  clearPanelFocus()
+  setStart(null)
+  setShared(SIGNAL.homeEnvironment, environmentId)
+  run("layout.select", { stack: MAIN, child: PROJECT_HOME })
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
+
 export const selectSpace = (id: string): void => {
   showTabs()
   run("space.select", { id })
@@ -524,11 +534,8 @@ export const closeStartTab = (groups: readonly ProjectGroup[], cx: Context): voi
     setStart,
     restore: (group) => openProject(group, cx),
     overview: (group) => {
-      clearPanelFocus()
       updatePanel({ active: "overview" }, memberKeyOf(group.members[0]!))
-      run("layout.select", { stack: MAIN, child: PROJECT_HOME })
-
-      if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+      showProjectHome(group)
     },
   })
 }

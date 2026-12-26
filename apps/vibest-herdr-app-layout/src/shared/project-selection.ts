@@ -45,7 +45,11 @@ export const pagePlace = (groups: () => readonly ProjectGroup[]): StartPlace | u
   const key = projectHomeKey()
   const group = key === null ? undefined : groups().find((g) => g.key === key)
 
-  return group ? startPlaces(group)[0] : undefined
+  if (!group) return undefined
+
+  const places = startPlaces(group)
+
+  return places.find((p) => p.environmentId === shared(SIGNAL.homeEnvironment)) ?? places[0]
 }
 
 export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
