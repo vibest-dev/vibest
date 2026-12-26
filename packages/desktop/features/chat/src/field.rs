@@ -16,8 +16,8 @@ use vibest_state::start::start_project;
 use vibest_ui::icons;
 use vibest_ui::parts::{faded, working_mark};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD,
-    SPACING_1,
+    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
+    RADIUS_MD, SPACING_1,
 };
 use vibest_ui::theme::Palette;
 
@@ -219,7 +219,11 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let buttons = if is_narrow {
+        2.0 * COMPOSER_HEIGHT
+    } else {
+        COMPOSER_HEIGHT
+    };
     let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
     let words = (high / 2.0 - buttons - files).max(1.0);
     col()
