@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use rune::{Color, El, Tx, col, icon, row, text};
-use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
@@ -143,7 +142,8 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
         true => runs.len(),
         false => runs.len().min(FIRST_RUNS),
     };
-    let rows = runs[..shown].iter().map(|run| line(store, environment_id, run, p));
+    let now = app[&WORKFLOWS].time_on(environment_id);
+    let rows = runs[..shown].iter().map(|run| line(store, environment_id, run, now, p));
     let hidden = runs.len() - shown;
     let more = (hidden > 0).then(|| {
         row()
@@ -173,7 +173,7 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
     )
 }
 
-fn line(store: &Store, environment_id: &str, run: &Run, p: &Palette) -> El {
+fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -> El {
     let state = run_state(run.status);
     let at = WorkflowRef {
         environment_id: environment_id.to_string(),
@@ -189,7 +189,7 @@ fn line(store: &Store, environment_id: &str, run: &Run, p: &Palette) -> El {
         .child(mark(state, p))
         .child(text(run.title()).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
         .child(text(state.word()).font(TEXT_XS).color(tone(state, p)))
-        .child(text(run.took(now())).font(TEXT_XS).color(p.dim));
+        .child(text(run.took(now)).font(TEXT_XS).color(p.dim));
     let below = (run.status == Status::Running && !run.steps.is_empty()).then(|| {
         row()
             .w_full()

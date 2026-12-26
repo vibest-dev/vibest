@@ -8,10 +8,12 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use vibest_api::types::WorkflowRun;
 use vibest_api::{Error, Target};
+use vibest_state::model::environment_down;
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
 use vibest_state::watch::News;
 use vibest_state::workflow::{Run, Status, sort};
 
+use crate::live::now;
 use crate::store::Store;
 use crate::work::Job;
 
@@ -102,6 +104,8 @@ pub struct Workflows {
     stops: Vec<(Key, Job<Result<Run, Error>>)>,
     second: Option<Job<()>>,
     hearing: Option<Hearing>,
+    /// The machines that are gone, and since when: nothing is read there, and no time goes on.
+    gone: HashMap<String, i64>,
 }
 
 /// The open tabs that have a run, shown or not, and the conversation in use: what is read is kept for these alone.
@@ -157,6 +161,11 @@ impl Workflows {
             .get(&(at.environment_id.clone(), at.run_id.clone()))?
             .value
             .as_ref()
+    }
+
+    /// Until when the times of an environment go: now, or when it went.
+    pub fn time_on(&self, environment_id: &str) -> i64 {
+        self.gone.get(environment_id).copied().unwrap_or_else(now)
     }
 
     /// Why a run could not be read the last time.
@@ -252,14 +261,15 @@ impl Workflows {
 
     /// What is to be read now. This alone says so.
     fn due(&self, wanted: &Wanted) -> Wanted {
-        let is_due = |key: &Key| self.runs.get(key).is_none_or(Read::is_due);
-        let list = wanted.list.clone();
+        let is_here = |key: &Key| !self.gone.contains_key(&key.0);
+        let is_due = |key: &Key| is_here(key) && self.runs.get(key).is_none_or(Read::is_due);
+        let list = wanted.list.clone().filter(is_here);
         let list = list.filter(|key| self.lists.get(key).is_none_or(Read::is_due));
         // A run of the list that changed is read alone.
         let listed = wanted.list.as_ref().and_then(|key| {
             let runs = self.lists.get(key)?.value.as_ref()?;
             let keys = runs.iter().map(|run| (key.0.clone(), run.workflow_run_id.clone()));
-            Some(keys.filter(|key| self.runs.get(key).is_some_and(Read::is_due)))
+            Some(keys.filter(|key| is_here(key) && self.runs.get(key).is_some_and(Read::is_due)))
         });
         let mut pages: Vec<Key> = wanted.pages.iter().filter(|key| is_due(key)).cloned().collect();
         let listed: Vec<Key> = listed
@@ -295,6 +305,18 @@ impl Workflows {
         self.runs = read;
     }
 
+    /// The machines of what is read, where one went or came back since the last time.
+    fn moved(&self, store: &Store, wanted: &Wanted) -> Vec<String> {
+        let state = &store.snapshot().state;
+        let keys = self.lists.keys().chain(self.runs.keys());
+        let keys = keys.chain(&wanted.list).chain(&wanted.pages);
+        let moved = keys.map(|key| key.0.as_str()).filter(|environment_id| {
+            environment_down(state, environment_id).is_some() != self.gone.contains_key(*environment_id)
+        });
+        let moved: HashSet<&str> = moved.collect();
+        moved.into_iter().map(String::from).collect()
+    }
+
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store) -> bool {
         let wanted = wanted(store);
@@ -311,15 +333,18 @@ impl Workflows {
             || self.second.as_ref().is_some_and(Job::is_ready)
             || self.hearing.as_ref().is_none_or(|hearing| !hearing.told.is_empty());
         let is_due = due.list.is_some() || !due.pages.is_empty();
-        is_due || came || self.holds_more(&kept(store)) || (self.second.is_none() && self.counts(&wanted))
+        let has_moved = !self.moved(store, &wanted).is_empty();
+        is_due || came || has_moved || self.holds_more(&kept(store)) || (self.second.is_none() && self.counts(&wanted))
     }
 
     /// Whether a time on screen goes on.
     fn counts(&self, wanted: &Wanted) -> bool {
         let runs = |run: &Run| run.status == Status::Running;
-        let list = wanted.list.as_ref().and_then(|key| self.lists.get(key)?.value.as_ref());
+        let is_here = |key: &&Key| !self.gone.contains_key(&key.0);
+        let list = wanted.list.as_ref().filter(is_here);
+        let list = list.and_then(|key| self.lists.get(key)?.value.as_ref());
         list.is_some_and(|list| list.iter().any(runs))
-            || wanted.pages.iter().any(|key| {
+            || wanted.pages.iter().filter(is_here).any(|key| {
                 self.runs
                     .get(key)
                     .and_then(|read| read.value.as_ref())
@@ -379,6 +404,13 @@ impl Workflows {
         }
         self.drop_left(&kept(store));
         let wanted = wanted(store);
+        for environment_id in self.moved(store, &wanted) {
+            if self.gone.remove(&environment_id).is_some() {
+                self.hear_all(Some(&environment_id));
+            } else {
+                self.gone.insert(environment_id, now());
+            }
+        }
         let due = self.due(&wanted);
         if let Some(key) = due.list {
             let (client, target) = (store.client().clone(), Target::environment(&key.0));

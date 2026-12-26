@@ -5,9 +5,9 @@ use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::markdown::{Block, parse};
 use rune_kit::{Kit, KitCx as _, Markdown};
 use serde_json::Value;
-use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
+use vibest_state::model::{environment_down, is_disconnected};
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
 use vibest_state::workflow::{Piece, Row, Run, Status, Step, StepState, clock, groups, pieces, plain_error, records};
 use vibest_ui::dialog;
@@ -38,6 +38,8 @@ struct Page<'a> {
     at: &'a WorkflowRef,
     /// How wide the page was drawn the last time.
     room: f32,
+    /// Until when the times go.
+    now: i64,
     k: &'a std::rc::Rc<Kit>,
     p: &'a Palette,
 }
@@ -57,6 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         app,
         at,
         room,
+        now: workflows.time_on(&at.environment_id),
         k: &k,
         p: &p,
     };
@@ -83,7 +86,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         .min_h(0.0)
         .px(PANEL_INSET)
         .pb(PANEL_INSET)
-        .child(header(at, run, &k, &p))
+        .child(page.header(run))
+        .children(page.away().map(|away| away.key("workflow-away")))
         .child(body)
 }
 
@@ -99,24 +103,6 @@ fn bar(k: &Kit) -> El {
         .center_y()
         .gap(INLINE_GAP)
         .child(back)
-}
-
-fn header(at: &WorkflowRef, run: &Run, k: &Kit, p: &Palette) -> El {
-    let state = run_state(run.status);
-    let stop = (run.status == Status::Running).then(|| {
-        let at = at.clone();
-        let working = run.steps.iter().filter(|step| step.status == Status::Running).count();
-        pill("Stop", false)
-            .on_press(move |app: &mut App| ask_to_stop(app, &at, working))
-            .build(k)
-            .key("workflow-stop")
-    });
-    bar(k)
-        .child(mark(state, p))
-        .child(text(state.word()).font(TEXT_SM_MEDIUM).color(tone(state, p)))
-        .child(text(run.took(now())).font(TEXT_XS).color(p.dim))
-        .child(spacer())
-        .children(stop)
 }
 
 fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
@@ -150,6 +136,35 @@ fn open_agent(store: &Store, environment_id: &str, session_id: &str) -> Option<(
 }
 
 impl Page<'_> {
+    fn header(&self, run: &Run) -> El {
+        let (k, p) = (self.k, self.p);
+        let state = run_state(run.status);
+        let is_running = run.status == Status::Running;
+        let is_here = !is_disconnected(&self.app[&STORE].snapshot().state, &self.at.environment_id);
+        let stop = (is_running && is_here).then(|| {
+            let at = self.at.clone();
+            let working = run.steps.iter().filter(|step| step.status == Status::Running).count();
+            pill("Stop", false)
+                .on_press(move |app: &mut App| ask_to_stop(app, &at, working))
+                .build(k)
+                .key("workflow-stop")
+        });
+        bar(k)
+            .child(mark(state, p))
+            .child(text(state.word()).font(TEXT_SM_MEDIUM).color(tone(state, p)))
+            .child(text(run.took(self.now)).font(TEXT_XS).color(p.dim))
+            .child(spacer())
+            .children(stop)
+    }
+
+    /// Why what stands here is not how it is now: its machine is gone, or it could not be read.
+    fn away(&self) -> Option<El> {
+        let down = environment_down(&self.app[&STORE].snapshot().state, &self.at.environment_id);
+        let why = down.or_else(|| self.app[&WORKFLOWS].problem(self.at).map(String::from))?;
+        let why = text(why).font(TEXT_XS).color(self.p.muted_foreground).wrap().w_full();
+        Some(row().w_full().px(CONTROL_INSET_X).pb(INLINE_GAP_TIGHT).child(why))
+    }
+
     fn head(&self, run: &Run) -> El {
         let p = self.p;
         let store = &self.app[&STORE];
@@ -395,7 +410,7 @@ impl Page<'_> {
                 row()
                     .min_w(AGE)
                     .justify_end()
-                    .child(text(step.took(now())).font(TEXT_XS).color(p.dim)),
+                    .child(text(step.took(self.now)).font(TEXT_XS).color(p.dim)),
             )
             .child(chevron(is_open, p));
         let line = step.line().filter(|_| !is_open);
