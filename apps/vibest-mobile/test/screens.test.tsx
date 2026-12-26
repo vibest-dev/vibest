@@ -127,6 +127,8 @@ describe("phone app", () => {
 
     const ask = app.show(<AskScreen attentionId={DEMO.ask} environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
 
+    await user.click(await button("Open I-2 Web UI spec"))
+    expect(app.pushed.at(-1)).toBe(`/issue/${DEMO_MACHINE}/${DEMO.vibest}/iss_${"2".padStart(12, "0")}DemoDemoDemoDe`)
     await user.click(await button("Ask for changes"))
     expect(screen.getByText("Write what should change")).toBeTruthy()
     await user.type(screen.getByLabelText("What should change?"), "Shorten the part on live state")
