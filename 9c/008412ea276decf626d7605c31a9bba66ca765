@@ -1,0 +1,102 @@
+packages/desktop/features/hub/src/attention.rs
+  s_53331f2fedd6ec::t_75c230cd367427 5-6
+  s_53331f2fedd6ec::t_085c19d2cb4e86 280-281
+  s_53331f2fedd6ec::t_666a9b5dfc6194 24,26
+  s_53331f2fedd6ec::t_0d17b07172d0f5 149
+  s_53331f2fedd6ec::t_048359a6266fdc 200-210
+  s_53331f2fedd6ec::t_12d8a999d513e8 25
+  s_53331f2fedd6ec::t_15fdcf3077f9a4 211,348,598
+  s_53331f2fedd6ec::t_6dffcb00d1834d 23
+  s_53331f2fedd6ec::t_095a2889e81c0d 19-20
+  s_53331f2fedd6ec::t_abcc296bc80a52 352,369,384,477-480,482-507
+  s_53331f2fedd6ec::t_67337d99de984b 152-153
+  s_53331f2fedd6ec::t_7b541c32b83c5b 156-162
+  s_53331f2fedd6ec::t_4b94c8bceb67fb 71
+  s_53331f2fedd6ec::t_b3b32b750662de 291
+  s_53331f2fedd6ec::t_ea7ee19aa190d7 407
+  s_53331f2fedd6ec::t_d512c015505d12 345-347
+  s_53331f2fedd6ec::t_df8c0aaefb7310 372-373,377-382
+  s_53331f2fedd6ec::t_e686c33d9ca00d 163,282,292,383,385-387,394,404-406,408,412,463,508-518,582,585,608-612,614
+packages/desktop/features/hub/scripts/attention-to-its-session.json
+  s_53331f2fedd6ec::t_5ee795647c8316 218-222
+packages/desktop/features/sidebar/src/lib.rs
+  s_53331f2fedd6ec::t_0c2b13fa6f9792 156-161
+packages/desktop/crates/client/src/store/asked.rs
+  s_53331f2fedd6ec::t_792f1e086e6951 4-5
+  s_53331f2fedd6ec::t_200a3372f0a35c 1-3,6-44,46-91
+  s_53331f2fedd6ec::t_5d58350c076776 45
+packages/desktop/crates/client/src/store/mod.rs
+  s_53331f2fedd6ec::t_47fe706b75fae3 269
+  s_53331f2fedd6ec::t_0ab0f580a5d37f 614
+  s_53331f2fedd6ec::t_2a92ea8cf0b874 435
+  s_53331f2fedd6ec::t_47f100db0dadef 11
+  s_53331f2fedd6ec::t_87baef7d342965 199-200
+packages/desktop/crates/client/src/store/chat.rs
+  s_53331f2fedd6ec::t_951c41a0cbbb6b 264
+  s_53331f2fedd6ec::t_8a17897ab72693 55
+packages/desktop/crates/state/src/asked.rs
+  s_53331f2fedd6ec::t_742da6688e1f74 21
+  s_53331f2fedd6ec::t_a4d43f6ebc59ae 1-20,22-86
+packages/desktop/crates/state/src/lib.rs
+  s_53331f2fedd6ec::t_471d9667fae052 13
+packages/desktop/features/hub/scripts/attention-form-sent.json
+  s_53331f2fedd6ec::t_b36adcea542ea5 336-337
+  s_53331f2fedd6ec::t_ca130ae3f98652 4-31
+  s_53331f2fedd6ec::t_0e4bd67b4eb6fd 246,250-254,259,264,271,276,286,291,296,301,311,316,326-329
+  s_e2ae623027207c::t_8325612874823a 330
+packages/desktop/features/alerts/scripts/asks-again.json
+  s_53331f2fedd6ec::t_d0e3942f570a91 64-68
+docs/features/desktop.md
+  s_53331f2fedd6ec::t_924e5e3dad7c60 143-149,163
+packages/desktop/crates/state/tests/waiting.rs
+  s_53331f2fedd6ec::t_8dbc5d6f0884c4 9
+  s_53331f2fedd6ec::t_5fdb765b6a5bc8 24
+  s_53331f2fedd6ec::t_cd5ef8232c519e 1-8,10-23,25-108,110-111
+  s_53331f2fedd6ec::t_2b1992ea906763 109
+packages/desktop/crates/client/src/lib.rs
+  s_53331f2fedd6ec::t_56f16745e5e8f3 23
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_53331f2fedd6ec::t_ad8ebf200587e8 1-141
+packages/desktop/crates/client/src/model.rs
+  s_53331f2fedd6ec::t_345914bf96be6c 21,24,27-28,30-33,35-36
+  s_53331f2fedd6ec::t_25d6e95ab57585 6
+packages/desktop/crates/client/src/store/needs.rs
+  s_53331f2fedd6ec::t_92f54ada7928a4 23-34
+  s_53331f2fedd6ec::t_c18be0eef40a0a 3,5
+  s_53331f2fedd6ec::t_ee2fe10fd05c3d 9
+packages/desktop/features/hub/scripts/attention-form-filled.json
+  s_53331f2fedd6ec::t_7b98c3cca9fa76 218,222-226,231,236,241,246,251,256,261,266,271,276,281,286
+packages/desktop/features/hub/src/attention/tests.rs
+  s_53331f2fedd6ec::t_3e5964d57a5993 79-83
+  s_53331f2fedd6ec::t_a03cc85831c23a 148-149
+  s_53331f2fedd6ec::t_cfd0ebe09e9394 150-152
+packages/desktop/crates/state/src/focus.rs
+  s_53331f2fedd6ec::t_8872b102b5ab8f 329-376
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9c008412ea276decf626d7605c31a9bba66ca765",
+  "prompts": {},
+  "sessions": {
+    "s_53331f2fedd6ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "985ce942-1717-4777-8e07-7a1b9d3c7921",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_e2ae623027207c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6c74d1-39d2-4bc8-a6e4-f667373a2384",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_924e5e3dad7c60": 2
+  }
+}
