@@ -13,7 +13,6 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { EventStream } from "@vibest/schema/event-stream"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
@@ -920,9 +919,9 @@ describe("pi-vibest", () => {
       yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
       const user = (yield* asCli(yield* client, "r"))["server.event"]
       const seen: Array<string> = []
-      const types = EventStream.WritingEvents.map(({ type }) => type)
-      const written = yield* user["event.subscribe"]({ query: { sessionId: id, types } })
-      yield* written.pipe(
+      const events = yield* user["event.subscribe"]({ query: { sessionId: id } })
+      yield* events.pipe(
+        Stream.filter(({ type }) => /^(server\.connected$|session\.(text|reasoning)\.)/.test(type)),
         Stream.runForEach((event) =>
           Effect.sync(() => seen.push(event.type === "session.text.delta" ? event.data.delta : event.type)),
         ),

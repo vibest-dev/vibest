@@ -16,16 +16,13 @@ import { HarnessEvent, Session } from "./session.ts"
 
 export * as EventStream from "./event-stream.ts"
 
-export const WritingEvents = Event.inventory(
+export const ConversationEvents = Event.inventory(
+  Session.Event.MessageUpdated,
   Session.Event.TextStarted,
   Session.Event.TextDelta,
   Session.Event.TextEnded,
   Session.Event.ReasoningStarted,
   Session.Event.ReasoningEnded,
-)
-
-export const ConversationEvents = Event.inventory(
-  Session.Event.MessageUpdated,
   Session.Event.ModelSelected,
   Session.Event.UsageUpdated,
   Permission.Event.Asked,
@@ -44,7 +41,6 @@ export const ViewEvents = Event.inventory(
   Session.Event.Removed,
   Session.Event.Status,
   ...ConversationEvents,
-  ...WritingEvents,
   Environment.Event.Updated,
   Runtime.Event.Status,
   HarnessEvent.Updated,

@@ -5,11 +5,11 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { EventStream } from "@vibest/schema/event-stream"
+import type { EventStream } from "@vibest/schema/event-stream"
 import type { Session } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 
-const WRITTEN: ReadonlySet<string> = new Set(EventStream.WritingEvents.map(({ type }) => type))
+const WRITTEN = /^session\.(text|reasoning)\./
 
 test(
   "the user who follows a session gets the text its agent writes; who follows another, follows all or is an agent does not",
@@ -36,7 +36,7 @@ test(
           Stream.runForEach((event) => Effect.sync(() => seen.push(event))),
           Effect.forkScoped,
         )
-        const written = Effect.sync(() => seen.filter(({ type }) => WRITTEN.has(type)))
+        const written = Effect.sync(() => seen.filter(({ type }) => WRITTEN.test(type)))
         yield* until(
           Effect.sync(() => seen.length),
           (n) => n > 0,

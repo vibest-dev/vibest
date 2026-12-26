@@ -252,11 +252,7 @@ export const layer = Layer.effect(
           subscribers.add(subscriber)
         })
 
-        if (
-          input.sessionId !== undefined &&
-          input.project === undefined &&
-          EventStream.WritingEvents.some(({ type }) => selected(subscriber, type))
-        )
+        if (input.sessionId !== undefined && input.project === undefined)
           yield* writing.watch(input.sessionId).pipe(
             Stream.filter(({ type }) => selected(subscriber, type)),
             Stream.mapEffect(item),
