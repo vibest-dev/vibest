@@ -38,9 +38,9 @@ export class AgentQuestions {
       const pending: QuestionRead = {}
       this.requests.set(key, pending)
       cx.spawn(async (task) => {
-        const requests = await sessionRequests(agent.session).catch(() => [])
+        const requests = await sessionRequests(agent.session).catch((): null => null)
 
-        if (requests[0]) pending.request = requests[0]
+        if (requests?.[0]) pending.request = requests[0]
         task.notify()
       })
 

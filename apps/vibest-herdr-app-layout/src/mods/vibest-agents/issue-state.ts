@@ -111,7 +111,7 @@ export class IssueState {
     window.close_dialog()
     const { projectId, environmentId } = this
     this.cx.spawn(async (task) => {
-      const issue = await createIssue(projectId, environmentId, title).catch(() => null)
+      const issue = await createIssue(projectId, environmentId, title).catch((): null => null)
 
       if (!issue) notify({ title: "Couldn't create the issue", level: "error" })
       else this.pending = issue.issueId
