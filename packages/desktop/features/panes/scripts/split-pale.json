@@ -26,10 +26,26 @@
       "t": 2.17,
       "type": "key",
       "name": "Enter"
+    },
+    {
+      "t": 2.67,
+      "menu": "pane.toggle-chat"
+    },
+    {
+      "t": 3.17,
+      "type": "tap",
+      "key": "terminal-t1"
+    },
+    {
+      "t": 3.67,
+      "type": "type",
+      "text": "hi"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"pane-faded-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
-    "all(.elements[]; .key != \"pane-faded-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] == [\"pane-faded-github.com/acme/vibest-1\"]",
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-1\") | .rect) as $frame | any(.elements[]; .key == \"pane-faded-github.com/acme/vibest-1\" and .rect == $frame)",
+    "any(.elements[]; .key == \"terminal-t1\" and .focused)",
+    "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
   ]
 }

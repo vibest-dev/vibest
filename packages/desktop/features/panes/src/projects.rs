@@ -3,20 +3,37 @@
 
 use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
-use vibest_client::store::{PanelMode, STORE};
+use vibest_client::settings::files::FILES;
+use vibest_client::store::{Page, PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Side, SplitLayout};
-use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
 use vibest_ui::style::{EDGE, GAP, HIT_BOX, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, motion};
 
 use crate::split::TERMINAL_INSET;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
+
+pub fn example(app: &mut App, sides: &[Side]) {
+    let store = &mut app[&STORE];
+    store.open(Page::Project("h/cards".into()));
+    store.set_panel_mode(PanelMode::Hidden);
+    let tabs = store.tabs("h/cards").to_vec();
+    let Some((first, rest)) = tabs.split_first() else {
+        return;
+    };
+    store.switch_chat(&first.key(), true);
+    for (tab, &side) in rest.iter().zip(sides) {
+        if let Some(to) = store.beside(side) {
+            store.seat(&tab.key(), &to);
+        }
+    }
+}
 
 pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
@@ -151,8 +168,7 @@ fn panels(
         let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
-            let active = projects.focused() == group.key && tree.focused() == id;
-            split::terminal(app, cx, key, size, active).padding(TERMINAL_INSET)
+            split::terminal(app, cx, key, size).padding(TERMINAL_INSET)
         } else {
             empty_state(
                 "No conversation is running",
@@ -168,7 +184,19 @@ fn panels(
             .shrink()
             .min_h(0.);
         let (used, selected) = (group.key.clone(), id.to_owned());
-        let contents = col().child(heading).child(body);
+        let active = projects.focused() == group.key && tree.focused() == id;
+        let fade = app[&FILES].settings().pane_fade as f32;
+        let veil = (!active && fade > 0.).then(|| {
+            el().key(format!("pane-faded-{}-{id}", group.key))
+                .absolute(0., 0.)
+                .w_full()
+                .h_full()
+                .fill(p.chrome.alpha(fade))
+                .inert()
+                .a11y_hidden()
+                .transition(motion::fade())
+        });
+        let contents = col().child(heading).child(body).children(veil);
         let frame = if store.panel_mode().is_full() && !tree.is_split() {
             contents
         } else {

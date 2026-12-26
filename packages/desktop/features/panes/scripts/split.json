@@ -31,6 +31,8 @@
     "any(.elements[]; .key == \"new-session-1\")",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[0])",
     "(first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[2]) - first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[2])) | fabs < 2",
-    "any(.elements[]; .key == \"pane-edge-0\")"
+    "any(.elements[]; .key == \"pane-edge-0\")",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] == [\"pane-faded-github.com/acme/vibest-0\"]",
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-0\") | .rect) as $frame | any(.elements[]; .key == \"pane-faded-github.com/acme/vibest-0\" and .rect == $frame)"
   ]
 }
