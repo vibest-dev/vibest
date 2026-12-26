@@ -1,5 +1,5 @@
-import { mediaTypeOf } from "@vibest/app-api/chat"
 import type { Attachment } from "@vibest/app-api/draft"
+import { Transcript } from "@vibest/schema/transcript"
 import * as DocumentPicker from "expo-document-picker"
 import { File } from "expo-file-system"
 import * as ImagePicker from "expo-image-picker"
@@ -43,5 +43,5 @@ export const choosePhotos = async (): Promise<readonly Attachment[]> =>
 export const chooseFiles = async (): Promise<readonly Attachment[]> => {
   const { assets } = await DocumentPicker.getDocumentAsync({ multiple: true })
 
-  return Promise.all((assets ?? []).map(({ uri, name, mimeType }) => read(uri, name, mimeType ?? mediaTypeOf(name))))
+  return Promise.all((assets ?? []).map(({ uri, name }) => read(uri, name, Transcript.mediaTypeOf(name))))
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Chat } from "@vibest/schema/chat"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
+import { Transcript } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useState } from "react"
 
 import type { ModelsRequest, SessionRequest } from "./api.ts"
@@ -143,18 +144,6 @@ export const UNREPORTED: Chat.Info = {
   controls: [],
 }
 
-const PICTURES = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-  ["heic", "image/heic"],
-])
-
-export const mediaTypeOf = (name: string): string =>
-  PICTURES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
-
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
 
 export const tooLarge = (files: readonly Attachment[]): string | null =>
@@ -224,7 +213,10 @@ export const useChat = ({
     mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
       const { text, files } = await api.takeBack({ sessionId, environmentId, messageId })
 
-      return { text, files: files.map((file) => ({ ...file, mediaType: mediaTypeOf(file.name), url: null })) }
+      return {
+        text,
+        files: files.map((file) => ({ ...file, mediaType: Transcript.mediaTypeOf(file.name), url: null })),
+      }
     },
     onSuccess: (taken, { now }) => {
       if (now) send.mutate({ ...taken, delivery: "steer" })
