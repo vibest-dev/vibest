@@ -1,0 +1,66 @@
+apps/vibest-herdr-app-layout/src/shared/focus-target.ts
+  s_d8be06920bcf10::t_3bc09095ff9d3e 3,95
+apps/vibest-herdr-app-layout/src/shared/hc-tabs.ts
+  s_d8be06920bcf10::t_0ca59d7a4cfe50 2
+  s_d8be06920bcf10::t_12de53b3c82bd0 9-13
+packages/state/src/project-tabs.ts
+  s_d8be06920bcf10::t_e9191baf99f4a3 30
+  s_d8be06920bcf10::t_863e90129db7a7 372
+packages/state/src/project-groups.ts
+  s_d8be06920bcf10::t_5573c040bc310a 213-217
+  s_d8be06920bcf10::t_23302519179f48 117-121
+  s_d8be06920bcf10::t_5fafef1b1cec8e 226-232
+  s_d8be06920bcf10::t_b200fa17830a2a 7
+  s_d8be06920bcf10::t_fa2b7a06c6b6f3 93-113
+apps/vibest-herdr-app-layout/src/shared/project-tabs-store.ts
+  s_d8be06920bcf10::t_d0a660caab7961 151
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_d8be06920bcf10::t_5de96e14e5b0c2 7
+  s_d8be06920bcf10::t_aee9d8f4b5d401 307
+packages/state/src/vibest-model.ts
+  s_d8be06920bcf10::t_b530207ba2fa78 43
+  s_d8be06920bcf10::t_c90d87c82e6785 49-51
+packages/state/test/remote-helpers.test.ts
+  s_d8be06920bcf10::t_903d6569e26721 1-2,4-5,7,15,21,23,25-30,32-33
+  s_d8be06920bcf10::t_cacdd1e670fb01 3,6,8,10-14,16,18-20,22,24,31
+  s_d8be06920bcf10::t_cbc760ea774795 17
+  s_d8be06920bcf10::t_86e1eb11de56df 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "388f7b348ad89c48d1d2868728631b871fbf29f5",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ca59d7a4cfe50": 4,
+    "t_12de53b3c82bd0": 4,
+    "t_23302519179f48": 4,
+    "t_3bc09095ff9d3e": 4,
+    "t_5573c040bc310a": 4,
+    "t_5de96e14e5b0c2": 4,
+    "t_5fafef1b1cec8e": 4,
+    "t_863e90129db7a7": 4,
+    "t_86e1eb11de56df": 4,
+    "t_903d6569e26721": 4,
+    "t_aee9d8f4b5d401": 4,
+    "t_b200fa17830a2a": 4,
+    "t_b530207ba2fa78": 4,
+    "t_c90d87c82e6785": 4,
+    "t_cacdd1e670fb01": 4,
+    "t_cbc760ea774795": 4,
+    "t_d0a660caab7961": 4,
+    "t_e483befaa36e4a": 4,
+    "t_e9191baf99f4a3": 4,
+    "t_fa2b7a06c6b6f3": 4
+  }
+}
