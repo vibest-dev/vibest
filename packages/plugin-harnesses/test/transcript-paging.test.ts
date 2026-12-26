@@ -2,18 +2,21 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
+import { ROOT_FIRST_INPUT, withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import type { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, type Schema } from "effect"
 
+import { agyReader } from "../src/agy-transcript.ts"
 import { claudeReader, claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 
@@ -26,11 +29,17 @@ const file = { text: "" }
 const record = (uuid: string, parentUuid: string | null, type: "user" | "assistant", content: Schema.Json) =>
   `${JSON.stringify({ uuid, parentUuid, type, timestamp: "2026-12-19T10:00:00.000Z", message: { role: type, content } })}\n`
 
+const long = "x".repeat(10_000)
+
+const snapshot = (messageId: string) =>
+  `${JSON.stringify({ type: "file-history-snapshot", messageId, snapshot: { messageId, trackedFileBackups: { long } } })}\n`
+
 const history = Array.from(
   { length: 120 },
   (_, i) =>
     record(`u${i}`, i === 0 ? null : `a${i - 1}`, "user", `prompt ${i}`) +
-    record(`a${i}`, `u${i}`, "assistant", [{ type: "text", text: `answer ${i}` }]),
+    snapshot(`u${i}`) +
+    record(`a${i}`, `u${i}`, "assistant", [{ type: "text", text: `answer ${i} ${long}` }]),
 ).join("")
 
 const call =
@@ -43,13 +52,9 @@ const result =
   record("r-run", "a-run", "user", [{ type: "tool_result", tool_use_id: "toolu_run", content: "1 passed" }]) +
   record("a-done", "r-run", "assistant", [{ type: "text", text: "All green." }])
 
-const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
-  options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
+const reads: Array<ReadRange> = []
 
-const fileSystem = FileSystem.makeNoop({
-  exists: (path) => Effect.succeed(path === FILE),
-  stream: (_, options) => Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options))),
-})
+const fileSystem = textFiles((path) => (path === FILE ? file.text : undefined), reads)
 
 const claude: LoadedHarness = {
   ...PI,
@@ -57,32 +62,41 @@ const claude: LoadedHarness = {
   transcript: claudeReader(fileSystem),
 }
 
-const transcript = Transcript.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      Layer.succeed(FileSystem.FileSystem, fileSystem),
-      Layer.mock(SessionStore.Service, {
-        environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
-        executionsSince: () => Effect.succeed([]),
-        sessionIdentity: () =>
-          Effect.succeed({
-            id: "ses_a",
-            projectId: "prj_a",
-            agent: "general",
-            directory: DIRECTORY,
-            harness: "claude",
-            harnessSessionId: CONVERSATION,
-            parentSessionId: null,
-          }) as never,
-      }),
-      Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
-      Layer.mock(Attachments.Service, {}),
-      Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
-      harnessLayer(),
-      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
+const agy: LoadedHarness = {
+  ...PI,
+  id: Harness.Id.make("agy"),
+  transcript: { ...agyReader(fileSystem), file: () => Effect.succeed(FILE) },
+}
+
+const transcriptOf = (harness: LoadedHarness, undeliveredTo: InboxStore.Interface["undeliveredTo"]) =>
+  Transcript.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(FileSystem.FileSystem, fileSystem),
+        Layer.mock(SessionStore.Service, {
+          environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+          executionsSince: () => Effect.succeed([]),
+          sessionIdentity: () =>
+            Effect.succeed({
+              id: "ses_a",
+              projectId: "prj_a",
+              agent: "general",
+              directory: DIRECTORY,
+              harness: harness.id,
+              harnessSessionId: CONVERSATION,
+              parentSessionId: null,
+            }) as never,
+        }),
+        Layer.mock(InboxStore.Service, { undeliveredTo }),
+        Layer.mock(Attachments.Service, { shown: (_session, { text }) => Effect.succeed({ text, files: [] }) }),
+        Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
+        harnessLayer(),
+        ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
+      ),
     ),
-  ),
-)
+  )
+
+const transcript = transcriptOf(claude, () => Effect.succeed([]))
 
 const fixture = fs.readFileSync(path.join(import.meta.dirname, "fixtures/claude-transcript.jsonl"), "utf8").split("\n")
 
@@ -140,6 +154,94 @@ describe("Claude transcript paging", () => {
       }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("an older page is read along the branch its place is on, whatever branch the lines after it are on", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      const aside = record("aside", null, "user", "a branch of its own") + snapshot("aside").repeat(100)
+
+      const at = history.indexOf('{"uuid":"u100"')
+      const after = history.indexOf('{"uuid":"u101"')
+      file.text = history.slice(0, after) + aside + history.slice(after)
+
+      const older = yield* service.page("ses_a", { before: `${CONVERSATION}:${at}`, limit: 4 })
+      assert.deepStrictEqual(
+        older.messages.map((message) => message.role),
+        ["user", "assistant", "user", "assistant"],
+      )
+      assert.include(texts(older), "prompt 99")
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("a step of several at once is answered by its own result, in whatever order the results came", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+
+      const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
+        `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
+
+      const use = (id: string) => ({ type: "tool_use", id, name: "Bash", input: { command: `echo ${id}` } })
+
+      const answers = (id: string) =>
+        record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
+
+      file.text =
+        record("u", null, "user", "run three") +
+        assistant("c-one", "u", use("one")) +
+        assistant("c-two", "c-one", use("two")) +
+        assistant("c-three", "c-two", use("three")) +
+        answers("three") +
+        answers("one") +
+        answers("two") +
+        record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
+
+      const page = yield* service.page("ses_a", { limit: 50 })
+      const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
+
+      for (const { toolCallId, callProviderMetadata } of tools)
+        assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
+          toolCallId,
+          output: `said ${toolCallId}`,
+        })
+
+      assert.lengthOf(tools, 3)
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect(
+    "a page, an older page, a part and a refresh of a long conversation read what they answer, not the file",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
+        file.text = Array.from({ length: 10 }, (_, n) =>
+          history
+            .replaceAll(/"([ua])(\d+)"/g, `"$1${n}-$2"`)
+            .replace('"parentUuid":null', `"parentUuid":${n === 0 ? null : `"a${n - 1}-119"`}`),
+        ).join("")
+
+        const amount = <A, E, R>(read: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            reads.length = 0
+            const answer = yield* read
+
+            return { answer, bytes: reads.reduce((total, { from, to }) => total + to - from, 0) }
+          })
+
+        const first = yield* amount(service.page("ses_a", { limit: 2 }))
+        assert.lengthOf(first.answer.messages, 2)
+        assert.isAtMost(first.bytes, 256 * 1024)
+
+        const before = `${CONVERSATION}:${file.text.indexOf('{"uuid":"u5-60"')}`
+        const older = yield* amount(service.page("ses_a", { before, limit: 2 }))
+        assert.include(texts(older.answer), "prompt 59")
+        assert.deepStrictEqual(older.answer.cursor.after, first.answer.cursor.after)
+        assert.isAtMost(older.bytes, 3 * 256 * 1024)
+
+        const refresh = yield* amount(service.page("ses_a", { after: first.answer.cursor.after!, limit: 2 }))
+        assert.deepStrictEqual(refresh.answer.messages, first.answer.messages.slice(-1))
+        assert.isAtMost(refresh.bytes, 11_000)
+      }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect(
     "a rewind past the last page's last message answers a fresh latest page, marked replaced, without the rewound messages",
     () =>
@@ -157,5 +259,94 @@ describe("Claude transcript paging", () => {
         assert.include(texts(after), "Run it again")
         assert.deepStrictEqual(after.messages[0]!.id, first.messages[0]!.id)
       }).pipe(Effect.provide(transcript)),
+  )
+})
+
+const step = (index: number, type: string, content: string) =>
+  `${JSON.stringify({ step_index: index, type, status: "DONE", created_at: `2026-12-25T17:02:5${index}Z`, content })}\n`
+
+const asked = (index: number, text: string) =>
+  step(
+    index,
+    "USER_INPUT",
+    `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-25T17:02:51Z.\n</ADDITIONAL_METADATA>`,
+  )
+
+describe("agy's commands in the background", () => {
+  it.effect(
+    "an older page says how one ended some turns later, and does not read on without end for one that runs",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
+        const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+
+        const started = (index: number) =>
+          line({
+            type: "PLANNER_RESPONSE",
+            tool_calls: [{ name: "run_command", args: { CommandLine: `"${index}"` } }],
+          }) + line({ step_index: index, type: "GENERIC", status: "RUNNING" })
+
+        const talk = Array.from({ length: 60 }, (_, i) => asked(0, `${i}`) + step(1, "PLANNER_RESPONSE", long)).join("")
+        const ended = `timestamp=2026-12-25T17:03:00Z Task id "c/task-2" finished with result:\nready\nLog: file:///x`
+        const beginning = asked(0, "Start both") + started(2)
+
+        const older = Effect.suspend(() =>
+          service.page("ses_a", { before: `${CONVERSATION}:${file.text.indexOf('{"step_index":0', 1)}`, limit: 2 }),
+        )
+
+        const states = (answer: T.Page) =>
+          answer.messages.flatMap(({ parts }) =>
+            parts.flatMap((part) => (part.type === "dynamic-tool" ? part.state : [])),
+          )
+
+        file.text = beginning + started(4).replace("RUNNING", "DONE") + talk + step(5, "SYSTEM_MESSAGE", ended) + talk
+        assert.deepStrictEqual(states(yield* older), ["output-available", "output-available"])
+
+        file.text = beginning + started(4) + talk.repeat(20)
+        reads.length = 0
+        assert.deepStrictEqual(states(yield* older), ["input-available", "input-available"])
+        assert.isAtMost(
+          reads.reduce((total, { from, to }) => total + to - from, 0),
+          9 * 1024 * 1024,
+        )
+      }).pipe(Effect.provide(transcriptOf(agy, () => Effect.succeed([])))),
+  )
+})
+
+describe("agy started without a task", () => {
+  it.effect("the line vibest gives it first is not in its conversation, neither waiting nor read; the answer is", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      file.text = asked(0, withTask("<vibest>\nYou are running inside vibest.\n</vibest>", ROOT_FIRST_INPUT))
+
+      const opened = yield* service.page("ses_a", { limit: 50 })
+      assert.deepStrictEqual(opened.messages, [])
+      assert.deepStrictEqual(opened.waiting, [])
+
+      file.text += step(1, "PLANNER_RESPONSE", "What shall I do?")
+      const answered = yield* service.page("ses_a", { after: opened.cursor.after!, limit: 50 })
+      assert.isFalse(answered.replaced)
+      assert.deepStrictEqual(texts(answered), ["What shall I do?"])
+
+      file.text += asked(2, "Open the shop.")
+      assert.deepStrictEqual(texts(yield* service.page("ses_a", { limit: 50 })), ["What shall I do?", "Open the shop."])
+    }).pipe(
+      Effect.provide(
+        transcriptOf(agy, (recipient) =>
+          Effect.succeed([
+            {
+              id: 1,
+              sender: { type: "user" },
+              recipient,
+              text: ROOT_FIRST_INPUT,
+              status: "delivering",
+              delivery: "queue",
+              handoff: false,
+              failed: null,
+            },
+          ]),
+        ),
+      ),
+    ),
   )
 })

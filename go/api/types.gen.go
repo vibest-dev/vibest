@@ -1817,18 +1817,29 @@ func (v *EntryHarnessSession) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type EntryLaunchInputFilesItem struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+func (v EntryLaunchInputFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EntryLaunchInput struct {
-	SessionId        *string              `json:"sessionId,omitzero"`
-	HarnessSession   *EntryHarnessSession `json:"harnessSession,omitzero"`
-	Harness          *string              `json:"harness,omitzero"`
-	Provider         *string              `json:"provider,omitzero"`
-	Model            *string              `json:"model,omitzero"`
-	Agent            *string              `json:"agent,omitzero"`
-	Focus            *bool                `json:"focus,omitzero"`
-	CallerEnv        map[string]string    `json:"callerEnv,omitzero"`
-	RuntimeSessionId *string              `json:"runtimeSessionId,omitzero"`
-	Runtime          *string              `json:"runtime,omitzero"`
-	Prompt           *string              `json:"prompt,omitzero"`
+	SessionId        *string                     `json:"sessionId,omitzero"`
+	HarnessSession   *EntryHarnessSession        `json:"harnessSession,omitzero"`
+	Harness          *string                     `json:"harness,omitzero"`
+	Provider         *string                     `json:"provider,omitzero"`
+	Model            *string                     `json:"model,omitzero"`
+	Agent            *string                     `json:"agent,omitzero"`
+	Focus            *bool                       `json:"focus,omitzero"`
+	CallerEnv        map[string]string           `json:"callerEnv,omitzero"`
+	RuntimeSessionId *string                     `json:"runtimeSessionId,omitzero"`
+	Runtime          *string                     `json:"runtime,omitzero"`
+	Title            *string                     `json:"title,omitzero"`
+	Prompt           *string                     `json:"prompt,omitzero"`
+	Files            []EntryLaunchInputFilesItem `json:"files,omitzero"`
 }
 
 func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {
@@ -6319,6 +6330,7 @@ type SessionInfo struct {
 	SessionId       string               `json:"sessionId"`
 	ProjectId       string               `json:"projectId"`
 	ParentSessionId *string              `json:"parentSessionId" vibest:"nullable"`
+	RemoteParent    *SessionRef          `json:"remoteParent,omitzero"`
 	Title           string               `json:"title"`
 	Agent           string               `json:"agent"`
 	Harness         string               `json:"harness"`
@@ -10348,6 +10360,19 @@ func (v *SessionListQueryStopped) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type SessionListQueryArchived string
+
+const SessionListQueryArchivedTrue SessionListQueryArchived = "true"
+const SessionListQueryArchivedFalse SessionListQueryArchived = "false"
+
+func (v SessionListQueryArchived) union() union {
+	return union{variants: []string{"true", "false"}}
+}
+
+func (v *SessionListQueryArchived) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
 type SessionListQueryAllProjects string
 
 const SessionListQueryAllProjectsTrue SessionListQueryAllProjects = "true"
@@ -10363,6 +10388,7 @@ func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
 
 type SessionListQuery struct {
 	Stopped     *SessionListQueryStopped     `json:"stopped,omitzero"`
+	Archived    *SessionListQueryArchived    `json:"archived,omitzero"`
 	AllProjects *SessionListQueryAllProjects `json:"allProjects,omitzero"`
 	Limit       *string                      `json:"limit,omitzero"`
 	Cursor      *string                      `json:"cursor,omitzero"`

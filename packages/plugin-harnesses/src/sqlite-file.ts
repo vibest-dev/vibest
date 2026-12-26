@@ -9,25 +9,68 @@ export type Interface = (file: string) => Layer.Layer<SqlClient.SqlClient, SqlEr
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/plugin-harnesses/SqliteFile") {}
 
-export type Read = (
-  conversation: string,
-  from: number,
-) => Effect.Effect<ReadonlyArray<T.Read> | undefined, SqlError.SqlError, SqlClient.SqlClient>
+type Stored<A> = Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient>
 
-const unreadable = (harness: string, conversation: string): T.Read => ({
-  id: T.refAt(conversation, 0),
-  role: "assistant",
-  metadata: { harness },
-  parts: [T.notice("unsupported", `vibest cannot read this ${harness} conversation`)],
-})
+export interface Store {
+  readonly harness: string
+  readonly count: number
+  readonly before: (conversation: string, place: number, count: number) => Stored<number>
+  readonly after: (conversation: string, place: number, count: number) => Stored<number | undefined>
+  readonly read: (conversation: string, from: number, to: number) => Stored<ReadonlyArray<T.Read> | undefined>
+}
 
-export const readStore =
-  (sqlite: Interface, harness: string, read: Read): Harness.TranscriptReader["read"] =>
-  (file, conversation, from) =>
-    read(conversation, from).pipe(
-      Effect.provide(sqlite(file)),
-      Effect.catchCause((cause) =>
-        Effect.as(Effect.logDebug(`a ${harness} conversation could not be read`, cause), undefined),
+export const END = Number.MAX_SAFE_INTEGER
+
+const unreadable = (harness: string, conversation: string): Harness.TranscriptStretch => {
+  const notice = T.notice("unsupported", `Vibest cannot read this ${harness} conversation`)
+
+  const stretch: Harness.TranscriptStretch = {
+    from: 0,
+    ended: true,
+    messages: [{ id: T.refAt(conversation, 0), role: "assistant", metadata: { harness }, parts: [notice] }],
+    earlier: () => Effect.succeed(stretch),
+    later: Effect.suspend(() => Effect.succeed(stretch)),
+  }
+
+  return stretch
+}
+
+export const openStore =
+  (sqlite: Interface, store: Store): Harness.TranscriptReader["open"] =>
+  (file, conversation, at = END) => {
+    const stretchOf = (
+      from: number,
+      to: number,
+      count: number,
+      messages: ReadonlyArray<T.Read>,
+    ): Harness.TranscriptStretch => ({
+      from,
+      ended: to === END,
+      messages,
+      earlier: (floor) =>
+        read(
+          Effect.map(store.before(conversation, from, count), (place) => [Math.max(floor, place), to]),
+          count,
+        ),
+      later: read(
+        Effect.map(store.after(conversation, to, count), (place = END) => [from, place]),
+        count,
       ),
-      Effect.map((messages) => messages ?? [unreadable(harness, conversation)]),
-    )
+    })
+
+    const read = (range: Stored<readonly [from: number, to: number]>, count: number) =>
+      Effect.flatMap(range, ([from, to]) =>
+        Effect.map(
+          store.read(conversation, from, to),
+          (messages) => messages && stretchOf(from, to, count * 2, messages),
+        ),
+      ).pipe(
+        Effect.provide(sqlite(file)),
+        Effect.catchCause((cause) =>
+          Effect.as(Effect.logDebug(`a ${store.harness} conversation could not be read`, cause), undefined),
+        ),
+        Effect.map((stretch) => stretch ?? unreadable(store.harness, conversation)),
+      )
+
+    return Effect.succeed(stretchOf(at, at, store.count, []))
+  }

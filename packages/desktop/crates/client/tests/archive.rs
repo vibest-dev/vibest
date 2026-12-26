@@ -1,0 +1,246 @@
+//! Archiving a session: local and remote requests, and removing an archived session from lists, tabs and away while
+//! keeping tabs of stopped sessions open.
+
+#![allow(
+    clippy::disallowed_methods,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test reads its fixture, and ends where something is not as it should be"
+)]
+
+mod playing;
+
+use serde_json::{Value, json};
+use vibest_api::Target;
+use vibest_api::types::SessionArchiveInput;
+use vibest_client::exec::Exec;
+use vibest_client::fake::FakeVibestd;
+use vibest_client::store::{Event, Page};
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
+
+use playing::{store_running, until};
+
+const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+const HELPER_A: &str = "ses_000000000015FixtureFixture";
+const HELPER_B: &str = "ses_000000000016FixtureFixture";
+const REVIEWER: &str = "ses_000000000017FixtureFixture";
+const HELPER_D: &str = "ses_000000000018FixtureFixture";
+const PROJECT_ID: &str = "prj_00000000000bFixtureFixture";
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../../../../packages/state/fixtures/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn archive_answer(environment_id: &str, session_id: &str) -> Value {
+    json!({
+        "sessionId": session_id,
+        "environmentId": environment_id,
+        "processes": "exited",
+        "pane": "closed",
+        "workspace": "none",
+        "worktree": "removed",
+        "path": "/work",
+        "branches": [],
+        "reasons": [],
+    })
+}
+
+#[tokio::test]
+async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stopping_keeps_its_tab() {
+    let focus = fixture("focus");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    store.open(Page::Project("h/cards".into()));
+    until(&woken, || {
+        store.poll();
+        store.tabs("h/cards").len() == 3
+    })
+    .await;
+
+    let helper_b_tab = session_tab_key(LOCAL, HELPER_B);
+    let helper_a_tab = session_tab_key(LOCAL, HELPER_A);
+    let helper_d_tab = session_tab_key(LOCAL, HELPER_D);
+    store.select_tab("h/cards", &helper_b_tab);
+    store.put_away("h/cards", &helper_a_tab);
+    assert_eq!(store.tab().map(TabEntry::key), Some(helper_b_tab.clone()));
+    assert_eq!(store.away("h/cards").len(), 1);
+    store.take_events();
+
+    let archive_b = format!("POST /api/session/{HELPER_B}/archive");
+    let archive_a = format!("POST /api/session/{HELPER_A}/archive");
+    let stop_d = format!("POST /api/session/{HELPER_D}/stop");
+    let mut stopped_d = focus["steps"][2]["lists"]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["sessionId"] == HELPER_D)
+        .unwrap()
+        .clone();
+    stopped_d["state"] = json!("stopped");
+    stopped_d["terminal"] = Value::Null;
+    {
+        let mut data = vibestd.data();
+        data.answers.insert(archive_b.clone(), archive_answer(LOCAL, HELPER_B));
+        data.answers.insert(archive_a.clone(), archive_answer(LOCAL, HELPER_A));
+        data.answers
+            .insert(stop_d.clone(), json!({ "sessionId": HELPER_D, "environmentId": LOCAL }));
+        data.after.insert(
+            archive_b.clone(),
+            vec![json!({
+                "type": "session.removed",
+                "eventId": "evt_0000000000a1FixtureFixture",
+                "createdAt": 1800000001000i64,
+                "environmentId": LOCAL,
+                "data": { "sessionId": HELPER_B, "projectId": PROJECT_ID },
+            })],
+        );
+        data.after.insert(
+            archive_a.clone(),
+            vec![json!({
+                "type": "session.removed",
+                "eventId": "evt_0000000000a2FixtureFixture",
+                "createdAt": 1800000002000i64,
+                "environmentId": LOCAL,
+                "data": { "sessionId": HELPER_A, "projectId": PROJECT_ID },
+            })],
+        );
+        data.after.insert(
+            stop_d.clone(),
+            vec![json!({
+                "type": "session.updated",
+                "eventId": "evt_0000000000a3FixtureFixture",
+                "createdAt": 1800000003000i64,
+                "environmentId": LOCAL,
+                "data": { "session": stopped_d },
+            })],
+        );
+    }
+
+    let input = SessionArchiveInput {
+        keep_worktree: None,
+        yes: None,
+    };
+    store
+        .client()
+        .session_archive(&Target::environment(LOCAL), HELPER_B, &input)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.is_archived(LOCAL, HELPER_B)
+    })
+    .await;
+
+    assert!(store.session_at(&helper_b_tab).is_none());
+    assert!(store.tabs("h/cards").iter().all(|tab| tab.key() != helper_b_tab));
+    assert!(
+        store
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, Event::TerminalChosen))
+    );
+    // Reviewer was started by Helper B and keeps running on its own.
+    let reviewer_tab = session_tab_key(LOCAL, REVIEWER);
+    assert!(store.session_at(&reviewer_tab).is_some());
+
+    // Archiving a tab that was put away removes it from away too.
+    let force_input = SessionArchiveInput {
+        keep_worktree: None,
+        yes: Some(true),
+    };
+    store
+        .client()
+        .session_archive(&Target::environment(LOCAL), HELPER_A, &force_input)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.is_archived(LOCAL, HELPER_A)
+    })
+    .await;
+    assert!(store.away("h/cards").is_empty());
+    assert_eq!(vibestd.asked(&archive_b)[0].body, Some(json!({})));
+    assert_eq!(vibestd.asked(&archive_a)[0].body, Some(json!({ "yes": true })));
+
+    // Stopping a session keeps it in Earlier and keeps its tab open.
+    store
+        .client()
+        .session_stop(&Target::environment(LOCAL), HELPER_D)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_ended(&helper_d_tab)
+    })
+    .await;
+    assert!(!store.is_archived(LOCAL, HELPER_D));
+    assert!(store.session_at(&helper_d_tab).is_some());
+    assert!(store.tabs("h/cards").iter().any(|tab| tab.key() == helper_d_tab));
+}
+
+#[tokio::test]
+async fn archiving_a_remote_session_targets_its_environment() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    store.open(Page::Project("github.com/acme/vibest".into()));
+    until(&woken, || {
+        store.poll();
+        store
+            .group()
+            .is_some_and(|group| group.sessions.iter().any(|session| !session.local))
+    })
+    .await;
+    let remote = store
+        .group()
+        .unwrap()
+        .sessions
+        .iter()
+        .find(|session| !session.local)
+        .unwrap()
+        .clone();
+    let remote_env = remote.environment_id().to_string();
+    let remote_id = remote.id().to_string();
+    let project_id = remote.session.project_id.to_string();
+    let route = format!("POST /api/session/{remote_id}/archive");
+    {
+        let mut data = vibestd.data();
+        data.answers
+            .insert(route.clone(), archive_answer(&remote_env, &remote_id));
+        data.after.insert(
+            route.clone(),
+            vec![json!({
+                "type": "session.removed",
+                "eventId": "evt_0000000000a4FixtureFixture",
+                "createdAt": 1800000004000i64,
+                "environmentId": remote_env,
+                "data": { "sessionId": remote_id, "projectId": project_id },
+            })],
+        );
+    }
+
+    let input = SessionArchiveInput {
+        keep_worktree: None,
+        yes: None,
+    };
+    store
+        .client()
+        .session_archive(&Target::environment(&remote_env), &remote_id, &input)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.is_archived(&remote_env, &remote_id)
+    })
+    .await;
+
+    let asked = vibestd.asked(&route);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].target, Target::environment(&remote_env));
+    let pane = session_tab_key(&remote_env, &remote_id);
+    assert!(store.session_at(&pane).is_none());
+    assert!(store.tabs("github.com/acme/vibest").iter().all(|tab| tab.key() != pane));
+}

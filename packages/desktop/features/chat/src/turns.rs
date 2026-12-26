@@ -319,6 +319,7 @@ fn add(turn: &mut Turn, id: String, part: &Part) {
         ),
         Part::DynamicTool3(step) => step!(step, StepState::Done),
         Part::DynamicTool4(step) => step!(step, StepState::Failed),
+        Part::File(_) => return,
         Part::DataVibestEdit(edit) => {
             let data = &edit.data;
             if let Some(step) = step_of(turn, data.tool_call_id.as_deref()) {

@@ -302,6 +302,10 @@ for (const transport of ["unix", "tcp"] as const)
           const { session } = Schema.decodeUnknownSync(Session.Result)(read.body)
           assert.strictEqual(session.environmentId, dest.id)
           assert.strictEqual(session.projectId, dest.project)
+          assert.deepStrictEqual(
+            session.remoteParent,
+            owner === "peer" ? { environmentId: a.id, sessionId: entryId } : undefined,
+          )
           assert.strictEqual(sent.status, 200, JSON.stringify(sent.body))
           assert.include(sent.body, { environmentId: dest.id, sessionId: entryId })
 
@@ -380,7 +384,7 @@ test("unix", "the session transcript of a peer's session is read on that peer", 
     const there = yield* request(path, b.id)
     assert.strictEqual(there.status, 200, JSON.stringify(there.body))
     assert.deepStrictEqual(Schema.decodeUnknownSync(Transcript.Page)(there.body).messages[0]!.parts, [
-      Transcript.notice("unsupported", "vibest cannot read pi transcripts yet"),
+      Transcript.notice("unsupported", "Vibest cannot read pi transcripts yet"),
     ])
   }),
 )

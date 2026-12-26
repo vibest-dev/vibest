@@ -67,7 +67,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		{[]string{"mcp", "get", "fs", "read", "--skills"}, "Error: --skills cannot be used with [tool]\n"},
 		{[]string{"mcp", "add", "fs", "--url", "https://example.com", "--", "npx"}, "Error: --url cannot be used with [command...]\n"},
 		{[]string{"mcp", "exec", "return 1", "--code-file", "a.js"}, "Error: [code] cannot be used with --code-file\n"},
-		{[]string{"session", "link", "ses_1", "ses_2", "--chain", "--to", "ses_3"}, "Error: --chain cannot be used with --to\n"},
+		{[]string{"session", "link", firstSessionID, secondSessionID, "--chain", "--to", firstSessionID}, "Error: --chain cannot be used with --to\n"},
 		{[]string{"automation", "create", "job", "--every", "5m", "--cron", "0 9 * * *", "--", "go"}, "Error: --every cannot be used with --cron\n"},
 		{[]string{"automation", "update", "aut_1", "--send-to", "ses_1", "--run-agent", "general"}, "Error: --send-to cannot be used with --run-agent\n"},
 		{[]string{"--resume", "ses_a", "--continue"}, "Error: --resume cannot be used with --continue\n"},

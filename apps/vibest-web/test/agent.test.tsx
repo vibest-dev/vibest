@@ -351,7 +351,7 @@ describe("Agent view", () => {
 
     expect(await screen.findByText("Rebased feat/live")).toBeDefined()
     expect(screen.getByText("feat/live", { selector: "strong" })).toBeDefined()
-    expect(screen.queryByText("vibest cannot read pi transcripts yet")).toBeNull()
+    expect(screen.queryByText("Vibest cannot read pi transcripts yet")).toBeNull()
 
     app.push(turnEnded(5, RUNNER, "Pushed feat/live"))
 
