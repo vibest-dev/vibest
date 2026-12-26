@@ -5,7 +5,7 @@ description: Several agents each follow a different possible cause of one hard b
 
 # Bug hunt
 
-Write down → start → connect → prove → fix. The `delegate` skill has the run and link syntax. Do not poll. Use 3 agents unless the user gives a number.
+Write down → start → connect → prove → fix. The `delegate` skill has the run and link syntax. Use 3 agents unless the user gives a number.
 
 ## 1. Write down
 
