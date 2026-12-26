@@ -280,7 +280,8 @@ page and the phone app are to follow.
   Follow, unless there is a reason.
 - `coss` above is the revision the values were compared with. To compare with a newer one:
   `pnpm --filter @vibest/ui coss <clone of cosscom/ui>`. It lists the followed values that changed, the values that differ and
-  whose counterpart changed, and the names that came and went. With `--write` it takes over the first list.
+  whose counterpart changed, and the names that came and went. With `--write` it takes over the first list and
+  writes what is generated.
 
 ## Overview
 
@@ -305,7 +306,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | `ring`                          | keyboard focus; the line of an empty checkbox; the track of a switch that is off     |
 | `foreground`                    | names, text to read                                                                  |
 | `muted_foreground`              | facts beside a name, icons, tabs and rows not chosen                                 |
-| `dim`                           | placeholders, disabled words, line numbers. Not on a filled row: too little contrast |
+| `dim`                           | placeholders, disabled words, line numbers. Not on a chosen row: too little contrast |
 | `link`, `link_foreground`       | links and search hits only, and the words on such a fill                             |
 | `primary`, `primary_foreground` | the one button that is meant to be pressed, and its words                            |
 | `destructive_foreground`        | a failure, and the words of what deletes or ends something                           |

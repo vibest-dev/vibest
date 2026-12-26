@@ -181,7 +181,12 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         }
     };
     // The folder has what the name leaves.
-    let folder = text(folder).font(TEXT_XS).color(p.dim).truncate().grow(1.0).min_w(0.0);
+    let folder = text(folder)
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .truncate()
+        .grow(1.0)
+        .min_w(0.0);
     let line = match is_open {
         true => line().fill(p.accent),
         false => line(),

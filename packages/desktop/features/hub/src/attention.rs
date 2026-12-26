@@ -370,8 +370,8 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
     let key = waiting_key(waiting);
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
-    let tone = if is_away { p.dim } else { p.foreground };
-    let fact = |words: &str| text(words).font(TEXT_XS).color(p.dim);
+    let tone = if is_away { p.muted_foreground } else { p.foreground };
+    let fact = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground);
     let (summary, asker, project_id) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;

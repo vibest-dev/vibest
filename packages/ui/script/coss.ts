@@ -202,23 +202,30 @@ export const cossValues = (read: Read, tailwind: string): ReadonlyMap<string, st
     ),
   )
 
+  const components = new Set(Object.values(PLACES).map(([component]) => component))
+  const sources = new Map([...components].map((name) => [name, read(`${UI}/components/${name}.tsx`)]))
+
   const parts = Object.entries(PLACES).flatMap(([name, place]) => {
-    const value = partValue(read(`${UI}/components/${place[0]}.tsx`), place, spacing, values)
+    const value = partValue(sources.get(place[0]) ?? "", place, spacing, values)
 
     return value === undefined ? [] : [[name, value] as const]
   })
 
-  const steps = Array.from({ length: 24 }, (_, at) => (at + 1) / 2)
-
   return new Map([
     ...colors,
     ...[...values].filter(([name]) => !name.startsWith("shadow-")),
-    ...steps.map((step) => [`spacing-${step}`, px(step * spacing)] as const),
+    ["spacing", px(spacing)],
     ...parts,
   ])
 }
 
 const counterpart = ({ path, counterpart: name }: Token) => (path[0] === "colors" ? `${path[1]}.${name}` : name)
+
+const valueOf = (values: ReadonlyMap<string, string>, name: string) => {
+  const step = /^spacing-([\d.]+)$/.exec(name)?.[1]
+
+  return step === undefined ? values.get(name) : px(Number(step) * Number.parseFloat(values.get("spacing") ?? ""))
+}
 
 const names = (values: ReadonlyMap<string, string>) =>
   new Set([...values.keys()].map((name) => name.replace(/^(light|dark)\./, "")))
@@ -235,11 +242,11 @@ export const compare = (
 
     if (token.stance === "ours" || name === undefined) return []
 
-    const before = was.get(name)
+    const before = valueOf(was, name)
 
     if (before === undefined) throw new Error(`${token.name} is compared with ${name}, which coss ui does not have`)
 
-    return [{ token, was: before, now: now.get(name) ?? before }]
+    return [{ token, was: before, now: valueOf(now, name) ?? before }]
   })
 
   const [old, present] = [names(was), names(now)]

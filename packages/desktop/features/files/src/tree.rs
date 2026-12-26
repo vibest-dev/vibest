@@ -481,7 +481,7 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             .child(
                 text(parent)
                     .font(TEXT_XS)
-                    .color(p.dim)
+                    .color(p.muted_foreground)
                     .truncate()
                     .grow(1.0)
                     .shrink()

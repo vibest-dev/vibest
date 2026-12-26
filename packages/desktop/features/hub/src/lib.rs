@@ -160,7 +160,7 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {
-    text(words.into()).font(TEXT_XS).color(p.dim)
+    text(words.into()).font(TEXT_XS).color(p.muted_foreground)
 }
 
 fn prose(name: String, words: &str, k: &Kit) -> El {

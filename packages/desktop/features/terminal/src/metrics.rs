@@ -6,6 +6,7 @@
 
 use rune::{Family, TextStyle};
 use vibest_ui::look::MONO;
+use vibest_ui::style::TEXT_SM_MONO;
 
 /// The font a terminal writes in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,8 +25,8 @@ impl Default for Font {
     fn default() -> Self {
         Self {
             family: Family::Named(MONO),
-            size: 14.0,
-            weight: 400.0,
+            size: TEXT_SM_MONO.size,
+            weight: TEXT_SM_MONO.weight,
             bold: 600.0,
             ligatures: false,
             line_height: 1.0,

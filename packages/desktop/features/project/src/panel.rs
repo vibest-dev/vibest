@@ -460,7 +460,8 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
             };
             let title = ink(title.font(TEXT_SM.lh(BUTTON_ICON_XS_SIZE)).truncate(), bright, p);
             let line = row().grow(1.0).shrink().min_w(0.0).h(BUTTON_ICON_XS_SIZE).center_y();
-            let count = (label.count > 0).then(|| text(label.count.to_string()).font(TEXT_XS).color(p.dim));
+            let count =
+                (label.count > 0).then(|| text(label.count.to_string()).font(TEXT_XS).color(p.muted_foreground));
             let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
             let (count, end) = match close {
                 Some(button) if size.width < ROOMY => (None, Some(close_slot(count, button))),

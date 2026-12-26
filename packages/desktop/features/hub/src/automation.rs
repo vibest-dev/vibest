@@ -203,13 +203,15 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let (words, tone) = match is_away {
-        true => ("Disconnected".into(), p.dim),
+        true => ("Disconnected".into(), p.muted_foreground),
         false if has_failed(info, now) => (automation_now(info, now), p.blocked),
-        false => (automation_now(info, now), p.dim),
+        false => (automation_now(info, now), p.muted_foreground),
     };
     let how = text(words).font(TEXT_XS).color(tone);
     let name = text(info.name.to_string()).font(TEXT_SM);
-    let name = name.color(if is_away { p.dim } else { p.foreground }).truncate();
+    let name = name
+        .color(if is_away { p.muted_foreground } else { p.foreground })
+        .truncate();
     let names = col()
         .grow(1.0)
         .shrink()

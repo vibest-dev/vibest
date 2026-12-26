@@ -432,7 +432,14 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     };
     // The machine stands after the name while another machine has a project of that name.
     let machine = group.machine.as_ref();
-    let machine = machine.map(|machine| text(machine).font(TEXT_XS).color(p.dim).truncate().shrink().min_w(0.0));
+    let machine = machine.map(|machine| {
+        text(machine)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .truncate()
+            .shrink()
+            .min_w(0.0)
+    });
     let words = row()
         .grow(1.0)
         .shrink()

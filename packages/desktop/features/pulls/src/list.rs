@@ -216,7 +216,7 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
         .child(chevron(!folded, p))
         .child(pull_icon(state, p))
         .child(text(state.label()).font(TEXT_SM_MEDIUM).color(p.foreground))
-        .child(text(count).font(TEXT_XS).color(p.dim))
+        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 

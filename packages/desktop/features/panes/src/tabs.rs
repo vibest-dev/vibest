@@ -354,7 +354,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
     });
     let title = words(tab.label(), is_on, &p);
     let title = match is_down || store.has_ended(&key) {
-        true => title.color(p.dim),
+        true => title.color(quiet),
         false => title,
     };
     let is_pinned = store.pinned(&key) == Some(true);
