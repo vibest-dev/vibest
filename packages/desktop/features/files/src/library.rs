@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use rune::{Cx, El, ScrollSpec, Transition, Tx, col, icon, row, text};
-use rune_kit::KitCx as _;
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
 use vibest_client::store::{STORE, Store};
@@ -97,7 +97,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let cards: Vec<El> = recent_files(entries)
         .into_iter()
-        .map(|entry| card(&library.page, entry, &p))
+        .map(|entry| card(&library.page, entry, &k))
         .collect();
     let cards = (!cards.is_empty()).then(|| {
         row()
@@ -110,7 +110,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
         .into_iter()
-        .map(|entry| listed(library, entry, &p))
+        .map(|entry| listed(library, entry, &k))
         .collect();
     let list = (!rows.is_empty()).then(|| {
         let head = row()
@@ -145,7 +145,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// One of the newest files: how it begins, its name and its age.
-fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
+fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let name = file_name(&entry.path);
     let kind = match is_markdown(name) {
         true => "Markdown".to_string(),
@@ -157,7 +158,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
             let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
             page.child(words.max_lines(CARD_LINES))
         }
-        None => page.center().child(file_badge(name, false, p)),
+        None => page.center().child(file_badge(name, k)),
     };
     let about = format!("{kind} · {}", modified_date(entry.modified));
     let path = entry.path.clone();
@@ -206,7 +207,8 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         })
 }
 
-fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
+fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let key = folder_key(&entry.path);
     let depth = entry.path.matches('/').count() as f32;
     let words = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
@@ -233,9 +235,9 @@ fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
     let row = match is_folder {
         true => row
             .expanded(is_open)
-            .child(chevron(is_open, p))
+            .child(chevron(is_open, &p))
             .child(icon(&icons::FOLDER, SIZE_ICON_SM).color(p.muted_foreground)),
-        false => row.child(file_badge(&entry.path, true, p)),
+        false => row.child(file_badge(&entry.path, k)),
     };
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))

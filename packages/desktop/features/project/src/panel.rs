@@ -316,7 +316,8 @@ struct Label {
     is_preview: bool,
 }
 
-fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, p: &Palette) -> Label {
+fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -> Label {
+    let p = &k.ext::<Palette>();
     let panel = store.panel();
     match item {
         PanelItem::Tab(tab) => {
@@ -339,7 +340,7 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, p: &Palett
         }
         PanelItem::File(file) => {
             let is_preview = panel.preview.as_ref().is_some_and(|each| each.same(file));
-            let (title, glyph) = file_mark(file, compact, p);
+            let (title, glyph) = file_mark(file, compact, k);
             Label {
                 title,
                 about: match is_preview {
@@ -354,11 +355,12 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, p: &Palett
     }
 }
 
-fn file_mark(file: &PanelFile, compact: bool, p: &Palette) -> (String, (f32, El)) {
+fn file_mark(file: &PanelFile, compact: bool, k: &Kit) -> (String, (f32, El)) {
+    let p = &k.ext::<Palette>();
     let Some(pull) = &file.pull else {
         let glyph = match compact {
             true => (SIZE_ICON, file_glyph(&file.path, p)),
-            false => (file_badge_width(&file.path), file_badge(&file.path, true, p)),
+            false => (file_badge_width(&file.path, k), file_badge(&file.path, k)),
         };
         return (file_name(&file.path).into(), glyph);
     };
@@ -416,7 +418,7 @@ fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
 fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: &Palette) -> Tab {
     let store = &app[&STORE];
     let bright = is_on && store.panel().focused().active().same(&item);
-    let label = label(&item, compact, bright, store, p);
+    let label = label(&item, compact, bright, store, k);
     let key = key(&item);
     let small = |words: &str| {
         let drawn = text(words).font(TEXT_XS).color(p.muted_foreground);
@@ -482,7 +484,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let rows = before.iter().chain(after).cloned().map(|item| {
         let (name, title, glyph) = match &item {
             Some(item) => {
-                let label = label(item, false, false, store, &p);
+                let label = label(item, false, false, store, k);
                 (key(item), label.title, label.glyph.1)
             }
             None => {
