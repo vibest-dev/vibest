@@ -67,6 +67,7 @@ else if (args.includes("--mode")) {
   process.stdin.resume()
 } else {
   const task = args.join(" ").match(/walk-task-[a-z0-9]+/)
+  if (!process.env.VIBEST_SESSION_ID) { fs.appendFileSync(walk + "/other.log", args.join(" ").slice(0, 200) + "\n"); process.exit(0) }
   fs.appendFileSync(walk + "/opened.log", (task ? task[0] : "no task") + " opened by " + process.execPath + "\n")
   if (!fs.existsSync(walk + "/root.sh"))
     fs.writeFileSync(walk + "/root.sh", Object.entries(process.env).filter(([k]) => /^(VIBEST|HC|HERDR)_|^(HOME|USER|SHELL|PATH)$/.test(k)).map(([k, v]) => "export " + k + "='" + v.replaceAll("'", "'\\''") + "'\n").join(""))
@@ -161,14 +162,16 @@ login 'vibest server restart --yes'; look "0.0.7 B, started in a login shell"; B
 bare "$W/timed" "$VIBEST" server restart --yes; look "0.0.7 B, restarted with env -i"
 over_ssh "$W/timed vibest server restart --yes"; look "0.0.7 B, restarted over ssh"; B_SSH=$?
 
-title "0.0.7: how long vibestd takes to start"
+title "0.0.7: how long vibestd takes to start (the command looks every 0.2 s whether it is up)"
+echo "\$ $SH -lic env, what 1707 waits for at each start"; for n in 1 2 3; do env -i HOME="$HOME" USER="$ME" SHELL="$SH" PATH="$BARE" "$W/timed" "$SH" -lic env 2>&1 < /dev/null | grep took; done
 starts "0.0.7, login shell" login
 starts "0.0.7, over ssh" ssh
 
 title "0.0.7: an agent starts another one (the stand-in opens in herdr-core)"
 curl -fsSL https://releases.herdr.dev/core/install.sh | env -i HOME="$HOME" USER="$ME" SHELL="$SH" PATH="$BARE" HC_VERSION=0.1.22 sh 2>&1 | tail -3
 mkdir -p "$HOME/project" && git -C "$HOME/project" init -q && git -C "$HOME/project" -c user.name=walk -c user.email=walk@example.com commit -q --allow-empty -m start
-V server stop; login 'hc server start; vibest server start'
+login 'hc server start'; V server stop; login 'vibest server start'
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do V doctor 2> /dev/null | grep '^- herdr-core.*online' && break; sleep 1; done
 login 'cd ~/project && vibest --harness pi --runtime hc --detach -- walk-task-root'
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$W/root.sh" ] && break; sleep 1; done
 sleep 2; cat "$W/opened.log"; sed -n 's/^export \(VIBEST_[A-Z_]*\)=.*/\1/p' "$W/root.sh" | tr '\n' ' '; echo
@@ -213,7 +216,7 @@ shells() { ps -axo pid,ppid,etime,command | grep -E '[s]leep 20|[-]lic env' || e
 profile slow
 over_ssh "$W/timed vibest server restart --yes"; SLOW=$?
 echo "shells still there:"; shells
-echo '$ vibest harness ls, the first after the start'; V harness ls > /dev/null 2> /dev/null; "$W/timed" env HOME="$HOME" "$VIBEST" harness ls > /dev/null
+echo '$ vibest harness ls, the first after the start'; "$W/timed" env HOME="$HOME" "$VIBEST" harness ls > /dev/null
 look "1707 B, restarted over ssh, slow profile"
 grep -n 'login shell' "$HOME/.vibest/vibestd.log" | tail -3
 sleep 22; echo "22 seconds later:"; shells
@@ -228,7 +231,6 @@ login 'vibest server start'; look "0.0.7 B, fresh, started in a login shell"
 profile slow
 over_ssh "$W/timed vibest upgrade --yes"; SLOW_UP=$?
 look "1707 B, after vibest upgrade over ssh, slow profile"
-starts "0.0.8 is $(V --version), over ssh, profile waits 20 s" ssh
 profile; V server stop; kill $HTTP
 
 # ---- result ----------------------------------------------------------------------------------------------------------
