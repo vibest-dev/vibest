@@ -127,6 +127,8 @@ pub struct Step {
     pub files: Vec<File>,
     /// The agent it started: its machine and its session.
     pub agent: Option<(String, String)>,
+    /// What the person chose when it asked them; known once the whole step was read.
+    pub answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,6 +334,11 @@ impl Step {
         use SessionStepKind::{Read, Search, Web};
         matches!(self.kind, Read | Search | Web)
     }
+
+    /// Whether it asked the person something and goes on since. vibestd gives the questions of every harness this name.
+    pub fn has_asked(&self) -> bool {
+        self.state == StepState::Done && self.title.split(" · ").next() == Some("Question")
+    }
 }
 
 impl File {
@@ -393,6 +400,7 @@ macro_rules! step {
             lines: (0, 0),
             files: vec![],
             agent: None,
+            answer: None,
         })
     }};
 }

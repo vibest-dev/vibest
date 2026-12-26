@@ -71,9 +71,11 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         _ => after_steps,
     };
     let files = items.iter().rposition(|item| matches!(item, Item::Files { .. }));
-    let steps = items
-        .iter()
-        .filter(|item| matches!(item, Item::Step(step) if !step.is_own));
+    let steps = items.iter().filter_map(|item| match item {
+        Item::Step(step) if !step.is_own => Some(step),
+        _ => None,
+    });
+    let answers: Vec<&str> = steps.clone().filter_map(|step| step.answer.as_deref()).collect();
     let steps = steps.count();
     let folds = |at: usize| match &items[at] {
         Item::Step(step) => !step.is_own,
@@ -99,10 +101,14 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         (None, took) => took,
     };
     let mut worked = took.filter(|_| steps > 0).map(|_| {
-        let steps = count(steps, "step", "steps");
+        // What the person decided says more than how many steps there were.
+        let what = match answers.is_empty() {
+            true => count(steps, "step", "steps"),
+            false => answers.join(", "),
+        };
         let title = match &went {
-            Some(went) => format!("{went} · {steps}"),
-            None => steps,
+            Some(went) => format!("{went} · {what}"),
+            None => what,
         };
         row(worked_key(&turn.id), Line::Worked(title))
     });
@@ -349,6 +355,23 @@ mod tests {
         let rows = turn_rows(&turn, |key| key == "s1/group");
         assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
         assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn a_turn_that_asked_something_folds_into_what_was_chosen() {
+        let parts = [
+            tool("s1", "command", "ls", "output-available"),
+            tool("s2", "other", "Question", "output-available"),
+        ];
+        let mut turn = turn(&parts, Some(20_000));
+        let folded = |turn: &Turn| turn_rows(turn, |_| false)[1].line.clone();
+        assert_eq!(folded(&turn), Line::Worked("20s · 2 steps".into()));
+        for item in &mut turn.items {
+            if let Item::Step(step) = item {
+                step.answer = step.has_asked().then(|| "At the checkout".into());
+            }
+        }
+        assert_eq!(folded(&turn), Line::Worked("20s · At the checkout".into()));
     }
 
     #[test]
