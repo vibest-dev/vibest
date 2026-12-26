@@ -70,10 +70,13 @@ export const LIVE_PROCESS_COUNT =
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
 
-export type SessionFilter = {
+export type SessionSelection = {
+  readonly stopped?: boolean | undefined
+  readonly archived?: boolean | undefined
+}
+
+export type SessionFilter = SessionSelection & {
   readonly projectId?: string
-  readonly stopped?: boolean
-  readonly unarchived?: boolean
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
@@ -333,7 +336,7 @@ export const make = Effect.gen(function* () {
       selectSessions(
         [
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
-          ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
+          ...(filter.archived === false ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
           ...(filter.page?.after === undefined
@@ -342,7 +345,7 @@ export const make = Effect.gen(function* () {
                 sql`(s.created_at, s.id, ${environmentId}) > (${filter.page.after[0]!}, ${filter.page.after[1]!}, ${filter.page.after[2]!})`,
               ]),
         ],
-        filter.stopped || filter.unarchived
+        filter.stopped
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)

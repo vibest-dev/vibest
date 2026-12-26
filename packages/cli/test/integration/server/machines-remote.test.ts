@@ -815,6 +815,41 @@ describe("vibest run --environment and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
+  it.effect(
+    "session.list can leave out local and remote archives while keeping stopped sessions on the first page",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId, asEntry } = yield* twoMachines()
+        const origin = { environmentId: a.id, projectId: a.project, sessionId: entryId }
+        const local = newSessionId()
+        const remote = newSessionId()
+        const stopped = newSessionId()
+        yield* a.db.session.insertSession(peerRow(local), a.project)
+        yield* a.db.session.archive(local)
+        yield* b.db.session.insertSession(peerRow(remote), b.project, { origin })
+        yield* b.db.session.archive(remote)
+        yield* b.db.session.insertSession(
+          { ...peerRow(stopped, { createdAt: 2 }), terminal: { id: "earlier" } },
+          b.project,
+          { origin },
+        )
+        yield* b.db.session.endProcess(stopped, "stopped")
+
+        const list = a.raw["server.session"]["session.list"]
+        const all = yield* asEntry(list({ headers: {}, query: { stopped: true } }))
+        assert.sameMembers(
+          all.data.map((row) => row.sessionId),
+          [entryId, local, remote, stopped],
+        )
+        const earlier = yield* asEntry(list({ headers: {}, query: { stopped: true, archived: false, limit: 2 } }))
+        assert.sameMembers(
+          earlier.data.map((row) => row.sessionId),
+          [entryId, stopped],
+        )
+        assert.isUndefined(earlier.cursor.next)
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
   it.effect("equal session IDs and timestamps appear once per owner across pages and on the issue", () =>
     Effect.gen(function* () {
       const { net, a, b, asEntry, entryId } = yield* twoMachines()

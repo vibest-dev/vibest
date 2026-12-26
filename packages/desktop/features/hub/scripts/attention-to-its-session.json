@@ -215,6 +215,11 @@
     {
       "t": 0.6,
       "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
       "key": "attention-open-att_000000000002FixtureFixture"
     }
   ],

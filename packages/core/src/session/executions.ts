@@ -181,7 +181,7 @@ export const make = Effect.gen(function* () {
 
     const message = notReady
       ? `${notReadyMessage(adapter)}${shows}`
-      : `${sessionLabel(session)} did not start working on its first message (${adapter.binary} may be signed out: sign in with ${adapter.binary})${shows}`
+      : `${sessionLabel(session)} reported nothing to vibest within ${Duration.toSeconds(READY_TIMEOUT)} s: ${adapter.binary} may be signed out, or its hooks did not run; then vibest does not see its turns end and does not check its tool calls${shows}`
 
     yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
 

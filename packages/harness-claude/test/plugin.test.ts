@@ -656,6 +656,36 @@ describe("Claude plugin inbox", () => {
     assert.isAbove(waits(), before, "asks again once a turn starts")
   })
 
+  it("a wait that was already open when Claude refused a submit takes nothing more: the wake line alone announces the message, and a turn takes what still waits", async () => {
+    const h = host()
+    const same = () => batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")
+    const takes = [same()]
+    const open = Promise.withResolvers<void>()
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+
+    h.state.answer = async (r) => {
+      if (r.url.endsWith("/wait")) await open.promise
+
+      return inbox(r, takes)
+    }
+
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    await h.draw()
+    takes.push(same())
+    open.resolve()
+    await settle()
+    await h.draw()
+    assert.lengthOf(idleTakes(h), 1, "the returned message is left to the wake line")
+    assert.lengthOf(h.submitted, 1)
+
+    await h.turnStart("next", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 2, "takes again after a turn")
+  })
+
   it("while a turn runs it takes steers with turn: true and submits them at once with wait: false; its own submit gets the full text and reports it accepted", async () => {
     const h = host()
     const steers: Array<Answer> = []
