@@ -1,6 +1,7 @@
 // A text and a PDF the person sent open when they are pressed: just after they were sent, and in a client that was opened again.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
+import zlib from "node:zlib"
 
 import {
   by,
@@ -20,20 +21,26 @@ import {
   until,
 } from "./hand.mjs"
 
-const text = "BT /F1 24 Tf 40 100 Td (On Tuesdays) Tj ET"
+// Its page is compressed, as in every PDF a program writes.
+const page = Array.from(
+  { length: 400 },
+  (_, i) => `BT /F1 6 Tf ${(i * 37) % 280} ${(i * 53) % 190} Td (Plant ${(i * 7919) % 9973}) Tj ET`,
+).join("\n")
+const text = zlib.deflateSync(page).toString("latin1")
 fs.writeFileSync(
   OUT + "/plants.pdf",
   `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
-4 0 obj<</Length ${text.length}>>stream
+4 0 obj<</Length ${text.length}/Filter/FlateDecode>>stream
 ${text}
 endstream endobj
 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
 trailer<</Root 1 0 R>>
 %%EOF
 `,
+  "latin1",
 )
 
 const shown = (words) => () => rune("tree", "--compact").includes(words)
@@ -57,6 +64,11 @@ const press = async (harness, when) => {
     await tap(it.key)
     await until(shown(wanted), 10, name + " opened")
     await pic(harness + "-" + when + "-" + name.split(".")[0])
+    if (name.endsWith(".pdf"))
+      console.log(
+        "  its program:",
+        execFileSync("bash", ["-c", "pgrep -af plants.pdf | grep -v pgrep | head -3; true"], { encoding: "utf8" }),
+      )
   }
 }
 
