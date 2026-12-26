@@ -1,7 +1,7 @@
 import type { Actor } from "@vibest/schema/event"
 import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
+import { Context, Effect, Equal, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
 import { executionStateOf, type SessionRow } from "../database/rows.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -49,6 +49,7 @@ export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
   const gits = new Map<string, Git | null>()
+  const gitEpochs = new Map<string, number>()
   const asking = new Set<string>()
   const handing = new Set<string>()
   const compacting = new Set<string>()
@@ -123,6 +124,7 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => {
       statuses.delete(id)
       gits.delete(id)
+      gitEpochs.delete(id)
       compacting.delete(id)
     }),
   )
@@ -144,10 +146,21 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => gits.get(id)),
   )
 
-  const setGit = Effect.fn("SessionLive.setGit")((id: string, state: Git | null) =>
-    Effect.sync(() => {
-      gits.set(id, state)
-    }),
+  const setGit = Effect.fn("SessionLive.setGit")(
+    (id: string, state: Git | null, epoch?: number): Effect.Effect<boolean> =>
+      Effect.sync(() => {
+        if (epoch !== undefined) {
+          const latest = gitEpochs.get(id)
+
+          if (latest !== undefined && epoch < latest) return false
+          gitEpochs.set(id, epoch)
+        }
+
+        if (Equal.equals(gits.get(id), state)) return false
+        gits.set(id, state)
+
+        return true
+      }),
   )
 
   const isAsking = Effect.fn("SessionLive.isAsking")((id: string) => Effect.sync(() => asking.has(id)))
