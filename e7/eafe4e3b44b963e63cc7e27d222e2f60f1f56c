@@ -1,0 +1,31 @@
+.agents/rules/way-of-working.md
+  s_d8be06920bcf10::t_2c0f4407cf3d30 6
+e2e/src/scenarios/routing.ts
+  s_d8be06920bcf10::t_2c0f4407cf3d30 481-482,484
+e2e/src/scenarios/session-stop.ts
+  s_d8be06920bcf10::t_2c0f4407cf3d30 99
+.agents/skills/release/SKILL.md
+  s_d8be06920bcf10::t_2c0f4407cf3d30 33-35,46-78,80-81
+.github/release.yml
+  s_d8be06920bcf10::t_2c0f4407cf3d30 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e7eafe4e3b44b963e63cc7e27d222e2f60f1f56c",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07f904fd87e59a": 5,
+    "t_2c0f4407cf3d30": 5
+  }
+}
