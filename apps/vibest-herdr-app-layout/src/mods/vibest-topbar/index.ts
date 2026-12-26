@@ -79,6 +79,7 @@ export default class Topbar extends View {
   shown: ShownConversation | null = null
   page: ProjectPage
   selectedIndex = -1
+  scrolledAway = false
   feed: SharedVibestState
   owner: VibestFeed | null = null
   markedSeen: string | null = null
@@ -90,6 +91,7 @@ export default class Topbar extends View {
     this.shown = null
     this.page = new ProjectPage()
     this.selectedIndex = -1
+    this.scrolledAway = false
     this.feed = new SharedVibestState()
 
     if (checking() || !isKeyCopy()) return
@@ -233,6 +235,7 @@ export default class Topbar extends View {
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
       this.selectedKey = active.key
       this.selectedIndex = active.index
+      this.scrolledAway = false
 
       if (active.index >= 0) this.scroll.scroll_to_item(active.index)
     }
@@ -241,12 +244,15 @@ export default class Topbar extends View {
       hovered: this.hovered,
       scroll: this.scroll,
       reveal: (cx: Context) => {
-        if (this.selectedIndex >= 0) {
+        if (this.selectedIndex >= 0 && !this.scrolledAway) {
           this.scroll.scroll_to_item(this.selectedIndex)
           cx.notify()
         }
       },
       hover: (key) => this.hover(key),
+      scrolled: () => {
+        this.scrolledAway = true
+      },
       select: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "start" || focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)) return
 

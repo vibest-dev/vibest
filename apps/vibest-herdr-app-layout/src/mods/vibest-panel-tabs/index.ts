@@ -111,6 +111,8 @@ export default class PanelTabs extends View {
   scroll: ScrollHandle
   selection = ""
   stripWidth = Number.POSITIVE_INFINITY
+  revealedWidth = Number.POSITIVE_INFINITY
+  scrolledAway = false
   page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -300,6 +302,7 @@ export default class PanelTabs extends View {
       })
       .on_scroll_wheel((event, cx) => {
         if (event.local_position) this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
+        this.scrolledAway = true
         cx.notify()
       })
       .on_hover((over, cx) => {
@@ -367,8 +370,15 @@ export default class PanelTabs extends View {
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
     const count = Number(full) + open.length + files.length
-    const selection = [key, selectedKey, selectedIndex, this.stripWidth, count].join(":")
-    const reveal = selection !== this.selection ? selectedIndex : null
+    const selection = [key, selectedKey, selectedIndex, count].join(":")
+    const chosenAnew = selection !== this.selection
+    const resized = this.stripWidth !== this.revealedWidth
+
+    if (chosenAnew) this.scrolledAway = false
+
+    const reveal = chosenAnew || (resized && !this.scrolledAway) ? selectedIndex : null
+
+    this.revealedWidth = this.stripWidth
 
     if (reveal !== null) {
       this.selection = selection
