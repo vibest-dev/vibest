@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 
+import { listeners } from "./listeners.ts"
 import type { Attached } from "./turns.ts"
 
 export interface Attachment extends Omit<Attached, "ref"> {
@@ -35,13 +36,7 @@ export const joined = (first: Draft, then: Draft): Draft => ({
 
 const drafts = new Map<string, Kept>()
 
-const listeners = new Set<() => void>()
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-
-  return () => listeners.delete(listener)
-}
+const changes = listeners()
 
 const keptOf = (sessionId: string, stored: StoredWords): Kept => {
   const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [], typed: [] }
@@ -52,10 +47,10 @@ const keptOf = (sessionId: string, stored: StoredWords): Kept => {
 }
 
 export const useUnsentText = (sessionId: string, stored: StoredWords): string =>
-  useSyncExternalStore(subscribe, () => keptOf(sessionId, stored).text.trim())
+  useSyncExternalStore(changes.on, () => keptOf(sessionId, stored).text.trim())
 
 export const useUnsent = (sessionIds: readonly string[], stored: StoredWords): ReadonlySet<string> => {
-  const unsent = useSyncExternalStore(subscribe, () =>
+  const unsent = useSyncExternalStore(changes.on, () =>
     sessionIds.filter((sessionId) => keptOf(sessionId, stored).text.trim() !== "").join(" "),
   )
 
@@ -75,10 +70,10 @@ export const useDraft = (sessionId: string, stored: StoredWords) => {
 
       if (next.text !== before.text) stored.write(sessionId, next.text)
 
-      for (const listener of listeners) listener()
+      changes.tell()
     },
     [read, sessionId, stored],
   )
 
-  return [useSyncExternalStore(subscribe, read), change] as const
+  return [useSyncExternalStore(changes.on, read), change] as const
 }
