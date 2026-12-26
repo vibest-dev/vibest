@@ -23,9 +23,21 @@ appId: dev.vibest.mobile
           timeout: 60000
       - waitForAnimationToEnd
       - takeScreenshot: ${WHO}-question-answered
-      - tapOn: "Question.*"
-      - extendedWaitUntil:
-          visible: "Where should the delivery day show.*"
-          timeout: 15000
+      - startRecording: ${WHO}-question-film
+      - tapOn:
+          text: ".* · (At the checkout|1 step)"
+          below: ".*Ask me a question.*"
       - waitForAnimationToEnd
-      - takeScreenshot: ${WHO}-question-opened
+      - takeScreenshot: ${WHO}-question-group
+      # The question of Pi is a tool of an extension: its line does not open.
+      - runFlow:
+          when:
+            true: ${WHO != 'pi'}
+          commands:
+            - tapOn: "Question.*"
+            - extendedWaitUntil:
+                visible: "Where should the delivery day show.*"
+                timeout: 15000
+            - waitForAnimationToEnd
+            - takeScreenshot: ${WHO}-question-opened
+      - stopRecording

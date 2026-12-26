@@ -56,7 +56,10 @@ root = Column([
 ])
 </a2ui>`
 
-const THOUGHT = "The greenhouse is warm and the greenhouse is green. ".repeat(6)
+const THOUGHT = `The greenhouse comes first. A cart with many plants asks the warehouse once for each of them, and that is slow. One
+request for the whole list would answer all of it. The payment opens its session twice, so keeping the first one saves a
+second. The email can go out after the page has answered, nobody waits for it. That leaves the tests: they never look at a
+cart without plants.`
 
 const PLAN = `# Faster checkout
 
@@ -96,7 +99,16 @@ const ASKS = [
     ],
   ],
   [/write a long answer/i, [{ say: LONG, slow: true }]],
-  [/count the plants/i, [{ say: "Ten plants, then twenty, then thirty: that is all of them.", slow: true }]],
+  [
+    /count the plants/i,
+    [
+      {
+        say: "Ten plants in the first row, then twenty in the second one, then thirty in the third, and not one more in the fourth: that is all of them.",
+        slow: true,
+        pause: 1500,
+      },
+    ],
+  ],
   // Every kind of step, a command that takes a while and fails among them.
   [
     /do the work/i,
@@ -599,6 +611,17 @@ const atComputer = async ({ act, session, text }) => {
     switch (act) {
       case "say":
         return cli("send", session, "--", text)
+      case "pair": {
+        // The second comes while the agent is busy with the first, and waits.
+        const [first, second] = text.split("|")
+        await cli("send", session, "--", first)
+        for (let n = 0; n < 50; n++) {
+          const { data } = JSON.parse(await cli("ls"))
+          if (data.find((each) => each.sessionId === session)?.state === "running") break
+          await sleep(100)
+        }
+        return cli("send", session, "--", second)
+      }
       case "stop":
         return cli("interrupt", session)
       case "wait":

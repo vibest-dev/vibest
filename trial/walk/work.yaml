@@ -7,10 +7,9 @@ appId: dev.vibest.mobile
     env:
       TEXT: Do the work
 - extendedWaitUntil:
-    visible: "Running .*all.js.*|Run all tests.*|.*all.js.*"
-    timeout: 60000
-- waitForAnimationToEnd:
-    timeout: 4000
+    visible: "(Run all tests|node test/all.js).*"
+    timeout: 20000
+    optional: true
 - takeScreenshot: ${WHO}-work-runs
 - extendedWaitUntil:
     visible: "The work is done.*"

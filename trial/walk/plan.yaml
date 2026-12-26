@@ -19,11 +19,18 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: ${WHO}-plan-agreed
+- startRecording: ${WHO}-plan-film
 - tapOn:
     text: "(.* · )?[0-9]+ steps?"
     below: ".*Plan the change.*"
-    optional: true
 - waitForAnimationToEnd
+- takeScreenshot: ${WHO}-plan-group
+# Does the list stand still after that?
+- extendedWaitUntil:
+    visible: Nothing like this
+    timeout: 4000
+    optional: true
+- takeScreenshot: ${WHO}-plan-group-later
 - tapOn: "Plan( · .*)?"
 - extendedWaitUntil:
     visible: ".*Keep the session of the payment.*"
@@ -31,3 +38,4 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: ${WHO}-plan-opened
+- stopRecording

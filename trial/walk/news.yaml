@@ -38,8 +38,7 @@ appId: dev.vibest.mobile
       visible: ".*is waiting in its terminal.*"
     commands:
       - evalScript: ${http.get('http://127.0.0.1:8931/do?act=stop&session=' + CHAT.split('/').pop())}
-- evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=Count%20the%20plants')}
-- evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=Write%20a%20long%20answer')}
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=pair&session=' + CHAT.split('/').pop() + '&text=Count%20the%20plants%7CWrite%20a%20long%20answer')}
 - extendedWaitUntil:
     visible: ".*that is all of them.*"
     timeout: 40000
