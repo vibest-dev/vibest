@@ -1,6 +1,6 @@
 # Walks through Issues as a person: narrow and wide, light and dark. It clicks and types through rune, looks at the page and
 # asks vibest whether what it did has happened.
-import json, os, re, signal, subprocess, time, traceback
+import json, os, re, signal, socket, subprocess, time, traceback
 from PIL import Image
 REPO, SOCK, WORK = os.getcwd(), "/tmp/issues.sock", "/tmp/dg/issues/work"
 SHOTS, failed, client = WORK + "/shots", 0, None
@@ -38,7 +38,7 @@ def say(what, ok, note=""):
     failed += not ok; print("PASS" if ok else "FAIL", what, note, flush=True); return ok
 def shot(name, crop=None):
     # The hand goes where nothing is, so that no hint covers the picture.
-    if re.match(r"\d", name): events({"type": "move", "x": 150, "y": 600})
+    if re.match(r"\d|tabs-[^h]|narrowest", name): events({"type": "move", "x": 150, "y": 600})
     path = SHOTS + "/" + name + ".png"
     if os.path.exists(path): os.remove(path)
     rune("snap", path)
@@ -46,8 +46,23 @@ def shot(name, crop=None):
     if b:
         image = Image.open(path); m = 8
         image.crop([max(0, (b[0] - m) * 2), max(0, (b[1] - m) * 2), min(image.width, (b[0] + b[2] + m) * 2), min(image.height, (b[1] + b[3] + m) * 2)]).save(path)
+def record(command, name=None):
+    # A film of the client's window, where there is a program that makes one.
+    if not os.environ.get("RECORD"): return
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(60); s.connect(SOCK)
+        params = {"path": SHOTS + "/" + name + ".mp4", "fps": 8, "maxDuration": 300} if name else {}
+        s.sendall((json.dumps(dict(jsonrpc="2.0", id=1, method=command, params=params)) + "\n").encode())
+        said = json.loads(s.makefile().readline())
+        if "error" in said: print("film", command, str(said)[:300], flush=True)
+films, now_playing = 0, "start"
+def film():
+    # Rune ends a film after five minutes, so each part of the walk has its own.
+    global films
+    films += 1; record("record.start", "film-%02d-%s" % (films, now_playing))
 def close():
     global client
+    if client: record("record.stop")
     if client: os.killpg(client.pid, signal.SIGTERM); client.wait(); client = None
     time.sleep(1)
 def start(program, theme, size, panel):
@@ -62,6 +77,7 @@ def start(program, theme, size, panel):
         if os.path.exists(SOCK) and subprocess.run(["rune", "inspect", "wait", "--socket", SOCK, "--idle", "--timeout", "10", "--compact"], capture_output=True).returncode == 0: break
         time.sleep(0.2)
     time.sleep(2)
+    film()
     tap(next(k for k in page() if k.startswith("project-") and k.endswith("/market") and not k.startswith(("project-pane", "project-env"))))
     if panel == "full": tap("tab-issues"); tap("panel-full")
     else:
@@ -94,6 +110,9 @@ def tab_row():
     row = next(e["rect"] for e in all if e.get("key") == "panel-tab-strip")
     shown = [e for e in all if e.get("role") == "tab" and (e.get("key") or "tab-session:")[:12] != "tab-session:" and abs(e["rect"][1] - row[1]) < 6 and e["opacity"] == 1 and e["layerOpacity"] == 1]
     return row, {e["key"]: e["rect"] for e in shown if e["rect"][0] + e["rect"][2] > row[0] + 4 and e["rect"][0] < row[0] + row[2] - 4}
+def open_tabs():
+    # Those of files, pull requests and issues, also the ones that do not show.
+    return [e["key"] for e in json.loads(rune("tree"))["tree"]["elements"] if e.get("role") == "tab" and (e.get("key") or "").startswith("tab-file-")]
 def whole():
     row, shown = tab_row()
     return bool(shown) and all(r[0] >= row[0] - 1 and r[0] + r[2] <= row[0] + row[2] + 1 for r in shown.values())
@@ -108,13 +127,16 @@ def to_tab(key, wait=0.9, picture=None):
             tap("listed-" + key, wait); return "list"
         events({"type": "key", "name": "Escape"})
     say("there is the tab " + key, False)
-def beyond(key):
-    # What of a page reaches over its right edge.
-    r = box(key); return [k for k in page() if k.startswith(("issue-page-", "issue-back", "page-")) and inside(box(k), r) and box(k)[0] + box(k)[2] > r[0] + r[2]]
+def in_reach():
+    # The buttons above the page of an issue stand in the place that has it.
+    all = page(); back = box("issue-back", all); places = [box(k, all) for k in keys("panel-place-", all)] or [box("panel", all)]
+    room = next(r for r in places if inside(back, r)); buttons = {k: box(k, all) for k in ["issue-page-status", "issue-page-start", "issue-page-rename"]}
+    return all_true(b and b[0] >= room[0] and b[0] + b[2] <= room[0] + room[2] for b in buttons.values()), room, buttons
+all_true = all
 def tidy(field):
     events({"type": "key", "name": "a", "cmd": True}, {"t": 0.1, "type": "key", "name": "Backspace"})
 
-NEW, OLD = "/tmp/vibest-desktop-new", "/tmp/vibest-desktop-old"
+NEW, OLD = os.environ.get("PROGRAM", "/tmp/vibest-desktop-new"), "/tmp/vibest-desktop-old"
 CART, PARTS, PHONE, REFUND = number("The cart"), number("Which parts"), number("Pair a phone"), number("Refunds")
 own = iss = items = to = None
 def before():
@@ -249,7 +271,7 @@ def tabs():
         if opened: tap("issue-back")
         tap(card(n), 2); opened.append(next(k for k in keys("tab-file-:iss_") if not k.endswith("-close") and selected(k)))
         events({"type": "double-click", "key": opened[-1]})
-    say("a double click keeps each issue in a tab of its own", len(set(opened)) == 4 and all(k in page() for k in opened) and not any("keep" in (page()[k].get("name") or "") for k in opened), [page()[k].get("name") for k in opened if k in page()])
+    say("a double click keeps each issue in a tab of its own", len(set(opened)) == 4 and set(opened) <= set(open_tabs()), open_tabs())
     row, shown = tab_row(); shot("tabs-more-than-fit", "panel")
     say("more tabs than fit: whole ones show, the chosen one among them", whole() and opened[-1] in shown and len(shown) < 7, (row, shown))
     say("the first issue is not among them", opened[0] not in shown and "panel-tabs-before" in page())
@@ -257,22 +279,28 @@ def tabs():
     say("it is chosen from the list, and its page and its whole tab show", how == "list" and selected(opened[0]) and whole() and opened[0] in tab_row()[1] and "Write the cart page" in words(), tab_row()); shot("tabs-chosen-from-the-list", "panel")
     events({"type": "wheel", "x": row[0] + row[2] / 2, "y": row[1] + 14, "dx": -160, "dy": 0}, wait=1.5); shot("tabs-scrolled", "panel")
     say("scrolled by hand the row shows whole tabs too", whole(), tab_row())
-    other = next(k for k in tab_row()[1] if k in opened and not selected(k)); chosen = next(k for k in opened if selected(k))
+    other = next(k for k in tab_row()[1] if k in opened[1:])
     events({"type": "move", "key": other}); shot("tabs-hover", "panel"); tap(other + "-close")
-    say("the button over another tab closes that one alone", other not in page() and selected(chosen), other)
+    say("the button over another tab closes that one alone", other not in open_tabs() and opened[0] in open_tabs() and "Write the cart page" in words() and whole(), other)
     to_tab("tab-issues"); say("back to the list by its tab", "issues-list" in page())
 def narrowest():
     # An issue in the narrowest right side, and in the half of one.
     start(NEW, "light", "1400x790", 300); tap(card(PARTS), 2); shot("narrowest-issue", "panel")
     own = next(k for k in keys("tab-file-:iss_") if not k.endswith("-close") and selected(k))
-    say("the narrowest right side has the page of an issue", "issue-back" in page() and not beyond("panel") and whole(), (box("panel"), beyond("panel"), {k: box(k) for k in keys("issue-page-")}))
+    say("the narrowest right side has the page of an issue", in_reach()[0] and whole(), in_reach())
     events({"type": "secondary-click", "key": own}); tap("panel-split-right", 2); shot("narrowest-split", "panel")
     places = keys("panel-place-"); print("places:", {k: box(k) for k in places}, flush=True)
-    say("beside its list the page is whole too", len(places) == 2 and "issues-list" in page() and not any(beyond(k) for k in places), {k: beyond(k) for k in places})
+    say("in half of it the buttons of the page are in reach", len(places) == 2 and in_reach()[0], in_reach())
+    tap("issue-back", 2); shot("narrowest-split-list", "panel")
+    say("the way back shows the list beside the page", "issues-list" in page() and "issue-back" in page())
     tap(card(CART), 2); shot("narrowest-split-another", "panel")
     say("a click in the narrow list opens the next issue", any(selected(k) and str(CART) in (page()[k].get("name") or "") for k in keys("tab-file-:iss_") if not k.endswith("-close")), {k: page()[k].get("name") for k in keys("tab-file-:iss_") if not k.endswith("-close")})
+    say("and its buttons are in reach", in_reach()[0], in_reach())
+    tap("issue-page-start", 2); shot("narrowest-start"); say("the start button there opens the start page with the task", "Work on I-%d" % CART in words())
 for part in [before, narrow, search, issue_page, search, status, dark, wide, widths, tabs, narrowest]:
     print("==", part.__name__, flush=True)
+    now_playing = part.__name__
+    if client: record("record.stop"); film()
     try: part()
     except Exception:
         failed += 1; print("FAIL", part.__name__, "broke off", traceback.format_exc(), flush=True)

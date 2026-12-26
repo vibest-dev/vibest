@@ -1,0 +1,21 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "issue",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "secondary-click",
+      "key": "tab-file-:iss_000000000001FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-split-right",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 2",
+    "first(.elements[] | select(.key == \"issue-back\") | .rect[0]) as $x | first(.elements[] | select((.key // \"\") | startswith(\"panel-place-\")) | .rect | select(.[0] <= $x and $x < .[0] + .[2])) as $place | [.elements[] | select(.key == \"issue-page-status\" or .key == \"issue-page-start\" or .key == \"issue-page-rename\") | .rect[0] >= $place[0] and .rect[0] + .rect[2] <= $place[0] + $place[2]] | length == 3 and all"
+  ]
+}
