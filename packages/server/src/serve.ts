@@ -7,6 +7,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
+import { walkTrace } from "@vibest/util/walk-trace"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Schedule, type Scope, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 
@@ -136,6 +137,7 @@ export const run = (host: Host, replacements: Replacements) =>
       startedAt: yield* Clock.currentTimeMillis,
     }
 
+    walkTrace("start lock held, socket free")
     const shutdown = yield* Deferred.make<void>()
     const releases = new LayerNode.Releases()
     yield* ShutdownDeadline.install(host, releases, shutdown)
@@ -183,6 +185,7 @@ export const run = (host: Host, replacements: Replacements) =>
     ).pipe(Effect.provideService(LogRedaction, vault.secret.redact))
 
     yield* fs.chmod(layout.socket, 0o600)
+    walkTrace("listening")
     yield* Effect.log(`vibestd ${app.version} listening on ${layout.socket}`, { pid: identity.pid })
     yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)

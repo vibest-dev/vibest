@@ -1,6 +1,7 @@
 import { Brand, Context, Effect, Layer, Scope } from "effect"
 
 import { implementationOf, tagValuesOf, typedRoot } from "./layer-node-erased.ts"
+import { walkTrace } from "./walk-trace.ts"
 
 export * as LayerNode from "./layer-node.ts"
 
@@ -370,7 +371,10 @@ export function compile<A, E>(root: Graph<A, E>, options: CompileOptions = {}): 
             nodeScope,
             Effect.sync(() => settle()),
           )
+          const walkStarted = Date.now()
           const result = yield* build()
+
+          if (Date.now() - walkStarted > 2) walkTrace(`layer ${name}`, walkStarted)
           yield* Scope.addFinalizer(
             nodeScope,
             Effect.sync(() => {

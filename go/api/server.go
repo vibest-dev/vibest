@@ -187,7 +187,9 @@ func StartServer(options ServerOptions) (PingResult, error) {
 	if info, err := os.Stat(options.LogPath); err == nil {
 		logAt = info.Size()
 	}
+	spawnedAt := time.Now()
 	exited, err := spawnDetachedServer(options)
+	sock.WalkTrace("spawned vibestd", spawnedAt)
 	if err != nil {
 		return PingResult{}, err
 	}

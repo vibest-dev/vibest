@@ -36,6 +36,7 @@ import { UpdateCheck } from "@vibest/server/update-check"
 import { Upgrade } from "@vibest/server/upgrade"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
+import { walkTrace } from "@vibest/util/walk-trace"
 import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
@@ -204,7 +205,9 @@ const serverLog = Layer.unwrap(
 const foreground = Effect.gen(function* () {
   const layout = yield* Layout
 
+  const walkStarted = Date.now()
   yield* Effect.sync(() => materializeEmbedded(layout.home))
+  walkTrace("materializeEmbedded", walkStarted)
   yield* Console.log(`vibestd log: ${layout.log}`)
 
   return yield* Serve.run(server, root)

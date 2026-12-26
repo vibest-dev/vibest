@@ -177,6 +177,7 @@ func (e *exchange) readBody() ([]byte, error) {
 }
 
 func (c *Client) send(method, target string, body []byte, timeout time.Duration, accept string) (*exchange, error) {
+	defer sock.WalkTrace("request "+method+" "+target, time.Now())
 	request, err := c.encodeRequest(method, target, body, accept)
 	if err != nil {
 		return nil, err

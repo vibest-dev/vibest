@@ -9,9 +9,11 @@ import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import * as RexNode from "@vibest/runtime-rex/node"
 import { UserUid } from "@vibest/schema/layout"
+import { walkTrace } from "@vibest/util/walk-trace"
 import { Duration, Effect, FileSystem, Layer } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
 
 import { removeEmptyDirectory } from "./empty-directory.ts"
 
@@ -28,8 +30,36 @@ const filesystem = Layer.effect(FileSystem.FileSystem, Effect.map(FileSystem.Fil
   Layer.provide(BunServices.layer),
 )
 
+const tracedSpawner = Layer.effect(
+  ChildProcessSpawner.ChildProcessSpawner,
+  Effect.map(ChildProcessSpawner.ChildProcessSpawner, (inner) =>
+    ChildProcessSpawner.make((command) =>
+      Effect.gen(function* () {
+        const started = Date.now()
+
+        const name =
+          command._tag === "StandardCommand"
+            ? [command.command, ...command.args.map(String)].join(" ").replaceAll("\n", " ").slice(0, 200)
+            : command._tag
+
+        const handle = yield* inner.spawn(command)
+        const spawned = Date.now() - started
+
+        yield* handle.exitCode.pipe(
+          Effect.exit,
+          Effect.andThen(Effect.sync(() => walkTrace(`exec (spawned after ${spawned} ms) ${name}`, started))),
+          Effect.forkDetach,
+        )
+
+        return handle
+      }),
+    ),
+  ),
+).pipe(Layer.provide(BunServices.layer))
+
 export const services = Layer.mergeAll(
   BunServices.layer,
+  tracedSpawner,
   filesystem,
   Digest.layerWebCrypto,
   SecureRandom.layerWebCrypto,

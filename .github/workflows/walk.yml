@@ -1,0 +1,950 @@
+name: Walk first start timing
+on:
+  push:
+    branches: ["walk/first-start-timing"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build vibest
+        env:
+          TURBO_CONCURRENCY: 100%
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: pnpm exec turbo run build --filter=@vibest/cli
+      - name: Write walk script
+        run: |
+          cat <<'PY' > "$RUNNER_TEMP/walk.py"
+          from __future__ import annotations
+
+          import json
+          import os
+          import platform
+          import re
+          import shutil
+          import subprocess
+          import sys
+          import threading
+          import time
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+
+          IS_MACOS = platform.system() == "Darwin"
+          OUT = Path("walk-out").resolve()
+          DIAG = OUT / "diag"
+          OUT.mkdir(parents=True, exist_ok=True)
+          DIAG.mkdir(parents=True, exist_ok=True)
+
+          CLEAN_PATH = "/tmp/vibest-bin/bin:/tmp/pi-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          REPO = "/tmp/demo-repo"
+          USER = os.environ.get("USER") or subprocess.check_output(["id", "-un"], text=True).strip()
+
+
+          def pick_utf8_locale() -> str:
+              if IS_MACOS:
+                  return "en_US.UTF-8"
+              try:
+                  avail = subprocess.check_output(["locale", "-a"], text=True, stderr=subprocess.DEVNULL).splitlines()
+                  for cand in ("en_US.UTF-8", "en_US.utf8", "C.UTF-8", "C.utf8"):
+                      if cand in avail:
+                          return cand
+              except Exception:
+                  pass
+              return "C.UTF-8"
+
+
+          UTF8_LOCALE = pick_utf8_locale()
+
+
+          def trace(event: str) -> None:
+              with open("/tmp/vibest-walk-trace.log", "a", encoding="utf-8") as f:
+                  f.write(f"{int(time.time() * 1000)} walk {event}\n")
+
+
+          def write_text(path: Path, text: str) -> None:
+              trace(f"wrote {path.name}")
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_text(text, encoding="utf-8")
+
+
+          def trim_trailing_blank_lines(text: str) -> str:
+              lines = [line.rstrip() for line in text.splitlines()]
+              while lines and lines[-1] == "":
+                  lines.pop()
+              return "\n".join(lines)
+
+
+          def last_non_empty_line(text: str) -> str:
+              for line in reversed(text.splitlines()):
+                  s = line.rstrip()
+                  if s != "":
+                      return s
+              return ""
+
+
+          def make_home_env(home: str, xdg_runtime: str | None, extra: dict[str, str] | None = None) -> dict[str, str]:
+              env = {
+                  "HOME": home,
+                  "PATH": CLEAN_PATH,
+                  "TERM": "xterm-256color",
+                  "USER": USER,
+                  "SHELL": "/bin/bash",
+                  "LANG": UTF8_LOCALE,
+                  "LC_ALL": UTF8_LOCALE,
+                  "TMPDIR": "/tmp",
+                  "BASH_SILENCE_DEPRECATION_WARNING": "1",
+                  "PS1": "$ ",
+              }
+              if xdg_runtime is not None:
+                  env["XDG_RUNTIME_DIR"] = xdg_runtime
+              if extra:
+                  env.update(extra)
+              return env
+
+
+          class TmuxPane:
+              def __init__(self, sock: str, home: str, xdg_runtime: str | None, extra_env: dict[str, str] | None = None):
+                  self.sock = sock
+                  self.home = home
+                  self.xdg_runtime = xdg_runtime
+                  self.extra_env = extra_env or {}
+                  self.host_env = dict(os.environ)
+                  self.host_env["LANG"] = UTF8_LOCALE
+                  self.host_env["LC_ALL"] = UTF8_LOCALE
+                  self.launcher = Path(f"/tmp/launch-{sock}.sh")
+
+              def _tmux(self, *args: str, check: bool = True) -> str:
+                  res = subprocess.run(
+                      ["tmux", "-u", "-L", self.sock, *args],
+                      env=self.host_env,
+                      text=True,
+                      capture_output=True,
+                  )
+                  if check and res.returncode != 0:
+                      raise RuntimeError(f"tmux {args} failed ({res.returncode}): {res.stderr.strip()}")
+                  return res.stdout
+
+              def start(self) -> str:
+                  self._tmux("kill-server", check=False)
+                  env = make_home_env(self.home, self.xdg_runtime, self.extra_env)
+                  parts = ["exec", "env", "-i"]
+                  for k, v in env.items():
+                      parts.append(f"{k}={sh_quote(v)}")
+                  parts.extend(["/bin/bash", "--norc", "--noprofile", "-i"])
+                  self.launcher.write_text("#!/bin/sh\n" + " ".join(parts) + "\n", encoding="utf-8")
+                  self._tmux(
+                      "new-session",
+                      "-d",
+                      "-s",
+                      "walk",
+                      "-x",
+                      "100",
+                      "-y",
+                      "30",
+                      "-c",
+                      REPO,
+                      "/bin/sh",
+                      str(self.launcher),
+                  )
+                  self._tmux("set-option", "-g", "window-size", "manual", check=False)
+                  self._tmux("set-option", "-g", "history-limit", "2000", check=False)
+                  self._tmux("resize-window", "-t", "walk", "-x", "100", "-y", "30", check=False)
+                  size = self._tmux("display-message", "-p", "-t", "walk", "#{pane_width}x#{pane_height}").strip()
+                  deadline = time.monotonic() + 10.0
+                  while time.monotonic() < deadline:
+                      scr = self.capture()
+                      if last_non_empty_line(scr) == "$" and self.current_command() == "bash":
+                          return size
+                      time.sleep(0.05)
+                  raise RuntimeError(f"shell prompt did not appear (size={size}):\n{self.capture()}")
+
+              def capture(self) -> str:
+                  return self._tmux("capture-pane", "-t", "walk", "-p")
+
+              def capture_scrollback(self) -> str:
+                  return self._tmux("capture-pane", "-t", "walk", "-p", "-S", "-500")
+
+              def capture_alt_saved(self) -> str:
+                  return self._tmux("capture-pane", "-t", "walk", "-p", "-a", check=False)
+
+              def alternate_on(self) -> str:
+                  return self._tmux("display-message", "-p", "-t", "walk", "#{alternate_on}").strip()
+
+              def current_command(self) -> str:
+                  return self._tmux("display-message", "-p", "-t", "walk", "#{pane_current_command}").strip()
+
+              def pane_size(self) -> str:
+                  return self._tmux("display-message", "-p", "-t", "walk", "#{pane_width}x#{pane_height}").strip()
+
+              def send_line(self, text: str) -> None:
+                  trace(f"typed {text!r} in {self.home}")
+                  self._tmux("send-keys", "-t", "walk", "-l", "--", text)
+                  self._tmux("send-keys", "-t", "walk", "Enter")
+
+              def send_enter(self) -> None:
+                  trace(f"pressed Enter in {self.home}")
+                  self._tmux("send-keys", "-t", "walk", "Enter")
+
+              def send_ctrl_backslash(self) -> None:
+                  self._tmux("send-keys", "-t", "walk", "-H", "1c")
+
+              def send_ctrl_c(self) -> None:
+                  self._tmux("send-keys", "-t", "walk", "C-c")
+
+              def send_ctrl_d(self) -> None:
+                  self._tmux("send-keys", "-t", "walk", "C-d")
+
+              def close(self) -> None:
+                  self._tmux("kill-server", check=False)
+                  try:
+                      self.launcher.unlink(missing_ok=True)
+                  except Exception:
+                      pass
+
+
+          def sh_quote(s: str) -> str:
+              return "'" + s.replace("'", "'\"'\"'") + "'"
+
+
+          def run_clean(argv: list[str], home: str, xdg_runtime: str | None, timeout: float = 20.0) -> subprocess.CompletedProcess:
+              env = make_home_env(home, xdg_runtime)
+              return subprocess.run(argv, env=env, text=True, capture_output=True, timeout=timeout, cwd=REPO)
+
+
+          def teardown_home(name: str, home: str, xdg_runtime: str | None) -> None:
+              log_src = Path(home) / ".vibest" / "vibestd.log"
+              if log_src.is_file():
+                  shutil.copy2(log_src, DIAG / f"{name}_vibestd.log")
+              cfg_src = Path(home) / ".vibest" / "vibest.json"
+              if cfg_src.is_file():
+                  shutil.copy2(cfg_src, DIAG / f"{name}_vibest.json")
+              try:
+                  run_clean(["/tmp/vibest-bin/bin/vibest", "server", "stop"], home, xdg_runtime, timeout=20.0)
+              except Exception as exc:
+                  write_text(DIAG / f"{name}_stop_vibestd_err.txt", str(exc))
+              hc = Path(home) / ".local" / "bin" / "hc"
+              if hc.is_file():
+                  try:
+                      listed = run_clean([str(hc), "list", "--json"], home, xdg_runtime, timeout=10.0)
+                      write_text(DIAG / f"{name}_hc_list_teardown.txt", listed.stdout + listed.stderr)
+                      try:
+                          data = json.loads(listed.stdout)
+                          terms = data if isinstance(data, list) else data.get("terminals", [])
+                          for item in terms:
+                              tid = item.get("id") or item.get("address") if isinstance(item, dict) else None
+                              if tid:
+                                  run_clean([str(hc), "kill", str(tid)], home, xdg_runtime, timeout=10.0)
+                      except Exception:
+                          pass
+                      run_clean([str(hc), "server", "stop"], home, xdg_runtime, timeout=15.0)
+                  except Exception as exc:
+                      write_text(DIAG / f"{name}_stop_hc_err.txt", str(exc))
+
+
+          def fresh_dir(path: str, mode: int = 0o755) -> str:
+              shutil.rmtree(path, ignore_errors=True)
+              os.makedirs(path, mode=mode, exist_ok=True)
+              os.chmod(path, mode)
+              return path
+
+
+          def wait_for_shell_prompt(pane: TmuxPane, timeout: float = 30.0, min_wait: float = 0.25) -> tuple[bool, str]:
+              start = time.monotonic()
+              deadline = start + timeout
+              while time.monotonic() < deadline:
+                  scr = pane.capture()
+                  cmd = pane.current_command()
+                  if (time.monotonic() - start) >= min_wait and cmd == "bash" and last_non_empty_line(scr) == "$":
+                      return True, scr
+                  time.sleep(0.05)
+              return False, pane.capture()
+
+
+          def read_last_exit_code(pane: TmuxPane) -> int | None:
+              pane.send_line("echo __WALK_EXIT=$?")
+              deadline = time.monotonic() + 5.0
+              while time.monotonic() < deadline:
+                  scr = pane.capture()
+                  m = re.search(r"__WALK_EXIT=(\d+)", scr)
+                  if m and pane.current_command() == "bash":
+                      return int(m.group(1))
+                  time.sleep(0.05)
+              return None
+
+
+          def run_walk() -> int:
+              summary: dict[str, object] = {
+                  "os": platform.system(),
+                  "platform": platform.platform(),
+                  "machine": platform.machine(),
+                  "locale": UTF8_LOCALE,
+                  "steps": {},
+              }
+              errors: list[str] = []
+
+              # ============================================================
+              # STEP 1 & STEP 2: Home 1 (install herdr-core, open agent, detach, run vibest again)
+              # ============================================================
+              h1 = fresh_dir("/tmp/h1")
+              r1 = None if IS_MACOS else fresh_dir("/tmp/r1", 0o700)
+              pane1 = TmuxPane("walk-h1", h1, r1)
+              timeline1: list[str] = []
+
+              def log1(origin: float, label: str, scr: str, cmd: str, alt: str) -> None:
+                  dt = time.monotonic() - origin
+                  timeline1.append(f"=== +{dt:.3f}s [{label}] cmd={cmd} alt={alt} ===\n{trim_trailing_blank_lines(scr)}\n")
+
+              try:
+                  size1 = pane1.start()
+                  step1: dict[str, object] = {"pane_size": size1}
+
+                  t_cmd = time.monotonic()
+                  pane1.send_line("vibest")
+
+                  last_scr = ""
+                  last_alt = ""
+                  t_q1 = None
+                  deadline = t_cmd + 60.0
+                  while time.monotonic() < deadline:
+                      scr = pane1.capture()
+                      cmd = pane1.current_command()
+                      alt = pane1.alternate_on()
+                      if scr != last_scr or alt != last_alt:
+                          log1(t_cmd, "before-q1", scr, cmd, alt)
+                          last_scr, last_alt = scr, alt
+                      if "Install it now?" in scr:
+                          t_q1 = time.monotonic()
+                          break
+                      if (time.monotonic() - t_cmd) > 1.0 and cmd == "bash" and last_non_empty_line(scr) == "$":
+                          raise RuntimeError(f"vibest exited before asking about herdr-core:\n{scr}")
+                      time.sleep(0.03)
+
+                  if t_q1 is None:
+                      raise RuntimeError(f"timed out waiting for herdr-core question:\n{pane1.capture()}")
+
+                  time.sleep(0.2)
+                  scr_q1 = pane1.capture()
+                  write_text(OUT / "step1_1_question.txt", scr_q1)
+                  step1["s_cmd_to_question"] = round(t_q1 - t_cmd, 3)
+
+                  # Press Enter to accept installing herdr-core
+                  t_enter1 = time.monotonic()
+                  pane1.send_enter()
+
+                  t_installing = None
+                  t_installed = None
+                  t_agent_q = None
+                  t_hc_early = None
+                  deadline = t_enter1 + 120.0
+                  while time.monotonic() < deadline:
+                      now = time.monotonic()
+                      scr = pane1.capture()
+                      cmd = pane1.current_command()
+                      alt = pane1.alternate_on()
+                      if scr != last_scr or alt != last_alt:
+                          log1(t_enter1, "install-phase", scr, cmd, alt)
+                          last_scr, last_alt = scr, alt
+                      if t_installing is None and "Installing herdr-core" in scr:
+                          t_installing = now
+                          write_text(OUT / "step1_2_installing.txt", scr)
+                      if t_installed is None and "herdr-core is installed and running." in scr:
+                          t_installed = now
+                          write_text(OUT / "step1_3_installed.txt", scr)
+                      if "Choose [1]:" in scr:
+                          t_agent_q = now
+                          break
+                      if cmd in ("hc", "herdr-core"):
+                          t_hc_early = now
+                          break
+                      if (now - t_enter1) > 1.5 and cmd == "bash" and last_non_empty_line(scr) == "$":
+                          write_text(OUT / "step1_early_exit.txt", scr)
+                          raise RuntimeError(f"vibest exited during install:\n{scr}")
+                      time.sleep(0.03)
+
+                  step1["s_enter_to_installing"] = round(t_installing - t_enter1, 3) if t_installing is not None else None
+                  step1["s_installing_to_installed"] = (
+                      round(t_installed - t_installing, 3)
+                      if (t_installing is not None and t_installed is not None)
+                      else None
+                  )
+                  step1["s_enter_to_installed"] = round(t_installed - t_enter1, 3) if t_installed is not None else None
+                  step1["s_installed_to_agent_q"] = (
+                      round(t_agent_q - t_installed, 3)
+                      if (t_installed is not None and t_agent_q is not None)
+                      else None
+                  )
+
+                  if t_agent_q is not None:
+                      time.sleep(0.25)
+                      scr_agent_q = pane1.capture()
+                      write_text(OUT / "step1_4_agent_question.txt", scr_agent_q)
+                      write_text(OUT / "step1_4_agent_question_scrollback.txt", pane1.capture_scrollback())
+                      t_enter2 = time.monotonic()
+                      pane1.send_enter()
+                  elif t_hc_early is not None:
+                      t_enter2 = t_hc_early
+                  else:
+                      raise RuntimeError(f"timed out after Enter on herdr-core question:\n{pane1.capture()}")
+
+                  # Wait for agent terminal to open and stabilize
+                  t_harness_line = None
+                  t_starting_line = None
+                  t_hc_attached = None
+                  last_change_t = time.monotonic()
+                  deadline = t_enter2 + 35.0
+                  while time.monotonic() < deadline:
+                      now = time.monotonic()
+                      scr = pane1.capture()
+                      cmd = pane1.current_command()
+                      alt = pane1.alternate_on()
+                      if scr != last_scr or alt != last_alt:
+                          log1(t_enter2, "launch-phase", scr, cmd, alt)
+                          last_scr, last_alt = scr, alt
+                          last_change_t = now
+                      if t_harness_line is None and "defaultVibestHarness:" in scr:
+                          t_harness_line = now
+                      if t_starting_line is None and "is starting in" in scr:
+                          t_starting_line = now
+                      if t_hc_attached is None and (cmd in ("hc", "herdr-core") or alt == "1"):
+                          t_hc_attached = now
+                      if (now - t_enter2) >= 8.0 and (now - last_change_t) >= 4.0:
+                          break
+                      time.sleep(0.03)
+
+                  scr_open = pane1.capture()
+                  sb_open = pane1.capture_scrollback()
+                  alt_open = pane1.alternate_on()
+                  cmd_open = pane1.current_command()
+                  write_text(OUT / "step1_5_agent_open.txt", scr_open)
+                  write_text(OUT / "step1_5_agent_scrollback.txt", sb_open)
+                  alt_saved = ""
+                  if alt_open == "1":
+                      alt_saved = pane1.capture_alt_saved()
+                      write_text(OUT / "step1_5_agent_alt_saved.txt", alt_saved)
+
+                  step1["s_enter2_to_harness_line"] = round(t_harness_line - t_enter2, 3) if t_harness_line else None
+                  step1["s_enter2_to_starting_line"] = round(t_starting_line - t_enter2, 3) if t_starting_line else None
+                  step1["s_enter2_to_hc_attached"] = round(t_hc_attached - t_enter2, 3) if t_hc_attached else None
+                  step1["open_cmd"] = cmd_open
+                  step1["open_alternate_on"] = alt_open
+                  step1["installed_line_in_visible_screen"] = "herdr-core is installed and running." in scr_open
+                  step1["installed_line_in_scrollback"] = "herdr-core is installed and running." in sb_open
+                  step1["installed_line_in_alt_saved"] = "herdr-core is installed and running." in alt_saved
+
+                  # External diagnostics (do not touch tmux)
+                  local_bin = Path(h1) / ".local" / "bin"
+                  step1["local_bin_files"] = sorted(p.name for p in local_bin.iterdir()) if local_bin.is_dir() else []
+                  vjson = Path(h1) / ".vibest" / "vibest.json"
+                  step1["vibest_json"] = vjson.read_text(encoding="utf-8") if vjson.is_file() else None
+                  hc_bin = local_bin / "hc"
+                  if hc_bin.is_file():
+                      hc_list = run_clean([str(hc_bin), "list"], h1, r1, timeout=10.0)
+                      write_text(DIAG / "home1_hc_list_step1.txt", hc_list.stdout + hc_list.stderr)
+                  summary["steps"]["step1"] = step1
+
+                  # ============================================================
+                  # STEP 2: Leave (detach or close), run vibest again
+                  # ============================================================
+                  step2: dict[str, object] = {}
+                  leave_method = None
+                  if pane1.current_command() == "bash" and last_non_empty_line(pane1.capture()) == "$":
+                      leave_method = "already_at_shell"
+                  else:
+                      pane1.send_ctrl_backslash()
+                      ok, _ = wait_for_shell_prompt(pane1, timeout=10.0, min_wait=0.2)
+                      if ok:
+                          leave_method = "ctrl_backslash"
+                      else:
+                          write_text(OUT / "step2_0_ctrl_backslash_no_exit.txt", pane1.capture())
+                          pane1.send_ctrl_c()
+                          time.sleep(0.5)
+                          pane1.send_ctrl_c()
+                          ok, _ = wait_for_shell_prompt(pane1, timeout=8.0, min_wait=0.2)
+                          if ok:
+                              leave_method = "ctrl_c_twice"
+                          else:
+                              pane1.send_ctrl_d()
+                              ok, _ = wait_for_shell_prompt(pane1, timeout=8.0, min_wait=0.2)
+                              if ok:
+                                  leave_method = "ctrl_d"
+                              else:
+                                  raise RuntimeError(f"could not leave agent terminal:\n{pane1.capture()}")
+
+                  time.sleep(0.4)
+                  scr_after_detach = pane1.capture()
+                  sb_after_detach = pane1.capture_scrollback()
+                  write_text(OUT / "step2_1_after_detach.txt", scr_after_detach)
+                  write_text(OUT / "step2_1_after_detach_scrollback.txt", sb_after_detach)
+                  step2["leave_method"] = leave_method
+                  step2["installed_line_visible_after_detach"] = (
+                      "herdr-core is installed and running." in scr_after_detach
+                  )
+                  step2["installed_line_in_scrollback_after_detach"] = (
+                      "herdr-core is installed and running." in sb_after_detach
+                  )
+
+                  # Run vibest a second time in the same shell & home
+                  t_v2 = time.monotonic()
+                  pane1.send_line("vibest")
+                  asked_herdr_again = False
+                  asked_agent_again = False
+                  deadline = t_v2 + 30.0
+                  # Capture baseline line count of "Install it now?" before second run
+                  prior_install_count = scr_after_detach.count("Install it now?")
+                  prior_choose_count = scr_after_detach.count("Choose [1]:")
+                  while time.monotonic() < deadline:
+                      now = time.monotonic()
+                      scr = pane1.capture()
+                      cmd = pane1.current_command()
+                      alt = pane1.alternate_on()
+                      if scr != last_scr or alt != last_alt:
+                          log1(t_v2, "step2-vibest", scr, cmd, alt)
+                          last_scr, last_alt = scr, alt
+                      if scr.count("Install it now?") > prior_install_count or "Install it now?" in last_non_empty_line(scr):
+                          asked_herdr_again = True
+                          break
+                      if scr.count("Choose [1]:") > prior_choose_count or (
+                          last_non_empty_line(scr).startswith("Choose [1]:") and (now - t_v2) > 0.1
+                      ):
+                          asked_agent_again = True
+                          break
+                      if cmd in ("hc", "herdr-core"):
+                          break
+                      if (now - t_v2) > 1.5 and cmd == "bash" and last_non_empty_line(scr) == "$":
+                          break
+                      time.sleep(0.03)
+
+                  time.sleep(0.25)
+                  scr_v2_prompt = pane1.capture()
+                  write_text(OUT / "step2_2_second_vibest.txt", scr_v2_prompt)
+                  write_text(OUT / "step2_2_second_vibest_scrollback.txt", pane1.capture_scrollback())
+                  step2["asked_herdr_again"] = asked_herdr_again
+                  step2["asked_agent_again"] = asked_agent_again
+                  step2["s_vibest2_to_prompt"] = round(time.monotonic() - t_v2, 3)
+
+                  if asked_herdr_again:
+                      errors.append("Step 2: vibest asked to install herdr-core a second time")
+                  elif asked_agent_again:
+                      t_enter2_2 = time.monotonic()
+                      pane1.send_enter()
+                      last_change_t = time.monotonic()
+                      deadline = t_enter2_2 + 25.0
+                      while time.monotonic() < deadline:
+                          now = time.monotonic()
+                          scr = pane1.capture()
+                          cmd = pane1.current_command()
+                          alt = pane1.alternate_on()
+                          if scr != last_scr or alt != last_alt:
+                              log1(t_enter2_2, "step2-launch", scr, cmd, alt)
+                              last_scr, last_alt = scr, alt
+                              last_change_t = now
+                          if (now - t_enter2_2) >= 6.0 and (now - last_change_t) >= 3.0:
+                              break
+                          time.sleep(0.05)
+                      write_text(OUT / "step2_3_second_open.txt", pane1.capture())
+                      step2["second_open_cmd"] = pane1.current_command()
+                      step2["second_open_alt"] = pane1.alternate_on()
+                      # Detach cleanly
+                      pane1.send_ctrl_backslash()
+                      ok2, scr_d2 = wait_for_shell_prompt(pane1, timeout=10.0, min_wait=0.2)
+                      write_text(OUT / "step2_4_after_second_detach.txt", scr_d2)
+                      step2["second_detach_ok"] = ok2
+
+                  summary["steps"]["step2"] = step2
+              except Exception as exc:
+                  errors.append(f"Step 1/2 error: {exc}")
+              finally:
+                  write_text(OUT / "step1_2_timeline.txt", "\n".join(timeline1))
+                  pane1.close()
+                  teardown_home("home1", h1, r1)
+
+              # ============================================================
+              # STEP 3: Home 2 (answer n)
+              # ============================================================
+              h2 = fresh_dir("/tmp/h2")
+              r2 = None if IS_MACOS else fresh_dir("/tmp/r2", 0o700)
+              pane2 = TmuxPane("walk-h2", h2, r2)
+              try:
+                  size2 = pane2.start()
+                  step3: dict[str, object] = {"pane_size": size2}
+                  pane2.send_line("vibest")
+                  deadline = time.monotonic() + 60.0
+                  saw_q = False
+                  while time.monotonic() < deadline:
+                      scr = pane2.capture()
+                      if "Install it now?" in scr:
+                          saw_q = True
+                          break
+                      time.sleep(0.05)
+                  if not saw_q:
+                      raise RuntimeError(f"Step 3: did not see herdr-core question:\n{pane2.capture()}")
+                  time.sleep(0.2)
+                  write_text(OUT / "step3_1_question.txt", pane2.capture())
+                  pane2.send_line("n")
+                  ok, scr_n = wait_for_shell_prompt(pane2, timeout=30.0, min_wait=0.2)
+                  time.sleep(0.25)
+                  scr_n = pane2.capture()
+                  sb_n = pane2.capture_scrollback()
+                  write_text(OUT / "step3_2_declined.txt", scr_n)
+                  write_text(OUT / "step3_2_declined_scrollback.txt", sb_n)
+                  step3["returned_to_shell"] = ok
+                  step3["exit_code"] = read_last_exit_code(pane2)
+                  step3["vibest_json_exists"] = (Path(h2) / ".vibest" / "vibest.json").exists()
+                  summary["steps"]["step3"] = step3
+              except Exception as exc:
+                  errors.append(f"Step 3 error: {exc}")
+              finally:
+                  pane2.close()
+                  teardown_home("home2", h2, r2)
+
+              # ============================================================
+              # STEP 4: Home 3 (local HERDR_RELEASES_URL whose core/install.sh prints 2 lines and fails)
+              # ============================================================
+              h3 = fresh_dir("/tmp/h3")
+              r3 = None if IS_MACOS else fresh_dir("/tmp/r3", 0o700)
+              http_requests: list[str] = []
+
+              class FailingInstallerHandler(BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      http_requests.append(f"GET {self.path}")
+                      if self.path == "/core/install.sh":
+                          body = (
+                              "#!/bin/sh\n"
+                              "echo 'checking platform and download URL'\n"
+                              "echo 'download failed: checksum mismatch' >&2\n"
+                              "exit 2\n"
+                          ).encode("utf-8")
+                          self.send_response(200)
+                          self.send_header("Content-Type", "text/plain; charset=utf-8")
+                          self.send_header("Content-Length", str(len(body)))
+                          self.end_headers()
+                          self.wfile.write(body)
+                      else:
+                          self.send_response(404)
+                          self.end_headers()
+
+                  def log_message(self, format, *args):
+                      return
+
+              httpd = ThreadingHTTPServer(("127.0.0.1", 0), FailingInstallerHandler)
+              port = httpd.server_address[1]
+              server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+              server_thread.start()
+
+              pane3 = TmuxPane("walk-h3", h3, r3, extra_env={"HERDR_RELEASES_URL": f"http://127.0.0.1:{port}"})
+              timeline4: list[str] = []
+              try:
+                  size3 = pane3.start()
+                  step4: dict[str, object] = {"pane_size": size3, "releases_url": f"http://127.0.0.1:{port}"}
+                  pane3.send_line("vibest")
+                  deadline = time.monotonic() + 60.0
+                  saw_q = False
+                  while time.monotonic() < deadline:
+                      scr = pane3.capture()
+                      if "Install it now?" in scr:
+                          saw_q = True
+                          break
+                      time.sleep(0.05)
+                  if not saw_q:
+                      raise RuntimeError(f"Step 4: did not see herdr-core question:\n{pane3.capture()}")
+                  time.sleep(0.2)
+                  write_text(OUT / "step4_1_question.txt", pane3.capture())
+
+                  t_enter4 = time.monotonic()
+                  pane3.send_enter()
+                  last_scr4 = ""
+                  t_inst4 = None
+                  ok4 = False
+                  deadline = t_enter4 + 30.0
+                  while time.monotonic() < deadline:
+                      now = time.monotonic()
+                      scr = pane3.capture()
+                      cmd = pane3.current_command()
+                      if scr != last_scr4:
+                          timeline4.append(f"=== +{now - t_enter4:.3f}s cmd={cmd} ===\n{trim_trailing_blank_lines(scr)}\n")
+                          last_scr4 = scr
+                      if t_inst4 is None and "Installing herdr-core" in scr:
+                          t_inst4 = now
+                      if (now - t_enter4) >= 0.2 and cmd == "bash" and last_non_empty_line(scr) == "$":
+                          ok4 = True
+                          break
+                      time.sleep(0.03)
+
+                  time.sleep(0.25)
+                  scr_fail = pane3.capture()
+                  sb_fail = pane3.capture_scrollback()
+                  write_text(OUT / "step4_2_failed.txt", scr_fail)
+                  write_text(OUT / "step4_2_failed_scrollback.txt", sb_fail)
+                  step4["returned_to_shell"] = ok4
+                  step4["s_enter_to_installing"] = round(t_inst4 - t_enter4, 3) if t_inst4 is not None else None
+                  step4["exit_code"] = read_last_exit_code(pane3)
+                  step4["http_requests"] = http_requests
+                  step4["vibest_json_exists"] = (Path(h3) / ".vibest" / "vibest.json").exists()
+                  summary["steps"]["step4"] = step4
+              except Exception as exc:
+                  errors.append(f"Step 4 error: {exc}")
+              finally:
+                  write_text(OUT / "step4_timeline.txt", "\n".join(timeline4))
+                  httpd.shutdown()
+                  httpd.server_close()
+                  pane3.close()
+                  teardown_home("home3", h3, r3)
+
+              summary["errors"] = errors
+              write_text(OUT / "summary.json", json.dumps(summary, indent=2) + "\n")
+
+              print("================ SUMMARY ================")
+              print(json.dumps(summary, indent=2))
+              for name in (
+                  "step1_1_question.txt",
+                  "step1_2_installing.txt",
+                  "step1_3_installed.txt",
+                  "step1_4_agent_question.txt",
+                  "step1_5_agent_open.txt",
+                  "step1_5_agent_scrollback.txt",
+                  "step1_5_agent_alt_saved.txt",
+                  "step2_1_after_detach.txt",
+                  "step2_1_after_detach_scrollback.txt",
+                  "step2_2_second_vibest.txt",
+                  "step2_3_second_open.txt",
+                  "step3_2_declined.txt",
+                  "step4_2_failed.txt",
+              ):
+                  p = OUT / name
+                  if p.is_file():
+                      print(f"\n================ {name} ================")
+                      print(trim_trailing_blank_lines(p.read_text(encoding="utf-8")))
+
+              if errors:
+                  print("\nERRORS:", errors, file=sys.stderr)
+                  return 1
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(run_walk())
+          PY
+      - name: Upload walk script
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-script
+          path: ${{ runner.temp }}/walk.py
+      - name: Prepare clean environment and run walk
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v tmux >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq tmux; }
+          command -v lsof >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq lsof; }
+          rm -rf /tmp/vibest-bin /tmp/pi-npm /tmp/pi-bin /tmp/demo-repo
+          mkdir -p /tmp/vibest-bin/bin /tmp/vibest-bin/libexec /tmp/pi-npm /tmp/pi-bin /tmp/demo-repo
+          cp -p packages/cli/dist/vibest /tmp/vibest-bin/bin/vibest
+          cp -p packages/cli/dist/vibestd /tmp/vibest-bin/libexec/vibestd
+          npm install --prefix /tmp/pi-npm --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0
+          ln -sf /tmp/pi-npm/node_modules/.bin/pi /tmp/pi-bin/pi
+          ln -sf "$(command -v node)" /tmp/pi-bin/node
+          ln -sf "$(command -v npm)" /tmp/pi-bin/npm
+          CLEAN_PATH="/tmp/vibest-bin/bin:/tmp/pi-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          for b in hc herdr-core herdr claude agy grok opencode; do
+            if env -i PATH="$CLEAN_PATH" /bin/sh -c "command -v $b" >/dev/null 2>&1; then
+              echo "ERROR: unexpected $b on CLEAN_PATH" >&2
+              exit 1
+            fi
+            if command -v "$b" >/dev/null 2>&1; then
+              echo "ERROR: unexpected $b on host PATH: $(command -v "$b")" >&2
+              exit 1
+            fi
+          done
+          mkdir -p /tmp/pi-check /tmp/v-check
+          env -i HOME=/tmp/pi-check PATH="$CLEAN_PATH" pi --version
+          rm -rf /tmp/pi-check
+          env -i HOME=/tmp/v-check PATH="$CLEAN_PATH" vibest --version
+          rm -rf /tmp/v-check
+          git -C /tmp/demo-repo init -b main
+          git -C /tmp/demo-repo config user.name "Walk User"
+          git -C /tmp/demo-repo config user.email "walk@example.com"
+          printf '# Demo\n\nSmall repository for first-start walk.\n' > /tmp/demo-repo/README.md
+          git -C /tmp/demo-repo add README.md
+          git -C /tmp/demo-repo commit -m "initial commit"
+          python3 "$RUNNER_TEMP/walk.py"
+      - name: Measure single programs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p walk-out/diag
+          cp /tmp/vibest-walk-trace.log walk-out/diag/trace.log || true
+          cat <<'PY' > "$RUNNER_TEMP/bench.py"
+          import os, platform, shutil, subprocess, time
+          path = "/tmp/vibest-bin/bin:/tmp/pi-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          mac = platform.system() == "Darwin"
+          home = "/tmp/bench-home"
+          os.makedirs(home, exist_ok=True)
+          env = {"HOME": home, "PATH": path, "TMPDIR": "/tmp", "SHELL": "/bin/bash", "TERM": "dumb"}
+          rows = []
+          def run(label, argv, times=3, extra=None):
+              took = []
+              for _ in range(times):
+                  t = time.monotonic()
+                  p = subprocess.run(argv, env={**env, **(extra or {})}, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd="/tmp/demo-repo")
+                  took.append(round((time.monotonic() - t) * 1000))
+              rows.append(f"{label}: {took} ms (exit {p.returncode}) {(p.stdout + p.stderr).strip()[:120]!r}")
+          run("git rev-parse", ["git", "rev-parse", "--show-toplevel"])
+          run("/bin/sh -c true", ["/bin/sh", "-c", "true"], 5)
+          run("bash -lic env", ["/bin/bash", "-lic", "env"])
+          run("pi --version", ["pi", "--version"])
+          run("node --version", ["node", "--version"])
+          for n in range(2):
+              fresh = f"/tmp/fresh-vibestd-{n}"
+              shutil.copyfile("/tmp/vibest-bin/libexec/vibestd", fresh); os.chmod(fresh, 0o755)
+              run(f"fresh copy {n} of vibestd (refuses its argument)", [fresh, "x"])
+          run("vibestd (refuses its argument)", ["/tmp/vibest-bin/libexec/vibestd", "x"])
+          if mac:
+              run("xcode-select -p", ["xcode-select", "-p"])
+              run("xcrun --find git", ["xcrun", "--find", "git"])
+              dev = subprocess.run(["xcrun", "--find", "git"], env=env, capture_output=True, text=True).stdout.strip()
+              run("the git xcrun finds", [dev, "rev-parse", "--show-toplevel"])
+              subprocess.run(["xcrun", "--kill-cache"], env=env)
+              run("git rev-parse after xcrun --kill-cache", ["git", "rev-parse", "--show-toplevel"])
+              os.makedirs("/tmp/other-tmp", exist_ok=True)
+              run("git rev-parse with a new TMPDIR", ["git", "rev-parse", "--show-toplevel"], 3, {"TMPDIR": "/tmp/other-tmp"})
+              run("ioreg", ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"])
+          open("walk-out/diag/single-programs.txt", "w").write("\n".join(rows) + "\n")
+          print("\n".join(rows))
+          PY
+          python3 "$RUNNER_TEMP/bench.py" || true
+          if [ "$(uname)" = Darwin ]; then
+            log show --last 6m --style compact --info --predicate 'process == "syspolicyd" OR process BEGINSWITH "Xprotect" OR process == "XProtectService" OR process == "amfid" OR process == "xcrun"' > walk-out/diag/system-policy.log 2>&1 || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-ubuntu
+          path: walk-out/
+          if-no-files-found: ignore
+
+  macos:
+    needs: ubuntu
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build vibest
+        env:
+          TURBO_CONCURRENCY: 100%
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: pnpm exec turbo run build --filter=@vibest/cli
+      - name: Download walk script
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: walk-script
+          path: ${{ runner.temp }}
+      - name: Prepare clean environment and run walk
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v tmux >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install tmux
+          rm -rf /tmp/vibest-bin /tmp/pi-npm /tmp/pi-bin /tmp/demo-repo
+          mkdir -p /tmp/vibest-bin/bin /tmp/vibest-bin/libexec /tmp/pi-npm /tmp/pi-bin /tmp/demo-repo
+          cp -p packages/cli/dist/vibest /tmp/vibest-bin/bin/vibest
+          cp -p packages/cli/dist/vibestd /tmp/vibest-bin/libexec/vibestd
+          npm install --prefix /tmp/pi-npm --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0
+          ln -sf /tmp/pi-npm/node_modules/.bin/pi /tmp/pi-bin/pi
+          ln -sf "$(command -v node)" /tmp/pi-bin/node
+          ln -sf "$(command -v npm)" /tmp/pi-bin/npm
+          CLEAN_PATH="/tmp/vibest-bin/bin:/tmp/pi-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          for b in hc herdr-core herdr claude agy grok opencode; do
+            if env -i PATH="$CLEAN_PATH" /bin/sh -c "command -v $b" >/dev/null 2>&1; then
+              echo "ERROR: unexpected $b on CLEAN_PATH" >&2
+              exit 1
+            fi
+            if command -v "$b" >/dev/null 2>&1; then
+              echo "ERROR: unexpected $b on host PATH: $(command -v "$b")" >&2
+              exit 1
+            fi
+          done
+          if [ -e /Applications/Rex.app ]; then
+            echo "ERROR: unexpected /Applications/Rex.app" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/pi-check /tmp/v-check
+          env -i HOME=/tmp/pi-check PATH="$CLEAN_PATH" pi --version
+          rm -rf /tmp/pi-check
+          env -i HOME=/tmp/v-check PATH="$CLEAN_PATH" vibest --version
+          rm -rf /tmp/v-check
+          git -C /tmp/demo-repo init -b main
+          git -C /tmp/demo-repo config user.name "Walk User"
+          git -C /tmp/demo-repo config user.email "walk@example.com"
+          printf '# Demo\n\nSmall repository for first-start walk.\n' > /tmp/demo-repo/README.md
+          git -C /tmp/demo-repo add README.md
+          git -C /tmp/demo-repo commit -m "initial commit"
+          python3 "$RUNNER_TEMP/walk.py"
+      - name: Measure single programs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p walk-out/diag
+          cp /tmp/vibest-walk-trace.log walk-out/diag/trace.log || true
+          cat <<'PY' > "$RUNNER_TEMP/bench.py"
+          import os, platform, shutil, subprocess, time
+          path = "/tmp/vibest-bin/bin:/tmp/pi-bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          mac = platform.system() == "Darwin"
+          home = "/tmp/bench-home"
+          os.makedirs(home, exist_ok=True)
+          env = {"HOME": home, "PATH": path, "TMPDIR": "/tmp", "SHELL": "/bin/bash", "TERM": "dumb"}
+          rows = []
+          def run(label, argv, times=3, extra=None):
+              took = []
+              for _ in range(times):
+                  t = time.monotonic()
+                  p = subprocess.run(argv, env={**env, **(extra or {})}, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd="/tmp/demo-repo")
+                  took.append(round((time.monotonic() - t) * 1000))
+              rows.append(f"{label}: {took} ms (exit {p.returncode}) {(p.stdout + p.stderr).strip()[:120]!r}")
+          run("git rev-parse", ["git", "rev-parse", "--show-toplevel"])
+          run("/bin/sh -c true", ["/bin/sh", "-c", "true"], 5)
+          run("bash -lic env", ["/bin/bash", "-lic", "env"])
+          run("pi --version", ["pi", "--version"])
+          run("node --version", ["node", "--version"])
+          for n in range(2):
+              fresh = f"/tmp/fresh-vibestd-{n}"
+              shutil.copyfile("/tmp/vibest-bin/libexec/vibestd", fresh); os.chmod(fresh, 0o755)
+              run(f"fresh copy {n} of vibestd (refuses its argument)", [fresh, "x"])
+          run("vibestd (refuses its argument)", ["/tmp/vibest-bin/libexec/vibestd", "x"])
+          if mac:
+              run("xcode-select -p", ["xcode-select", "-p"])
+              run("xcrun --find git", ["xcrun", "--find", "git"])
+              dev = subprocess.run(["xcrun", "--find", "git"], env=env, capture_output=True, text=True).stdout.strip()
+              run("the git xcrun finds", [dev, "rev-parse", "--show-toplevel"])
+              subprocess.run(["xcrun", "--kill-cache"], env=env)
+              run("git rev-parse after xcrun --kill-cache", ["git", "rev-parse", "--show-toplevel"])
+              os.makedirs("/tmp/other-tmp", exist_ok=True)
+              run("git rev-parse with a new TMPDIR", ["git", "rev-parse", "--show-toplevel"], 3, {"TMPDIR": "/tmp/other-tmp"})
+              run("ioreg", ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"])
+          open("walk-out/diag/single-programs.txt", "w").write("\n".join(rows) + "\n")
+          print("\n".join(rows))
+          PY
+          python3 "$RUNNER_TEMP/bench.py" || true
+          if [ "$(uname)" = Darwin ]; then
+            log show --last 6m --style compact --info --predicate 'process == "syspolicyd" OR process BEGINSWITH "Xprotect" OR process == "XProtectService" OR process == "amfid" OR process == "xcrun"' > walk-out/diag/system-policy.log 2>&1 || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-macos
+          path: walk-out/
+          if-no-files-found: ignore

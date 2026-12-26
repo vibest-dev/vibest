@@ -190,6 +190,7 @@ func exitCodeOf(err error) int {
 func runShown(file string, args ...string) int {
 	command := exec.Command(file, args...)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	defer sock.WalkTrace("exec "+file+" "+strings.Join(args, " "), time.Now())
 	return exitCodeOf(command.Run())
 }
 
@@ -250,7 +251,9 @@ func runInstallerScript(script []byte, env HostEnv) error {
 	command := exec.Command("/bin/sh")
 	command.Stdin = bytes.NewReader(script)
 	command.Env = append(os.Environ(), "HC_VERSION="+env.HCVersion, "HC_INSTALL_DIR="+env.BinDir, "HERDR_RELEASES_URL="+env.ReleasesURL)
+	started := time.Now()
 	output, err := command.CombinedOutput()
+	sock.WalkTrace("exec install.sh", started)
 	if err == nil {
 		return nil
 	}
@@ -267,7 +270,9 @@ func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
 	}
 	ui.WriteStdout("Installing herdr-core…")
+	fetchedAt := time.Now()
 	script, err := fetchInstallerScript(env.ReleasesURL + "/core/install.sh")
+	sock.WalkTrace("fetched install.sh", fetchedAt)
 	if err != nil {
 		return "", err
 	}

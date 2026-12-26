@@ -1,3 +1,4 @@
+import { walkTrace } from "@vibest/util/walk-trace"
 import { Cause, Duration, Effect, Exit, Fiber, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
 
 export * as Observability from "./observability.ts"
@@ -27,6 +28,9 @@ class ObservedSpan extends Tracer.NativeSpan {
   }
 
   override end(endTime: bigint, exit: Exit.Exit<unknown, unknown>) {
+    if (endTime - this.startTime > 2_000_000n)
+      walkTrace(`span ${this.name}`, Date.now() - Number((endTime - this.startTime) / 1_000_000n))
+
     if (Predicate.isTagged(this.status, "Started"))
       Queue.offerUnsafe(this.ended, {
         name: this.name,
