@@ -628,7 +628,13 @@ const fileObject = (root: Json, schema: Json | undefined) => {
   return [`Into: ${JSON.stringify(into[0]![0])}`, `Fixed: ${JSON.stringify(JSON.stringify(Object.fromEntries(fixed)))}`]
 }
 
-const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: CliField): string => {
+const renderParam = (
+  root: Json,
+  cli: Json,
+  args: ReadonlyArray<string>,
+  repeat: string | undefined,
+  input: CliField,
+): string => {
   const raw = member(member(cli, "fields"), input.field)
   const help = Predicate.isString(raw) ? raw : text(member(raw, "help"))
   const entry = Predicate.isString(raw) ? undefined : raw
@@ -641,6 +647,7 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   const index = args.indexOf(input.field)
   const fallback = member(entry, "default")
   const nonEmpty = member(entry, "nonEmpty")
+  const list = typed.list || input.field === repeat
 
   const parts = [
     `Field: ${JSON.stringify(input.field)}`,
@@ -649,7 +656,7 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
     `Help: ${JSON.stringify(help ?? "")}`,
     `Place: Place${input.place}`,
     `Kind: Kind${kind}`,
-    ...(typed.list ? ["List: true"] : []),
+    ...(list ? ["List: true"] : []),
     ...(input.required ? ["Required: true"] : []),
     `Index: ${index}`,
     ...(member(entry, "stdin") === true ? ["Stdin: true"] : []),
@@ -694,13 +701,18 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
 
   const hidden = texts(member(cli, "hide"))
   const args = texts(member(cli, "args"))
+  const repeat = text(member(cli, "repeat"))
+
+  if (repeat !== undefined && !args.includes(repeat))
+    throw new Error(`x-cli repeat field ${repeat} must be a positional argument`)
+
   const bodyOrder = fields.flatMap((field) => (field.place === "Body" ? [field.field] : []))
   const requestId = fields.some((field) => field.place === "Body" && field.field === "requestId")
 
   const params = fields.flatMap((field) =>
     (field.place === "Body" && field.field === "requestId") || hidden.includes(field.field)
       ? []
-      : [renderParam(root, cli, args, field)],
+      : [renderParam(root, cli, args, repeat, field)],
   )
 
   const about = text(member(cli, "about"))!
@@ -717,6 +729,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
+    ...(repeat === undefined ? [] : [`Repeat: ${JSON.stringify(repeat)}`]),
     ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),

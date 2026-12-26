@@ -69,7 +69,7 @@ describe("the lines of a turn", () => {
     const folded = turnRows(over, NONE)
 
     expect(keys(folded)).toEqual(["m", "turn-1/worked", "a/4", "turn-1/end"])
-    expect(folded[1]!.line).toEqual({ type: "worked", title: "20s · 2 steps" })
+    expect(folded[1]!.line).toEqual({ type: "worked", went: "20s", steps: "2 steps", asked: [] })
     expect(folded[3]!.line).toEqual({
       type: "ended",
       took: null,
@@ -81,6 +81,21 @@ describe("the lines of a turn", () => {
 
     expect(keys(opened)).toEqual(["m", "turn-1/worked", "s1", "a/1", "s2", "a/4", "turn-1/end"])
     expect(opened[4]!.line).toMatchObject({ item: { added: 3, removed: 1, state: "done" } })
+  })
+
+  it("knows the questions a finished turn asked the person, but not one that was refused", () => {
+    const asked = [
+      tool("s1", "command", "ls"),
+      tool("s2", "other", "Question"),
+      tool("s3", "other", "Question · Where should it live?"),
+      tool("s4", "other", "Question", "output-error"),
+      tool("s5", "other", "Questions of the day"),
+    ]
+
+    expect(turnRows(turn(asked, fact(20_000)), NONE)[1]!.line).toMatchObject({
+      steps: "5 steps",
+      asked: [{ ref: "s2" }, { ref: "s3" }],
+    })
   })
 
   it("makes one line of steps that only look, and keeps a failed one for itself", () => {
@@ -123,7 +138,7 @@ describe("the lines of a turn", () => {
     )
 
     expect(turnRows(stopped!, NONE).map(({ line }) => line)).toMatchObject([
-      { type: "worked", title: "Stopped after 8s · 1 step" },
+      { type: "worked", went: "Stopped after 8s", steps: "1 step" },
       { type: "item", item: { type: "note" } },
     ])
     expect(stopped!.items[1]).toMatchObject({ type: "step", state: "stopped" })
@@ -149,7 +164,7 @@ describe("the lines of a turn", () => {
     const all = rowsOf(4, 60_000)
 
     expect(keys(all)).toEqual(["a", "b/0", "turn-1/end", "c", "turn-1/c/worked", "d/1", "turn-1/c/end"])
-    expect(all[4]!.line).toEqual({ type: "worked", title: "2s · 1 step" })
+    expect(all[4]!.line).toMatchObject({ type: "worked", went: "2s", steps: "1 step" })
 
     const before = rowsOf(3, 57_000)
 
@@ -165,9 +180,10 @@ describe("the lines of a turn", () => {
   })
 
   it("says no time for less than a second", () => {
-    expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toEqual({
+    expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toMatchObject({
       type: "worked",
-      title: "1 step",
+      went: null,
+      steps: "1 step",
     })
     expect(turnRows(turn([], fact(900)), NONE).at(-1)!.line).toMatchObject({ type: "ended", took: null })
   })

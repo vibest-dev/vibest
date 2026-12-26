@@ -394,19 +394,15 @@ export const promiseApi = (
         ).pipe(on(target(environmentId))),
       ),
     ended: (environmentId: string): Promise<readonly Session.Info[]> =>
-      run(
+      read(
         Effect.flatMap(VibestClient, (client) =>
           everyPage((cursor) =>
             client["server.session"]["session.list"]({
               headers: {},
-              query: { limit: LIMIT, stopped: true, allProjects: true, cursor },
+              query: { limit: LIMIT, stopped: true, archived: false, allProjects: true, cursor },
             }),
           ),
-        ).pipe(
-          Effect.map((all) => all.filter(({ state }) => state !== "archived")),
-          Effect.timeout(FILE_TIMEOUT),
-          on(target(environmentId)),
-        ),
+        ).pipe(on(target(environmentId))),
       ),
     roles: (environmentId: string): Promise<readonly AgentEntry[]> =>
       read(

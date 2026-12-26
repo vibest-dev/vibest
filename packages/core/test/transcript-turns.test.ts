@@ -188,6 +188,35 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect(
+    "a turn that ends in the second it began has its messages, though their time is rounded up past its end",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, execution, deliver } = yield* start
+        const task = (yield* inbox.untakenTask(S))!
+        yield* deliver([task.id])
+        say("user", 100_999, text("You are general.\n\n# Task\n\nFix the test"))
+        say("assistant", 100_999, text("Done."))
+        yield* TestClock.setTime(100_611)
+        yield* store.closeExecution(S, execution, "completed")
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(delivered(page), [[[task.id, undefined, "Fix the test"]], undefined])
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution],
+        )
+
+        const { execution: second } = yield* store.startExecution(S, 105_000)
+        say("user", 105_999, text("Go on"))
+        const newer = yield* transcript.page(S, { after: page.cursor.after!, limit: 50 })
+        assert.deepStrictEqual(
+          newer.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, second],
+        )
+      }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("a step stays in its own turn when the next one follows at once, also on a page that begins there", () =>
     Effect.gen(function* () {
       const { store, transcript, execution: first } = yield* start

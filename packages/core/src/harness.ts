@@ -464,9 +464,11 @@ export const make = Effect.gen(function* () {
       const definition = harnesses.find(id)
       const stamp = definition === undefined ? "" : yield* stampOf(definition.binary)
       const cachedListing = yield* Cache.get(cached, key)
-      const listed = cachedListing.stamp === stamp ? cachedListing : yield* Fiber.join(yield* refresh(key))
+      const due = (yield* Clock.currentTimeMillis) >= cachedListing.againAt
+      const usable = cachedListing.stamp === stamp && !(due && Result.isFailure(cachedListing.models))
+      const listed = usable ? cachedListing : yield* Fiber.join(yield* refresh(key))
 
-      if ((yield* Clock.currentTimeMillis) >= listed.againAt) yield* refresh(key, listed)
+      if (usable && due) yield* refresh(key, cachedListing)
 
       return {
         models: Result.getOrElse(listed.models, () => []),

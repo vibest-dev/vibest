@@ -153,7 +153,12 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
         Page::Attention => p.foreground,
         _ => p.dim,
     };
-    let count = (count > 0).then(|| text(count.to_string()).font(META).color(tone));
+    let count = (count > 0).then(|| {
+        text(count.to_string())
+            .key(format!("{key}-count"))
+            .font(META)
+            .color(tone)
+    });
     line(on, p)
         .key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))

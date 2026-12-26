@@ -64,7 +64,7 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output: (success: Fields, stored: Stored) => string
+  readonly output: (success: Fields, stored: Stored, args: Fields) => string
   readonly detail?: (success: Fields) => Schema.Json
   readonly files?: (success: Fields, stored: Stored) => ReadonlyArray<T.Attached>
 }
@@ -90,6 +90,25 @@ const todoList = (success: Fields) => ({
     .inners(1)
     .map((todo) => ({ content: todo.text(2), status: TODO_STATES[todo.number(3) ?? 0] ?? "pending" })),
 })
+
+const questionsIn = (args: Fields) =>
+  args.inners(2).map((asked) => ({
+    id: asked.text(1),
+    question: asked.text(2),
+    options: asked.inners(3).map((option) => ({ id: option.text(1), label: option.text(2) })),
+  }))
+
+const answers: Tool["output"] = (success, _stored, args) =>
+  questionsIn(args)
+    .map(({ id, question, options }) => {
+      const answer = success.inners(1).find((each) => each.text(1) === id)
+      const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
+      const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
+      const own = answer?.text(3) ?? ""
+
+      return `"${question}"="${[...labels, ...(own === "" ? [] : [own])].join(", ")}"`
+    })
+    .join("\n")
 
 const shellOutput = (interleaved: number) => (result: Fields) =>
   result.text(interleaved) || lines(result.text(5), result.text(6))
@@ -134,6 +153,10 @@ const SHELL = 1
 const READ = 8
 
 const MCP = 15
+
+const ASK = 23
+
+const NOTHING = fieldsOf(new Uint8Array())
 
 const TOOLS = new Map<number, Tool>([
   [SHELL, { name: "Shell", input: { command: 1, working_directory: 2, description: 15 }, output: shellOutput(10) }],
@@ -184,7 +207,7 @@ const TOOLS = new Map<number, Tool>([
     },
   ],
   [19, { name: "Task", input: { description: 1, prompt: 2 }, output: silent }],
-  [23, { name: "AskQuestion", input: { title: 1 }, output: silent }],
+  [ASK, { name: "AskQuestion", input: { title: 1 }, output: answers }],
   [24, { name: "Fetch", input: { url: 1 }, output: (success) => success.text(2) }],
   [37, { name: "WebFetch", input: { url: 1 }, output: (success) => success.text(2) }],
   [1000, { name: "Execute", input: { code: 1 }, output: (success) => success.text(1) }],
@@ -215,11 +238,11 @@ const errorOf = (field: number, result: Fields) => {
   return (failure && texts.map((text) => failure.text(text)).find((text) => text !== "")) ?? "failed"
 }
 
-const resultOf = (field: number, tool: Tool, result: Fields, stored: Stored) => {
+const resultOf = (field: number, tool: Tool, result: Fields, stored: Stored, args: Fields) => {
   const success = result.inner(1)
   const failed = field === SHELL ? result.inner(2) : undefined
 
-  if (success !== undefined) return { output: tool.output(success, stored) }
+  if (success !== undefined) return { output: tool.output(success, stored, args) }
 
   return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
 }
@@ -300,12 +323,12 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
     if (call === undefined) return
     const toolCallId = call.text(57) || ref
     const [field, tool] = [...TOOLS].find(([known]) => call.bytes(known).length > 0) ?? [0, UNKNOWN]
-    const args = call.inner(field)?.inner(1)
+    const args = call.inner(field)?.inner(1) ?? NOTHING
     const result = call.inner(field)?.inner(2)
 
     const input = Object.fromEntries(
       Object.entries(tool.input).flatMap(([name, number]): ReadonlyArray<[string, string]> => {
-        const value = args?.text(number)
+        const value = args.text(number)
 
         return value ? [[name, value]] : []
       }),
@@ -313,12 +336,13 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
 
     const at = call.number(60)
     const toolName = field === MCP ? `mcp__${input.server ?? ""}__${input.tool ?? ""}` : tool.name
-    transcript.call(ref, call.number(59), { ref, toolCallId, toolName, input })
+    const asked = field === ASK ? { ...input, questions: questionsIn(args) } : input
+    transcript.call(ref, call.number(59), { ref, toolCallId, toolName, input: asked })
 
     if (result !== undefined) {
       const success = result.inner(1)
 
-      transcript.resolve(toolCallId, resultOf(field, tool, result, stored), {
+      transcript.resolve(toolCallId, resultOf(field, tool, result, stored, args), {
         at,
         detail: success && tool.detail?.(success),
         files: (success && tool.files?.(success, stored)) ?? [],

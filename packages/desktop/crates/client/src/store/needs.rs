@@ -1,12 +1,12 @@
 //! From apps/vibest-desktop/crates/app/src/needs.rs; changed: the store goes there, or says what the window has to do.
 //!
-//! The command that goes to what needs the person next, over all projects.
+//! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
-use vibest_state::focus::{Needed, needed};
+use vibest_state::focus::{Needed, Waiting, needed, waiting};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::SplitLayout;
 
-use super::{AskKey, Page, Store, ask_key};
+use super::{AskKey, Page, Store, ask_key, open_asks};
 
 /// Where the command led.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,18 @@ pub enum Next {
 }
 
 impl Store {
+    /// What stands on the page Attention, the newest first, without what was answered here.
+    pub fn waiting(&self) -> Vec<Waiting<'_, '_>> {
+        // An agent whose item was answered here waits no more, also before vibestd says so.
+        let asks = open_asks(&self.snapshot, &self.groups);
+        let mut all = waiting(&self.snapshot.state, &self.groups, &asks);
+        all.retain(|each| match each {
+            Waiting::Item(ask) => !self.answered.contains(&ask_key(ask.ask.environment_id, ask.ask.info)),
+            Waiting::Agent { .. } => true,
+        });
+        all
+    }
+
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the
     /// last one to the first. `selected` is what the page Attention has selected.
     pub fn go_to_next_needed(&mut self, selected: Option<&AskKey>) -> Next {

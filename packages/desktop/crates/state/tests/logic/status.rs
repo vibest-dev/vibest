@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
+use vibest_api::types::AutomationInfo;
 use vibest_api::types::{SessionNeeds, SessionRef};
-use vibest_state::handoff::{Handoff, handoff_reply, interrupts_turn, usage_limit};
-use vibest_state::model::{AgentStatus, failure, shown_status};
+use vibest_state::handoff::{AtReset, Handoff, go_on_at_reset, handoff_reply, interrupts_turn, planned, usage_limit};
+use vibest_state::model::{AgentStatus, Session, failure, shown_status};
 use vibest_state::watch::apply_event;
 
 use crate::input::{arg, watched};
@@ -109,4 +110,63 @@ fn a_reported_limit_belongs_only_to_the_failed_turn_on_its_machine() {
     info["execution"]["executionId"] = json!(43);
     state.sessions[0].session = serde_json::from_value(info).unwrap();
     assert_eq!(usage_limit(&state.sessions[0]), None);
+}
+
+/// A session whose last turn ended at a usage limit.
+fn limited(reset_at: Option<i64>) -> Session {
+    let mut state = watched(&json!({ "scenario": "machines" }));
+    let session = &mut state.sessions[0];
+    let last = json!({ "executionId": 42, "outcome": "failed", "summary": "API error", "endedAt": 1 });
+    session.session.execution = serde_json::from_value(last).unwrap();
+    let mut event = json!({
+        "type": "session.execution.failed", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+        "environmentId": session.environment_id(), "durable": { "aggregateId": session.id(), "seq": 1, "version": 1 },
+        "data": { "sessionId": session.id(), "executionId": 42, "failure": { "kind": "limit", "message": "API error" } }
+    });
+    if let Some(at) = reset_at {
+        event["data"]["failure"]["resetAt"] = json!(at);
+    }
+    apply_event(&mut state, &serde_json::from_value(event).unwrap(), 1);
+    state.sessions.remove(0)
+}
+
+#[test]
+fn an_agent_goes_on_after_the_reset_until_that_is_taken_back() {
+    const RESET: i64 = 1_800_000_000_000;
+    const MINUTE: i64 = 60_000;
+    let session = limited(Some(RESET));
+    let input = json!(go_on_at_reset(&session).unwrap());
+    assert_eq!(input["trigger"], json!({ "type": "at", "at": "2027-01-15T08:01:00Z" }));
+    assert_eq!(input["target"], json!({ "type": "send", "sessionId": session.id() }));
+
+    let mut automation = json!({
+        "automationId": "aut_000000000001FixtureFixture", "projectId": session.session.project_id,
+        "actor": { "type": "user" }, "timeZone": "UTC", "status": "active", "nextDueAt": RESET + MINUTE,
+        "runCount": 0, "failures": 0, "createdAt": 1, "updatedAt": 1
+    });
+    for part in ["name", "trigger", "action", "target"] {
+        automation[part] = input[part].clone();
+    }
+    let read = |value: &Value| -> Vec<AutomationInfo> { vec![serde_json::from_value(value.clone()).unwrap()] };
+    let active = read(&automation);
+    let is_offered = |session: &Session, now| AtReset::new(session, None, now, false).map(|at| at.goes_on.is_none());
+    assert!(planned(&session, &active).is_some());
+    assert!(
+        AtReset::new(&session, active.first(), RESET, false)
+            .unwrap()
+            .goes_on
+            .is_some()
+    );
+    assert_eq!(is_offered(&session, RESET), Some(true));
+    assert_eq!(is_offered(&session, RESET + MINUTE), None);
+
+    automation["status"] = json!("done");
+    assert!(planned(&session, &read(&automation)).is_none());
+    automation["status"] = json!("active");
+    automation["action"]["prompt"] = json!("Look at the checks.");
+    assert!(planned(&session, &read(&automation)).is_none());
+
+    let unknown = limited(None);
+    assert!(go_on_at_reset(&unknown).is_none());
+    assert_eq!(is_offered(&unknown, RESET), None);
 }

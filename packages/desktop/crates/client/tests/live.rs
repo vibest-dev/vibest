@@ -103,8 +103,10 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
         let here = sessions
             .iter()
             .filter(|r| r.target.environment_id.as_deref() == Some(at));
-        let with_earlier: Vec<_> = here.map(|r| r.path.contains("stopped=true")).collect();
-        assert_eq!(with_earlier, [false, true]);
+        let filters: Vec<_> = here
+            .map(|r| (r.path.contains("stopped=true"), r.path.contains("archived=false")))
+            .collect();
+        assert_eq!(filters, [(false, false), (true, true)]);
     }
     assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
 }

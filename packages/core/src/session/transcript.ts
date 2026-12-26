@@ -14,7 +14,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { handoffOf } from "./system-prompt.ts"
-import { deliveredIn, inTurns, isRootFirstInput, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -177,7 +177,7 @@ export const layer = Layer.effect(
       { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
     ) {
       const since = all.find((m) => m.metadata.time !== undefined)?.metadata.time
-      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
+      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since - ROUNDED_UP)
       const placed = inTurns(all, executions)
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
