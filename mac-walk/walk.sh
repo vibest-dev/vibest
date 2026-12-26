@@ -39,7 +39,7 @@ path,cmd,name=sys.argv[1:]
 with socket.socket(socket.AF_UNIX) as s:
     s.settimeout(25)
     s.connect(path)
-    params={'path':name,'fps':8,'maxDuration':180} if cmd=='record.start' else {}
+    params={'path':name,'fps':8,'maxDuration':300} if cmd=='record.start' else {}
     s.sendall((json.dumps(dict(jsonrpc='2.0',id=1,method=cmd,params=params))+'\n').encode())
     r=json.loads(s.makefile().readline()); print(str(r)[:350]); sys.exit('error' in r)
 PY
