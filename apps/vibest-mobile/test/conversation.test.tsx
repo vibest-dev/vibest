@@ -84,8 +84,9 @@ describe("the conversation of an agent", () => {
     open(DEMO.release)
     await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 2 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Live state" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Reviewer" })).toBeTruthy()
+    expect(screen.getByText("Its helpers")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(2)
+    expect(screen.getAllByRole("button", { name: "Reviewer" })).toHaveLength(2)
   })
 
   it("has no such line for a helper", async () => {
