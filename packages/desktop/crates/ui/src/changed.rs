@@ -88,8 +88,14 @@ pub fn diff_view(
         // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
         let overhang = (k.text_size(16.0) - 10.0).max(0.0);
         view.scroll_bar(true).decorate_row(move |_, meta, mut row| {
-            if meta.kind == DiffRowKind::Line {
-                fit_line(&mut row, overhang);
+            match meta.kind {
+                DiffRowKind::Line => fit_line(&mut row, overhang),
+                // The hunk header after the expand buttons stays on one line.
+                DiffRowKind::Gap(_) => {
+                    row.expand_memo();
+                    return row.clip_x();
+                }
+                _ => {}
             }
             row
         })

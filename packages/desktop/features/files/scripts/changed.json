@@ -68,6 +68,7 @@
   "expect": [
     "any(.elements[]; .key == \"changed-src/main.rs\")",
     "any(.elements[]; .key == \"changed-notes.txt\")",
+    "first(.elements[] | select(.key == \"files-empty-changed\") | .rect) as $page | any(.elements[]; .key == \"files-empty-open-changes\" and .rect[0] + .rect[2] <= $page[0] + $page[2])",
     "any(.elements[]; (.text // \"\") | contains(\"Uncommitted changes (2)\"))"
   ]
 }
