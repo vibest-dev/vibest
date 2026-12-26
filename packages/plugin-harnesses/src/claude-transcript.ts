@@ -1,3 +1,4 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
@@ -166,11 +167,15 @@ const outputOf = (content: Schema.Json | undefined): string =>
       ? content.flatMap((block) => (Predicate.isString(block) ? block : (T.field(block, ["text"]) ?? []))).join("\n")
       : ""
 
-const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
+const activeRecords = (
+  links: ReadonlyArray<Link | undefined>,
+  records: ReadonlyArray<ClaudeRecord | undefined>,
+  firstIsShown: boolean,
+) => {
   const active = activeBranch(links)
-  const [opening] = records
+  const first = links[0]?.uuid
 
-  if (opening?.type === "assistant" && opening.uuid !== undefined) active.add(opening.uuid)
+  if (firstIsShown && first !== undefined) active.add(first)
 
   const messages = new Set(
     records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
@@ -201,14 +206,14 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-export const claudeTranscript: T.Decode = (lines) => {
+export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, firstIsShown = false) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
   const read = shown.map(recordIn)
   const links = read.map(({ link }) => link)
   const records = read.map(({ record }) => record)
-  const active = activeRecords(links, records)
+  const active = activeRecords(links, records, firstIsShown)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")

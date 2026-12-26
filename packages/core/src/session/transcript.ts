@@ -29,6 +29,10 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Tran
 
 const FIRST_READ = 256 * 1024
 
+const LARGEST_READ = 8 * 1024 * 1024
+
+const nextRead = (read: number) => Math.min(LARGEST_READ, Math.max(FIRST_READ, read))
+
 const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
 
 const parseRef = (ref: string) => {
@@ -115,10 +119,15 @@ export const layer = Layer.effect(
 
     type File = NonNullable<Source["file"]>
 
-    const readIn = (file: File, reader: PluginHarness.TranscriptReader, { lines }: Stretch): Messages => {
+    const readIn = (
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      { lines }: Stretch,
+      firstIsShown = false,
+    ): Messages => {
       const local = relativeTo(file.directory)
 
-      return reader.decode(lines).map((m) => ({ ...m, parts: m.parts.map(local) }))
+      return reader.decode(lines, firstIsShown).map((m) => ({ ...m, parts: m.parts.map(local) }))
     }
 
     const inTheirTurns = Effect.fnUntraced(function* (sessionId: string, messages: Messages) {
@@ -144,8 +153,8 @@ export const layer = Layer.effect(
       while (true) {
         stretch =
           goes === "earlier"
-            ? yield* earlier(fs, file, stretch, Math.max(FIRST_READ, middle - stretch.from), floor)
-            : yield* later(fs, file, stretch, Math.max(FIRST_READ, stretch.to - middle))
+            ? yield* earlier(fs, file, stretch, nextRead(middle - stretch.from), floor)
+            : yield* later(fs, file, stretch, nextRead(stretch.to - middle))
 
         const read = readIn(file, reader, stretch)
 
@@ -245,8 +254,8 @@ export const layer = Layer.effect(
         let stretch = stretchAt(at.offset)
 
         while (true) {
-          stretch = yield* later(fs, file, stretch, Math.max(FIRST_READ, stretch.to - stretch.from))
-          const messages = readIn(file, reader, stretch)
+          stretch = yield* later(fs, file, stretch, nextRead(stretch.to - stretch.from))
+          const messages = readIn(file, reader, stretch, true)
           const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === ref))
           const part = messages[holder]?.parts.find((p) => T.refOf(p) === ref)
 

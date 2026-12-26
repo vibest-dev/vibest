@@ -79,7 +79,7 @@ export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly path: (source: TranscriptSource) => string
   readonly skipped?: ReadonlyArray<string>
-  readonly decode: Transcript.Decode
+  readonly decode: (lines: ReadonlyArray<Transcript.Line>, firstIsShown?: boolean) => ReadonlyArray<Transcript.Read>
 }
 
 export interface HarnessRequest {
