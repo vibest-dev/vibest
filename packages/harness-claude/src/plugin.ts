@@ -448,7 +448,7 @@ export function register(on: On) {
     if (member(waited.body, "ready") !== true) return true
     const turn = running !== undefined
 
-    if ((!turn && !idle()) || draining || queue.length > 0) return false
+    if (woke || (!turn && !idle()) || draining || queue.length > 0) return false
     const r = await post(host, TAKE_ROUTE, { turn }, REPORT_TRY_MS)
 
     if (r.status === 409) return false
