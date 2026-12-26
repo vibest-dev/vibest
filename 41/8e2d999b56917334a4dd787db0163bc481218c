@@ -1,0 +1,61 @@
+go/cli/environment.go
+  s_27c3506cdfedbf::t_c46b6dfefb9226 130
+skills/bug-hunt/SKILL.md
+  s_27c3506cdfedbf::t_b2a94e55503608 8
+skills/delegate/SKILL.md
+  s_27c3506cdfedbf::t_e7f3f869cd4558 3,8,10,13,16,18-22,24,26,28-29,31,33,35-38,40,42,44-46,48,52-55,59-61,65
+skills/pipeline/SKILL.md
+  s_27c3506cdfedbf::t_097820e69d4a42 8
+skills/core/SKILL.md
+  s_27c3506cdfedbf::t_963f49f3d0e199 3,8,10-15,34-35,39
+  s_27c3506cdfedbf::t_f8ddbbf8cc6f3e 19-33
+packages/plugin-builtins/src/agent.ts
+  s_27c3506cdfedbf::t_400c7e11f9af56 65
+skills/deep-research/SKILL.md
+  s_27c3506cdfedbf::t_676882526835fe 8
+packages/core/src/session/system-prompt.ts
+  s_27c3506cdfedbf::t_1cd4b824ed9579 297
+  s_27c3506cdfedbf::t_f0095064b5dba0 266-279
+skills/swarm/SKILL.md
+  s_27c3506cdfedbf::t_15f79c8525cb14 3,8,12,14-18,20,23-26,29-31,35,37
+packages/cli/test/integration/core/system-prompt.test.ts
+  s_27c3506cdfedbf::t_28e953395dc8c4 148-165
+  s_27c3506cdfedbf::t_b0b2720038a666 194
+skills/brainstorm/SKILL.md
+  s_27c3506cdfedbf::t_e12fdccadcafb0 8
+go/cli/testdata/argv_parity.jsonl
+  s_27c3506cdfedbf::t_a435d846f6fb90 182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "418e2d999b56917334a4dd787db0163bc481218c",
+  "prompts": {},
+  "sessions": {
+    "s_27c3506cdfedbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe9fbb-ee8d-4a19-8eed-05a501bc79a3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_097820e69d4a42": 9,
+    "t_15f79c8525cb14": 9,
+    "t_1cd4b824ed9579": 9,
+    "t_28e953395dc8c4": 9,
+    "t_400c7e11f9af56": 9,
+    "t_676882526835fe": 9,
+    "t_963f49f3d0e199": 9,
+    "t_a435d846f6fb90": 9,
+    "t_b0b2720038a666": 9,
+    "t_b2a94e55503608": 9,
+    "t_c46b6dfefb9226": 9,
+    "t_e12fdccadcafb0": 9,
+    "t_e7f3f869cd4558": 9,
+    "t_f0095064b5dba0": 9,
+    "t_f8ddbbf8cc6f3e": 9
+  }
+}
