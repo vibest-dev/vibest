@@ -15,6 +15,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-start\" and .itemSelected)",
-    "any(.elements[]; .focused and (.path | tostring | contains(\"start-task\")))"
+    "any(.elements[]; .focused and (.path | tostring | contains(\"start-field\")))"
   ]
 }

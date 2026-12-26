@@ -19,12 +19,13 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, PanelTab, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::picture;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
+use crate::PAGE;
 use crate::find::{self, Find};
-use crate::{PAGE, picture};
 
 const CODE: &str = "file-code";
 /// The code scrolls inside what has the scroll bar.
@@ -290,13 +291,13 @@ fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
 
 fn image(shown: &Shown, p: &Palette) -> El {
     let page = picture_page(shown.image.as_ref(), p).key("file-image");
-    if shown.image.as_ref().is_none_or(|image| image.error().is_some()) {
+    let Some(image) = shown.image.clone().filter(|image| image.error().is_none()) else {
         return page;
-    }
+    };
     page.label("Open image")
         .role("button")
         .focusable(true)
-        .on_press(picture::open)
+        .on_press(move |app: &mut App| picture::open(app, image.clone()))
 }
 
 /// The language of a file for the code view, by its name.

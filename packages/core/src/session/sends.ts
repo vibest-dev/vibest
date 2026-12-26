@@ -14,10 +14,11 @@ import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
 import { type Attachment, Attachments, saidIn, withFiles } from "./attachments.ts"
-import { HarnessStates } from "./harness-state.ts"
+import { commandIn, HarnessStates } from "./harness-state.ts"
 import { SessionLocks } from "./locks.ts"
 import { SessionStore, requireSession } from "./store.ts"
 import { ROOT_FIRST_INPUT } from "./system-prompt.ts"
+import { Transcript as Conversation } from "./transcript.ts"
 
 export * as Sends from "./sends.ts"
 
@@ -34,6 +35,7 @@ export const make = Effect.gen(function* () {
   const attachments = yield* Attachments.Service
   const locks = yield* SessionLocks.Service
   const harnessStates = yield* HarnessStates.Service
+  const conversation = yield* Conversation.Service
 
   const send = Effect.fn("Sends.send")(function* (
     id: Session.Id,
@@ -184,10 +186,20 @@ export const make = Effect.gen(function* () {
 
   const waiting = Effect.fn("Sends.waiting")(function* (id: Session.Id) {
     const session = yield* requireSession(sessionStore, id)
-    const rows = yield* inboxStore.undeliveredTo(id)
+    const facts = harnessStates.of(id)
+    const rows = (yield* inboxStore.undeliveredTo(id)).filter(({ text }) => text !== ROOT_FIRST_INPUT)
+    const taken = rows.filter((row) => row.status === "delivered" && commandIn(facts, row) === undefined)
+
+    const unread =
+      taken.length === 0
+        ? []
+        : yield* conversation.lacks(
+            id,
+            taken.map((row) => row.id),
+          )
 
     return yield* Effect.forEach(
-      rows.filter(({ status, text }) => status !== "delivered" && text !== ROOT_FIRST_INPUT),
+      rows.filter((row) => row.status !== "delivered" || unread.includes(row.id)),
       (row) =>
         Effect.map(saidIn(attachments, session, row), ({ text, files }): InboxItem.Info => ({
           ...itemOf(row, row.failed),
@@ -253,5 +265,6 @@ export const node = LayerNode.make({
     Attachments.node,
     SessionLocks.node,
     HarnessStates.node,
+    Conversation.node,
   ],
 })

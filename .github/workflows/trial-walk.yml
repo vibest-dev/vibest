@@ -70,8 +70,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { who: grok, acts: read photo }
-          - { who: agy, acts: read photo }
+          - { who: opencode, acts: read steer }
+          - { who: pi, acts: read command }
+          - { who: claude, acts: read steer command }
     env:
       WHO: ${{ matrix.who }}
       ACTS: ${{ matrix.acts }}

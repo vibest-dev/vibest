@@ -29,20 +29,25 @@ pub enum Stream {
 
 #[derive(Default)]
 pub struct FakeData {
-    /// One per subscription; none left means vibest is not running.
+    /// One per subscription to all events; none left means vibest is not running.
     pub streams: VecDeque<Stream>,
     /// By method and path, then the call's environment and project where the answer depends on them: `GET
     /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
     /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
-    /// refuses the call, and a text is answered as it is, for a file.
+    /// refuses the call, and a text is answered as it is, for a file. One that begins with `data: ` is a stream that stays
+    /// open, for `stream` to go on with.
     pub answers: HashMap<String, Value>,
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
     pub otherwise: Option<Value>,
-    /// The events that a call brings on the open stream, by the same keys as `answers`.
+    /// The events that a call brings on the open stream, by the same keys as `answers`. With `answers` in place of an event
+    /// the call changes what is answered from then on: `{ "answers": { "GET /api/issue": … } }`.
     pub after: HashMap<String, Vec<Value>>,
     /// The stream that is open now.
     stream: Option<Sender<Bytes>>,
+    /// The other streams that are open, by method and path. That of one session has its query too:
+    /// `GET /api/event?sessionId=ses_1`. It is open without an answer of its own.
+    others: HashMap<String, Sender<Bytes>>,
     /// Every request, in order.
     pub requests: Vec<Request>,
 }
@@ -80,6 +85,10 @@ fn written(events: &[Value]) -> Frame<Bytes> {
     Frame::data(events.into())
 }
 
+fn changes_answers(brings: &Value) -> bool {
+    brings.get("answers").is_some()
+}
+
 fn answer(value: &Value) -> Response {
     let status = if value["_tag"].is_string() { 409 } else { 200 };
     let text = value.as_str().map_or_else(|| value.to_string(), String::from);
@@ -98,7 +107,9 @@ impl FakeData {
             request.target.project_id.as_deref().unwrap_or_default()
         );
         self.requests.push(request.clone());
-        if route == "GET /api/event" {
+        let asked = format!("{} {}", request.method, request.path);
+        let is_events = route == "GET /api/event";
+        if is_events && asked == route {
             return match self.streams.pop_front() {
                 Some(Stream::Events { events, open }) => {
                     let (mut stream, body) = Channel::new(WAITING);
@@ -110,15 +121,41 @@ impl FakeData {
                 None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
             };
         }
-        let asked = format!("{} {}", request.method, request.path);
         let calls = [&asked, &project, &environment, &route];
-        if let Some(events) = calls.iter().find_map(|call| self.after.get(*call))
-            && let Some(stream) = &mut self.stream
+        let brings = calls.iter().find_map(|call| self.after.get(*call));
+        let (changes, events) = brings
+            .into_iter()
+            .flatten()
+            .cloned()
+            .partition::<Vec<_>, _>(changes_answers);
+        for (call, answer) in changes
+            .iter()
+            .filter_map(|change| change["answers"].as_object())
+            .flatten()
         {
-            stream.try_send(written(events)).ok();
+            self.answers.insert(call.clone(), answer.clone());
+        }
+        if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
+            stream.try_send(written(&events)).ok();
+        }
+        for event in &events {
+            // The stream of its session has it too.
+            let id = event["data"]["sessionId"].as_str().unwrap_or_default();
+            if let Some(stream) = self.others.get_mut(&format!("GET /api/event?sessionId={id}")) {
+                stream.try_send(written(std::slice::from_ref(event))).ok();
+            }
         }
         let known = calls.iter().find_map(|call| self.answers.get(*call));
-        match known.or(self.otherwise.as_ref()) {
+        let route = if is_events { asked } else { route };
+        // A comment, which nobody hears.
+        let quiet = Value::from(": keepalive\n\n");
+        match known.or(is_events.then_some(&quiet)).or(self.otherwise.as_ref()) {
+            Some(Value::String(text)) if is_events || text.starts_with("data: ") => {
+                let (mut stream, body) = Channel::new(WAITING);
+                stream.try_send(Frame::data(text.clone().into())).ok();
+                self.others.insert(route, stream);
+                Ok(response(200, body))
+            }
             Some(known) => Ok(answer(known)),
             None => panic!(
                 "the played vibestd has no answer to {} {} for {:?}",
@@ -146,6 +183,13 @@ impl FakeVibestd {
             reason = "a call without an answer left it poisoned: that is the fault to show"
         )]
         self.0.lock().unwrap()
+    }
+
+    /// Sends one more thing on the open stream of a method and path.
+    pub fn stream(&self, of: &str, value: &Value) {
+        if let Some(stream) = self.data().others.get_mut(of) {
+            stream.try_send(written(std::slice::from_ref(value))).ok();
+        }
     }
 
     /// The requests of one method and path, such as `GET /api/issue`.
@@ -219,7 +263,7 @@ impl FakeVibestd {
         let after = fixture["after"].as_object().into_iter().flatten();
         let after = after.map(|(call, events)| {
             let events = events.as_array().cloned().unwrap_or_default();
-            for event in &events {
+            for event in events.iter().filter(|event| !changes_answers(event)) {
                 if let Err(why) = serde_json::from_value::<Event>(event.clone()) {
                     panic!("what comes after {call} is no event: {why}: {event}");
                 }
@@ -336,7 +380,7 @@ mod tests {
         }}));
         let client = vibestd.client();
         client.usage_list(&target).await.unwrap();
-        client.harness_models(&target, "pi").await.unwrap();
+        client.harness_models(&target, "pi", None).await.unwrap();
         let choice = json!({ "harness": "pi", "provider": "demo", "model": "test" });
         let input = serde_json::from_value(choice.clone()).unwrap();
         let error = client.session_handoff(&target, session, &input).await.unwrap_err();

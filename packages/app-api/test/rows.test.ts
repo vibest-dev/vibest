@@ -179,6 +179,32 @@ describe("the lines of a turn", () => {
     expect(rows.at(-1)!.line).toMatchObject({ type: "ended", answer: "I can see it.\n\nDone." })
   })
 
+  it("says why a command failed that left nothing else in the conversation", () => {
+    const why = "Nothing to compact (session too small)"
+
+    const data: Transcript.Idle = {
+      outcome: "failed",
+      error: { message: why },
+      allocatedAt: 20_000,
+      endedAt: 20_100,
+      files: [],
+      commands: { total: 0, failed: 0 },
+    }
+
+    const turns = turnsOf(
+      [
+        message("m", "user", [text("Go")], { executionId: 1 }),
+        message("a", "assistant", [text("Done.")], { executionId: 1 }),
+        ended(20_000),
+        message("idle:2", "system", [{ type: "data-vibest-idle", data }], { executionId: 2 }),
+      ],
+      false,
+    )
+
+    expect(turns).toHaveLength(2)
+    expect(turnRows(turns[1]!, NONE)[0]).toMatchObject({ key: "turn-2/failed", line: { type: "failed", why } })
+  })
+
   it("says no time for less than a second", () => {
     expect(turnRows(turn([tool("s1", "command", "ls")], ended(900)), NONE)[1]!.line).toMatchObject({
       type: "worked",

@@ -15,6 +15,7 @@ appId: dev.vibest.mobile
       TEXT: Right now please
 - tapOn: Send the waiting message now
 - waitForAnimationToEnd
+- assertVisible: "Right now please.*"
 - takeScreenshot: ${WHO}-steered
 - extendedWaitUntil:
     visible: "Understood: .Right now please.*"

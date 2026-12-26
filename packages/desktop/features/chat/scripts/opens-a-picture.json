@@ -1,0 +1,130 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:2",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "It stands in the middle now."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The logo is off centre. Fix it.",
+                "sender": {
+                  "type": "user"
+                },
+                "files": [
+                  {
+                    "type": "file",
+                    "mediaType": "image/svg+xml",
+                    "filename": "logo.svg",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "c41:1",
+                        "size": 200
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A0": {
+      "data": {
+        "id": "c41:0",
+        "role": "user",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999900000,
+          "executionId": 4,
+          "delivered": [
+            {
+              "messageId": 7,
+              "text": "The logo is off centre. Fix it.",
+              "sender": {
+                "type": "user"
+              },
+              "files": [
+                {
+                  "type": "file",
+                  "mediaType": "image/svg+xml",
+                  "filename": "logo.svg",
+                  "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "c41:1",
+                      "size": 200
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "parts": []
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-picture-c41:1",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "image-preview-zoom-in",
+      "wait_s": 2
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"image-preview-zoom-level\")"]
+}

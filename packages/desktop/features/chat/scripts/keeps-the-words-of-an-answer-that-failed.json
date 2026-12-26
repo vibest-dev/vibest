@@ -1,0 +1,75 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "data": [
+        {
+          "id": "req_1",
+          "action": "command",
+          "title": "Run the retry test",
+          "detail": "pnpm test retry",
+          "facts": [],
+          "always": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission/req_1/reply": {
+      "_tag": "SessionNotFound",
+      "message": "The session has ended"
+    }
+  },
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "blocked",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Only the first"
+    },
+    {
+      "t": 2.4,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"textbox\" and .text == \"Only the first\")",
+    "any(.elements[]; (.text // \"\") | contains(\"The session has ended\"))"
+  ]
+}

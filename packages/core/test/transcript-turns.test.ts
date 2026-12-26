@@ -206,6 +206,75 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a command that failed, which leaves no message, ends with its reason, after the turn before it", () =>
+    Effect.gen(function* () {
+      const { store, list, execution: first } = yield* start
+      say("user", 100_500, text("Fix the test"))
+      say("assistant", 101_000, text("Done."))
+      yield* TestClock.setTime(110_000)
+      yield* store.closeExecution(S, first, "completed")
+      const { execution: compact } = yield* store.startExecution(S, 120_000)
+      yield* store.acceptExecution(S, compact)
+
+      const before = yield* list()
+      yield* TestClock.setTime(121_000)
+      const message = "Nothing to compact (session too small)"
+      yield* store.closeExecution(S, compact, "failed", { failure: { message } })
+      const after = yield* list({ cursor: before.cursor.previous })
+      assert.deepStrictEqual(after.messages, [
+        ...before.messages,
+        {
+          id: `idle:${compact}`,
+          role: "system",
+          metadata: { harness: "pi", executionId: compact, time: 121_000 },
+          parts: [
+            {
+              type: "data-vibest-idle",
+              data: {
+                outcome: "failed",
+                error: { message },
+                allocatedAt: 120_000,
+                endedAt: 121_000,
+                files: [],
+                commands: { total: 0, failed: 0 },
+              },
+            },
+          ],
+        },
+      ])
+
+      const { execution: next } = yield* store.startExecution(S, 130_000)
+      say("user", 130_500, text("Then push"))
+      say("assistant", 131_000, text("Pushed."))
+      const whole = yield* list()
+      assert.deepStrictEqual(whole.messages.slice(0, 4), after.messages)
+      assert.deepStrictEqual(turnsIn(whole), [first, first, next, next])
+
+      const last = yield* list({ limit: 2 })
+      assert.deepStrictEqual(last.messages, whole.messages.slice(-2))
+      assert.deepStrictEqual((yield* list({ cursor: last.cursor.next })).messages, after.messages)
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("the conversation lacks a message the running turn was handed until its record has it", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, send, deliver } = yield* start
+      const task = (yield* inbox.untakenTask(S))!
+      const steer = yield* send("Also the docs")
+      yield* deliver([task.id, steer.id])
+      const lacks = transcript.lacks(S, [task.id, steer.id])
+
+      disk.hasRecord = false
+      assert.deepStrictEqual(yield* lacks, [task.id, steer.id])
+      disk.hasRecord = true
+      say("user", 100_500, text("Fix the test"))
+      say("assistant", 101_000, command("t1"))
+      assert.deepStrictEqual(yield* lacks, [steer.id])
+      say("user", 150_000, text("Also the docs"))
+      assert.deepStrictEqual(yield* lacks, [])
+    }).pipe(Effect.ensuring(Effect.sync(() => (disk.hasRecord = true))), Effect.provide(layer)),
+  )
+
   it.effect(
     "a turn that ends in the second it began has its messages, though their time is rounded up past its end",
     () =>

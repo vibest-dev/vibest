@@ -28,8 +28,8 @@
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
       "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?after=c41%3A4096": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message?cursor=newer%3Ac41%3A4096": {
+      "data": [
         {
           "id": "c41:5020",
           "role": "assistant",
@@ -58,24 +58,40 @@
               }
             }
           ]
-        }
-      ],
-      "turns": [],
-      "waiting": [
-        {
-          "messageId": 9,
-          "text": "Then open a pull request."
         },
         {
-          "messageId": 10,
-          "text": "Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14"
+          "id": "c41:4096",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
         }
       ],
       "cursor": {
-        "before": null,
-        "after": "c41:4096"
-      },
-      "replaced": false
+        "previous": "newer:c41:4096",
+        "next": null
+      }
     }
   },
   "events": [
@@ -124,5 +140,48 @@
   "expect": [
     "any(.elements[]; .text == \"Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14\" and .role != \"textbox\")",
     "any(.elements[]; .key == \"pull-next\" and .label == \"The agent is at it…\" and .disabled)"
-  ]
+  ],
+  "after": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [
+              {
+                "id": 9,
+                "type": "user",
+                "payload": {
+                  "text": "Then open a pull request.",
+                  "files": []
+                },
+                "delivery": "steer",
+                "sender": {
+                  "type": "user"
+                },
+                "time": {
+                  "created": 1799999930000
+                }
+              },
+              {
+                "id": 10,
+                "type": "user",
+                "payload": {
+                  "text": "Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14",
+                  "files": []
+                },
+                "delivery": "steer",
+                "sender": {
+                  "type": "user"
+                },
+                "time": {
+                  "created": 1799999930000
+                }
+              }
+            ],
+            "cursor": {}
+          }
+        }
+      }
+    ]
+  }
 }
