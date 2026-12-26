@@ -3910,6 +3910,16 @@
               }
             }
           },
+          "413": {
+            "description": "FilesTooLarge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesTooLargeEncoded"
+                }
+              }
+            }
+          },
           "415": {
             "description": "UnsupportedMediaType",
             "content": {
@@ -47210,6 +47220,17 @@
               }
             ]
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of a new session; without it vibest names it after its folder. A reopened one keeps its name"
+          },
           "prompt": {
             "anyOf": [
               {
@@ -47220,6 +47241,35 @@
               }
             ],
             "description": "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string",
+                      "format": "byte",
+                      "contentEncoding": "base64"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Files and pictures of the person, their content whole as base64, 25 MiB together: vibest puts them into the session's files folder and names their paths after the text"
           }
         },
         "additionalProperties": false
