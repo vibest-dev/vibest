@@ -10,7 +10,7 @@ vibest --version
 # The models of OpenCode's own configuration were missing from vibest's list once.
 models() {
   echo "== $1 $(date -u +%T)"
-  (cd "$HOME/shop" && opencode models --standalone | sort | head -40; echo "-- vibest"; vibest api harness.models --harness-id opencode | jq -c '[.listedAt, (.data | length), [.data[] | [.provider, .modelId]][0:14]]')
+  (cd "$HOME/shop" && opencode models --standalone | sort | head -40; echo "-- vibest"; vibest api harness.models --harness opencode | jq -c '[(.data | length), [.data[] | [.provider, .modelId]][0:14]]')
 } >> "$OUT/opencode-models.txt" 2>&1
 models "after the start"
 
