@@ -1,5 +1,8 @@
 packages/server/src/codemode/vibest-api-tools.ts
   s_4e5a1fd5782d95::t_2235f6b5b8274b 265-268,271,303,314-317
+  s_4e5a1fd5782d95::t_845f26b5f03be5 303,314-317
+  s_4e5a1fd5782d95::t_6b96473914ff9b 265-267,271
+  s_4e5a1fd5782d95::t_f574cea1c074e1 268
 ---
 {
   "schema_version": "authorship/3.0.0",
