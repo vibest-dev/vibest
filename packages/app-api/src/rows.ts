@@ -209,7 +209,8 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
     rows.push({ key: `${turn.id}/failed`, inside: false, line: { type: "failed", why: turn.failure } })
 
   const well = outcome === "done" || outcome === "continued"
-  const says = folds || (well && answer === "") ? null : wentOf(turn, took)
+  const nothingToSay = well ? answer === "" : turn.failure !== null && took === null
+  const says = folds || nothingToSay ? null : wentOf(turn, took)
 
   if (over && (says !== null || answer !== "" || result.files > 0))
     rows.push({

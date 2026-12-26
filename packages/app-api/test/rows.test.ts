@@ -202,7 +202,7 @@ describe("the lines of a turn", () => {
     )
 
     expect(turns).toHaveLength(2)
-    expect(turnRows(turns[1]!, NONE)[0]).toMatchObject({ key: "turn-2/failed", line: { type: "failed", why } })
+    expect(turnRows(turns[1]!, NONE)).toEqual([{ key: "turn-2/failed", inside: false, line: { type: "failed", why } }])
   })
 
   it("says no time for less than a second", () => {
