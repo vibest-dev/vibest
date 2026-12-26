@@ -70,6 +70,7 @@ const agy: LoadedHarness = {
 
 const pi: LoadedHarness = {
   ...PI,
+  id: Harness.Id.make("pi"),
   transcript: { ...piReader(fileSystem), file: () => Effect.succeed(FILE) },
 }
 
