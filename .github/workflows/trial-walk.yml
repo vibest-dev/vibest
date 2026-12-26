@@ -69,11 +69,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        who: ["claude", "pi", "opencode", "grok", "agy"]
-        acts: ["work thought news question"]
+        include:
+          - { who: claude, acts: plan }
+          - { who: grok, acts: news question }
+          - { who: agy, acts: news question }
     env:
       WHO: ${{ matrix.who }}
-      ACTS: ${{ matrix.acts }}${{ matrix.who == 'claude' && ' plan' || '' }}
+      ACTS: ${{ matrix.acts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

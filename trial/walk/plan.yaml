@@ -31,6 +31,9 @@ appId: dev.vibest.mobile
     timeout: 4000
     optional: true
 - takeScreenshot: ${WHO}-plan-group-later
+# The arrow stands over the middle of the line.
+- tapOn: Jump to the end
+- waitForAnimationToEnd
 - tapOn: "Plan( · .*)?"
 - extendedWaitUntil:
     visible: ".*Keep the session of the payment.*"

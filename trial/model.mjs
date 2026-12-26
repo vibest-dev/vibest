@@ -614,12 +614,16 @@ const atComputer = async ({ act, session, text }) => {
       case "pair": {
         // The second comes while the agent is busy with the first, and waits.
         const [first, second] = text.split("|")
-        await cli("send", session, "--", first)
-        for (let n = 0; n < 50; n++) {
-          const { data } = JSON.parse(await cli("ls"))
-          if (data.find((each) => each.sessionId === session)?.state === "running") break
-          await sleep(100)
+        const until = async (runs) => {
+          for (let n = 0; n < 300; n++) {
+            const { data } = JSON.parse(await cli("ls"))
+            if ((data.find((each) => each.sessionId === session)?.state === "running") === runs) return
+            await sleep(100)
+          }
         }
+        await until(false)
+        await cli("send", session, "--", first)
+        await until(true)
         return cli("send", session, "--", second)
       }
       case "stop":
