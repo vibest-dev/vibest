@@ -30,6 +30,30 @@ impl Store {
             .into_iter()
             .flat_map(|list| list.entries())
     }
+    /// The project's sidebar is independent of how its panels happen to be split.
+    pub fn group_rows(&self, project: &str) -> Vec<&TabEntry> {
+        let order = self
+            .kept::<Vec<String>>(&format!("groupOrder-{project}"))
+            .unwrap_or_default();
+        let mut rows: Vec<_> = self
+            .all_tabs(project)
+            .filter(|tab| match tab {
+                TabEntry::Session { top_level, .. } => {
+                    *top_level && !self.session_at(&tab.key()).is_some_and(Session::is_helper)
+                }
+                TabEntry::Terminal { .. } => true,
+            })
+            .collect();
+        rows.sort_by_cached_key(|tab| {
+            let key = tab.key();
+            (
+                matches!(tab, TabEntry::Terminal { .. }),
+                order.iter().position(|used| used == &key).unwrap_or(usize::MAX),
+            )
+        });
+        rows
+    }
+
     pub fn row_of(&self, project: &str, key: &str) -> Option<&str> {
         self.tabs.by_project.get(project)?.place(key)
     }
@@ -161,6 +185,17 @@ impl Store {
             self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
         }
     }
+    pub fn close_terminal_panel(&mut self, project: &str, id: &str) {
+        if let Some(list) = self.tabs.by_project.get_mut(project)
+            && list.layout.tree.is_split()
+        {
+            list.close_panel(id);
+            self.open(Page::Project(project.into()));
+        } else {
+            self.take_out_project(project);
+        }
+    }
+
     pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
             list.layout.drop_on(moved, target, side);

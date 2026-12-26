@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::session_key;
-use crate::places::{Places, Row, Tab};
+use crate::places::{Places, Row, Tab, TabDrop};
 use crate::split_layout::{Side, SplitLayout, environment_of, terminal_of};
 
 pub const PROJECT_TABS_MAX: usize = 12;
@@ -273,11 +273,31 @@ impl ProjectTabList {
             self.layout.focused_mut().choose(key);
         }
     }
+    /// A saved row still holds its other tabs for older clients. They are sidebar choices here, not tied to a panel.
     fn select(&mut self, key: String) {
+        if let Some(from) = self.place(&key)
+            && from != self.layout.tree.focused()
+            && let Some(tab) = self.layout.places[from].tabs.iter().find(|tab| tab.key() == key)
+            && self.layout.places[from].current() != Some(tab)
+        {
+            let (tab, target) = (tab.clone(), self.layout.tree.focused().to_owned());
+            self.layout
+                .move_tab(&tab, &target, TabDrop::Row(self.layout.focused().tabs.len()));
+        }
         self.reveal(&key);
         self.mru.retain(|used| *used != key);
         self.mru.insert(0, key);
     }
+    /// Closing a panel changes only the layout. Even its hidden tabs must survive going back to the old client.
+    pub fn close_panel(&mut self, id: &str) {
+        if self.layout.tree.is_split()
+            && let Some(row) = self.layout.places.remove(id)
+        {
+            self.layout.tree.close(id);
+            self.layout.focused_mut().tabs.extend(row.tabs);
+        }
+    }
+
     fn cap(&mut self, max: usize) {
         while self.entries().count() > max.max(1) {
             let oldest = self
