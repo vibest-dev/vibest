@@ -1,11 +1,12 @@
 import {
   type AnyDurableDefinition,
+  decodePublished,
   decodeRow,
   type DurableEvent,
+  encodeData,
+  type EncodedData,
   type ReadDefinition,
   type ReadEvent,
-  encodeJson,
-  isCurrent,
   type StoredRow,
 } from "@vibest/schema/durable-event-manifest"
 import { Environment } from "@vibest/schema/environment"
@@ -342,7 +343,38 @@ const make = Effect.gen(function* () {
     )
   })
 
-  const writeDurable = (aggregateId: string, created: number, versionedType: string, data: string) =>
+  const ephemeralDecoders = new WeakMap<
+    AnyEphemeralDefinition,
+    ReturnType<typeof Schema.decodeUnknownEffect<AnyEphemeralDefinition>>
+  >()
+
+  const decodeEphemeral = (
+    definition: AnyEphemeralDefinition,
+    payload: {
+      readonly id: string
+      readonly type: string
+      readonly created: number
+      readonly data: Event.Data<AnyEphemeralDefinition>
+    },
+  ) => {
+    let decoder = ephemeralDecoders.get(definition)
+
+    if (decoder === undefined) {
+      decoder = Schema.decodeUnknownEffect(definition)
+      ephemeralDecoders.set(definition, decoder)
+    }
+
+    return decoder(payload)
+  }
+
+  const writeDurable = (
+    definition: AnyDurableDefinition,
+    aggregateId: string,
+    created: number,
+    versionedType: string,
+    encodedObject: EncodedData,
+    encodedJson: string,
+  ) =>
     Effect.gen(function* () {
       const [sequence] = yield* sql<{ seq: number }>`INSERT INTO event_sequence (aggregate_id, seq)
         VALUES (${aggregateId}, 1)
@@ -352,11 +384,9 @@ const make = Effect.gen(function* () {
       const id = yield* eventId(created)
       const seq = sequence!.seq
       yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES (${id}, ${aggregateId}, ${seq}, ${created}, ${versionedType}, ${data})`
+        VALUES (${id}, ${aggregateId}, ${seq}, ${created}, ${versionedType}, ${encodedJson})`
 
-      const event = yield* decodeRow({ id, aggregateId, seq, created, type: versionedType, data })
-
-      if (!isCurrent(event)) return yield* Effect.die(new Error(`Cannot publish historical event ${versionedType}`))
+      const event = yield* decodePublished(definition, { id, aggregateId, seq, created, data: encodedObject })
       yield* projectEvent(event)
 
       return event
@@ -377,7 +407,7 @@ const make = Effect.gen(function* () {
         const created = options?.at ?? (yield* Clock.currentTimeMillis)
         const id = yield* eventId(created)
 
-        const event = yield* Schema.decodeUnknownEffect(definition)({
+        const event = yield* decodeEphemeral(definition, {
           id,
           type: definition.type,
           created,
@@ -401,9 +431,13 @@ const make = Effect.gen(function* () {
           return yield* Effect.die(new Error("publish not from the transaction fiber"))
         const aggregateId = yield* aggregateIdOf(definition, data)
         const created = options?.at ?? (yield* durableNow.pipe(Effect.orDie))
-        const encoded = yield* encodeJson(definition, data).pipe(Effect.orDie)
+        const [encodedObject, encodedJson] = yield* encodeData(definition, data).pipe(Effect.orDie)
         const versioned = Event.versionedType(definition.type, definition.durable.version)
-        const event = yield* writeDurable(aggregateId, created, versioned, encoded).pipe(Effect.orDie)
+
+        const event = yield* writeDurable(definition, aggregateId, created, versioned, encodedObject, encodedJson).pipe(
+          Effect.orDie,
+        )
+
         buffer.events.push(event)
 
         return event
