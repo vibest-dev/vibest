@@ -1,13 +1,18 @@
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 
+import { Integrations } from "@vibest/core/integration/integration"
+import { Mcp as CoreMcp } from "@vibest/core/mcp"
+import { Provider } from "@vibest/core/provider/provider"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Deferred, Effect, Layer } from "effect"
 import { describe, expect, it } from "vitest"
 
+import { McpCredential } from "../src/credential.ts"
 import * as McpOAuthCallbackNode from "../src/oauth-callback.node.ts"
 import { McpOAuthCallback } from "../src/oauth-callback.ts"
 import { McpOAuth } from "../src/oauth.ts"
+import { McpService } from "../src/service.ts"
 import { testMcpEnv, withTempDirAsync } from "./support.ts"
 
 const fakeAuthorizationServer = async () => {
@@ -136,6 +141,68 @@ describe("the OAuth loopback callback", () => {
 
         expect(signedIn.access).toBe("loopback-access")
         expect(as.tokenBodies.at(-1)).toContain("code=code-7")
+      } finally {
+        as.server.close()
+      }
+    })
+  })
+
+  it("releases a fixed callback port when sign-in is cancelled so the next attempt binds it", async () => {
+    await withTempDirAsync("vibest-mcp-cancel-port-", async (vibestHome) => {
+      const as = await fakeAuthorizationServer()
+      const probe = http.createServer()
+      await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve))
+      const port = (probe.address() as AddressInfo).port
+      await new Promise<void>((resolve) => probe.close(() => resolve()))
+
+      try {
+        const noProvider = Layer.succeed(
+          Provider.Service,
+          Provider.Service.of({ configured: Effect.succeed({}), definitions: Effect.succeed([]) }),
+        )
+
+        const base = Layer.merge(testMcpEnv(vibestHome), McpOAuthCallbackNode.layer)
+        const integrationsLayer = Integrations.layer.pipe(Layer.provide(Layer.merge(base, noProvider)))
+        const env = McpService.layer().pipe(Layer.provideMerge(Layer.merge(base, integrationsLayer)))
+
+        await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const mcp = yield* CoreMcp.Service
+              const integrations = yield* Integrations.Service
+              const serverUrl = `${as.base}/mcp`
+
+              yield* mcp.add("fixed-port", {
+                type: "remote",
+                url: serverUrl,
+                oauth: {
+                  authServerMetadataUrl: `${as.base}/.well-known/oauth-authorization-server`,
+                  callbackPort: port,
+                },
+              })
+
+              const integrationId = McpCredential.integrationID("fixed-port", serverUrl)
+              const first = yield* integrations.oauth.connect(integrationId)
+              expect(new URL(first.url).searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${port}/callback`)
+
+              yield* integrations.oauth.cancel({ integrationId, attemptId: first.attemptID })
+
+              const second = yield* integrations.oauth.connect(integrationId)
+              const secondAuth = new URL(second.url)
+              expect(secondAuth.searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${port}/callback`)
+
+              const state = secondAuth.searchParams.get("state")
+
+              const response = yield* Effect.promise(() =>
+                fetch(`http://127.0.0.1:${port}/callback?state=${encodeURIComponent(state ?? "")}&code=code-second`),
+              )
+
+              expect(response.status).toBe(200)
+            }),
+          ).pipe(Effect.provide(env)),
+        )
+
+        expect(as.tokenBodies.at(-1)).toContain("code=code-second")
       } finally {
         as.server.close()
       }

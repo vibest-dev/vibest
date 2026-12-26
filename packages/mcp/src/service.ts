@@ -113,8 +113,8 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const authorize = (name: string, config: McpSchema.RemoteServerConfig) =>
     Effect.promise(() => import("./oauth.ts")).pipe(
-      Effect.flatMap(({ McpOAuth }) => McpOAuth.makeAuthorizer().pipe(Effect.flatMap((run) => run(name, config)))),
-      Effect.provideContext(oauthServices),
+      Effect.flatMap(({ McpOAuth }) => McpOAuth.makeAuthorizer().pipe(Effect.provideContext(oauthServices))),
+      Effect.flatMap((run) => run(name, config)),
     )
 
   const servers = yield* Scope.fork(root, "parallel")
