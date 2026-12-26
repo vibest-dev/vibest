@@ -35,7 +35,7 @@ pub const SECTION: TextStyle = TextStyle::new(13.0, SEMIBOLD).lh(18.0);
 pub const SECTION_MEDIUM: TextStyle = TextStyle::new(13.0, MEDIUM).lh(18.0);
 /// What an agent asks the person, which a page is about, and the text under it.
 pub const QUESTION: TextStyle = TextStyle::new(25.0, SEMIBOLD).lh(34.0);
-pub const READING: TextStyle = TextStyle::new(15.0, REGULAR).lh(26.0);
+pub const READING: TextStyle = TEXT_SM_PROSE;
 /// Code within a text.
 pub const CODE: TextStyle = TextStyle::new(13.0, REGULAR).lh(18.0).mono();
 
