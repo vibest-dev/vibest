@@ -118,7 +118,7 @@ const isOpen = (part: T.Part) => part.type === "dynamic-tool" && part.state === 
 const refOf = (part: T.Part) => {
   if (part.type === "dynamic-tool") return part.callProviderMetadata.vibest.ref
 
-  return part.type === "file" || part.type === "reasoning" ? part.providerMetadata.vibest.ref : undefined
+  return part.type === "file" ? part.providerMetadata.vibest.ref : undefined
 }
 
 const turnsOf = (messages: ReadonlyArray<T.Message>) =>
