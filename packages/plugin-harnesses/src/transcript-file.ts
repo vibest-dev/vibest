@@ -79,7 +79,7 @@ export const openLines =
       const start = Math.max(floor, read.from - size)
 
       return Effect.flatMap(bytesOf(start, read.from - start), (bytes) => {
-        const cut = start === floor ? 0 : bytes.indexOf(NEWLINE) + 1
+        const cut = start === floor ? 0 : bytes.subarray(0, -1).indexOf(NEWLINE) + 1
 
         if (cut === 0 && start !== floor) return earlier(read, size * 2, floor)
         const from = start + cut

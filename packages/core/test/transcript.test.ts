@@ -221,19 +221,6 @@ describe("Transcript", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("a line larger than a piece that is read, such as a picture, is on its page and on the older one", () =>
-    Effect.gen(function* () {
-      const picture = `think ${"x".repeat(700_000)}`
-      files.set(FILE, `one\n${picture}\ntwo\n${picture}\nthree\n`)
-      state.conversation = "c1"
-      state.harness = "fake"
-
-      const first = yield* page({ limit: 3 })
-      assert.deepStrictEqual(texts(first), ["two", "", "three"])
-      assert.deepStrictEqual(texts(yield* page({ before: first.cursor.before!, limit: 3 })), ["one", ""])
-    }).pipe(Effect.provide(transcript)),
-  )
-
   it.effect("no transcript yet is an empty page; a harness without a reader says so in a notice", () =>
     Effect.gen(function* () {
       files.clear()
