@@ -388,11 +388,18 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const loose = await ready("loose")
-        await git(w, loose.worktree, "commit", "-q", "--allow-empty", "-m", "loose")
+
+        const old = await w.run(loose.worktree, ["git", "commit", "-q", "--allow-empty", "-m", "loose"], {
+          env: { GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z" },
+        })
+
+        expect(old.code === 0, old.stderr)
         const head = await git(w, loose.worktree, "rev-parse", "HEAD")
+        const looseRef = `refs/vibest/${loose.id}`
         const looseOut = await archive(w, p, loose.id)
         expect(
-          looseOut.worktree === "removed" && (await git(w, p.repo, "rev-parse", `refs/vibest/${loose.id}`)) === head,
+          looseOut.worktree === "removed" &&
+            looseOut.reasons.includes(`unsaved files are in ${looseRef}, kept for 90 days`),
           `commits on no branch: ${JSON.stringify(looseOut)}`,
         )
 
@@ -406,6 +413,11 @@ const checks: ReadonlyArray<Check> = [
           `a branch: ${JSON.stringify(branchedOut)}`,
         )
         expect((await git(w, p.repo, "rev-parse", "s6/branched")) === commit, "the branch lost its commit")
+        expect(
+          (await git(w, p.repo, "rev-parse", `${looseRef}^`)) === head,
+          "the next archive lost the old detached commit",
+        )
+        await git(w, p.repo, "diff", "--exit-code", head, looseRef)
 
         const asked = await ready("asked")
         const askedOut = await archive(w, p, asked.id, "--keep-worktree")

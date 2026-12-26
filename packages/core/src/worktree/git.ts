@@ -384,7 +384,7 @@ export const layer = Layer.effect(
           const ref = dirty || !(yield* containingBranch(worktree)) ? `refs/vibest/${sessionId}` : undefined
 
           if (ref) {
-            const commit = dirty ? yield* snapshot(worktree, sessionId) : "HEAD"
+            const commit = yield* snapshot(worktree, sessionId)
             yield* git(worktree, ...noHooks, "update-ref", "--no-deref", ref, commit)
           }
 
@@ -394,7 +394,7 @@ export const layer = Layer.effect(
           for (const line of refs.split("\n")) {
             const [date, name] = line.split(" ")
 
-            if (name && name !== ref && Number(date) * 1000 < cutoff)
+            if (name && Number(date) * 1000 < cutoff)
               yield* git(root, ...noHooks, "update-ref", "--no-deref", "-d", name)
           }
 

@@ -210,11 +210,14 @@ it.effect("archive protects a nested repository and removes only refs older than
     const day = 86400
     yield* TestClock.setTime(100 * day * 1000)
     let nested = true
+    let dirty = true
 
     const { spawner, calls } = FakeSpawner.make(({ args, env }) => {
       if (args.includes("--git-common-dir")) return { stdout: root }
 
-      if (args.includes("status")) return { stdout: "?? new\n" }
+      if (args.includes("status")) return { stdout: dirty ? "?? new\n" : "" }
+
+      if (args.includes("--contains")) return {}
 
       if (args.includes("for-each-ref"))
         return { stdout: `${9 * day} refs/vibest/old\n${11 * day} refs/vibest/recent\n` }
@@ -255,6 +258,15 @@ it.effect("archive protects a nested repository and removes only refs older than
       ],
     )
     assert.includeMembers([...calls.at(-1)!.args], ["worktree", "remove", "--force"])
+
+    dirty = false
+    assert.strictEqual(yield* git.archiveWorktree(root, `${root}/loose`, "ses_loose"), "refs/vibest/ses_loose")
+    assert.lengthOf(
+      calls.filter(({ args }) => args.includes("commit-tree")),
+      2,
+    )
+    assert.strictEqual(calls.find(({ args }) => args.includes("refs/vibest/ses_loose"))?.args.at(-1), "commit")
+    assert.isFalse(calls.at(-1)!.args.includes("--force"))
   }).pipe(Effect.provide(files)),
 )
 

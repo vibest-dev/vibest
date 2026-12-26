@@ -141,8 +141,8 @@ and the shell that started it have up to 10 seconds to exit. `--keep-worktree` k
 Before removal, Vibest saves changed, deleted and new files in a local commit on top of `HEAD` under
 `refs/vibest/<session id>` in each affected repository. It uses a temporary index, skips ignored files, runs no
 hooks and does not sign. A branch preserves its commits even if they have not been pushed. If only detached commits
-are at risk, the ref points to `HEAD` itself. Restore the files with `git worktree add <folder> refs/vibest/<session id>`.
-Each archive clears saved refs whose commits are older than 90 days.
+are at risk, Vibest makes an empty commit on top of `HEAD` so the 90 days start at archive time. Each archive clears
+saved refs whose snapshots are older than 90 days. Restore the files with `git worktree add <folder> refs/vibest/<session id>`.
 
 Archive names the ref or the reason it kept the directory, including a nested Git repository or a failed save.
 The session does not come back. Archiving it again retries saving and removing any worktree it kept.
