@@ -27,9 +27,27 @@ pub enum FormWhenValue {
     String(String),
 }
 
+/// `Form.Value`: what the person gives for a field; a list for one that takes several.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FormValue {
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Strings(Vec<String>),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_form_values() {
+        let values: Vec<FormValue> = serde_json::from_str(r#"["A", ["A", "B"], true]"#).unwrap();
+        assert_eq!(values[0], FormValue::String("A".into()));
+        assert_eq!(values[1], FormValue::Strings(vec!["A".into(), "B".into()]));
+        assert_eq!(values[2], FormValue::Bool(true));
+    }
 
     #[test]
     fn decodes_form_when_samples() {

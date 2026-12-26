@@ -328,13 +328,13 @@ describe("the event stream", () => {
   )
 
   test(
-    "every accepted hook report says the session's transcript changed, a tool call the guard does not check and another conversation too",
+    "every accepted hook report says the session's messages changed, a tool call the guard does not check and another conversation too",
     Effect.gen(function* () {
       const { repo, entryId } = yield* withEntry
       const events = yield* Queue.unbounded<WatchEvent>()
       const raw = yield* client
       const c = yield* asCli(raw, repo)
-      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.transcript.changed"] } }).pipe(
+      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.message.updated"] } }).pipe(
         Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
         Effect.forkScoped,
       )
@@ -347,19 +347,19 @@ describe("the event stream", () => {
         { ...protocolHeaders(), "vibest-session-id": entryId },
       )
       const changed = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(changed, { type: "session.transcript.changed", data: { sessionId: entryId } })
+      assert.deepInclude(changed, { type: "session.message.updated", data: { sessionId: entryId } })
       yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": entryId,
       })
       const unchecked = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(unchecked, { type: "session.transcript.changed", data: { sessionId: entryId } })
+      assert.deepInclude(unchecked, { type: "session.message.updated", data: { sessionId: entryId } })
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { harnessSessionId: "another" } }),
         { ...protocolHeaders(), "vibest-session-id": entryId },
       )
       const another = yield* Queue.take(events).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(another, { type: "session.transcript.changed", data: { sessionId: entryId } })
+      assert.deepInclude(another, { type: "session.message.updated", data: { sessionId: entryId } })
     }),
   )
 

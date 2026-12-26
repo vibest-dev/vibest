@@ -2468,8 +2468,6 @@ func (v ForbiddenEncoded) MarshalJSON() ([]byte, error) {
 
 type FormAnswer = map[string]FormValue
 
-type FormAnswer_1 = map[string]FormValue
-
 type FormBooleanField struct {
 	Key         string     `json:"key"`
 	Title       *string    `json:"title,omitzero"`
@@ -6530,7 +6528,7 @@ func (v SessionFormPage) MarshalJSON() ([]byte, error) {
 }
 
 type SessionFormReply struct {
-	Answer FormAnswer `json:"answer"`
+	Answer json.RawMessage `json:"answer"`
 }
 
 func (v SessionFormReply) MarshalJSON() ([]byte, error) {
@@ -7522,20 +7520,6 @@ func (v SessionPermissionDecision) union() union {
 }
 
 func (v *SessionPermissionDecision) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionPermissionDecision_1 string
-
-const SessionPermissionDecision_1Once SessionPermissionDecision_1 = "once"
-const SessionPermissionDecision_1Always SessionPermissionDecision_1 = "always"
-const SessionPermissionDecision_1Reject SessionPermissionDecision_1 = "reject"
-
-func (v SessionPermissionDecision_1) union() union {
-	return union{variants: []string{"once", "always", "reject"}}
-}
-
-func (v *SessionPermissionDecision_1) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
@@ -8726,9 +8710,9 @@ func (v EventSubscribeEventPermissionAskedData) MarshalJSON() ([]byte, error) {
 }
 
 type EventSubscribeEventPermissionRepliedData struct {
-	SessionId string                       `json:"sessionId"`
-	RequestId string                       `json:"requestId"`
-	Reply     *SessionPermissionDecision_1 `json:"reply,omitzero"`
+	SessionId string          `json:"sessionId"`
+	RequestId string          `json:"requestId"`
+	Reply     json.RawMessage `json:"reply,omitzero"`
 }
 
 func (v EventSubscribeEventPermissionRepliedData) MarshalJSON() ([]byte, error) {
@@ -8745,9 +8729,9 @@ func (v EventSubscribeEventFormCreatedData) MarshalJSON() ([]byte, error) {
 }
 
 type EventSubscribeEventFormRepliedData struct {
-	SessionId string       `json:"sessionId"`
-	FormId    string       `json:"formId"`
-	Answer    FormAnswer_1 `json:"answer,omitzero"`
+	SessionId string          `json:"sessionId"`
+	FormId    string          `json:"formId"`
+	Answer    json.RawMessage `json:"answer,omitzero"`
 }
 
 func (v EventSubscribeEventFormRepliedData) MarshalJSON() ([]byte, error) {

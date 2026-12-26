@@ -10,7 +10,10 @@
 use std::{env, fs, path::Path};
 
 /// Schemas typify 0.11 cannot generate, by typify's type name, and the hand-written type used instead.
-const HAND_WRITTEN: &[(&str, &str)] = &[("FormWhen", "crate::manual::FormWhen")];
+const HAND_WRITTEN: &[(&str, &str)] = &[
+    ("FormWhen", "crate::manual::FormWhen"),
+    ("FormValue", "crate::manual::FormValue"),
+];
 
 /// typify 0.11 names the inline schemas inside the members of an anyOf/oneOf after the union, not the member, and
 /// reuses the first type of a name it has seen: every event's `data` would be server.connected's. Moving each inline

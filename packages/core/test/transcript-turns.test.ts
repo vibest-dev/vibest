@@ -176,6 +176,7 @@ describe("Transcript turns", () => {
         assert.deepStrictEqual(yield* look, {
           messages: [],
           turns: [],
+          ends: new Set(),
           waiting: [],
           cursor: { before: null, after: page.cursor.after },
           replaced: false,

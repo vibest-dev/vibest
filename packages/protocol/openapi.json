@@ -29988,7 +29988,14 @@
                                     "type": "string"
                                   },
                                   "reply": {
-                                    "$ref": "#/components/schemas/SessionPermissionDecision_1"
+                                    "allOf": [
+                                      {
+                                        "$ref": "#/components/schemas/SessionPermissionDecision"
+                                      },
+                                      {
+                                        "description": "Absent when the harness's terminal answered, or the agent no longer asks"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -30087,7 +30094,14 @@
                                     "type": "string"
                                   },
                                   "answer": {
-                                    "$ref": "#/components/schemas/Form.Answer_1"
+                                    "allOf": [
+                                      {
+                                        "$ref": "#/components/schemas/Form.Answer"
+                                      },
+                                      {
+                                        "description": "Absent when the harness's terminal answered"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -39085,12 +39099,11 @@
         ],
         "additionalProperties": false
       },
-      "Form.Answer_1": {
+      "Form.Answer": {
         "type": "object",
         "additionalProperties": {
           "$ref": "#/components/schemas/Form.Value"
-        },
-        "description": "Absent when the harness's terminal answered"
+        }
       },
       "Form.Value": {
         "anyOf": [
@@ -39380,14 +39393,13 @@
         ],
         "additionalProperties": false
       },
-      "SessionPermissionDecision_1": {
+      "SessionPermissionDecision": {
         "type": "string",
         "enum": [
           "once",
           "always",
           "reject"
-        ],
-        "description": "Absent when the harness's terminal answered, or the agent no longer asks"
+        ]
       },
       "SessionPermission": {
         "type": "object",
@@ -48027,20 +48039,20 @@
         "type": "object",
         "properties": {
           "answer": {
-            "$ref": "#/components/schemas/Form.Answer"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Form.Answer"
+              },
+              {
+                "description": "For each field answered, by its key: the value of an option or the person's own words"
+              }
+            ]
           }
         },
         "required": [
           "answer"
         ],
         "additionalProperties": false
-      },
-      "Form.Answer": {
-        "type": "object",
-        "additionalProperties": {
-          "$ref": "#/components/schemas/Form.Value"
-        },
-        "description": "For each field answered, by its key: the value of an option or the person's own words"
       },
       "SessionFormPage": {
         "type": "object",
@@ -48119,14 +48131,6 @@
           "decision"
         ],
         "additionalProperties": false
-      },
-      "SessionPermissionDecision": {
-        "type": "string",
-        "enum": [
-          "once",
-          "always",
-          "reject"
-        ]
       },
       "SessionPermissionPage": {
         "type": "object",

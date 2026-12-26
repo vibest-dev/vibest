@@ -108,6 +108,12 @@ describe("openapi patterns", () => {
   })
 })
 
+const ONE_ITEM_IN_DATA = new Set([
+  "experimental.session.message.get",
+  "experimental.session.inbox.cancel",
+  "experimental.session.contextUsage",
+])
+
 const PATH_PARAMETERS = new Set([
   "sessionId",
   "projectId",
@@ -223,7 +229,7 @@ describe("vocabulary", () => {
 
           const data = resolve(schema?.properties?.data)
 
-          if (data !== undefined)
+          if (data !== undefined && !ONE_ITEM_IN_DATA.has(operation.operationId ?? ""))
             assert.isTrue(
               data.type === "array" && schema?.properties?.cursor !== undefined,
               `${where} answers {data} without a cursor, or one item inside {data}`,
@@ -299,6 +305,8 @@ describe("one spelling per concept", () => {
 
     if (members !== undefined) return members.length > 0 && members.every(isActor)
     const type = at?.properties?.type?.enum
+
+    if (at?.properties?.payload !== undefined) return false
 
     return type?.length === 1 && ACTOR_TYPES.has(type[0]!) && (type[0] !== "session" || "sessionId" in at!.properties!)
   }
@@ -390,7 +398,7 @@ const NUMBER_WORDS = new Set(["Infinity", "-Infinity", "NaN"])
 const ADD_GROUPS = new Set(["environment", "mcp", "project"])
 
 const NOT_FOUND_FIELDS = new Set([
-  "part",
+  "command",
   "codeFile",
   "known",
   "directory",

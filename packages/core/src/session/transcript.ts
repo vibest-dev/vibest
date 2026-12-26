@@ -321,6 +321,7 @@ export const layer = Layer.effect(
           return {
             messages: [],
             turns: [],
+            ends: new Set(),
             waiting: queued,
             cursor: { before: null, after: query.after },
             replaced: false,

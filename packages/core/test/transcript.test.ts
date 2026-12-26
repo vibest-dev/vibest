@@ -124,7 +124,7 @@ describe("Transcript", () => {
 
         const only = yield* page()
         reads.length = 0
-        const quiet = { ...only, messages: [], cursor: { before: null, after: "c1:0@7.4" } }
+        const quiet = { ...only, messages: [], ends: new Set(), cursor: { before: null, after: "c1:0@7.4" } }
         assert.deepStrictEqual(yield* page({ after: only.cursor.after! }), quiet)
         assert.deepStrictEqual(reads, [], "the record is not read")
         assert.deepStrictEqual(yield* page({ after: only.messages[0]!.id }), only, "the first message read again")
@@ -233,6 +233,7 @@ describe("Transcript", () => {
       assert.deepStrictEqual(yield* page(), {
         messages: [],
         turns: [],
+        ends: new Set(),
         waiting: [],
         cursor: { before: null, after: null },
         replaced: false,
