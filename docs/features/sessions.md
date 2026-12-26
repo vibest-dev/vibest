@@ -134,11 +134,19 @@ its sessions by their observed status.
 
 ## S6. Archiving
 
-`vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live
+`vibest archive` closes the pane and ends the harness. It removes a Vibest-managed worktree once no other live
 session uses it and the process checks in S27 allow removal. After the pane closes, the recorded harness, its children
-and the shell that started it have up to 10 seconds to exit. Uncommitted changes, commits on no branch or
-`--keep-worktree` keep the worktree. A branch preserves its commits even if they have not been pushed. Archive names
-each reason for keeping a worktree and still finishes; the session does not come back.
+and the shell that started it have up to 10 seconds to exit. `--keep-worktree` keeps the directory.
+
+Before removal, Vibest saves changed, deleted and new files in a local commit on top of `HEAD` under
+`refs/vibest/<session id>` in each affected repository. It uses a temporary index, skips ignored files, runs no
+hooks and does not sign. A branch preserves its commits even if they have not been pushed. If only detached commits
+are at risk, Vibest makes an empty commit on top of `HEAD` so the 90 days start at archive time. Each archive clears
+saved refs whose snapshots are older than 90 days. Restore the files with `git worktree add <folder> refs/vibest/<session id>`.
+
+Archive names the ref or the reason it kept the directory, including a nested Git repository or a failed save.
+The session does not come back. Archiving it again retries saving and removing any worktree it kept.
+
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to

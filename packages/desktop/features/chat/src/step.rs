@@ -165,8 +165,9 @@ impl Drawing<'_> {
         let words = words(step);
         let part = |words: &str, tone| text(words).font(BODY).color(tone).truncate();
         let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { BODY });
-        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted));
-        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink().min_w(0.0));
+        // Where there is no room for all of it, the folder goes before the name is cut.
+        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted).shrink_by(0.0));
+        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink_by(1000.0));
         let strip = Strip {
             key,
             glyph: words.glyph,

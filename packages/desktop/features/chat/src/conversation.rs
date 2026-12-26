@@ -229,6 +229,12 @@ impl Page {
         is_new
     }
 
+    /// Whether the agent works and nothing came after this line: what it thinks there goes on.
+    fn is_last(&self, at: usize) -> bool {
+        let next = self.rows.get(at + 1).map(|row| &row.line);
+        matches!(next, Some(Line::Now(Doing::Works { .. })))
+    }
+
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
         let mut turns = turns(&chat.messages, &chat.turns, works);
@@ -280,8 +286,8 @@ impl Page {
         let mut new: Vec<&mut Row> = new.collect();
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
-                (Line::Writes(words), Line::Item(Item::Text { text, .. }, _)) => text.starts_with(words.trim()),
-                (Line::Thinks, Line::Item(Item::Reasoning { .. }, _)) => true,
+                (Line::Writes(words), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
+                (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
                 _ => false,
             });
             if let Some(at) = became {
@@ -306,7 +312,7 @@ impl Page {
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
-            Line::Item(Item::Step(step), _) => Some(step.part.clone()),
+            Line::Item(Item::Step(step)) => Some(step.part.clone()),
             _ => None,
         });
         let parts: HashSet<String> = parts.chain(self.questions.iter().cloned()).collect();
@@ -323,9 +329,9 @@ impl Page {
     pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
         let rows = self.rows.iter().skip(self.near.start).take(self.near.len());
         let files = rows.flat_map(|row| match &row.line {
-            Line::Item(Item::Message(message), _) => message.files.as_slice(),
-            Line::Item(Item::Files { files, .. }, _) => files,
-            Line::Item(Item::Step(step), _) => &step.files,
+            Line::Item(Item::Message(message)) => message.files.as_slice(),
+            Line::Item(Item::Files { files, .. }) => files,
+            Line::Item(Item::Step(step)) => &step.files,
             _ => &[],
         });
         let files = files.filter(|file| file.is_picture).map(|file| file.part.as_str());
@@ -492,7 +498,7 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
                     .hold_landing_width()
                     .fold_glide(Spring::new(SLOW, 0.0))
                     .fold_feather(FEATHER)
-                    .child(drawing.line(line).w(column))
+                    .child(drawing.line(line, page.is_last(at)).w(column))
             },
         )
         .virtual_rows_version(page.version)
@@ -615,7 +621,10 @@ mod tests {
         let (mut chat, mut page) = (Chat::default(), Page::default());
         let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
         take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
+        page.lay(&chat, &live("The")[..1], works);
+        assert!(page.is_last(1), "it thinks");
         page.lay(&chat, &live("The"), works);
+        assert!(!page.is_last(1), "it thought, as it writes now");
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
         let version = page.version;
         assert!(page.lay(&chat, &live("The wait"), works));
@@ -634,7 +643,7 @@ mod tests {
             page.lay(&chat, live, works);
             assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
         }
-        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }, _) if text.ends_with("seconds.")));
+        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
         page.lay(&chat, &[writing(3, false, "Next")], works);
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
     }
@@ -651,7 +660,7 @@ mod tests {
             Row {
                 key: id.clone(),
                 is_inside: false,
-                line: Line::Item(Item::Files { id, files }, false),
+                line: Line::Item(Item::Files { id, files }),
             }
         };
         let mut page = Page {

@@ -9,7 +9,7 @@ import { listProjectRepositories, workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Processes, validPid } from "../runtime/processes.ts"
 import { agentState, formatTerminal, type Runtime, type Terminal } from "../runtime/registry.ts"
-import { gitState, mainCheckout, removeWorktree } from "../worktree.ts"
+import { gitState, mainCheckout } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { SessionStore } from "./store.ts"
@@ -245,11 +245,8 @@ export const make = Effect.gen(function* () {
           return early
         }
 
-        const removeLinked = (repoRoot: string, path: string) =>
+        const removeLinked = (repoRoot: string, path: string, prefix = "") =>
           Effect.gen(function* () {
-            const state = yield* gitState(path)
-
-            if (!state?.saved) return { stop: false, reason: `worktree kept: ${state?.why ?? "git cannot read it"}` }
             const again = sharing(yield* othersLive)
 
             if (again) {
@@ -258,12 +255,16 @@ export const make = Effect.gen(function* () {
               return { stop: true, reason: again }
             }
 
-            const refused = yield* removeWorktree(repoRoot, path).pipe(
-              Effect.as(undefined),
-              Effect.catchTag("GitError", (e) => Effect.succeed(e.message)),
-            )
+            return yield* git.archiveWorktree(repoRoot, path, id).pipe(
+              Effect.map((ref) => {
+                if (ref) reasons.push(`${prefix}unsaved files are in ${ref}, kept for ${Git.ARCHIVE_DAYS} days`)
 
-            return refused === undefined ? undefined : { stop: false, reason: `worktree kept: git refused: ${refused}` }
+                return undefined
+              }),
+              Effect.catchTag("GitError", (e) =>
+                Effect.succeed({ stop: false, reason: `worktree kept: git refused: ${e.message}` }),
+              ),
+            )
           })
 
         const isLinked = root !== undefined && (yield* linked(root, worktree))
@@ -284,7 +285,7 @@ export const make = Effect.gen(function* () {
               continue
             }
 
-            const kept = yield* removeLinked(repoRoot, child.path)
+            const kept = yield* removeLinked(repoRoot, child.path, `${child.name}: `)
 
             if (kept === undefined) continue
 
