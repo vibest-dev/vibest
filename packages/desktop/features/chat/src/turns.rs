@@ -159,7 +159,8 @@ impl Item {
 }
 
 /// The turns of a conversation, the first one first. A turn holds the messages of one execution; one that Vibest did not
-/// start begins with a message of the person. `works` says whether the agent is at it now.
+/// start begins with a message of the person, and one that left no message has only its end. `works` says whether the
+/// agent is at it now.
 pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
     let ends = messages
         .iter()
@@ -167,7 +168,7 @@ pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
     let ends: HashMap<i64, &SessionIdle> = ends.collect();
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
-    for message in messages.iter().filter(|message| ended(message).is_none()) {
+    for message in messages {
         let time = message.metadata.time.as_ref().map(|time| millis(time) as i64);
         let id = message.metadata.execution_id;
         let end = id.and_then(|id| ends.get(&id));

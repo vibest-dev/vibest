@@ -368,6 +368,30 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_with_only_its_end_says_why_it_failed_and_nothing_when_it_went_well() {
+        let says = |id: &str, turn: i64| {
+            let metadata = json!({ "harness": "pi", "time": 0, "executionId": turn });
+            json!({ "id": id, "role": "assistant", "metadata": metadata, "parts": [{ "type": "text", "text": "Done." }] })
+        };
+        let rows = |end: Value| -> Vec<Row> {
+            let turns = read(&[says("a", 0), end, says("b", 2)]);
+            turns.iter().flat_map(|turn| turn_rows(turn, |_| false)).collect()
+        };
+        let mut failed = end(1000, "failed");
+        failed["parts"][0]["data"]["error"] = json!({ "message": "Nothing to compact" });
+        let failed = rows(failed);
+        assert_eq!(
+            keys(&failed),
+            ["a/0", "turn-0/end", "turn-1/failed", "turn-1/end", "b/0", "turn-2/end"]
+        );
+        assert_eq!(failed[2].line, Line::Failed(1, "Nothing to compact".into()));
+        assert_eq!(
+            keys(&rows(end(1000, "completed"))),
+            ["a/0", "turn-0/end", "b/0", "turn-2/end"]
+        );
+    }
+
+    #[test]
     fn the_example_has_a_turn_that_is_over_and_one_that_goes_on() {
         let turns = example();
         let [over, on] = turns.as_slice() else {
