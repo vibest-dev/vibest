@@ -14,7 +14,7 @@ appId: dev.vibest.mobile
 - scrollUntilVisible:
     element: "Show all 20 pictures"
     direction: UP
-    visibilityPercentage: 90
+    centerElement: true
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000

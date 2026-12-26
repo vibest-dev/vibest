@@ -26,6 +26,10 @@ appId: dev.vibest.mobile
       platform: Android
     commands:
       - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: model
+    centerElement: true
 - tapOn:
     id: model
 - waitForAnimationToEnd
