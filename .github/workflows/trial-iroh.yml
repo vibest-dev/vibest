@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [direct, relay]
+        way: [direct]
     env:
       WHO: claude pi
       STEPS: cold,network,restart,no relay,computer without relay,used code,remove

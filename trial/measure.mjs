@@ -222,7 +222,17 @@ const linkOf = async () => {
 }
 
 const signIn = async () => {
-  for (let time = 1; time <= 3; time++) if (await maestro("connect")) break
+  let shown = false
+
+  for (let time = 1; time <= 3 && !shown; time++) shown = await maestro("connect")
+
+  if (!shown && system === "android") {
+    const { out } = await sh("adb", ["logcat", "-d", "-b", "crash,main", "-s", "AndroidRuntime", "DEBUG", "libc"])
+    fs.writeFileSync(`${OUT}/crash.txt`, hidden(out))
+    say(hidden(out).slice(-9000))
+    process.exit(1)
+  }
+
   const asked = Date.now()
   const link = await linkOf()
   note("the computer makes a code", { ms: Date.now() - asked })
