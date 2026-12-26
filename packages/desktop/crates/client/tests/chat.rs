@@ -152,8 +152,13 @@ async fn a_vibest_that_is_too_old_for_the_chat_is_said_to_be() {
     .await;
     assert!(store.chat_unread(&pane).unwrap().contains("is too old for the chat"));
 
-    // It is asked again while the agent works.
     vibestd.data().answers.insert(read, page());
+    tell(
+        &vibestd,
+        &store,
+        event("session.message.updated", json!({ "sessionId": ID })),
+    )
+    .await;
     until(&woken, || {
         store.poll();
         !store.chat(&pane).unwrap().messages.is_empty()
@@ -175,7 +180,8 @@ async fn a_message_waits_until_the_agent_took_it() {
     waits["data"].as_array_mut().unwrap().push(more);
     vibestd.data().answers.insert(since(), page());
     vibestd.data().answers.insert(inbox.clone(), waits);
-    vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
+    let ack = json!({ "sessionId": ID, "messageId": 10 });
+    vibestd.data().answers.insert(send.clone(), ack);
 
     store.send_chat(&pane, letter("On Windows too.")).unwrap();
     let both = ["Then open a pull request.", "On Windows too."];
@@ -197,13 +203,38 @@ async fn a_message_waits_until_the_agent_took_it() {
         .data()
         .answers
         .insert(inbox, json!({ "data": [], "cursor": {} }));
-    // Nothing tells of it: a page is asked for again while the agent works.
+    tell(
+        &vibestd,
+        &store,
+        event("session.message.updated", json!({ "sessionId": ID })),
+    )
+    .await;
     until(&woken, || {
         store.poll();
         store.chat(&pane).unwrap().waiting.is_empty()
     })
     .await;
     assert_eq!(store.chat(&pane).unwrap().messages.len(), 6);
+}
+
+#[tokio::test]
+async fn a_message_that_was_refused_stays_while_the_person_looks_at_others() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
+    vibestd.data().answers.insert(format!("POST {SESSION}/send"), refusal);
+    store.send_chat(&pane, letter("Go on")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).unwrap().waiting[1].failed.is_some()
+    })
+    .await;
+    store.hide_chat(&pane);
+    for other in 0..20 {
+        let other = format!("session:{LOCAL}:ses_{other}");
+        store.show_chat(&other);
+        store.hide_chat(&other);
+    }
+    assert_eq!(waiting(&store, &pane), ["Then open a pull request.", "Go on"]);
 }
 
 #[tokio::test]
@@ -402,7 +433,7 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
 
 #[tokio::test]
 async fn each_event_has_only_its_own_part_read_again() {
-    let (vibestd, mut store, woken, _) = store_over(&fixture()).await;
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     let parts = [
         format!("GET {CHAT}/context/usage"),
         "GET /api/experimental/command".into(),
@@ -410,22 +441,24 @@ async fn each_event_has_only_its_own_part_read_again() {
     let count = || parts.each_ref().map(|part| vibestd.asked(part).len());
     until(&woken, || {
         store.poll();
-        count() == [1, 1]
+        count() == [1, 1] && store.used(&pane).is_some()
     })
     .await;
-    let events = [
-        event("session.usage.updated", json!({ "sessionId": ID, "usage": null })),
-        event("command.updated", json!({ "sessionId": ID })),
-    ];
-    for (at, event) in events.into_iter().enumerate() {
-        tell(&vibestd, &store, event).await;
-        until(&woken, || {
-            store.poll();
-            count()[at] == 2
-        })
-        .await;
-        assert_eq!(count().iter().sum::<usize>(), 3 + at);
-    }
+    tell(&vibestd, &store, event("command.updated", json!({ "sessionId": ID }))).await;
+    until(&woken, || {
+        store.poll();
+        count() == [1, 2]
+    })
+    .await;
+    // This one has the answer itself.
+    let usage = event("session.usage.updated", json!({ "sessionId": ID, "usage": null }));
+    tell(&vibestd, &store, usage).await;
+    until(&woken, || {
+        store.poll();
+        store.used(&pane).is_none()
+    })
+    .await;
+    assert_eq!(count(), [1, 2]);
 }
 
 #[tokio::test]
@@ -435,7 +468,7 @@ async fn a_message_that_begins_with_a_command_gives_it() {
     let commands = json!({ "data": [command("login", true), command("compact", false)], "cursor": {} });
     knows["answers"]["GET /api/experimental/command"] = commands;
     let give = format!("POST {CHAT}/command");
-    knows["answers"][&give] = json!("");
+    knows["answers"][&give] = json!({ "sessionId": ID, "messageId": 10 });
     let (vibestd, mut store, woken, pane) = store_over(&knows).await;
     until(&woken, || {
         store.poll();
@@ -476,6 +509,26 @@ async fn stopping_first_takes_what_waits_back_into_the_field() {
     let calls = data.requests.iter().map(|request| request.method.as_str());
     let calls: Vec<_> = calls.filter(|method| *method != "GET").collect();
     assert_eq!(calls, ["DELETE", "POST"]);
+}
+
+#[tokio::test]
+async fn stopping_says_when_a_message_could_not_be_taken_back() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let stop = format!("POST {SESSION}/interrupt");
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
+    vibestd.data().answers.insert(format!("DELETE {CHAT}/inbox/9"), refusal);
+    vibestd.data().answers.insert(stop.clone(), json!({ "sessionId": ID }));
+    store.take_events();
+    store.stop_turn(&pane);
+    let mut events = vec![];
+    until(&woken, || {
+        store.poll();
+        events.extend(store.take_events());
+        !events.is_empty()
+    })
+    .await;
+    assert!(matches!(&events[0], Event::Failed { title, .. } if title == "Couldn't take back what waits"));
+    assert_eq!(vibestd.asked(&stop).len(), 1, "it stops all the same");
 }
 
 #[tokio::test]
@@ -546,8 +599,19 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     let said = json!({ "id": "c41:6000", "role": "assistant", "metadata": { "harness": "claude", "executionId": 5 },
         "parts": [{ "type": "text", "text": "The wait is in seconds." }] });
     page["data"].as_array_mut().unwrap().insert(0, said);
-    vibestd.data().answers.insert(since(), page);
+    // The first look for it fails.
+    let away = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
+    vibestd.data().answers.insert(since(), away);
+    let read = format!("GET {CHAT}/message");
+    let looks = vibestd.asked(&read).len();
     vibestd.stream(&live, &writes("ended", json!({})));
+    until(&woken, || {
+        store.poll();
+        vibestd.asked(&read).len() > looks
+    })
+    .await;
+    vibestd.data().answers.insert(since(), page);
+    vibestd.stream(&live, &event("session.message.updated", json!({ "sessionId": ID })));
     until(&woken, || {
         store.poll();
         let is_there = store.chat(&pane).unwrap().messages.len() == 6;

@@ -4,6 +4,7 @@ use tokio::sync::broadcast::error::RecvError;
 use vibest_api::{Client, Target};
 use vibest_state::asked::{Ask, asks};
 use vibest_state::focus::Waiting;
+use vibest_state::fresh::Fresh;
 use vibest_state::split_layout::environment_of;
 use vibest_state::watch::News;
 
@@ -13,8 +14,7 @@ use super::{Change, Store, pane_of};
 #[derive(Default)]
 pub(super) struct Asked {
     ask: Option<Ask>,
-    /// It was read, or is being read, since it last changed.
-    is_read: bool,
+    fresh: Fresh,
 }
 
 impl Store {
@@ -25,8 +25,8 @@ impl Store {
 
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
-        let is_read = |pane: &String| self.asked.get(pane).is_some_and(|asked| asked.is_read);
-        !self.waiting_panes().iter().all(is_read)
+        let is_unread = |pane: &String| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
+        self.waiting_panes().iter().any(is_unread)
     }
 
     /// Reads what the agents ask that wait now, where it is new.
@@ -34,8 +34,12 @@ impl Store {
         let panes = self.waiting_panes();
         self.asked.retain(|pane, _| panes.contains(pane));
         for pane in panes {
-            let asked = self.asked.entry(pane.clone()).or_default();
-            if std::mem::replace(&mut asked.is_read, true) {
+            let asked = self.asked.entry(pane.clone()).or_insert_with(|| {
+                let mut asked = Asked::default();
+                asked.fresh.changed();
+                asked
+            });
+            if !asked.fresh.begin() {
                 continue;
             }
             let Some((client, target, session_id)) = self.session_call(&pane) else {
@@ -43,8 +47,13 @@ impl Store {
             };
             let answer = async move { asks_of(&client, &target, &session_id).await };
             let take = move |store: &mut Self, asks: Option<Vec<Ask>>| {
-                if let Some(asked) = store.asked.get_mut(&pane) {
-                    asked.ask = asks.into_iter().flatten().next();
+                let Some(asked) = store.asked.get_mut(&pane) else {
+                    return;
+                };
+                // An old answer is not shown, and one that did not come leaves what is there.
+                let is_new = asked.fresh.end();
+                if let Some(asks) = asks.filter(|_| is_new) {
+                    asked.ask = asks.into_iter().next();
                 }
             };
             self.after(answer, take).detach();
@@ -76,7 +85,7 @@ impl Store {
                     let forget: Change = Box::new(move |store| {
                         let asked = store.asked.iter_mut();
                         for (_, asked) in asked.filter(|(pane, _)| has_changed(pane)) {
-                            asked.is_read = false;
+                            asked.fresh.changed();
                         }
                     });
                     if change.send(forget).await.is_err() {
@@ -89,7 +98,7 @@ impl Store {
     }
 }
 
-/// All that an agent asks; None from a vibestd that does not tell it.
+/// All that an agent asks; None when it could not be read.
 pub(super) async fn asks_of(client: &Client, target: &Target, session_id: &str) -> Option<Vec<Ask>> {
     let permissions = client.session_permission_list(target, session_id);
     let forms = client.session_form_list(target, session_id);

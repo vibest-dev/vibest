@@ -2,6 +2,7 @@
 //! that a conversation has more.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -10,7 +11,9 @@ use vibest_state::chat::files;
 use vibest_state::live::{Live, Writing};
 
 use super::Store;
-use super::chat::AGAIN;
+
+/// So long after a stream has ended it is asked for again.
+const AGAIN: Duration = Duration::from_secs(2);
 
 impl Store {
     /// What the agent in a pane is writing that its conversation does not have yet.

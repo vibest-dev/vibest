@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionGit, SessionInfo, SessionState,
-    SessionStatus,
+    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionContextUsage, SessionGit,
+    SessionInfo, SessionState, SessionStatus,
 };
 
 use crate::harness::{harness_changed, without_harness_list};
@@ -485,14 +485,14 @@ pub fn environment_of(event: &Event) -> &str {
 }
 
 /// What is to be read again of the conversations.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum News {
     /// What was said in the session with this pane, or waits for it.
     Said(String),
     /// What the agent in this pane asks.
     Asked(String),
-    /// How full its context is.
-    Context(String),
+    /// How full its context is, as the event has it.
+    Context(String, Option<SessionContextUsage>),
     /// The commands of its program.
     Commands(String),
     /// All of this machine: it connected, and what happened before is not known.
@@ -501,6 +501,7 @@ pub enum News {
 
 /// What an event says of the conversations. That one has more messages is told on the stream of its session only.
 pub fn news_of(event: &Event) -> Option<News> {
+    let pane = |session_id: &str| session_tab_key(environment_of(event), session_id);
     let (news, session_id): (fn(String) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
         Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
@@ -508,7 +509,9 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::FormCreated(e) => (News::Asked, &e.data.session_id),
         Event::FormReplied(e) => (News::Asked, &e.data.session_id),
         Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
-        Event::SessionUsageUpdated(e) => (News::Context, &e.data.session_id),
+        Event::SessionUsageUpdated(e) => {
+            return Some(News::Context(pane(&e.data.session_id), e.data.usage));
+        }
         Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
         Event::SessionInboxEnqueued(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDeliveryChanged(e) => (News::Said, &e.data.session_id),
@@ -522,7 +525,7 @@ pub fn news_of(event: &Event) -> Option<News> {
         Event::SessionExecutionUnresolved(e) => (News::Said, &e.data.session_id),
         _ => return None,
     };
-    Some(news(session_tab_key(environment_of(event), session_id)))
+    Some(news(pane(session_id)))
 }
 
 /// Whether an event changes this list.

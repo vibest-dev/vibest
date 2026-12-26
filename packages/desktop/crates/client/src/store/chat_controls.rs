@@ -11,6 +11,7 @@ use vibest_api::types::{
 use vibest_api::{Error, Target};
 use vibest_state::commands::offered;
 use vibest_state::composer::{Attached, Letter};
+use vibest_state::fresh::Fresh;
 use vibest_state::runs::{Offers, Runs, Used, in_use, offers, runs, used};
 
 use super::Store;
@@ -23,7 +24,9 @@ pub(super) struct Running {
     /// something else.
     chosen: Option<(Option<SessionModel>, SessionModel)>,
     usage: Option<SessionContextUsage>,
+    reads_usage: Fresh,
     pub(super) commands: Vec<SessionCommand>,
+    reads_commands: Fresh,
 }
 
 /// The model of an agent, those of its harness, and what a change from outside changes there.
@@ -138,34 +141,40 @@ impl Store {
         self.read_commands(pane);
     }
 
-    pub(super) fn read_usage(&mut self, pane: &str) {
-        if let Some((client, target, session_id)) = self.session_call(pane) {
-            let answer = async move { client.session_context_usage(&target, &session_id).await };
-            self.keep_answer(pane, answer, |running, usage| running.usage = usage);
+    /// What cannot be read leaves what is there, here and in `read_commands`.
+    fn read_usage(&mut self, pane: &str) {
+        self.read_again(
+            pane,
+            |reading| &mut reading.running.reads_usage,
+            |client, target, session_id| async move { client.session_context_usage(&target, &session_id).await },
+            |reading, usage| {
+                if let Ok(usage) = usage {
+                    reading.running.usage = usage;
+                }
+            },
+        );
+    }
+
+    /// The usage as an event has it.
+    pub(super) fn take_usage(&mut self, pane: &str, usage: Option<SessionContextUsage>) {
+        if let Some(reading) = self.reading_mut(pane) {
+            reading.running.usage = usage;
+            // The answer to a read that is under way may be older.
+            reading.running.reads_usage.changed();
         }
     }
 
     pub(super) fn read_commands(&mut self, pane: &str) {
-        if let Some((client, target, session_id)) = self.session_call(pane) {
-            let answer = async move { client.command_list(&target, &session_id).await };
-            self.keep_answer(pane, answer, |running, commands| running.commands = commands);
-        }
-    }
-
-    /// Without the answer the chat does not say it.
-    fn keep_answer<T: Send + 'static>(
-        &self,
-        pane: &str,
-        answer: impl Future<Output = Result<T, Error>> + Send + 'static,
-        keep: fn(&mut Running, T),
-    ) {
-        let pane = pane.to_string();
-        let take = move |store: &mut Self, answer: Result<T, Error>| {
-            if let (Some(reading), Ok(answer)) = (store.reading_mut(&pane), answer) {
-                keep(&mut reading.running, answer);
-            }
-        };
-        self.after(answer, take).detach();
+        self.read_again(
+            pane,
+            |reading| &mut reading.running.reads_commands,
+            |client, target, session_id| async move { client.command_list(&target, &session_id).await },
+            |reading, commands| {
+                if let Ok(commands) = commands {
+                    reading.running.commands = commands;
+                }
+            },
+        );
     }
 
     /// Reads once which models a harness has.

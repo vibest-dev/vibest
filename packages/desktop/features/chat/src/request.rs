@@ -686,6 +686,20 @@ mod tests {
         assert_eq!(chosen(true, "Later"), ("q0".to_string(), both));
     }
 
+    /// agy closes its plan only with words.
+    #[test]
+    fn a_question_without_choices_waits_for_words() {
+        let field = json!({ "key": "q0", "type": "string", "title": "Plan", "required": true, "custom": true });
+        let form = json!({ "id": "r", "title": "Plan", "metadata": { "kind": "question" }, "facts": [],
+            "fields": [field] });
+        let mut card = Card::new(Ask::Form(serde_json::from_value(form).unwrap()));
+        assert!(card.offers.is_empty(), "no press closes it without words");
+        assert_eq!(card.filled(0, &card.ask.questions()[0]), None);
+        card.taken[0].1 = "Add a test".into();
+        let words = FormValue::String("Add a test".into());
+        assert_eq!(card.filled(0, &card.ask.questions()[0]), Some(("q0".into(), words)));
+    }
+
     #[test]
     fn an_edit_shows_its_lines_without_a_place() {
         let edit = edited("--- /work/a.md\n+++ /work/a.md\n@@ -1,3 +1,3 @@\n ```\n-a\n+b\n ```");

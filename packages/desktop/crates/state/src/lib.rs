@@ -28,6 +28,7 @@ pub mod file_meta;
 pub mod find;
 pub mod finish;
 pub mod focus;
+pub mod fresh;
 pub mod git_refs;
 pub mod groups;
 pub mod handoff;

@@ -47,6 +47,27 @@ impl Work {
     }
 }
 
+/// Work that is done one after the other, in the order it was put in.
+#[derive(Default)]
+pub(crate) struct Queue(Option<oneshot::Receiver<()>>);
+
+impl Queue {
+    /// This work, which begins when all that was put in before it is over.
+    pub(crate) fn put<W: Future>(&mut self, work: W) -> impl Future<Output = W::Output> + use<W> {
+        let (done, over) = oneshot::channel();
+        let before = self.0.replace(over);
+        async move {
+            if let Some(before) = before {
+                // Nothing is ever sent: the one before lets go of its end.
+                before.await.ok();
+            }
+            let found = work.await;
+            drop(done);
+            found
+        }
+    }
+}
+
 type BoxedWork = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// Work that was started, for the one who waits for its answer. Dropped, it stops, unless its maker says otherwise.
@@ -91,4 +112,23 @@ impl<T> Drop for Job<T> {
 pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     let done = tokio::task::spawn_blocking(work).await;
     done.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn work_that_was_put_in_later_waits_for_what_was_put_in_before() {
+        let (mut queue, done) = (Queue::default(), RefCell::new(vec![]));
+        let slow = queue.put(async {
+            tokio::task::yield_now().await;
+            done.borrow_mut().push("picture");
+        });
+        let quick = queue.put(async { done.borrow_mut().push("words") });
+        tokio::join!(quick, slow);
+        assert_eq!(*done.borrow(), ["picture", "words"]);
+    }
 }

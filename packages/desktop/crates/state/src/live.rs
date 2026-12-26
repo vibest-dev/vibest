@@ -95,7 +95,7 @@ impl Live {
         self.asked = self.ended.len();
     }
 
-    /// That page is there.
+    /// That page is there. One that could not be read leaves all as it is.
     pub fn settle(&mut self) {
         self.ended.drain(..std::mem::take(&mut self.asked));
     }
