@@ -180,26 +180,28 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           const view = (yield* sessionStore.getSession(id, candidate))!
           const old = terminalOf(session)
 
+          const notStarted = (cause: Cause.Cause<unknown>) =>
+            `${choice.harness} did not start: ${Cause.hasInterruptsOnly(cause) ? "the handoff was given up" : messageOf(Cause.squash(cause))}`
+
           yield* launcher
             .candidate(rt, { ...view, choice }, candidate, old?.runtime === rt.id ? old.target : undefined)
             .pipe(
               Effect.tap((terminal) => Ref.set(opened, terminal)),
+              Effect.uninterruptible,
               Effect.flatMap((terminal) =>
                 Effect.flatMap(harnesses.get(choice.harness), (adapter) =>
                   executions.awaitCandidate(rt, terminal, adapter, session, candidate),
                 ),
               ),
-              Effect.catchCause((cause) =>
+              Effect.onError((cause) =>
                 Effect.gen(function* () {
-                  const reason = `${choice.harness} did not start: ${messageOf(Cause.squash(cause))}`
                   const terminal = yield* Ref.get(opened)
 
                   if (terminal !== undefined) yield* rt.close(terminal).pipe(Effect.ignore)
-                  yield* sessionStore.endOther(id, candidate, "launch_failed", reason)
-
-                  return yield* new SessionLaunchFailed({ message: reason })
+                  yield* sessionStore.endOther(id, candidate, "launch_failed", notStarted(cause))
                 }),
               ),
+              Effect.catchCause((cause) => new SessionLaunchFailed({ message: notStarted(cause) })),
             )
         }
 
@@ -238,7 +240,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             if (failed === undefined && done.old !== null) yield* sessionStore.endOther(id, done.old, "handoff")
 
             return { done, failed }
-          }),
+          }).pipe(Effect.uninterruptible),
         )
 
         if (switched.done === undefined) {

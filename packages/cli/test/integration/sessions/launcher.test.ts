@@ -2,6 +2,7 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { test } from "@vibest/cli/fakes/sessions-helpers"
+import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, CLAUDE, GROK, PI, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
@@ -19,7 +20,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
-import { Clock, Effect } from "effect"
+import { Clock, Effect, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -487,6 +488,46 @@ describe.concurrent("Launcher project near-terminal", () => {
 
     return { sessionStore, sessionId, ends, moveTo }
   })
+
+  test(
+    "whoever asked for a move goes away while the old program stops: the new one still starts in its own terminal",
+    Effect.gen(function* () {
+      const runtime = yield* FakeRuntime
+      const { sessionStore, sessionId, moveTo } = yield* workingPi
+      const old = String(terminalOf((yield* sessionStore.getSession(sessionId))!)!.target.id)
+      const stopping = yield* runtime.hold("close", old)
+      const moving = yield* Effect.forkChild(moveTo("pulling-claude"))
+      yield* stopping.reached
+      moving.interruptUnsafe()
+      yield* stopping.release()
+      yield* Fiber.await(moving)
+
+      const row = (yield* sessionStore.getSession(sessionId))!
+      const ran = (yield* runtime.callsTo("run")).at(-1)
+      assert.strictEqual(harnessIdOf(row), "pulling-claude")
+      assert.strictEqual(ran?.terminal, terminalOf(row)?.target.id)
+      assert.notStrictEqual(ran?.terminal, old)
+      assert.deepStrictEqual(yield* runtime.callsTo("close"), [{ terminal: old }])
+    }),
+    { harnesses: [PI, PULLING_CLAUDE] },
+  )
+
+  test(
+    "a move given up before the old program is stopped leaves it running",
+    Effect.gen(function* () {
+      const runtime = yield* FakeRuntime
+      const { sessionStore, sessionId, moveTo } = yield* workingPi
+      const before = (yield* sessionStore.getSession(sessionId))!
+      const looking = yield* runtime.hold("state")
+      const moving = yield* Effect.forkChild(moveTo("pulling-claude"))
+      yield* looking.reached
+      yield* Fiber.interrupt(moving)
+
+      assert.deepStrictEqual((yield* sessionStore.getSession(sessionId))!.process, before.process)
+      assert.deepStrictEqual(yield* runtime.callsTo("close"), [])
+    }),
+    { harnesses: [PI, PULLING_CLAUDE] },
+  )
 
   test(
     "a root session moved in the middle of a turn to a harness that pulls: it takes the record, ends its turn and takes the next message",

@@ -58,6 +58,53 @@ test(
 )
 
 test(
+  "a handoff given up while the new harness starts ends only the candidate and closes its terminal",
+  Effect.gen(function* () {
+    const runtime = yield* FakeRuntime
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    const before = yield* carrier(id)
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    const opening = yield* runtime.hold("open")
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* opening.reached
+    handing.interruptUnsafe()
+    yield* opening.release()
+    yield* Fiber.await(handing)
+
+    assert.deepStrictEqual(yield* carrier(id), before)
+    const [current, candidate] = yield* processes(id)
+    assert.deepStrictEqual([current?.harness, current?.endReason], ["pi", null])
+    assert.deepStrictEqual([candidate?.harness, candidate?.endReason], ["claude", "launch_failed"])
+    const closed = (yield* runtime.callsTo("close")).map((call) => call.terminal)
+    assert.isNotEmpty(closed)
+    assert.notInclude(closed, old.target.id)
+  }),
+  { hooked: ["pi", "claude"] },
+)
+
+test(
+  "whoever asked for a handoff goes away while the old terminal closes: the old process still ends",
+  Effect.gen(function* () {
+    const runtime = yield* FakeRuntime
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    yield* readyCandidates
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    const closing = yield* runtime.hold("close", old.target.id)
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* closing.reached
+    handing.interruptUnsafe()
+    yield* closing.release()
+    yield* Fiber.await(handing)
+
+    const [ended, current] = yield* processes(id)
+    assert.deepStrictEqual([ended?.harness, ended?.endReason], ["pi", "handoff"])
+    assert.deepStrictEqual([current?.harness, current?.endReason], ["claude", null])
+    assert.deepStrictEqual(yield* carrier(id), [{ harness: "claude", process: current!.id }])
+  }),
+  { hooked: ["pi", "claude"] },
+)
+
+test(
   "a handoff whose old terminal does not close switches, keeps the old process live and says so",
   Effect.gen(function* () {
     const runtime = yield* FakeRuntime

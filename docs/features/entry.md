@@ -41,7 +41,8 @@ they open. An exited or stopped session resumes its harness conversation; `--har
 the session over to it: it gets the task, the messages and the replies so far, as after `vibest handoff`
 ([S72](sessions.md#s72-handing-a-session-to-another-harness)), and starts on them at once. One that runs in another terminal is offered to be moved here (Move or Cancel)
 on an interactive terminal, and moving it closes the other terminal; without an interactive terminal it is refused,
-naming where it runs. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
+naming where it runs. Once the old program is being stopped, the move runs to its end, also when whoever asked for it is
+gone; before that it can be given up. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
 without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a
 project with no root session. It counts as working when a root session whose pane closed is reopened by an id prefix
