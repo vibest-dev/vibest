@@ -395,8 +395,11 @@ describe("transcript decoders", () => {
     }))
 
     assert.deepStrictEqual(
-      typed.map((line) => conversation(piMessages([line]))),
-      ["/skill:note", "/skill:note for me"].map((text) => [["user", [`text:${text}`]]]),
+      typed.flatMap((line) => conversation(piMessages([line]))),
+      [
+        ["user", ["text:/skill:note"]],
+        ["user", ["text:/skill:note for me"]],
+      ],
     )
   })
 
