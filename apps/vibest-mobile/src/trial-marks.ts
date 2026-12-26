@@ -11,7 +11,11 @@ export const mark = (what: string, detail = ""): void => {
 export const watched = (fleet: Fleet): (() => void) => {
   let last = ""
 
-  return fleet.subscribe(() => {
+  const unhear = fleet.hear((item) => {
+    mark(item.type === "server.connected" ? "lists" : "event", item.type)
+  })
+
+  const unwatch = fleet.subscribe(() => {
     const now = fleet
       .seen()
       .map(({ state, problem }) => problem?.type ?? (state.note || "live"))
@@ -21,6 +25,11 @@ export const watched = (fleet: Fleet): (() => void) => {
     last = now
     mark("state", now)
   })
+
+  return () => {
+    unhear()
+    unwatch()
+  }
 }
 
 export const marked = (api: Api): Api => ({

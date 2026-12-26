@@ -19,11 +19,15 @@ const sleep = timers.setTimeout
 const hidden = (text) => String(text).replace(/(link|token|code)=[^\s"']+/g, "$1=…")
 const say = (...words) => console.log(new Date().toISOString().slice(11, 19), hidden(words.join(" ")))
 
-const sh = (command, args, options = {}) => {
-  const done = childProcess.spawnSync(command, args, { encoding: "utf8", timeout: 240_000, ...options })
-
-  return { ok: done.status === 0, out: `${done.stdout ?? ""}${done.stderr ?? ""}`.trim() }
-}
+const sh = (command, args, options = {}) =>
+  new Promise((resolve) => {
+    childProcess.execFile(
+      command,
+      args,
+      { encoding: "utf8", timeout: 240_000, maxBuffer: 64 << 20, ...options },
+      (error, out, err) => resolve({ ok: error === null, out: `${out}${err}`.trim() }),
+    )
+  })
 
 const note = (what, row) => {
   fs.appendFileSync(`${OUT}/times.jsonl`, `${JSON.stringify({ system, way, what, ...row })}\n`)
@@ -63,7 +67,7 @@ const next = (after, wanted, ms) =>
     look()
   })
 
-const live = (mark) => mark.what === "state" && mark.detail === "live"
+const live = (mark) => mark.what === "lists"
 const down = (mark) => mark.what === "state" && mark.detail !== "live"
 
 const adb = (...args) => sh("adb", ["shell", ...args])
@@ -73,7 +77,7 @@ const simctl = (...args) => sh("xcrun", ["simctl", ...args])
 const device =
   system === "android"
     ? {
-        id: sh("adb", ["get-serialno"]).out,
+        id: (await sh("adb", ["get-serialno"])).out,
         start: () => adb("am", "start", "-W", "-n", `${APP}/.MainActivity`),
         stop: () => adb("am", "force-stop", APP),
         away: () => adb("input", "keyevent", "HOME"),
@@ -91,8 +95,8 @@ const device =
 
 const picture = (name) => device.picture(`${OUT}/pictures/${way}-${name}.png`)
 
-const maestro = (flow, env = {}) => {
-  const done = sh(
+const maestro = async (flow, env = {}) => {
+  const done = await sh(
     "maestro",
     [
       ...["--device", device.id, "test", "--test-output-dir", `${OUT}/maestro`],
@@ -106,14 +110,19 @@ const maestro = (flow, env = {}) => {
   return done.ok
 }
 
-const uid = () =>
-  /userId=(\d+)|uid[=:](\d+)/
-    .exec(adb("dumpsys", "package", APP).out)
-    ?.slice(1)
-    .find(Boolean)
+const uid = async () => {
+  const { out } = await adb("dumpsys", "package", APP)
 
-const tables = (how, rule) => {
-  for (const table of ["iptables", "ip6tables"]) adb(table, how, "OUTPUT", "-m", "owner", "--uid-owner", uid(), ...rule)
+  return /(?:userId=|appId=|uid[=:])(\d+)/.exec(out)?.[1]
+}
+
+const tables = async (how, rule) => {
+  const owner = await uid()
+
+  for (const table of ["iptables", "ip6tables"]) {
+    const done = await adb(table, how, "OUTPUT", "-m", "owner", "--uid-owner", owner, ...rule)
+    if (!done.ok) say(`${table} ${how} failed: ${done.out}`)
+  }
 }
 
 const NO_UDP = ["-p", "udp", "!", "--dport", "53", "-j", "REJECT"]
@@ -134,11 +143,9 @@ const pfNoRelay = async () =>
   (await relayAddresses()).map(({ address }) => `block return quick proto tcp from any to ${address}`)
 const standing = () => (way === "relay" ? [PF_NO_UDP] : [])
 
-const vibestd = () => {
+const vibestd = async () => {
   const { pid } = JSON.parse(fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.json`, "utf8"))
-  const [rss, time] = sh("ps", ["-o", "rss=,time=", "-p", String(pid)])
-    .out.trim()
-    .split(/\s+/)
+  const [rss, time] = (await sh("ps", ["-o", "rss=,time=", "-p", String(pid)])).out.trim().split(/\s+/)
   const stat = system === "android" ? fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ") : null
   const cpuMs = stat === null ? secondsOf(time) * 1000 : (Number(stat[11]) + Number(stat[12])) * 10
 
@@ -148,9 +155,9 @@ const vibestd = () => {
 const secondsOf = (time) => time.split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0)
 
 const idle = async (what, seconds) => {
-  const before = vibestd()
+  const before = await vibestd()
   await sleep(seconds * 1000)
-  const after = vibestd()
+  const after = await vibestd()
   note(what, {
     seconds,
     rssMb: after.rssMb,
@@ -170,9 +177,9 @@ const back = async (what, begin, ms, row = {}) => {
 }
 
 const away = async (seconds) => {
-  device.away()
+  await device.away()
   await sleep(seconds * 1000)
-  const alive = system !== "android" || adb("pidof", APP).out !== ""
+  const alive = system !== "android" || (await adb("pidof", APP)).out !== ""
   await back(`back after ${seconds} s`, device.start, 120_000, { alive })
 }
 
@@ -188,20 +195,20 @@ fs.mkdirSync(`${OUT}/pictures`, { recursive: true })
 await idle("vibestd before a phone", 60)
 
 if (system === "android") {
-  sh("adb", ["root"])
+  await sh("adb", ["root"])
   await sleep(5000)
-  sh("adb", ["wait-for-device"])
-  sh("adb", ["install", "-r", process.env.APK])
-  sh("adb", ["reverse", "tcp:8933", "tcp:8933"])
-  sh("adb", ["reverse", "tcp:8931", "tcp:8931"])
-  device.start()
+  await sh("adb", ["wait-for-device"])
+  await sh("adb", ["install", "-r", process.env.APK])
+  await sh("adb", ["reverse", "tcp:8933", "tcp:8933"])
+  await sh("adb", ["reverse", "tcp:8931", "tcp:8931"])
+  await device.start()
   await sleep(30_000)
-  device.stop()
-  if (way === "relay") tables("-A", NO_UDP)
-} else if (way === "relay") say(pf(standing()).out)
+  await device.stop()
+  if (way === "relay") await tables("-A", NO_UDP)
+} else if (way === "relay") say((await pf(standing())).out)
 
 const { port } = JSON.parse(fs.readFileSync(`${OUT}/server.json`, "utf8"))
-if (system === "android" && way === "loopback") sh("adb", ["reverse", `tcp:${port}`, `tcp:${port}`])
+if (system === "android" && way === "loopback") await sh("adb", ["reverse", `tcp:${port}`, `tcp:${port}`])
 
 const linkOf = async () => {
   const answer = await fetch(`http://127.0.0.1:8931/link${way === "loopback" ? "?way=loopback" : ""}`)
@@ -211,20 +218,20 @@ const linkOf = async () => {
 }
 
 const signIn = async () => {
-  for (let time = 1; time <= 3; time++) if (maestro("connect")) break
+  for (let time = 1; time <= 3; time++) if (await maestro("connect")) break
   const asked = Date.now()
   const link = await linkOf()
   note("the computer makes a code", { ms: Date.now() - asked })
-  device.open(link)
-  const done = maestro("connected")
-  picture("signed-in")
+  await device.open(link)
+  const done = await maestro("connected")
+  await picture("signed-in")
 
   return { link, done }
 }
 
 const { link: used, done: signedIn } = await signIn()
 const row = marks.findLast((mark) => mark.what === "state")
-note("signed in", { ok: signedIn && row?.detail === "live", state: row?.detail ?? null })
+note("signed in", { ok: signedIn && marks.some(live), state: row?.detail ?? null })
 note("path after 5 s", { paths: marks.filter((mark) => mark.what === "path").map(({ detail }) => detail) })
 
 const session = JSON.parse(fs.readFileSync(`${OUT}/sessions.json`, "utf8")).data
@@ -236,7 +243,7 @@ const chatOf = (harness) => {
 
 await step("sending", async () => {
   const at = Date.now()
-  maestro("speed", { CHAT: chatOf("pi") })
+  await maestro("speed", { CHAT: chatOf("pi") })
   const since = marks.filter((mark) => mark.host >= at)
 
   for (const send of since.filter((mark) => mark.what === "send")) {
@@ -247,12 +254,12 @@ await step("sending", async () => {
 })
 
 await step("question", async () => {
-  note("question answered", { ok: maestro("question", { CHAT: chatOf("claude"), WHO: "claude" }) })
+  note("question answered", { ok: await maestro("question", { CHAT: chatOf("claude"), WHO: "claude" }) })
 })
 
 await step("cold", async () => {
   for (let time = 0; time < 5; time++) {
-    device.stop()
+    await device.stop()
     await sleep(4000)
     await back("cold start", device.start, 60_000)
     await sleep(6000)
@@ -271,25 +278,28 @@ await step("network", async () => {
     const at = Date.now()
 
     if (system === "android") {
-      adb("svc", "wifi", "disable")
-      adb("svc", "data", "disable")
-    } else pf(["block drop quick proto udp from any to any port != 53", ...(await pfNoRelay())])
+      await adb("svc", "wifi", "disable")
+      await adb("svc", "data", "disable")
+    } else await pf(["block drop quick proto udp from any to any port != 53", ...(await pfNoRelay())])
     await sleep(seconds * 1000)
-    if (seconds === 60) picture("no-network")
+    if (seconds === 60) await picture("no-network")
     const seen = marks.find((mark) => mark.host >= at && down(mark))
-    const begin = () => {
+    const begin = async () => {
       if (system === "android") {
-        adb("svc", "wifi", "enable")
-        adb("svc", "data", "enable")
-      } else pf(standing())
+        await adb("svc", "wifi", "enable")
+        await adb("svc", "data", "enable")
+      } else await pf(standing())
     }
     const began = Date.now()
-    begin()
-    const mark = seen === undefined ? undefined : await next(began, live, 120_000)
+    await begin()
+    const { sessionId } = session.find((each) => each.harness === "pi")
+    await sh("vibest", ["send", sessionId, "--", "Count the plants"])
+    const mark = await next(began, (each) => each.what === "event" || live(each), 120_000)
     note(`network away for ${seconds} s`, {
       noticedMs: seen === undefined ? null : seen.host - at,
       as: seen?.detail ?? null,
       ms: mark === undefined ? null : mark.host - began,
+      by: mark?.what ?? null,
     })
     await sleep(15_000)
   }
@@ -298,7 +308,7 @@ await step("network", async () => {
 await step("restart", async () => {
   for (let time = 0; time < 3; time++) {
     const at = Date.now()
-    const done = sh("vibest", ["server", "restart"])
+    const done = await sh("vibest", ["server", "restart"])
     const ready = Date.now()
     const lost = await next(at, down, 60_000)
     const mark = lost === undefined ? undefined : await next(lost.host, live, 120_000)
@@ -318,7 +328,7 @@ if (way !== "loopback") {
   await step("no relay", async () => {
     const block = async (on) => {
       if (system === "android") return tables(on ? "-I" : "-D", NO_TCP)
-      pf(on ? [...standing(), ...(await pfNoRelay())] : standing())
+      await pf(on ? [...standing(), ...(await pfNoRelay())] : standing())
     }
     const at = Date.now()
     await block(true)
@@ -328,9 +338,9 @@ if (way !== "loopback") {
       stays: lost === undefined,
       lostMs: lost === undefined ? null : lost.host - at,
     })
-    device.stop()
+    await device.stop()
     await back("cold start without a relay", device.start, 60_000)
-    picture("no-relay")
+    await picture("no-relay")
     const freed = Date.now()
     await block(false)
     const mark = await next(freed, live, 120_000)
@@ -340,40 +350,40 @@ if (way !== "loopback") {
   await step("computer without relay", async () => {
     const addresses = (await relayAddresses()).filter(({ family }) => family === 4)
     const rule = (how, address) => sh("sudo", ["iptables", how, "OUTPUT", "-d", address, "-j", "REJECT"])
-    sh("vibest", ["server", "restart"])
-    if (system === "android") for (const { address } of addresses) rule("-I", address)
-    else pf([PF_NO_UDP, ...(await pfNoRelay())])
-    sh("vibest", ["server", "restart"])
+    await sh("vibest", ["server", "restart"])
+    if (system === "android") for (const { address } of addresses) await rule("-I", address)
+    else await pf([PF_NO_UDP, ...(await pfNoRelay())])
+    await sh("vibest", ["server", "restart"])
     const asked = Date.now()
-    const answer = sh("vibest", ["device", "add"])
+    const answer = await sh("vibest", ["device", "add"])
     note("vibest device add without a relay", { ms: Date.now() - asked, ok: answer.ok, says: hidden(answer.out) })
-    if (system === "android") for (const { address } of addresses) rule("-D", address)
-    else pf(standing())
-    sh("vibest", ["server", "restart"])
+    if (system === "android") for (const { address } of addresses) await rule("-D", address)
+    else await pf(standing())
+    await sh("vibest", ["server", "restart"])
     await next(Date.now(), live, 120_000)
   })
 
   await step("used code", async () => {
-    device.start()
-    device.open(used)
-    maestro("used-code")
+    await device.start()
+    await device.open(used)
+    await maestro("used-code")
   })
 
   await step("remove", async () => {
-    device.stop()
+    await device.stop()
     await back("open before the removal", device.start, 60_000)
-    const { data } = JSON.parse(sh("vibest", ["device", "ls"]).out)
+    const { data } = JSON.parse((await sh("vibest", ["device", "ls"])).out)
     note("vibest device ls", { rows: data.length, keys: Object.keys(data[0] ?? {}) })
     const at = Date.now()
-    const answer = sh("vibest", ["device", "remove", data[0].deviceId])
+    const answer = await sh("vibest", ["device", "remove", data[0].deviceId])
     const mark = await next(at, (each) => each.what === "state" && each.detail === "signed_out", 60_000)
     note("removed", { ok: answer.ok, ms: mark === undefined ? null : mark.host - at })
     await sleep(3000)
-    picture("removed")
-    device.stop()
+    await picture("removed")
+    await device.stop()
     await sleep(3000)
     const again = Date.now()
-    device.start()
+    await device.start()
     const state = await next(again, (each) => each.what === "state" && each.detail !== "Connecting…", 60_000)
     note("removed phone starts again", { state: state?.detail ?? null })
   })
