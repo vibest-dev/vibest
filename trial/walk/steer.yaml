@@ -1,0 +1,23 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      # Antigravity leaves a command after ten seconds and is done with it.
+      TEXT: "${WHO == 'agy' ? 'Write a long answer' : 'Wait a while'}"
+- extendedWaitUntil:
+    visible: Working
+    timeout: 30000
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Right now please
+- tapOn: Send the waiting message now
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-steered
+- extendedWaitUntil:
+    visible: "Understood: .Right now please.*"
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-steered-done
