@@ -255,7 +255,8 @@ impl Workflows {
             self.second = None;
         }
         if self.second.is_none() && self.counts(&wanted) {
-            self.second = Some(store.work().start(tokio::time::sleep(SECOND)));
+            // Inside the future: a sleep is made on the runtime that runs it.
+            self.second = Some(store.work().start(async { tokio::time::sleep(SECOND).await }));
         }
         refused
     }
