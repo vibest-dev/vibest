@@ -176,6 +176,9 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once.
 
+Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
+form load. If someone else closes the item, your unsent draft stays until you leave or choose another item.
+
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
