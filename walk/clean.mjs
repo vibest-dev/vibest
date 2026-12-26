@@ -11,7 +11,7 @@ check("nothing of vibest is here", !fs.existsSync(HOME + "/.vibest") && !fs.exis
 install(VERSION)
 check("it is " + VERSION, cmd("vibest --version").out.trim() === "vibest v" + VERSION)
 // The programs of the agents that sit in a terminal.
-const inTerminals = () => execFileSync("ps", ["-axo", "pid=,tty=,args="], { encoding: "utf8" }).split("\n").map((l) => l.trim().split(/\s+/)).filter(([pid, tty, program]) => pid && !tty.startsWith("?") && program.split("/").at(-1) === FIRST)
+const inTerminals = () => execFileSync("ps", ["-axo", "pid=,tty=,args="], { encoding: "utf8" }).split("\n").map((l) => l.trim().split(/\s+/).slice(0, 5)).filter(([pid, tty, program]) => pid && !tty.startsWith("?") && program.split("/").at(-1) === FIRST)
 if (FIRST === "agy") await setUpAgy(shop)
 title("act 6: vibest, for the first time")
 const one = terminal("first", shop)
@@ -60,7 +60,7 @@ if (VERSION === "0.0.7") { end(); process.exit() }
 title("act 6: the second start, in another terminal")
 const two = terminal("second", shop)
 await two.type("vibest")
-await two.through([[/Agent for this session/, "Enter"]], { claude: /Claude Code[\s\S]*❯/ }[FIRST] ?? /local/i, 60000)
+await two.through([[/Agent for this session/, "Enter"]], { claude: /Claude Code[\s\S]*❯/, agy: READY.agy }[FIRST] ?? /local/i, 60000)
 two.shot("second-start")
 if (FIRST === "grok") {
   title("the models of Grok Build, as it lists them and as vibest does")
