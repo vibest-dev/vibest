@@ -222,7 +222,7 @@ What a fact means beyond its fields:
   delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
   accepted back to pending, and a resume's messages when its harness exited before it took them (that exit then fails them); `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
-  responsibility (the root session exited or a waiting message was withdrawn).
+  responsibility for the message and records why it was dropped.
 - `remote.outbox.queued.recipientSessionId` names the session in the destination environment. For an older row without a recipient the matching origin can supply it.
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
@@ -284,8 +284,8 @@ manifest round-trips.
   first requests can both miss a lookup made outside it.
 - `sendOnce` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
   it is refused. A repeat of a request id returns the row it queued, checked before the archive (it was accepted).
-- While a root session moves between terminals, its inbox rows stay pending. Outside a move, drop them only if the
-  session still has no terminal when the drop runs.
+- While a root session moves between terminals, reconciliation skips it so the move does not interrupt delivery of
+  pending messages.
 - The original delegation stays pending until `session.inbox.delivered` names the recipient execution. Until then it is the
   head of that session's queue. A message with no recipient execution was not handed over.
 - A conversation can be resumed when a process of the session that resumed it or reported it has an execution that
