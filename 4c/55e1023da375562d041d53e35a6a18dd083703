@@ -1,0 +1,25 @@
+packages/core/src/issue/sql.ts
+  s_4e5a1fd5782d95::t_1810b3f2c2da5c 23,36-40,43-47,102,113
+packages/core/src/attention/sql.ts
+  s_4e5a1fd5782d95::t_800d9fb8037533 30,32-35,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4c55e1023da375562d041d53e35a6a18dd083703",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1810b3f2c2da5c": 2,
+    "t_800d9fb8037533": 2
+  }
+}
