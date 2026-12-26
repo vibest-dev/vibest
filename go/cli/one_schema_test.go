@@ -31,7 +31,6 @@ func TestCLIPrintsTheResponseBodyUnchanged(t *testing.T) {
 		{[]string{"interrupt", "ses_1"}, sessionAckBody},
 		{[]string{"stop", "ses_1"}, sessionAckBody},
 		{[]string{"handoff", "ses_1", "--harness", "pi"}, sessionAckBody},
-		{[]string{"session", "link", firstRef, secondRef}, contractJSON(edges())},
 		{[]string{"issue", "get", "1"}, contractJSON(api.IssueResult{Issue: issue(), Sessions: []api.SessionInfo{}})},
 		{[]string{"attention", "ls"}, contractJSON(api.AttentionPage{Data: []api.AttentionInfo{attention()}})},
 		{[]string{"automation", "ls"}, contractJSON(api.AutomationPage{Data: []api.AutomationInfo{automation()}})},

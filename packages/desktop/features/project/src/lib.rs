@@ -79,7 +79,7 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
 
 /// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
 fn open_session(app: &mut App, session: &Session) {
-    match app[&AGENTS].filter(|_| session.parent.is_some()) {
+    match app[&AGENTS].filter(|_| session.is_helper()) {
         Some(agents) => (agents.look)(app, session),
         None => app[&STORE].open_session(session.environment_id(), session.id()),
     }

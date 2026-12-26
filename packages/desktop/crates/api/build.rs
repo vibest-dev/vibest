@@ -129,6 +129,7 @@ fn main() {
 
     // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
     defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
+    defs["SessionInfo"]["properties"]["remoteParent"] = serde_json::json!({ "$ref": "#/$defs/SessionRef" });
 
     let event_kinds = kinds(&defs["Event"]);
     let part_kinds = kinds(&defs["SessionTranscriptPart"]);
