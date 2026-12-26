@@ -10,6 +10,7 @@
 mod agents;
 mod chat;
 mod errands;
+mod go_on;
 mod issues;
 mod launch;
 mod links;
@@ -202,6 +203,8 @@ pub struct Store {
     /// What agents were asked for on a page of the panel, and how much of that is over.
     errands: Vec<errands::Under>,
     errands_over: usize,
+    /// The agents whose going on after a usage limit is being changed, by session key, and to what.
+    going_on: HashMap<String, bool>,
 }
 
 impl Store {
@@ -267,6 +270,7 @@ impl Store {
             views: Views::default(),
             errands: vec![],
             errands_over: 0,
+            going_on: HashMap::new(),
         };
         store.derive();
         store.follow_snapshots();
@@ -414,6 +418,7 @@ impl Store {
         self.take_seats();
         self.follow_chats();
         self.follow_errands();
+        self.follow_going_on();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.

@@ -1,10 +1,12 @@
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use vibest_api::Target;
 use vibest_api::types::{
-    EntryHarnessSession, EntryLaunchInput, Event, EventSessionExecutionFailedDataFailureKind,
-    EventSessionExecutionUnresolvedDataFailureKind, HarnessModel, SessionAck, SessionExecutionExecutionId,
-    SessionHandoffInput, UsagePage, UsagePageDataItemAccountType, UsagePageDataItemLimitsItemResetAt,
-    UsagePageDataItemLimitsItemStatus,
+    AutomationActionPrompt, AutomationActionPromptType, AutomationCreateInput, AutomationInfo, AutomationStatus,
+    AutomationStoredAction, AutomationTarget, AutomationTargetSend, AutomationTargetSendType, AutomationTrigger,
+    AutomationTriggerAt, AutomationTriggerAtType, EntryHarnessSession, EntryLaunchInput, Event,
+    EventSessionExecutionFailedDataFailureKind, EventSessionExecutionUnresolvedDataFailureKind, HarnessModel,
+    SessionAck, SessionExecutionExecutionId, SessionHandoffInput, UsagePage, UsagePageDataItemAccountType,
+    UsagePageDataItemLimitsItemResetAt, UsagePageDataItemLimitsItemStatus,
 };
 
 use crate::harness::Harness;
@@ -58,6 +60,11 @@ pub fn handoff_reply(ack: SessionAck) -> String {
     ack.message.into_iter().chain(notes).collect::<Vec<_>>().join("\n")
 }
 
+/// A message that comes before the service has reset the limit fails again, and nothing sends another one.
+const AFTER_RESET: SignedDuration = SignedDuration::from_mins(1);
+/// A harness may go on by itself too, as Claude Code does.
+const GO_ON: &str = "The usage limit has reset. Go on where you stopped, unless you already did.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
     pub execution_id: u64,
@@ -68,6 +75,10 @@ impl UsageLimit {
     pub fn reset_time(self) -> Option<String> {
         self.reset_at.map(local_time)
     }
+
+    fn goes_on_at(self) -> Option<Timestamp> {
+        self.reset_at?.checked_add(AFTER_RESET).ok()
+    }
 }
 
 pub fn usage_limit(session: &Session) -> Option<UsageLimit> {
@@ -77,6 +88,69 @@ pub fn usage_limit(session: &Session) -> Option<UsageLimit> {
         return None;
     };
     (has_failed(session) && limit.execution_id as f64 == id).then_some(limit)
+}
+
+/// Whether an agent goes on by itself after its usage limit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AtReset {
+    /// When it does; None while that is only offered.
+    pub goes_on: Option<String>,
+    /// vibestd has not answered what the person chose last.
+    pub is_changing: bool,
+}
+
+impl AtReset {
+    /// None when nothing is planned and the time of the reset is not known, or over.
+    pub fn new(session: &Session, planned: Option<&AutomationInfo>, now: i64, is_changing: bool) -> Option<Self> {
+        let goes_on = planned.and_then(due).map(local_time);
+        let can_wait = || {
+            usage_limit(session)?
+                .goes_on_at()
+                .filter(|at| at.as_millisecond() > now)
+        };
+        (goes_on.is_some() || can_wait().is_some()).then_some(Self { goes_on, is_changing })
+    }
+}
+
+fn due(automation: &AutomationInfo) -> Option<Timestamp> {
+    let at = millis(automation.next_due_at.as_ref()?);
+    Timestamp::from_millisecond(at as i64).ok()
+}
+
+/// The automation that has an agent go on after its usage limit.
+pub fn planned<'a>(session: &Session, automations: &'a [AutomationInfo]) -> Option<&'a AutomationInfo> {
+    automations.iter().find(|automation| {
+        let is_to_it = matches!(&automation.target, Some(AutomationTarget::Send(to)) if *to.session_id == session.id());
+        let says_so = matches!(&automation.action, AutomationStoredAction::ActionPrompt(say) if *say.prompt == GO_ON);
+        automation.status == AutomationStatus::Active && is_to_it && says_so
+    })
+}
+
+/// What makes it; None when the time of the reset is not known.
+pub fn go_on_at_reset(session: &Session) -> Option<AutomationCreateInput> {
+    let at = usage_limit(session)?.goes_on_at()?;
+    let name = match session.session.title.as_str() {
+        "" => session.id(),
+        title => title,
+    };
+    Some(AutomationCreateInput {
+        name: format!("Go on at the reset: {name}").try_into().ok()?,
+        trigger: AutomationTrigger::At(AutomationTriggerAt {
+            at: at.to_string(),
+            time_zone: None,
+            type_: AutomationTriggerAtType::At,
+        }),
+        action: AutomationActionPrompt {
+            prompt: GO_ON.try_into().ok()?,
+            type_: AutomationActionPromptType::Prompt,
+        }
+        .into(),
+        target: Some(AutomationTarget::Send(AutomationTargetSend {
+            session_id: session.id().try_into().ok()?,
+            type_: AutomationTargetSendType::Send,
+        })),
+        expires_at: None,
+    })
 }
 
 pub(crate) fn reported_limit(event: &Event) -> Option<(&str, UsageLimit)> {

@@ -71,6 +71,8 @@ program starts a new conversation in that root session, in the same folder. It d
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
+The line then says when the agent goes on, and "Don't go on" removes the automation.
 
 ## Conversation
 
