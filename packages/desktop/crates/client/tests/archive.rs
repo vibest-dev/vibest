@@ -146,6 +146,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     // Reviewer was started by Helper B and keeps running on its own.
     let reviewer_tab = session_tab_key(LOCAL, REVIEWER);
     assert!(store.session_at(&reviewer_tab).is_some());
+    assert!(store.group_rows("h/cards").iter().any(|row| row.key() == reviewer_tab));
 
     // Archiving a tab that was put away removes it from away too.
     let force_input = SessionArchiveInput {

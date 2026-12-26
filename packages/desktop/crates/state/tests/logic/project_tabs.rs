@@ -115,7 +115,10 @@ fn row(tabs: &ProjectTabs) -> Vec<&str> {
 fn a_tab_stays_where_the_person_moved_it() {
     let mut tabs = three_sessions();
     assert_eq!(row(&tabs), ["a", "b", "h"]);
-    tabs.place("shop", &session_tab_key("mac", "h"), 0);
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let helper = list.entry(&session_tab_key("mac", "h")).unwrap().clone();
+    list.layout.move_tab(&helper, FIRST, TabDrop::Row(0));
+    list.layout.focused_mut().options.arranged = true;
     follow(&mut tabs);
     assert_eq!(row(&tabs), ["h", "a", "b"]);
     tabs = ProjectTabs::parse(&tabs.serialize());

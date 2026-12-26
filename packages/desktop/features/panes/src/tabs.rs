@@ -204,7 +204,7 @@ pub fn group_items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> 
             .collect();
     }
     let p = k.ext::<Palette>();
-    let marked = |key: String| root(store, &key).map_or(key, pane_of);
+    let marked = |key| store.group_row_key(key);
     let selected = store.shown_key().map(marked);
     let shown: Vec<_> = store.shown_terminals().into_iter().map(marked).collect();
     let mut rows = vec![];
@@ -260,7 +260,7 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
             let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
             close(app, closing);
         };
-        close_button(format!("close-{name_here}"), "Close tab", press, k)
+        close_button(format!("close-{name_here}"), "Close", press, k)
     });
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
