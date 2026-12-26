@@ -214,15 +214,19 @@ fn can_go(app: &App, pane: &str) -> bool {
 /// The field for the task of an agent that is still to start.
 pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
-    field(app, pane, true, &k, &k.ext::<Palette>())
+    field(app, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
 }
 
-/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation.
-pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
+/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation and at most this
+/// `high`.
+pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
-    // Where there is no room for all of it, what is asked and what waits scroll, and the field stays whole.
+    let is_narrow = is_narrow.unwrap_or_default();
+    // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
+    let around = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let words = (high / 2.0 - around).max(1.0);
     col()
         .w_full()
         .shrink()
@@ -234,13 +238,13 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, pane, is_narrow.unwrap_or_default(), &k, &p))
+                .child(field(app, pane, is_narrow, words, &k, &p))
                 .children(model::context(app, pane, &k, &p)),
         )
 }
 
-/// The words stand over the buttons where it is stacked, else between them.
-fn field(app: &App, pane: &str, is_stacked: bool, k: &Kit, p: &Palette) -> El {
+/// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
+fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let fresh = Draft::default();
     let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
@@ -259,6 +263,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, k: &Kit, p: &Palette) -> El {
         .placeholder(asks)
         .active_descendant(commands::marked(app, pane))
         .auto_grow(rows, MAX_ROWS)
+        .max_height(highest)
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)

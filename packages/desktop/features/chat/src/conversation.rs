@@ -477,13 +477,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
+    let highest = height - SIDE;
     let dock = col()
         .key(dock_key)
         .w(column)
-        .max_h(height - SIDE)
+        .max_h(highest)
         .gap(INLINE_GAP)
         .children(progress::view(app, pane, &k))
-        .child(field::dock(app, cx, pane));
+        .child(field::dock(app, cx, pane, highest));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
         along.justify_center().child(part)
