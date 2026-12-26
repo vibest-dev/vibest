@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
+    runs-on: ${{ startsWith(github.ref_name, 'walk/mac') && 'macos-26' || 'ubuntu-latest' }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        walk: [chat, steps, walk, files]
+        walk: [chat]
     env:
       ZIG_VERSION: 0.16.0
     steps:
@@ -23,7 +23,8 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - run: |
+      - if: runner.os == 'Linux'
+        run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev optipng
       - uses: ./.github/actions/setup

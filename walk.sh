@@ -2,8 +2,9 @@ set -uo pipefail
 export OUT=$PWD/walk-out ROOT=$PWD
 mkdir -p "$OUT"
 (cd packages/protocol && bun script/contract.ts) || exit 1
-pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --no-wrapper --archives dist/github > "$OUT/build.txt" 2>&1 || { tail -40 "$OUT/build.txt"; exit 1; }
-bash trial/world.sh packages/cli/dist/github/vibest-linux-x64.tar.gz
+[ "$(uname -s)" = Darwin ] && target=darwin-arm64 || target=linux-x64
+pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target $target --no-wrapper --archives dist/github > "$OUT/build.txt" 2>&1 || { tail -40 "$OUT/build.txt"; exit 1; }
+bash trial/world.sh packages/cli/dist/github/vibest-$target.tar.gz
 export PATH="$HOME/.local/bin:$PATH" SOCKET=/tmp/desktop.sock
 cp apps/vibest-web/public/icon-192.png "$OUT/plant.png"
 mkdir -p "$HOME/.vibest/agents"
@@ -15,12 +16,14 @@ for each in "$HOME"/.vibest/*; do [ "$each" = "$HOME/.vibest/vibest.sock" ] || l
 node trial/count.mjs "$VIBEST_WINDOW/vibest.sock" "$HOME/.vibest/vibest.sock" "$OUT/line.jsonl" > "$OUT/line.txt" 2>&1 &
 line=$!
 for _ in $(seq 50); do [ ! -S "$VIBEST_WINDOW/vibest.sock" ] || break; sleep 0.2; done
-export CLIENT='(cd "$OUT" && VIBEST_HOME=$VIBEST_WINDOW setsid nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" --realtime --inspect-socket $SOCKET --size 1800x1000 --scale 2 --theme light >> "$OUT/desktop.log" 2>&1 < /dev/null &)
+# On a Mac the client stands in a real window, on Linux there is no screen.
+[ $target = darwin-arm64 ] && export DETACH= LOOK= || export DETACH=setsid LOOK="--realtime --scale 2"
+export CLIENT='(cd "$OUT" && VIBEST_HOME=$VIBEST_WINDOW $DETACH nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" $LOOK --inspect-socket $SOCKET --size 1800x1000 --theme light >> "$OUT/desktop.log" 2>&1 < /dev/null &)
 for _ in $(seq 100); do rune inspect wait --socket $SOCKET --idle --timeout 10 --compact > /dev/null 2>&1 && break; sleep 0.3; done'
 eval "$CLIENT"
 node "$1.mjs"
 code=$?
 kill "$line"
 tail -20 "$OUT/desktop.log"
-optipng -quiet -o1 "$OUT"/*.png
+if [ $target = darwin-arm64 ]; then screencapture -x "$OUT/99-screen.png"; else optipng -quiet -o1 "$OUT"/*.png; fi
 exit $code

@@ -1,4 +1,5 @@
 // The chat of each program from the first message to the last, as a person uses it. Writes a table of what works.
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 
 import {
@@ -51,7 +52,28 @@ for (const [harness, session] of Object.entries(by)) {
     console.log("  >>", what + ":", table[what][harness])
   }
   const shot = (name) => pic(harness + "-" + name)
-  const field = () => keyed(new RegExp("^chat-field-"))?.value ?? ""
+  const field = () => nodes().find((n) => n.role === "multiline-text-input")?.value ?? ""
+  const narrow = async () => {
+    if (!has(nodes(), /^panel-edge/)) await input({ menu: "panel.toggle" })
+    await sleep(800)
+    await input({ type: "drag", key: "panel-edge", dx: -900 })
+    await sleep(1500)
+    // The open tab, the words and the buttons must stand in the pane.
+    const all = nodes()
+    const [left, , wide] = all.find((n) => n.key === "pane-" + pane)?.bounds ?? [0, 0, 0]
+    const wanted = (n) => n.key === "tab-" + pane || /^chat-(to-terminal|now|back|frame|runs|button)-/.test(n.key ?? "")
+    const outside = all.filter(
+      (n) => n.bounds && wanted(n) && (n.bounds[0] < left || n.bounds[0] + n.bounds[2] > left + wide),
+    )
+    const names = outside.map((n) => n.key.slice(0, 20) + " " + n.bounds.map(Math.round))
+    console.log("  the pane:", left, wide, "| outside of it:", names.join(" ; ") || "nothing")
+  }
+  const widen = async () => {
+    await input({ type: "drag", key: "panel-edge", dx: 900 })
+    await sleep(600)
+    await input({ menu: "panel.toggle" })
+    await sleep(1000)
+  }
   const ask = async (text) => {
     await tap("chat-field-" + pane)
     await type(text)
@@ -175,17 +197,19 @@ for (const [harness, session] of Object.entries(by)) {
       await rests()
       await sleep(1500)
       await shot("asks-own-words-answered")
-      mark(
-        "Question, own words",
-        model().some(({ text }) => /On the invoice/.test(text ?? "")),
-      )
+      mark("Question, own words", hasWords(/· On the invoice/)(nodes()))
       return
     }
     if (!terminal(all)) return mark("Question", false, "neither a card nor a way to the terminal")
+    await narrow()
+    await shot("asks-narrow")
+    await widen()
+    const from = Date.now()
     await tap("chat-to-terminal-" + pane)
     await sleep(2500)
     await shot("asks-in-terminal")
-    for (let n = 0; n < 3 && !model().some(({ step }) => /Thank you, I go on/.test(step?.say ?? "")); n++) {
+    const goesOn = ({ at, step }) => Date.parse(at) > from && /Thank you, I go on/.test(step?.say ?? "")
+    for (let n = 0; n < 3 && !model().some(goesOn); n++) {
       await enter()
       await sleep(3000)
     }
@@ -219,7 +243,9 @@ for (const [harness, session] of Object.entries(by)) {
     await rests()
     await sleep(1500)
     await shot("permission-refused")
-    const heard = model().some(({ text }) => /Write it into docs instead/.test(text ?? ""))
+    const find = 'grep -rhoF -- "$1" "$HOME/.claude/projects" | wc -l'
+    const heard =
+      Number(execFileSync("bash", ["-c", find, "_", "Write it into docs instead"], { encoding: "utf8" })) > 0
     mark("Permission, No with words", heard && !fs.existsSync(process.env.HOME + "/shop/notes.md"))
   })
 
@@ -309,6 +335,34 @@ for (const [harness, session] of Object.entries(by)) {
     await rests()
     await sleep(1500)
     await shot("command-done")
+  })
+
+  await part("A skill as a command", async () => {
+    const skill = { claude: "/vibest:core", pi: "/skill:core", opencode: "/core" }[harness]
+    if (!skill) return
+    const from = Date.now()
+    await ask(skill + " and say good evening")
+    const taken = () => model().some(({ at }) => Date.parse(at) > from)
+    mark("A skill as a command", await sees(() => taken(), 40, "that the agent reads it"), "see the picture")
+    await rests()
+    await sleep(1500)
+    await shot("skill")
+  })
+
+  // The service refuses the request for ten seconds.
+  await part("A turn that fails", async () => {
+    await ask("Let the service fail for " + harness)
+    await sleep(12_000)
+    await rests()
+    await shot("turn-failed")
+    const why = nodes()
+      .map(said)
+      .filter((words) => /no room for this conversation/.test(words))
+    mark("A turn that fails", why.length === 1, "its reason stands " + why.length + " times")
+    await ask("Good again after the failure")
+    mark("Send after a failure", await sees(understood("Good again"), 40, "the answer after it"))
+    await rests()
+    await shot("turn-after-failure")
   })
 
   await part("Slash command that fails", async () => {
@@ -409,10 +463,7 @@ for (const [harness, session] of Object.entries(by)) {
   })
 
   await part("Narrow and wide", async () => {
-    if (!has(nodes(), /^panel-edge/)) await input({ menu: "panel.toggle" })
-    await sleep(800)
-    await input({ type: "drag", key: "panel-edge", dx: -900 })
-    await sleep(1000)
+    await narrow()
     await shot("narrow")
     await ask("Do the work")
     await until(hasWords(/all\.js|Run all tests/), 60, "the command that takes a while")
@@ -427,10 +478,7 @@ for (const [harness, session] of Object.entries(by)) {
     mark("Narrow and wide", await sees(understood("A message that waits"), 60, "the answer"))
     await rests()
     await shot("narrow-answered")
-    await input({ type: "drag", key: "panel-edge", dx: 900 })
-    await sleep(600)
-    await input({ menu: "panel.toggle" })
-    await sleep(1000)
+    await widen()
     await shot("wide")
   })
 }

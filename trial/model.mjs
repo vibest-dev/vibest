@@ -712,7 +712,7 @@ const atComputer = async ({ act, session, text }) => {
 }
 
 const offered = new Set()
-let failed
+const failed = {}
 
 const noteTools = (tools) => {
   const names = known(tools)
@@ -759,7 +759,10 @@ http
     noteTools(tools)
 
     // The person asks for it with a command, so that one fails: the service refuses the request.
-    if (/let the service fail/.test(text(messages.at(-1))) && Date.now() - (failed ??= Date.now()) < 10_000) {
+    const fails = /let the service fail[ \w]*/i.exec(
+      text(blocks(messages.at(-1)).findLast((b) => b.text && !b.text.startsWith("<system"))),
+    )?.[0]
+    if (fails && Date.now() - (failed[fails] ??= Date.now()) < 10_000) {
       response.writeHead(400, { "content-type": "application/json" })
       const error = { type: "invalid_request_error", message: "The service has no room for this conversation" }
 
