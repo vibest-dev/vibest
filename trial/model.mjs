@@ -4,6 +4,7 @@
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import http from "node:http"
+import net from "node:net"
 
 const LOG = process.env.MODEL_LOG ?? "/tmp/model.log"
 const PORT = Number(process.env.MODEL_PORT ?? 8931)
@@ -454,21 +455,12 @@ http
       return json({ link: `${http.url}/auth/enter?token=${data[0].environmentId}.${http.token}` })
     }
     if (url.pathname === "/computer") {
-      // Its vibestd stops, or starts again and an agent gets a message from outside of the phone.
+      // The way from the phone to vibestd is cut, or is there again and an agent gets a message from outside of the phone.
       const vibest = (...args) => childProcess.execFileSync("vibest", args, { encoding: "utf8", cwd: `${process.env.HOME}/shop` })
-      const at = () => new Date().toISOString()
-      const began = at()
-      if (url.searchParams.get("on") === "0") vibest("server", "stop")
-      else {
-        vibest("server", "start")
-        // It takes another port each time. The phone keeps its address, as it does with the one of Tailscale.
-        const port = (file) => JSON.parse(fs.readFileSync(file, "utf8"))
-        const now = port(`${process.env.HOME}/.vibest/vibestd.json`).http.port
-        const adb = `${process.env.ANDROID_HOME}/platform-tools/adb`
-        childProcess.execFileSync(adb, ["reverse", `tcp:${port(`${process.env.OUT}/server.json`).port}`, `tcp:${now}`])
-        vibest("send", JSON.parse(vibest("ls")).data[0].sessionId, "--", "Is the computer back?")
-      }
-      fs.appendFileSync(`${LOG}.computer`, `${url.search} ${began} ${at()}\n`)
+      away = url.searchParams.get("on") === "0"
+      if (away) ways.forEach((socket) => socket.destroy())
+      fs.appendFileSync(`${LOG}.computer`, `${new Date().toISOString()} ${away ? "gone" : "back"}\n`)
+      if (!away) vibest("send", JSON.parse(vibest("ls")).data[0].sessionId, "--", "Is the computer back?")
 
       return json({})
     }
@@ -504,3 +496,21 @@ http
     await (url.pathname.endsWith("/messages") ? anthropic : openai)(response, body, said, call)
   })
   .listen(PORT, "127.0.0.1", () => console.log(`model on 127.0.0.1:${PORT}`))
+
+// The phone reaches vibestd through here, so that the way can be cut.
+let away = false
+const ways = new Set()
+net
+  .createServer((phone) => {
+    fs.appendFileSync(`${LOG}.computer`, `${new Date().toISOString()} the phone comes${away ? ", in vain" : ""}\n`)
+    if (away) return phone.destroy()
+    const { port } = JSON.parse(fs.readFileSync(`${process.env.OUT}/server.json`, "utf8"))
+    const computer = net.connect(port, "127.0.0.1")
+    for (const [one, other] of [[phone, computer], [computer, phone]]) {
+      ways.add(one)
+      one.pipe(other)
+      one.on("error", () => other.destroy())
+      one.on("close", () => { ways.delete(one); other.destroy() })
+    }
+  })
+  .listen(8932, "127.0.0.1")

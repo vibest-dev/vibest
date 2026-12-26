@@ -15,7 +15,7 @@ read -ra who <<< "${WHO:-claude pi opencode grok agy}"
 
 if [ "$system" = android ]; then
   adb install -r "$app"
-  adb reverse "tcp:$port" "tcp:$port"
+  adb reverse "tcp:$port" tcp:8932
   device=$(adb get-serialno)
   # The first start on a machine that is still busy takes longer than Android waits ("Vibest isn't responding").
   adb shell am start -W -n dev.vibest.mobile/.MainActivity
