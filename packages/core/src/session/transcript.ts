@@ -358,11 +358,8 @@ export const layer = Layer.effect(
         const shown = items.slice(cut).map(summarized)
         const isShown = (message: T.Message) => shown.some(({ id }) => id === message.id)
 
-        const running = placed.flatMap((message) =>
-          isRunning(message, background) ? (turnStart(placed, message) ?? []) : [],
-        )
-
-        const last = given?.way === "older" ? undefined : (running.find(isShown) ?? turnStart(placed, placed.at(-1)))
+        const running = placed.find((message) => isShown(message) && isRunning(message, background))
+        const last = given?.way === "older" ? undefined : turnStart(placed, running ?? placed.at(-1))
         const oldest = !isNewer && start + cut > 0 ? shown[0] : undefined
         const placeOf = ({ id }: T.Message) => T.refAt(file.key, offsetOf(id))
 

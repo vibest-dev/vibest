@@ -554,10 +554,14 @@ describe("a command agy started in one turn that ends in the next", () => {
       file.text += at(5, asked(0, "Meanwhile")) + at(5, step(1, "PLANNER_RESPONSE", "I waited."))
       const second = yield* refreshed(first.cursor.previous)
       assert.deepStrictEqual(states(second), ["input-available"])
+      const cut = yield* list({ limit: 5 })
+      assert.deepStrictEqual(texts(cut), ["It runs.", "Meanwhile", "I waited."])
 
       file.text += at(5, step(4, "SYSTEM_MESSAGE", ended)) + at(5, step(5, "PLANNER_RESPONSE", "It is ready."))
       const third = yield* refreshed(second.cursor.previous)
       assert.deepStrictEqual(states(third), ["output-available"])
+      const without = yield* list({ cursor: cut.cursor.previous })
+      assert.deepStrictEqual(states(without), ["output-available"], "its prompt was not on the page")
 
       const last = yield* list({ cursor: third.cursor.previous?.replace(/@.*/, "") })
       assert.deepStrictEqual(texts(last), ["Meanwhile", "I waited.", "It is ready."])
