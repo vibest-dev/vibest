@@ -589,7 +589,7 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
     const now = after.get(endpoint)
 
     if (now === undefined) {
-      note(walk, route, REMOVED, "a caller of it is refused")
+      note(walk, route, REMOVED, endpoint.startsWith("experimental.") ? "" : "a caller of it is refused")
       continue
     }
 

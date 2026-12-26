@@ -18,7 +18,7 @@ const RELAY_BACKLOG = 1024
 export interface Interface {
   readonly open: (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
-    types: ReadonlyArray<EventStream.Item["type"]> | undefined,
+    types: ReadonlyArray<string> | undefined,
   ) => Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
 }
 
@@ -37,7 +37,7 @@ const make = Effect.gen(function* () {
 
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
-    types: ReadonlyArray<EventStream.Item["type"]> | undefined,
+    types: ReadonlyArray<string> | undefined,
   ) =>
     Effect.gen(function* () {
       const wanted = (type: string) => types === undefined || types.length === 0 || types.some((t) => t === type)
