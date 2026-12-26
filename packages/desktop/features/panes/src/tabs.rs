@@ -25,6 +25,8 @@ use crate::split::Moved;
 use crate::{MenuOf, PANES, close, new_menu, opens};
 
 const BACK_WIDTH: f32 = 180.;
+/// A narrower header has room for its name and buttons only. The row in the sidebar leads back to the starter as well.
+const BACK_ROOM: f32 = 225.;
 
 fn root<'a>(store: &'a Store, pane: &str) -> Option<&'a Session> {
     store.snapshot().state.root_of(store.session_at(pane)?)
@@ -45,7 +47,7 @@ fn machine(store: &Store, tab: &TabEntry, p: &Palette) -> Option<El> {
         .map(|name| label(&name, p).font(TEXT_XS).color(p.muted_foreground).max_w(88.))
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, ends: Vec<El>) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, wide: f32, ends: Vec<El>) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -56,7 +58,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {
         let key = tab.key();
-        let parent = root(store, &key).map(|starter| {
+        let parent = root(store, &key).filter(|_| wide >= BACK_ROOM).map(|starter| {
             let (env, session) = (starter.environment_id().to_owned(), starter.id().to_owned());
             let name = store
                 .terminal_at(&pane_of(starter))

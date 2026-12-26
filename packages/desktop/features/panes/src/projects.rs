@@ -153,7 +153,7 @@ fn panels(
         if at_end && area.y == 0. && area.x + area.width > 0.999 {
             line = line.pr(EDGE + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT);
         }
-        let heading = tabs::view(app, cx, group, id, line, ends);
+        let heading = tabs::view(app, cx, group, id, line, wide, ends);
         let size = (
             (wide - TERMINAL_INSET * 2.).max(0.),
             (tall - SIZE_BAR - TERMINAL_INSET * 2.).max(0.),
