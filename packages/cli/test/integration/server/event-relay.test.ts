@@ -33,10 +33,14 @@ type Item = EventStream.Item
 
 type Of<T extends Item["type"]> = Extract<Item, { type: T }>
 
-const eventStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: Readonly<Record<string, string>>) =>
+const eventStream = (
+  raw: Effect.Success<ReturnType<typeof connect>>,
+  headers: Readonly<Record<string, string>>,
+  sessionId?: Session.Id,
+) =>
   Effect.gen(function* () {
     const events = yield* Queue.unbounded<Item>()
-    yield* withHeaders(raw["server.event"]["event.subscribe"]({ query: {} }), headers).pipe(
+    yield* withHeaders(raw["server.event"]["event.subscribe"]({ query: { sessionId } }), headers).pipe(
       Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
       Effect.forkScoped,
     )
@@ -776,6 +780,14 @@ describe("the event stream with remote environments", () => {
         const direct = yield* eventStream(a.raw, { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id })
         yield* direct.next(connectedFrom(b.id))
 
+        const one = yield* eventStream(
+          a.raw,
+          { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id },
+          Session.Id.make(bRemoteId),
+        )
+
+        yield* one.next(connectedFrom(b.id))
+
         const touch = (stack: typeof a, sessionId: string) =>
           stack.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId })))
 
@@ -794,13 +806,14 @@ describe("the event stream with remote environments", () => {
         yield* touch(b, bRemoteId)
         const remoteRow = yield* row(bRemoteId)
         const directRow = yield* row(bRemoteId, direct)
+        const oneRow = yield* row(bRemoteId, one)
 
         for (const event of [localRow, secondaryRow]) {
           assert.strictEqual(event.environmentId, a.id)
           assert.strictEqual(event.data.session.environmentId, a.id)
         }
 
-        for (const event of [remoteRow, directRow]) {
+        for (const event of [remoteRow, directRow, oneRow]) {
           assert.strictEqual(event.environmentId, b.id)
           assert.strictEqual(event.data.session.environmentId, b.id)
         }

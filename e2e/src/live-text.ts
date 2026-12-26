@@ -11,38 +11,6 @@ interface Following {
   readonly grew: (...states: ReadonlyArray<string>) => Promise<void>
 }
 
-const liveStates = (events: ReadonlyArray<typeof EventStream.Item.Encoded>) => {
-  const states: Array<string> = []
-  let parts: Array<{ readonly ordinal: number; readonly type: "text" | "reasoning"; text: string; open: boolean }> = []
-
-  for (const event of events) {
-    switch (event.type) {
-      case "session.text.started":
-        parts.push({ ordinal: event.data.ordinal, type: "text", text: "", open: true })
-        break
-      case "session.reasoning.started":
-        parts.push({ ordinal: event.data.ordinal, type: "reasoning", text: "", open: true })
-        break
-      case "session.text.delta":
-      case "session.text.ended":
-      case "session.reasoning.ended": {
-        const part = parts.findLast(({ ordinal }) => ordinal === event.data.ordinal)!
-
-        if (event.type === "session.text.delta") part.text += event.data.delta
-        else part.open = false
-        break
-      }
-
-      case "session.message.updated":
-        if (parts.every(({ open }) => !open)) parts = []
-    }
-
-    states.push(parts.map(({ type, text }) => (type === "reasoning" ? `(${text})` : text)).join())
-  }
-
-  return states
-}
-
 export const followingText = async (
   w: World,
   sessionId: string,
@@ -62,8 +30,33 @@ export const followingText = async (
 
   const lines = async () => (await Bun.file(written).text()).split("\n").slice(0, -1)
 
-  const states = async () =>
-    liveStates((await lines()).map((line) => JSON.parse(line) as typeof EventStream.Item.Encoded))
+  const states = async () => {
+    const open = new Map<number, string>()
+
+    return (await lines()).flatMap((line) => {
+      const event = JSON.parse(line) as EventStream.Item
+
+      switch (event.type) {
+        case "session.text.started":
+          open.set(event.data.ordinal, "")
+          break
+        case "session.text.delta":
+          open.set(event.data.ordinal, `${open.get(event.data.ordinal)}${event.data.delta}`)
+          break
+        case "session.reasoning.started":
+          open.set(event.data.ordinal, "()")
+          break
+        case "session.text.ended":
+        case "session.reasoning.ended":
+          open.delete(event.data.ordinal)
+          break
+        default:
+          return []
+      }
+
+      return [[...open.values()].join()]
+    })
+  }
 
   const only = (text: string) =>
     until(`live: ${text || "nothing"}`, async () => ((await states()).at(-1) ?? "") === text, 60_000)

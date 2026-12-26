@@ -2,6 +2,9 @@ import { assert } from "@effect/vitest"
 import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { noticeEnvelope } from "@vibest/core/session/replies"
+import { ROOT_FIRST_INPUT, withTask } from "@vibest/core/session/system-prompt"
+import { Attention } from "@vibest/schema/attention"
 import { SEND_FILES_LIMIT } from "@vibest/schema/session"
 import { Effect } from "effect"
 
@@ -102,6 +105,39 @@ test(
         ),
       ),
       "Forbidden",
+    )
+  }),
+)
+
+test(
+  "what waits reads as the person knows it: an answer without the id of its attention item, a handoff without the agent's instructions, and never the line an agent without a task gets first",
+  Effect.gen(function* () {
+    const repo = yield* makeRepository
+    const { id, inboxStore, sessionStore } = yield* runWorking(repo)
+    const user = (yield* asCli(yield* client, repo))["server.session"]
+    const summary = "Which wait should the shop use?"
+    const item = { attentionId: Attention.ID.make("att_2ad8a2c4f001AAAAAAAAAAAAAA"), summary }
+
+    yield* inboxStore.sendOnce(id, "25 s", { type: "user" }, undefined, undefined, item)
+    yield* inboxStore.sendOnce(id, ROOT_FIRST_INPUT)
+    const note = (yield* inboxStore.sendOnce(id, "A note", { type: "plugin", plugin: "reminder" }))!.row!
+    yield* inboxStore.setInboxStatus(id, [note.id], "failed", "pending", undefined, "the terminal closed")
+    const input = withTask("You are general.", noticeEnvelope("This session was handed over to you."))
+    yield* sessionStore.switchCarrier(
+      id,
+      { harness: "pi", runtime: "herdr", actor: { type: "user" } },
+      input,
+      "handed off",
+    )
+
+    const { data } = yield* user["experimental.session.inbox.list"]({ params: { sessionId: id } })
+    assert.deepStrictEqual(
+      data.slice(-3).map(({ sender, payload, failed }) => [sender.type, payload.text, failed]),
+      [
+        ["user", `Re: "${summary}"\n25 s`, undefined],
+        ["plugin", "A note", "the terminal closed"],
+        ["vibest", "This session was handed over to you.", undefined],
+      ],
     )
   }),
 )
