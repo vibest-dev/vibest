@@ -1,3 +1,4 @@
+import nodeFs from "node:fs"
 import type { Harness } from "@vibest/plugin/builtin"
 import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema, Stream } from "effect"
 
@@ -89,6 +90,11 @@ const transcriptOf = (event: Schema.JsonObject, fs: FileSystem.FileSystem) => {
 }
 
 const agyExecutionEnd = (event: Schema.JsonObject) => {
+  if (event.hookEventName === "Stop") {
+    const named = String(event.transcriptPath)
+    const last = (file: string) => { try { const all = nodeFs.readFileSync(file, "utf8"); const line = all.trimEnd().split("\n").at(-1)!; const step = JSON.parse(line); return { bytes: all.length, lines: all.trimEnd().split("\n").length, type: step.type, content: step.content?.length, cut: step.truncated_fields, says: /.{30}<truncated \d+ bytes>.{30}/s.exec(step.content ?? "")?.[0] } } catch (e) { return String(e) } }
+    nodeFs.appendFileSync("/tmp/out/stops.jsonl", JSON.stringify({ ...event, named: last(named), full: last(named.replace(/transcript\.jsonl$/, "transcript_full.jsonl")) }) + "\n")
+  }
   if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
   const error = Predicate.isString(event.error) ? event.error : ""
   const conversation = agyConversation(event)
