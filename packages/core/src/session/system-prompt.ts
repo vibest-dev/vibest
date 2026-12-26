@@ -4,6 +4,8 @@ import type { Session } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { Effect, FileSystem, Option, Path, Random } from "effect"
 
+import { linkedList } from "./replies.ts"
+
 export { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatform }
 
 const TASK = "\n\n# Task\n\n"
@@ -278,7 +280,7 @@ const session = (r: SystemPromptInput) =>
       ...(r.linkedTo === undefined || r.linkedTo.length === 0
         ? []
         : [
-            `Linked sessions, which you may message directly with \`vibest send [--environment <environment-id>] <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}`,
+            `Linked sessions, which you may message directly with \`vibest send [--environment <environment-id>] <id> -- '<message>'\`: ${linkedList(r.linkedTo)}`,
           ]),
     ]),
     subsection("Where you work", [

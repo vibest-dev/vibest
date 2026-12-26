@@ -175,7 +175,8 @@ and refuses an unknown ID.
 When the session recorded its process tree and every process in it has exited, git state alone decides whether its
 worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
 worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
-check: any process working in the worktree keeps it and is named as the reason.
+check: after the pane closes, Vibest waits up to 10 seconds for the worktree to clear. Any process still working
+there keeps it and is named as the reason.
 
 ## S41. Who started a session
 
@@ -306,8 +307,16 @@ In the forms below, each of `<a>`, `<b>` and `<c>` is one such ID:
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
 From a git repository that is no Project, `vibest session link` and `unlink` answer `ProjectNotFound` and record nothing (P14).
-A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
-directly with `vibest send`.
+A session’s opening instructions list whom it can message directly with `vibest send`, with its creator named separately.
+
+When `vibest session link` or `vibest run` adds outgoing links to a running session, Vibest sends it one notice per
+command. For example, linking a, b and c tells a `You can now message: ses_b (agent Write part 2), ses_c (agent Review)`.
+A one-way link tells only the sender. Each environment tells its own sessions, naming a remote partner as
+`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts a helper.
+Existing links and unlinks send nothing. Waiting and stopped sessions read the list at launch; a notice never starts them.
+
+A busy Claude Code, Pi or OpenCode session gets the notice as a [steer](inbox.md#s85-a-steer-reaches-a-working-session-between-tool-calls).
+Antigravity and Grok Build get it after the turn, without interruption. An idle session takes an ordinary turn.
 
 ## S66. Stopping a session
 

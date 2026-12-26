@@ -1,4 +1,4 @@
-import type { PublicEventOf as EventOf, PublicEventType as EventType, Session } from "@vibest/schema"
+import type { Generate, PublicEventOf as EventOf, PublicEventType as EventType, Session } from "@vibest/schema"
 import { Predicate, type Effect, type Scope, type Stream } from "effect"
 
 import type {
@@ -74,6 +74,11 @@ export interface Context {
   readonly agent: { readonly hook: Hook<AgentHooks, AgentFailures> }
   readonly tool: { readonly hook: Hook<ToolHooks, ToolFailures> }
   readonly experimental: {
+    readonly generate: {
+      readonly decisions: (
+        request: Generate.DecisionRequest,
+      ) => Effect.Effect<Generate.DecisionResult, Generate.DecisionError>
+    }
     readonly session: {
       readonly status: (sessionId: string) => Effect.Effect<Session.Status | undefined>
     }
@@ -117,6 +122,9 @@ export interface PromiseContext {
   readonly agent: { readonly hook: PromiseHook<AgentHooks> }
   readonly tool: { readonly hook: PromiseHook<ToolHooks> }
   readonly experimental: {
+    readonly generate: {
+      readonly decisions: (request: Generate.DecisionRequest) => Promise<Generate.DecisionResult>
+    }
     readonly session: {
       readonly status: (sessionId: string) => Promise<Session.Status | undefined>
     }

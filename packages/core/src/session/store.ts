@@ -25,6 +25,7 @@ import {
   type RunBefore,
 } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { identifierSequence } from "../identifier.ts"
 import {
   acceptableIds,
@@ -172,7 +173,7 @@ export const make = Effect.gen(function* () {
     )
 
   const environmentId = yield* pinnedOwner(sql)
-  const edges = sessionEdges(sql, bus, environmentId)
+  const { notifyLinks, ...edges } = sessionEdges(sql, bus, environmentId, yield* Harnesses.Service)
   const carrier = carrierSql(sql, bus, sessionLive, session)
   const queries = sessionReads(sql, environmentId)
 
@@ -273,15 +274,19 @@ export const make = Effect.gen(function* () {
               if (seen.has(key)) return Effect.void
               seen.add(key)
 
+              const target = { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) }
+
               return publish(
                 SessionEvent.Linked,
                 {
                   sessionId: Session.Id.make(from),
                   from: { environmentId, sessionId: Session.Id.make(from) },
-                  to: { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) },
+                  to: target,
                 },
                 { at: row.createdAt },
-              ).pipe(Effect.asVoid)
+              ).pipe(
+                Effect.andThen(from === row.id || from === parentSessionId ? Effect.void : notifyLinks(from, [target])),
+              )
             }
 
             if (parentSessionId !== undefined) {
@@ -996,5 +1001,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node, Harnesses.node],
 })
