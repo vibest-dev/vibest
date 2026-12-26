@@ -72,7 +72,7 @@ queue phone ready; queue launch ok
 put second ''; is "it ends well" 0 $?; cat "$OUT/second.txt"; silent second "Which one"; is "only its own old profile is put aside" theirs.mobileprovision "$(ls "$profiles" | paste -sd, -)"
 
 echo "== what goes wrong"
-fails() { printf '%s\n' "$2" > "$p/xcode-says"; put "$1" ''; is "$1 ends with 1" 1 $?; says "$1" "$3"; }
+fails() { printf '%s\n' "$2" > "$p/xcode-says"; put "$1" '1\n'; is "$1 ends with 1" 1 $?; says "$1" "$3"; }
 fails account 'error: No Account for Team "AAAAAAAAAA". Add a new account in Accounts settings.' "not signed in to this Apple account"; queue phone ready
 fails agreement 'error: Unable to process request - PLA Update available' "accept its agreement"
 fails ids 'error: Your maximum App ID limit has been reached. You may create up to 10 App IDs every 7 days.' "10 apps in the last 7 days"
@@ -82,25 +82,25 @@ fails devices 'error: Your team has no devices from which to generate a provisio
 fails other 'error: Communication with Apple failed' "Communication with Apple failed"
 : > "$p/xcode-says"
 echo "== an iPhone with an iOS newer than Xcode"
-echo registered > "$p/newer-ios"; queue install locked ok; queue launch ok; put newer ''; is "newer ends well" 0 $?; says newer "Done. Vibest runs"; cat "$OUT/newer.txt"
-echo not > "$p/newer-ios"; put unregistered ''; is "unregistered ends with 1" 1 $?; says unregistered "needs Xcode 27"; mv "$p/newer-ios" "$p/was-newer"
-queue install three; put three ''; is "three ends with 1" 1 $?; says three "may have 3 apps"
-queue install other; put lost ''; is "lost ends with 1" 1 $?; says lost "disconnected"
-queue install ok; queue launch other; put tap ''; is "tap ends well" 0 $?; says tap "Tap it there to open it"
-queue phone new; put new ''; is "new ends with 1" 1 $?; says new "needs Xcode 27"
-queue phone old; put old ''; is "old ends with 1" 1 $?; says old "Update it first"
-cat "$OUT/place.txt" > /dev/null; for f in account agreement ids key platform devices other unregistered three lost tap new old; do echo "-- $f"; cat "$OUT/$f.txt"; done
+echo registered > "$p/newer-ios"; queue install locked ok; queue launch ok; put newer '1\n'; is "newer ends well" 0 $?; says newer "Done. Vibest runs"; cat "$OUT/newer.txt"
+echo not > "$p/newer-ios"; put unregistered '1\n'; is "unregistered ends with 1" 1 $?; says unregistered "needs Xcode 27"; mv "$p/newer-ios" "$p/was-newer"
+queue install three; put three '1\n'; is "three ends with 1" 1 $?; says three "may have 3 apps"
+queue install other; put lost '1\n'; is "lost ends with 1" 1 $?; says lost "disconnected"
+queue install ok; queue launch other; put tap '1\n'; is "tap ends well" 0 $?; says tap "Tap it there to open it"
+queue phone new; put new '1\n'; is "new ends with 1" 1 $?; says new "needs Xcode 27"
+queue phone old; put old '1\n'; is "old ends with 1" 1 $?; says old "Update it first"
+for f in account agreement ids key platform devices other unregistered three lost tap new old; do echo "-- $f"; cat "$OUT/$f.txt"; done
 
 echo "== the words of the real xcodebuild, without an account"
 queue phone ready
 project="$trial/data/iphone/Vibest-Trial.xcodeproj"
-/usr/bin/xcodebuild -list -project "$project"
+/usr/bin/xcodebuild -showdestinations -project "$project" -scheme Vibest-Trial 2>&1 | tail -12
 for destination in "generic/platform=iOS" "id=00008140-000000000000001E"; do
   echo "-- $destination"
   /usr/bin/xcodebuild build -project "$project" -scheme Vibest-Trial -configuration Release -destination "$destination" -destination-timeout 10 -derivedDataPath "$RUNNER_TEMP/real" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM=AAAAAAAAAA PRODUCT_BUNDLE_IDENTIFIER=dev.vibest.mobile.trial.aaaaaaaaaa 2>&1 | grep -iE 'error|destination' | head -12
 done
-mv "$p/bin/xcodebuild" "$p/xcodebuild"; put real ''; is "the real xcodebuild refuses" 1 $?; cat "$OUT/real.txt"; mv "$p/xcodebuild" "$p/bin/xcodebuild"
+mv "$p/bin/xcodebuild" "$p/xcodebuild"; put real '1\n'; is "the real xcodebuild refuses" 1 $?; cat "$OUT/real.txt"; mv "$p/xcodebuild" "$p/bin/xcodebuild"
 
 echo "== the same signature by hand on the simulator's app: it starts under the other id"
 app=$RUNNER_TEMP/sim/Vibest.app work=$RUNNER_TEMP/sim; mkdir -p "$work"; cp -R "$trial/phone/Vibest.app" "$app"

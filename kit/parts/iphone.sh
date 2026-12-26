@@ -49,7 +49,7 @@ function run() {
     for (const key of ["IDEProvisioningTeamByIdentifier", "IDEProvisioningTeams"]) {
       const accounts = ObjC.deepUnwrap($.NSUserDefaults.alloc.initWithSuiteName(domain).objectForKey(key)) ?? {}
       for (const team of Object.values(accounts).flat())
-        if (team.teamID) lines[team.teamID] = [team.teamID, team.isFreeProvisioningTeam ? "free" : "paid", team.teamName ?? ""].join("\t")
+        if (team.teamID) lines[team.teamID] = [team.teamID, Number(team.isFreeProvisioningTeam) ? "free" : "paid", team.teamName ?? ""].join("\t")
     }
   return Object.values(lines).join("\n")
 }
@@ -108,7 +108,6 @@ while :; do
       old) stop "$name has iOS $ios. Update it first: Settings > General > Software Update." ;;
       unsupported) stop "Xcode $(xcode) cannot work with this iPhone (iOS $ios). $too_old" ;;
       developer)
-        open -g -a "${DEVELOPER_DIR%/Contents/Developer}" || true
         say "Developer Mode is off on $name. On the iPhone: Settings > Privacy & Security > Developer Mode (at the very bottom) > on > Restart. After the restart unlock it, tap Enable and type its code. This goes on by itself." ;;
     esac
   fi
@@ -129,6 +128,7 @@ while :; do
     told=yes
     open -a "${DEVELOPER_DIR%/Contents/Developer}" "$empty"
     say "Xcode has no Apple account yet. In Xcode, which opens now: menu Xcode > Settings > Accounts > + > Apple Account, and sign in. A free account is enough."
+    echo "If Xcode first asks which components it should download, leave only iOS ticked."
     echo "Is your account there already? Then click Vibest-Trial at the top left, Signing & Capabilities, and choose your name as Team."
     echo "This goes on by itself."
   fi
@@ -167,7 +167,7 @@ build() {
 # For this iPhone, which registers it with Apple. An Xcode older than its iOS may not offer it as a place to build for;
 # then for any iPhone: that does too, once this one is registered.
 if ! build "id=$udid" && { ! log_has 'Unable to find a (destination|device)|Timed out waiting for all destinations' || ! build generic/platform=iOS; }; then
-  if log_has 'No Account for Team|no accounts registered|Unable to log in|login details'; then
+  if log_has 'No Accounts?( for Team|:)|no accounts registered|Unable to log in|login details'; then
     rm -f "$work/team"
     say "Xcode is not signed in to this Apple account any more. In Xcode: Settings > Accounts, sign in again, then double-click this again."
   elif log_has 'PLA Update|License Agreement'; then
