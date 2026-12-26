@@ -361,6 +361,34 @@ console.log("\n===== a gentle scroll of the tabs, the open one at the end of the
   await sleep(1000)
 }
 
+console.log("\n===== a conversation longer than a page, with each program")
+execFileSync("bash", ["trial/long.sh"], { stdio: "ignore", env: { ...process.env, CI: "" } })
+for (const [harness, sessionId] of Object.entries(by)) {
+  const pane = await openTab(sessionId)
+  await until(hasWords(/Plant number 30/), 20, "the last message")
+  await pic(harness + "-older-end")
+  const top = hasWords(/It is a small shop/)
+  let turns = 0
+  for (; turns < 60 && !top(nodes()); turns++) await input({ type: "wheel", x: 640, y: 500, dy: 900 })
+  await input({ type: "wheel", x: 640, y: 500, dy: 3000 })
+  await sleep(1000)
+  console.log("  " + harness + ": the first answer after", turns, "turns of the wheel:", top(nodes()))
+  await pic(harness + "-older-first")
+  const line = nodes().find((n) => n.key && /[0-9] steps/.test(n.name ?? ""))
+  if (line) await tap(line.key); else console.log("  NO LINE OF THE STEPS", words(nodes()).filter((w) => /step/.test(w)).slice(0, 5))
+  await sleep(800)
+  const step = nodes().find((n) => n.key && /README/.test(n.name ?? ""))
+  if (step) await tap(step.key); else console.log("  NO STEP", words(nodes()).filter((w) => /README/.test(w)).slice(0, 5))
+  await until(hasWords(/a cart and a checkout/), 15, "what the step read")
+  await pic(harness + "-older-step")
+  await tap("chat-field-" + pane)
+  await type("And one more")
+  await enter()
+  await until(hasWords(/Understood: .And one more/), 40, "the answer to a message from up there")
+  await sleep(1000)
+  await pic(harness + "-older-sent")
+}
+
 console.log("\n===== words that were not sent")
 await openTab(by.opencode)
 await tap("chat-field-" + opencode)
