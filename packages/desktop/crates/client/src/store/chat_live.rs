@@ -73,7 +73,7 @@ impl Store {
     /// Reads the conversation again when `take` says that it has more.
     fn take_live(&mut self, pane: &str, take: impl FnOnce(&mut Live) -> bool) {
         if self.reading_mut(pane).is_some_and(|reading| take(&mut reading.live)) {
-            self.refresh_chat(pane);
+            self.read_newer_chat(pane);
         }
     }
 }
