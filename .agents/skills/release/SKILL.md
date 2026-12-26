@@ -30,6 +30,9 @@ The first beta after a stable is `beta.1`, not `beta.0`. Pass the computed versi
 
 ## 2. The version PR
 
+First run the end-to-end suites on the commit to be released, since pull requests do not run them, and go on when they pass:
+`gh workflow run ci.yml -R vibest-dev/vibest --ref main`.
+
 On a branch `chore/version-<version>` from `main`, run `pnpm bump <version>` from the repository root.
 
 - It runs bumpp in recursive mode: every workspace `package.json` that has a `version` field gets `<version>`
@@ -58,6 +61,9 @@ The notes (`<last>` is the last stable version):
      --json number,title,files --jq '.[] | "#\(.number) \(.title): \([.files[].path | split("/")[:2] | join("/")] | unique | join(" "))"'
    gh pr edit <number> -R vibest-dev/vibest --add-label <label>
    ```
+
+   The list is made of the titles: change one that does not read like a line for a user with
+   `gh pr edit <number> -R vibest-dev/vibest --title '<title>'`.
 
 2. Get the list. `<commit>` is the head of `main`; GitHub reads
    [`.github/release.yml`](../../../.github/release.yml) from it. The call writes nothing on GitHub. The second line cuts each
