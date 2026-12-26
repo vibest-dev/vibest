@@ -7,22 +7,22 @@ use std::collections::{HashMap, HashSet};
 use vibest_api::types::IssueInfo;
 use vibest_api::{Location, Target};
 use vibest_state::file_meta::heading;
-use vibest_state::issues::{IssueLinks, PastSession};
-use vibest_state::model::{Session, millis, session_key};
+use vibest_state::issues::{IssueLinks, PastSession, heading_key};
+use vibest_state::model::{millis, session_key};
 use vibest_state::panel_data::artifact_rel_path;
 use vibest_state::pulls::PullRow;
 
 use crate::store::Store;
 use crate::work::Job;
 
-/// Of the issues of one project. Each link is read the first time an issue shows it, and again when that issue changed.
+/// Each link is read the first time the page of an issue shows it, and again when that issue changed.
 #[derive(Default)]
 pub struct Links {
     past: HashMap<String, PastSession>,
     headings: HashMap<String, String>,
     /// When each issue had changed last, by its id.
     issues: HashMap<String, i64>,
-    /// The session keys and artifact paths asked for.
+    /// The session keys and heading keys asked for.
     asked: HashSet<String>,
     reading: Vec<Job<Option<Found>>>,
 }
@@ -33,38 +33,36 @@ enum Found {
 }
 
 impl Links {
-    pub fn of<'a>(&'a self, sessions: &'a [Session], pulls: &'a [PullRow]) -> IssueLinks<'a> {
+    pub fn of<'a>(&'a self, store: &'a Store, pulls: &'a [PullRow]) -> IssueLinks<'a> {
+        let state = &store.snapshot().state;
         IssueLinks {
-            sessions,
+            sessions: &state.sessions,
+            earlier: &state.earlier,
             past: &self.past,
             headings: &self.headings,
             pulls,
         }
     }
 
-    /// Reads what is not known yet of the links of the issues on screen.
-    pub fn read(&mut self, store: &Store, shown: &[IssueInfo]) {
-        let Some(member) = store.project().map(|data| &data.member) else {
-            return;
-        };
-        let (environment_id, project_id) = (&member.place.environment_id, member.project.id());
-        let sessions = &store.snapshot().state.sessions;
-        for issue in shown {
-            let (issue_id, at) = (issue.issue_id.to_string(), millis(&issue.updated_at) as i64);
-            let again = self.issues.insert(issue_id, at).is_some_and(|read| read != at);
-            for session in &issue.sessions {
-                let (environment_id, session_id) = (session.environment_id.as_str(), session.session_id.as_str());
-                let key = session_key(environment_id, session_id);
-                let live = sessions.iter().any(|each| each.is(environment_id, session_id));
-                if !live && (self.asked.insert(key.clone()) || again) {
-                    self.reading.push(read_past(store, key, environment_id, session_id));
-                }
+    /// Reads what is not known yet of the links of an issue on this machine.
+    pub fn read(&mut self, store: &Store, environment_id: &str, issue: &IssueInfo) {
+        let state = &store.snapshot().state;
+        let (issue_id, at) = (issue.issue_id.to_string(), millis(&issue.updated_at) as i64);
+        let again = self.issues.insert(issue_id, at).is_some_and(|read| read != at);
+        for session in &issue.sessions {
+            let (environment_id, session_id) = (session.environment_id.as_str(), session.session_id.as_str());
+            let key = session_key(environment_id, session_id);
+            let is_live = state.sessions.iter().any(|each| each.is(environment_id, session_id));
+            let is_known = is_live || state.earlier.contains_key(&key);
+            if !is_known && (self.asked.insert(key.clone()) || again) {
+                self.reading.push(read_past(store, key, environment_id, session_id));
             }
-            let paths = issue.artifacts.iter().filter_map(|path| artifact_rel_path(path));
-            for path in paths.filter(|path| path.ends_with(".md")) {
-                if self.asked.insert(path.into()) || again {
-                    self.reading.push(read_heading(store, environment_id, project_id, path));
-                }
+        }
+        let project_id = issue.project_id.as_str();
+        let paths = issue.artifacts.iter().filter_map(|path| artifact_rel_path(path));
+        for path in paths.filter(|path| path.ends_with(".md")) {
+            if self.asked.insert(heading_key(project_id, path)) || again {
+                self.reading.push(read_heading(store, environment_id, project_id, path));
             }
         }
     }
@@ -78,7 +76,7 @@ impl Links {
         for mut job in self.reading.extract_if(.., |job| job.is_ready()) {
             match job.take().flatten() {
                 Some(Found::Past(key, past)) => drop(self.past.insert(key, past)),
-                Some(Found::Heading(path, heading)) => drop(self.headings.insert(path, heading)),
+                Some(Found::Heading(key, heading)) => drop(self.headings.insert(key, heading)),
                 None => {}
             }
         }
@@ -103,13 +101,10 @@ fn read_past(store: &Store, key: String, environment_id: &str, session_id: &str)
 fn read_heading(store: &Store, environment_id: &str, project_id: &str, path: &str) -> Job<Option<Found>> {
     let client = store.client().clone();
     let (target, folder) = (Target::environment(environment_id), Location::Folder(project_id.into()));
-    let path = path.to_string();
+    let (key, path) = (heading_key(project_id, path), format!("artifacts/{path}"));
     store.work().start(async move {
-        let text = client
-            .fs_read(&target, &folder, &format!("artifacts/{path}"))
-            .await
-            .ok()?;
+        let text = client.fs_read(&target, &folder, &path).await.ok()?;
         let heading = heading(&String::from_utf8_lossy(&text)).unwrap_or_default().to_string();
-        Some(Found::Heading(path, heading))
+        Some(Found::Heading(key, heading))
     })
 }

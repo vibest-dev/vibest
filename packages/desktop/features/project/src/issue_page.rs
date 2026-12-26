@@ -3,7 +3,7 @@
 
 use rune::{Cx, El, Tx, col, icon, row, spacer, text};
 use rune_kit::{Kit, KitCx as _};
-use vibest_api::types::IssueInfo;
+use vibest_api::types::IssueStatus;
 use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
@@ -11,7 +11,7 @@ use vibest_state::focus::issue_label;
 use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
 use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::parts::{chevron, file_badge, icon_button, pane_text, pill, status_pill, status_word, themed};
 use vibest_ui::style::{
     AGE_WIDTH, BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, PART_GAP,
@@ -22,19 +22,19 @@ use vibest_ui::{apps, icons};
 
 use crate::agents::{AGENT_TILE, can_open};
 use crate::issue_card::{changed, open_link, pull_mark, title_field};
-use crate::issues::{ISSUES, issue, opens_statuses, start_agent, start_rename};
+use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
 use crate::{PANEL_INSET, scrolls};
 
-pub fn view(app: &App, cx: &mut Cx<App>, issue_id: &str) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
-    let Some(issue) = issue(store, issue_id) else {
-        let problem = store.project().and_then(|data| data.problem.as_deref());
-        return pane_text(problem.unwrap_or("Loading issue…"), &p);
+    let Some(issue) = store.issue(at) else {
+        let problem = store.issue_problem(at);
+        return pane_text(problem.as_deref().unwrap_or("Loading issue…"), &p);
     };
     let edited = issues.rename.as_ref();
-    let title = match edited.filter(|edited| edited.on_page && edited.issue_id == issue_id) {
+    let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
         Some(edited) => title_field(edited, &k),
         None => text(issue.title.as_str())
             .font(TITLE)
@@ -50,16 +50,16 @@ pub fn view(app: &App, cx: &mut Cx<App>, issue_id: &str) -> El {
         .gap(INLINE_GAP_TIGHT)
         .child(title)
         .child(text(when).font(META).color(p.dim));
-    let parts = issue_parts(issue, &issues.links(store));
+    let parts = issue_parts(issue, &links(app));
     let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(store, s, &k, &p)).collect();
     if !parts.ended.is_empty() {
-        let is_open = issues.ended.contains(issue_id);
-        agents.push(ended_fold(issue_id, parts.ended.len(), is_open, &p));
+        let is_open = issues.ended.contains(&at.issue_id);
+        agents.push(ended_fold(&at.issue_id, parts.ended.len(), is_open, &p));
         if is_open {
             agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
         }
     }
-    let files = parts.files.iter().map(|each| file(each, &p)).collect();
+    let files = parts.files.iter().map(|each| file(at, each, &p)).collect();
     let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
     let links = parts.links.iter().map(|each| link(each, &p)).collect();
     let sections = [
@@ -85,7 +85,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, issue_id: &str) -> El {
     let name = format!("I-{} {}", issue.number, issue.title.as_str());
     let body = scrolls(
         app,
-        &format!("issue-page-{issue_id}"),
+        &format!("issue-page-{}", at.issue_id),
         col().label(name).child(body),
         &k,
     );
@@ -96,28 +96,27 @@ pub fn view(app: &App, cx: &mut Cx<App>, issue_id: &str) -> El {
         .min_h(0.0)
         .px(PANEL_INSET)
         .pb(PANEL_INSET)
-        .child(header(app, issue, &k, &p))
+        .child(header(app, at, issue.status, &k, &p))
         .child(body)
 }
 
-fn header(app: &App, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
-    let issue_id = issue.issue_id.as_str();
+fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -> El {
     let back = icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
         .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
         .build(k)
         .key("issue-back");
-    let status = status_pill(issue.status, p)
+    let status = status_pill(status, p)
         .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.muted))
         .key("issue-page-status")
-        .label(format!("Change status: {}", issue_label(issue.status)))
+        .label(format!("Change status: {}", issue_label(status)))
         .help("Change status")
         .focusable(true);
-    let started = issue.clone();
+    let started = at.clone();
     let start = pill("Start an agent", false)
         .on_press(move |app: &mut App| start_agent(app, &started))
         .build(k)
         .key("issue-page-start");
-    let renamed = issue_id.to_string();
+    let renamed = at.clone();
     let rename = icon_button(&icons::SQUARE_PEN, "Rename", false)
         .on_press(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, true, tx))
         .build(k)
@@ -128,8 +127,8 @@ fn header(app: &App, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
         .center_y()
         .gap(INLINE_GAP)
         .child(back)
-        .child(opens_statuses(&app[&ISSUES], issue_id, true, status, k))
-        .child(text(format!("I-{}", issue.number)).font(BODY).color(p.muted))
+        .child(opens_statuses(&app[&ISSUES], at, true, status, k))
+        .child(text(format!("I-{}", at.number)).font(BODY).color(p.muted))
         .child(spacer())
         .child(start)
         .child(rename)
@@ -260,8 +259,8 @@ fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     }
 }
 
-fn file(file: &IssueFile, p: &Palette) -> El {
-    let (path, below) = (file.path.to_string(), format!("artifacts/{}", file.path));
+fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
+    let (at, path, below) = (at.clone(), file.path.to_string(), format!("artifacts/{}", file.path));
     let name = format!("page-file-{path}");
     line(
         name,
@@ -273,7 +272,7 @@ fn file(file: &IssueFile, p: &Palette) -> El {
     )
     .hover_fill(p.hover)
     .focusable(true)
-    .on_press(move |app: &mut App| app[&STORE].open_artifact(&path))
+    .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
 }
 
 fn pull(pull: &IssuePull, p: &Palette) -> El {

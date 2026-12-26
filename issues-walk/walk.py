@@ -115,6 +115,11 @@ def search():
     say("a number finds its issue", keys("issue-iss_") == [card(CART)])
     tidy("issues-search"); events({"type": "type", "text": str(PHONE)}); time.sleep(1)
     say("a bare number finds it too", card(PHONE) in keys("issue-iss_"))
+    tidy("issues-search"); events({"type": "type", "text": "Review the cart"}); time.sleep(1); shot("search-stopped-agent", "panel")
+    say("the name of a stopped agent finds its issue", keys("issue-iss_") == [card(CART)])
+    for words_ in ["Include discounts", "Study five carts"]:
+        tidy("issues-search"); events({"type": "type", "text": words_}); time.sleep(1)
+        say("no card for " + words_ + ", before and after its issue was open", keys("issue-iss_") == [])
     tidy("issues-search"); events({"type": "key", "name": "Escape"}); time.sleep(0.5)
     say("without words all issues are back", len(keys("issue-iss_")) > 5)
 def issue_page():
@@ -126,6 +131,13 @@ def issue_page():
     say("the page has the working agent, three files, a pull request and a link", len(keys("page-agent-")) >= 1 and len(keys("page-file-")) == 3 and len(keys("page-pull-")) == 1 and len(keys("page-link-")) == 1, keys("page-"))
     tap("issue-ended"); shot("page-ended-open", "panel")
     say("the agents that ended are there too", all(t in words() for t in ["Study five carts", "Design the cart page", "Review the cart page"]))
+    stopped = next((k for k in keys("page-agent-") if "Review the cart page" in json.dumps(page()[k])), None)
+    if say("a stopped agent can be opened from the page", stopped is not None and page()[stopped].get("focusable", True)):
+        tap(stopped, 3); shot("page-stopped-agent")
+        tab = next((k for k in keys("tab-session:") if k.endswith(stopped[len("page-agent-"):])), None)
+        say("a click opens its conversation in the middle", tab is not None and selected(tab), tab and page()[tab].get("name"))
+        if own not in page(): tap("tab-issues")
+        tap(own)
     tap("page-file-cart-design.md", 2); shot("page-file", "panel")
     say("a file opens from the page", "The total stays in sight" in words())
     tap(own); say("the tab of the issue is still there", selected(own))
@@ -183,7 +195,7 @@ def widths():
     global own, iss, items, to
     start(NEW, "light", "1400x790", 760); shot("board-760-light", "panel"); say("760 points: three whole columns", len(keys("issues-open-")) == 3, [box(k) for k in keys("issues-open-")])
     start(NEW, "light", "1400x790", 740); shot("list-740-light", "panel"); say("740 points: a list", "issues-list" in page())
-for part in [before, narrow, search, issue_page, status, dark, wide, widths]:
+for part in [before, narrow, search, issue_page, search, status, dark, wide, widths]:
     print("==", part.__name__, flush=True)
     try: part()
     except Exception:

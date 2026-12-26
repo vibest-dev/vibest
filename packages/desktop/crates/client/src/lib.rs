@@ -22,7 +22,8 @@
 //!     `read_chat_part` for `chat_part`, and `reply` to what the agent asks.
 //!   - The panel: `panel`, `update_panel`, `change_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`,
 //!     `shows`, `work_place`, `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
-//!   - Issues: `set_issue_status`, `set_issue_title`, `open_artifact`.
+//!   - Issues, each on its own machine: `issue`, `issue_problem`, `create_issue`, `set_issue_status`, `set_issue_title`,
+//!     `open_artifact`.
 //!   - What needs the person: `waiting`, with `asked` for what `read_asked` read, and `go_to_next_needed`.
 //!   - What a view keeps over a restart: `keep` and `kept`, under a name of its own.
 //! - [`work::Work`], from `Store::work`, runs a call and gives a [`work::Job`]: keep it in the feature's state and `take`

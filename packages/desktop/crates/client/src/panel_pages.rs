@@ -25,6 +25,8 @@ struct Entry<T> {
     view: T,
 }
 
+type Draws = fn(&Store, &PanelItem) -> bool;
+
 #[derive(Default)]
 pub struct Pages<T> {
     entries: BTreeMap<PageId, Entry<T>>,
@@ -52,30 +54,39 @@ impl<T> IndexMut<PageId> for Pages<T> {
 impl<T: Default + 'static> Pages<T> {
     /// Only a visible tab starts work. A hidden one can finish what it started.
     pub fn sync(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab) -> Vec<PageId> {
+        Self::sync_for(app, slot, tab, |_, _| false)
+    }
+
+    /// `draws` says of the item of another tab that it shows what the tab itself knows, which then works for both.
+    pub fn sync_for(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab, draws: Draws) -> Vec<PageId> {
         let version = app.version(&STORE);
         if app[slot].version != Some(version) {
             let mut pages = std::mem::take(&mut app[slot]);
             pages.version = Some(version);
-            pages.follow(&app[&STORE], tab);
+            pages.follow(&app[&STORE], tab, draws);
             app[slot] = pages;
         }
         app[slot].entries.keys().copied().collect()
     }
 
-    fn follow(&mut self, store: &Store, tab: PanelTab) {
+    fn follow(&mut self, store: &Store, tab: PanelTab, draws: Draws) {
         let group = store.group().map(|group| group.key.as_str());
         let panel = store.panel();
+        let own = PanelItem::Tab(tab);
+        let mut open = panel.layout.places.values().flat_map(|place| &place.tabs);
+        let is_drawn = open.any(|item| draws(store, item));
         self.entries.retain(|_, page| {
             page.visible = false;
             if group != Some(&page.project) {
                 return store.group_of(&page.project).is_some();
             }
-            panel.layout.place_of(&page.item).is_some()
+            panel.layout.place_of(&page.item).is_some() || (is_drawn && page.item == own)
         });
         let Some(project) = group.filter(|_| store.panel_visible()) else {
             return;
         };
-        for item in panel.layout.visible().filter(|item| item.page() == tab) {
+        let drawn = panel.layout.visible().any(|item| draws(store, item)).then_some(&own);
+        for item in panel.layout.visible().filter(|item| item.page() == tab).chain(drawn) {
             if let Some(page) = self
                 .entries
                 .values_mut()

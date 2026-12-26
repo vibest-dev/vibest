@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
+use vibest_api::types::IssueInfo;
 
 use crate::content_search::Hit;
 use crate::pulls::PullState;
@@ -117,6 +118,27 @@ pub struct FilePull {
     pub state: PullState,
 }
 
+/// An issue, and the project on the machine that has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueRef {
+    pub environment_id: String,
+    pub project_id: String,
+    pub issue_id: String,
+    pub number: u64,
+}
+
+impl IssueRef {
+    pub fn of(environment_id: &str, issue: &IssueInfo) -> Self {
+        Self {
+            environment_id: environment_id.into(),
+            project_id: issue.project_id.to_string(),
+            issue_id: issue.issue_id.to_string(),
+            number: issue.number.get(),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum FileMark {
     Lines(RangeInclusive<usize>),
@@ -149,9 +171,8 @@ pub struct PanelFile {
     pub shown_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull: Option<FilePull>,
-    /// The number of the issue.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub issue: Option<u64>,
+    pub issue: Option<IssueRef>,
 }
 
 impl PanelFile {
