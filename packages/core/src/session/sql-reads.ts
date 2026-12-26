@@ -251,6 +251,11 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
             AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
             AND NOT ${handoffNotice(sql)}`
 
+      const typed = yield* sql<{ at: number; text: string }>`SELECT e.allocated_at AS at, e.typed AS text
+        FROM execution e WHERE e.session_id = ${id} AND e.id > ${after} AND e.typed IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = ${id}
+            AND m.recipient_execution_id = e.id AND instr(e.typed, m.text) > 0)`
+
       const sent = yield* sql<{ at: number; to: string; text: string }>`SELECT m.enqueued_at AS at,
           m.recipient_session_id AS "to", m.text FROM inbox m
         WHERE m.sender_type = 'session' AND m.source_environment_id = ${local} AND m.sender_session_id = ${id}
@@ -281,6 +286,7 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
           ),
           text: r.text,
         })),
+        ...typed.map((r) => ({ kind: "received" as const, from: actorLabel({ type: "user" }, local), ...r })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
         ...executions.map((r) => ({ kind: "execution" as const, ...r })),
       ]

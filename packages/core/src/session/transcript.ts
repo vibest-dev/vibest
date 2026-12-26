@@ -92,6 +92,11 @@ const lastTurnStart = (messages: ReadonlyArray<T.Message>) => {
   return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
 }
 
+const turnsOf = (messages: ReadonlyArray<T.Message>) =>
+  messages.flatMap(({ metadata }) => (metadata.executionId === undefined ? [] : [metadata.executionId]))
+
+const answered = (part: T.Part) => part.type !== "dynamic-tool" || part.state !== "input-available"
+
 const summarized = (message: T.Message): T.Message => ({ ...message, parts: message.parts.map(T.summary) })
 
 export const layer = Layer.effect(
@@ -132,7 +137,9 @@ export const layer = Layer.effect(
       const since = yield* sessionStore.conversationSince(sessionId, key)
       const turns = yield* sessionStore.executionsSince(sessionId, since)
 
-      return { harness, session: row, reader, file: undefined, missing: turns.some(({ endedAt }) => endedAt !== null) }
+      const missing = turns.some(({ endedAt }) => endedAt !== null)
+
+      return { harness, session: row, reader, file: undefined, missing }
     })
 
     const shownTo = <R extends InboxRow & { readonly handoff: boolean }>(
@@ -152,16 +159,60 @@ export const layer = Layer.effect(
             ),
           )
 
-    const read = (
-      file: { readonly key: string; readonly path: string; readonly directory: string } | undefined,
+    type File = NonNullable<Effect.Success<ReturnType<typeof source>>["file"]>
+
+    const readIn = (file: File, { messages }: PluginHarness.TranscriptStretch): Messages =>
+      messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) }))
+
+    const inTheirTurns = Effect.fnUntraced(function* (sessionId: string, messages: Messages) {
+      const since = messages.find((m) => m.metadata.time !== undefined)?.metadata.time
+      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since - ROUNDED_UP)
+
+      return { executions, placed: inTurns(messages, executions) }
+    })
+
+    const pageIn = Effect.fnUntraced(function* (
+      sessionId: string,
+      file: File,
       reader: PluginHarness.TranscriptReader,
-      offset: number,
-    ): Effect.Effect<Messages> =>
-      file === undefined
-        ? Effect.succeed([])
-        : Effect.map(reader.read(file.path, file.key, offset), (messages) =>
-            messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) })),
-          )
+      { before, after, limit }: { before?: number; after?: number; limit: number },
+    ) {
+      const opened = yield* reader.open(file.path, file.key, before)
+      let stretch = before === undefined ? opened : yield* opened.later
+      let isRefresh = after !== undefined && after < stretch.from
+      let goes: "earlier" | "later" = "earlier"
+
+      while (true) {
+        stretch = yield* goes === "earlier" ? stretch.earlier((isRefresh && after) || 0) : stretch.later
+        const read = readIn(file, stretch)
+
+        if (isRefresh && stretch.from === after) {
+          if (read[0] !== undefined && offsetOf(read[0].id) === after && read.length <= limit)
+            return { ...(yield* inTheirTurns(sessionId, read)), start: 0, end: read.length, replaced: false }
+
+          isRefresh = false
+        }
+
+        const begun = read.findIndex(({ role }) => role === "user")
+        const messages = stretch.from === 0 ? read : begun === -1 ? [] : read.slice(begun)
+        const end = before === undefined ? messages.length : messages.filter((m) => offsetOf(m.id) < before).length
+        const start = Math.max(0, end - limit)
+        goes = "earlier"
+
+        if (stretch.from > 0 && start === 0) continue
+        const { executions, placed } = yield* inTheirTurns(sessionId, messages)
+
+        const known = turnsOf(placed)
+        const shown = turnsOf(placed.slice(start, end))
+
+        if (stretch.from > 0 && known[0]! >= shown[0]! - 1) continue
+        goes = "later"
+
+        if (!stretch.ended && (stretch.waits || (shown.length > 0 && known.at(-1) === shown.at(-1)))) continue
+
+        return { executions, placed, start, end, replaced: true }
+      }
+    })
 
     const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
       if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
@@ -173,12 +224,8 @@ export const layer = Layer.effect(
     const pageOf = Effect.fnUntraced(function* (
       sessionId: string,
       session: Session | undefined,
-      all: Messages,
-      { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
+      { executions, placed, start, end }: Omit<Effect.Success<ReturnType<typeof pageIn>>, "replaced">,
     ) {
-      const since = all.find((m) => m.metadata.time !== undefined)?.metadata.time
-      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since - ROUNDED_UP)
-      const placed = inTurns(all, executions)
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
 
@@ -194,16 +241,12 @@ export const layer = Layer.effect(
       const messages = deliveredIn(placed, new Map(handed))
 
       return {
-        messages: messages
+        messages,
+        shown: messages
           .slice(start, end)
           .filter((message) => !isRootFirstInput(message))
           .map(summarized),
         turns: turns.map((turn) => turnOf(placed, turn)),
-        ...(latest && {
-          waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),
-        }),
-        cursor: { before: (start > 0 && all[start]?.id) || null, after: lastTurnStart(placed)?.id ?? null },
-        replaced,
       }
     })
 
@@ -227,30 +270,33 @@ export const layer = Layer.effect(
           }
         }
 
+        const { limit } = query
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
-
-        if (from !== undefined && query.before === undefined) {
-          const tail = yield* read(file, reader, from)
-
-          if (tail[0] !== undefined && offsetOf(tail[0].id) === from && tail.length <= query.limit)
-            return yield* pageOf(sessionId, session, tail, {
-              start: 0,
-              end: tail.length,
-              latest: true,
-              replaced: false,
-            })
-        }
-
-        const all = yield* read(file, reader, 0)
         const older = from !== undefined && query.before !== undefined
-        const end = older ? all.filter((m) => offsetOf(m.id) < from).length : all.length
+        const nothing = { executions: [], placed: [], start: 0, end: 0, replaced: true }
 
-        return yield* pageOf(sessionId, session, all, {
-          start: Math.max(0, end - query.limit),
-          end,
-          latest: !older,
-          replaced: cursor !== undefined && !older,
-        })
+        const read = (range: Parameters<typeof pageIn>[3]) =>
+          file === undefined ? Effect.succeed(nothing) : pageIn(sessionId, file, reader, range)
+
+        const page = yield* read(
+          older ? { before: from, limit } : { ...(from !== undefined && { after: from }), limit },
+        )
+
+        const { messages, shown, turns } = yield* pageOf(sessionId, session, page)
+        const newest = older ? yield* read({ limit: 1 }) : page
+
+        return {
+          messages: shown,
+          turns,
+          ...(!older && {
+            waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),
+          }),
+          cursor: {
+            before: (page.start > 0 && page.placed[page.start]?.id) || null,
+            after: lastTurnStart(newest.placed)?.id ?? null,
+          },
+          replaced: page.replaced && cursor !== undefined && !older,
+        }
       }),
       part: Effect.fn("Transcript.part")(function* (sessionId, ref) {
         const at = parseRef(ref)
@@ -272,11 +318,26 @@ export const layer = Layer.effect(
         if (at === undefined || reader === undefined || file === undefined || at.key !== file.key)
           return yield* new T.PartNotFound({ part: ref })
 
-        const messages = yield* read(file, reader, at.offset)
-        const found = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
-        const part = found && (yield* whole(found, reader, file.path))
+        let stretch = yield* reader.open(file.path, file.key, at.offset)
 
-        return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
+        while (true) {
+          stretch = yield* stretch.later
+          const messages = readIn(file, stretch)
+          const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === ref))
+          const found = messages[holder]?.parts.find((p) => T.refOf(p) === ref)
+
+          if (
+            found !== undefined &&
+            !stretch.ended &&
+            !answered(found) &&
+            (stretch.waits || holder === messages.length - 1)
+          )
+            continue
+
+          const part = found && (yield* whole(found, reader, file.path))
+
+          return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
+        }
       }),
     })
   }),
