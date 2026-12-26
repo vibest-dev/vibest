@@ -20,6 +20,7 @@ import {
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
+import { branchTask } from "@vibest/state/start"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
@@ -30,6 +31,8 @@ import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelProject } from "../../shared/project-selection.ts"
+import { startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
@@ -318,6 +321,23 @@ export default class Changes extends View {
     })
   }
 
+  startAgent() {
+    const here = this.worktree()
+    const branch = here?.tree.branch
+    const { chosen } = panelProject(this.feed.state)
+
+    if (!here || !branch || !chosen) return null
+
+    return {
+      branch,
+      start: (cx: Context) => {
+        this.pickerOpen = false
+        startWithTask(chosen.group, branchTask(branch), here.place.environmentId)
+        cx.notify()
+      },
+    }
+  }
+
   pickBranch(key: string, cx: Context): void {
     const target = this.target
 
@@ -544,6 +564,7 @@ export default class Changes extends View {
         cx.notify()
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
+      startAgent: this.startAgent(),
       pickFile: (open, cx) => this.pickFile(open, cx),
       toggleGroup: (kind, cx) => {
         if (!this.folded.delete(kind)) this.folded.add(kind)
