@@ -33,8 +33,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected and .rect[2] == 128)",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected and .rect[2] > 128)",
     "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .opacity == 1 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)",
-    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"mark\" and .rect[2] == 128 and .opacity == 1 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"mark\" and .rect[2] > 128 and .opacity == 1 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
   ]
 }

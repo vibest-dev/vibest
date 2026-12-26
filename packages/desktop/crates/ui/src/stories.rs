@@ -268,8 +268,8 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .open(on)
         .on_toggle(turn)
         .on_close(turn);
-    let view = SegmentedControl::new(&["Terminal", "Chat"], Some(app[&SHOWN].view))
-        .label("View")
+    let view = SegmentedControl::new(&["Light", "Dark"], Some(app[&SHOWN].view))
+        .label("Look")
         .fit()
         .on_pick(|app: &mut App, at, _: &mut Tx| app[&SHOWN].view = at);
     page(vec![
