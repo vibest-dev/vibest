@@ -9,6 +9,8 @@ import { SessionStore } from "../session/store.ts"
 import { Git } from "./git.ts"
 import { WorktreeLocation } from "./location.ts"
 
+const WORKTREE_CONCURRENCY = 2
+
 const namesIn = (dir: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
     fs.readDirectory(dir).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => [])),
@@ -61,16 +63,18 @@ const placesOf = Effect.fn("Worktree.places")(function* (dir: string, real: Real
   const children = yield* listProjectRepositories(dir).pipe(Effect.orElseSucceed(() => undefined))
 
   if (children) {
-    const places: Array<{ readonly folder: string; readonly main: string }> = []
+    const places = yield* Effect.forEach(
+      children,
+      (child) =>
+        Effect.gen(function* () {
+          const main = yield* checkoutOf(child.path, real)
 
-    for (const child of children) {
-      const main = yield* checkoutOf(child.path, real)
+          return main === undefined ? undefined : { folder: yield* real(child.path), main }
+        }),
+      { concurrency: WORKTREE_CONCURRENCY },
+    )
 
-      if (main === undefined) return undefined
-      places.push({ folder: yield* real(child.path), main })
-    }
-
-    return places
+    return places.every((place) => place !== undefined) ? places : undefined
   }
 
   const main = yield* checkoutOf(dir, real)
@@ -158,22 +162,22 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     for (const repository of yield* projectStore.projectRemote(row.id)) owners.set(yield* real(repository.path), row.id)
   }
 
-  const matched: Array<{
-    readonly at: string
-    readonly projectId: string
-    readonly places: ReadonlyArray<{ readonly folder: string; readonly main: string }>
-  }> = []
+  const matched = (yield* Effect.forEach(
+    candidates,
+    (dir) =>
+      Effect.gen(function* () {
+        const at = yield* real(dir)
+        const places = yield* placesOf(at, real)
 
-  for (const dir of candidates) {
-    const at = yield* real(dir)
-    const places = yield* placesOf(at, real)
+        if (places === undefined || places.length === 0) return undefined
+        const projectId = owners.get(places[0]!.main)
 
-    if (places === undefined || places.length === 0) continue
-    const projectId = owners.get(places[0]!.main)
+        if (projectId === undefined || places.some((place) => owners.get(place.main) !== projectId)) return undefined
 
-    if (projectId === undefined || places.some((place) => owners.get(place.main) !== projectId)) continue
-    matched.push({ at, projectId, places })
-  }
+        return { at, projectId, places }
+      }),
+    { concurrency: WORKTREE_CONCURRENCY },
+  )).filter((entry) => entry !== undefined)
 
   if (matched.length === 0) return emptyProjects()
 
@@ -193,33 +197,30 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     })
   }
 
-  const grouped = new Map<
-    string,
-    Array<{ path: string; repositories: WorktreeRepository[]; sessions: WorktreeSession[] }>
-  >()
+  const entries = yield* Effect.forEach(
+    matched,
+    ({ at, projectId, places }) =>
+      Effect.gen(function* () {
+        const repositories = yield* Effect.forEach(places, (place) => repositoryAt(place.folder), {
+          concurrency: WORKTREE_CONCURRENCY,
+        })
 
-  for (const { at, projectId, places } of matched) {
-    const repositories: WorktreeRepository[] = []
+        const sessions = (sessionsAt.get(at) ?? [])
+          .filter((s) => s.projectId === projectId)
+          .map(({ sessionId, title, status }): WorktreeSession => ({ sessionId, title, status }))
+          .sort((a, b) => a.sessionId.localeCompare(b.sessionId))
 
-    for (const place of places) repositories.push(yield* repositoryAt(place.folder))
+        return { projectId, worktree: { path: at, repositories, sessions } }
+      }),
+    { concurrency: WORKTREE_CONCURRENCY },
+  )
 
-    const sessions = (sessionsAt.get(at) ?? [])
-      .filter((s) => s.projectId === projectId)
-      .map(({ sessionId, title, status }): WorktreeSession => ({ sessionId, title, status }))
-      .sort((a, b) => a.sessionId.localeCompare(b.sessionId))
-
-    const worktree = { path: at, repositories, sessions }
-
-    const listed = grouped.get(projectId)
-
-    if (listed === undefined) grouped.set(projectId, [worktree])
-    else listed.push(worktree)
-  }
+  const grouped = Map.groupBy(entries, (entry) => entry.projectId)
 
   const projects: WorktreeProject[] = []
 
   for (const row of chosen) {
-    const worktrees = byPath(grouped.get(row.id) ?? [])
+    const worktrees = byPath((grouped.get(row.id) ?? []).map((entry) => entry.worktree))
 
     if (worktrees.length === 0 && project === undefined) continue
     projects.push({ projectId: row.id, directory: row.directory, worktrees })
