@@ -142,7 +142,7 @@ for (const [harness, session] of Object.entries(by)) {
 
   console.log("\n===== … a question that opens and closes")
   await act("say", session, "Ask me and wait")
-  await until(hasWords(/Where should the delivery day show|waiting in its terminal|no way to do that/), 40, "the question")
+  await until(hasWords(/Where should the delivery day show|waits for you in its terminal|no way to do that/), 40, "the question")
   await sleep(1000)
   await pic(harness + "-news-asks")
   if (has(nodes(), /^chat-choice-/)) {
@@ -153,18 +153,30 @@ for (const [harness, session] of Object.entries(by)) {
     await pic(harness + "-news-answered")
     await until(hasWords(/Thank you, I go on/), 40, "the answer after it")
     await sleep(1500)
-    if (last(/^Question/)) {
+    await press(/ · (At the checkout|1 step)$/, "the line of the steps")
+    await pic(harness + "-question-group")
+    // The question of Pi is a tool of an extension: its line does not open.
+    if (harness !== "pi") {
       await press(/^Question/, "the question")
-      await sleep(1000)
-    } else console.log("  NO LINE of the question")
+      await until(hasWords(/Where should the delivery day show/), 10, "what was asked")
+    }
     await pic(harness + "-question-opened")
     lines(/Question|delivery day|At the checkout/)
-  } else await act("stop", session)
+  } else {
+    // A person who presses the button while the program asks in its terminal.
+    const stopped = Date.now()
+    await tap("chat-button-" + pane)
+    await sleep(1500)
+    await pic(harness + "-asks-stopped")
+    await sleep(12_000)
+    await pic(harness + "-asks-stopped-later")
+    console.log("  the model after that:", model().filter(({ at }) => Date.parse(at) > stopped).map(({ step: s, call }) => call?.name ?? s?.say?.slice(0, 60)))
+    await until((all) => !hasWords(/Working/)(all), 60, "that it rests")
+  }
   await sleep(3000)
 
   console.log("\n===== … one turn right after another")
-  await act("say", session, "Count the plants")
-  await act("say", session, "Write a long answer")
+  await act("pair", session, "Count the plants|Write a long answer")
   const turns = await watch(60, "live", { first: /that is all of them/, live: /asks for plant [0-9]+ / })
   const second = model().findLast(({ step: s }) => String(s?.say).startsWith("1. The cart asks"))
   console.log("  the next text:", turns.live ? turns.live - Date.parse(second?.at) : "?", "ms after the model was asked;", turns.live - turns.first, "ms after the last words of the turn before", quiet.has(harness) ? "(shows its text only when it is whole)" : "")

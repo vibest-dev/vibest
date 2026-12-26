@@ -14,6 +14,7 @@ mkdir -p "$VIBEST_WINDOW" "$HOME/.vibest/desktop"
 for each in "$HOME"/.vibest/*; do [ "$each" = "$HOME/.vibest/vibest.sock" ] || ln -s "$each" "$VIBEST_WINDOW/"; done
 node trial/count.mjs "$VIBEST_WINDOW/vibest.sock" "$HOME/.vibest/vibest.sock" "$OUT/line.jsonl" > "$OUT/line.txt" 2>&1 &
 line=$!
+for _ in $(seq 50); do [ ! -S "$VIBEST_WINDOW/vibest.sock" ] || break; sleep 0.2; done
 export CLIENT='(cd "$OUT" && VIBEST_HOME=$VIBEST_WINDOW setsid nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" --realtime --inspect-socket $SOCKET --size 1800x1000 --scale 2 --theme light >> "$OUT/desktop.log" 2>&1 < /dev/null &)
 for _ in $(seq 100); do rune inspect wait --socket $SOCKET --idle --timeout 10 --compact > /dev/null 2>&1 && break; sleep 0.3; done'
 eval "$CLIENT"

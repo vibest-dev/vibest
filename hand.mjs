@@ -37,6 +37,7 @@ export const hasWords = (pattern) => (all) => all.some((n) => pattern.test((n.na
 
 export const { data } = JSON.parse(fs.readFileSync(OUT + "/sessions.json", "utf8"))
 fs.writeFileSync(OUT + "/tree.json", rune("tree", "--compact"))
+await until((all) => has(all, /^project-/), 30, "the project")
 say(nodes(), /^(project|tab|pane)-/)
 export const project = nodes().find((n) => /^project-/.test(n.key ?? "") && /shop/.test(n.key + n.name))
 if (project) await tap(project.key)
