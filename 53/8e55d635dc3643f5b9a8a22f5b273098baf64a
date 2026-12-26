@@ -1,0 +1,42 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_d8cf4e104e0cca::t_1957d4ade13c28 23,48,58
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_d8cf4e104e0cca::t_7d736fa5c5322c 39
+  s_d8cf4e104e0cca::t_876271ef7999fd 530-547
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issues-panel.ts
+  s_d8cf4e104e0cca::t_876271ef7999fd 308-325
+  s_d8cf4e104e0cca::t_bb5139342348e8 9,13,67-70,194,306-307,326-328,391,410,436
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/agents-panel.ts
+  s_d8cf4e104e0cca::t_e80c23152dfd56 23,68
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-state.ts
+  s_d8cf4e104e0cca::t_942d623216cff3 14,21,31,33-35,54,56,86,107-115,118-121,123-124,131-135,138-139,157-159
+  s_d8cf4e104e0cca::t_03d2c9f22308ce 116-117,122,125,128-130,136-137
+  s_d8cf4e104e0cca::t_c7b7d913fe0c66 2-3,13,126-127
+apps/vibest-herdr-app-layout/README.md
+  s_d8cf4e104e0cca::t_1777ac0ac411af 189
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/index.ts
+  s_d8cf4e104e0cca::t_1df288fde6c749 193-194,196-197
+  s_d8cf4e104e0cca::t_f10f88b121e411 195,199
+packages/state/test/panel-data.test.ts
+  s_d8cf4e104e0cca::t_ca65590983c7bb 18,22,304-308
+  s_d8cf4e104e0cca::t_8820a68b3d7564 309-310
+packages/state/src/panel-data.ts
+  s_d8cf4e104e0cca::t_99e0b2aee3ae57 5,10,72-80
+  s_d8cf4e104e0cca::t_815ea6dbf21219 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "538e55d635dc3643f5b9a8a22f5b273098baf64a",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
