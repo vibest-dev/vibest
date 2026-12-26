@@ -134,6 +134,8 @@ describe("transcript decoders", () => {
       record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
       record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
       record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
+      record(9, "PLANNER_RESPONSE", call("ask_question", { questions: [] })),
+      record(10, "GENERIC", { status: "DONE", content: `${times}A1: 10 seconds` }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -145,6 +147,7 @@ describe("transcript decoders", () => {
           "tool:run_command:output-error:failed:Wait",
           "tool:run_command:output-error:failed:Watch",
           "tool:update_steps:output-available:✓ Read\n→ Change\n○ Tell:To-dos · Change · 2 of 3",
+          "tool:ask_question:output-available:A1: 10 seconds:Question",
         ],
       ],
     ])

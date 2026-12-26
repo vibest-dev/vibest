@@ -112,6 +112,8 @@ const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
   return command === undefined ? input : { command, ...input }
 }
 
+const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
+
 const FINISHED =
   /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
@@ -176,7 +178,7 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
           transcript.resolve(toolCallId, {
             at,
             failed: step.status === "ERROR" || step.status === "CANCELED",
-            output: () => step.content ?? "",
+            output: () => (step.content ?? "").replace(HEADER, ""),
             exitCode: step.exit_code,
             files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
           })
