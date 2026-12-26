@@ -1,0 +1,87 @@
+docs/features/desktop.md
+  s_1aa9e05fec3162::t_8933f4201101c6 49-52
+packages/desktop/features/panes/src/peek.rs
+  s_1aa9e05fec3162::t_7959eefa2ad02e 77,81-82
+packages/desktop/crates/state/src/project_tabs.rs
+  s_1aa9e05fec3162::t_d93ed55f99b8da 491-500,502
+packages/desktop/crates/client/src/store/agents.rs
+  s_1aa9e05fec3162::t_41ac92b9680e15 8-9,13
+  s_1aa9e05fec3162::t_73d73c84ec5895 75-115,120-142
+  s_1aa9e05fec3162::t_6a6b57eef36678 116-119
+packages/desktop/crates/state/src/session_archive.rs
+  s_1aa9e05fec3162::t_a1d7d0a01eb3e1 1-40,43-109,112-150,152-278,284-295,301-461,463-465
+  s_1aa9e05fec3162::t_6a6b57eef36678 41-42,110-111,151,279-283,296-300,462
+packages/desktop/features/panes/src/tab_menu.rs
+  s_1aa9e05fec3162::t_1774d6753fb9d9 309-314,316-318,320-445,447
+  s_1aa9e05fec3162::t_b54021182a42a8 229,232,237,240-242
+  s_1aa9e05fec3162::t_6a6b57eef36678 25,319
+  s_1aa9e05fec3162::t_5fd067dd3c2b1d 6-7,10-11,14,16-21,24,32-44
+  s_1aa9e05fec3162::t_748e1bc4c76e2e 45
+packages/desktop/crates/state/src/lib.rs
+  s_1aa9e05fec3162::t_a0fad10f7c139a 46
+packages/desktop/features/panes/scripts/agent-menu.json
+  s_1aa9e05fec3162::t_f4468381cc652f 33-34
+packages/desktop/crates/state/tests/logic/project_tabs.rs
+  s_1aa9e05fec3162::t_6a6b57eef36678 135-138
+  s_1aa9e05fec3162::t_6b52a3409cc757 131-134,139-145
+  s_1aa9e05fec3162::t_145de83f1e78a9 130
+packages/desktop/crates/client/src/store/mod.rs
+  s_1aa9e05fec3162::t_508743172c6e82 450,453
+packages/desktop/features/panes/src/lib.rs
+  s_1aa9e05fec3162::t_170e0fbaebfa7c 120
+packages/desktop/features/panes/scripts/archive-asks.json
+  s_1aa9e05fec3162::t_a5aba0d1cdc888 1-35
+packages/desktop/crates/client/tests/archive.rs
+  s_1aa9e05fec3162::t_d168c4a4ec8073 27,54-55,58-63,66,75-84,89-90,109-118,168-182,190-196,217-218
+  s_1aa9e05fec3162::t_e1026092463d98 19
+  s_1aa9e05fec3162::t_502b667cb86e63 69
+  s_1aa9e05fec3162::t_845501ae27f46a 1-18,20-26,28-53,56-57,64-65,67-68,70-74,85-86,91-108,119-167,183-189,197-216,219-244,246
+  s_1aa9e05fec3162::t_6a6b57eef36678 87-88,245
+packages/desktop/features/panes/scripts/archive.json
+  s_1aa9e05fec3162::t_c07811fcc927b9 1-123
+packages/desktop/features/project/scripts/agent-ended.json
+  s_1aa9e05fec3162::t_5113ff600c52e1 97-98
+packages/desktop/features/panes/scripts/archive-waiting.json
+  s_1aa9e05fec3162::t_c242b3d4b1a7e7 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "fa03507ab78ca4bf590e379114650bfaf798ad3c",
+  "prompts": {},
+  "sessions": {
+    "s_1aa9e05fec3162": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "14e49362-0280-4595-82db-8025417e22dc",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_170e0fbaebfa7c": 1,
+    "t_1774d6753fb9d9": 1,
+    "t_41ac92b9680e15": 1,
+    "t_502b667cb86e63": 1,
+    "t_508743172c6e82": 1,
+    "t_5113ff600c52e1": 1,
+    "t_5fd067dd3c2b1d": 1,
+    "t_6a6b57eef36678": 1,
+    "t_6b52a3409cc757": 1,
+    "t_73d73c84ec5895": 1,
+    "t_7959eefa2ad02e": 1,
+    "t_845501ae27f46a": 1,
+    "t_8933f4201101c6": 1,
+    "t_a0fad10f7c139a": 1,
+    "t_a1d7d0a01eb3e1": 1,
+    "t_a5aba0d1cdc888": 1,
+    "t_b54021182a42a8": 1,
+    "t_c07811fcc927b9": 1,
+    "t_c242b3d4b1a7e7": 1,
+    "t_d168c4a4ec8073": 1,
+    "t_d93ed55f99b8da": 1,
+    "t_e1026092463d98": 1,
+    "t_f4468381cc652f": 1
+  }
+}
