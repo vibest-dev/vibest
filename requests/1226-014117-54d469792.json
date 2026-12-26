@@ -1,0 +1,16 @@
+{
+  "ref": "54d4697929ff2be354e52c608fd0347f62fad6d9",
+  "pages": [
+    "typing"
+  ],
+  "devices": [
+    "iphone-small",
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "typing.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: message\n- inputText: Write 90 by 1\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"(?s).*asks for plant 1 .*\"\n    timeout: 20000\n- inputText: a01a02a03a04a05a06a07a08a09a10a11a12a13a14a15a16a17a18a19a20\n- takeScreenshot: typed-1-1\n- inputText: b01b02b03b04b05b06b07b08b09b10b11b12b13b14b15b16b17b18b19b20\n- takeScreenshot: typed-1-2\n- inputText: c01c02c03c04c05c06c07c08c09c10c11c12c13c14c15c16c17c18c19c20\n- takeScreenshot: typed-1-3\n- copyTextFrom:\n    id: message\n- evalScript: ${output.r1 = maestro.copiedText; console.log(\"READ 1 \" + maestro.copiedText)}\n- extendedWaitUntil:\n    visible: \"(?s).*Done: Write 90.*\"\n    timeout: 120000\n- takeScreenshot: typed-1-done\n- eraseText: 190\n- takeScreenshot: typed-1-erased\n- tapOn:\n    id: message\n- inputText: Write 90 by 1\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"(?s).*asks for plant 1 .*\"\n    timeout: 20000\n- inputText: a01a02a03a04a05a06a07a08a09a10a11a12a13a14a15a16a17a18a19a20\n- takeScreenshot: typed-2-1\n- inputText: b01b02b03b04b05b06b07b08b09b10b11b12b13b14b15b16b17b18b19b20\n- takeScreenshot: typed-2-2\n- inputText: c01c02c03c04c05c06c07c08c09c10c11c12c13c14c15c16c17c18c19c20\n- takeScreenshot: typed-2-3\n- copyTextFrom:\n    id: message\n- evalScript: ${output.r2 = maestro.copiedText; console.log(\"READ 2 \" + maestro.copiedText)}\n- extendedWaitUntil:\n    visible: \"(?s).*Done: Write 90.*\"\n    timeout: 120000\n- takeScreenshot: typed-2-done\n- eraseText: 190\n- takeScreenshot: typed-2-erased\n- assertTrue: ${output.r1.toLowerCase() == \"a01a02a03a04a05a06a07a08a09a10a11a12a13a14a15a16a17a18a19a20b01b02b03b04b05b06b07b08b09b10b11b12b13b14b15b16b17b18b19b20c01c02c03c04c05c06c07c08c09c10c11c12c13c14c15c16c17c18c19c20\"}\n- assertTrue: ${output.r2.toLowerCase() == \"a01a02a03a04a05a06a07a08a09a10a11a12a13a14a15a16a17a18a19a20b01b02b03b04b05b06b07b08b09b10b11b12b13b14b15b16b17b18b19b20c01c02c03c04c05c06c07c08c09c10c11c12c13c14c15c16c17c18c19c20\"}\n"
+  }
+}
