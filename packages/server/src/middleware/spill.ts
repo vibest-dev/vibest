@@ -7,7 +7,7 @@ import { Output } from "@vibest/protocol/output"
 import { MINIMAL_ANSWER, PREFER_HEADER } from "@vibest/schema/headers"
 import { Spilled } from "@vibest/schema/spill"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Data, Effect, Predicate, Schema } from "effect"
+import { Context, Data, Effect, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
 import { reader, resolveCaller, userProject } from "../gates.ts"
@@ -83,7 +83,8 @@ const make = (callerOf: CallerOf) =>
         }).pipe(Effect.orElseSucceed(() => response))
 
       return (effect) =>
-        Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+        Effect.withFiber((fiber) => {
+          const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
           const prefer = request.headers[PREFER_HEADER]
 
           if (prefer === undefined || !prefer.includes(MINIMAL_ANSWER) || !preferences(prefer).includes(MINIMAL_ANSWER))

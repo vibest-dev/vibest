@@ -6,8 +6,16 @@ import { Processes } from "@vibest/core/runtime/processes"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
-import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
+import { Context, Effect, Exit, Layer, Option, Predicate, References } from "effect"
+import {
+  Etag,
+  HttpMiddleware,
+  HttpPlatform,
+  HttpRouter,
+  HttpServer,
+  HttpServerError,
+  HttpServerRequest,
+} from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
@@ -116,12 +124,57 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(Forward.middleware.combine(AnswerSpill.middleware).combine(Requests.matched).layer),
 )
 
+const stripSearchAndHash = (url: string) => {
+  const q = url.indexOf("?")
+  const h = url.indexOf("#")
+  const end = q === -1 ? h : h === -1 ? q : Math.min(q, h)
+
+  return end === -1 ? url : url.slice(0, end)
+}
+
 export const errorResponseLogger = HttpMiddleware.make((app) =>
-  HttpMiddleware.logger(
-    Effect.tap(app, (response) =>
-      response.status < 400 ? HttpMiddleware.withLoggerDisabled(Effect.void) : Effect.void,
-    ),
-  ),
+  Effect.withFiber((fiber) => {
+    const started = Date.now()
+
+    return Effect.flatMap(Effect.exit(app), (exit) => {
+      if (Exit.isSuccess(exit) && exit.value.status < 400) return exit
+      const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+      const path = stripSearchAndHash(request.url)
+
+      const logged = Exit.isFailure(exit)
+        ? (() => {
+            const [response, cause] = HttpServerError.causeResponseStripped(exit.cause)
+
+            const message =
+              Option.isSome(cause) &&
+              !cause.value.reasons.every(
+                (reason) =>
+                  Predicate.isTagged(reason, "Interrupt") && reason.annotations.has(HttpServerError.ClientAbort.key),
+              )
+                ? cause.value
+                : "Sent HTTP response"
+
+            return Effect.annotateLogs(Effect.log(message), {
+              "http.method": request.method,
+              "http.url": path,
+              "http.status": response.status,
+            })
+          })()
+        : Effect.annotateLogs(Effect.log("Sent HTTP response"), {
+            "http.method": request.method,
+            "http.url": path,
+            "http.status": exit.value.status,
+          })
+
+      return Effect.andThen(
+        Effect.provideService(logged, References.CurrentLogSpans, [
+          ...Context.get(fiber.context, References.CurrentLogSpans),
+          ["http.span", started],
+        ]),
+        exit,
+      )
+    })
+  }),
 )
 
 const unixServerLayer = HttpRouter.serve(apiRoutes, {

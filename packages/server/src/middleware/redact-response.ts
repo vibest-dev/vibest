@@ -1,6 +1,6 @@
 import { Secret } from "@vibest/core/secret/secret"
 import { SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
-import { Cause, Effect, Predicate, Stream } from "effect"
+import { Cause, Context, Effect, Predicate, Stream } from "effect"
 import { HttpBody, HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 
 const decoder = new TextDecoder()
@@ -66,7 +66,9 @@ export const redactResponseLayer = HttpRouter.middleware(
     const secrets = yield* Secret.Service
 
     return (effect) =>
-      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+      Effect.withFiber((fiber) => {
+        const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+
         if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined) return effect
 
         return effect.pipe(

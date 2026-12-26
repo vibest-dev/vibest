@@ -29,32 +29,41 @@ const current = Context.Reference<{ route: string } | undefined>("@vibest/server
 })
 
 export const matched = HttpRouter.middleware((effect) =>
-  Effect.flatMap(current, (counter) =>
-    counter === undefined
-      ? effect
-      : Effect.flatMap(HttpRouter.RouteContext, ({ route }) => {
-          counter.route = route.path
+  Effect.withFiber((fiber) => {
+    const counter = Context.get(fiber.context, current)
 
-          return effect
-        }),
-  ),
+    if (counter !== undefined) {
+      const routeContext = Context.getOrUndefined(fiber.context, HttpRouter.RouteContext)
+
+      if (routeContext !== undefined) counter.route = routeContext.route.path
+    }
+
+    return effect
+  }),
 )
 
 export const counted = HttpMiddleware.make((app) =>
-  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+  Effect.withFiber((fiber) => {
+    const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
     const counter = { route: "(unmatched)" }
 
     return app.pipe(
       Effect.provideService(current, counter),
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? Metric.update(answered, `${request.method} ${counter.route} ${exit.value.status}`)
-          : HttpServerError.causeResponse(exit.cause).pipe(
-              Effect.flatMap(([response]) =>
-                Metric.update(answered, `${request.method} ${counter.route} ${response.status}`),
-              ),
-            ),
-      ),
+      Effect.onExit((exit) => {
+        if (Exit.isSuccess(exit)) {
+          answered.updateUnsafe(`${request.method} ${counter.route} ${exit.value.status}`, fiber.context)
+
+          return Effect.void
+        }
+
+        return HttpServerError.causeResponse(exit.cause).pipe(
+          Effect.flatMap(([response]) => {
+            answered.updateUnsafe(`${request.method} ${counter.route} ${response.status}`, fiber.context)
+
+            return Effect.void
+          }),
+        )
+      }),
     )
   }),
 )

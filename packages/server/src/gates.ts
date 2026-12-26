@@ -38,7 +38,7 @@ import {
 import { SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Data, Effect, Layer, Predicate, Schema } from "effect"
+import { Context, Data, Effect, Layer, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
@@ -265,31 +265,53 @@ export const userProject = (read: Read) => {
   return projectId === undefined || projectId === "" ? {} : { projectId }
 }
 
+const resolveCallerSync = (
+  headers: Headers.Headers,
+  method: string,
+):
+  | { readonly kind: "ok"; readonly caller: CallerIdentity }
+  | { readonly kind: "bad"; readonly error: InvalidCaller }
+  | undefined => {
+  const invalid = notUtf8(headers)
+
+  if (invalid !== undefined) {
+    return {
+      kind: "bad",
+      error: new InvalidCaller({ method, message: `${method}: the ${invalid} header is not UTF-8` }),
+    }
+  }
+
+  if (
+    headers[SESSION_HEADER] === undefined &&
+    headers[VIA_HEADER] === undefined &&
+    headers[HARNESS_HEADER] === undefined &&
+    headers[APP_HEADER] === undefined &&
+    headers[DIRECTORY_HEADER] === undefined
+  ) {
+    const rawProject = headers[PROJECT_HEADER]
+    const projectId = rawProject === undefined ? undefined : decodeUtf8(rawProject)
+
+    return {
+      kind: "ok",
+      caller: Callers.Cli(projectId === undefined || projectId === "" ? {} : { projectId }),
+    }
+  }
+
+  return undefined
+}
+
 export const resolveCaller = (
   sessionStore: SessionStore.Interface,
   remoteStore: RemoteStore.Interface,
   headers: Headers.Headers,
   method: string,
-) =>
-  Effect.gen(function* () {
+): Effect.Effect<CallerIdentity, InvalidCaller | SessionNotFound> => {
+  const fast = resolveCallerSync(headers, method)
+
+  if (fast !== undefined) return fast.kind === "ok" ? Effect.succeed(fast.caller) : Effect.fail(fast.error)
+
+  return Effect.gen(function* () {
     const bad = (message: string) => new InvalidCaller({ method, message })
-    const invalid = notUtf8(headers)
-
-    if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
-
-    if (
-      headers[SESSION_HEADER] === undefined &&
-      headers[VIA_HEADER] === undefined &&
-      headers[HARNESS_HEADER] === undefined &&
-      headers[APP_HEADER] === undefined &&
-      headers[DIRECTORY_HEADER] === undefined
-    ) {
-      const rawProject = headers[PROJECT_HEADER]
-      const projectId = rawProject === undefined ? undefined : decodeUtf8(rawProject)
-
-      return Callers.Cli(projectId === undefined || projectId === "" ? {} : { projectId })
-    }
-
     const read = reader(headers)
     const unparsed = malformed(read)
 
@@ -342,6 +364,7 @@ export const resolveCaller = (
       projectId: who.row.projectId,
     })
   })
+}
 
 export const integrationOf = (read: Read) => {
   const version = integrationVersion(read(USER_AGENT_HEADER))
@@ -389,9 +412,13 @@ export const RemoteCallsLive = Layer.effect(
     }
 
     return RemoteCallsMiddleware.of((effect, { endpoint }) =>
-      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => checkRemote(request, endpoint.identifier)).pipe(
-        Effect.andThen(effect),
-      ),
+      Effect.withFiber((fiber) => {
+        const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+
+        if (request.headers[VIA_HEADER] === undefined) return effect
+
+        return Effect.andThen(checkRemote(request, endpoint.identifier), effect)
+      }),
     )
   }),
 )
@@ -402,54 +429,72 @@ export const ProtocolMiddlewareLive = Layer.effect(
     const sessionStore = yield* SessionStore.Service
     const { version } = yield* App.Service
 
-    const checkRequest = (request: HttpServerRequest.HttpServerRequest, method: string) => {
-      if (
-        request.headers[VIA_HEADER] === undefined &&
-        request.headers[SESSION_HEADER] === undefined &&
-        request.headers[PROTOCOL_HEADER] === PROTOCOL_STRING
-      )
-        return Effect.void
-
-      return Effect.flatMap(checkProtocol(sessionStore, reader(request.headers), version), (rejected) =>
+    const checkRequest = (request: HttpServerRequest.HttpServerRequest, method: string) =>
+      Effect.flatMap(checkProtocol(sessionStore, reader(request.headers), version), (rejected) =>
         rejected ? Effect.fail(protocolRejected(method, rejected)) : Effect.void,
       )
-    }
 
     return ProtocolMiddleware.of((effect, { endpoint }) =>
-      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => checkRequest(request, endpoint.identifier)).pipe(
-        Effect.andThen(effect),
-      ),
+      Effect.withFiber((fiber) => {
+        const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+
+        if (
+          request.headers[VIA_HEADER] === undefined &&
+          request.headers[SESSION_HEADER] === undefined &&
+          request.headers[PROTOCOL_HEADER] === PROTOCOL_STRING
+        )
+          return effect
+
+        return Effect.andThen(checkRequest(request, endpoint.identifier), effect)
+      }),
     )
   }),
 )
 
-const callerOf = Effect.gen(function* () {
+const callerServices = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const remoteStore = yield* RemoteStore.Service
 
-  return (method: string) =>
-    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-      resolveCaller(sessionStore, remoteStore, request.headers, method),
-    )
+  return { sessionStore, remoteStore }
 })
 
 export const CallerMiddlewareLive = Layer.mergeAll(
   Layer.effect(
     CallerMiddleware,
-    Effect.map(callerOf, (caller) =>
+    Effect.map(callerServices, ({ sessionStore, remoteStore }) =>
       CallerMiddleware.of((effect, { endpoint }) =>
-        Effect.flatMap(caller(endpoint.identifier), (c) => Effect.provideService(effect, Caller, c)),
+        Effect.withFiber((fiber) => {
+          const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+          const fast = resolveCallerSync(request.headers, endpoint.identifier)
+
+          if (fast !== undefined) {
+            return fast.kind === "ok" ? Effect.provideService(effect, Caller, fast.caller) : Effect.fail(fast.error)
+          }
+
+          return Effect.flatMap(resolveCaller(sessionStore, remoteStore, request.headers, endpoint.identifier), (c) =>
+            Effect.provideService(effect, Caller, c),
+          )
+        }),
       ),
     ),
   ),
   Layer.effect(
     StableCallerMiddleware,
-    Effect.map(callerOf, (caller) =>
+    Effect.map(callerServices, ({ sessionStore, remoteStore }) =>
       StableCallerMiddleware.of((effect, { endpoint }) =>
-        caller(endpoint.identifier).pipe(
-          Effect.catchTag("SessionNotFound", (e) => new NoSuchSession({ id: e.sessionId, message: e.message })),
-          Effect.flatMap((c) => Effect.provideService(effect, Caller, c)),
-        ),
+        Effect.withFiber((fiber) => {
+          const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+          const fast = resolveCallerSync(request.headers, endpoint.identifier)
+
+          if (fast !== undefined) {
+            return fast.kind === "ok" ? Effect.provideService(effect, Caller, fast.caller) : Effect.fail(fast.error)
+          }
+
+          return resolveCaller(sessionStore, remoteStore, request.headers, endpoint.identifier).pipe(
+            Effect.catchTag("SessionNotFound", (e) => new NoSuchSession({ id: e.sessionId, message: e.message })),
+            Effect.flatMap((c) => Effect.provideService(effect, Caller, c)),
+          )
+        }),
       ),
     ),
   ),

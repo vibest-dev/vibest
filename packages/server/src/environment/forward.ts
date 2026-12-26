@@ -23,7 +23,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, ENVIRONMENT_ID_HEADER, SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import { Session, SessionNotFound } from "@vibest/schema/session"
-import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
+import { Context, Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
 import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as Headers from "effect/http/Headers"
 
@@ -287,12 +287,16 @@ const make = (callerOf: CallerOf) =>
           return yield* answer(environmentId, endpoint, response, get)
         })
 
-      return (effect) =>
+      const handleForwarded = (
+        effect: Effect.Effect<
+          HttpServerResponse.HttpServerResponse,
+          unknown,
+          HttpServerRequest.HttpServerRequest | HttpRouter.RouteContext
+        >,
+        request: HttpServerRequest.HttpServerRequest,
+        environmentId: string,
+      ) =>
         Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest
-          const environmentId = request.headers[ENVIRONMENT_ID_HEADER]
-
-          if (environmentId === undefined) return yield* effect
           const endpoint = yield* Requests.endpoint
 
           if (endpoint === undefined)
@@ -350,6 +354,14 @@ const make = (callerOf: CallerOf) =>
                 )
               : routed
           ).pipe(Effect.catchIf(Schema.is(Refusal), refused))
+        })
+
+      return (effect) =>
+        Effect.withFiber((fiber) => {
+          const request = Context.getUnsafe(fiber.context, HttpServerRequest.HttpServerRequest)
+          const environmentId = request.headers[ENVIRONMENT_ID_HEADER]
+
+          return environmentId === undefined ? effect : handleForwarded(effect, request, environmentId)
         })
     }),
   )
