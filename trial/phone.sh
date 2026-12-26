@@ -44,6 +44,7 @@ for each in "${who[@]}"; do
   model=".*[Ll]ocal[ -][Ll]arge"
   if [ "$each" = claude ]; then model=".*Sonnet.*"; fi
   for act in ${ACTS:-$(acts_of "$each")}; do
+    [ "$act" != empty ] || chat=$EMPTY
     printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \
       "$act" "$each" "$(names "$each")" "$chat" "$model" > "$flows/$each-$act.yaml"
     order+=("$each-$act")

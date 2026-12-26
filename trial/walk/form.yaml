@@ -13,24 +13,30 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-form-in-chat
 - launchApp
 - extendedWaitUntil:
-    visible: "How long should somebody stay signed in.*"
+    visible:
+      id: agent-.*
     timeout: 60000
+# An iPhone gives the question of a row as its value, which cannot be waited for.
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: ${WHO}-form-at-home
 - tapOn: Attention
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-form-in-attention
-- tapOn: "How long should somebody stay signed in.*"
+- runFlow: common/open.yaml
+- tapOn:
+    id: session-ask
 - extendedWaitUntil:
-    visible: 30 days
+    visible: ".*30 days.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-form
-- tapOn: 30 days
+- tapOn: ".*30 days.*"
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-form-sent
 - runFlow: common/open.yaml
 - extendedWaitUntil:
-    visible: "Understood: .Keep people signed in for 30 days.*"
+    visible: ".*Understood: .Keep people signed in for 30 days.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-form-answered
