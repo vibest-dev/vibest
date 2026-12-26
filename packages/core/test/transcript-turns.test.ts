@@ -240,6 +240,7 @@ describe("Transcript turns", () => {
       say("user", 100_500, text("Write three files"))
       say("assistant", 101_000, wrote("new.md", { added: 3, removed: 0 }), wrote("old.md"), edit("t3", 1, 2))
       say("assistant", 102_000, wrote("old.md", { added: 1, removed: 1 }), wrote("new.md", { added: 1, removed: 0 }))
+      yield* TestClock.setTime(103_000)
       yield* store.closeExecution(S, execution, "completed")
 
       assert.deepStrictEqual(idlesIn(yield* list())[0]?.files, [
