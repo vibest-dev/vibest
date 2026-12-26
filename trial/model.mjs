@@ -461,6 +461,11 @@ http
       if (url.searchParams.get("on") === "0") vibest("server", "stop")
       else {
         vibest("server", "start")
+        // It takes another port each time. The phone keeps its address, as it does with the one of Tailscale.
+        const port = (file) => JSON.parse(fs.readFileSync(file, "utf8"))
+        const now = port(`${process.env.HOME}/.vibest/vibestd.json`).http.port
+        const adb = `${process.env.ANDROID_HOME}/platform-tools/adb`
+        childProcess.execFileSync(adb, ["reverse", `tcp:${port(`${process.env.OUT}/server.json`).port}`, `tcp:${now}`])
         vibest("send", JSON.parse(vibest("ls")).data[0].sessionId, "--", "Is the computer back?")
       }
       fs.appendFileSync(`${LOG}.computer`, `${url.search} ${began} ${at()}\n`)
