@@ -572,7 +572,7 @@ describe("a command agy started in one turn that ends in the next", () => {
 describe("agy, whose times are whole seconds", () => {
   it.effect("a turn that begins in the second the one before it ended has its messages, in a list and alone", () =>
     Effect.gen(function* () {
-      const at = (second: number, line: string) => line.replaceAll("17:02:51", `17:02:${second}`)
+      const at = (second: number, line: string) => line.replaceAll(/17:02:5\d/g, `17:02:${second}`)
 
       ranTurns("2026-12-25T17:02", "2026-12-25T17:03")
       turns[0] = { ...turns[0]!, endedAt: Date.parse("2026-12-25T17:02:22.900Z") }
