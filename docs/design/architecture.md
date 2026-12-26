@@ -185,8 +185,8 @@ the worktree in [S6](../features/sessions.md#s6-archiving) and [S27](../features
 The decisions behind them:
 
 - **Losing work is worse than leaving a folder.** Every fact that guards a removal is asked right before it, an unknown
-  answer keeps the worktree, `git worktree remove` runs without force, and branches are never deleted. Only a directory under
-  vibest's worktrees root is removed.
+  answer keeps the worktree, and branches are never deleted. Only a directory under Vibest's worktrees root is removed.
+  Only a successful snapshot under `refs/vibest/` permits `git worktree remove --force` for a dirty worktree.
 - **vibest does not signal a process it found.** Closing the terminal ends what runs in it. The one signal to a harness is
   SIGTERM to the pid that harness reported, never its group, when vibest restarts it or moves it to another terminal.
 - **An archive marks the session first**, before anything is closed, so no send, check or resume brings it back.

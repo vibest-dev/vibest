@@ -90,7 +90,7 @@ Process level. `vibest stop <id>` ends the session's process with reason `stoppe
 
 ### archive
 
-Session level. `vibest archive <id>` ends the session for good. While the session has messages it has not taken, the archive is refused and lists them; `--yes` archives it and drops them. It closes the terminal and removes a clean worktree. It keeps the record, the messages, the replies and the branch. A worktree with unsaved work stays, and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --stopped` still lists it, as exited.
+Session level. `vibest archive <id>` ends the session for good. While the session has messages it has not taken, the archive is refused and lists them; `--yes` archives it and drops them. It closes the terminal and removes the worktree after saving unsaved work in `refs/vibest/<session id>` for 90 days. It keeps the record, the messages, the replies and the branch. If saving fails, the worktree stays and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --stopped` still lists it, as exited.
 
 ## Handoff
 

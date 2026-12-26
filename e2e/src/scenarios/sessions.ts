@@ -329,7 +329,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S6",
     title:
-      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes or commits on no branch keep it with the reason; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --worktree session while the first one lives finishes it with the directory kept, and the reconcile after vibestd restarts posts no notice for it",
+      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes and commits on no branch can be recovered from a local ref; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --worktree session while the first one lives finishes it with the directory kept, and the reconcile after vibestd restarts posts no notice for it",
     run: async (w) => {
       const p = await piProject(w, "s6")
 
@@ -355,21 +355,44 @@ const checks: ReadonlyArray<Check> = [
         expect(!alive(pid!) && !(await exists(clean.worktree)), "clean: the harness or the worktree is still there")
 
         const dirty = await ready("dirty")
-        await fs.writeFile(path.join(dirty.worktree, "notes.txt"), "mine\n")
-        const kept = await archive(w, p, dirty.id)
+        const ref = `refs/vibest/${dirty.id}`
+        const edit = (name: string, data: string) => fs.writeFile(path.join(dirty.worktree, name), data)
+        await edit(".gitignore", "private.txt\n")
+        await edit("change.txt", "original\n")
+        await edit("delete.txt", "remove me\n")
+        await git(w, dirty.worktree, "add", "-A")
+        await git(w, dirty.worktree, "commit", "-qm", "base")
+        const base = await git(w, dirty.worktree, "rev-parse", "HEAD")
+        await edit("change.txt", "changed\n")
+        await fs.unlink(path.join(dirty.worktree, "delete.txt"))
+        await edit("notes.txt", "mine\n")
+        await edit("private.txt", "ignored\n")
+        const kept = await archive(w, p, dirty.id, "--keep-worktree")
+        expect(kept.worktree === "kept" && (await exists(dirty.worktree)), `dirty: ${JSON.stringify(kept)}`)
+        const saved = await archive(w, p, dirty.id)
         expect(
-          kept.pane === "closed" &&
-            kept.worktree === "kept" &&
-            kept.reasons.includes("worktree kept: uncommitted changes") &&
-            (await fs.readFile(path.join(dirty.worktree, "notes.txt"), "utf8")) === "mine\n",
-          `dirty: ${JSON.stringify(kept)}`,
+          saved.worktree === "removed" &&
+            !(await exists(dirty.worktree)) &&
+            saved.reasons.includes(`unsaved files are in ${ref}, kept for 90 days`),
+          `dirty retry: ${JSON.stringify(saved)}`,
+        )
+        expect((await git(w, p.repo, "rev-parse", `${ref}^`)) === base, "the snapshot lost its parent")
+        const restored = path.join(w.root, "restored")
+        await git(w, p.repo, "worktree", "add", restored, ref)
+        expect(
+          (await fs.readFile(path.join(restored, "change.txt"), "utf8")) === "changed\n" &&
+            (await fs.readFile(path.join(restored, "notes.txt"), "utf8")) === "mine\n" &&
+            !(await exists(path.join(restored, "delete.txt"))) &&
+            !(await exists(path.join(restored, "private.txt"))),
+          "the restored worktree did not match the non-ignored files",
         )
 
         const loose = await ready("loose")
         await git(w, loose.worktree, "commit", "-q", "--allow-empty", "-m", "loose")
+        const head = await git(w, loose.worktree, "rev-parse", "HEAD")
         const looseOut = await archive(w, p, loose.id)
         expect(
-          looseOut.worktree === "kept" && looseOut.reasons.includes("worktree kept: commits not on any branch"),
+          looseOut.worktree === "removed" && (await git(w, p.repo, "rev-parse", `refs/vibest/${loose.id}`)) === head,
           `commits on no branch: ${JSON.stringify(looseOut)}`,
         )
 

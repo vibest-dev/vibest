@@ -23,6 +23,7 @@ export interface CheckoutFacts {
   readonly state?: GitState
   readonly stateError?: string
   readonly refuseRemove?: string
+  readonly refuseSave?: string | null
 }
 
 interface Checkout {
@@ -104,6 +105,21 @@ export class FakeGit extends Context.Service<
           { discard: true },
         )
 
+      const removeWorktree: Git.Interface["removeWorktree"] = (root, path) =>
+        Effect.gen(function* () {
+          const args = ["worktree", "remove", path]
+          const repository = (yield* locate(root))?.repository
+          const at = yield* real(path)
+          const checkout = repository?.checkouts.get(at)
+
+          if (repository === undefined || checkout === undefined || at === repository.main)
+            return yield* refused(args, `fatal: '${path}' is not a working tree`)
+
+          if (checkout.facts.refuseRemove !== undefined) return yield* refused(args, checkout.facts.refuseRemove)
+          repository.checkouts.delete(at)
+          yield* fs.remove(path, { recursive: true }).pipe(Effect.ignore)
+        })
+
       const git = Git.Service.of({
         mainCheckout: (dir) =>
           Effect.gen(function* () {
@@ -180,19 +196,15 @@ export class FakeGit extends Context.Service<
           }),
         hasCommit: (dir, commit) =>
           Effect.map(locate(dir), (found) => found?.repository.facts.commits?.includes(commit) ?? false),
-        removeWorktree: (root, path) =>
+        removeWorktree,
+        archiveWorktree: (root, path, sessionId) =>
           Effect.gen(function* () {
-            const args = ["worktree", "remove", path]
-            const repository = (yield* locate(root))?.repository
-            const at = yield* real(path)
-            const checkout = repository?.checkouts.get(at)
+            const { facts } = (yield* inRepository(["status"], path)).checkout
 
-            if (repository === undefined || checkout === undefined || at === repository.main)
-              return yield* refused(args, `fatal: '${path}' is not a working tree`)
+            if (facts.refuseSave) return yield* refused(["update-ref"], facts.refuseSave)
+            yield* removeWorktree(root, path)
 
-            if (checkout.facts.refuseRemove !== undefined) return yield* refused(args, checkout.facts.refuseRemove)
-            repository.checkouts.delete(at)
-            yield* fs.remove(path, { recursive: true }).pipe(Effect.ignore)
+            return facts.state?.saved === false ? `refs/vibest/${sessionId}` : undefined
           }),
         linkedWorktrees: (root) =>
           Effect.flatMap(locate(root), (found) =>
