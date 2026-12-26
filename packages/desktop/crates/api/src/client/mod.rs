@@ -23,6 +23,14 @@ use crate::types::PageCursor;
 pub use event::Events;
 pub use files::Location;
 
+/// The vibestd that is older than the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Older {
+    Here,
+    /// The one that the vibestd here passes the call on to.
+    There,
+}
+
 /// Where a call goes: another environment through the local vibestd, and the project it is about.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Target {
@@ -90,10 +98,13 @@ impl Error {
         }
     }
 
-    /// Whether this vibestd does not know the call: it is older than the client. For one on another machine the vibestd
-    /// here says it in its own way.
-    pub fn is_unknown_call(&self) -> bool {
-        matches!(self, Error::Api { tag, .. } if tag == "EndpointNotFound" || tag == "EnvironmentIncompatible")
+    /// Which vibestd does not know the call; None when it was not refused for that.
+    pub fn unknown_to(&self) -> Option<Older> {
+        match self {
+            Error::Api { tag, .. } if tag == "EndpointNotFound" => Some(Older::Here),
+            Error::Api { tag, .. } if tag == "EnvironmentIncompatible" => Some(Older::There),
+            _ => None,
+        }
     }
 }
 
@@ -245,9 +256,9 @@ mod tests {
     #[test]
     fn an_answer_without_a_word_still_has_a_reason() {
         assert_eq!(api_error(502, b"").message(), "Vibest answered 502 without a reason");
-        assert!(!api_error(502, b"").is_unknown_call());
+        assert_eq!(api_error(502, b"").unknown_to(), None);
         let error = api_error(404, br#"{"_tag":"EndpointNotFound","message":"No GET /api/later"}"#);
-        assert!(error.is_unknown_call());
+        assert_eq!(error.unknown_to(), Some(Older::Here));
     }
 
     #[test]

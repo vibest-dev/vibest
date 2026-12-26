@@ -24,8 +24,10 @@ impl Store {
     /// Follows the stream of the session in a pane, as long as its conversation is on screen: vibestd looks for what
     /// comes into a conversation only while somebody does.
     pub(super) fn follow_live(&mut self, pane: &str) {
-        let is_followed = |reading: &super::chat::Reading| reading.hears.is_none() || reading.writes.is_some();
-        if self.reading(pane).is_none_or(is_followed) {
+        let is_done = |reading: &super::chat::Reading| {
+            reading.hears.is_none() || reading.writes.is_some() || reading.too_old.is_some()
+        };
+        if self.reading(pane).is_none_or(is_done) {
             return;
         }
         let Some((client, target, session_id)) = self.session_call(pane) else {
@@ -36,7 +38,7 @@ impl Store {
             loop {
                 let mut stream = match client.event_subscribe_session(&target, &session_id).await {
                     Ok(stream) => Some(stream),
-                    Err(error) if error.is_unknown_call() => return,
+                    Err(error) if error.unknown_to().is_some() => return,
                     Err(_) => None,
                 };
                 loop {

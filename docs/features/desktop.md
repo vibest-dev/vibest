@@ -96,7 +96,8 @@ with the answer, those of its steps stand under them, and small in one row under
 at its end opens the steps. A picture that the agent names in its words, as `![The page](docs/page.png)`, shows there when
 it is a file of its folder, and is a link when it is not. A click shows a picture over the window.
 Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to show says why: Vibest cannot
-read the record, the machine is away, or its Vibest is too old for the chat. The terminal goes on working.
+read the record, or the machine is away. When its Vibest is too old for the chat, the pane says instead of the field that
+"Chat needs a newer Vibest on studio." and has a button to the terminal, which goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
 long as it is open, the field takes the answer in one's own words; what stood in it before stays a message, as does one

@@ -11,7 +11,7 @@ use vibest_api::types::{
     SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem, SessionInboxItemSender, SessionMessagePage,
     SessionMessagePart, SessionSendInput, SessionSendInputFilesItem,
 };
-use vibest_api::{Client, Error, Target};
+use vibest_api::{Client, Error, Older, Target};
 use vibest_state::agents::agent_status;
 use vibest_state::asked::Reply;
 use vibest_state::chat::{Chat, Doing, Which, step};
@@ -46,8 +46,8 @@ pub(super) struct Reading {
     pub(super) running: Running,
     /// What the agent asks.
     asks: Fresh,
-    /// Its vibestd does not know the calls of a chat.
-    pub(super) is_old: bool,
+    /// The vibestd that is too old to know the calls of a chat.
+    pub(super) too_old: Option<Older>,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, Arc<SessionMessagePart>>,
     /// The pictures that were read and that nobody has yet, by the `ref` of their part, or as `read_named_picture` was
@@ -108,22 +108,23 @@ impl Store {
         self.reading(pane)?.chat.as_ref()
     }
 
+    /// What stands in place of the chat of a session whose Vibest is too old for it.
+    pub fn chat_needs(&self, pane: &str) -> Option<String> {
+        let too_old = self.reading(pane)?.too_old?;
+        let machine = environment_place(&self.snapshot.state, environment_of(pane)?).label;
+        let machine = machine.filter(|_| too_old == Older::There);
+        let machine = machine.as_deref().unwrap_or(HERE_WITHIN);
+        Some(format!("Chat needs a newer Vibest on {machine}."))
+    }
+
     /// Why the conversation of the session in a pane has nothing to show; None when it has something, and in a session
     /// where nothing was said yet.
     pub fn chat_unread(&self, pane: &str) -> Option<String> {
         let reading = self.reading(pane)?;
-        let (state, on) = (&self.snapshot.state, environment_of(pane)?);
-        let Some(chat) = &reading.chat else {
-            return environment_down(state, on);
-        };
-        if reading.is_old && chat.messages.is_empty() {
-            let machine = environment_place(state, on).label;
-            let machine = machine.as_deref().unwrap_or(HERE_WITHIN);
-            return Some(format!(
-                "The Vibest on {machine} is too old for the chat. The terminal still works."
-            ));
+        match &reading.chat {
+            Some(chat) => chat.unread.clone(),
+            None => environment_down(&self.snapshot.state, environment_of(pane)?),
         }
-        chat.unread.clone()
     }
 
     /// A whole step that was read, by its `ref`.
@@ -415,7 +416,10 @@ impl Store {
         let pane = pane.to_string();
         self.work.start(async move {
             loop {
-                let take: Take = match news.recv().await {
+                let told = news.recv().await;
+                // A Vibest that is too old for the chat is asked again only when it connects.
+                let is_anew = matches!(told, Ok(News::Connected(_)) | Err(RecvError::Lagged(_)));
+                let take: Take = match told {
                     Ok(News::Waits(of)) if of == pane => Box::new(Self::refresh_chat),
                     Ok(News::Queued(of, request, number)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &str| {
@@ -442,7 +446,12 @@ impl Store {
                     Err(RecvError::Closed) => return,
                 };
                 let pane = pane.clone();
-                if change.send(Box::new(move |store| take(store, &pane))).await.is_err() {
+                let hear = move |store: &mut Self| {
+                    if is_anew || store.chat_needs(&pane).is_none() {
+                        take(store, &pane);
+                    }
+                };
+                if change.send(Box::new(hear)).await.is_err() {
                     return;
                 }
                 wake();
@@ -488,7 +497,7 @@ impl Store {
             };
             let page = client.session_message_list(&target, &session_id, which.cursor()).await;
             match page {
-                // The agent began another record.
+                // The agent began another record, or its turn is longer than a page.
                 Err(Error::Api { ref tag, .. }) if tag == "InvalidCursor" && matches!(which, Which::Since(_)) => {
                     let page = client.session_message_list(&target, &session_id, None).await;
                     (Which::Newest, inbox, page)
@@ -509,6 +518,7 @@ impl Store {
             }
             store.read_chat(&pane);
             store.end_live(&pane);
+            store.follow_live(&pane);
         };
         self.after(answer, take).detach();
     }
@@ -615,7 +625,7 @@ impl Reading {
         }
         match page {
             Ok(page) => {
-                self.is_old = false;
+                self.too_old = None;
                 if !matches!(which, Which::Before(_)) {
                     self.live.settle();
                 }
@@ -629,7 +639,10 @@ impl Reading {
                 parts.map(|(part, _)| part.clone()).collect()
             }
             Err(error) if *which == Which::Newest => {
-                self.is_old |= error.is_unknown_call();
+                self.too_old = error.unknown_to();
+                if self.too_old.is_some() {
+                    self.writes = None;
+                }
                 self.chat.get_or_insert_default().unread = Some(error.message());
                 vec![]
             }

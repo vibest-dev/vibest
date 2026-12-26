@@ -403,7 +403,8 @@ is a client's "Send now", and stops the turn of a harness that reads nothing whi
 its text and files, to change and send again. An agent whose message the person cancelled hears nothing. A message that is
 being handed to the agent or was handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it, or, when it is not the person's, until a later message is
-delivered. When the person stops a turn, a client first cancels what waits from the person and gives it back to them:
+delivered. What Grok Build does itself, such as `/compact`, it never reports: that leaves the list 8 seconds after it was
+typed. When the person stops a turn, a client first cancels what waits from the person and gives it back to them:
 `session.interrupt` leaves the inbox as it is.
 
 The `session.inbox` events on the event stream (`enqueued`, `delivery.changed`, `delivered`, `dropped`) say when to read
@@ -501,10 +502,10 @@ nothing was written since and no turn began or ended, it answers no messages and
 record. While a command that agy started in an earlier turn of the page still runs, it reads from that turn on. A cursor
 answers `InvalidCursor` when its record is gone: a new harness session id (Claude's `/clear`), or a last turn that is no
 longer on the active branch (a Claude rewind). So does `cursor.previous` when it would answer more than `limit` messages,
-or more than 50 with a smaller `limit`. The client then lists again without one, and its view starts over. A partial last
-line is left out until it ends. The cursor carries what tells that nothing is new: how far the turns and deliveries of
-the session were, and the size of the file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the
-id of the newest root (Grok).
+or more than 50 with a smaller `limit`. The client then lists again without one: where that page begins with a message the
+client has, what is before it stays, else its view starts over. A partial last line is left out until it ends. The
+cursor carries what tells that nothing is new: how far the turns and deliveries of the session were, and the size of the
+file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the id of the newest root (Grok).
 
 `session.message.updated` says that the messages changed. It comes on `event.subscribe` with the session's `sessionId`,
 for the user only, as the text while it is written does (S97), and on no other stream: once when the stream opens and
@@ -570,7 +571,8 @@ plan closes only with an answer: without a `message` it stays open and the call 
 | Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
 | agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
 
-OpenCode, Grok and agy run without permission prompts, and Pi has none.
+OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, before a
+shell command that an `ask` rule of the person's Grok or Claude Code settings fits.
 
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the
