@@ -11,6 +11,17 @@ export const BLOCKER_LABELS = {
   changes: "Changes requested",
 } as const satisfies Record<Blocker, string>
 
+export type Progress = "checksRunning" | "checksPassed" | "notReviewed" | "approved"
+
+export const PROGRESS_LABELS = {
+  checksRunning: "Checks running",
+  checksPassed: "Checks passed",
+  notReviewed: "Not reviewed",
+  approved: "Approved",
+} as const satisfies Record<Progress, string>
+
+export const isDone = (progress: Progress): boolean => progress === "checksPassed" || progress === "approved"
+
 type GitHubState = "OPEN" | "MERGED" | "CLOSED"
 
 interface ListedPull {
@@ -43,6 +54,7 @@ export interface PullRow {
   readonly deletions: number
   readonly updatedAt: number
   readonly blockers: readonly Blocker[]
+  readonly progress: readonly Progress[]
   readonly agent: string | null
 }
 
@@ -66,8 +78,23 @@ export const listQuery = (names: readonly string[]): string =>
 export const pullState = (state: GitHubState, draft: boolean): PullState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
 
+const checksOf = (pull: ListedPull): string | undefined => pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+
+const progress = (pull: ListedPull): Progress[] => {
+  if (pull.state !== "OPEN") return []
+
+  const checks = checksOf(pull)
+
+  return [
+    ...(checks === "SUCCESS" ? (["checksPassed"] as const) : []),
+    ...(checks === "PENDING" || checks === "EXPECTED" ? (["checksRunning"] as const) : []),
+    ...(pull.reviewDecision === "APPROVED" ? (["approved"] as const) : []),
+    ...(pull.reviewDecision === "REVIEW_REQUIRED" ? (["notReviewed"] as const) : []),
+  ]
+}
+
 const blockers = (pull: ListedPull): Blocker[] => {
-  const checks = pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+  const checks = checksOf(pull)
 
   return [
     ...(checks === "FAILURE" || checks === "ERROR" ? (["checks"] as const) : []),
@@ -133,6 +160,7 @@ export const pullRows = (
       deletions: pull.deletions,
       updatedAt: Date.parse(pull.updatedAt),
       blockers: blockers(pull),
+      progress: progress(pull),
       agent: agent(pull.headRefName),
     }))
   })
