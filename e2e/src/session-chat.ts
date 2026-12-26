@@ -4,7 +4,7 @@ import type { Session } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import type { Schema } from "effect"
 
-import { expect, row, until, type World } from "./world.ts"
+import { row, until, type World } from "./world.ts"
 
 interface Ended {
   readonly outcome: string
@@ -31,15 +31,8 @@ export const sessionChat = (
   type Known = Awaited<ReturnType<typeof read>>
 
   const reaches = async (what: string, holds: (known: Known) => boolean) => {
-    const deadline = Date.now() + 60_000
     let known = await read()
-
-    while (!holds(known)) {
-      const { commands: _commands, ...facts } = known
-      expect(Date.now() < deadline, `timed out waiting for ${what}: ${JSON.stringify(facts)}`)
-      await Bun.sleep(100)
-      known = await read()
-    }
+    await until(what, async () => holds((known = await read())), 60_000)
 
     return known
   }
@@ -94,8 +87,7 @@ export const sessionChat = (
     command,
     afterTurn: (name: string, end: () => Promise<void>) =>
       command(name, "", async () => {
-        await Bun.sleep(2_000)
-        expect(await waits(`/${name}`), "a command given while the agent works waits")
+        await until(`/${name} waits while the agent works`, () => waits(`/${name}`))
         await end()
       }),
   }
