@@ -56,8 +56,6 @@ const TITLE_KEYS = [
   "Message",
 ]
 
-const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
-
 const EDIT_LISTS = ["ReplacementChunks", "Edits"]
 
 const replaced = (input: Schema.Json) =>
@@ -89,7 +87,7 @@ const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => 
 }
 
 const agyEdits = (step: Done): ReadonlyArray<FileChange> => {
-  const path = T.field(step.input, PATH_KEYS)
+  const path = T.pathIn(step.input)
   const hunks = hunksIn(step)
 
   return path === undefined || hunks === undefined ? [] : [{ path, hunks }]

@@ -9,6 +9,7 @@ import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { TITLE_KEYS, transcriptBuilder } from "../src/transcript.ts"
 import { conversation } from "./shown.ts"
 
 const fixture = (name: string) =>
@@ -164,7 +165,44 @@ describe("transcript decoders", () => {
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:no:Wait",
           "tool:run_command:output-error:Step was canceled:Watch",
-          "tool:update_steps:output-available:✓ Read\n▸ Change\n○ Tell:To-dos",
+          "tool:update_steps:output-available:✓ Read\n→ Change\n○ Tell:To-dos · Change · 2 of 3",
+        ],
+      ],
+    ])
+  })
+
+  it("to-dos: the title names the current one and its place in the list while one is open, and the opened step is the list", () => {
+    const transcript = transcriptBuilder({ harness: "claude", kinds: {}, titleKeys: TITLE_KEYS, editsOf: () => [] })
+    const long = "Ask the warehouse for the stock of every plant in the cart at once"
+
+    const lists = [
+      [
+        { content: "Read", status: "completed" },
+        { content: "Ask", status: "cancelled" },
+        { content: long, status: "pending" },
+        { content: "Tell", status: "pending" },
+      ],
+      [
+        { content: "Read", status: "completed" },
+        { content: "Ask", status: "cancelled" },
+      ],
+    ]
+
+    lists.forEach((todos, n) => {
+      const toolCallId = `t${n}`
+      transcript.call(toolCallId, undefined, { ref: toolCallId, toolCallId, toolName: "TodoWrite", input: { todos } })
+      transcript.resolve(toolCallId, { output: "Todos have been modified successfully" }, { at: undefined })
+    })
+    const input = { todos: lists[1]!, merge: true }
+    transcript.call("t2", undefined, { ref: "t2", toolCallId: "t2", toolName: "TodoWrite", input })
+
+    assert.deepStrictEqual(conversation(transcript.messages), [
+      [
+        "assistant",
+        [
+          `tool:TodoWrite:output-available:✓ Read\n✕ Ask\n○ ${long}\n○ Tell:To-dos · ${long.slice(0, 59)}… · 3 of 4`,
+          "tool:TodoWrite:output-available:✓ Read\n✕ Ask:To-dos",
+          "tool:TodoWrite:input-available::To-dos",
         ],
       ],
     ])
