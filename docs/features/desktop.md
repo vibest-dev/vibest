@@ -33,7 +33,8 @@ window catches up by itself.
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
 that needs a login offers the command. A project under the pointer shows a card with its machines, folders and agents,
-and a button that opens its start page.
+and a button that opens its start page. Pressing a project or a pull request’s Changes dismisses its card until the
+pointer leaves and comes back.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be closed, gives it a
@@ -112,7 +113,8 @@ that leads back to the conversation.
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
-Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Expand
+Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Beside a
+plain terminal it keeps the helpers of the last conversation shown in this project. Expand
 Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
 the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
 earlier messages or says why it cannot read them. Sending a message resumes the same session.
@@ -134,9 +136,10 @@ keep in the project's folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. A picture
-shows as it is now. What is staged is committed with a message. Comments on lines go in one message to the agent whose
-changes are open. When git refuses something, the page says what git said.
+it. Long lines wrap here and in a pull request. When the pane is too narrow for code beside the line numbers, a scroll
+bar shows how far the lines go to the right. A change shows its lines with colours, hidden ones open with a click, and a
+file can be marked as seen. A picture shows as it is now. What is staged is committed with a message. Comments on lines
+go in one message to the agent whose changes are open. When git refuses something, the page says what git said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
 "Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the
@@ -146,8 +149,9 @@ there, the page of a new one opens with it. A repository without a remote has no
 ## Pull requests
 
 The project's pull requests on GitHub in groups, with their checks and review, read with the person's own `gh`; without
-it, or without a sign-in, the page says what to run. One opens in a tab of its own with its description, changes,
-commits, checks and reviews.
+it, or without a sign-in, the page says what to run. Open starts expanded. Each project keeps the groups you fold or
+expand while the window is open. A pull request opens in a tab of its own with its description, changes, commits, checks
+and reviews.
 
 Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
 conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Merge" asks

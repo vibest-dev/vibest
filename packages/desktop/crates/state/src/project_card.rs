@@ -54,12 +54,16 @@ fn agents_text(group: &ProjectGroup) -> String {
     };
     let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
     let mut text = match count(&[AgentStatus::Working]) {
+        0 if waiting > 0 => String::new(),
         0 => "No agent running".into(),
         1 => "1 agent running".into(),
         running => format!("{running} agents running"),
     };
     if waiting > 0 {
-        text += &format!(" · {waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
+        if !text.is_empty() {
+            text += " · ";
+        }
+        text += &format!("{waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
     }
     text
 }
