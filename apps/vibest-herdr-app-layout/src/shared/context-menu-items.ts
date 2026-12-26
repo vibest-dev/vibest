@@ -16,6 +16,7 @@ export type ContextMenuAction =
   | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
+  | { readonly kind: "handoff-session"; readonly session: SessionRef }
   | { readonly kind: "archive-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
@@ -198,6 +199,13 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
   items.push({ kind: "separator" })
 
   if (running) {
+    items.push({
+      kind: "action",
+      id: "ses-handoff",
+      label: "Hand off…",
+      icon: "arrow-up",
+      action: { kind: "handoff-session", session: { environmentId, sessionId } },
+    })
     items.push({
       kind: "action",
       id: "ses-stop",

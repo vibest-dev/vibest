@@ -44,6 +44,7 @@ import {
   closeCurrentProjectTab,
   closeStartTab,
   newTop,
+  openHandoff,
   openProjectNewMenu,
   requestNewAgent,
   showTabs,
@@ -139,6 +140,9 @@ const queueContextAction = (action: ContextMenuAction): void => {
 
 export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
+    case "handoff-session":
+      return openHandoff(action.session)
+
     case "open-space":
       showTabs()
       run("space.new", { folder: action.directory, machine: action.machine })
