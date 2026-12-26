@@ -121,7 +121,8 @@ for (const [harness, session] of Object.entries(by)) {
 
     // The person reads further up while it goes on, once it is longer than the window.
     await until((all) => lines(all).find(([, top]) => top > 60)?.[0] > 12, 90, "that it is longer than the window")
-    await input({ type: "wheel", x: 640, y: 400, dy: 400 })
+    const [left, , wide] = nodes().find((n) => n.key === "chat-" + pane).bounds
+    await input({ type: "wheel", x: left + wide / 2, y: 300, dy: 400 })
     const places = new Set()
     const first = lines(nodes()).find(([, top]) => top > 120)
     for (const from = Date.now(); Date.now() - from < 4000; await sleep(30))

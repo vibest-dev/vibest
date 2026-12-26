@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        walk: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["flow chat"]' || '["flow"]') }}
-        who: [claude pi, opencode grok agy]
+        walk: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["mac"]' || '["chat"]') }}
+        who: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["claude"]' || '["claude pi", "opencode grok agy"]') }}
     env:
       ZIG_VERSION: 0.16.0
       WHO: ${{ matrix.who }}

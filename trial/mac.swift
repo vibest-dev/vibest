@@ -103,9 +103,19 @@ case "wheel":
     mouse(.mouseMoved, number(2), number(3))
     for _ in 0..<Int(args[5])! { CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(args[4])!, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap); usleep(16000) }
 case "source":
+    // An input method is enabled first, its modes after it; a mode alone cannot be selected.
+    for source in TISCreateInputSourceList(nil, true)?.takeRetainedValue() as? [TISInputSource] ?? [] {
+        guard let id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { continue }
+        if args[2].hasPrefix((Unmanaged<CFString>.fromOpaque(id).takeUnretainedValue() as String) + ".") { print("its method, enable: \(TISEnableInputSource(source))") }
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(1))
     let filter = [kTISPropertyInputSourceID as String: args[2]] as CFDictionary
     let found = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] ?? []
-    for source in found { print("\(args[2]) enable: \(TISEnableInputSource(source)) select: \(TISSelectInputSource(source))") }
+    for source in found {
+        let enabled = TISEnableInputSource(source)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        print("\(args[2]) enable: \(enabled) select: \(TISSelectInputSource(source))")
+    }
     if found.isEmpty { print("no input source \(args[2])") }
     // An app takes the source over when it comes to the front, so a window of this program goes there for a moment.
     NSApplication.shared.setActivationPolicy(.accessory)

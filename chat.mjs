@@ -397,7 +397,8 @@ for (const [harness, session] of Object.entries(by)) {
 
   // The service refuses the request for ten seconds.
   await part("A turn that fails", async () => {
-    await ask("Let the service fail for " + harness)
+    // Other words than in flow.mjs: the model refuses the same ones only once.
+    await ask("Let the service fail again for " + harness)
     await sleep(12_000)
     await rests()
     await shot("turn-failed")
@@ -429,6 +430,10 @@ for (const [harness, session] of Object.entries(by)) {
     await clear()
     await ask("/usr/bin/env is missing")
     mark("Words that begin with a slash", await sees(hasWords(/Understood: .{0,3}\/usr/), 40, "the answer"))
+    // The command stands where it was sent, above what was sent after it.
+    const top = (words) => nodes().findLast((n) => n.bounds && (n.name ?? "").trim() === words)?.bounds[1]
+    const [command, after] = [top(COMPACT[harness]), top("/usr/bin/env is missing")]
+    mark("The command stays where it was sent", !(command > after), `${command} above ${after}`)
     if (!["claude", "pi", "opencode"].includes(harness)) return
     await rests()
     await ask("/model")
