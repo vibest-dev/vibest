@@ -1,5 +1,5 @@
 // Act 5: what is new in 0.0.8.
-import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
+import { byTitle, brief, check, cmd, end, firstStart, heard, helper, HOME, install, json, mainOf, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 title("0.0.8 on a new computer, a main agent on Pi")
@@ -14,12 +14,10 @@ const main = mainOf(shop).sessionId
 await settled(main, shop)
 
 title("act 5: five messages of a helper wait for the main agent")
+const notes = (await helper(one, shop, "pi", "Notes", "Say hello from the shed.")).sessionId
+await settled(main, shop); await sleep(2000)
 await one.type("Water the garden for a while.")
 await until("the main agent works", () => mainOf(shop).execution?.outcome === null)
-cmd("vibest run --harness pi --title Notes 'Say hello from the shed.'", { cwd: shop })
-const notes = (await until("the helper Notes", () => byTitle(shop, "Notes"))).sessionId
-await settled(notes, shop)
-cmd("vibest session link " + notes + " " + main, { cwd: shop })
 cmd("vibest send " + notes + " -- 'Send five notes to " + main + "'", { cwd: shop })
 await until("the notes are sent", () => /Five notes are sent/.test(reply(notes, shop)))
 one.shot("notes-wait")
@@ -33,10 +31,8 @@ check("three, then two, oldest first", JSON.stringify(read) === JSON.stringify([
 one.shot("notes-read")
 
 title("act 5: vibest session link")
-cmd("vibest run --harness pi --title Left 'Say hello from the left bed.'", { cwd: shop })
-cmd("vibest run --harness opencode --title Right 'Say hello from the right bed.'", { cwd: shop })
-const left = (await until("Left", () => byTitle(shop, "Left"))).sessionId, right = (await until("Right", () => byTitle(shop, "Right"))).sessionId
-await settled(left, shop); await settled(right, shop)
+const left = (await helper(one, shop, "pi", "Left", "Say hello from the left bed.")).sessionId
+const right = (await helper(one, shop, "opencode", "Right", "Say hello from the right bed.")).sessionId
 cmd("vibest send " + left + " -- 'Write to " + right + " that the cart is ready'", { cwd: shop })
 await settled(left, shop); await sleep(4000)
 check("without a link the message does not arrive", !/Cart is ready/.test(reply(right, shop)))
@@ -55,10 +51,8 @@ sessions(shop, "--stopped").forEach((s) => say(brief(s)))
 
 title("act 5: an idle Antigravity agent with a clean worktree is archived")
 await setUpAgy(shop)
-cmd("vibest run --harness agy --title Pond 'Say hello from the pond.'", { cwd: shop })
-const pond = await until("Pond", () => byTitle(shop, "Pond"))
+const pond = await helper(one, shop, "agy", "Pond", "Say hello from the pond.")
 if (pond) {
-  await settled(pond.sessionId, shop)
   await sleep(3000)
   cmd("vibest read " + pond.sessionId + " | tail -25", { cwd: shop })
   cmd("git -C " + pond.directory + " status --short; git -C " + shop + " worktree list", { cwd: shop })

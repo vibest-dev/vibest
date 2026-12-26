@@ -11,6 +11,7 @@ const helper = (harness, title, task) => "vibest run --harness " + harness + " -
 const [WORKS, RESTS] = (process.env.HELPERS ?? "pi opencode").split(" ")
 
 const SCRIPTS = [
+  { on: /Start a helper on (\w+) called (\w+) and tell it: ([^\n<]+)/, steps: [([, harness, title, task]) => run(helper(harness, title, task.trim()), "Start a helper"), ([, , title]) => ({ say: title + " is at work." })] },
   { on: /restarted by vibest/i, steps: [run("echo I go on", "Go on"), { say: "I was restarted and I go on where I was." }] },
   { on: /Start two helpers/, steps: [
     run(helper(WORKS, "Cart", "Count the orders of last year by hand.") + " && " + helper(RESTS, "Payment", "Choose a bank for the shop."), "Start two helpers"),

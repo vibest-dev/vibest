@@ -35,7 +35,7 @@ here() { echo "\$ $1"; raw "$LOGIN $(printf '%q' "$1")" | grep -v 'job control\|
 
 title "the computer: nvm, Pi, a project"
 here 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash | tail -3'
-here 'nvm install 24 | tail -2; npm install -g --silent --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0; command -v node pi; pi --version'
+here 'nvm install 24 > /dev/null 2>&1; npm install -g --silent --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0; command -v node pi; pi --version'
 { echo 'export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1'; } | sudo -u "$P" tee -a "$RC" > /dev/null
 sudo -u "$P" mkdir -p "$PH/.pi/agent"; sudo cp "$WALK_HOME/.pi/agent/models.json" "$WALK_HOME/.pi/agent/settings.json" "$PH/.pi/agent/"; sudo chown -R "$P" "$PH/.pi"
 here 'git config --global user.name "Pat Fern"; git config --global user.email pat@fernway.example; mkdir -p ~/shop && cd ~/shop && git init -q && echo "# Shop" > README.md && git add -A && git commit -qm "The shop" && git log --oneline'

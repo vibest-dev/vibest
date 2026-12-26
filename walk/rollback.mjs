@@ -1,6 +1,6 @@
 // Act 7: a 0.0.8 that cannot start leaves 0.0.7 running; and 0.0.7 on a database that 0.0.8 has used.
 import fs from "node:fs"
-import { brief, check, cmd, end, firstStart, HOME, install, json, mainOf, offer, reply, say, sessions, settled, sleep, terminal, title } from "./lib.mjs"
+import { brief, check, cmd, end, firstStart, helper, HOME, install, json, mainOf, offer, reply, say, sessions, settled, sleep, terminal, title } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 title("a main agent on 0.0.7")
@@ -38,8 +38,7 @@ check("it is 0.0.8", cmd("vibest --version").out.trim() === "vibest v0.0.8")
 cmd("vibest send " + main + " -- 'Say hello from the shed.'", { cwd: shop })
 await settled(main, shop); await sleep(2000)
 check("the agent answers on 0.0.8", /Hello from the shed/.test(reply(main, shop)))
-cmd("vibest run --harness opencode --title Helper 'Say hello from the pond.'", { cwd: shop })
-await sleep(15000)
+await helper(one, shop, "opencode", "Helper", "Say hello from the pond.")
 cmd("vibest attention open 'Which bank should the shop use?' | head -c 300", { cwd: shop })
 sessions(shop).forEach((s) => say(brief(s)))
 
