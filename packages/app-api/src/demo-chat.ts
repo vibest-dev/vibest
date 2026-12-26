@@ -63,7 +63,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
   const chats = new Map<string, Chat.Info>()
   const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
   const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
-  const contents = new Map<string, readonly (typeof File.Type)[]>()
+  const contents = new Map<string, typeof GivenFiles.Type>()
   const answers = new Map<string, number>()
   let count = 100
 
