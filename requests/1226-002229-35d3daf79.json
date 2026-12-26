@@ -1,0 +1,16 @@
+{
+  "ref": "35d3daf79d33769f8db3618bb5e5124b27abfdae",
+  "pages": [
+    "slash"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "slash.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000030DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: message\n- waitForAnimationToEnd:\n    timeout: 1500\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-1\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-1-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n- hideKeyboard\n- waitForAnimationToEnd:\n    timeout: 1500\n- tapOn:\n    id: message\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-2\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-2-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n- tapOn:\n    id: message\n- waitForAnimationToEnd:\n    timeout: 1500\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-3\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-3-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n- hideKeyboard\n- waitForAnimationToEnd:\n    timeout: 1500\n- tapOn:\n    id: message\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-4\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-4-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n- tapOn:\n    id: message\n- waitForAnimationToEnd:\n    timeout: 1500\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-5\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-5-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n- hideKeyboard\n- waitForAnimationToEnd:\n    timeout: 1500\n- tapOn:\n    id: message\n- inputText: /\n- extendedWaitUntil:\n    visible: /compact.*\n    timeout: 8000\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-6\n- eraseText: 1\n- waitForAnimationToEnd:\n    timeout: 2500\n- takeScreenshot: slash-6-gone\n- tapOn:\n    text: Jump to.*\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 2000\n"
+  }
+}
