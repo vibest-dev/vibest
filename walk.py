@@ -96,6 +96,11 @@ setInterval(() => {}, 1e9)"""],
     opened = slot("vibest", "--harness", "pi", "--runtime", "hc", "--detach")
     creator = "ses_" + opened.split("ses_")[1][:26]
     time.sleep(8)
+    for theme in ("light", "dark"):
+        client(theme, "1280x800")
+        overview(creator)
+        pic(f"before-overview-{theme}")
+    CLIENT.kill()
     project = next(
         p["projectId"] for p in json.loads(slot("vibest", "project", "ls"))["data"] if p["directory"].endswith("/shop")
     )
