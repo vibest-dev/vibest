@@ -20,11 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple silicon is walked with cloud.sh on a cloud Mac: GitHub had none free on 26 December 2026.
         include:
           - { target: linux-x64, runner: ubuntu-latest }
           - { target: darwin-x64, runner: macos-26-intel }
-    steps:
+    steps: &pack
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -64,6 +63,15 @@ jobs:
           name: pack-${{ matrix.target }}
           path: ~/pack/
           if-no-files-found: error
+  # Apple silicon stands apart: GitHub often has none free, and nothing else waits for it.
+  pack-arm64:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-26 }
+    steps: *pack
   linux:
     needs: pack
     name: linux · ${{ matrix.name || matrix.act }}
@@ -103,10 +111,10 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      # One here and one in the cloud: at most two Macs at a time.
+      # One Intel and one Apple silicon: at most two Macs at a time.
       max-parallel: 1
       matrix:
-        act:
+        act: &acts
           - { act: chat, SIZES: "1100" }
           - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
           - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
@@ -117,14 +125,14 @@ jobs:
           - { act: rollback }
         mac:
           - { target: darwin-x64, runner: macos-26-intel, LIMIT: "6" }
-    env:
+    env: &env
       MAIN: ${{ matrix.act.MAIN }}
       HELPERS: ${{ matrix.act.HELPERS || 'pi opencode' }}
       HOLD: ${{ matrix.act.HOLD }}
       FIRST: ${{ matrix.act.FIRST || 'claude' }}
       SIZES: ${{ matrix.act.SIZES || '1100' }}
       LIMIT: ${{ matrix.mac.LIMIT }}
-    steps:
+    steps: &walk
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -139,3 +147,18 @@ jobs:
           name: walk-${{ matrix.mac.target }}-${{ matrix.act.name || matrix.act.act }}
           path: walk-out/
           if-no-files-found: ignore
+  mac-arm64:
+    needs: pack-arm64
+    name: ${{ matrix.mac.target }} · ${{ matrix.act.name || matrix.act.act }}
+    runs-on: ${{ matrix.mac.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        act: *acts
+        mac:
+          # This runner has 7 GB, so 0.0.7 is stopped earlier there.
+          - { target: darwin-arm64, runner: macos-26, LIMIT: "4" }
+    env: *env
+    steps: *walk
