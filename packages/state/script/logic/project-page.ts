@@ -1,6 +1,7 @@
 import {
   closeStartPage,
   followedTop,
+  type OpenSpace,
   projectAfterLastTab,
   type ShownConversation,
   type StartRequest,
@@ -44,16 +45,14 @@ const close = answers("closeStartPage", (i: { scenario: Scenario; start: StartRe
 
 const afterLast = answers(
   "projectAfterLastTab",
-  (i: {
-    scenario: Scenario
-    shown: ShownConversation | null
-    spaces: readonly { readonly id: string; readonly active: boolean }[]
-  }) => projectAfterLastTab(i.shown, groupsOf(i.scenario), i.spaces)?.key ?? null,
+  (i: { scenario: Scenario; shown: ShownConversation | null; spaces: readonly OpenSpace[] }) =>
+    projectAfterLastTab(i.shown, groupsOf(i.scenario), i.spaces)?.key ?? null,
 )
 
 const shown = (projectKey: string, session = sessionRef(1)): ShownConversation => ({
   projectKey,
   spaceId: "space-1",
+  tabId: "tab-1",
   session,
 })
 
@@ -91,24 +90,29 @@ export const projectPage = () => [
     scenario: "machines",
     start: start(EMPTY),
   }),
-  afterLast("the last session of the open project ended: its start page opens", {
+  afterLast("the last session of the open project ended: the project stays open", {
     scenario: "machines",
     shown: shown(EMPTY),
-    spaces: [{ id: "space-1", active: true }],
+    spaces: [{ id: "space-1", active: true, tabs: [] }],
   }),
-  afterLast("the terminal of the only session is gone: the start page opens", {
+  afterLast("the terminal of the only session is gone: its project waits for it", {
     scenario: "machines",
     shown: shown("github.com/me/vibest", sessionRef(6)),
     spaces: [],
   }),
-  afterLast("the project has another main session: nothing opens", {
+  afterLast("a session goes on in another terminal: its project waits for it, whatever else runs there", {
     scenario: "machines",
     shown: shown(VIBEST),
+    spaces: [{ id: "space-1", active: true, tabs: [{ id: "tab-2" }] }],
+  }),
+  afterLast("a session ended and the project has another main session: nothing is held", {
+    scenario: "machines",
+    shown: shown(VIBEST, sessionRef(99)),
     spaces: [],
   }),
-  afterLast("the person is somewhere else: nothing opens", {
+  afterLast("the person is somewhere else: nothing is held", {
     scenario: "machines",
     shown: shown(EMPTY),
-    spaces: [{ id: "space-1", active: false }],
+    spaces: [{ id: "space-1", active: false, tabs: [] }],
   }),
 ]

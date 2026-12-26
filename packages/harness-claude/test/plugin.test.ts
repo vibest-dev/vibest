@@ -14,6 +14,7 @@ import {
   WORKER,
   type Answer,
   type HookEvent,
+  type Request,
 } from "./host.ts"
 
 describe("Claude plugin interrupt", () => {
@@ -77,6 +78,76 @@ describe("Claude plugin interrupt", () => {
     await h.turnStart("the launch task", "t0")
     await h.tick()
     assert.deepStrictEqual(h.aborted, ["t0"])
+  })
+})
+
+describe("Claude plugin live text", () => {
+  const chunks = [
+    { kind: "thinking", index: 0, text: "Look" },
+    { kind: "text", index: 1, text: "I " },
+    { kind: "text", index: 1, text: "see" },
+    { kind: "tool", index: 2, id: "t1", name: "Bash" },
+  ]
+
+  const step = async (h: ReturnType<typeof host>, event: HookEvent) => {
+    const beneath = Object.assign([...chunks], { result: Promise.resolve("response") })
+    const stream = h.hooks["turn.step"]!(h.$, event, () => beneath)
+
+    const passed: Array<unknown> = []
+    let next = await stream.next()
+
+    while (!next.done) {
+      passed.push(next.value)
+      await settle()
+      next = await stream.next()
+    }
+
+    assert.deepStrictEqual(passed, chunks)
+    assert.strictEqual(next.value, "response")
+  }
+
+  const refusing = (r: Request): Answer =>
+    r.url.endsWith("/guard") ? { status: 200, body: { deny: "no" } } : new Error("not reachable")
+
+  it("what the model writes is reported until the tool call that follows it, and every chunk passes on", async () => {
+    const h = host()
+    await h.start()
+    const live = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/live")).map((r) => r.body)
+
+    await step(h, { turnId: "s1", index: 0, agentId: "a1" })
+    assert.deepStrictEqual(live(), [], "a subagent's text is not the session's")
+
+    h.state.answer = (r) => (r.url.endsWith("/live") ? { status: 200, body: { watched: true } } : { status: 204 })
+    await step(h, { turnId: "t1", index: 0 })
+    assert.deepStrictEqual(live(), [{ parts: [] }, { parts: [{ type: "reasoning", text: "" }] }])
+    await h.fire(200)
+    assert.deepStrictEqual(live()[2], {
+      parts: [
+        { type: "reasoning", text: "" },
+        { type: "text", text: "I see" },
+      ],
+    })
+
+    h.state.answer = (r) => (r.url.endsWith("/guard") ? { status: 200, body: {} } : { status: 204 })
+    await h.preTool({ tool: "Bash", tool_use_id: "t1", command: "ls" })
+    await settle()
+    assert.deepStrictEqual(live().slice(3), [{ parts: [] }])
+  })
+
+  it("text that cannot be reported costs neither the model's answer nor the guard", async () => {
+    const h = host()
+    await h.start()
+    h.state.answer = refusing
+    await step(h, { turnId: "t1", index: 0 })
+    assert.deepStrictEqual(await h.preTool({ tool: "Bash", tool_use_id: "t1", command: "ls" }), { deny: "no" })
+  })
+
+  it("a Claude without the event of the live text still loads the guard", async () => {
+    const h = host(SESSION, undefined, "turn.step")
+    await h.start()
+    h.state.answer = refusing
+    assert.isUndefined(h.hooks["turn.step"])
+    assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls" }), { deny: "no" })
   })
 })
 
@@ -202,6 +273,21 @@ describe("Claude plugin requests", () => {
       reply: "done",
     })
     assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
+  })
+
+  it("reports a main-loop compaction's start and end, a failed one too", async () => {
+    const h = host(WORKER)
+    await h.start()
+    const compact = (e: HookEvent, next: () => Promise<object>) => h.hooks["session.compact"]!(h.$, e, next)
+    await compact({ trigger: "auto" }, async () => ({ messages: [] }))
+    await compact({ trigger: "precompute" }, async () => ({ messages: [] }))
+    await compact({ trigger: "auto", agentId: "a1" }, async () => ({ messages: [] }))
+    await compact({ trigger: "manual" }, () => Promise.reject(new Error("stopped"))).catch(() => undefined)
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [true, false, true, false].map((running) => ({ type: "compaction", running })),
+    )
   })
 
   it("an execution end carries the plan's usage windows, and an API error with one used up is a usage limit", async () => {
@@ -411,6 +497,99 @@ describe("Claude plugin launch execution", () => {
     assert.deepStrictEqual(reported, [
       { type: "accepted", executionId: 7 },
       { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
+    ])
+  })
+
+  const reported = (h: ReturnType<typeof host>) =>
+    h.requests.filter((r) => /\/(prompt|execution-end)$/.test(r.url)).map((r) => r.body)
+
+  const unsent = [
+    { type: "accepted", executionId: 7 },
+    {
+      type: "execution.end",
+      reply: "",
+      failure: "Claude Code did not start its first message within 60 s; it may still stand in its input field",
+      executionId: 7,
+    },
+  ]
+
+  it("a launch whose turn has not started 60 s after ready ends with an error, and the next message is taken", async () => {
+    const h = host(WORKER, 7)
+    const takes = [batch(12, [{ sender: { type: "vibest" }, text: "later" }], "later")]
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    assert.deepStrictEqual(idleTakes(h), [])
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), unsent)
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1)
+    await h.draw()
+    await h.prompt("Message from Vibest\nlater", ownSubmit)
+    await h.turnStart("Message from Vibest\nlater", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(2), [
+      { type: "accepted", messageIds: [12] },
+      { type: "execution.end", reply: "done", executionId: 12 },
+    ])
+  })
+
+  it("a launch that was a command starts no turn and ends without an error", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.hooks["command.run"]!(
+      h.$,
+      { command: "compact", args: "", origin: { kind: "composer" } },
+      async (e: HookEvent) => e,
+    )
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [
+      { type: "accepted", executionId: 7 },
+      { type: "execution.end", reply: "", executionId: 7 },
+    ])
+  })
+
+  it("a launch that was a /compact Claude could not do ends as failed, with its reason", async () => {
+    const h = host(WORKER, 7)
+    const refusal = "Error during compaction: the request is too long"
+    await h.start()
+    const refused = () => Promise.reject(new Error(refusal))
+    const compact = () => h.hooks["session.compact"]!(h.$, { trigger: "manual" }, refused).catch(() => ({}))
+    await h.hooks["command.run"]!(h.$, { command: "compact", args: "", origin: { kind: "composer" } }, compact)
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h).at(-1), {
+      type: "execution.end",
+      reply: "",
+      failure: refusal,
+      executionId: 7,
+    })
+  })
+
+  it("a launch whose turn started within the 60 s keeps its execution, however long the turn takes", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.turnStart("initial launch argv prompt", "t1")
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [{ type: "accepted", executionId: 7 }])
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(1), [{ type: "execution.end", reply: "done", executionId: 7 }])
+  })
+
+  it("a turn that starts after the launch ended unsent does not get the launch's execution", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.fire(plugin.LAUNCH_START_MS)
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.turnStart("initial launch argv prompt", "t1")
+    await h.executionComplete({ reason: "answer", answer: "late", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h), [
+      ...unsent,
+      { type: "input", text: "initial launch argv prompt" },
+      { type: "execution.end", reply: "late" },
     ])
   })
 })

@@ -1,11 +1,16 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "scene": "chat-answered",
+  "scene": "chat-long",
   "events": [
     {
       "t": 0.1,
+      "type": "move",
+      "key": "chat-text-a60/1"
+    },
+    {
+      "t": 0.5,
       "type": "tap",
-      "key": "chat-copy-turn-1/end"
+      "key": "chat-copy-turn-60/end"
     }
   ],
   "expect": ["any(.elements[]; .label == \"Copied\")"]

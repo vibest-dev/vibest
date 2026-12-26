@@ -1,15 +1,22 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
-    "GET /api/experimental/session/ses_000000000017FixtureFixture/transcript": {
-      "messages": [],
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/message": {
+      "data": [],
       "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
+        "previous": null,
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_000000000017FixtureFixture/request": {
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/form": {
       "data": [],
       "cursor": {}
     },

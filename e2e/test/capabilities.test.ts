@@ -70,7 +70,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H9", "agent tier"],
   [
     "S89",
-    "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+    "packages/core/test/transcript.test.ts and transcript-turns.test.ts, packages/plugin-harnesses/test/transcript.test.ts and transcript-paging.test.ts, the cases of a session's messages in environment-routing.test.ts and event-stream.test.ts",
   ],
   [
     "S94",
@@ -138,6 +138,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ],
   ["WF8", "packages/cli/test/integration/sessions/workflow.test.ts"],
   ["WF9", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  [
+    "WF10",
+    "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
+  ],
   [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",

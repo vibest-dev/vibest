@@ -2,7 +2,7 @@ import { type AgentQuestion, waiting } from "@vibest/state/asked"
 import { isAsking, type VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, TextView, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, div, type Element } from "gpui-kit"
 import { checking, shared, window } from "herdr"
 
@@ -34,7 +34,7 @@ export class AgentQuestions {
       live.add(key)
       const known = this.requests.get(key)
 
-      if (known || checking() || !window()?.visible || state.note) return known?.request?.asked
+      if (known || checking() || !window()?.visible || state.note) return known?.request
       const pending: QuestionRead = {}
       this.requests.set(key, pending)
       cx.spawn(async (task) => {
@@ -55,6 +55,14 @@ export class AgentQuestions {
   }
 }
 
+export const scrolledDetail = (id: string, content: Element): Element =>
+  v_flex()
+    .relative()
+    .flex_1()
+    .min_h(0)
+    .child(v_flex().id(id).size_full().overflow_y_scroll().child(content))
+    .child(Scrollbar.vertical(id).mode("always").absolute().inset_0())
+
 export const agentDetail = (
   t: Theme,
   group: ProjectGroup | null,
@@ -67,32 +75,32 @@ export const agentDetail = (
     .p(CARD_INSET_X * 2)
     .gap(SECTION_GAP)
     .child(
-      v_flex()
-        .id("attention-detail-" + key)
-        .flex_1()
-        .min_h(0)
-        .overflow_y_scroll()
-        .gap(SECTION_GAP)
-        .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(summary))
-        .child(
-          div()
-            .text_size(META)
-            .text_color(t.muted)
-            .child(harnessTitle(session.title, harnessVisual(session.harness, []))),
-        )
-        .children(facts.map((fact) => div().text_size(BODY).text_color(t.foreground).child(fact)))
-        .when(more !== null, (el) =>
-          el.child(
+      scrolledDetail(
+        "attention-detail-" + key,
+        v_flex()
+          .flex_none()
+          .gap(SECTION_GAP)
+          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(summary))
+          .child(
             div()
-              .text_size(BODY)
-              .text_color(t.foreground)
-              .child(
-                TextView.markdown("attention-asked-" + key, more!)
-                  .raw_html(false)
-                  .selectable(true),
-              ),
+              .text_size(META)
+              .text_color(t.muted)
+              .child(harnessTitle(session.title, harnessVisual(session.harness, []))),
+          )
+          .children(facts.map((fact) => div().text_size(BODY).text_color(t.foreground).child(fact)))
+          .when(more !== null, (el) =>
+            el.child(
+              div()
+                .text_size(BODY)
+                .text_color(t.foreground)
+                .child(
+                  TextView.markdown("attention-asked-" + key, more!)
+                    .raw_html(false)
+                    .selectable(true),
+                ),
+            ),
           ),
-        ),
+      ),
     )
     .child(
       h_flex()

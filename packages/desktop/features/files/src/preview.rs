@@ -19,12 +19,13 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::picture;
 use vibest_ui::style::{INLINE_GAP, TEXT_SM, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
 use crate::find::{self, Find};
-use crate::{PAGE, PageId, picture};
+use crate::{PAGE, PageId};
 
 const CODE: &str = "file-code";
 /// The code scrolls inside what has the scroll bar.
@@ -217,7 +218,7 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             .px(12.0)
             .py(INLINE_GAP)
             .child(text(message.as_str()).font(TEXT_SM).color(p.dim).wrap().w_full()),
-        Content::Image(_) => image(id, &files.preview, p),
+        Content::Image(_) => image(&files.preview, p),
         Content::Text {
             document: Some(document),
             ..
@@ -304,15 +305,15 @@ fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
     found.map(move |(at, range)| TextHighlight::new(range.clone(), if at == find.at() { this } else { other }))
 }
 
-fn image(id: PageId, shown: &Shown, p: &Palette) -> El {
+fn image(shown: &Shown, p: &Palette) -> El {
     let page = picture_page(shown.image.as_ref(), p).key("file-image");
-    if shown.image.as_ref().is_none_or(|image| image.error().is_some()) {
+    let Some(image) = shown.image.clone().filter(|image| image.error().is_none()) else {
         return page;
-    }
+    };
     page.label("Open image")
         .role("button")
         .focusable(true)
-        .on_press(move |app: &mut App| picture::open(app, id))
+        .on_press(move |app: &mut App| picture::open(app, image.clone()))
 }
 
 /// The language of a file for the code view, by its name.

@@ -10,6 +10,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { Environment } from "@vibest/schema/environment"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
+import { EventStream } from "@vibest/schema/event-stream"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import { Runtime } from "@vibest/schema/runtime"
 import { AgentStatus, Session } from "@vibest/schema/session"
@@ -93,6 +94,13 @@ export const SessionGitChanged = Event.ephemeral({
   },
 })
 
+export const SessionReported = Event.ephemeral({
+  type: "session.reported",
+  schema: {
+    sessionId: Session.Id,
+  },
+})
+
 export const ProjectChanged = Event.ephemeral({
   type: "project.changed",
   schema: {
@@ -122,11 +130,11 @@ export const EphemeralDefinitions = Event.inventory(
   DrainReleased,
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
   ProjectChanged,
   HarnessChanged,
   AutomationChanged,
-  Session.Event.TranscriptChanged,
-  Session.Event.RequestChanged,
+  ...EventStream.ConversationEvents,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,
@@ -430,18 +438,25 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     )
 
+  const storedTypes = (definitions: ReadonlyArray<Definition>) =>
+    definitions.map(({ type, durable }) => Event.versionedType(type, durable.version))
+
   const storedOf = <D extends Definition>(aggregate: string, definitions: ReadonlyArray<D>) =>
     sql<StoredRow>`SELECT id, aggregate_id, seq, created, type, data FROM event WHERE aggregate_id = ${aggregate}
-      AND ${sql.in(
-        "type",
-        definitions.map(({ type, durable }) => Event.versionedType(type, durable.version)),
-      )} ORDER BY seq`.pipe(
+      AND ${sql.in("type", storedTypes(definitions))} ORDER BY seq`.pipe(
       Effect.flatMap((rows) => Effect.forEach(rows, decodeRow)),
       Effect.map((events) =>
         events.filter((event): event is ReadEvent & Event.Payload<D> =>
           definitions.some((definition) => matches(definition, event)),
         ),
       ),
+      Effect.orDie,
+    )
+
+  const sequenceOf = (aggregate: string, definitions: ReadonlyArray<Definition>) =>
+    sql<{ readonly seq: number | null }>`SELECT max(seq) AS seq FROM event WHERE aggregate_id = ${aggregate}
+      AND ${sql.in("type", storedTypes(definitions))}`.pipe(
+      Effect.map(([row]) => row?.seq ?? 0),
       Effect.orDie,
     )
 
@@ -465,7 +480,7 @@ const make = Effect.gen(function* () {
     }),
   )
 
-  return { subscribe, publish, transaction, afterCommit, logPage, storedOf, project, rebuild }
+  return { subscribe, publish, transaction, afterCommit, logPage, storedOf, sequenceOf, project, rebuild }
 })
 
 export type Interface = Effect.Success<typeof make>

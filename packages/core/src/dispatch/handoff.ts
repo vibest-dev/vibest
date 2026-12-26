@@ -13,7 +13,7 @@ import {
   SessionLaunchFailed,
   SessionBusy,
 } from "@vibest/schema/session"
-import { Cause, Effect, Predicate, Ref } from "effect"
+import { Cause, Effect, Exit, Predicate, Ref } from "effect"
 
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, preflight } from "../harness.ts"
@@ -173,8 +173,27 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         const resumed = start.resume !== undefined && (yield* sessionStore.canResumeConversation(id, start.resume))
 
-        const candidate = live ? yield* sessionStore.startCandidate(id, start) : undefined
         const opened = yield* Ref.make<Terminal | undefined>(undefined)
+        const kept = yield* Ref.make(false)
+
+        const candidate = live
+          ? yield* Effect.acquireRelease(sessionStore.startCandidate(id, start), (started, exit) =>
+              Effect.gen(function* () {
+                if (yield* Ref.get(kept)) return
+                const terminal = yield* Ref.get(opened)
+
+                if (terminal !== undefined) yield* rt.close(terminal).pipe(Effect.ignore)
+                yield* sessionStore.endOther(
+                  id,
+                  started,
+                  "launch_failed",
+                  Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+                    ? messageOf(Cause.squash(exit.cause))
+                    : "the handoff was given up",
+                )
+              }),
+            )
+          : undefined
 
         if (candidate !== undefined) {
           const view = (yield* sessionStore.getSession(id, candidate))!
@@ -184,21 +203,17 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             .candidate(rt, { ...view, choice }, candidate, old?.runtime === rt.id ? old.target : undefined)
             .pipe(
               Effect.tap((terminal) => Ref.set(opened, terminal)),
+              Effect.uninterruptible,
               Effect.flatMap((terminal) =>
                 Effect.flatMap(harnesses.get(choice.harness), (adapter) =>
                   executions.awaitCandidate(rt, terminal, adapter, session, candidate),
                 ),
               ),
-              Effect.catchCause((cause) =>
-                Effect.gen(function* () {
-                  const reason = `${choice.harness} did not start: ${messageOf(Cause.squash(cause))}`
-                  const terminal = yield* Ref.get(opened)
-
-                  if (terminal !== undefined) yield* rt.close(terminal).pipe(Effect.ignore)
-                  yield* sessionStore.endOther(id, candidate, "launch_failed", reason)
-
-                  return yield* new SessionLaunchFailed({ message: reason })
-                }),
+              Effect.catchCause(
+                (cause) =>
+                  new SessionLaunchFailed({
+                    message: `${choice.harness} did not start: ${messageOf(Cause.squash(cause))}`,
+                  }),
               ),
             )
         }
@@ -230,6 +245,8 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               `handed off to ${carrierLabel(choice)}`,
             )
 
+            yield* Ref.set(kept, done !== undefined)
+
             if (done === undefined || candidate === undefined || before === undefined) return { done }
 
             if (before.process === null || exitedAt(before) !== null) return { done }
@@ -238,19 +255,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             if (failed === undefined && done.old !== null) yield* sessionStore.endOther(id, done.old, "handoff")
 
             return { done, failed }
-          }),
+          }).pipe(Effect.uninterruptible),
         )
 
-        if (switched.done === undefined) {
-          const terminal = yield* Ref.get(opened)
-
-          if (terminal !== undefined) yield* rt.close(terminal).pipe(Effect.ignore)
-
-          if (candidate !== undefined)
-            yield* sessionStore.endOther(id, candidate, "launch_failed", `${id} was archived during the handoff`)
-
+        if (switched.done === undefined)
           return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived during the handoff` })
-        }
 
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
 
@@ -263,6 +272,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         }
       }).pipe(
         Effect.catchTag("AgentNotFound", (e) => new SessionLaunchFailed({ message: e.message })),
+        Effect.scoped,
         Effect.ensuring(sessionLive.endHandoff(id)),
       )
     }, provided)

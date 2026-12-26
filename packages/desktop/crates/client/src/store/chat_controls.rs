@@ -1,0 +1,286 @@
+//! What the person changes about an agent from its chat: what it runs with, the commands of its program, and the
+//! messages it has not taken yet.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use vibest_api::types::{
+    HarnessModel, HarnessModelPage, HarnessSwitchModel, SessionCommand, SessionContextUsage, SessionInboxItemCancelled,
+    SessionInboxUpdateInput, SessionInboxUpdateInputDelivery, SessionModel, SessionModelChoice,
+    SessionSwitchModelInput,
+};
+use vibest_api::{Error, Target};
+use vibest_state::commands::offered;
+use vibest_state::composer::{Attached, Letter};
+use vibest_state::fresh::Fresh;
+use vibest_state::runs::{Offers, Runs, Used, in_use, offers, runs, used};
+
+use super::Store;
+
+/// What an agent runs with, beside what its session says.
+#[derive(Default)]
+pub(super) struct Running {
+    is_asked: bool,
+    /// What the session said when the person chose another model, and what they chose: it shows until the session says
+    /// something else.
+    chosen: Option<(Option<SessionModel>, SessionModel)>,
+    usage: Option<SessionContextUsage>,
+    reads_usage: Fresh,
+    pub(super) commands: Vec<SessionCommand>,
+    reads_commands: Fresh,
+}
+
+/// The model of an agent, those of its harness, and what a change from outside changes there.
+type Has<'a> = (Option<SessionModel>, &'a [HarnessModel], Option<HarnessSwitchModel>);
+
+impl Store {
+    /// What the agent in a pane runs with; None as long as that is not known.
+    pub fn runs(&self, pane: &str) -> Option<Runs> {
+        let (has, models, switches) = self.running(pane)?;
+        Some(runs(has.as_ref(), models, switches))
+    }
+
+    /// What can be chosen in its place.
+    pub fn run_offers(&self, pane: &str) -> Option<Offers> {
+        let (has, models, _) = self.running(pane)?;
+        let mut offers = offers(has.as_ref(), models);
+        if self.started_in(pane).is_some() {
+            // An agent starts with the effort that its harness has.
+            offers.efforts.clear();
+        }
+        Some(offers)
+    }
+
+    fn running(&self, pane: &str) -> Option<Has<'_>> {
+        if let Some(project) = self.started_in(pane) {
+            let (has, models) = self.start_runs(project)?;
+            return Some((has, models, Some(HarnessSwitchModel::Session)));
+        }
+        let session = self.session_at(pane)?;
+        let now = in_use(&session.session);
+        let chosen = self.reading(pane)?.running.chosen.as_ref();
+        let chosen = chosen.filter(|(was, _)| *was == now).map(|(_, to)| to.clone());
+        let models = self.models.get(&self.models_key(pane)?);
+        let mut lists = self.snapshot.state.harnesses.iter();
+        let list = lists.find(|list| list.environment_id == session.environment_id());
+        let harness = list.and_then(|list| list.harnesses.iter().find(|each| each.id == session.session.harness));
+        let switches = harness.and_then(|harness| harness.switch_model);
+        Some((chosen.or(now), models.map_or(&[], Vec::as_slice), switches))
+    }
+
+    /// How much of its context the agent in a pane uses; None before the first message and while it is not known.
+    pub fn used(&self, pane: &str) -> Option<Used> {
+        let reading = self.reading(pane)?;
+        let has_begun = !reading.chat.as_ref()?.messages.is_empty();
+        used(reading.running.usage.as_ref().filter(|_| has_begun)?)
+    }
+
+    /// Has the agent in a pane run with another model or effort, which shows at once. One that is not started yet will
+    /// start with it.
+    pub fn switch_model(&mut self, pane: &str, to: SessionModelChoice) {
+        if let Some(project) = self.started_in(pane) {
+            return self.choose_start_model(project, to.provider_id, to.id);
+        }
+        let was = self.session_at(pane).and_then(|session| in_use(&session.session));
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        if let Some(reading) = self.reading_mut(pane) {
+            let shown = SessionModel {
+                provider_id: to.provider_id.clone(),
+                id: to.id.clone(),
+                variant: to.variant.clone().or(was.as_ref().and_then(|was| was.variant.clone())),
+            };
+            reading.running.chosen = Some((was, shown));
+        }
+        let input = SessionSwitchModelInput { model: to };
+        let answer = async move { client.session_switch_model(&target, &session_id, &input).await };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<(), Error>| {
+            if let Err(error) = answer {
+                if let Some(reading) = store.reading_mut(&pane) {
+                    reading.running.chosen = None;
+                }
+                store.fail("Couldn't change what the agent runs with", error.message());
+            }
+        };
+        self.after(answer, take).detach();
+    }
+
+    /// The commands of the agent's program to choose from while the name of one is typed.
+    pub fn commands(&self, pane: &str, typed: &str) -> Vec<&SessionCommand> {
+        let reading = self.reading(pane);
+        reading.map_or(vec![], |reading| offered(typed, &reading.running.commands))
+    }
+
+    /// Sends the agent a message, or gives it the command that the message begins with. It shows at once.
+    pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
+        match self.started_in(pane) {
+            Some(project) => self.start_agent(project, letter),
+            None => self.send_letter(pane, letter),
+        }
+    }
+
+    /// Reads what belongs to the model of the agent in a pane, unless that was done.
+    pub(super) fn know_runs(&mut self, pane: &str) {
+        let now = self.session_at(pane).and_then(|session| in_use(&session.session));
+        let Some(reading) = self.reading_mut(pane) else { return };
+        let is_changed = reading.running.chosen.take_if(|(was, _)| *was != now).is_some();
+        if is_changed || !reading.running.is_asked {
+            self.read_runs(pane);
+        }
+    }
+
+    pub(super) fn read_runs(&mut self, pane: &str) {
+        if let Some(key) = self.models_key(pane) {
+            self.read_models(key);
+            if let Some(reading) = self.reading_mut(pane) {
+                reading.running.is_asked = true;
+            }
+        }
+        self.read_usage(pane);
+        self.read_commands(pane);
+    }
+
+    /// What cannot be read leaves what is there, here and in `read_commands`.
+    fn read_usage(&mut self, pane: &str) {
+        self.read_again(
+            pane,
+            |reading| &mut reading.running.reads_usage,
+            |client, target, session_id| async move { client.session_context_usage(&target, &session_id).await },
+            |reading, usage| {
+                if let Ok(usage) = usage {
+                    reading.running.usage = usage;
+                }
+            },
+        );
+    }
+
+    /// The usage as an event has it.
+    pub(super) fn take_usage(&mut self, pane: &str, usage: Option<SessionContextUsage>) {
+        if let Some(reading) = self.reading_mut(pane) {
+            reading.running.usage = usage;
+            // The answer to a read that is under way may be older.
+            reading.running.reads_usage.changed();
+        }
+    }
+
+    pub(super) fn read_commands(&mut self, pane: &str) {
+        self.read_again(
+            pane,
+            |reading| &mut reading.running.reads_commands,
+            |client, target, session_id| async move { client.command_list(&target, &session_id).await },
+            |reading, commands| {
+                if let Ok(commands) = commands {
+                    reading.running.commands = commands;
+                }
+            },
+        );
+    }
+
+    /// Reads once which models a harness has.
+    pub(super) fn read_models(&mut self, key: ModelsOf) {
+        if self.models.contains_key(&key) {
+            return;
+        }
+        self.models.insert(key.clone(), vec![]);
+        let (on, harness, provider) = key.clone();
+        let (client, target) = (self.client.clone(), Target::environment(&on));
+        let answer = async move { client.harness_models(&target, &harness, provider.as_deref()).await };
+        let take = move |store: &mut Self, answer: Result<HarnessModelPage, Error>| match answer {
+            Ok(page) => drop(store.models.insert(key, page.data)),
+            // The model goes by its id until the next look.
+            Err(_) => drop(store.models.remove(&key)),
+        };
+        self.after(answer, take).detach();
+    }
+
+    fn models_key(&self, pane: &str) -> Option<ModelsOf> {
+        let session = self.session_at(pane)?;
+        let of = &session.session;
+        Some((session.environment_id().into(), of.harness.clone(), of.provider.clone()))
+    }
+
+    /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
+    pub fn take_back(&mut self, pane: &str, message_id: i64) {
+        let call = self.session_call(pane);
+        let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
+            return;
+        };
+        // One that vibestd never had is only here.
+        if let Some(letter) = chat.take_back(message_id) {
+            return self.give_back(pane, letter);
+        }
+        let Some((client, target, session_id)) = call else {
+            return;
+        };
+        chat.hide(message_id, true);
+        let answer = async move {
+            let answer = client.session_inbox_cancel(&target, &session_id, message_id).await;
+            answer.map(letter_of)
+        };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
+            Ok(letter) => store.give_back(&pane, letter),
+            Err(error) => {
+                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.hide(message_id, false);
+                }
+                store.fail("Couldn't take the message back", error.message());
+                store.refresh_chat(&pane);
+            }
+        };
+        self.after(answer, take).detach();
+    }
+
+    /// Has the agent read a message that waits for the end of the turn at its next step.
+    pub fn send_now(&mut self, pane: &str, message_id: i64) {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        let answer = async move {
+            let input = SessionInboxUpdateInput {
+                delivery: SessionInboxUpdateInputDelivery::Steer,
+            };
+            let call = client.session_inbox_update(&target, &session_id, message_id, &input);
+            call.await
+        };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<(), Error>| {
+            match answer {
+                Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {}
+                Err(error) => store.fail("Couldn't send the message now", error.message()),
+                Ok(()) => {}
+            }
+            store.refresh_chat(&pane);
+        };
+        self.after(answer, take).detach();
+    }
+
+    pub(super) fn give_back(&mut self, pane: &str, letter: Letter) {
+        self.returned.push((pane.into(), letter));
+    }
+
+    pub fn has_returned(&self) -> bool {
+        !self.returned.is_empty()
+    }
+
+    /// The messages that came back since, each with its pane, for the fields.
+    pub fn take_returned(&mut self) -> Vec<(String, Letter)> {
+        std::mem::take(&mut self.returned)
+    }
+}
+
+/// A harness on a machine, with the provider it was started with.
+pub(super) type ModelsOf = (String, String, Option<String>);
+
+pub(super) fn letter_of(back: SessionInboxItemCancelled) -> Letter {
+    let files = back.payload.files.into_iter().filter_map(|file| {
+        let bytes = STANDARD.decode(file.content).ok()?.into();
+        Some(Attached { name: file.name, bytes })
+    });
+    let files = files.collect();
+    Letter {
+        text: back.payload.text,
+        files,
+    }
+}

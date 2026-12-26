@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { agyTranscript } from "@vibest/plugin-harnesses/agy-transcript"
-import { claudeTranscript } from "@vibest/plugin-harnesses/claude-transcript"
+import { agyLine, agyTranscript } from "@vibest/plugin-harnesses/agy-transcript"
+import { claudeLine, claudeTranscript } from "@vibest/plugin-harnesses/claude-transcript"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -13,11 +13,11 @@ import {
   sessions,
   sessionUpdated,
   STUCK,
-  transcriptPage,
+  messagePage,
 } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
-const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
+const MESSAGES = `GET /api/experimental/session/${RUNNER}/message`
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -30,6 +30,9 @@ const lines = (records: readonly object[]) =>
 
 const chained = <R extends { readonly uuid: string }>(records: readonly R[]) =>
   records.map((record, i) => ({ ...record, parentUuid: records[i - 1]?.uuid ?? null }))
+
+const claudeMessages = <R extends { readonly uuid: string }>(records: readonly R[]) =>
+  claudeTranscript(lines(chained(records)).map((line) => claudeLine(line, true)))
 
 const claudeCall = (id: string, command: string, result: string, isError = false) => [
   {
@@ -82,8 +85,8 @@ const open = async (
   for (const [route, answer] of extra) answers.set(route, answer)
 
   answers.set(
-    TRANSCRIPT,
-    transcriptPage(
+    MESSAGES,
+    messagePage(
       messages.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
       {},
     ),
@@ -101,16 +104,12 @@ const open = async (
 describe("Delegated runs", () => {
   it("Claude: a vibest run shows a pill and the helper it started, found by the session id it printed", async () => {
     await open(
-      claudeTranscript(
-        lines(
-          chained([
-            { type: "user", uuid: "u0", message: { content: "Review it" } },
-            ...claudeCall("t1", 'vibest run --title "Review the rebase" -- check it', ack(FINISHER)),
-            ...claudeCall("t2", "vibest run --help", "Start a session on a task"),
-            ...claudeCall("t3", 'vibest run --title "Refused" -- x', "HarnessUnavailable", true),
-          ]),
-        ),
-      ),
+      claudeMessages([
+        { type: "user", uuid: "u0", message: { content: "Review it" } },
+        ...claudeCall("t1", 'vibest run --title "Review the rebase" -- check it', ack(FINISHER)),
+        ...claudeCall("t2", "vibest run --help", "Start a session on a task"),
+        ...claudeCall("t3", 'vibest run --title "Refused" -- x', "HarnessUnavailable", true),
+      ]),
     )
 
     const card = await waitFor(() => {
@@ -128,7 +127,7 @@ describe("Delegated runs", () => {
         .getAttribute("href"),
     ).toContain(FINISHER)
     expect(document.querySelectorAll("[data-slot=task-pill]")).toHaveLength(1)
-    expect(document.querySelectorAll("[data-slot=chat-fold]")).toHaveLength(3)
+    expect(document.querySelectorAll("[data-kind=step]")).toHaveLength(3)
   })
 
   it("agy: a run_command that ran vibest run pairs with its helper and shows the helper's real state", async () => {
@@ -147,8 +146,8 @@ describe("Delegated runs", () => {
             ],
           },
           { type: "GENERIC", status: "DONE", content: `started\n${ack(STUCK)}\n` },
-        ]),
-      ),
+        ]).map((line) => agyLine(line, true)),
+      ).messages,
     )
 
     await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Needs you"))
@@ -165,9 +164,7 @@ describe("Delegated runs", () => {
 
   it("a helper no longer listed (archived) is fetched by the printed id, with its title from a single-quoted --title", async () => {
     await open(
-      claudeTranscript(
-        lines(chained([...claudeCall("t1", "vibest run --title 'Review it' -- check vibest run --help", ack(GONE))])),
-      ),
+      claudeMessages(claudeCall("t1", "vibest run --title 'Review it' -- check vibest run --help", ack(GONE))),
       [gone("archived")],
     )
 
@@ -183,9 +180,7 @@ describe("Delegated runs", () => {
   })
 
   it("a queued follow-up shows Queued, not the previous Done reply", async () => {
-    await open(claudeTranscript(lines(chained([...claudeCall("t1", 'vibest run --title "Again" -- go', ack(GONE))]))), [
-      gone("queued"),
-    ])
+    await open(claudeMessages(claudeCall("t1", 'vibest run --title "Again" -- go', ack(GONE))), [gone("queued")])
 
     const found = await card()
 
@@ -200,7 +195,7 @@ describe("Delegated runs", () => {
     const DETAIL = `GET /api/session/${FINISHER}`
 
     const { app, answers } = await open(
-      claudeTranscript(lines(chained([...claudeCall("t1", 'vibest run --title "Finish" -- go', ack(FINISHER))]))),
+      claudeMessages(claudeCall("t1", 'vibest run --title "Finish" -- go', ack(FINISHER))),
       [[DETAIL, { session: finisher, reply: null }]],
       `/p/${PROJECT}/agents/${FINISHER}`,
     )

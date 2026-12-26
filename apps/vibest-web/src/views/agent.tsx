@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { type Message as Said, type Part, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -21,13 +22,11 @@ import {
   AlertDialogTrigger,
   AlertTitle,
   Button,
-  ChatFold,
   ChatLine,
   ChatMarkdown,
   ChatTurn,
   ChatView,
   Chip,
-  CodeBlock,
   Composer,
   type Delivery,
   Glyph,
@@ -42,8 +41,6 @@ import {
   Text,
   toastManager,
 } from "@vibest/ui"
-import type { Schema as EffectSchema } from "effect"
-import { Predicate } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
@@ -52,6 +49,7 @@ import {
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
+  PaperclipIcon,
   SparkleIcon,
   SquareIcon,
   WrenchIcon,
@@ -281,8 +279,6 @@ function AgentSummary({ card, member }: AgentProps) {
   )
 }
 
-type Part = Schema.Part
-
 interface Where {
   readonly sessionId: string
   readonly environmentId: string
@@ -293,35 +289,6 @@ const TOOL_STATE = {
   "output-available": { label: "done", tone: "muted" },
   "output-error": { label: "failed", tone: "destructive" },
 } as const
-
-const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
-
-function PartContent({ where, partRef, version }: { where: Where; partRef: string; version: string }) {
-  const { api } = useApp()
-
-  const read = useQuery({
-    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef, version],
-    queryFn: () => api.part(where.sessionId, where.environmentId, partRef),
-  })
-
-  if (read.isPending) return <Text tone="muted">Loading…</Text>
-
-  if (read.isError) return <Text tone="destructive">Couldn't read this part.</Text>
-
-  const part = read.data
-
-  if (part.type === "reasoning") return <CodeBlock>{part.text}</CodeBlock>
-
-  if (part.type !== "dynamic-tool") return null
-
-  return (
-    <Stack gap="xs">
-      <CodeBlock>{shown(part.input)}</CodeBlock>
-      {part.state === "output-available" ? <CodeBlock>{shown(part.output)}</CodeBlock> : null}
-      {part.state === "output-error" ? <CodeBlock>{part.errorText}</CodeBlock> : null}
-    </Stack>
-  )
-}
 
 const OUTCOME = {
   completed: "Done",
@@ -425,46 +392,52 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
   )
 }
 
-function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
+function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+    case "delivered": {
+      const { text, sender, files = [] } = part.data
+
+      return (
+        <>
+          {text === "" ? null : (
+            <Message from={sender === undefined ? "me" : "agent"} meta={sender && senderHead(sender)}>
+              {text}
+            </Message>
+          )}
+          {files.map((file, i) => (
+            <PartView key={i} part={file} role={role} />
+          ))}
+        </>
+      )
+    }
+
     case "reasoning":
       return (
-        <ChatFold
-          label={
-            <>
-              <Glyph icon={BrainIcon} />
-              <Text tone="muted">Reasoning</Text>
-            </>
-          }
-        >
-          <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
-        </ChatFold>
+        <ChatLine data-kind="reasoning">
+          <Glyph icon={BrainIcon} />
+          <Text tone="muted">Reasoning</Text>
+        </ChatLine>
       )
     case "dynamic-tool": {
-      const { title, ref } = part.callProviderMetadata.vibest
+      const { title, kind } = part.callProviderMetadata.vibest
+      const whole = kind === "other" && title !== ""
       const state = TOOL_STATE[part.state]
 
       return (
-        <ChatFold
-          label={
-            <>
-              <Glyph icon={WrenchIcon} />
-              <Text weight="medium">{part.toolName}</Text>
-              {title === "" ? null : (
-                <Text mono size="xs" tone="muted" truncate>
-                  {title}
-                </Text>
-              )}
-              <Text size="xs" tone={state.tone}>
-                {state.label}
-              </Text>
-            </>
-          }
-        >
-          <PartContent partRef={ref} version={part.state} where={where} />
-        </ChatFold>
+        <ChatLine data-kind="step">
+          <Glyph icon={WrenchIcon} />
+          <Text weight="medium">{whole ? title : part.toolName}</Text>
+          {whole || title === "" ? null : (
+            <Text mono size="xs" tone="muted" truncate>
+              {title}
+            </Text>
+          )}
+          <Text size="xs" tone={state.tone}>
+            {state.label}
+          </Text>
+        </ChatLine>
       )
     }
 
@@ -475,12 +448,16 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           <Text mono size="xs" truncate>
             {part.data.path}
           </Text>
-          <Text size="xs" tone="success">
-            +{part.data.added}
-          </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
+          {part.data.added === undefined ? null : (
+            <>
+              <Text size="xs" tone="success">
+                +{part.data.added}
+              </Text>
+              <Text size="xs" tone="destructive">
+                −{part.data.removed}
+              </Text>
+            </>
+          )}
         </ChatLine>
       )
     case "data-vibest-notice":
@@ -492,18 +469,22 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           </Text>
         </ChatLine>
       )
+    case "file":
+      return (
+        <ChatLine data-kind="file">
+          <Glyph icon={PaperclipIcon} />
+          <Text mono size="xs" truncate>
+            {part.filename ?? part.mediaType}
+          </Text>
+        </ChatLine>
+      )
   }
 }
 
-function MessageView({
-  message,
-  where,
-  delegation,
-}: {
-  message: Schema.Message
-  where: Where
-  delegation: Delegation
-}) {
+function MessageView({ message, where, delegation }: { message: Said; where: Where; delegation: Delegation }) {
+  const { role } = message
+
+  if (role === "system") return null
   const groups: Part[][] = []
 
   for (const part of message.parts) {
@@ -520,9 +501,9 @@ function MessageView({
     return first.type === "data-vibest-session" ? (
       <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
-      <ChatTurn key={g} role={message.role}>
+      <ChatTurn key={g} role={role}>
         {parts.map((part, i) => (
-          <PartView key={i} part={part} role={message.role} where={where} />
+          <PartView key={i} part={part} role={role} />
         ))}
       </ChatTurn>
     )
@@ -593,9 +574,11 @@ function useConversation(
     m.parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data] : [])),
   )
 
+  const counted = edited.some((e) => e.added === undefined) ? [] : edited
+
   const edits = {
-    added: edited.reduce((n, e) => n + e.added, 0),
-    removed: edited.reduce((n, e) => n + e.removed, 0),
+    added: counted.reduce((n, e) => n + (e.added ?? 0), 0),
+    removed: counted.reduce((n, e) => n + (e.removed ?? 0), 0),
     partial: transcript !== null && transcript.before !== null,
   }
 

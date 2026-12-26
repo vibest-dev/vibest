@@ -355,12 +355,9 @@ pub fn new_entries(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
         entries.push(MenuEntry::Label("Put away".into()));
         for tab in store.away(project) {
             let (project, key) = (project.to_owned(), tab.key());
-            let row = MenuItem::new(tab.label()).key(format!("listed-{key}")).lead(apps::tile(
-                app_of(store, group, &key),
-                SIZE_ICON,
-                None,
-                k,
-            ));
+            let row = MenuItem::new(about(store, group, tab))
+                .key(format!("listed-{key}"))
+                .lead(apps::tile(app_of(store, group, &key), SIZE_ICON, None, k));
             entries.push(MenuEntry::item(
                 row.on_select(move |app: &mut App| app[&STORE].select_tab(&project, &key)),
             ));

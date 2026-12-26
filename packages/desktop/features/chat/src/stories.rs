@@ -1,25 +1,29 @@
 //! Conversations with made-up messages, for `--scene`. Their times are so long ago as they are when somebody looks.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use rune::{Cx, El, col, el};
+use rune::{Cx, El, Image, ImageCache, col, el, text};
 use rune_kit::KitCx as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use vibest_api::TranscriptQuery;
-use vibest_api::types::{SessionRequest, SessionTranscriptPart};
+use vibest_api::types::{SessionInboxItem, SessionMessagePart};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::chat::Chat;
+use vibest_state::asked::Ask;
+use vibest_state::chat::{Chat, Which};
+use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::EDGE;
+use vibest_ui::style::{CARD_INSET_X, EDGE, INLINE_GAP, TEXT_XS};
+use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
 use crate::request::put;
+use crate::waiting;
 
 const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
 /// Sessions of the fixture that the stories are played with.
@@ -88,9 +92,18 @@ fn failed(mut step: Value, exit_code: i64, why: &str) -> Value {
     step
 }
 
-fn turn(id: i64, from: i64, to: Option<i64>, outcome: Value) -> Value {
-    json!({ "executionId": id, "allocatedAt": ago(from), "endedAt": to.map(ago), "outcome": outcome, "failure": null,
-        "files": [], "commands": { "total": 0, "failed": 0 } })
+/// How a turn ended, which vibestd says after its messages.
+fn end(turn: i64, from: i64, to: i64, outcome: &str) -> Value {
+    let data = json!({ "outcome": outcome, "allocatedAt": ago(from), "endedAt": ago(to), "files": [],
+        "commands": { "total": 0, "failed": 0 } });
+    let parts = json!([{ "type": "data-vibest-idle", "data": data }]);
+    message(&format!("idle:{turn}"), "system", turn, to, parts)
+}
+
+/// The same with what else there is to say of it.
+fn end_with(mut end: Value, what: &str, value: Value) -> Value {
+    end["parts"][0]["data"][what] = value;
+    end
 }
 
 fn pane() -> String {
@@ -102,21 +115,30 @@ fn drawn(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     view(app, cx, &pane(), size)
 }
 
-fn chat(messages: Value, turns: Value) -> Chat {
-    let cursor = json!({ "before": null, "after": null });
-    let page = json!({ "messages": messages, "turns": turns, "cursor": cursor, "replaced": false });
+/// `ends` are of the turns that are over.
+fn chat(messages: Value, ends: Value) -> Chat {
+    let mut all: Vec<Value> = [messages, ends].into_iter().flat_map(sent::<Vec<Value>>).collect();
+    all.sort_by_key(|message| message["metadata"]["executionId"].as_i64());
+    all.reverse();
+    let page = json!({ "data": all, "cursor": { "previous": null, "next": null } });
     let mut chat = Chat::default();
-    chat.take(&TranscriptQuery::First, sent(page));
-    chat.take_requests(Some(vec![]));
+    chat.take(&Which::Newest, sent(page));
+    chat.take_asks(Some(vec![]));
     chat
 }
 
 /// Shows a conversation, with these lines open and these whole steps read.
 fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
+    play_live(app, chat, &[], status, open, parts);
+}
+
+/// The same with what the agent is writing.
+fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, chat.doing(status));
-    let parts: HashMap<String, SessionTranscriptPart> = sent(parts);
+    page.lay(chat, live, chat.doing(status));
+    let parts: HashMap<String, SessionMessagePart> = sent(parts);
+    let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();
     page.take_parts(|part| parts.get(part));
     app[&CHATS].pages.insert(pane(), page);
@@ -151,6 +173,7 @@ fn works(app: &mut App) {
             70,
             json!([
                 says("I look at what the test does with a wait of zero."),
+                step("b0", "other", "To-dos · Cover a wait of zero · 2 of 3", (65, 0)),
                 step("b1", "read", "test/retry.test.ts", (60, 0)),
                 step("b2", "search", "setTimeout\\(", (55, 1)),
                 step("b3", "read", "src/retry.ts", (50, 0)),
@@ -160,11 +183,16 @@ fn works(app: &mut App) {
             ])
         ),
     ]);
-    let mut first = turn(1, 400, Some(380), json!("completed"));
-    first["files"] = json!([{ "path": "src/retry.ts", "added": 1, "removed": 1 }]);
-    first["commands"] = json!({ "total": 1, "failed": 0 });
-    let turns = json!([first, turn(2, 73, None, Value::Null)]);
-    play(app, &chat(messages, turns), AgentStatus::Working, &[], json!({}));
+    let files = json!([{ "path": "src/retry.ts", "added": 1, "removed": 1 }]);
+    let first = end_with(end(1, 400, 380, "completed"), "files", files);
+    let first = end_with(first, "commands", json!({ "total": 1, "failed": 0 }));
+    play(
+        app,
+        &chat(messages, json!([first])),
+        AgentStatus::Working,
+        &[],
+        json!({}),
+    );
 }
 
 const ANSWER: &str = r#"The wait was in **seconds**, not in milliseconds, so the second try came at once.
@@ -201,16 +229,19 @@ fn answered(app: &mut App) {
             json!([step("a1", "command", "pnpm test", (390, 5)), says(ANSWER)])
         ),
     ]);
-    let mut turn = turn(1, 400, Some(148), json!("completed"));
-    turn["files"] = json!([{ "path": "a", "added": 40, "removed": 6 }, { "path": "b", "added": 8, "removed": 0 }]);
-    turn["commands"] = json!({ "total": 5, "failed": 1 });
-    play(app, &chat(messages, json!([turn])), AgentStatus::Idle, &[], json!({}));
+    let files = json!([{ "path": "a", "added": 40, "removed": 6 }, { "path": "b", "added": 8, "removed": 0 }]);
+    let end = end_with(end(1, 400, 148, "completed"), "files", files);
+    let end = end_with(end, "commands", json!({ "total": 5, "failed": 1 }));
+    play(app, &chat(messages, json!([end])), AgentStatus::Idle, &[], json!({}));
 }
 
-/// What a turn did, with a command and an edit open.
+/// What a turn did, with a question and a list of to-dos open.
 fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
+    let question = step("a6", "other", "Question", (350, 4));
+    let plan = step("a8", "other", "Plan", (346, 1));
+    let todos = step("a7", "other", "To-dos · Cover a wait of zero · 2 of 3", (345, 0));
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
         message(
@@ -226,26 +257,32 @@ fn steps(app: &mut App) {
                 step("a4", "web", "https://example.com/retry", (370, 2)),
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
-                step("a6", "other", "Update the list of tasks", (350, 0)),
+                question,
+                plan,
+                todos,
                 says("Fixed."),
             ])
         ),
     ]);
     let whole = |mut step: Value, input: Value, output: &str| {
-        let is_failed = step["state"] == "output-error";
-        step["input"] = input;
-        step[if is_failed { "errorText" } else { "output" }] = json!(output);
+        (step["input"], step["output"]) = (input, json!(output));
         step
     };
-    let log = "Exit code 1\n\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
-    let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
+    let asked = [
+        json!({ "question": "How long should it wait?" }),
+        json!({ "question": "Should it say so?" }),
+    ];
+    let chosen = r#"User has answered your questions: "How long should it wait?"="Two seconds". You can now continue."#;
+    let steps = "# Wait in milliseconds\n\n1. Change `wait()` in **retry.ts**\n2. Cover a wait of zero";
+    let list = "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request";
     let parts = json!({
-        "a2": whole(test.clone(), json!({ "command": "pnpm test retry" }), log),
-        "a5": whole(edit.clone(), json!({}), patch),
+        "a6": whole(question.clone(), json!({ "questions": asked }), chosen),
+        "a8": whole(plan.clone(), json!({ "plan": steps }), "User has approved your plan."),
+        "a7": whole(todos.clone(), json!({}), list),
     });
-    let turns = json!([turn(1, 400, Some(340), json!("completed"))]);
-    let open = ["turn-1/worked", "a2", "a5"];
-    play(app, &chat(messages, turns), AgentStatus::Idle, &open, parts);
+    let ends = json!([end(1, 400, 340, "completed")]);
+    let open = ["turn-1/worked", "a6", "a7", "a8"];
+    play(app, &chat(messages, ends), AgentStatus::Idle, &open, parts);
 }
 
 /// Turns that ended badly, and what is no turn.
@@ -281,15 +318,181 @@ fn ended(app: &mut App) {
             json!([says("I look at the two that failed.")])
         ),
     ]);
-    let mut failed = turn(1, 7400, Some(7352), json!("failed"));
-    failed["failure"] = json!("API Error: 529 Overloaded. The service is busy; try again in a moment.");
-    let turns = json!([
-        failed,
-        turn(2, 7000, Some(6900), json!("interrupted")),
-        turn(3, 600, Some(580), json!("completed"))
+    let why = json!({ "message": "API Error: 529 Overloaded. The service is busy; try again in a moment." });
+    let ends = json!([
+        end_with(end(1, 7400, 7352, "failed"), "error", why),
+        end(2, 7000, 6900, "interrupted"),
+        end(3, 600, 580, "completed")
     ]);
     let open = ["turn-2/worked", "message-3"];
-    play(app, &chat(messages, turns), AgentStatus::Idle, &open, json!({}));
+    play(app, &chat(messages, ends), AgentStatus::Idle, &open, json!({}));
+}
+
+/// Commands of the harness that left no message: the one that failed says why, the one that went well says nothing.
+fn only_ends(app: &mut App) {
+    let messages = json!([
+        given(1, 1, 400, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([says("Fixed: the wait was in seconds.")])
+        ),
+        given(2, 4, 100, "Then push it.", person()),
+        message("b", "assistant", 4, 90, json!([says("Pushed.")])),
+    ]);
+    let why = json!({ "message": "Nothing to compact (session too small)" });
+    let ends = json!([
+        end(1, 400, 380, "completed"),
+        end_with(end(2, 300, 299, "failed"), "error", why),
+        end(3, 200, 195, "completed"),
+        end(4, 100, 80, "completed"),
+    ]);
+    play(app, &chat(messages, ends), AgentStatus::Idle, &[], json!({}));
+}
+
+/// A picture that is not read yet.
+fn file(name: &str) -> Value {
+    json!({ "type": "file", "mediaType": "image/svg+xml", "filename": name, "url": "",
+        "providerMetadata": { "vibest": { "ref": name, "size": 1 } } })
+}
+
+/// Pictures and files of the person and of the agent, as they stand before the pictures are read.
+fn files(app: &mut App) {
+    let mut table = file("sales.csv");
+    table["mediaType"] = json!("text/csv");
+    let mut asked = given(1, 1, 400, "Make the mark on the wide one as on the high one.", person());
+    asked["metadata"]["delivered"][0]["files"] = json!([file("wide.svg"), file("high.svg"), table.clone()]);
+    let mut alone = given(2, 2, 200, "", person());
+    alone["metadata"]["delivered"][0]["files"] = json!([file("page.svg")]);
+    let messages = json!([
+        asked,
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([says("Both have it now."), file("both.svg"), table])
+        ),
+        alone,
+        message("b", "assistant", 2, 190, json!([says("I see nothing wrong in it.")])),
+    ]);
+    let ends = json!([end(1, 400, 380, "completed"), end(2, 200, 180, "completed")]);
+    play(app, &chat(messages, ends), AgentStatus::Idle, &[], json!({}));
+}
+
+/// A made-up picture, a wide or a high one.
+fn drawing(at: usize) -> Option<Image> {
+    let (wide, high) = if at % 4 == 2 { (300, 600) } else { (640, 400) };
+    let ink = ["#4a7", "#d64", "#47a", "#a74", "#749"][at % 5];
+    let (across, x, y) = (wide - 80, wide / 2, high / 2 + 40);
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{high}">
+        <rect width="{wide}" height="{high}" fill="{ink}"/><circle cx="{x}" cy="{y}" r="70" fill="#fff"/>
+        <rect x="40" y="40" width="{across}" height="60" fill="#fff"/></svg>"##
+    );
+    let cache = ImageCache::new(Arc::new(|| {}));
+    let image = cache.load(svg.into_bytes());
+    image.wait().is_ok().then_some(image)
+}
+
+/// What waits for the agent, and how many of it are the person's: nothing, one, three, and twenty, which are open below.
+fn waits(app: &mut App) {
+    const EACH: [(i64, i64, bool); 5] = [
+        (0, 0, false),
+        (1, 1, false),
+        (3, 1, false),
+        (20, 4, false),
+        (20, 4, true),
+    ];
+    show(app, |_, cx, _| {
+        let (k, size) = (cx.kit(), cx.window_size());
+        let p = k.ext::<Palette>();
+        let each = EACH.into_iter().enumerate().map(|(at, (many, own, is_open))| {
+            let waiting = (0..many).map(|id| {
+                let (sender, words) = match (id < own, id % 3) {
+                    (true, _) => (person(), "Then open a pull request."),
+                    (_, 0) => (
+                        json!({ "type": "vibest" }),
+                        "ses_000000000016FixtureFixture (Look for other waits) (pi) has finished",
+                    ),
+                    (_, 1) => (
+                        agent(WORKS, "Look for other waits"),
+                        "There are two more, both in the checkout.",
+                    ),
+                    _ => (
+                        agent(DONE, "Check the retry on Linux and on Windows"),
+                        "It passes on both now.",
+                    ),
+                };
+                json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] }, "delivery": "queue",
+                    "sender": sender, "time": { "created": ago(60) } })
+            });
+            let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
+            let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.dim);
+            let drawn = waiting::list(&at.to_string(), &waiting, is_open, &k, &p);
+            col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
+        });
+        let all = col().gap(CARD_INSET_X).children(each);
+        el().size(size.0, size.1).child(all.padding(CARD_INSET_X))
+    });
+}
+
+/// Turns that are folded, with one, three and twenty pictures in their steps.
+fn pictures(app: &mut App) {
+    let turns = [(1, 1), (2, 3), (3, 20)];
+    let name = |many: usize, at: usize| format!("{many}-{at}.svg");
+    let messages = turns.into_iter().flat_map(|(turn, many)| {
+        let looks = (0..many).flat_map(|at| {
+            let name = name(many, at);
+            let look = step(&format!("look-{name}"), "read", &format!("shots/{name}"), (390, 1));
+            [look, file(&name)]
+        });
+        let words = says("The mark stands in the middle on each of them.");
+        let parts: Vec<Value> = looks.chain([words]).collect();
+        let asked = given(turn, turn, 400, "Look at how the page is now.", person());
+        [
+            asked,
+            message(&format!("a{turn}"), "assistant", turn, 390, json!(parts)),
+        ]
+    });
+    let messages: Vec<Value> = messages.collect();
+    let ends = turns.map(|(turn, _)| end(turn, 400, 280, "completed"));
+    let chat = chat(json!(messages), json!(ends));
+    play(app, &chat, AgentStatus::Idle, &[], json!({}));
+    if let Some(page) = app[&CHATS].pages.get_mut(&pane()) {
+        let pictures = turns
+            .into_iter()
+            .flat_map(|(_, many)| (0..many).map(move |at| (many, at)));
+        page.pictures = pictures.map(|(many, at)| (name(many, at), drawing(at))).collect();
+    }
+}
+
+/// The agent thinks and writes: its words end in the middle of a block of code. Before that the person
+/// ran a command themselves.
+fn writes(app: &mut App) {
+    let status = step("s1", "command", "git status", (90, 0));
+    let messages = json!([
+        message("a", "user", 1, 90, json!([says("!git status"), status])),
+        given(2, 2, 20, "Why does the retry test fail?", person()),
+    ]);
+    let writing = |id, is_thought, text: &str| Writing {
+        id,
+        is_thought,
+        text: text.into(),
+    };
+    let live = [
+        writing(1, true, "The test waits for two seconds. The code may count in **milli"),
+        writing(
+            2,
+            false,
+            "The wait is in **seconds**, not in milliseconds:\n\n```ts\nawait wait(2",
+        ),
+        writing(3, true, "Is it the only one?"),
+    ];
+    let ends = json!([end(1, 90, 90, "completed")]);
+    play_live(app, &chat(messages, ends), &live, AgentStatus::Working, &[], json!({}));
 }
 
 /// Messages too long to stand in the conversation as they are.
@@ -318,6 +521,38 @@ fn messages(app: &mut App) {
     play(app, &chat(messages, json!([])), AgentStatus::Blocked, &[], json!({}));
 }
 
+/// A path that is longer than a line, in what the person wrote and in a command.
+fn path(app: &mut App) {
+    let path =
+        "/Users/me/shop/src/warehouse/delivery/confirmation/saturday/groups/ExpectedSaturdayDeliveryGroup.test.tsx";
+    let read = step(
+        "a0",
+        "read",
+        "src/warehouse/delivery/confirmation/retry.test.ts",
+        (64, 2),
+    );
+    let test = step("a1", "command", &format!("pnpm test {path}"), (60, 5));
+    let ask = format!("Why does this one fail?\n{path}");
+    let messages = json!([
+        given(1, 1, 90, &ask, person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            60,
+            json!([read, test, says("It waits for a day that is over.")])
+        ),
+    ]);
+    let ends = json!([end(1, 90, 50, "completed")]);
+    play(
+        app,
+        &chat(messages, ends),
+        AgentStatus::Idle,
+        &["turn-1/worked"],
+        json!({}),
+    );
+}
+
 fn long(app: &mut App) {
     let turns = 1..=60;
     let messages = turns.clone().flat_map(|at| {
@@ -335,17 +570,12 @@ fn long(app: &mut App) {
         ]
     });
     let messages = messages.collect();
-    let turns = turns.map(|at| turn(at, 6000 - at * 60, Some(5970 - at * 60), json!("completed")));
-    play(app, &chat(messages, turns.collect()), AgentStatus::Idle, &[], json!({}));
+    let ends = turns.map(|at| end(at, 6000 - at * 60, 5970 - at * 60, "completed"));
+    play(app, &chat(messages, ends.collect()), AgentStatus::Idle, &[], json!({}));
 }
 
-/// A request over an empty conversation.
-fn asks(app: &mut App, asked: Value, many: usize, subagent: Option<&str>) {
-    let mut request = json!({ "requestId": "r1", "asked": asked });
-    if let Some(subagent) = subagent {
-        request["subagent"] = json!(subagent);
-    }
-    let request: SessionRequest = sent(request);
+/// What the agent asks, over a short conversation.
+fn asks(app: &mut App, ask: Ask, many: usize) {
     let messages = json!([
         given(1, 1, 42, "The retry test fails. Fix it.", person()),
         message(
@@ -356,26 +586,39 @@ fn asks(app: &mut App, asked: Value, many: usize, subagent: Option<&str>) {
             json!([says("I need your word for the next step.")])
         ),
     ]);
-    let mut chat = chat(messages, json!([turn(1, 42, None, Value::Null)]));
-    chat.take_requests(Some(vec![request.clone()]));
-    put(app, &pane(), request, many);
+    let mut chat = chat(messages, json!([]));
+    chat.take_asks(Some(vec![ask.clone()]));
+    put(app, &pane(), ask, many);
     play(app, &chat, AgentStatus::Blocked, &[], json!({}));
 }
 
-fn permission(kind: &str, title: &str, detail: &str, facts: &[&str]) -> Value {
-    json!({ "type": "permission", "toolName": "Tool", "kind": kind, "title": title, "detail": detail, "facts": facts,
-        "options": [
-            { "optionId": "yes", "label": "Yes", "effect": "allow" },
-            { "optionId": "always", "label": "Yes, and don't ask again for pnpm test commands in this project", "effect": "allow_always" },
-            { "optionId": "no", "label": "No", "effect": "deny" },
-        ] })
+fn permission(action: &str, title: &str, detail: &str, facts: &[&str], subagent: Option<&str>) -> Ask {
+    let mut asked = json!({ "id": "r1", "action": action, "title": title, "detail": detail, "facts": facts,
+        "always": "Yes, and don't ask again for pnpm test commands in this project" });
+    if let Some(subagent) = subagent {
+        asked["subagent"] = json!(subagent);
+    }
+    Ask::Permission(sent(asked))
+}
+
+/// A form with these questions.
+fn form(questions: impl IntoIterator<Item = Value>) -> Ask {
+    let fields = questions.into_iter().enumerate().map(|(at, mut field)| {
+        field["key"] = json!(format!("q{at}"));
+        field
+    });
+    Ask::Form(sent(
+        json!({ "id": "r1", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
+        "fields": fields.collect::<Value>() }),
+    ))
 }
 
 fn question(header: &str, question: &str, options: &[(&str, &str)], multiple: bool) -> Value {
     let options = options
         .iter()
-        .map(|(label, description)| json!({ "label": label, "description": description }));
-    json!({ "header": header, "question": question, "options": options.collect::<Value>(), "multiple": multiple })
+        .map(|(label, description)| json!({ "value": label, "label": label, "description": description }));
+    json!({ "type": if multiple { "multiselect" } else { "string" }, "title": header, "description": question,
+        "options": options.collect::<Value>(), "custom": true })
 }
 
 const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in one place and in milliseconds in the others.\n\n1. Change `wait()` to **milliseconds**.\n2. Change its two callers.\n3. Cover a wait of zero.\n\n```ts\nawait wait(2000)\n```\n";
@@ -396,27 +639,35 @@ pub const STORIES: &[Story] = &[
     ("chat-answered", answered),
     ("chat-steps", steps),
     ("chat-ended", ended),
+    ("chat-only-ends", only_ends),
     ("chat-messages", messages),
+    ("chat-files", files),
+    ("chat-pictures", pictures),
+    ("chat-pictures-narrow", |app| {
+        pictures(app);
+        show(app, |app, cx, _| {
+            let size = (340.0, cx.window_size().1);
+            el().size(size.0, size.1).child(view(app, cx, &pane(), size))
+        });
+    }),
+    ("chat-waits", waits),
+    ("chat-writes", writes),
+    ("chat-path", path),
     ("chat-long", long),
     ("chat-asks-command", |app| {
         let detail = "pnpm test retry --platform linux && \\\n  pnpm check";
         let facts = ["Runs in /home/me/shop", "Also allows reading outside the project"];
-        asks(
-            app,
-            permission("command", "Run the retry test on Linux", detail, &facts),
-            3,
-            Some("Explore"),
-        );
+        let run = "Run the retry test on Linux";
+        asks(app, permission("command", run, detail, &facts, Some("Explore")), 3);
     }),
     ("chat-asks-edit", |app| {
         let patch = "--- /work/src/retry.ts\n+++ /work/src/retry.ts\n@@ -1,3 +1,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
-        asks(app, permission("edit", "/work/src/retry.ts", patch, &[]), 1, None);
+        asks(app, permission("edit", "/work/src/retry.ts", patch, &[], None), 1);
     }),
     ("chat-asks-tool", |app| {
         let detail = "{\n  \"repo\": \"shop\",\n  \"title\": \"The retry waits too long\"\n}";
-        let mut asked = permission("other", "", detail, &[]);
-        asked["toolName"] = json!("mcp__github__create_issue");
-        asks(app, asked, 1, None);
+        let ask = permission("mcp__github__create_issue", "github: create issue", detail, &[], None);
+        asks(app, ask, 1);
     }),
     ("chat-asks-question", |app| {
         let wait = question(
@@ -437,20 +688,34 @@ pub const STORIES: &[Story] = &[
             &[("Reads", ""), ("Writes", "")],
             true,
         );
-        asks(app, json!({ "type": "question", "questions": [wait, where_] }), 1, None);
+        asks(app, form([wait, where_]), 1);
+    }),
+    ("chat-asks-choice", |app| {
+        let mut one = question(
+            "Settings",
+            "Overwrite the settings of this project?",
+            &[("Yes", ""), ("No", "")],
+            false,
+        );
+        one["custom"] = json!(false);
+        asks(app, form([one]), 1);
+    }),
+    ("chat-asks-words", |app| {
+        let name = question("Release", "What is the release called?", &[], false);
+        asks(app, form([name]), 1);
     }),
     ("chat-asks-plan", |app| {
         let options = json!([
-            { "optionId": "edits", "label": "Yes, and accept edits", "effect": "allow_always" },
-            { "optionId": "yes", "label": "Yes, and ask before each edit", "effect": "allow" },
-            { "optionId": "no", "label": "No, keep planning", "effect": "deny" },
+            { "value": "edits", "label": "Yes, and accept edits" },
+            { "value": "yes", "label": "Yes, and ask before each edit" },
+            { "value": "no", "label": "No, keep planning" },
         ]);
-        let facts = ["Also allows: run the tests"];
-        asks(
-            app,
-            json!({ "type": "plan", "plan": PLAN, "facts": facts, "options": options }),
-            1,
-            None,
-        );
+        let fields = json!([
+            { "key": "choice", "type": "string", "required": true, "options": options, "default": "yes" },
+            { "key": "message", "type": "string", "when": [{ "key": "choice", "op": "eq", "value": "no" }] },
+        ]);
+        let form = json!({ "id": "r1", "title": "Plan", "description": PLAN, "metadata": { "kind": "plan" },
+            "facts": ["Also allows: run the tests"], "fields": fields });
+        asks(app, Ask::Form(sent(form)), 1);
     }),
 ];

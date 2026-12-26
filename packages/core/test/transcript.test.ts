@@ -1,30 +1,42 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type ReadRange, textFilesLayer } from "@vibest/core/fakes/files"
+import { Bus } from "@vibest/core/bus"
 import { PI } from "@vibest/core/fakes/harnesses"
+import { openMessages } from "@vibest/core/fakes/transcript"
 import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
+import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Stream } from "effect"
+import { TestClock } from "effect/testing"
+
+const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const files = new Map<string, string>()
-const reads: Array<ReadRange> = []
+const reads: Array<string> = []
 
-const state = { conversation: "c1" as string | null, harness: "fake", configDir: undefined as string | undefined }
+const state = {
+  conversation: "c1" as string | null,
+  harness: "fake",
+  configDir: undefined as string | undefined,
+  own: 7,
+  looks: 0,
+}
 
-const decode: T.Decode = (lines) =>
+const decode = (lines: ReadonlyArray<T.Line>): ReadonlyArray<T.Read> =>
   lines.map((line) =>
     line.text.startsWith("think ")
       ? {
           id: line.ref,
           role: "assistant",
           metadata: { harness: "fake" },
-          parts: [T.reasoning(line.ref, line.text.slice(6))],
+          parts: [T.reasoning(line.ref)],
         }
       : line.text.startsWith("edit ")
         ? {
@@ -38,30 +50,53 @@ const decode: T.Decode = (lines) =>
               },
             ],
           }
-        : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
+        : line.text.startsWith("picture ")
+          ? {
+              id: line.ref,
+              role: "user",
+              metadata: { harness: "fake" },
+              parts: [T.file(line.ref, { mediaType: "image/png", url: line.text.slice(8), size: 2 })],
+            }
+          : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
+
+const linesFrom = (text: string, key: string, from: number) => {
+  const lines = text.slice(from).split("\n").slice(0, -1)
+
+  return lines.map((line, n) => ({
+    ref: T.refAt(key, from + lines.slice(0, n).reduce((size, each) => size + each.length + 1, 0)),
+    text: line,
+  }))
+}
 
 const definition: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("fake"),
   transcript: {
     configDirEnv: "FAKE_CONFIG_DIR",
-    path: (s) => `${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`,
-    decode,
+    file: (s) => Effect.succeed(`${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`),
+    version: (path) => Effect.sync(() => (state.looks++, files.get(path)?.length)),
+    open: openMessages((path, key) => decode(linesFrom(files.get(path) ?? "", key, 0)), reads),
+    attachment: (_file, url) => Effect.succeed(url === "/leaf.png" ? new TextEncoder().encode("hi") : undefined),
   },
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      textFilesLayer((path) => files.get(path), reads),
+      FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)) }),
+      Layer.mock(Bus.Service, {
+        sequenceOf: () => Effect.sync(() => state.own),
+        storedOf: () => Effect.succeed([]),
+      }),
       Layer.mock(SessionStore.Service, {
+        executionsSince: () => Effect.succeed([]),
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
           Effect.succeed(
-            id === "ses_a"
+            id === S
               ? {
-                  id: "ses_a",
+                  id: S,
                   projectId: "prj_a",
                   agent: "general",
                   directory: "/work",
@@ -72,7 +107,8 @@ const transcript = Transcript.layer.pipe(
               : undefined,
           ) as never,
       }),
-      Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
+      Layer.mock(InboxStore.Service, {}),
+      Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       Layer.mock(HarnessHost.Service, {
         loginEnv: (name) => Effect.succeed(name === "FAKE_CONFIG_DIR" ? state.configDir : undefined),
@@ -84,68 +120,67 @@ const transcript = Transcript.layer.pipe(
 
 const FILE = "/home/u/t//work/c1.jsonl"
 
-const page = (query: Partial<Transcript.PageQuery> = {}) =>
-  Effect.flatMap(Transcript.Service, (s) => s.page("ses_a", { limit: 2, ...query }))
+const list = (query: Partial<Transcript.ListQuery> = {}) =>
+  Effect.flatMap(Transcript.Service, (s) => s.list(S, { limit: 2, ...query }))
 
-const texts = (p: T.Page) =>
-  p.messages.map((m) => m.parts.map((part) => ("text" in part ? part.text : part.type)).join())
+const get = (messageId: string) => Effect.flatMap(Transcript.Service, (s) => s.get(S, messageId))
+
+const texts = (p: T.MessagePage) =>
+  p.data.map((m) => m.parts.map((part) => ("text" in part ? part.text : part.type)).join())
 
 describe("Transcript", () => {
   it.effect(
-    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over), a partial last line is left out",
+    "lists the newest first, next the older ones, previous the last message again and what was written since, and nothing when nothing was",
     () =>
       Effect.gen(function* () {
         files.set(FILE, "one\n")
         state.conversation = "c1"
         state.harness = "fake"
 
-        const only = yield* page()
-        assert.deepStrictEqual(yield* page({ after: only.cursor.after! }), only, "the first message read again")
+        const only = yield* list()
+        assert.deepStrictEqual(only.cursor, { previous: "newer:c1:0@7.4" })
+        reads.length = 0
+        const { previous } = only.cursor
+        assert.deepStrictEqual(yield* list({ cursor: previous }), { data: [], cursor: { previous } })
+        assert.deepStrictEqual(reads, [], "the record is not read")
 
         files.set(FILE, "one\nthink why\nthree\npart")
 
-        const first = yield* page()
-        assert.deepStrictEqual(texts(first), ["", "three"])
-        assert.strictEqual(first.messages[0]!.parts[0]!.type, "reasoning")
-        assert.deepStrictEqual(first.cursor, { before: "c1:4", after: "c1:14" })
-        assert.isFalse(first.replaced)
+        const first = yield* list()
+        assert.deepStrictEqual(texts(first), ["three", ""])
+        assert.strictEqual(first.data[1]!.parts[0]!.type, "reasoning")
+        assert.deepStrictEqual(first.cursor, { previous: "newer:c1:14@7.24", next: "older:c1:4" })
 
-        const older = yield* page({ before: first.cursor.before! })
+        const older = yield* list({ cursor: first.cursor.next })
         assert.deepStrictEqual(texts(older), ["one"])
-        assert.isNull(older.cursor.before)
-
-        assert.deepStrictEqual(texts(yield* page({ after: first.cursor.after! })), ["three"])
+        assert.deepStrictEqual(older.cursor, {})
 
         files.set(FILE, "one\nthink why\nthree\nfour\nfive\n")
         reads.length = 0
-        const newer = yield* page({ after: first.cursor.after!, limit: 3 })
-        assert.deepStrictEqual(
-          reads,
-          [{ from: 14, to: 30 }],
-          "after reads from the last message on, not the whole file",
-        )
-        assert.deepStrictEqual(texts(newer), ["three", "four", "five"])
-        assert.deepStrictEqual(newer.cursor, { before: null, after: "c1:25" })
-        assert.isFalse(newer.replaced)
+        const newer = yield* list({ cursor: first.cursor.previous, limit: 3 })
+        assert.deepStrictEqual(reads, ["c1:14", "c1:20", "c1:25"], "from the last message on, not the whole file")
+        assert.deepStrictEqual(texts(newer), ["five", "four", "three"])
+        assert.deepStrictEqual(newer.cursor, { previous: "newer:c1:25@7.30" })
 
-        const tooMany = yield* page({ after: first.cursor.after! })
-        assert.deepStrictEqual(texts(tooMany), ["four", "five"])
-        assert.isTrue(tooMany.replaced, "more than a page changed: the reader starts over from the latest page")
+        assert.deepStrictEqual(yield* list({ cursor: first.cursor.previous }), newer, "a small limit is no refusal")
+        files.set(FILE, `one\nthink why\nthree\n${"more\n".repeat(50)}`)
+        const tooMany = yield* Effect.flip(list({ cursor: first.cursor.previous }))
+        assert.strictEqual(tooMany._tag, "InvalidCursor", "more than a page changed")
+        assert.strictEqual((yield* Effect.flip(list({ cursor: "nonsense" })))._tag, "InvalidCursor")
       }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("a new harness session id replaces the transcript: after answers its latest page, marked replaced", () =>
+  it.effect("a cursor of the conversation before another one began is no longer one", () =>
     Effect.gen(function* () {
       files.set(FILE, "old\n")
       files.set("/home/u/t//work/c2.jsonl", "new one\nnew two\nnew three\n")
       state.conversation = "c1"
       state.harness = "fake"
-      const before = yield* page()
+      const before = yield* list()
       state.conversation = "c2"
 
-      const after = yield* page({ after: before.cursor.after! })
-      assert.isTrue(after.replaced)
-      assert.deepStrictEqual(texts(after), ["new two", "new three"])
+      assert.strictEqual((yield* Effect.flip(list({ cursor: before.cursor.previous })))._tag, "InvalidCursor")
+      assert.deepStrictEqual(texts(yield* list()), ["new three", "new two"])
     }).pipe(Effect.provide(transcript)),
   )
 
@@ -160,102 +195,93 @@ describe("Transcript", () => {
         state.configDir = "/home/u/other"
 
         state.conversation = "c1"
-        assert.deepStrictEqual(texts(yield* page()), ["before"])
+        assert.deepStrictEqual(texts(yield* list()), ["before"])
         state.conversation = "c2"
-        assert.deepStrictEqual(texts(yield* page()), ["after"])
+        assert.deepStrictEqual(texts(yield* list()), ["after"])
       }).pipe(Effect.ensuring(Effect.sync(() => (state.configDir = undefined))), Effect.provide(transcript)),
   )
 
-  it.effect("part=<ref> answers that part's full content; an edit's path is relative to the session's directory", () =>
+  it.effect("a message is read from its own line on; an edit's path is relative to the session's directory", () =>
     Effect.gen(function* () {
-      files.set(FILE, "edit /work/src/a.ts\nthink the whole reason\n")
-      state.conversation = "c1"
-      state.harness = "fake"
-      const service = yield* Transcript.Service
-
-      const listed = yield* page()
-      assert.deepStrictEqual(listed.messages[0]!.parts[0], {
-        type: "data-vibest-edit",
-        data: { toolCallId: "c1:0", path: "src/a.ts", added: 1, removed: 0 },
-      })
-      reads.length = 0
-      assert.deepStrictEqual((yield* service.part("ses_a", "c1:20")).part, T.reasoning("c1:20", "the whole reason"))
-      assert.deepStrictEqual(reads, [{ from: 20, to: 43 }], "part reads from its own line on")
-      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:999")))._tag, "TranscriptPartNotFound")
-      assert.strictEqual((yield* Effect.flip(page({ before: "nonsense" })))._tag, "InvalidCursor")
-    }).pipe(Effect.provide(transcript)),
-  )
-
-  it.effect(
-    "a page, an older page, a part and a refresh of a long conversation read what they answer, not the file",
-    () =>
-      Effect.gen(function* () {
-        const line = (i: number) => `think ${i} ${"x".repeat(1000)}`.padEnd(1023, "x")
-
-        files.set(FILE, Array.from({ length: 10_000 }, (_, i) => `${i % 2 === 0 ? `say ${i}` : line(i)}\n`).join(""))
-        state.conversation = "c1"
-        state.harness = "fake"
-        const service = yield* Transcript.Service
-
-        const amount = <A, E, R>(read: Effect.Effect<A, E, R>) =>
-          Effect.gen(function* () {
-            reads.length = 0
-            const answer = yield* read
-
-            return { answer, bytes: reads.reduce((total, { from, to }) => total + to - from, 0) }
-          })
-
-        const first = yield* amount(page())
-        assert.deepStrictEqual(texts(first.answer), ["say 9998", ""])
-        assert.isAtMost(first.bytes, 256 * 1024)
-
-        const middle = files.get(FILE)!.indexOf("say 5000\n")
-        const older = yield* amount(page({ before: `c1:${middle}` }))
-        assert.deepStrictEqual(texts(older.answer), ["say 4998", ""])
-        assert.deepStrictEqual(older.answer.cursor.after, first.answer.cursor.after)
-        assert.isAtMost(older.bytes, 3 * 256 * 1024)
-
-        const part = yield* amount(service.part("ses_a", `c1:${middle + "say 5000\n".length}`))
-        assert.deepStrictEqual(part.answer.part, T.reasoning(`c1:${middle + 9}`, line(5001).slice(6)))
-        assert.isAtMost(part.bytes, 256 * 1024)
-
-        const refresh = yield* amount(page({ after: first.answer.cursor.after! }))
-        assert.deepStrictEqual(refresh.answer.messages, first.answer.messages.slice(-1))
-        assert.strictEqual(refresh.bytes, 1024)
-      }).pipe(Effect.provide(transcript)),
-  )
-
-  it.effect("a line larger than a piece that is read, such as a picture, is on its page and on the older one", () =>
-    Effect.gen(function* () {
-      const picture = `think ${"x".repeat(700_000)}`
-      files.set(FILE, `one\n${picture}\ntwo\n${picture}\nthree\n`)
+      files.set(FILE, "one\nedit /work/src/a.ts\nthree\n")
       state.conversation = "c1"
       state.harness = "fake"
 
-      const first = yield* page({ limit: 3 })
-      assert.deepStrictEqual(texts(first), ["two", "", "three"])
-      assert.deepStrictEqual(texts(yield* page({ before: first.cursor.before!, limit: 3 })), ["one", ""])
+      const edit = {
+        type: "data-vibest-edit" as const,
+        data: { toolCallId: "c1:4", path: "src/a.ts", added: 1, removed: 0 },
+      }
+
+      const listed = yield* list()
+      assert.deepStrictEqual(listed.data[1]!.parts, [edit])
+      assert.deepStrictEqual(yield* get("c1:4"), listed.data[1])
+      assert.strictEqual((yield* Effect.flip(get("c1:999")))._tag, "MessageNotFound")
+      assert.strictEqual((yield* Effect.flip(get("c2:4")))._tag, "MessageNotFound")
     }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("no transcript yet is an empty page; a harness without a reader says so in a notice", () =>
+  it.effect("a list says a picture's size, and only its message reads the picture; one that is gone has none", () =>
+    Effect.gen(function* () {
+      files.set(FILE, "picture /leaf.png\npicture /gone.png\n")
+      state.conversation = "c1"
+      state.harness = "fake"
+      const leaf = (url: string) => T.file("c1:0", { mediaType: "image/png", url, size: 2 })
+
+      const listed = yield* list()
+      assert.deepStrictEqual(listed.data[1]!.parts, [leaf("")])
+      assert.deepStrictEqual((yield* get("c1:0")).parts, [leaf("data:image/png;base64,aGk=")])
+      assert.deepStrictEqual(yield* get("c1:18"), listed.data[0])
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("no record yet is an empty list; a harness without a reader says so in a notice", () =>
     Effect.gen(function* () {
       files.clear()
       state.conversation = "c1"
       state.harness = "fake"
-      assert.deepStrictEqual(yield* page(), {
-        messages: [],
-        turns: [],
-        waiting: [],
-        cursor: { before: null, after: null },
-        replaced: false,
-      })
+      assert.deepStrictEqual(yield* list(), { data: [], cursor: {} })
 
       state.harness = "other"
-      const unsupported = yield* page()
-      assert.deepStrictEqual(unsupported.messages[0]!.parts, [
-        T.notice("unsupported", "vibest cannot read other transcripts yet"),
+      const unsupported = yield* list()
+      assert.deepStrictEqual(unsupported.data[0]!.parts, [
+        T.notice("unsupported", "Vibest cannot read other transcripts yet"),
       ])
     }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect(
+    "who listens to a session hears each change of its messages once; the record is not looked at otherwise",
+    () =>
+      Effect.gen(function* () {
+        files.set(FILE, "one\n")
+        state.conversation = "c1"
+        state.harness = "fake"
+        const { watch } = yield* Transcript.Service
+        const told: Array<string> = []
+
+        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "3 seconds" = "3 seconds") {
+          yield* TestClock.adjust(wait)
+
+          return told.splice(0)
+        })
+
+        const listener = yield* watch(S).pipe(
+          Stream.runForEach(({ type }) => Effect.sync(() => told.push(type))),
+          Effect.forkChild,
+        )
+
+        assert.deepStrictEqual(yield* heard("1 millis"), ["session.message.updated"], "the stream opens")
+        assert.deepStrictEqual(yield* heard(), [], "nothing changed")
+        files.set(FILE, "one\ntwo\n")
+        assert.lengthOf(yield* heard(), 1, "the record")
+        state.own++
+        assert.lengthOf(yield* heard(), 1, "the end of a turn")
+
+        yield* Fiber.interrupt(listener)
+        state.looks = 0
+        files.set(FILE, "one\ntwo\nthree\n")
+        assert.deepStrictEqual(yield* heard(), [], "nobody listens")
+        assert.strictEqual(state.looks, 0)
+      }).pipe(Effect.provide(transcript)),
   )
 })

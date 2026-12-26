@@ -18,6 +18,7 @@ type Plugin = {
   ) => void
   RETRY_MS: number
   QUEUED_START_MS: number
+  LAUNCH_START_MS: number
   POLL_FAILURES_SHOWN: number
   GUARD_BACKOFF_MS: ReadonlyArray<number>
   UNREACHABLE: string
@@ -38,7 +39,7 @@ export const settle = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve()
 }
 
-type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
+export type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
 
 export type Answer = { status: number; body?: unknown } | Error
 
@@ -49,11 +50,12 @@ export const SESSION = {
 
 export const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
 
-export const host = (env: Record<string, string> = SESSION, launch?: number) => {
+export const host = (env: Record<string, string> = SESSION, launch?: number, unknown?: string) => {
   const hooks: Record<string, Function> = {}
   const catches: Record<string, Function> = {}
 
   const on = (event: string, a: HookFilter | Function, b?: Function) => {
+    if (event === unknown) throw new Error(`"${event}" is not an event`)
     hooks[event] = (b ?? a) as Function
 
     return { catch: (handler: Function) => void (catches[event] = handler) }

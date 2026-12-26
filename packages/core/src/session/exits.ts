@@ -65,6 +65,9 @@ export const make = Effect.gen(function* () {
   ) {
     const cutOff = (session.process?.placedAt ?? null) === null
     const announce = !cutOff && (executionStateOf(session) === "open" || exitedAt(session) === null)
+    const taken = yield* inboxStore.claimed(session.id)
+
+    if (taken.length > 0) yield* inboxStore.returnClaimed(session.id, taken)
 
     if (announce) yield* announceExit(h, session, execution)
 

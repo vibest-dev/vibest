@@ -41,7 +41,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"start-send\" and .disabled)",
+    "any(.elements[]; .key == \"start-button-h/cards\" and .disabled)",
     "any(.elements[]; .key == \"start-says\" and .text == \"Install one of these programs and sign in to it: Pi, Claude Code.\")"
   ]
 }

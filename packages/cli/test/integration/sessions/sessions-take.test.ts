@@ -181,6 +181,53 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
+    "a batch taken while the harness compacts is not late, and its accept starts it after the compaction",
+    Effect.gen(function* () {
+      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      yield* sessions.compaction(entryId, true)
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
+      const told = yield* sessionStore.latestReply(entryId)
+      yield* TestClock.adjust("2 minutes")
+      assert.deepStrictEqual(yield* sessionStore.latestReply(entryId), told)
+      assert.isUndefined(told)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+      yield* sessions.compaction(entryId, false)
+      yield* TestClock.adjust("7 seconds")
+      assert.isDefined(yield* sessionStore.acceptClaim(entryId, ids))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
+    }),
+  )
+
+  test(
+    "a batch that never starts after a compaction is reported, the usual wait counted from its end",
+    Effect.gen(function* () {
+      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      yield* inbox.take(entryId, undefined)
+      yield* sessions.compaction(entryId, true)
+      yield* TestClock.adjust("2 minutes")
+      assert.isUndefined(yield* sessionStore.latestReply(entryId))
+      yield* sessions.compaction(entryId, false)
+      yield* TestClock.adjust("9 seconds")
+      yield* notStarted(sessionStore, entryId)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
+    }),
+  )
+
+  test(
+    "a program closed while it compacts leaves no batch taken: its message fails like any undelivered one",
+    Effect.gen(function* () {
+      const { sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      yield* inbox.take(entryId, undefined)
+      yield* sessions.compaction(entryId, true)
+      yield* TestClock.adjust("2 minutes")
+      yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
+      yield* sessions.check(entryId)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["failed"])
+    }),
+  )
+
+  test(
     "an accept that comes after its claim expired delivers the batch once and leaves no second take",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId, sender } = yield* entryAsked

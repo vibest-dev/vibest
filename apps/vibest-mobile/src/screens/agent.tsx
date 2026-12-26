@@ -4,14 +4,12 @@ import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { useTranscript } from "@vibest/app-api/transcript"
-import type { Delivery } from "@vibest/schema/session"
-import type { Transcript as Schema } from "@vibest/schema/transcript"
+import { type Message, type Part, useTranscript } from "@vibest/app-api/transcript"
+import { type Delivery, senderHead } from "@vibest/schema/session"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
-import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
-import { type ReactNode, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
@@ -29,119 +27,54 @@ const TOOL_STATE = {
 
 const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
 
-const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
-
-function PartBody({
-  sessionId,
-  environmentId,
-  partRef,
-  version,
-}: {
-  sessionId: string
-  environmentId: string
-  partRef: string
-  version: string
-}) {
-  const { api } = useApp()
-
-  const read = useQuery({
-    queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
-    queryFn: () => api.part(sessionId, environmentId, partRef),
-  })
-
-  if (read.isPending) return <Muted>Loading…</Muted>
-
-  if (read.isError) return <Muted>Couldn't read this part.</Muted>
-
-  const part = read.data
-
-  if (part.type === "reasoning") return <Body>{part.text}</Body>
-
-  if (part.type !== "dynamic-tool") return null
-
-  return (
-    <View>
-      <Body>{shown(part.input)}</Body>
-      {part.state === "output-available" ? <Body>{shown(part.output)}</Body> : null}
-      {part.state === "output-error" ? <Body>{part.errorText}</Body> : null}
-    </View>
-  )
-}
-
-function Fold({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const theme = useTheme()
-
-  return (
-    <View>
-      <Pressable
-        accessibilityLabel={label}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={6}
-        onPress={() => setOpen(!open)}
-        style={styles.fold}
-      >
-        <Icon
-          color={theme.mutedForeground}
-          name={
-            open
-              ? { ios: "chevron.down", android: "expand_more", web: "expand_more" }
-              : { ios: "chevron.right", android: "chevron_right", web: "chevron_right" }
-          }
-          size={12}
-        />
-        <Muted>{label}</Muted>
-      </Pressable>
-      {open ? <View style={[styles.foldBody, { backgroundColor: theme.card }]}>{children}</View> : null}
-    </View>
-  )
-}
-
-function PartView({
-  part,
-  role,
-  sessionId,
-  environmentId,
-}: {
-  part: Schema.Part
-  role: "user" | "assistant"
-  sessionId: string
-  environmentId: string
-}) {
+function PartView({ part, role }: { part: Part; role: Message["role"] }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
-    case "reasoning":
-      return (
-        <Fold label="Reasoning">
-          <PartBody
-            environmentId={environmentId}
-            partRef={part.providerMetadata.vibest.ref}
-            sessionId={sessionId}
-            version=""
-          />
-        </Fold>
-      )
-    case "dynamic-tool": {
-      const { title, ref } = part.callProviderMetadata.vibest
+    case "delivered": {
+      const { text, sender, files = [] } = part.data
 
       return (
-        <Fold label={`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}>
-          <PartBody environmentId={environmentId} partRef={ref} sessionId={sessionId} version={part.state} />
-        </Fold>
+        <>
+          {sender === undefined ? null : <Muted>{senderHead(sender)}</Muted>}
+          {text === "" ? null : sender === undefined ? <Bubble>{text}</Bubble> : <Body>{text}</Body>}
+          {files.map((file, i) => (
+            <PartView key={i} part={file} role={role} />
+          ))}
+        </>
       )
+    }
+
+    case "file":
+      return <Muted>{part.filename ?? part.mediaType}</Muted>
+    case "reasoning":
+      return <Muted>Reasoning</Muted>
+    case "dynamic-tool": {
+      const { title } = part.callProviderMetadata.vibest
+
+      return <Muted>{`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}</Muted>
     }
 
     case "data-vibest-edit":
       return (
         <Muted>
-          {part.data.path} +{part.data.added} −{part.data.removed}
+          {part.data.path}
+          {part.data.added === undefined ? "" : ` +${part.data.added} −${part.data.removed}`}
         </Muted>
       )
     case "data-vibest-notice":
       return <Muted>{part.data.text}</Muted>
   }
+}
+
+function MessageView({ message: { parts, role } }: { message: Message }) {
+  return (
+    <View style={styles.message}>
+      {parts.map((part, i) => (
+        <PartView key={i} part={part} role={role} />
+      ))}
+    </View>
+  )
 }
 
 function Bubble({ children, note }: { children: string; note?: string }) {
@@ -158,7 +91,7 @@ function Bubble({ children, note }: { children: string; note?: string }) {
 }
 
 type Line =
-  | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
+  | { readonly kind: "message"; readonly key: string; readonly message: Message }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
 
 export function AgentScreen({
@@ -256,7 +189,9 @@ export function AgentScreen({
     transcript === null || unsupported
       ? []
       : [
-          ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
+          ...transcript.messages
+            .filter(({ role }) => role !== "system")
+            .map((message): Line => ({ kind: "message", key: message.id, message })),
           ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
         ]
 
@@ -321,17 +256,7 @@ export function AgentScreen({
               {item.text}
             </Bubble>
           ) : (
-            <View style={styles.message}>
-              {item.message.parts.map((part, i) => (
-                <PartView
-                  environmentId={environmentId}
-                  key={i}
-                  part={part}
-                  role={item.message.role}
-                  sessionId={sessionId}
-                />
-              ))}
-            </View>
+            <MessageView message={item.message} />
           )
         }
         style={styles.fill}
@@ -392,8 +317,6 @@ const styles = StyleSheet.create({
   list: { padding: 16, gap: 12 },
   message: { gap: 8, paddingVertical: 6 },
   block: { paddingHorizontal: 16, paddingVertical: 11 },
-  fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
-  foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
   mine: { alignItems: "flex-end", gap: 4 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   bubbleText: { fontSize: 17, lineHeight: 22 },

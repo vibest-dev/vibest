@@ -140,7 +140,7 @@ the runtime owns its connections to its product.
   variable they declare from its own environment (the platform's `HostEnv.drop`), so a process it starts does not
   inherit a runtime's variables. A plugin cannot read its own caller variables inside vibestd, because those are
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
-- The entry session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
+- The root session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
   `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set defaultVibestRuntime <runtime>` or by
   this choice), and on an interactive terminal without one it offers the runtimes found (or, with none,
@@ -151,8 +151,7 @@ the runtime owns its connections to its product.
   `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
   `--runtime` that names another runtime is refused, and so are `--runtime-session` and placement in another environment. A runtime that does not split,
   such as hc, refuses `--split` and says so. `--worktree` does not choose
-  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the entry session, because
-  `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
+  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes root sessions. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
@@ -200,10 +199,10 @@ the runtime owns its connections to its product.
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`, OpenCode `--prompt`. A definition with
   `takesFirstMessage` (agy, whose hooks do not run before its feature flags have arrived) is started without the message, by
   `Launcher` and in a handoff; vibestd types it once that step says so, which reads the screen and the log file that `launchArgs` got as `logFile`.
-  An entry session keeps its first input in the argv. No other start waits for a ready
+  A root session keeps its first input in the argv. No other start waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
   stops a process mid-execution, it queues the continue notice as an input; Dispatch resumes the same
-  harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
+  harness session with it as the launch's first message, and the process continues the interrupted work. The root session's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startRoot` opens its execution with the
   process, and `Launch.sessionCommand` builds the line with `Harness.harnessArgv`.
 - Every start names its process: every launch line carries `VIBEST_PROCESS_ID=<n>` among its identity pairs (`launchLine`).
@@ -237,9 +236,12 @@ kinds and restores the prior state when a dialog closes. Vibest writes no Pi sta
 Pi UI widget kinds describe how a prompt is drawn, not why it blocks, so vibest never maps them to permission,
 question or auth; an unknown blocked reason would omit kind, and native reports are left unchanged.
 
-The agy integration is described in [its README](../../packages/harness-agy/README.md). agy writes no OSC 7501:
-classic herdr detects its state from its screen (it finds agy by process name), and on herdr-core its status is `unknown`
-and its `execution` alone says whether it works. With the cursor on the last line, its
+The agy integration is described in [its README](../../packages/harness-agy/README.md). agy reports OSC 7501 itself
+since 1.4.0, seen with 1.6.4 on herdr-core: `working`, `done`, and `blocked` while a question or a permission is open in its
+terminal, and also after a turn that left a plan to review. Its definition's `planWaits` says from the screen that this plan
+is what waits. The person's messages are then typed with `send`'s `force`, because herdr-core otherwise refuses text
+for a blocked program; vibest forces nothing else. The screen is read right before. Classic herdr detects its state from its screen (it finds agy
+by process name). With the cursor on the last line, its
 `clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal

@@ -1,0 +1,75 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/agent": {
+      "data": [
+        {
+          "agentId": "general",
+          "description": "Does what you ask, with every tool",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "reviewer",
+          "description": "Reads a change and says what is wrong with it",
+          "plugin": "agents",
+          "harness": "pi",
+          "model": "claude-opus-5-6"
+        }
+      ],
+      "cursor": {},
+      "invalid": []
+    },
+    "GET /api/harness/pi/model": {
+      "data": [
+        {
+          "modelId": "glm-5.4",
+          "name": "GLM 5.4",
+          "default": true
+        },
+        {
+          "modelId": "claude-opus-5-6",
+          "name": "Opus 5.6",
+          "default": false
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "start-role"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "role-reviewer"
+    },
+    {
+      "t": 2.6,
+      "type": "type",
+      "text": "Read the last change"
+    }
+  ],
+  "expect": [
+    "[.elements[] | select(.key == \"start-field-github.com/acme/vibest\" or .key == \"start-add-github.com/acme/vibest\") | {(.key): .rect}] | add | .[\"start-field-github.com/acme/vibest\"][0] == .[\"start-add-github.com/acme/vibest\"][0] and .[\"start-field-github.com/acme/vibest\"][1] + .[\"start-field-github.com/acme/vibest\"][3] <= .[\"start-add-github.com/acme/vibest\"][1]",
+    "any(.elements[]; .key == \"start-role\" and .label == \"Choose role: reviewer\")",
+    "any(.elements[]; .label == \"Model and effort: Opus 5.6\")",
+    "any(.elements[]; .text == \"Read the last change\")",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"start-field\")))"
+  ]
+}

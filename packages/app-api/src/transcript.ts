@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
 
-type Message = Schema.Message
+export type Part = Schema.Part | { readonly type: "delivered"; readonly data: Schema.Delivered }
+
+export type Message = Omit<Schema.Message, "parts"> & { readonly parts: readonly Part[] }
 
 export interface Transcript {
   readonly messages: readonly Message[]
@@ -12,14 +14,25 @@ export interface Transcript {
   readonly echoes: readonly string[]
 }
 
-const userTexts = (messages: readonly Message[]) =>
+const userTexts = (messages: readonly Schema.Message[]) =>
   messages.flatMap((m) =>
     m.role === "user"
       ? (m.metadata.delivered?.map(({ text }) => text) ?? m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
       : [],
   )
 
-const withoutEditSteps = (message: Message): Message => {
+const shown = (message: Schema.Message): Message => {
+  const { delivered } = message.metadata
+
+  if (delivered !== undefined)
+    return {
+      ...message,
+      parts: [
+        ...delivered.map((data) => ({ type: "delivered" as const, data })),
+        ...message.parts.filter(({ type }) => type !== "text"),
+      ],
+    }
+
   const edits = new Set(message.parts.flatMap((p) => (p.type === "data-vibest-edit" ? [p.data.toolCallId] : [])))
 
   return edits.size === 0
@@ -32,7 +45,7 @@ const BATCH_SEPARATOR = "\n\n"
 const matchesAt = (blocks: ReadonlyArray<string | null>, wanted: readonly string[], at: number) =>
   wanted.every((block, i) => blocks[at + i] === block)
 
-const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) => {
+const withoutEchoed = (echoes: readonly string[], arrived: readonly Schema.Message[]) => {
   const prompts = userTexts(arrived).map((text): Array<string | null> => text.split(BATCH_SEPARATOR))
 
   return echoes.filter((echo) => {
@@ -52,37 +65,33 @@ const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) =
   })
 }
 
-export const firstPage = (page: Schema.Page, echoes: readonly string[] = []): Transcript => ({
-  messages: page.messages.map(withoutEditSteps),
-  before: page.cursor.before,
-  after: page.cursor.after,
-  echoes: withoutEchoed(echoes, page.messages),
+const oldestFirst = (page: Schema.MessagePage) => [...page.data].reverse()
+
+export const firstPage = (page: Schema.MessagePage, echoes: readonly string[] = []): Transcript => ({
+  messages: oldestFirst(page).map(shown),
+  before: page.cursor.next ?? null,
+  after: page.cursor.previous ?? null,
+  echoes: withoutEchoed(echoes, oldestFirst(page)),
 })
 
-const missingFrom = (t: Transcript, page: Schema.Page) => {
+const missingFrom = (t: Transcript, page: Schema.MessagePage) => {
   const known = new Set(t.messages.map(({ id }) => id))
 
-  return page.messages.filter(({ id }) => !known.has(id))
+  return oldestFirst(page).filter(({ id }) => !known.has(id))
 }
 
-export const withOlder = (t: Transcript, page: Schema.Page): Transcript => ({
+export const withOlder = (t: Transcript, page: Schema.MessagePage): Transcript => ({
   ...t,
-  messages: [...missingFrom(t, page).map(withoutEditSteps), ...t.messages],
-  before: page.cursor.before,
+  messages: [...missingFrom(t, page).map(shown), ...t.messages],
+  before: page.cursor.next ?? null,
 })
 
-export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
-  page.replaced
-    ? firstPage(page, t.echoes)
-    : {
-        messages: [
-          ...t.messages.filter((m) => !page.messages.some((next) => next.id === m.id)),
-          ...page.messages.map(withoutEditSteps),
-        ],
-        before: t.before,
-        after: page.cursor.after ?? t.after,
-        echoes: withoutEchoed(t.echoes, missingFrom(t, page)),
-      }
+export const withNewer = (t: Transcript, page: Schema.MessagePage): Transcript => ({
+  messages: [...t.messages.filter((m) => !page.data.some((next) => next.id === m.id)), ...oldestFirst(page).map(shown)],
+  before: t.before,
+  after: page.cursor.previous ?? t.after,
+  echoes: withoutEchoed(t.echoes, missingFrom(t, page)),
+})
 
 export const useTranscript = (sessionId: string, environmentId: string) => {
   const { api, live } = useApp()
@@ -101,6 +110,12 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     chain.current = chain.current.then(task).catch(() => setFailed(true))
   }, [])
 
+  const readFirst = useCallback(async () => {
+    const page = await api.messages(sessionId, environmentId)
+
+    if (page !== null) commit(firstPage(page, current.current?.echoes))
+  }, [api, environmentId, sessionId])
+
   const readNewer = useCallback(() => {
     if (waiting.current.newer) return
 
@@ -109,15 +124,13 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
       waiting.current.newer = false
       const known = current.current
 
-      if (known === null || known.after === null) {
-        commit(firstPage(await api.transcript(sessionId, environmentId), known?.echoes))
+      const page =
+        known === null || known.after === null ? null : await api.messages(sessionId, environmentId, known.after)
 
-        return
-      }
-
-      commit(withNewer(known, await api.transcript(sessionId, environmentId, { after: known.after })))
+      if (known === null || page === null) return readFirst()
+      commit(withNewer(known, page))
     })
-  }, [api, enqueue, environmentId, sessionId])
+  }, [api, enqueue, environmentId, readFirst, sessionId])
 
   const loadOlder = useCallback(() => {
     const before = current.current?.before
@@ -126,13 +139,15 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
 
     waiting.current.older = true
     enqueue(async () => {
-      const page = await api.transcript(sessionId, environmentId, { before }).finally(() => {
+      const page = await api.messages(sessionId, environmentId, before).finally(() => {
         waiting.current.older = false
       })
 
+      if (page === null) return readFirst()
+
       if (current.current !== null) commit(withOlder(current.current, page))
     })
-  }, [api, enqueue, environmentId, sessionId])
+  }, [api, enqueue, environmentId, readFirst, sessionId])
 
   const echo = useCallback((text: string) => {
     if (current.current !== null) commit({ ...current.current, echoes: [...current.current.echoes, text] })
@@ -141,11 +156,8 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
   useEffect(() => {
     readNewer()
 
-    return live.hear((item) => {
-      if (item.environmentId !== environmentId) return
-
-      if (item.type === "server.connected") readNewer()
-      else if (item.type === "session.transcript.changed" && item.data.sessionId === sessionId) readNewer()
+    return live.hear({ sessionId, environmentId }, ({ type }) => {
+      if (type === "session.message.updated") readNewer()
     })
   }, [live, readNewer, environmentId, sessionId])
 

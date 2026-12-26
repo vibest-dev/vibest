@@ -19,6 +19,7 @@ pub mod messages;
 pub mod motion;
 mod palette;
 pub mod parts;
+pub mod picture;
 pub mod reading;
 pub mod recovery;
 pub mod split;
@@ -46,10 +47,14 @@ pub fn register(app: &mut Builder) {
         .on_poll(hover::poll)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
-        .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
+        .slot(&picture::OPEN)
+        .on_start(tile::start)
+        .layer(Layer::Dialog, picture::draw)
         .layer(Layer::Dialog, choose::draw)
         .layer(Layer::Dialog, dialog::draw)
         .layer(Layer::Message, messages::draw)
         .on_poll(messages::poll)
-        .on_poll(feedback::poll);
+        .on_poll(feedback::poll)
+        .on_poll(picture::poll)
+        .on_poll(tile::poll);
 }

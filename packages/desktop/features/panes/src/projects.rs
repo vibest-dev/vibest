@@ -19,7 +19,7 @@ use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
 
-pub fn pane_key(project: &str) -> String {
+fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
 }
 

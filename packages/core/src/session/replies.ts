@@ -31,7 +31,7 @@ export const promptOf = (adapter: HarnessDefinition, raw: string) => {
 export const requestOf = (adapter: HarnessDefinition, raw: string) => {
   const event = jsonObject(raw)
 
-  return event && adapter.request?.(event)
+  return (event && adapter.request?.(event)) ?? Effect.undefined
 }
 
 export const isUsageLimitError = (error: string | undefined) => {
@@ -73,6 +73,24 @@ export const sessionEnvelope = (
     ],
     ["message", message],
   )
+
+export const withAttachments = (text: string, files: ReadonlyArray<string>) =>
+  [text, files.map((file) => `<attachment>${escapeText(file)}</attachment>`).join("\n")].filter(Boolean).join("\n\n")
+
+const unescapeText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+
+export const splitAttachments = (text: string, folder: string) => {
+  const lines = text.split("\n")
+  const start = `<attachment>${escapeText(folder)}/`
+  const first = lines.findLastIndex((line) => !line.startsWith(start)) + 1
+
+  if (first === lines.length) return { text, files: [] }
+
+  return {
+    text: lines.slice(0, first).join("\n").slice(0, -1),
+    files: lines.slice(first).map((line) => unescapeText(line.slice("<attachment>".length, -"</attachment>".length))),
+  }
+}
 
 export const linkedList = (targets: ReadonlyArray<{ readonly id: string; readonly label: string }>) =>
   targets.map((s) => `${s.id} (${s.label})`).join(", ")

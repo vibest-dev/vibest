@@ -28,6 +28,6 @@
   ],
   "expect": [
     "any(.elements[]; (.text // \"\") | contains(\"Couldn't open a terminal\"))",
-    "any(.elements[]; .focused and (.path | tostring | contains(\"start-task\")))"
+    "any(.elements[]; .focused and (.path | tostring | contains(\"start-field\")))"
   ]
 }

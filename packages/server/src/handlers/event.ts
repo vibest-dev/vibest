@@ -18,7 +18,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
     return handlers.handleRaw("event.subscribe", ({ query }) =>
       Effect.gen(function* () {
         const caller = yield* Caller
-        const types = query.types
+        const { types, sessionId } = query
 
         if (Predicate.isTagged(caller, "Remote") && caller.sessionId !== undefined)
           return yield* new Forbidden({
@@ -29,9 +29,10 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
         const frames = Stream.unwrap(
           Effect.gen(function* () {
             if (Predicate.isTagged(caller, "Session"))
-              return yield* feed.subscribe({ types, project: caller.projectId })
+              return yield* feed.subscribe({ types, sessionId, project: caller.projectId })
 
-            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types })
+            if (sessionId !== undefined || Predicate.isTagged(caller, "Remote"))
+              return yield* feed.subscribe({ types, sessionId })
 
             const relayed = yield* relay.open(feed.item, types)
             const local = yield* feed.subscribe({ types })

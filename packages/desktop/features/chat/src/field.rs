@@ -1,172 +1,284 @@
 //! The dock at the lower edge of a conversation: what the agent asks, the messages it has not taken yet, and the field to
-//! write in.
+//! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
+//! agent that is still to start.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use rune::{Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row, text};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
-use vibest_api::types::SessionInboxMessage;
+use serde_json::{Value, json};
+use vibest_client::attached::Read;
 use vibest_client::store::STORE;
-use vibest_kernel::{App, Builder, Slot};
-use vibest_state::attention::one_line;
+use vibest_client::work::Job;
+use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::composer::{Attached, Letter, mention};
+use vibest_state::start::start_project;
 use vibest_ui::icons;
-use vibest_ui::parts::{card, faded, pill};
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{faded, working_mark};
+use vibest_ui::style::{
+    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD,
+    SPACING_1,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
-use crate::request;
-use crate::turns::{Sender, sender};
+use crate::{attach, commands, model, request, waiting};
 
-/// The field with one line. More lines keep its corners.
-const HEIGHT: f32 = 44.0;
-const BUTTON: f32 = 28.0;
-const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
-/// The kit's inset of a text and one line of it leave this above and below.
-const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
+/// The lines of the field on the start page, which is about a task.
+const TASK_ROWS: usize = 2;
+/// The least of the field that is for the words: what the agent runs with gives way to them.
+const WORDS_MIN: f32 = 1.0 / 3.0;
+/// In a narrower field the words stand over the buttons, as on the start page.
+const NARROW: f32 = 380.0;
 
-/// What was typed for a conversation and not sent, by the key of its pane.
+/// What was written for a conversation and not sent.
 #[derive(Default)]
-struct Drafts(HashMap<String, TextEdit>);
+pub struct Draft {
+    pub edit: TextEdit,
+    pub files: Vec<Attached>,
+    /// The files that are being read.
+    pub reading: Vec<Job<Read>>,
+    /// Files are held over the conversation.
+    pub is_over: bool,
+    /// The place of the marked row in the list of commands or files.
+    pub at: usize,
+    /// That list was closed, until another command or file is named.
+    pub is_shut: bool,
+    /// The words were there before the agent asked something, or came back: they stay a message until the field is empty.
+    pub is_message: bool,
+}
 
-static DRAFTS: Slot<Drafts> = Slot::new();
+#[derive(Default)]
+pub struct Drafts {
+    /// By the key of the pane, or of a project's start page.
+    pub by_pane: HashMap<String, Draft>,
+    /// Why files did not go with their message, as long as that was not said.
+    pub refusals: Vec<String>,
+}
+
+pub static DRAFTS: Slot<Drafts> = Slot::new();
+
+/// The words that were not sent, in what the store keeps over a restart.
+const UNSENT: &str = "unsent";
 
 impl Drafts {
-    fn of(&mut self, pane: &str) -> &mut TextEdit {
-        self.0.entry(pane.into()).or_default()
+    pub fn of(&mut self, pane: &str) -> &mut Draft {
+        self.by_pane.entry(pane.into()).or_default()
     }
 
-    /// Puts words in the field in place of what is there. It keeps the keyboard.
-    fn write(&mut self, pane: &str, words: String) {
-        let edit = self.of(pane);
-        let focused = edit.focused;
-        *edit = TextEdit::new(words);
-        edit.focused = focused;
+    /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
+    fn unsent(&self) -> BTreeMap<&str, &str> {
+        let words = self
+            .by_pane
+            .iter()
+            .map(|(pane, draft)| (&**pane, draft.edit.text.trim()));
+        words.filter(|(_, words)| !words.is_empty()).collect()
+    }
+
+    fn restore(&mut self, unsent: BTreeMap<String, String>) {
+        for (pane, words) in unsent {
+            self.of(&pane).write(words);
+        }
+    }
+}
+
+impl Draft {
+    /// Empties the field, which keeps the keyboard.
+    fn take(&mut self) -> Letter {
+        let letter = Letter {
+            text: self.edit.text.trim().into(),
+            files: std::mem::take(&mut self.files),
+        };
+        self.write(String::new());
+        letter
+    }
+
+    /// Puts a message that came back before what was written since.
+    fn put_back(&mut self, letter: Letter) {
+        let Letter { text, files } = letter.before(self.take());
+        self.write(text);
+        self.files = files;
+        self.is_message = true;
+    }
+
+    pub fn write(&mut self, words: String) {
+        let focused = self.edit.focused;
+        self.edit = TextEdit::new(words);
+        self.edit.focused = focused;
+        self.changed();
+    }
+
+    pub fn changed(&mut self) {
+        self.at = 0;
+        self.is_message &= !self.edit.text.is_empty();
+        self.is_shut &= self.edit.text.starts_with('/') || self.mention().is_some();
+    }
+
+    /// Hears that the agent asks something.
+    pub fn asked(&mut self) {
+        self.is_message = !self.edit.text.trim().is_empty();
+    }
+
+    /// Hears that an answer went through with these words. They go when nothing was changed since.
+    pub fn answered(&mut self, said: &str) {
+        if self.edit.text.trim() == said {
+            self.write(String::new());
+        }
+    }
+
+    /// The place of the "@" of the file that is being named, and what of its name is there.
+    pub fn mention(&self) -> Option<(usize, &str)> {
+        mention(&self.edit.text, self.edit.focus)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&DRAFTS);
+    let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
+    drafts.on_start(|app, _| {
+        let unsent = app[&STORE].kept(UNSENT).unwrap_or_default();
+        app[&DRAFTS].restore(unsent);
+    });
+    drafts.on_poll(|app, _, tx| {
+        let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
+        is_new.contains(&true)
+    });
 }
 
-fn key(pane: &str) -> String {
-    format!("chat-field-{pane}")
+/// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
+pub fn keep_unsent(app: &mut App) {
+    let unsent = json!(app[&DRAFTS].unsent());
+    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!({})) != unsent {
+        app[&STORE].keep(UNSENT, unsent);
+    }
 }
 
-/// Gives the keyboard to the field of a conversation, as soon as it is drawn.
+/// Puts the messages that came back into their fields. The keyboard stays where it is.
+fn take_returned(app: &mut App) -> bool {
+    if !app[&STORE].has_returned() {
+        return false;
+    }
+    for (pane, letter) in app[&STORE].take_returned() {
+        app[&DRAFTS].of(&pane).put_back(letter);
+    }
+    true
+}
+
+/// Puts what the start page was opened for into its field, which takes the keyboard.
+fn take_task(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(pane) = app[&STORE].start_key().filter(|_| app[&STORE].has_task()) else {
+        return false;
+    };
+    let written = app[&DRAFTS].of(&pane).edit.text.clone();
+    if let Some(words) = app[&STORE].take_task(&written) {
+        app[&DRAFTS].of(&pane).write(words);
+        choose(&pane, tx);
+    }
+    true
+}
+
+/// The key of a part of a field: of a conversation, or of the start page of a project.
+pub fn name(part: &str, pane: &str) -> String {
+    match start_project(pane) {
+        Some(project) => format!("start-{part}-{project}"),
+        None => format!("chat-{part}-{pane}"),
+    }
+}
+
+/// Gives the keyboard to the field of a conversation or of a start page, as soon as it is drawn.
 pub fn choose(pane: &str, tx: &mut Tx) {
-    tx.focus_when_shown(key(pane), false);
+    tx.focus_when_shown(name("field", pane), false);
 }
 
-/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation.
-pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
+/// Whether what is in the field can go: all of it is there, and an agent to take it. One also starts without words.
+fn can_go(app: &App, pane: &str) -> bool {
+    let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
+    let is_read = draft.is_none_or(|draft| draft.reading.is_empty());
+    is_read
+        && match start_project(pane) {
+            Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
+            None => draft.is_some_and(|draft| !draft.is_empty()),
+        }
+}
+
+/// The field for the task of an agent that is still to start.
+pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
+    let k = cx.kit();
+    field(app, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
+}
+
+/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation and at most this
+/// `high`.
+pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
+    let is_narrow = is_narrow.unwrap_or_default();
+    // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
+    let buttons = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
+    let words = (high / 2.0 - buttons - files).max(1.0);
     col()
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .gap(INLINE_GAP)
-        .children(crate::card(app, cx, pane))
-        .children(queue(app, pane, &k, &p))
-        .child(field(app, pane, &k, &p))
+        .children(request::card(app, cx, pane))
+        .children(waiting::view(app, pane, &k, &p))
+        .child(
+            col()
+                .w_full()
+                .gap(INLINE_GAP_TIGHT)
+                .child(field(app, pane, is_narrow, words, &k, &p))
+                .children(model::context(app, pane, &k, &p)),
+        )
 }
 
-/// The messages that the agent has not taken yet, the next one on top.
-fn queue(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let waiting = &app[&STORE].chat(pane)?.waiting;
-    let rows = waiting.iter().map(|each| message(pane, each, k, p));
-    let list = card(p)
-        .key(format!("chat-waiting-{pane}"))
-        .w_full()
-        .gap(INLINE_GAP_TIGHT);
-    (!waiting.is_empty()).then(|| list.children(rows))
-}
-
-/// One of somebody else says whose it is. One that was not delivered says why, and the person's own goes back into the
-/// field.
-fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
-    let id = message.message_id;
-    let words = text(one_line(&message.text))
-        .font(TEXT_SM)
-        .color(p.muted_foreground)
-        .truncate();
-    let line = row()
-        .w_full()
-        .h(ROW_HEIGHT)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(words.grow(1.0).shrink().min_w(0.0));
-    let whole = col().key(format!("chat-message-{id}")).w_full();
-    let from = match sender(message.sender.as_ref()) {
-        Sender::Person => None,
-        Sender::Session { title, .. } | Sender::System(title) => Some(title),
-    };
-    let fact = |words: String| text(words).font(TEXT_XS).color(p.dim);
-    let Some(why) = &message.failed else {
-        let waits = from.map_or("Waiting".into(), |from| format!("{from} · Waiting"));
-        return whole.child(line.child(fact(waits)));
-    };
-    let end = from.map_or_else(
-        || {
-            let pane = pane.to_string();
-            let edit = pill("Edit", false);
-            let edit = edit.on_press(move |app: &mut App, tx: &mut Tx| edit_again(app, &pane, id, tx));
-            edit.build(k).key(format!("chat-edit-{id}"))
-        },
-        fact,
-    );
-    let why = text(format!("Not delivered: {why}"))
-        .font(TEXT_XS)
-        .color(p.blocked)
-        .wrap();
-    whole.child(line.child(end)).child(why.w_full())
-}
-
-/// Takes a message that was not delivered back into the field, before what was typed since.
-fn edit_again(app: &mut App, pane: &str, message_id: i64, tx: &mut Tx) {
-    let Some(words) = app[&STORE].take_back(pane, message_id) else {
-        return;
-    };
-    let typed = app[&DRAFTS].of(pane).text.trim().to_string();
-    let words = if typed.is_empty() {
-        words
-    } else {
-        format!("{words}\n\n{typed}")
-    };
-    app[&DRAFTS].write(pane, words);
-    choose(pane, tx);
-}
-
-fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
+/// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
+fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
-    let fresh = TextEdit::default();
-    let edit = app[&DRAFTS].0.get(pane).unwrap_or(&fresh);
-    let is_empty = edit.text.trim().is_empty();
+    let fresh = Draft::default();
+    let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
-    let [edits, submits, hears, pressed] = std::array::from_fn(|_| pane.to_string());
-    let words = TextArea::new(edit)
-        .label("Message")
-        .placeholder(if is_new {
-            "Ask, or describe a task"
-        } else {
-            "Send a follow-up"
-        })
-        .auto_grow(1, MAX_ROWS)
+    let (label, asks, rows) = match request::takes_words(app, pane) {
+        Some(asks) => (asks, asks, 1),
+        None if start_project(pane).is_some() => ("Task", "What should the agent do?", TASK_ROWS),
+        None if is_new => ("Message", "Ask, or describe a task", 1),
+        None => ("Message", "Send a follow-up", 1),
+    };
+    let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
+    let area = TextArea::new(&draft.edit)
+        .label(label)
+        .placeholder(asks)
+        .active_descendant(commands::marked(app, pane))
+        .auto_grow(rows, MAX_ROWS)
+        .max_height(highest)
         .plain()
         .width(None)
-        .on_edit(move |app: &mut App| app[&DRAFTS].of(&edits))
+        .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
+        .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
+        .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+            attach::paste(app, &pastes, content)
+        })
         .on_submit(move |app: &mut App, tx: &mut Tx| send(app, &submits, tx))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::default() {
                 return false;
             }
+            if commands::hear(app, &hears, event, tx) {
+                return true;
+            }
             let store = &app[&STORE];
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
-                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.requests.is_empty()) => {
-                    tx.focus(request::key(&hears), true);
+                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.asks.is_empty()) => {
+                    tx.focus(request::entry(app, &hears), true);
                     true
                 }
                 Key::Escape if store.is_busy(&hears) => {
@@ -181,17 +293,23 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
                 _ => false,
             }
         })
-        .build(k);
-    let button = match is_empty && store.is_busy(pane) {
+        .build(k)
+        .key(name("field", pane));
+    let starting = start_project(pane).and_then(|project| store.starting_in(project));
+    let go = match starting {
+        Some(_) => IconButton::from_el(working_mark(p)),
+        None => IconButton::new(&icons::ARROW_UP),
+    };
+    let button = match draft.is_empty() && store.is_busy(pane) {
         true => IconButton::new(&icons::SQUARE)
             .help("Stop")
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 app[&STORE].stop_turn(&pressed);
                 choose(&pressed, tx);
             }),
-        false => IconButton::new(&icons::ARROW_UP)
+        false => go
             .help("Send")
-            .disabled(is_empty)
+            .disabled(!can_go(app, pane))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 send(app, &pressed, tx);
                 choose(&pressed, tx);
@@ -200,33 +318,140 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let button = button
         .variant(IconButtonVariant::Contrast)
         .skin_with(faded)
-        .side(BUTTON)
+        .side(BUTTON_SM_HEIGHT)
         .build(k);
-    let button = button.radius(BUTTON / 2.0).key(format!("chat-button-{pane}"));
-    let field = row()
+    let button = button.radius(RADIUS_MD).key(name("button", pane));
+    // With the kit's inset of a text, one line of it is as high as the field.
+    let words = el().key("words").py(SPACING_1).child(area);
+    let runs = model::button(app, pane, k, p);
+    let line = |beside: El| {
+        row()
+            .w_full()
+            .items_end()
+            .gap(INLINE_GAP_TIGHT)
+            .child(el().key("add").py(COMPOSER_PADDING).child(attach::button(pane, k)))
+            .child(beside)
+            .children(runs.map(|runs| row().key("runs").py(COMPOSER_PADDING).shrink().min_w(0.0).child(runs)))
+            .child(el().key("go").py(COMPOSER_PADDING).child(button))
+    };
+    // The words are below the same keys in both, so that they keep the keyboard when the pane gets narrow.
+    let body = match is_stacked {
+        true => col()
+            .w_full()
+            .child(words.w_full())
+            .child(line(el().key("between").grow(1.0)).key("buttons")),
+        false => line(words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+    };
+    let files = attach::files(app, pane, &draft.files, k, p);
+    let field = col()
+        .key(name("frame", pane))
         .w_full()
-        .items_end()
-        .px(BUTTON_INSET)
-        .radius(HEIGHT / 2.0)
-        .border(1.0, p.border)
+        .px(COMPOSER_PADDING)
+        .radius(COMPOSER_ROUNDED)
+        .border(BORDER_LINE, if draft.is_over { p.link } else { p.border })
         .fill(p.raised)
-        .child(
-            el().py(TEXT_INSET)
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .child(words.key(key(pane))),
-        )
-        .child(el().py(BUTTON_INSET).child(button));
+        .children(files.map(|files| files.pt(COMPOSER_PADDING)))
+        .child(body.key("body"));
     k.elevate(field, &k.elevation.raised)
 }
 
+/// Hears that the person wrote. The files of the agent's folder are read as soon as one is to be named.
+fn changed(app: &mut App, pane: &str) {
+    let draft = app[&DRAFTS].of(pane);
+    draft.changed();
+    let is_first = draft.mention().map(|(_, typed)| typed.is_empty());
+    if is_first.is_some_and(|is_first| is_first || app[&STORE].files_beside(pane).is_empty()) {
+        app[&STORE].read_files_beside(pane);
+    }
+    if words(app, pane).is_some() {
+        request::wrote(app, pane);
+    }
+}
+
+/// The words in the field, where they answer what the agent asks. A file goes only with a message.
+pub fn words(app: &App, pane: &str) -> Option<String> {
+    let draft = app[&DRAFTS].by_pane.get(pane).filter(|draft| draft.files.is_empty())?;
+    let words = Some(draft.edit.text.trim()).filter(|words| !words.is_empty())?;
+    request::takes_words(app, pane).map(|_| words.into())
+}
+
+/// Takes them out of the field.
+pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
+    let words = words(app, pane)?;
+    app[&DRAFTS].of(pane).write(String::new());
+    Some(words)
+}
+
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
-/// is no session to send it to.
+/// is no session to send it to. While the agent asks something, the words are the answer.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
-    let words = app[&DRAFTS].of(pane).text.trim().to_string();
-    if !words.is_empty() && app[&STORE].send_chat(pane, words) {
-        app[&DRAFTS].write(pane, String::new());
-        tx.scroll_to_bottom(list_key(pane));
+    if !can_go(app, pane) {
+        return;
+    }
+    if words(app, pane).is_some() {
+        request::answer(app, pane, tx);
+        return;
+    }
+    let letter = app[&DRAFTS].of(pane).take();
+    match app[&STORE].send_chat(pane, letter) {
+        Ok(()) => tx.scroll_to_bottom(list_key(pane)),
+        Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_that_were_there_before_the_agent_asked_stay_a_message() {
+        let mut draft = Draft::default();
+        draft.write("Then open a pull request".into());
+        draft.asked();
+        assert!(draft.is_message);
+        draft.write("Then open a pull request.".into());
+        assert!(draft.is_message);
+        assert_eq!(draft.take().text, "Then open a pull request.");
+        draft.write("Not that file".into());
+        assert!(!draft.is_message);
+    }
+
+    #[test]
+    fn a_message_that_was_taken_back_while_the_agent_asks_stays_a_message() {
+        let mut draft = Draft::default();
+        draft.asked();
+        let letter = Letter {
+            text: "Then open a pull request".into(),
+            files: vec![],
+        };
+        draft.put_back(letter);
+        assert!(draft.is_message);
+        draft.take();
+        draft.write("Not that file".into());
+        assert!(!draft.is_message);
+    }
+
+    #[test]
+    fn the_words_of_an_answer_go_once_it_went_through_and_other_ones_stay() {
+        let mut draft = Draft::default();
+        draft.write("No ".into());
+        draft.answered("No");
+        assert!(draft.is_empty());
+        draft.write("Now run the tests".into());
+        draft.answered("No");
+        assert_eq!(draft.edit.text, "Now run the tests");
+    }
+
+    #[test]
+    fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
+        let mut drafts = Drafts::default();
+        drafts.of("one").write("Look at @src".into());
+        drafts.of("two").write(" ".into());
+        drafts.of("start:shop").write("Fix the tests".into());
+        let kept = serde_json::to_value(drafts.unsent()).unwrap_or_default();
+        assert_eq!(kept, json!({ "one": "Look at @src", "start:shop": "Fix the tests" }));
+        let mut after = Drafts::default();
+        after.restore(serde_json::from_value(kept).unwrap_or_default());
+        assert_eq!(after.unsent(), drafts.unsent());
     }
 }

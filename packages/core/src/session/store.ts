@@ -41,13 +41,15 @@ import {
   moveInbox,
   queueInbox,
   queueSend,
+  type Said,
+  textOf,
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { ofRemote, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
-import { carrierSql } from "./sql-carrier.ts"
+import { carrierSql, type RootHandoff } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
@@ -72,11 +74,7 @@ export const LIVE_PROCESS_COUNT =
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
 
-export type RootHandoff = {
-  readonly text: string
-  readonly resume: string | undefined
-  readonly atLaunch: boolean
-}
+type FirstSent = Pick<Parameters<typeof queueInbox>[2], "sender" | "request">
 
 export type SessionSelection = {
   readonly stopped?: boolean | undefined
@@ -396,8 +394,9 @@ export const make = Effect.gen(function* () {
           readonly sessionId?: Session.Id | undefined
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
-          readonly firstInput?: string | undefined
-          readonly message?: string | undefined
+          readonly title?: string | undefined
+          readonly firstInput?: Said | undefined
+          readonly message?: Said | undefined
           readonly handoff?: RootHandoff | undefined
         },
       ) =>
@@ -419,15 +418,14 @@ export const make = Effect.gen(function* () {
 
               const at = yield* now
 
-              const message =
-                creating && start.firstInput !== undefined
-                  ? yield* queueInbox(sql, publish, {
-                      recipient: targetId,
-                      sender: { type: "user" },
-                      text: start.firstInput,
-                      at,
-                    })
-                  : undefined
+              const queueFirst = (said: Said, sent: FirstSent = { sender: { type: "user" } }) =>
+                Effect.gen(function* () {
+                  const text = yield* textOf(sql, targetId, said)
+
+                  return { text, id: yield* queueInbox(sql, publish, { ...sent, recipient: targetId, text, at }) }
+                })
+
+              let first = creating && start.firstInput !== undefined ? yield* queueFirst(start.firstInput) : undefined
 
               if (creating) {
                 yield* publish(
@@ -436,9 +434,9 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: entryLabel(start.projectDirectory ?? ""),
+                    title: start.title || entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
-                    ...(message !== undefined && { messageId: message }),
+                    ...(first !== undefined && { messageId: first.id }),
                     harness,
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
@@ -495,14 +493,8 @@ export const make = Effect.gen(function* () {
                 request: `${HANDOFF_REQUEST}${at}`,
               }
 
-              const firstInput =
-                handoff === undefined
-                  ? resume === undefined
-                    ? start.firstInput
-                    : undefined
-                  : handoff.atLaunch
-                    ? handoff.text
-                    : undefined
+              const atLaunch = handoff === undefined ? resume === undefined : handoff.atLaunch
+              const firstInput = atLaunch ? (handoff?.text ?? start.firstInput) : undefined
 
               const processStart = {
                 harness,
@@ -521,23 +513,19 @@ export const make = Effect.gen(function* () {
               if (handedOff !== undefined && firstInput === undefined)
                 yield* queueInbox(sql, publish, { recipient: targetId, ...handedOff, at })
 
-              if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
+              if (start.message !== undefined)
+                yield* queueSend(sql, publish, targetId, { type: "user" }, yield* textOf(sql, targetId, start.message))
 
               let execution: number | undefined
 
               if (firstInput !== undefined) {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
-                if (message === undefined) {
-                  const queued = yield* queueInbox(sql, publish, {
-                    recipient: targetId,
-                    ...(handedOff ?? { sender: { type: "user" }, text: firstInput }),
-                    at,
-                  })
+                if (first === undefined) {
+                  first = yield* queueFirst(firstInput, handedOff)
 
-                  yield* moveInbox(sql, bus, sql`recipient_session_id = ${targetId} AND id = ${queued}`, "delivering", {
-                    execution,
-                  })
+                  const own = sql`recipient_session_id = ${targetId} AND id = ${first.id}`
+                  yield* moveInbox(sql, bus, own, "delivering", { execution })
                 }
 
                 yield* linkTask(sql, publish, targetId, execution, at)
@@ -551,7 +539,7 @@ export const make = Effect.gen(function* () {
                 projectId: project,
                 process,
                 ...(execution !== undefined && { execution }),
-                firstInput,
+                firstInput: first?.text,
               } as const
             }),
           )

@@ -144,13 +144,14 @@
     ]
   },
   {
-    "rule": "the last session of the open project ended: its start page opens",
+    "rule": "the last session of the open project ended: the project stays open",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
       "shown": {
         "projectKey": "h/tool",
         "spaceId": "space-1",
+        "tabId": "tab-1",
         "session": {
           "environmentId": "00000000-0000-4000-8000-000000000001",
           "sessionId": "ses_000000000001FixtureFixture"
@@ -159,20 +160,22 @@
       "spaces": [
         {
           "id": "space-1",
-          "active": true
+          "active": true,
+          "tabs": []
         }
       ]
     },
     "answer": "h/tool"
   },
   {
-    "rule": "the terminal of the only session is gone: the start page opens",
+    "rule": "the terminal of the only session is gone: its project waits for it",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
       "shown": {
         "projectKey": "github.com/me/vibest",
         "spaceId": "space-1",
+        "tabId": "tab-1",
         "session": {
           "environmentId": "00000000-0000-4000-8000-000000000001",
           "sessionId": "ses_000000000006FixtureFixture"
@@ -183,30 +186,14 @@
     "answer": "github.com/me/vibest"
   },
   {
-    "rule": "the project has another main session: nothing opens",
+    "rule": "a session goes on in another terminal: its project waits for it, whatever else runs there",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
       "shown": {
         "projectKey": "github.com/acme/vibest",
         "spaceId": "space-1",
-        "session": {
-          "environmentId": "00000000-0000-4000-8000-000000000001",
-          "sessionId": "ses_000000000001FixtureFixture"
-        }
-      },
-      "spaces": []
-    },
-    "answer": null
-  },
-  {
-    "rule": "the person is somewhere else: nothing opens",
-    "call": "projectAfterLastTab",
-    "input": {
-      "scenario": "machines",
-      "shown": {
-        "projectKey": "h/tool",
-        "spaceId": "space-1",
+        "tabId": "tab-1",
         "session": {
           "environmentId": "00000000-0000-4000-8000-000000000001",
           "sessionId": "ses_000000000001FixtureFixture"
@@ -215,7 +202,54 @@
       "spaces": [
         {
           "id": "space-1",
-          "active": false
+          "active": true,
+          "tabs": [
+            {
+              "id": "tab-2"
+            }
+          ]
+        }
+      ]
+    },
+    "answer": "github.com/acme/vibest"
+  },
+  {
+    "rule": "a session ended and the project has another main session: nothing is held",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "github.com/acme/vibest",
+        "spaceId": "space-1",
+        "tabId": "tab-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000063FixtureFixture"
+        }
+      },
+      "spaces": []
+    },
+    "answer": null
+  },
+  {
+    "rule": "the person is somewhere else: nothing is held",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "h/tool",
+        "spaceId": "space-1",
+        "tabId": "tab-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture"
+        }
+      },
+      "spaces": [
+        {
+          "id": "space-1",
+          "active": false,
+          "tabs": []
         }
       ]
     },

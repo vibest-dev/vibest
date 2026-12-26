@@ -11,7 +11,7 @@ import { Workflow, WorkflowEngine, WorkflowScript, WorkflowStore } from "@vibest
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
 import type { Workflow as WorkflowSchema } from "@vibest/schema/workflow"
-import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Scope, Struct } from "effect"
 import { Digest } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -120,6 +120,37 @@ const setup = Effect.gen(function* () {
 const statuses = (run: WorkflowSchema.Run) => run.steps.map((step) => step.status)
 
 describe.concurrent("a run of a workflow", () => {
+  test(
+    "WF10: the runs a session started are listed newest first, a page at a time, without outputs",
+    Effect.gen(function* () {
+      const { engine, lead, working, submit, ended } = yield* setup
+      const other = yield* rootOfProject(yield* makeRepository)
+      const code = 'return await agent("Do", { title: "Doer", harness: "pi" })'
+      const { workflowRunId: first } = yield* engine.run(lead, "do.js", code)
+      yield* submit((yield* working(first, 1))("Doer"), "done")
+      assert.strictEqual((yield* ended(first)).output, "done")
+      const { workflowRunId: theirs } = yield* engine.run(other, "one.js", "return 1")
+      const { workflowRunId: second } = yield* engine.run(lead, "two.js", "return 2")
+      yield* ended(theirs)
+      yield* ended(second)
+
+      const head = yield* engine.list(lead, { limit: 1 })
+      assert.deepStrictEqual(
+        head.data.map((run) => run.workflowRunId),
+        [second],
+      )
+      const rest = yield* engine.list(lead, { limit: 1, after: head.next })
+      assert.deepStrictEqual(
+        rest.data.map((run) => run.workflowRunId),
+        [first],
+      )
+      assert.isUndefined(rest.next)
+
+      const { output: _, steps, ...run } = yield* engine.get(first)
+      assert.deepStrictEqual(rest.data[0], { ...run, steps: steps.map((step) => Struct.omit(step, ["output"])) })
+    }),
+  )
+
   test(
     "gives the script the outputs in any order, tells it which agent failed, and ends with one message",
     Effect.gen(function* () {

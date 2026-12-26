@@ -3,10 +3,11 @@
 //!
 //! The card of an app icon, and a project's. And a picture that fills a page.
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, el, row, text};
+use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
@@ -19,12 +20,53 @@ const LETTERS: f32 = 0.46;
 /// Pixels of a picture for each point: as many as the finest screen has.
 const SCALE: f32 = 2.0;
 
-/// The pictures that were read. There are none before the window opens.
-pub(crate) static PICTURES: Slot<Option<ImageCache>> = Slot::new();
+pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
 
-/// The picture in these bytes of a file. It is read beside the window, which draws it when it is there.
+#[derive(Default)]
+pub(crate) struct Pictures {
+    /// The pictures that were read. There are none before the window opens.
+    read: Option<ImageCache>,
+    blank: Option<Image>,
+    /// Those of files that are not decoded yet.
+    decoding: RefCell<Vec<Image>>,
+}
+
+pub(crate) fn start(app: &mut App, waker: Waker) {
+    let read = ImageCache::new(waker);
+    let blank = read.rgba(1, 1, vec![0; 4]);
+    app[&PICTURES] = Pictures {
+        read: Some(read),
+        blank: Some(blank.clone()),
+        decoding: RefCell::new(vec![blank]),
+    };
+}
+
+/// A picture with nothing on it, for a place that wants one before it is there.
+pub fn blank(app: &App) -> Option<Image> {
+    app[&PICTURES].blank.clone()
+}
+
+/// The picture in these bytes of a file. It is decoded beside the window, which draws it when it is there.
 pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
-    Some(app[&PICTURES].as_ref()?.load(bytes))
+    let pictures = &app[&PICTURES];
+    let image = pictures.read.as_ref()?.load(bytes);
+    if !image.is_ready() {
+        pictures.decoding.borrow_mut().push(image.clone());
+    }
+    Some(image)
+}
+
+/// Whether a picture is there now that was not: it has a size only from then on, so the window lays it out anew.
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    let mut decoding = app[&PICTURES].decoding.borrow_mut();
+    let before = decoding.len();
+    decoding.retain(|image| !image.is_ready());
+    decoding.len() < before
+}
+
+/// Whether every picture is there, for `App::settle_ready`.
+pub fn ready(app: &App) -> bool {
+    app[&PICTURES].decoding.borrow().is_empty()
 }
 
 /// A page with this picture in its middle, as large as it is unless there is less room.
@@ -58,7 +100,7 @@ pub(crate) fn card(fill: Color, size: f32) -> El {
 /// also once the person `chose` a colour.
 pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {
     let favicon = favicon.filter(|_| chose.is_none());
-    let Some((picture, pictures)) = favicon.zip(app[&PICTURES].as_ref()) else {
+    let Some((picture, pictures)) = favicon.zip(app[&PICTURES].read.as_ref()) else {
         let mark = project_mark(name);
         let fill = rune::hex(chose.unwrap_or(mark.color)).unwrap_or(Color::BLACK);
         let font = TextStyle::new(size * LETTERS, 600.0).lh(size);

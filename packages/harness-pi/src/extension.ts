@@ -1,7 +1,13 @@
 import path from "node:path"
 import url from "node:url"
+import util from "node:util"
 
-import type { AgentEndEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
+import type {
+  AgentEndEvent,
+  ExtensionAPI,
+  ExtensionContext,
+  ExtensionUIDialogOptions,
+} from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
@@ -14,6 +20,7 @@ import {
   hookCall,
   hookReport,
   HttpConnector,
+  stateReports,
   withVibest,
   withHeaders,
 } from "@vibest/client/client"
@@ -21,14 +28,20 @@ import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
+import { messageOf } from "@vibest/schema/error"
+import type { Facts, Report } from "@vibest/schema/harness-state"
+import type { Hook } from "@vibest/schema/hook"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Detail, Taken } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import {
   Cause,
   Config,
   Deferred,
   Effect,
   Exit,
+  FiberSet,
   FileSystem,
   Layer,
   Option,
@@ -37,6 +50,7 @@ import {
   Ref,
   Schedule,
   Schema,
+  Scope,
   Stream,
 } from "effect"
 
@@ -53,6 +67,8 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
+
+const decodeAnswer = Schema.decodeUnknownOption(Schema.Struct({ chosen: Schema.NullOr(Schema.String) }))
 
 const vibestMessageOf = (taken: Taken) => ({
   customType: "vibest",
@@ -166,88 +182,310 @@ const interruption = Effect.gen(function* () {
 
 type Interruption = Effect.Success<typeof interruption>
 
-const session = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
+const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
+
+const TERMINAL_COMMANDS = [
+  "settings",
+  "model",
+  "tree",
+  "thinking",
+  "scoped-models",
+  "export",
+  "import",
+  "share",
+  "bug",
+  "copy",
+  "name",
+  "session",
+  "changelog",
+  "hotkeys",
+  "fork",
+  "clone",
+  "trust",
+  "login",
+  "logout",
+  "new",
+  "resume",
+  "reload",
+  "quit",
+]
+
+const turnReports = Effect.fn("turnReports")(function* (
+  sessionId: string,
+  processId: Ref.Ref<string | undefined>,
+  interrupts: Interruption,
+) {
+  const layout = yield* Layout
+  const { bound, initialPending, launchOpen } = interrupts
+  const ordered = yield* Ref.make<ReadonlyArray<number>>([])
+
+  const headersOf = (ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      return yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+    })
+
+  const prompt = (ctx: ExtensionContext, event: Schema.Json) =>
+    Effect.flatMap(headersOf(ctx), (headers) =>
+      hookCall(layout.socket, headers, (client) =>
+        client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: encodeJson(event) }),
+      ),
+    )
+
+  const opens = (exit: Exit.Exit<unknown, unknown>, ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
+
+      if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
+      yield* interrupts.settle(ctx)
+    })
+
+  const accept = (ctx: ExtensionContext, messageIds: ReadonlyArray<number>) =>
+    Effect.gen(function* () {
+      yield* interrupts.initial
+      yield* Ref.set(launchOpen, false)
+      yield* Ref.set(initialPending, undefined)
+      yield* Ref.set(bound, undefined)
+      yield* opens(yield* prompt(ctx, { type: "accepted", messageIds }), ctx)
+    })
+
+  const end = (ctx: ExtensionContext, event: Schema.JsonObject) =>
+    Effect.gen(function* () {
+      yield* Ref.set(initialPending, undefined)
+      yield* interrupts.ended
+      const executionId = yield* Ref.getAndSet(bound, undefined)
+      const headers = yield* headersOf(ctx)
+
+      const payload = encodeJson({
+        type: "execution.end",
+        ...event,
+        ...(executionId !== undefined && { executionId }),
+      })
+
+      yield* hookReport(layout.socket, headers, (client) =>
+        client["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload }),
+      )
+    })
+
+  return { ordered, headersOf, prompt, opens, accept, end }
+})
+
+type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
+
+const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
+  const pi = yield* Pi
+  const layout = yield* Layout
+  const state = yield* stateReports(layout.socket, "pi")
+
+  const factsOf = (ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      const { model } = ctx
+      const usage = ctx.getContextUsage()
+      const commands = yield* pi.commands
+
+      const measured = usage?.tokens ?? null
+
+      const facts: Facts = {
+        ...(model !== undefined && {
+          model: {
+            providerId: model.provider,
+            id: model.id,
+            variant: model.reasoning === true ? (ctx.thinkingLevel ?? null) : null,
+          },
+        }),
+        usage: usage === undefined || measured === null ? null : { window: { measured, limit: usage.contextWindow } },
+        commands: [
+          COMPACT,
+          ...commands.map(({ name, description, source }) => ({
+            name,
+            description: description ?? "",
+            terminal: source === "extension",
+          })),
+          ...TERMINAL_COMMANDS.map((name) => ({ name, description: "", terminal: true })),
+        ],
+      }
+
+      return facts
+    }).pipe(Effect.catchCause(() => Effect.succeed<Facts>({})))
+
+  const report = (ctx: ExtensionContext, switched?: Report["switched"]) =>
+    ctx.mode === "tui" ? state.report(factsOf(ctx), turns.headersOf(ctx), switched) : Effect.void
+
+  const connected = (ctx: ExtensionContext) => Effect.andThen(state.renew, report(ctx))
+
+  const compact = (ctx: ExtensionContext, instructions: string) =>
+    Effect.callback<void, Error>((resume) =>
+      ctx.compact({
+        ...(instructions !== "" && { customInstructions: instructions }),
+        onComplete: () => resume(Effect.void),
+        onError: (error) => resume(Effect.fail(error)),
+      }),
+    )
+
+  const changeModel = ({ model: choice, variant }: SessionModel.Switch, ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      const model = choice === null ? ctx.model : ctx.modelRegistry.find(choice.providerId ?? "", choice.id)
+
+      if (model === undefined) return yield* Effect.fail(`Pi has no model ${choice?.id ?? ""}`)
+
+      if (choice !== null && !(yield* pi.setModel(model)))
+        return yield* Effect.fail(`Pi is not signed in to ${model.provider}`)
+
+      if (variant === null) return
+      const before = yield* pi.thinkingLevel
+      yield* pi.setThinkingLevel(variant)
+
+      if ((yield* pi.thinkingLevel) === variant) return
+      yield* pi.setThinkingLevel(before)
+
+      return yield* Effect.fail(`${model.id} has no effort ${variant}`)
+    })
+
+  const switchModel = (order: SessionModel.Switch, ctx: ExtensionContext) =>
+    changeModel(order, ctx).pipe(
+      Effect.matchCause({ onSuccess: () => null, onFailure: (cause) => messageOf(Cause.squash(cause)) }),
+      Effect.flatMap((failure) => report(ctx, { switchId: order.switchId, failure })),
+    )
+
+  const command = (
+    { messageIds }: Pick<Taken, "messageIds">,
+    { name, text }: NonNullable<Taken["command"]>,
+    ctx: ExtensionContext,
+  ) =>
+    Effect.gen(function* () {
+      if (name !== COMPACT.name) {
+        yield* Ref.set(turns.ordered, messageIds)
+
+        return yield* pi.sendUserMessage(`/${name} ${text}`.trim(), {
+          expandPromptTemplates: true,
+          deliverAs: "followUp",
+        })
+      }
+
+      yield* turns.accept(ctx, messageIds)
+
+      const failure = yield* compact(ctx, text).pipe(
+        Effect.matchCause({ onSuccess: () => undefined, onFailure: (cause) => messageOf(Cause.squash(cause)) }),
+      )
+
+      yield* turns.end(ctx, { own: true, reply: "", ...(failure !== undefined && { failure }) })
+    })
+
+  yield* pi.handle("model_select", (_e, ctx) => report(ctx))
+  yield* pi.handle("thinking_level_select", (_e, ctx) => report(ctx))
+  yield* pi.handle("session_compact", (_e, ctx) => report(ctx))
+  yield* pi.handle("agent_settled", (_e, ctx) => report(ctx))
+
+  return { connected, switchModel, command }
+})
+
+type Chatting = Effect.Success<ReturnType<typeof chatting>>
+
+const session = (interrupts: Interruption, turns: TurnReports): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      const layout = yield* Layout
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
-      const { initialPending, bound } = interrupts
-
-      const prompt = (headers: Effect.Success<ReturnType<typeof piHeaders>>, event: string) =>
-        hookCall(layout.socket, headers, (client) =>
-          client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: event }),
-        )
 
       yield* pi.handle("session_start", (_e, ctx) => Ref.set(root, ctx.mode === "tui"))
+
+      const compaction = (running: boolean, ctx: ExtensionContext) =>
+        Effect.gen(function* () {
+          if (yield* Ref.get(root)) yield* turns.prompt(ctx, { type: "compaction", running })
+        })
+
+      yield* pi.handle("session_before_compact", (_e, ctx) => compaction(true, ctx))
+      yield* pi.handle("session_compact", (_e, ctx) => compaction(false, ctx))
+      yield* pi.handle("session_compact_failed", (_e, ctx) => compaction(false, ctx))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
       yield* pi.handle("message_start", (e, ctx) =>
         Effect.gen(function* () {
           yield* interrupts.settle(ctx)
           const message = e.message
 
+          if (message.role === "user") {
+            const messageIds = yield* Ref.getAndSet(turns.ordered, [])
+
+            return messageIds.length === 0 ? undefined : yield* turns.accept(ctx, messageIds)
+          }
+
           if (message.role !== "custom" || message.customType !== "vibest") return
           const details = decodeVibestDetails(message.details)
 
-          if (Option.isNone(details)) return
-          yield* interrupts.initial
-          yield* Ref.set(interrupts.launchOpen, false)
-          yield* Ref.set(initialPending, undefined)
-          yield* Ref.set(bound, undefined)
-          const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
-          const exit = yield* prompt(headers, encodeJson({ type: "accepted", messageIds: details.value.ids }))
-          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
-
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
-          yield* interrupts.settle(ctx)
+          if (Option.isSome(details)) yield* turns.accept(ctx, details.value.ids)
         }),
       )
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
-          if (e.source === "extension" || e.text.trim() === "") return
+          if (e.text.trim() === "" || e.source === "extension") return
+          yield* Ref.set(turns.ordered, [])
           const initial = yield* interrupts.initial
-          const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
           if (initial !== undefined) {
-            const event = encodeJson({ type: "accepted", executionId: initial })
-            yield* prompt(headers, event)
+            yield* turns.prompt(ctx, { type: "accepted", executionId: initial })
 
             return
           }
 
-          yield* Ref.set(bound, undefined)
-          const event = encodeJson({ type: "input", text: e.text })
-          const exit = yield* prompt(headers, event)
+          yield* Ref.set(interrupts.bound, undefined)
+          const exit = yield* turns.prompt(ctx, { type: "input", text: e.text })
           yield* interrupts.reported(exit)
-          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
-
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
-
-          yield* interrupts.settle(ctx)
+          yield* turns.opens(exit, ctx)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
         Effect.gen(function* () {
           if (!(yield* Ref.get(root)) || !ctx.isIdle()) return
           const { text, error } = yield* Ref.get(reply)
-          yield* Ref.set(initialPending, undefined)
-          yield* interrupts.ended
-          const executionId = yield* Ref.getAndSet(bound, undefined)
-          const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
-          const event = encodeJson({
-            type: "execution.end",
+          yield* turns.end(ctx, {
             reply: text,
             ...(e.aborted ? { interrupted: true } : error !== "" && { failure: error }),
-            ...(executionId !== undefined && { executionId }),
           })
-
-          yield* hookReport(layout.socket, headers, (client) =>
-            client["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: event }),
-          )
         }),
       )
+    }),
+  )
+
+const partsOf = (message: AgentMessage): Hook.LiveInput["parts"] =>
+  message.role === "assistant"
+    ? message.content.flatMap((part): Hook.LiveInput["parts"] => {
+        if (part.type === "text") return [{ type: "text", text: part.text }]
+
+        return part.type === "thinking" ? [{ type: "reasoning", text: "" }] : []
+      })
+    : []
+
+const writing = (sessionId: string): Role =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const pi = yield* Pi
+      const layout = yield* Layout
+      const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
+
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
+                ),
+                headers,
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      yield* pi.handle("message_update", (e, ctx) =>
+        Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
+      )
+      yield* pi.handle("tool_execution_start", () => Effect.sync(live.clear))
+      yield* pi.handle("turn_end", () => Effect.sync(live.clear))
+      yield* pi.handle("agent_settled", () => Effect.sync(live.clear))
     }),
   )
 
@@ -351,10 +589,105 @@ const terminal = (sessionId: string): Role =>
     }),
   )
 
-const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
+interface Dialog {
+  readonly title: string
+  readonly message?: string
+  readonly options: ReadonlyArray<string>
+}
+
+const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const scope = yield* Effect.scope
+      const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
+      const plain = util.stripVTControlCharacters
+
+      const answered = (ctx: ExtensionContext, { title, message, options }: Dialog) =>
+        Effect.gen(function* () {
+          const who = claimOf(sessionId, ctx, yield* Ref.get(processId))
+
+          const payload = encodeJson({
+            title: plain(title),
+            ...(message !== undefined && { message: plain(message) }),
+            options: options.map(plain),
+          })
+
+          const answer = yield* withVibest(who, (client) =>
+            client["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload }),
+          )
+
+          return yield* Option.match(decodeAnswer(answer), {
+            onNone: () => Effect.never,
+            onSome: ({ chosen }) => Effect.succeed(chosen ?? undefined),
+          })
+        }).pipe(
+          Effect.retry({
+            while: (e) =>
+              Predicate.isTagged(e, "ServerUnavailable") ||
+              Predicate.isTagged(e, "ServerStopping") ||
+              Predicate.isTagged(e, "HttpClientError"),
+            schedule: Schedule.spaced("1 second"),
+          }),
+          Effect.catch(() => Effect.never),
+        )
+
+      const firstOf = <A>(
+        opts: ExtensionUIDialogOptions | undefined,
+        shown: (opts: ExtensionUIDialogOptions) => Promise<A>,
+        outside: Effect.Effect<A, never, ClientServices>,
+      ) =>
+        run(
+          Effect.raceFirst(
+            Effect.promise((signal) =>
+              shown({ ...opts, signal: opts?.signal ? AbortSignal.any([opts.signal, signal]) : signal }),
+            ),
+            outside,
+          ),
+        )
+
+      yield* pi.handle("session_start", (_e, ctx) => {
+        if (ctx.mode !== "tui") return Effect.void
+        const ui = ctx.ui
+        const { select, confirm, input } = ui
+
+        const both: Pick<typeof ui, "select" | "confirm" | "input"> = {
+          select: (title, options, opts) =>
+            firstOf(
+              opts,
+              (own) => select(title, options, own),
+              Effect.map(answered(ctx, { title, options }), (chosen) =>
+                options.find((option) => plain(option) === chosen),
+              ),
+            ),
+          confirm: (title, message, opts) =>
+            firstOf(
+              opts,
+              (own) => confirm(title, message, own),
+              Effect.map(answered(ctx, { title, message, options: ["Yes", "No"] }), (chosen) => chosen === "Yes"),
+            ),
+          input: (title, placeholder, opts) =>
+            firstOf(opts, (own) => input(title, placeholder, own), answered(ctx, { title, options: [] })),
+        }
+
+        return Effect.acquireRelease(
+          Effect.sync(() => void Object.assign(ui, both)),
+          () => Effect.sync(() => void Object.assign(ui, { select, confirm, input })),
+        ).pipe(Scope.provide(scope))
+      })
+    }),
+  )
+
+const inbox = (
+  sessionId: string,
+  processId: Ref.Ref<string | undefined>,
+  interrupts: Interruption,
+  chat: Chatting,
+): Role =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const pi = yield* Pi
+      const scope = yield* Effect.scope
       const started = yield* Deferred.make<ExtensionContext>()
       yield* pi.handle("session_start", (_e, ctx) =>
         ctx.mode === "tui" ? Deferred.succeed(started, ctx).pipe(Effect.asVoid) : Effect.void,
@@ -372,6 +705,10 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
           )
 
           if (taken === undefined) return
+
+          if (taken.command !== undefined)
+            return yield* chat.command(taken, taken.command, ctx).pipe(Effect.forkIn(scope))
+
           yield* pi.sendMessage(vibestMessageOf(taken), turn ? { deliverAs: "steer" } : { triggerTurn: true })
         }).pipe(Effect.ignore)
 
@@ -381,10 +718,19 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
         Effect.flatMap(identity(ctx), (who) =>
           withVibest(who, (client) =>
             client["server.inbox"]["inbox.subscribe"]().pipe(
+              Effect.tap(() => chat.connected(ctx)),
               Effect.flatMap((stream) =>
-                Stream.runForEach(stream, (signal) =>
-                  signal.type === "interrupt" ? interrupts.interrupt(signal.executionId, ctx) : takeNext(ctx),
-                ),
+                Stream.runForEach(stream, (signal) => {
+                  switch (signal.type) {
+                    case "interrupt":
+                      return interrupts.interrupt(signal.executionId, ctx)
+                    case "wake":
+                      return Effect.andThen(
+                        signal.switchModel === undefined ? Effect.void : chat.switchModel(signal.switchModel, ctx),
+                        takeNext(ctx),
+                      )
+                  }
+                }),
               ),
               Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
             ),
@@ -462,13 +808,18 @@ export const extension = Layer.unwrap(
     if (!sessionId) return Layer.empty
     const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS_ID"))))
     const interrupts = yield* interruption
+    const turns = yield* turnReports(sessionId, processId, interrupts)
+    const chat = yield* chatting(turns)
     const guard: Role = Layer.merge(Layer.effectDiscard(guarded(sessionId)), ready(sessionId, processId, interrupts))
 
     return terminal(sessionId).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(session(sessionId, processId, interrupts), inbox(sessionId, processId, interrupts)).pipe(
-          Layer.provideMerge(guard),
-        ),
+        Layer.mergeAll(
+          writing(sessionId),
+          session(interrupts, turns),
+          inbox(sessionId, processId, interrupts, chat),
+          asking(sessionId, processId),
+        ).pipe(Layer.provideMerge(guard)),
       ),
     )
   }),

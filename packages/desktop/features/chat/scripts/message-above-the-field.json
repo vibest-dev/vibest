@@ -1,15 +1,16 @@
 {
   "fixture": "../state/fixtures/machines.json",
   "answers": {
-    "GET /api/experimental/session/ses_000000000001FixtureFixture/transcript": {
-      "messages": [],
-      "turns": [],
-      "waiting": [],
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/message": {
+      "data": [],
       "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/inbox": {
+      "data": [],
+      "cursor": {}
     },
     "POST /api/session/ses_000000000001FixtureFixture/interrupt": {
       "sessionId": "ses_000000000001FixtureFixture"

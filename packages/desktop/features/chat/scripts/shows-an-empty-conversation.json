@@ -2,19 +2,20 @@
   "fixture": "crates/state/fixtures/chat.json",
   "scene": "chat",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [],
-      "turns": [],
-      "waiting": [],
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [],
       "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
     }
   },
   "after": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
       {
         "type": "session.status",
         "data": {
@@ -40,6 +41,7 @@
   ],
   "expect": [
     "any(.elements[]; (.text // \"\") | contains(\"Fix the retry test\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))"
+    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))",
+    "all(.elements[]; .key // \"\" | startswith(\"chat-context-\") | not)"
   ]
 }

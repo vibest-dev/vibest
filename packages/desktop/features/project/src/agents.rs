@@ -11,7 +11,7 @@ use vibest_client::settings::Helpers;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{STORE, Store, pane_of};
 use vibest_kernel::{App, Slot};
-use vibest_state::agent_tree::{AgentFolds, AgentRow, Earlier, agent_tree};
+use vibest_state::agent_tree::{AgentFolds, AgentRow, Earlier, agent_tree, need_you};
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
@@ -266,13 +266,7 @@ fn folded_words(row: &AgentRow, p: &Palette) -> Vec<El> {
         1 => "1 agent".to_string(),
         count => format!("{count} agents"),
     };
-    let waiting = (row.waiting > 0).then(|| {
-        let waiting = match row.waiting {
-            1 => "1 needs you".to_string(),
-            count => format!("{count} need you"),
-        };
-        text(waiting).font(TEXT_XS).color(p.blocked)
-    });
+    let waiting = (row.waiting > 0).then(|| text(need_you(row.waiting)).font(TEXT_XS).color(p.blocked));
     let under = text(under).font(TEXT_XS).color(p.dim);
     [under].into_iter().chain(waiting).collect()
 }

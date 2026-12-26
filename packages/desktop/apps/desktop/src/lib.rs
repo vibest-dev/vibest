@@ -21,7 +21,7 @@ use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::style::{BAR_PAD, EDGE, SIZE_BAR};
-use vibest_ui::{look, stories};
+use vibest_ui::{look, stories, tile};
 
 const TITLEBAR: f32 = EDGE * 2. + BAR_PAD + SIZE_BAR;
 const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
@@ -35,8 +35,9 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_files::register,
     vibest_feature_pulls::register,
     vibest_feature_panes::register,
-    vibest_feature_chat::register,
     shell::register,
+    // After the shell takes what is new, so that a conversation has it in the same frame.
+    vibest_feature_chat::register,
     finder::register,
     hub::register,
     settings::register,
@@ -90,9 +91,13 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        // While an agent writes, new words fade in without a pause, which would draw the window at the full rate.
+        .reveal_fps(30.0)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
-        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
+        .settle_ready(Duration::from_secs(5), |app| {
+            terminal::panes::ready(app) && tile::ready(app)
+        })
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

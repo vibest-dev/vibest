@@ -5,7 +5,7 @@ import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, type Schema } from "effect"
 
-import { agy as agyWith, agyModels, agyStopped } from "../src/agy.ts"
+import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
@@ -382,6 +382,18 @@ describe("HarnessAdapter", () => {
     assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))
   })
 
+  it("agy's screen shows a plan that waits; not while the plan is open for review, nor without one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts                    Gemini 4 Neon · high"]
+    const plan = "                                    1 artifact · /artifact to review"
+
+    assert.isTrue(agyPlanWaits(["  Here is the plan.", plan, ...box].join("\n")))
+    assert.isFalse(agyPlanWaits(["  Here is the plan.", ...box].join("\n")))
+    assert.isFalse(
+      agyPlanWaits(["  Here is the plan.", plan, rule, "Action required (1 left)", "y/n Approve/reject"].join("\n")),
+    )
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",
@@ -511,7 +523,13 @@ describe("harness output", () => {
               displayName: "Default (recommended)",
               description: "Opus 5.5",
             },
-            { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "complex work" },
+            {
+              value: "opus",
+              resolvedModel: "claude-opus-5-5",
+              displayName: "Opus 5.5",
+              description: "complex work",
+              supportedEffortLevels: ["low", "high"],
+            },
             { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "routine" },
           ],
         },
@@ -526,8 +544,22 @@ describe("harness output", () => {
 
     const hook = j({ type: "system", subtype: "hook_started" })
     assert.deepStrictEqual(claudeModels([hook, claudeList, claudeApplied("claude-sonnet-5-5")]), [
-      { model: "opus", name: "Opus 5.5", description: "complex work", default: false },
-      { model: "sonnet", name: "Sonnet 5.5", description: "routine", default: true },
+      {
+        model: "opus",
+        name: "Opus 5.5",
+        description: "complex work",
+        default: false,
+        resolved: "claude-opus-5-5",
+        efforts: ["low", "high"],
+      },
+      {
+        model: "sonnet",
+        name: "Sonnet 5.5",
+        description: "routine",
+        default: true,
+        resolved: "claude-sonnet-5-5",
+        efforts: undefined,
+      },
     ])
     assert.deepStrictEqual(claudeModels([claudeList, claudeApplied("grok-4.6")])?.at(-1), {
       model: "grok-4.6",
@@ -543,7 +575,15 @@ describe("harness output", () => {
       data: {
         models: [
           { provider: "xai", id: "grok-4.3", name: "Grok 4.3", contextWindow: 1000000, maxTokens: 30000, cost: {} },
-          { provider: "zai", id: "glm-5.3", name: "GLM 5.3", contextWindow: 272000, maxTokens: 16384 },
+          {
+            provider: "zai",
+            id: "glm-5.3",
+            name: "GLM 5.3",
+            contextWindow: 272000,
+            maxTokens: 16384,
+            reasoning: true,
+            thinkingLevelMap: { minimal: null, xhigh: "max" },
+          },
         ],
       },
     })
@@ -570,6 +610,7 @@ describe("harness output", () => {
         name: "GLM 5.3",
         description: "272000 context, 16384 max output tokens",
         default: true,
+        efforts: ["off", "low", "medium", "high", "xhigh"],
       },
     ])
     assert.isUndefined(piModels([piList]))

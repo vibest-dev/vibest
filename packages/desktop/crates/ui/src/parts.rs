@@ -178,6 +178,8 @@ pub fn working_mark(p: &Palette) -> El {
                 still: 0.6,
                 fps: STEPS_A_SECOND,
             })
+            // Rune moves it without drawing the window only when no screen reader is told of it.
+            .a11y_hidden()
     };
     el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
 }

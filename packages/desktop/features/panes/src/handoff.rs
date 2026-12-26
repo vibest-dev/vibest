@@ -75,7 +75,7 @@ fn list(app: &mut App, destination: Destination) {
     let harness = destination.harness.clone();
     let job = store
         .work()
-        .start(async move { client.harness_models(&to, &harness).await });
+        .start(async move { client.harness_models(&to, &harness, None).await });
     app[&PICKER] = Some(Page::Models(picker, destination, job));
 }
 

@@ -1,6 +1,7 @@
 import { Forbidden, messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
+import { pageOf, type PageRequest } from "@vibest/schema/page"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { SessionEvent } from "@vibest/schema/session-event"
@@ -39,7 +40,7 @@ import { needsOf } from "../session/infos.ts"
 import { unwrapped } from "../session/replies.ts"
 import { requireSession, SessionStore } from "../session/store.ts"
 import { WorkflowScript } from "./script.ts"
-import type { End, KeyedStep, RunningStep, RunRow } from "./sql.ts"
+import type { End, KeyedStep, ListedStep, RunningStep, RunRow } from "./sql.ts"
 import { WorkflowStore } from "./store.ts"
 import { endMessage, type Options, optionsOf, type Task, taskOf, taskText, titleOf } from "./task.ts"
 
@@ -172,12 +173,8 @@ export const make = Effect.gen(function* () {
     },
   )
 
-  const get = Effect.fn("WorkflowEngine.get")(function* (id: string) {
-    const run = yield* store.run(id)
-
-    if (run === undefined) return yield* new Workflow.WorkflowRunNotFound({ workflowRunId: id })
-
-    return {
+  const view = (run: RunRow, steps: ReadonlyArray<ListedStep>) =>
+    ({
       workflowRunId: run.id,
       creatorSessionId: run.creatorSessionId,
       title: titleOf(run.code),
@@ -185,7 +182,7 @@ export const make = Effect.gen(function* () {
       ...endOf(run),
       createdAt: run.timeCreated,
       updatedAt: run.timeUpdated,
-      steps: (yield* store.steps(id)).map((step) => ({
+      steps: steps.map((step) => ({
         workflowStepId: step.id,
         ...(step.sessionId !== null && { sessionId: step.sessionId }),
         ...(step.title !== null && { title: step.title }),
@@ -195,7 +192,25 @@ export const make = Effect.gen(function* () {
         createdAt: step.timeCreated,
         updatedAt: step.timeUpdated,
       })),
-    } satisfies Workflow.Run
+    }) satisfies Workflow.Run
+
+  const get = Effect.fn("WorkflowEngine.get")(function* (id: string) {
+    const run = yield* store.run(id)
+
+    if (run === undefined) return yield* new Workflow.WorkflowRunNotFound({ workflowRunId: id })
+
+    return view(run, yield* store.steps(id))
+  })
+
+  const list = Effect.fn("WorkflowEngine.list")(function* (creator: SessionId, { limit, after }: PageRequest) {
+    const before = after === undefined ? undefined : String(after[0])
+    const page = pageOf(yield* store.runsOf(creator, before, limit + 1), limit, (run) => [run.id])
+
+    const data = yield* Effect.forEach(page.data, (run) =>
+      Effect.map(store.listedSteps(run.id), (steps) => view(run, steps)),
+    )
+
+    return { ...page, data }
   })
 
   const dismiss = Effect.fnUntraced(function* (id: string) {
@@ -455,7 +470,7 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.forEach(yield* store.runningRuns, (run) => go(run.id))
 
-  return { run, get, stop }
+  return { run, get, list, stop }
 })
 
 export type Interface = Effect.Success<typeof make>

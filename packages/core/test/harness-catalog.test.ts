@@ -214,6 +214,24 @@ describe("harness availability and models", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
+  it.effect("a model has the name and the efforts the running harness gives it, and its id until then", () => {
+    const listed = Effect.flatMap(Harness.Service, (harness) => harness.models("quick", "zai")).pipe(
+      Effect.map((listing) => listing.models.map(({ name, efforts }) => [name, efforts])),
+    )
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      const known = { providerId: "zai", id: "quick-model", variants: ["low"] }
+      assert.deepStrictEqual(yield* listed, [["quick-model", undefined]])
+
+      yield* harness.setVariants("quick", [{ ...known, name: "Quick Model" }])
+      assert.deepStrictEqual(yield* listed, [["Quick Model", ["low"]]])
+
+      yield* harness.setVariants("quick", [{ ...known, name: "" }])
+      assert.deepStrictEqual(yield* listed, [["quick-model", ["low"]]])
+    }).pipe(Effect.provide(world().layer))
+  })
+
   it.effect(
     "lists again at once when the binary is replaced: the read that sees it announces the row as pending, the end of the listing announces it again",
     () => {

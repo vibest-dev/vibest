@@ -58,6 +58,6 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Work on I-1: Issue 1\\nAsk me first.\")",
-    "any(.elements[]; .key == \"start-send\")"
+    "any(.elements[]; .key == \"start-button-h/cards\")"
   ]
 }

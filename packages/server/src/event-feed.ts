@@ -7,15 +7,20 @@ import {
   RuntimeChanged,
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
 import { RunCoordinator } from "@vibest/core/session/run-coordinator"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
+import { Form } from "@vibest/schema/form"
+import { Permission } from "@vibest/schema/permission"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -31,11 +36,11 @@ export const SUBSCRIBER_BUDGET = 2 * 1024 * 1024
 const followed = [
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
   ProjectChanged,
   HarnessChanged,
   RuntimeChanged,
-  Session.Event.TranscriptChanged,
-  Session.Event.RequestChanged,
+  ...EventStream.ConversationEvents,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,
   ProjectEvent.AttentionOpened,
@@ -59,14 +64,35 @@ interface Subscriber {
   readonly queue: Queue.Queue<string, EventDeliveryFailed>
   readonly types: ReadonlySet<string> | undefined
   readonly project: string | undefined
+  readonly sessionId: string | undefined
   queued: number
 }
 
+const PERSONS: ReadonlySet<string> = new Set([
+  Permission.Event.Asked.type,
+  Form.Event.Created.type,
+  Form.Event.Replied.type,
+])
+
+const WRITING = [
+  Session.Event.TextStarted.type,
+  Session.Event.TextDelta.type,
+  Session.Event.TextEnded.type,
+  Session.Event.ReasoningStarted.type,
+  Session.Event.ReasoningEnded.type,
+]
+
 const selected = (subscriber: Subscriber, type: string) => subscriber.types === undefined || subscriber.types.has(type)
+
+const receives = (subscriber: Subscriber, item: EventStream.Item) =>
+  selected(subscriber, item.type) &&
+  (subscriber.project === undefined || !PERSONS.has(item.type)) &&
+  (subscriber.sessionId === undefined || subscriber.sessionId === EventStream.sessionOf(item))
 
 export interface SubscribeInput {
   readonly types?: ReadonlyArray<string> | undefined
   readonly project?: string | undefined
+  readonly sessionId?: Session.Id | undefined
 }
 
 export interface Interface {
@@ -85,6 +111,8 @@ export const layer = Layer.effect(
     const self = yield* Identity.Service
     const listing = yield* Listing.Service
     const sessionStore = yield* SessionStore.Service
+    const writing = yield* SessionWriting.Service
+    const transcript = yield* Transcript.Service
     const subscribers = new Set<Subscriber>()
     const nextId = yield* identifierSequence("ascending")
 
@@ -109,6 +137,8 @@ export const layer = Layer.effect(
     const ofSession = (sessionId: string) => Effect.map(sessionStore.projectOfSession(sessionId), (p) => p ?? "")
 
     const projectOfItem = (row: EventStream.Item): Effect.Effect<string | null> => {
+      if (EventStream.isConversation(row)) return ofSession(row.data.sessionId)
+
       switch (row.type) {
         case "project.updated":
           return Effect.succeed(row.data.project.projectId)
@@ -119,9 +149,6 @@ export const layer = Layer.effect(
           return Effect.succeed(row.data.session.projectId)
         case "session.status":
           return ofSession(row.data.status.sessionId)
-        case "session.transcript.changed":
-        case "session.request.changed":
-          return ofSession(row.data.sessionId)
         case "issue.updated":
           return Effect.succeed(row.data.issue.projectId)
         case "attention.updated":
@@ -146,32 +173,22 @@ export const layer = Layer.effect(
       }
     }
 
-    const deliver = (type: string, row: EventStream.Item, project: Effect.Effect<string | null>) =>
+    const deliver = (row: EventStream.Item, project: Effect.Effect<string | null>) =>
       Effect.gen(function* () {
-        const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, type))
+        const receivers = Array.from(subscribers).filter((subscriber) => receives(subscriber, row))
+
+        if (receivers.length === 0) return
         const owner = receivers.some((subscriber) => subscriber.project !== undefined) ? yield* project : null
-
-        for (const subscriber of receivers)
-          if (subscriber.project === undefined || owner === null || owner === subscriber.project)
-            offer(subscriber, frame(row))
-      })
-
-    const publish = (row: EventStream.Item) => deliver(row.type, row, projectOfItem(row))
-
-    const publishFact = (event: PublicDurableEvent) =>
-      Effect.gen(function* () {
-        const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, event.type))
-
-        const owner = receivers.some((subscriber) => subscriber.project !== undefined)
-          ? yield* projectOfFact(event)
-          : null
-
-        const text = frame(EventStream.fact(event, self.id))
+        const text = frame(row)
 
         for (const subscriber of receivers)
           if (subscriber.project === undefined || owner === null || owner === subscriber.project)
             offer(subscriber, text)
       })
+
+    const publish = (row: EventStream.Item) => deliver(row, projectOfItem(row))
+
+    const publishFact = (event: PublicDurableEvent) => deliver(EventStream.fact(event, self.id), projectOfFact(event))
 
     const failAll = (message: string) =>
       Effect.sync(() => {
@@ -232,6 +249,7 @@ export const layer = Layer.effect(
             queue,
             types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             project: input.project,
+            sessionId: input.sessionId,
             queued: 0,
           })),
           (subscriber) =>
@@ -246,6 +264,17 @@ export const layer = Layer.effect(
           subscribers.add(subscriber)
         })
 
+        if (input.sessionId !== undefined && input.project === undefined)
+          yield* Stream.merge(
+            WRITING.some((type) => selected(subscriber, type)) ? writing.watch(input.sessionId) : Stream.empty,
+            selected(subscriber, Session.Event.MessageUpdated.type) ? transcript.watch(input.sessionId) : Stream.empty,
+          ).pipe(
+            Stream.filter(({ type }) => selected(subscriber, type)),
+            Stream.mapEffect(item),
+            Stream.runForEach((row) => Effect.sync(() => offer(subscriber, frame(row)))),
+            Effect.forkScoped,
+          )
+
         return Stream.fromQueue(subscriber.queue).pipe(
           Stream.tap((text) => Effect.sync(() => (subscriber.queued -= text.length))),
         )
@@ -258,5 +287,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, PlatformNode.secureRandom],
+  deps: [
+    Bus.node,
+    Identity.node,
+    Listing.node,
+    SessionStore.node,
+    SessionWriting.node,
+    Transcript.node,
+    PlatformNode.secureRandom,
+  ],
 })

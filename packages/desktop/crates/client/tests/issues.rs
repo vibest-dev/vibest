@@ -65,53 +65,6 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 }
 
 #[tokio::test]
-async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
-    until(&woken, || {
-        store.poll();
-        store.project().is_some_and(|project| !project.issues.is_empty())
-    })
-    .await;
-    let issue = store.project().unwrap().issues[0].clone();
-    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
-    vibestd.data().answers.insert(change.clone(), json!(issue));
-    // The new session is one that is listed already.
-    let started = store.group().unwrap().tops[1].id().to_string();
-    let launched = json!({
-        "sessionId": started,
-        "projectId": issue.project_id,
-        "runtime": "hc",
-        "terminal": { "address": "t99" },
-        "location": "t99",
-        "attach": null,
-    });
-    vibestd
-        .data()
-        .answers
-        .insert("POST /api/session/launch".into(), launched);
-    let at = IssueRef::of(&store.project().unwrap().member.place.environment_id, &issue);
-    store.open_start_with("I-1 Cut the film".into(), "Work on it".into(), Some(at));
-    let task = store.take_task().unwrap();
-    assert_eq!(task.words, "Work on it");
-    let on = store.start().unwrap().environment_id.clone();
-    let job = store.launch("h/cards", &on, "pi", "Work on it", Some(task));
-    until(&woken, || {
-        store.poll();
-        !vibestd.asked(&change).is_empty()
-    })
-    .await;
-    assert!(job.is_some());
-    assert_eq!(store.tab().map(TabEntry::label), Some("I-1 Cut the film"));
-    let session = json!({ "environmentId": on, "sessionId": started });
-    assert_eq!(
-        vibestd.asked(&change)[0].body,
-        Some(json!({ "addSessions": [session] }))
-    );
-}
-
-#[tokio::test]
 async fn a_new_issue_has_its_title_and_opens_its_page() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;

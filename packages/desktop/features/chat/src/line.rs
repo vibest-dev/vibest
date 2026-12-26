@@ -5,8 +5,8 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown};
+use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -18,23 +18,20 @@ use vibest_ui::feedback::{copies, copy_button, last_copied};
 use vibest_ui::icons;
 use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
 use vibest_ui::style::{
-    CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, markdown_look,
+    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
+    LIST_ROW_ROUNDED, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
+    TEXT_SM_PROSE, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{Page, head_key, toggle};
-use crate::rows::{Line, Row, count};
+use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
-/// The words of a conversation, which stand further apart than those of the interface.
-pub const WORDS: TextStyle = TEXT_SM.lh(22.0);
-/// Code and output.
-pub const SOURCE: TextStyle = CODE.lh(20.0);
-/// The height of a line that opens.
-const STRIP: f32 = 28.0;
 /// How far what belongs to a line stands under it.
 pub const INSIDE: f32 = 22.0;
+/// The most room that takes before it scrolls, so that it fits under its line in a window.
+const OPENED_MAX: f32 = 320.0;
 /// The person's message takes at most this part of the column.
 const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
@@ -44,14 +41,16 @@ const OTHER_LINES: usize = 6;
 const ON_ITS_WAY: f32 = 0.6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
-const HARNESS_TILE: f32 = 18.0;
+/// The seconds in which a word comes in.
+const REVEAL: f32 = 0.18;
 
 /// What the lines of a page are drawn with.
 pub struct Drawing<'a> {
     pub app: &'a App,
     pub pane: &'a str,
     pub page: &'a Page,
-    /// The width of the column.
+    /// The width of the column. A line has its inset more on each side, where that of a line that opens shows under the
+    /// pointer: its icon begins where the words of the others do.
     pub width: f32,
     pub k: &'a Rc<Kit>,
     pub p: &'a Palette,
@@ -75,12 +74,16 @@ impl Drawing<'_> {
         self.page.open.contains(key)
     }
 
-    pub fn line(&self, line: &Row) -> El {
+    /// A line of the page; whether it is the last one of an agent that works.
+    pub fn line(&self, line: &Row, is_last: bool) -> El {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
-            Line::Item(item, is_last) => self.item(key, item, *is_last),
+            Line::Item(item) => self.item(key, item, is_last),
+            Line::Writes(text) => self.words(key, key, text, true),
+            Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
+            Line::Pictures { fold, groups, files } => self.small_pictures(fold, groups, files),
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;
@@ -89,16 +92,21 @@ impl Drawing<'_> {
                 let why = text(why.as_str())
                     .font(TEXT_SM)
                     .color(p.muted_foreground)
-                    .wrap()
+                    .wrap_anywhere()
                     .selectable(true);
-                let failed = card(p).w_full().py(INLINE_GAP).border(1.0, p.blocked);
+                let failed = card(p)
+                    .radius(CARD_ROUNDED)
+                    .w_full()
+                    .py(INLINE_GAP)
+                    .border(BORDER_LINE, p.blocked);
                 let failed = failed.child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
                 col()
                     .w_full()
+                    .px(CONTROL_INSET_X)
                     .py(INLINE_GAP_TIGHT)
                     .child(failed.child(why).children(recovery))
             }
-            Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_deref()),
+            Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
             Line::Now(now) => self.now(*now),
         };
         match line.is_inside {
@@ -119,31 +127,46 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { text, .. } => {
-                let words = markdown(self.app, self.pane, key, text, p.foreground, self.k);
-                col().w_full().py(EDGE).child(words)
-            }
-            Item::Reasoning { part, .. } => {
-                let words = if is_last { "Thinking…" } else { "Thought" };
-                let strip = Strip {
-                    key,
-                    glyph: &icons::LIGHTBULB,
-                    is_running: is_last,
-                    name: words.into(),
-                    words: text(words).font(TEXT_SM).color(p.muted_foreground),
-                    end: None,
-                    opens: part.is_some(),
-                };
-                self.opening(strip, || self.shown(part.as_deref().unwrap_or_default()))
+            Item::Text { id, text } => self.words(key, id, text, false).hover_group_shared(self.over(id)),
+            Item::Reasoning { .. } => self.thought(key, is_last),
+            Item::Files { files, .. } => {
+                let page = col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP);
+                page.children(self.files(files))
             }
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
-                let rule = || el().grow(1.0).h(1.0).fill(p.border);
+                let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
                 let note = text(note.as_str()).font(TEXT_XS).color(p.dim);
                 let note = row().w_full().gap(CARD_INSET_X).center_y().child(rule()).child(note);
-                note.py(CARD_INSET_X).child(rule())
+                note.px(CONTROL_INSET_X).py(CARD_INSET_X).child(rule())
             }
         }
+    }
+
+    /// The agent's words with this id, which it may be writing just now.
+    fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
+        let drawn = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
+        let drawn = self.with_named(drawn, id, words).build(self.k);
+        col().w_full().px(CONTROL_INSET_X).py(EDGE).child(drawn)
+    }
+
+    /// What an answer and the line under it share: the pointer over one is over both.
+    fn over(&self, answer: &str) -> String {
+        format!("chat-over-{}-{answer}", self.pane)
+    }
+
+    /// That the agent thought, or still does.
+    fn thought(&self, key: &str, is_running: bool) -> El {
+        let words = if is_running { "Thinking…" } else { "Thought" };
+        self.strip(Strip {
+            key,
+            glyph: &icons::LIGHTBULB,
+            is_running,
+            name: words.into(),
+            words: text(words).font(TEXT_SM).color(self.p.muted_foreground),
+            end: None,
+            opens: false,
+        })
     }
 
     /// The line that others fold into.
@@ -169,11 +192,11 @@ impl Drawing<'_> {
             .key(head_key(strip.key))
             .label(strip.name)
             .w_full()
-            .h(STRIP)
+            .h(LIST_ROW_HEIGHT)
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS_MD)
+            .radius(LIST_ROW_ROUNDED)
             .child(row().w(SIZE_ICON_SM).center().child(glyph))
             .child(strip.words.shrink().min_w(0.0));
         let line = match strip.opens {
@@ -191,14 +214,19 @@ impl Drawing<'_> {
         line.child(spacer()).children(strip.end)
     }
 
-    /// A line, and below it what it opened to.
-    pub fn opening(&self, strip: Strip, detail: impl FnOnce() -> El) -> El {
+    /// A line, and below it what it opened to; None while that is read.
+    pub fn opening(&self, strip: Strip, detail: impl FnOnce() -> Option<El>) -> El {
         let is_open = strip.opens && self.is_open(strip.key);
-        let line = col().w_full().child(self.strip(strip));
-        match is_open {
-            true => line.child(detail()),
-            false => line,
-        }
+        let detail = is_open.then(detail).flatten().map(|detail| {
+            let detail = col()
+                .key(format!("chat-opened-{}", strip.key))
+                .w_full()
+                .max_h(OPENED_MAX)
+                .scroll(ScrollSpec::default())
+                .child(self.below(detail));
+            self.k.scroll_bar(detail)
+        });
+        col().w_full().child(self.strip(strip)).children(detail)
     }
 
     fn own_message(&self, key: &str, message: &Message) -> El {
@@ -209,26 +237,31 @@ impl Drawing<'_> {
             .center_y()
             .group_opacity(0.0, 1.0)
             .children(self.time(message))
-            .child(copy_button(
-                self.app,
-                &format!("chat-copy-{key}"),
-                "Copy message",
-                message.text.clone(),
-                self.k,
-            ));
-        let card = raised(col(), p)
-            .opacity(if message.is_on_its_way { ON_ITS_WAY } else { 1.0 })
-            .max_w(self.width * OWN_WIDTH)
-            .px(CARD_INSET_X)
-            .py(INLINE_GAP)
-            .children(self.folded_text(key, &message.text, OWN_LINES));
+            .children((!message.text.is_empty()).then(|| {
+                let name = format!("chat-copy-{key}");
+                copy_button(self.app, &name, "Copy message", message.text.clone(), self.k)
+            }));
+        let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
+        let card = (!message.text.is_empty()).then(|| {
+            raised(col(), p)
+                .radius(CARD_ROUNDED)
+                .opacity(is_seen)
+                .max_w(self.width * OWN_WIDTH)
+                .px(CARD_INSET_X)
+                .py(INLINE_GAP)
+                .children(self.folded_text(key, &message.text, OWN_LINES))
+        });
+        let files = self.files(&message.files);
+        let files = files.map(|files| files.justify_end().pb(INLINE_GAP_TIGHT).opacity(is_seen));
         col()
             .key(format!("chat-message-{key}"))
             .hover_group()
             .w_full()
             .items_end()
+            .px(CONTROL_INSET_X)
             .pt(CARD_INSET_X)
-            .child(card)
+            .children(files)
+            .children(card)
             .child(below)
     }
 
@@ -263,7 +296,7 @@ impl Drawing<'_> {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(tile(row_of(harness), HARNESS_TILE, None, self.k))
+            .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
             .child(name.shrink().min_w(0.0))
             .child(text("to this agent").font(TEXT_SM).color(p.dim))
             .child(spacer())
@@ -273,21 +306,22 @@ impl Drawing<'_> {
             .px(CARD_INSET_X)
             .py(INLINE_GAP)
             .gap(INLINE_GAP_TIGHT)
-            .radius(RADIUS_MD)
-            .border(1.0, p.border)
+            .radius(CARD_ROUNDED)
+            .border(BORDER_LINE, p.border)
             .child(head)
-            .children(self.folded_text(key, &message.text, OTHER_LINES));
+            .children(self.folded_text(key, &message.text, OTHER_LINES))
+            .children(self.files(&message.files));
         col()
             .key(format!("chat-message-{key}"))
             .w_full()
+            .px(CONTROL_INSET_X)
             .py(INLINE_GAP)
             .child(card)
     }
 
     /// A message of Vibest or a plugin: one quiet line that opens.
     fn system_message(&self, key: &str, message: &Message, name: &str) -> El {
-        let first = message.text.lines().next().unwrap_or_default();
-        let title = format!("{name} · {first}");
+        let title = format!("{name} · {}", notice_title(&message.text));
         let strip = Strip {
             key,
             glyph: &icons::LAYERS,
@@ -297,14 +331,17 @@ impl Drawing<'_> {
             end: None,
             opens: true,
         };
-        self.opening(strip, || {
-            self.below(words(&message.text).color(self.p.muted_foreground))
-        })
+        self.opening(strip, || Some(words(&message.text).color(self.p.muted_foreground)))
     }
 
     /// Words that belong to a line, under it.
     pub fn below(&self, words: El) -> El {
-        let words = col().w_full().pl(CONTROL_INSET_X + INSIDE).pb(INLINE_GAP).child(words);
+        let words = col()
+            .w_full()
+            .pl(CONTROL_INSET_X + INSIDE)
+            .pr(CONTROL_INSET_X)
+            .pb(INLINE_GAP)
+            .child(words);
         words.key("chat-below")
     }
 
@@ -329,8 +366,9 @@ impl Drawing<'_> {
         [words].into_iter().chain(more).collect()
     }
 
-    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed".
-    fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&str>) -> El {
+    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed". What copies its answer shows while the pointer is over
+    /// them, and takes no room of its own.
+    fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
         let files = (result.files > 0).then(|| {
@@ -346,28 +384,34 @@ impl Drawing<'_> {
                 failed => format!("{commands}, {failed} failed"),
             })
         });
-        let parts = took
-            .map(|took| say(took.into()))
-            .into_iter()
-            .chain(files)
-            .chain(commands);
+        let parts = took.map(|took| say(took.into())).into_iter().chain(files).chain(commands);
         let parts = parts.enumerate().flat_map(|(at, part)| {
             let dot = (at > 0).then(|| say("·".into()));
             dot.into_iter().chain([part])
         });
-        let copy = answer.map(|answer| {
+        let copy = answer.map(|(_, answer)| {
             let name = format!("chat-copy-{key}");
-            copy_button(self.app, &name, "Copy answer", answer.into(), self.k)
+            let copy = copy_button(self.app, &name, "Copy answer", answer.clone(), self.k);
+            row().group_opacity(0.0, 1.0).child(copy)
         });
+        let has_words = took.is_some() || result.files > 0 || result.commands > 0;
         let line = row()
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(if has_words { ROW_HEIGHT } else { CARD_INSET_X })
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .children(parts)
             .children(copy);
         // The next turn stands clear of this one.
-        col().w_full().pb(INLINE_GAP).child(line)
+        let line = col()
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .pb(if has_words { INLINE_GAP } else { 0.0 })
+            .child(line);
+        match answer {
+            Some((id, _)) => line.hover_group_shared(self.over(id)),
+            None => line,
+        }
     }
 
     /// What the agent does now. Where only its terminal can answer, a button leads there.
@@ -380,34 +424,51 @@ impl Drawing<'_> {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
             Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON_SM).color(p.blocked), p.blocked),
         };
-        let to_terminal = (does == Doing::WaitsInTerminal).then(|| {
-            let pane = self.pane.to_owned();
-            let to_terminal = pill("Open terminal", false);
-            let to_terminal = to_terminal.on_press(move |app: &mut App| app[&STORE].switch_chat(&pane, false));
-            to_terminal.build(self.k).key(format!("chat-to-terminal-{}", self.pane))
-        });
+        let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+        let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
+        let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
+        let says = says.child(row().w(SIZE_ICON_SM).center().child(mark)).child(words);
+        // In a narrow pane the button goes below the words.
         row()
             .key(format!("chat-now-{}", self.pane))
             .w_full()
-            .min_h(STRIP)
+            .min_h(LIST_ROW_HEIGHT)
             .px(CONTROL_INSET_X)
+            .flex_wrap()
             .gap(INLINE_GAP)
             .center_y()
-            .child(row().w(SIZE_ICON_SM).center().child(mark))
-            .child(text(words).font(TEXT_SM).color(tone))
+            .child(says)
             .children(to_terminal)
     }
 }
 
-/// The agent's words. A link leads to its page or its file, and code has a button that copies it.
-pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &Rc<Kit>) -> El {
+/// Leads from the chat of an agent to its terminal.
+pub fn to_terminal(pane: &str, k: &Kit) -> El {
+    let of = pane.to_owned();
+    let button = pill("Open terminal", false).on_press(move |app: &mut App| app[&STORE].switch_chat(&of, false));
+    button.build(k).key(format!("chat-to-terminal-{pane}"))
+}
+
+/// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being
+/// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
+/// what it becomes.
+pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
     let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
-    let style = markdown_look(k).text(tone).body_font(WORDS).code_block_font(SOURCE);
+    // Always there under code that is wider than the page: nothing else says that its lines go on.
+    let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
+    let style = markdown_look(k)
+        .text(tone)
+        .body_font(TEXT_SM_PROSE)
+        .code_block_font(TEXT_SM_MONO);
+    let style = style.code_scroll_bar(bar);
     Markdown::new(words)
         .key(format!("chat-text-{key}"))
         .style(style)
         .selectable(true)
+        .streaming(is_live)
+        .reveal(if is_live { REVEAL } else { 0.0 })
+        .stable_block_paths(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
@@ -423,12 +484,11 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &
                 .child(code)
                 .child(corner.group_opacity(0.0, 1.0).child(copy))
         })
-        .build(k)
 }
 
-/// The text of a message as it was written.
-fn words(message: &str) -> El {
-    text(message).font(WORDS).wrap().selectable(true)
+/// A text as it was written. A path that is longer than a line breaks.
+pub fn words(message: &str) -> El {
+    text(message).font(TEXT_SM_PROSE).wrap_anywhere().selectable(true)
 }
 
 /// Whether a text takes more lines than these in a message.

@@ -110,8 +110,8 @@ export interface ListedStep {
   readonly timeUpdated: number
 }
 
-export const stepsOf = (sql: SqlClient.SqlClient, run: string) =>
-  sql<ListedStep>`SELECT w.id, w.session_id, s.title, m.text AS task, w.status, w.output, w.error,
+export const stepsOf = (sql: SqlClient.SqlClient, run: string, output = sql`w.output`) =>
+  sql<ListedStep>`SELECT w.id, w.session_id, s.title, m.text AS task, w.status, ${output}, w.error,
       w.time_created, w.time_updated
     FROM workflow_step w
     LEFT JOIN session s ON s.id = w.session_id

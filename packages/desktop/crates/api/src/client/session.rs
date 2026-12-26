@@ -1,19 +1,12 @@
-//! Sessions: lists, a session's screen, last reply and transcript, and messages to it.
+//! Sessions: lists, a session's screen, last reply and conversation, and messages to it.
 
 use hyper::Method;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
-use super::{Client, Error, Target, encode, json_body, knows};
+use super::{Client, Error, Page, Target, encode, json_body, knows};
 use crate::PART_KINDS;
 use crate::types::*;
-
-/// A transcript page request: the first page, older messages, messages since a page, or one part's full content.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TranscriptQuery {
-    First,
-    Before(String),
-    After(String),
-    Part(String),
-}
 
 impl Client {
     /// Running sessions of every project.
@@ -44,48 +37,165 @@ impl Client {
             .await
     }
 
-    /// Leaves out the parts of a newer vibest that this app does not know.
-    pub async fn session_transcript(
+    /// A page of the conversation, the newest message first: without a cursor the newest page, with `cursor.next` older
+    /// messages, with `cursor.previous` newer ones.
+    pub async fn session_message_list(
         &self,
         target: &Target,
         session_id: &str,
-        query: &TranscriptQuery,
-    ) -> Result<SessionTranscriptAnswer, Error> {
-        let path = format!("/api/experimental/session/{}/transcript", encode(session_id));
-        let path = match query {
-            TranscriptQuery::First => path,
-            TranscriptQuery::Before(cursor) => format!("{path}?before={}", encode(cursor)),
-            TranscriptQuery::After(cursor) => format!("{path}?after={}", encode(cursor)),
-            TranscriptQuery::Part(part) => format!("{path}?part={}", encode(part)),
+        cursor: Option<&str>,
+    ) -> Result<SessionMessagePage, Error> {
+        let path = chat_path(session_id, "message");
+        let path = match cursor {
+            Some(cursor) => format!("{path}?cursor={}", encode(cursor)),
+            None => path,
         };
-        let mut answer: serde_json::Value = self.get(path, target).await?;
-        let messages = answer.get_mut("messages").and_then(|m| m.as_array_mut());
-        for message in messages.into_iter().flatten() {
-            if let Some(parts) = message.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                parts.retain(|part| knows(PART_KINDS, part));
-            }
+        let mut page: Value = self.get(path, target).await?;
+        for message in page["data"].as_array_mut().into_iter().flatten() {
+            keep_known_parts(message);
         }
-        serde_json::from_value(answer).map_err(Error::Decode)
+        serde_json::from_value(page).map_err(Error::Decode)
     }
 
-    /// `experimental.session.requestList`: what the agent asks now, the oldest first.
-    pub async fn session_request_list(&self, target: &Target, session_id: &str) -> Result<SessionRequests, Error> {
-        let path = format!("/api/experimental/session/{}/request", encode(session_id));
-        self.get(path, target).await
+    /// One part of a message by its `ref`, with all its content: a file, or a step such as a plan.
+    pub async fn session_message_get(
+        &self,
+        target: &Target,
+        session_id: &str,
+        message_id: &str,
+        part: &str,
+    ) -> Result<VibestUiMessage, Error> {
+        let path = chat_path(session_id, "message");
+        let path = format!("{path}/{}?part={}", encode(message_id), encode(part));
+        let mut answer: Value = self.get(path, target).await?;
+        keep_known_parts(&mut answer["data"]);
+        serde_json::from_value(answer["data"].take()).map_err(Error::Decode)
     }
 
-    /// `experimental.session.requestReply`: refused as `RequestNotOpen` when its terminal was faster.
-    pub async fn session_request_reply(
+    /// What waits for the session, the oldest first.
+    pub async fn session_inbox_list(&self, target: &Target, session_id: &str) -> Result<Vec<SessionInboxItem>, Error> {
+        self.rows(chat_path(session_id, "inbox"), target).await
+    }
+
+    /// Refused as `InboxItemNotWaiting` when the agent has it already.
+    pub async fn session_inbox_update(
+        &self,
+        target: &Target,
+        session_id: &str,
+        inbox_id: i64,
+        input: &SessionInboxUpdateInput,
+    ) -> Result<(), Error> {
+        let path = format!("{}/{inbox_id}", chat_path(session_id, "inbox"));
+        self.told(Method::PATCH, path, target, input).await
+    }
+
+    /// Takes a waiting message out and answers it, to change it and send it again.
+    pub async fn session_inbox_cancel(
+        &self,
+        target: &Target,
+        session_id: &str,
+        inbox_id: i64,
+    ) -> Result<SessionInboxItemCancelled, Error> {
+        let path = format!("{}/{inbox_id}", chat_path(session_id, "inbox"));
+        let answer: SessionInboxCancelledAnswer = self.json(Method::DELETE, path, target, None).await?;
+        Ok(answer.data)
+    }
+
+    /// What the agent asks permission for now, the oldest first.
+    pub async fn session_permission_list(
+        &self,
+        target: &Target,
+        session_id: &str,
+    ) -> Result<Vec<SessionPermission>, Error> {
+        self.rows(chat_path(session_id, "permission"), target).await
+    }
+
+    /// Refused as `PermissionNotFound` when its terminal was faster.
+    pub async fn session_permission_reply(
         &self,
         target: &Target,
         session_id: &str,
         request_id: &str,
-        answer: &SessionRequestAnswer,
+        reply: &SessionPermissionReply,
     ) -> Result<(), Error> {
-        let (session_id, request_id) = (encode(session_id), encode(request_id));
-        let path = format!("/api/experimental/session/{session_id}/request/{request_id}/reply");
-        self.send(Method::POST, path, target, Some(json_body(answer)?)).await?;
+        let path = format!("{}/{}/reply", chat_path(session_id, "permission"), encode(request_id));
+        self.told(Method::POST, path, target, reply).await
+    }
+
+    /// The questions and plans the agent waits with, the oldest first.
+    pub async fn session_form_list(&self, target: &Target, session_id: &str) -> Result<Vec<SessionForm>, Error> {
+        self.rows(chat_path(session_id, "form"), target).await
+    }
+
+    /// Refused as `FormNotFound` when its terminal was faster.
+    pub async fn session_form_reply(
+        &self,
+        target: &Target,
+        session_id: &str,
+        form_id: &str,
+        reply: &SessionFormReply,
+    ) -> Result<(), Error> {
+        let path = format!("{}/{}/reply", chat_path(session_id, "form"), encode(form_id));
+        self.told(Method::POST, path, target, reply).await
+    }
+
+    /// Declines a form; `message` says what the agent should do instead.
+    pub async fn session_form_cancel(
+        &self,
+        target: &Target,
+        session_id: &str,
+        form_id: &str,
+        message: Option<&str>,
+    ) -> Result<(), Error> {
+        let path = format!("{}/{}", chat_path(session_id, "form"), encode(form_id));
+        let path = match message {
+            Some(message) => format!("{path}?message={}", encode(message)),
+            None => path,
+        };
+        self.send(Method::DELETE, path, target, None).await?;
         Ok(())
+    }
+
+    /// Answers once the harness has switched; refused as `ModelNotSwitched` with the harness's reason.
+    pub async fn session_switch_model(
+        &self,
+        target: &Target,
+        session_id: &str,
+        input: &SessionSwitchModelInput,
+    ) -> Result<(), Error> {
+        self.told(Method::POST, chat_path(session_id, "model"), target, input)
+            .await
+    }
+
+    pub async fn session_command(
+        &self,
+        target: &Target,
+        session_id: &str,
+        input: &SessionCommandInput,
+    ) -> Result<(), Error> {
+        self.told(Method::POST, chat_path(session_id, "command"), target, input)
+            .await
+    }
+
+    /// The commands and skills of the session's harness.
+    pub async fn command_list(&self, target: &Target, session_id: &str) -> Result<Vec<SessionCommand>, Error> {
+        let path = format!("/api/experimental/command?sessionId={}", encode(session_id));
+        self.rows(path, target).await
+    }
+
+    /// `None` while the harness has not said how full the context is.
+    pub async fn session_context_usage(
+        &self,
+        target: &Target,
+        session_id: &str,
+    ) -> Result<Option<SessionContextUsage>, Error> {
+        let answer: SessionContextUsageAnswer = self.get(chat_path(session_id, "context/usage"), target).await?;
+        Ok(answer.data)
+    }
+
+    /// The agent definitions of an environment, which are the roles to start an agent in.
+    pub async fn agent_list(&self, target: &Target) -> Result<Vec<AgentPageDataItem>, Error> {
+        self.list("/api/agent", &[], target).await
     }
 
     /// Starts a session of the target's project in a terminal, or opens one again there.
@@ -146,5 +256,30 @@ impl Client {
             Some(input),
         )
         .await
+    }
+}
+
+impl Client {
+    /// The rows of a list that is one page.
+    async fn rows<T: DeserializeOwned>(&self, path: String, target: &Target) -> Result<Vec<T>, Error> {
+        let page: Page<T> = self.get(path, target).await?;
+        Ok(page.data)
+    }
+
+    /// A call that answers nothing.
+    async fn told(&self, method: Method, path: String, target: &Target, input: &impl Serialize) -> Result<(), Error> {
+        self.send(method, path, target, Some(json_body(input)?)).await?;
+        Ok(())
+    }
+}
+
+fn chat_path(session_id: &str, what: &str) -> String {
+    format!("/api/experimental/session/{}/{what}", encode(session_id))
+}
+
+/// Leaves out the parts of a newer vibest that this app does not know.
+fn keep_known_parts(message: &mut Value) {
+    if let Some(parts) = message.get_mut("parts").and_then(|p| p.as_array_mut()) {
+        parts.retain(|part| knows(PART_KINDS, part));
     }
 }

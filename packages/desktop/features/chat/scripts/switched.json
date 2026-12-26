@@ -19,6 +19,7 @@
   ],
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "all(.elements[]; .role != \"terminal\")",
     "any(.elements[]; .text == \"Then open a pull request.\")",
     "any(.elements[]; (.text // \"\") | startswith(\"Working · \"))",
     "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .role == \"button\" and .label == \"Show terminal\")"

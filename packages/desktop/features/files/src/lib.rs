@@ -11,7 +11,6 @@ mod find;
 pub mod library;
 mod menu;
 mod path;
-mod picture;
 mod preview;
 mod tree;
 
@@ -42,8 +41,6 @@ pub(crate) struct Files {
     page: FilesPage,
     tree: tree::FileTree,
     preview: preview::Shown,
-    /// The picture that is open over the window.
-    picture: picture::Zoomed,
     menu: MenuState,
     menu_of: Option<MenuOf>,
     tree_width: ListWidth,
@@ -58,7 +55,6 @@ pub fn register(app: &mut Builder) {
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
-        .layer(Layer::Dialog, picture::over)
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);
 }
@@ -78,7 +74,7 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &
     said
 }
 
-fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     for id in Pages::sync(app, &PAGE, PanelTab::Files) {
         let item = app[&PAGE].shown(id);
@@ -100,7 +96,6 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             app[&PAGE][id].preview.mark(lines);
         }
         changed |= preview::poll(app, id, tx);
-        changed |= picture::poll(app, id, now, tx);
     }
     changed
 }

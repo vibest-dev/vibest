@@ -1,5 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { formatDelivery } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { afterEach, describe, expect, it } from "vitest"
 
 import {
@@ -20,19 +22,18 @@ import {
   text,
   thought,
   tool,
-  transcriptChanged,
-  transcriptPage,
+  messagePage,
   turnEnded,
   unsupportedPage,
   withPeer,
 } from "./fixtures.ts"
 import { mount } from "./harness.tsx"
 
-const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
+const MESSAGES = `GET /api/experimental/session/${RUNNER}/message`
 
 const SEND = `POST /api/session/${RUNNER}/send`
 
-const last = transcriptPage(
+const last = messagePage(
   [
     say("m3", "user", text("Rebase onto main")),
     say(
@@ -45,7 +46,7 @@ const last = transcriptPage(
       text("Rebased **cleanly**."),
     ),
   ],
-  { before: "b1", after: "a1" },
+  { next: "b1", previous: "a1" },
 )
 
 type Answers = ReadonlyArray<readonly [string, object]>
@@ -53,7 +54,7 @@ type Answers = ReadonlyArray<readonly [string, object]>
 const answers = (more: Answers) => {
   const map = recorded()
 
-  map.set(TRANSCRIPT, last)
+  map.set(MESSAGES, last)
   map.set(SEND, { sessionId: RUNNER })
 
   for (const [key, value] of more) map.set(key, value)
@@ -77,8 +78,8 @@ afterEach(async () => {
   for (const app of mounted.splice(0)) await app.done()
 })
 
-const transcriptReads = (app: ReturnType<typeof mount>) =>
-  app.calls.filter((c) => c.route === TRANSCRIPT).map((c) => c.search)
+const messageReads = (app: ReturnType<typeof mount>) =>
+  app.calls.filter((c) => c.route === MESSAGES).map((c) => c.search)
 
 const messageTexts = () =>
   [...document.querySelectorAll<HTMLElement>("[data-slot=chat-turn]")].map((m) => m.textContent?.trim())
@@ -103,11 +104,11 @@ describe("Agent view", () => {
     expect(within(header).getByRole("button", { name: "Archive" })).toBeDefined()
     expect(screen.getByText("cleanly").tagName).toBe("STRONG")
     expect(screen.getByText("Reasoning")).toBeDefined()
-    expect(screen.getByText("src/live.ts", { selector: "[data-slot=chat-fold] *" })).toBeDefined()
+    expect(screen.getByText("src/live.ts", { selector: "[data-kind=step] *" })).toBeDefined()
     expect(screen.getByText("done")).toBeDefined()
     expect(document.querySelector("[data-kind=edit]")?.textContent).toBe("src/live.ts+3−1")
     expect(screen.getByText("Context compacted")).toBeDefined()
-    expect(transcriptReads(app)).toEqual([""])
+    expect(messageReads(app)).toEqual([""])
   })
 
   it("marks a finished agent as seen once it is open", async () => {
@@ -137,74 +138,73 @@ describe("Agent view", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
   })
 
-  it("loads older pages with before when scrolled up", async () => {
-    const app = await open([
-      [`${TRANSCRIPT}?before=b1`, transcriptPage([say("m1", "user", text("Start the spec"))], {})],
-    ])
+  it("loads older messages with cursor.next when scrolled up", async () => {
+    const app = await open([[`${MESSAGES}?cursor=b1`, messagePage([say("m1", "user", text("Start the spec"))], {})]])
 
     await screen.findByText("Rebase onto main")
     fireEvent.scroll(document.querySelector("[data-slot=chat-scroll]")!)
 
     await screen.findByText("Start the spec")
     expect(messageTexts()[0]).toBe("Start the spec")
-    expect(transcriptReads(app)).toEqual(["", "?before=b1"])
+    expect(messageReads(app)).toEqual(["", "?cursor=b1"])
 
     fireEvent.scroll(document.querySelector("[data-slot=chat-scroll]")!)
-    expect(transcriptReads(app)).toEqual(["", "?before=b1"])
+    expect(messageReads(app)).toEqual(["", "?cursor=b1"])
   })
 
-  it("reads with after on session.transcript.changed and merges the repeated last message", async () => {
+  it("reads with cursor.previous on session.message.updated and merges the repeated last message", async () => {
     const app = await open([
       [
-        `${TRANSCRIPT}?after=a1`,
-        transcriptPage([say("m4", "assistant", text("Rebased and pushed.")), say("m5", "user", text("Thanks"))], {
-          before: "b1",
-          after: "a2",
+        `${MESSAGES}?cursor=a1`,
+        messagePage([say("m4", "assistant", text("Rebased and pushed.")), say("m5", "user", text("Thanks"))], {
+          next: "b1",
+          previous: "a2",
         }),
       ],
     ])
 
     await screen.findByText("Rebase onto main")
-    app.push(transcriptChanged(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
 
     await screen.findByText("Thanks")
     expect(messageTexts()).toEqual(["Rebase onto main", "Rebased and pushed.", "Thanks"])
-    expect(transcriptReads(app)).toEqual(["", "?after=a1"])
+    expect(messageReads(app)).toEqual(["", "?cursor=a1"])
   })
 
-  it("starts over when the after page says the transcript was replaced", async () => {
-    const app = await open([
-      [`${TRANSCRIPT}?after=a1`, transcriptPage([say("n1", "user", text("Fresh start"))], { after: "x1" }, true)],
-    ])
+  it("starts over when the harness has a new record and the cursor is gone", async () => {
+    const map = answers([[`${MESSAGES}?cursor=a1`, new Response(null, { status: 400 })]])
+    const app = await open([], undefined, map)
 
     await screen.findByText("Rebase onto main")
-    app.push(transcriptChanged(2, RUNNER))
+    map.set(MESSAGES, messagePage([say("n1", "user", text("Fresh start"))], { previous: "x1" }))
+    app.messagesChanged(RUNNER, 2)
 
     await screen.findByText("Fresh start")
     expect(messageTexts()).toEqual(["Fresh start"])
   })
 
-  it("fetches a tool's content with part when it is expanded", async () => {
-    const app = await open([
-      [
-        `${TRANSCRIPT}?part=t1`,
-        {
-          part: tool("t1", "read", "src/live.ts", "export class LiveStore {}"),
-        },
-      ],
-    ])
+  it("shows a step as one line that says how it goes, with nothing to open", async () => {
+    const running = say("m6", "assistant", runningTool("t9", "bash", "pnpm check"))
+    const map = answers([])
 
-    await screen.findByText("Rebase onto main")
-    expect(transcriptReads(app)).toEqual([""])
-    await userEvent.click(screen.getByRole("button", { name: /read/ }))
+    map.set(MESSAGES, messagePage([running], { previous: "a1" }))
+    map.set(
+      `${MESSAGES}?cursor=a1`,
+      messagePage([say("m6", "assistant", tool("t9", "bash", "pnpm check"))], { previous: "a2" }),
+    )
+    const app = await open([], undefined, map)
 
-    await screen.findByText("export class LiveStore {}")
-    expect(transcriptReads(app)).toEqual(["", "?part=t1"])
+    expect((await screen.findByText("running")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkrunning")
+    app.messagesChanged(RUNNER, 2)
+
+    expect((await screen.findByText("done")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkdone")
+    expect(screen.queryByRole("button", { name: /bash/ })).toBeNull()
+    expect(messageReads(app)).toEqual(["", "?cursor=a1"])
   })
 
   it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {
     const app = await open([
-      [`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text("Also run the tests"))], { after: "a2" })],
+      [`${MESSAGES}?cursor=a1`, messagePage([say("m5", "user", text("Also run the tests"))], { previous: "a2" })],
     ])
 
     await screen.findByText("Rebase onto main")
@@ -215,38 +215,16 @@ describe("Agent view", () => {
     expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "Also run the tests", delivery: "queue" })
     expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toContain("Also run the tests")
 
-    app.push(transcriptChanged(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
-  })
-
-  it("reads a tool's content again once the tool finishes", async () => {
-    const running = say("m6", "assistant", runningTool("t9", "bash", "pnpm check"))
-    const map = answers([])
-
-    map.set(TRANSCRIPT, transcriptPage([running], { after: "a1" }))
-    map.set(`${TRANSCRIPT}?part=t9`, { part: runningTool("t9", "bash", "pnpm check") })
-    map.set(
-      `${TRANSCRIPT}?after=a1`,
-      transcriptPage([say("m6", "assistant", tool("t9", "bash", "pnpm check"))], { after: "a2" }),
-    )
-    const app = await open([], undefined, map)
-
-    await userEvent.click(await screen.findByRole("button", { name: /running/ }))
-    await waitFor(() => expect(transcriptReads(app)).toContain("?part=t9"))
-
-    map.set(`${TRANSCRIPT}?part=t9`, { part: tool("t9", "bash", "pnpm check", "126 successful") })
-    app.push(transcriptChanged(2, RUNNER))
-
-    await screen.findByText("126 successful")
-    expect(transcriptReads(app).filter((search) => search === "?part=t9")).toHaveLength(2)
   })
 
   it("drops the echoes of queued sends the harness delivered as one prompt", async () => {
     await open([
       [
-        `${TRANSCRIPT}?after=a1`,
-        transcriptPage([say("m5", "user", text("Run the tests\n\nThen push"))], { after: "a2" }),
+        `${MESSAGES}?cursor=a1`,
+        messagePage([say("m5", "user", text("Run the tests\n\nThen push"))], { previous: "a2" }),
       ],
     ])
     const app = mounted.at(-1)!
@@ -260,19 +238,50 @@ describe("Agent view", () => {
     }
 
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
-    app.push(transcriptChanged(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
+  })
+
+  it("shows each delivered message whole, with who sent it and its files, not the header the agent got", async () => {
+    const build = { type: "plugin", plugin: "build" } as const
+
+    const header = formatDelivery([
+      { sender: { type: "user" }, text: "Fix the login\nand the logout" },
+      { sender: build, text: "The build is red\nsince noon" },
+    ])
+
+    const metadata = { vibest: { ref: "1:0", size: 3 } }
+
+    const delivered: Transcript.Delivered[] = [
+      {
+        messageId: 1,
+        text: "Fix the login\nand the logout",
+        files: [{ type: "file", mediaType: "image/png", filename: "shot.png", url: "", providerMetadata: metadata }],
+      },
+      { messageId: 2, text: "The build is red\nsince noon", sender: build },
+    ]
+
+    const batch = { ...say("m3", "user", text(header)), metadata: { harness: "pi", delivered } }
+    await open([[MESSAGES, messagePage([batch], { previous: "a1" })]])
+
+    const mine = await screen.findByText(/and the logout/)
+    const other = screen.getByText(/since noon/)
+    expect(mine.closest("[data-slot=message]")?.getAttribute("data-from")).toBe("me")
+    expect(other.closest("[data-slot=message]")?.getAttribute("data-from")).toBe("agent")
+    expect(screen.getByText("Message from Vibest · build")).toBeTruthy()
+    expect(screen.getByText("shot.png")).toBeTruthy()
+    expect(screen.queryByText(/Message from User/)).toBeNull()
   })
 
   it("matches echoes only as whole messages of a batched prompt, in any order", async () => {
     await open([
       [
-        `${TRANSCRIPT}?after=a1`,
-        transcriptPage([say("m5", "user", text("run tests before you push"))], { after: "a2" }),
+        `${MESSAGES}?cursor=a1`,
+        messagePage([say("m5", "user", text("run tests before you push"))], { previous: "a2" }),
       ],
       [
-        `${TRANSCRIPT}?after=a2`,
-        transcriptPage([say("m6", "user", text("run tests before you push\n\npush"))], { after: "a3" }),
+        `${MESSAGES}?cursor=a2`,
+        messagePage([say("m6", "user", text("run tests before you push\n\npush"))], { previous: "a3" }),
       ],
     ])
     const app = mounted.at(-1)!
@@ -286,12 +295,12 @@ describe("Agent view", () => {
     }
 
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
-    app.push(transcriptChanged(2, RUNNER))
-    await waitFor(() => expect(transcriptReads(app)).toContain("?after=a1"))
+    app.messagesChanged(RUNNER, 2)
+    await waitFor(() => expect(messageReads(app)).toContain("?cursor=a1"))
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(1))
     expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toBe("Sentpush")
 
-    app.push(transcriptChanged(3, RUNNER))
+    app.messagesChanged(RUNNER, 3)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
   })
 
@@ -315,7 +324,7 @@ describe("Agent view", () => {
 
     map.set("GET /api/session", { data: [], cursor: {}, environments: [] })
     map.set(`GET /api/session@${PEER}`, { data: onPeer, cursor: {}, environments: [] })
-    map.set(TRANSCRIPT, last)
+    map.set(MESSAGES, last)
     const app = await open([], `/p/${PROJECT}/agents/${RUNNER}?env=${PEER}`, map)
 
     app.push(connected(2, PEER))
@@ -339,7 +348,7 @@ describe("Agent view", () => {
 
   it("shows the task and the latest reply, with newer live replies, when the harness has no transcript yet", async () => {
     const app = await open([
-      [TRANSCRIPT, unsupportedPage("pi")],
+      [MESSAGES, unsupportedPage("pi")],
       [
         `GET /api/session/${RUNNER}`,
         {
@@ -351,7 +360,7 @@ describe("Agent view", () => {
 
     expect(await screen.findByText("Rebased feat/live")).toBeDefined()
     expect(screen.getByText("feat/live", { selector: "strong" })).toBeDefined()
-    expect(screen.queryByText("vibest cannot read pi transcripts yet")).toBeNull()
+    expect(screen.queryByText("Vibest cannot read pi transcripts yet")).toBeNull()
 
     app.push(turnEnded(5, RUNNER, "Pushed feat/live"))
 
@@ -367,8 +376,8 @@ describe("Agent view", () => {
   it("keeps the chat when one step of a normal conversation is an unsupported notice", async () => {
     await open([
       [
-        TRANSCRIPT,
-        transcriptPage(
+        MESSAGES,
+        messagePage(
           [
             say("m1", "user", text("Open the docs")),
             say(
@@ -378,7 +387,7 @@ describe("Agent view", () => {
               text("Opened the docs."),
             ),
           ],
-          { after: "a1" },
+          { previous: "a1" },
         ),
       ],
     ])

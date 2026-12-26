@@ -92,7 +92,7 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
         .data()
         .answers
         .insert("POST /api/session/launch".into(), launched);
-    let _job = store.launch("h/cards", &on, "pi", "Work on it", None);
+    store.launch_from_menu("h/cards", &on, "pi", None, "Couldn't start Pi".into());
     store.use_project("h/focus");
     assert_eq!(store.starting_in("h/cards"), Some("pi"));
     until(&woken, || {

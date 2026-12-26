@@ -128,8 +128,8 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     const transcript = (...tags: ReadonlyArray<string>) =>
       contract({
         access: "remote",
-        output: object({ parts: { type: "array", items: { $ref: "#/components/schemas/SessionTranscriptPart" } } }),
-        components: { SessionTranscriptPart: tagged(...tags) },
+        output: object({ parts: { type: "array", items: { $ref: "#/components/schemas/SessionMessagePart" } } }),
+        components: { SessionMessagePart: tagged(...tags) },
       })
 
     for (const [old, next, where] of [
@@ -212,8 +212,10 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
     const renamed = contract({}, { id: "issue.list" })
     const moved = contract({ route: "/api/session/spawn" })
     const command = contract({ cli: { command: "run", aliases: ["spawn"] } })
+    const experimental = contract({}, { id: "experimental.task.list" })
 
     assert.deepStrictEqual(breaking(old, renamed), ["task.list POST /api/task/list: endpoint removed or renamed"])
+    assert.isFalse(check(experimental, contract({})).fails, "an experimental operation may go in any release")
     assert.deepStrictEqual(breaking(base, moved), [
       "session.run POST /api/session/run: moved to POST /api/session/spawn",
     ])

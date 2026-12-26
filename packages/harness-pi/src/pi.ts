@@ -1,20 +1,27 @@
 import type {
   AgentEndEvent,
   AgentSettledEvent,
-  BeforeAgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
   InputEventResult,
   MessageStartEvent,
+  MessageUpdateEvent,
+  ModelSelectEvent,
   ProjectTrustContext,
   ProjectTrustEvent,
   ProjectTrustEventResult,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
+  SessionBeforeCompactEvent,
+  SessionCompactEvent,
+  SessionCompactFailedEvent,
   SessionStartEvent,
+  ThinkingLevelSelectEvent,
   ToolCallEvent,
   ToolCallEventResult,
+  ToolExecutionStartEvent,
+  TurnEndEvent,
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, Exit, FiberSet, Layer, Scope } from "effect"
 
@@ -29,12 +36,19 @@ interface Events {
     readonly event: ResourcesDiscoverEvent
     readonly result: ResourcesDiscoverResult | void
   }
-  readonly before_agent_start: { readonly event: BeforeAgentStartEvent; readonly result: void }
   readonly input: { readonly event: InputEvent; readonly result: InputEventResult | void }
   readonly tool_call: { readonly event: ToolCallEvent; readonly result: ToolCallEventResult | undefined }
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }
+  readonly message_update: { readonly event: MessageUpdateEvent; readonly result: void }
+  readonly tool_execution_start: { readonly event: ToolExecutionStartEvent; readonly result: void }
+  readonly turn_end: { readonly event: TurnEndEvent; readonly result: void }
   readonly agent_end: { readonly event: AgentEndEvent; readonly result: void }
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
+  readonly model_select: { readonly event: ModelSelectEvent; readonly result: void }
+  readonly thinking_level_select: { readonly event: ThinkingLevelSelectEvent; readonly result: void }
+  readonly session_before_compact: { readonly event: SessionBeforeCompactEvent; readonly result: void }
+  readonly session_compact: { readonly event: SessionCompactEvent; readonly result: void }
+  readonly session_compact_failed: { readonly event: SessionCompactFailedEvent; readonly result: void }
 }
 
 type Ctx<K extends keyof Events> = Events[K] extends { readonly ctx: infer C } ? C : ExtensionContext
@@ -49,13 +63,25 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   project_trust: (handler) => api.on("project_trust", handler),
   session_start: (handler) => api.on("session_start", handler),
   resources_discover: (handler) => api.on("resources_discover", handler),
-  before_agent_start: (handler) => api.on("before_agent_start", handler),
   input: (handler) => api.on("input", handler),
   tool_call: (handler) => api.on("tool_call", handler),
   message_start: (handler) => api.on("message_start", handler),
+  message_update: (handler) => api.on("message_update", handler),
+  tool_execution_start: (handler) => api.on("tool_execution_start", handler),
+  turn_end: (handler) => api.on("turn_end", handler),
   agent_end: (handler) => api.on("agent_end", handler),
   agent_settled: (handler) => api.on("agent_settled", handler),
+  model_select: (handler) => api.on("model_select", handler),
+  thinking_level_select: (handler) => api.on("thinking_level_select", handler),
+  session_before_compact: (handler) => api.on("session_before_compact", handler),
+  session_compact: (handler) => api.on("session_compact", handler),
+  session_compact_failed: (handler) => api.on("session_compact_failed", handler),
 })
+
+export type PiApi = Pick<
+  ExtensionAPI,
+  "on" | "sendMessage" | "sendUserMessage" | "setModel" | "getThinkingLevel" | "getCommands"
+> & { setThinkingLevel(level: string): void }
 
 export class Pi extends Context.Service<
   Pi,
@@ -65,9 +91,14 @@ export class Pi extends Context.Service<
       f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
     ) => Effect.Effect<void, never, R | Scope.Scope>
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
+    readonly sendUserMessage: (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => Effect.Effect<void>
+    readonly setModel: (...args: Parameters<ExtensionAPI["setModel"]>) => Effect.Effect<boolean>
+    readonly thinkingLevel: Effect.Effect<string>
+    readonly setThinkingLevel: (level: string) => Effect.Effect<void>
+    readonly commands: Effect.Effect<ReturnType<ExtensionAPI["getCommands"]>>
   }
 >()("@vibest/harness-pi/Pi") {
-  static readonly layer = (api: Pick<ExtensionAPI, "on" | "sendMessage">) =>
+  static readonly layer = (api: PiApi) =>
     Layer.succeed(
       Pi,
       Pi.of({
@@ -86,10 +117,15 @@ export class Pi extends Context.Service<
             )
           }),
         sendMessage: (...args) => Effect.sync(() => api.sendMessage(...args)),
+        sendUserMessage: (...args) => Effect.sync(() => api.sendUserMessage(...args)),
+        setModel: (...args) => Effect.promise(() => api.setModel(...args)),
+        thinkingLevel: Effect.sync(() => api.getThinkingLevel()),
+        setThinkingLevel: (level) => Effect.sync(() => api.setThinkingLevel(level)),
+        commands: Effect.sync(() => api.getCommands()),
       }),
     )
 
-  static readonly runMain = <E>(api: Pick<ExtensionAPI, "on" | "sendMessage">, extension: Layer.Layer<never, E, Pi>) =>
+  static readonly runMain = <E>(api: PiApi, extension: Layer.Layer<never, E, Pi>) =>
     Effect.runPromise(
       Effect.gen(function* () {
         const scope = yield* Scope.make()

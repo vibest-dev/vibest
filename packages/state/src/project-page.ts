@@ -46,6 +46,21 @@ export const followedTop = (group: ProjectGroup, start: StartRequest | null): Vi
   return fresh ? null : mainSession(group.tops)
 }
 
+export interface HeldConversation {
+  readonly key: string
+  readonly session: SessionRef
+  readonly since: number
+  readonly originTab: string | null
+}
+
+export const afterHold = (group: ProjectGroup, held: SessionRef, hasPane: (terminal: string) => boolean) => {
+  const living = group.tops.find((s) => sameSession(s.session, held))
+
+  if (!living) return mainSession(group.tops) ?? "start"
+
+  return living.address !== null && hasPane(living.address) ? living : null
+}
+
 interface CloseActions {
   setStart(request: null): void
   restore(group: ProjectGroup): void
@@ -70,13 +85,20 @@ export const closeStartPage = (
 export interface ShownConversation {
   readonly projectKey: string
   readonly spaceId: string
+  readonly tabId: string
   readonly session: SessionRef
+}
+
+export interface OpenSpace {
+  readonly id: string
+  readonly active: boolean
+  readonly tabs: readonly { readonly id: string }[]
 }
 
 export const projectAfterLastTab = (
   shown: ShownConversation | null,
   groups: readonly ProjectGroup[],
-  spaces: readonly { readonly id: string; readonly active: boolean }[],
+  spaces: readonly OpenSpace[],
 ): ProjectGroup | null => {
   if (shown === null) return null
   const space = spaces.find((s) => s.id === shown.spaceId)
@@ -84,7 +106,10 @@ export const projectAfterLastTab = (
   if (space && !space.active) return null
   const group = groups.find((g) => g.key === shown.projectKey)
 
-  if (!group || group.tops.some((s) => !sameSession(s.session, shown.session))) return null
+  if (!group) return null
 
-  return group.tops.length === 0 || !space ? group : null
+  if (group.tops.some((s) => sameSession(s.session, shown.session)))
+    return space?.tabs.some((t) => t.id === shown.tabId) ? null : group
+
+  return group.tops.length === 0 ? group : null
 }
