@@ -10,6 +10,8 @@ import { IconButton, Txt, useLargeText } from "./ui.tsx"
 
 const HALF_THEN_FULL = ["55%", "92%"]
 
+const TO_THE_BOTTOM = IOS ? [{ $type: "ignoreSafeArea", regions: "container", edges: "bottom" }] : undefined
+
 export function Sheet({
   open,
   onClose,
@@ -53,6 +55,7 @@ export function Sheet({
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
       index={open ? (whole ? 1 : 0) : -1}
+      modifiers={scrolls ? TO_THE_BOTTOM : undefined}
       onClose={closed}
       snapPoints={scrolls ? HALF_THEN_FULL : undefined}
     >

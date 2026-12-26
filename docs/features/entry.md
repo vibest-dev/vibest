@@ -43,8 +43,9 @@ with the message.
 terminal: any unarchived session of this project in this environment, a root session or one another session started.
 `vibest --continue` opens the root session of this project that a person most recently opened in a terminal (with
 `vibest`, `--continue` or `--resume`); a root session a message woke in a new terminal does not count. Both print the id
-they open. An exited or stopped session resumes its harness conversation; `--harness` naming another harness starts a
-new conversation in the same session. One that runs in another terminal is offered to be moved here (Move or Cancel)
+they open. An exited or stopped session resumes its harness conversation; `--harness` naming another harness hands
+the session over to it: it gets the task, the messages and the replies so far, as after `vibest handoff`
+([S72](sessions.md#s72-handing-a-session-to-another-harness)), and starts on them at once. One that runs in another terminal is offered to be moved here (Move or Cancel)
 on an interactive terminal, and moving it closes the other terminal; without an interactive terminal it is refused,
 naming where it runs. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
@@ -65,8 +66,15 @@ it reads the login shell's `PATH` once more ([H8](harnesses.md#h8-every-shipped-
 installs nothing and fails naming what to install, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
-when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`), `[Y/n]` with yes as the default,
-and starts it, one is taken (`defaultVibestRuntime: hc (herdr-core, the only one found)`), several are offered as a numbered list
+when that runtime is available; otherwise it looks for runtimes. When it finds none, it asks:
+
+> vibest opens agents in terminals of herdr-core, which is not installed. Install it now? [Y/n]
+
+After Enter, vibest prints `Installing herdr-core…` on its own line before downloading the installer. It then installs
+and starts herdr-core (`hc`). On success vibest prints `herdr-core is installed and running.` with a hint on the same
+line if `hc` is not on `PATH`. If the installer or `hc server start` fails, vibest shows its full output instead.
+
+When vibest finds one runtime it takes it (`defaultVibestRuntime: hc (herdr-core, the only one found)`); several are offered as a numbered list
 (`defaultVibestRuntime (where agent terminals open):`) in detection order (`hc (herdr-core, current terminal)` first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
 `hc server start` when it is installed but stopped, and the session's terminal is attached into this terminal with `hc attach`.
 

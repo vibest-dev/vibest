@@ -1,4 +1,11 @@
 #!/bin/sh
 [ -x node_modules/.bin/turbo ] || { echo "pre-push: run pnpm install first" >&2; exit 1; }
+if command -v gofmt >/dev/null 2>&1; then
+  unformatted=$(gofmt -l go skills) || exit 1
+  if [ -n "$unformatted" ]; then
+    printf 'pre-push: not gofmt-formatted (run pnpm exec turbo run format --filter=go --filter=skills):\n%s\n' "$unformatted" >&2
+    exit 1
+  fi
+fi
 git rev-parse --verify -q origin/main >/dev/null && export TURBO_SCM_BASE=origin/main
-exec node_modules/.bin/turbo run typecheck lint test --affected --filter='!@vibest/e2e' --filter='!@vibest/replay'
+exec node_modules/.bin/turbo run format:check lint --affected

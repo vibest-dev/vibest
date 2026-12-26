@@ -234,7 +234,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H11",
     tier: "agent",
     title:
-      "agy (real) on herdr-core, which has no state for it: a session vibest starts takes its first message in its launch argv and completes it at Stop; a message sent when it is idle again is typed and completes; after its terminal is gone a message resumes the conversation with the message in the argv",
+      "agy (real) on herdr-core, which has no state for it: a session vibest starts gets its first message typed once agy has its feature flags and completes it at Stop; a message sent when it is idle again is typed and completes; after its terminal is gone a message resumes the conversation and is typed the same way",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -249,7 +249,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await untilShown(w, id, evidence, "the first execution completed", () => completed(w, id) === 1)
-        expect((await a.argv(id)).includes("--prompt-interactive"), `argv: ${await a.argv(id)}`)
+        expect(!(await a.argv(id)).includes("--prompt-interactive"), `argv: ${await a.argv(id)}`)
         await w.ok(["send", id, "--", PONG(2)], { cwd: a.repo })
         await untilShown(w, id, evidence, "the typed message completed", () => completed(w, id) === 2)
         expect((await a.screen(id)).includes("PONG-AGY-2"), `agy's screen: ${(await a.screen(id)).slice(-800)}`)

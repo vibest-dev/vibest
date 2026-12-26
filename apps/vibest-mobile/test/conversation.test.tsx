@@ -323,6 +323,13 @@ describe("the conversation of an agent", () => {
     await user.click(await button("Answer"))
 
     expect(await screen.findByText(/In an object store; .*and one for mails/, undefined, SOON)).toBeTruthy()
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: /^\d+m \d+s · In an object store, Small, for lists, and one for mails$/ },
+        SOON,
+      ),
+    ).toBeTruthy()
   })
 
   it("reads a whole plan before it is approved", async () => {

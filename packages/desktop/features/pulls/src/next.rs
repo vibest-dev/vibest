@@ -5,17 +5,17 @@ use rune_kit::Kit;
 use vibest_client::pulls_page::PullPage;
 use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
-use vibest_state::finish::PullNext;
+use vibest_state::finish::{Errand, PullNext, is_followed};
 use vibest_state::model::ThemeColor;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{ASKED, pill, themed};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP_TIGHT, META};
+use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, ROW, with_page};
 
 fn go_on(app: &mut App) {
-    let (page, store) = (&app[&PULLS].page, &app[&STORE]);
+    let page = &app[&PULLS].page;
     let Some(next) = page.page().and_then(|page| page.next.clone()) else {
         return;
     };
@@ -26,12 +26,32 @@ fn go_on(app: &mut App) {
             }),
             None => with_page(app, |page, store| page.act(store, act)),
         },
-        PullNext::Ask(errand) => {
-            let agent = page.worker(store).map(pane_of);
-            app[&STORE].send_errand(agent.as_deref(), errand);
-        }
+        PullNext::Ask(errand) => ask(app, errand),
         PullNext::Wait(_) => {}
     }
+}
+
+fn ask(app: &mut App, errand: Errand) {
+    let agent = app[&PULLS].page.worker(&app[&STORE], &errand).map(pane_of);
+    app[&STORE].send_errand(agent.as_deref(), errand);
+}
+
+/// Has an agent follow the pull request, or says that one does.
+fn follow_or_followed(app: &App, errand: &Errand, url: &str, k: &Kit, p: &Palette) -> El {
+    let store = &app[&STORE];
+    if is_followed(url, store.snapshot().automations.values().flatten()) {
+        return text("Followed until merged")
+            .font(BODY)
+            .color(p.muted)
+            .key("pull-followed");
+    }
+    let is_under_way = store.is_under_way(errand);
+    let errand = errand.clone();
+    pill(if is_under_way { ASKED } else { errand.label }, false)
+        .disabled(is_under_way)
+        .on_press(move |app: &mut App| ask(app, errand.clone()))
+        .build(k)
+        .key("pull-follow")
 }
 
 /// None for a pull request that is merged or closed.
@@ -53,11 +73,23 @@ pub fn line(app: &App, page: &PullPage, k: &Kit, p: &Palette) -> Option<El> {
             .color(themed(ThemeColor::Ansi1, p));
         words.wrap().w_full().key("pull-refused")
     });
+    let url = page.detail.value.as_ref().map(|detail| detail.url.as_str());
+    let follow = page.follow.as_ref().zip(url);
+    let follow = follow.map(|(errand, url)| follow_or_followed(app, errand, url, k, p));
     let line = col()
         .w_full()
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
-        .child(row().h(ROW).center_y().child(shown))
+        .child(
+            row()
+                .w_full()
+                .min_h(ROW)
+                .flex_wrap()
+                .center_y()
+                .gap(INLINE_GAP)
+                .child(shown)
+                .children(follow),
+        )
         .children(refused);
     Some(line)
 }

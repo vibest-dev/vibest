@@ -19,8 +19,6 @@ var stderrWriters = map[string]string{
 	"TerminalUI.WriteStderr": "the interactive screens of bare vibest, which every Ui.WriteStderr call reaches",
 	"Run":                    "cobra's own usage errors",
 	"runHarnessHook":         "a harness hook's own stderr",
-	"runShown":               "a child process the person watches",
-	"runInstallerScript":     "a child process the person watches",
 	"runInherit":             "a child process the person watches",
 	"runHarnessUpgrader":     "a harness's installer, which the person watches",
 	"runThere":               "ssh to another environment, which the person watches",

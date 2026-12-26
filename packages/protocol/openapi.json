@@ -2456,6 +2456,18 @@
             "required": false
           },
           {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false
+          },
+          {
             "name": "allProjects",
             "in": "query",
             "schema": {
@@ -2681,12 +2693,18 @@
         "x-vibest-access": "agent",
         "x-cli": {
           "command": "ls",
+          "hide": [
+            "archived"
+          ],
           "brief": "List this project's sessions that have not exited (every project's with --all), as JSON",
           "about": "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
               "default": false
+            },
+            "archived": {
+              "help": "With stopped=true, set archived=false to leave out archived sessions"
             },
             "allProjects": {
               "name": "all",
@@ -5923,11 +5941,12 @@
         "x-vibest-access": "owner",
         "x-cli": {
           "command": "archive",
-          "brief": "End a session for good and remove its clean worktree",
-          "about": "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch",
+          "brief": "End one or more sessions for good and remove their clean worktrees",
+          "about": "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           "args": [
             "sessionId"
           ],
+          "repeat": "sessionId",
           "fields": {
             "sessionId": {
               "name": "id",
@@ -22458,7 +22477,7 @@
             "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
             "sessions": {
               "name": "session",
-              "help": "A session working on it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "A session working on it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "artifacts": {
@@ -22992,12 +23011,12 @@
             "status": "Its new status",
             "addSessions": {
               "name": "add-session",
-              "help": "Link a session to it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "Link a session to it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "removeSessions": {
               "name": "remove-session",
-              "help": "Unlink a session from it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "Unlink a session from it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "addArtifacts": {
@@ -37967,6 +37986,21 @@
               }
             ]
           },
+          "remoteParent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "The session on another environment that started this one, whose `parentSessionId` is then null. Left out when no session of another environment did, and by a vibestd that does not say it"
+              }
+            ]
+          },
           "title": {
             "type": "string"
           },
@@ -48423,7 +48457,7 @@
           "new",
           "move"
         ],
-        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in"
+        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in. A reopened session that changes its harness hands its task, messages and replies so far to the new one"
       },
       "EntryAttached": {
         "type": "object",

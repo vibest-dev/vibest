@@ -152,6 +152,17 @@ export const storyteller = (full: Map<string, Part>) => {
     look: (query: string, output: string) => step("WebSearch", "web", query, { query }, { output }, { takes: 3 }),
     use: (toolName: string, title: string, output: string) =>
       step(toolName, "other", title, {}, { output }, { takes: 1 }),
+    ask: (questions: readonly Request.Question[], chosen: ReadonlyArray<readonly string[]>) => {
+      const answers = questions.map(({ question }, n) => `"${question}"="${chosen[n]?.join(", ")}"`).join(", ")
+
+      return step(
+        "question",
+        "other",
+        "Question",
+        { questions: questions.map(({ question }) => ({ question })) },
+        { output: `User has answered your questions: ${answers}. You can now continue.` },
+      )
+    },
     edit: (path: string, patch: string) => {
       const after = diffOf(patch).map(({ added, removed }) => ({
         type: "data-vibest-edit" as const,

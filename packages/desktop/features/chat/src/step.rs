@@ -46,6 +46,8 @@ pub struct Shown {
     /// The part it was made of; None while that is read for the first time.
     from: Option<Arc<Part>>,
     body: Body,
+    /// What the person chose, where it asked them.
+    pub answer: Option<String>,
 }
 
 #[derive(Default)]
@@ -68,7 +70,8 @@ impl Shown {
     pub fn take(&mut self, part: &Arc<Part>) -> bool {
         let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.body = body_of(&serde_json::to_value(&**part).unwrap_or_default());
+            let whole = serde_json::to_value(&**part).unwrap_or_default();
+            (self.body, self.answer) = (body_of(&whole), answer_of(&whole));
             self.from = Some(part.clone());
         }
         is_new
@@ -123,6 +126,25 @@ fn questions(input: &Value) -> String {
         once(said(&question)).chain(choices.map(move |choice| format!("• {}", said(&choice))))
     });
     lines.collect::<Vec<_>>().join("\n")
+}
+
+/// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode) or in a line `A1: Here`
+/// (Antigravity). The answers to several questions stand after each other.
+fn answer_of(part: &Value) -> Option<String> {
+    let output = part["output"].as_str()?;
+    let questions = part["input"]["questions"].as_array()?;
+    let answers = questions.iter().enumerate().filter_map(|(at, question)| {
+        let asked = format!("\"{}\"=\"", question["question"].as_str()?);
+        let line = format!("A{}: ", at + 1);
+        let answer = match output.split_once(&asked) {
+            Some((_, rest)) => rest.split('"').next(),
+            None => output.lines().find_map(|text| text.trim_start().strip_prefix(&line)),
+        };
+        let answer = answer?.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!matches!(answer.as_str(), "" | "Unanswered" | "User Skipped")).then_some(answer)
+    });
+    let answers = answers.collect::<Vec<_>>().join(", ");
+    (!answers.is_empty()).then_some(answers)
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -439,6 +461,34 @@ mod tests {
             shown
         );
         assert_eq!(questions(&Value::Null), "");
+    }
+
+    #[test]
+    fn an_answer_is_what_the_person_chose() {
+        let answer = |output: &str| {
+            let questions = [json!({ "question": "Where?" }), json!({ "question": "Which day?" })];
+            answer_of(&json!({ "input": { "questions": questions }, "output": output }))
+        };
+        let said = |answers: &str| format!("User has answered your questions: {answers}. You can now continue.");
+        let both = Some("At the checkout, Friday, Monday".to_owned());
+        assert_eq!(
+            answer(&said(r#""Where?"="At the checkout", "Which day?"="Friday, Monday""#)),
+            both
+        );
+        assert_eq!(
+            answer("Q1: Where?\nA1: At the checkout\nQ2: Which day?\nA2: Friday, Monday"),
+            both
+        );
+        let one = Some("At the checkout".to_owned());
+        assert_eq!(
+            answer(&said(r#""Where?"="At the checkout", "Which day?"="Unanswered""#)),
+            one
+        );
+        assert_eq!(answer(""), None, "a harness that does not say it");
+        assert_eq!(
+            answer_of(&json!({ "input": { "command": "ls" }, "output": "A1: no" })),
+            None
+        );
     }
 
     #[test]

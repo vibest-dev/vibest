@@ -260,7 +260,7 @@ describe.concurrent("a run of a workflow", () => {
       const { workflowRunId: run } = yield* engine.run(lead, "review.js", 'return await agent("Do", { harness: "pi" })')
       const done = yield* untilVirtual(engine.get(run), ({ status }) => status !== "running", "1 second")
       assert.strictEqual(done.status, "failed")
-      assert.match(done.error!, /did not start working on its first message \(pi may be signed out/)
+      assert.match(done.error!, /reported nothing to vibest within 60 s: pi may be signed out/)
       assert.isBelow(done.updatedAt - done.createdAt, 600_000)
       assert.lengthOf(yield* messages, 1)
 

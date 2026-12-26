@@ -116,8 +116,19 @@ impl Session {
         millis(&self.session.active_at)
     }
 
+    /// The machine and the id of the session that started this one; None when the person did.
+    pub fn started_by(&self) -> Option<(&str, &str)> {
+        let here = self.parent.as_deref().map(|id| (self.environment_id(), id));
+        let elsewhere = self.session.remote_parent.as_ref();
+        here.or_else(|| elsewhere.map(|by| (by.environment_id.as_str(), by.session_id.as_str())))
+    }
+
+    pub fn is_helper(&self) -> bool {
+        self.started_by().is_some()
+    }
+
     pub fn started(&self, other: &Session) -> bool {
-        self.environment_id() == other.environment_id() && other.parent.as_deref() == Some(self.id())
+        other.started_by() == Some((self.environment_id(), self.id()))
     }
 }
 
@@ -329,7 +340,7 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()
 }
 
-/// The agents a session started that run in herdr-core, those further down first.
+/// The agents a session started on its own machine that run in herdr-core, those further down first.
 pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
     let runs = |s: &Session| {
         s.session
@@ -337,7 +348,8 @@ pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a 
             .as_ref()
             .is_some_and(|terminal| terminal.runtime.as_str() == "hc")
     };
-    let own = sessions.iter().filter(|s| parent.started(s));
+    let here = |s: &&Session| s.environment_id() == parent.environment_id();
+    let own = sessions.iter().filter(here).filter(|s| parent.started(s));
     own.flat_map(|s| {
         let further = running_agents(sessions, s).into_iter();
         further.chain(Some(s).filter(|s| runs(s)))

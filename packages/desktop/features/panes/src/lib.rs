@@ -123,6 +123,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll);
     commands::register(app);
     handoff::register(app);
+    tab_menu::register(app);
 }
 
 /// Hands over what panes show and the way to an item of Attention, before the window opens.

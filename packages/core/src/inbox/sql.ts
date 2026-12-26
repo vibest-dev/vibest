@@ -561,7 +561,8 @@ export const confirmTask = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessio
     sql,
     bus,
     sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
-      AND id = (SELECT message_id FROM session WHERE id = ${sessionId})`,
+      AND (id = (SELECT message_id FROM session WHERE id = ${sessionId})
+        OR id IN (SELECT m.id FROM inbox m WHERE m.recipient_session_id = ${sessionId} AND ${handoffNotice(sql)}))`,
     "delivered",
     { execution },
   )
