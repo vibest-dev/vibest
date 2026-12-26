@@ -396,7 +396,7 @@ describe("conversations read from a harness's database", () => {
               `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:not found:/work/repo/missing.ts",
-              "tool:UpdateTodos:output-available:✓ Fix the sum\n▸ Run the tests:To-dos",
+              "tool:UpdateTodos:output-available:✓ Fix the sum\n→ Run the tests:To-dos · Run the tests · 2 of 2",
               "notice:compacted:The conversation was compacted",
             ],
           ],
