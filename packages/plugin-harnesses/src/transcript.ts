@@ -2,19 +2,18 @@ import { Text } from "@vibest/schema/text"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import type { FileCounts } from "./patch.ts"
-
 export interface Step {
   readonly toolName: string
   readonly input: Schema.Json
   readonly detail: Schema.Json | undefined
+  readonly output?: () => string
 }
 
 export interface Dialect {
   readonly harness: string
   readonly kinds: Readonly<Record<string, T.ToolKind>>
   readonly titleKeys: ReadonlyArray<string>
-  readonly editsOf: (step: Step) => ReadonlyArray<FileCounts>
+  readonly editsOf: (step: Step) => ReadonlyArray<T.FileCounts>
 }
 
 export const TITLE_KEYS = [
@@ -250,7 +249,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const { toolName } = part
     const { ref } = part.callProviderMetadata.vibest
     const failed = end.failed === true || exitCode !== 0
-    const edits = failed ? [] : editsOf({ toolName, input, detail })
+    const edits = failed ? [] : editsOf({ toolName, input, detail, output })
     const launch = failed ? undefined : launchOf(input, output)
     const todos = failed ? undefined : (todosIn(toolName, detail) ?? todosIn(toolName, input))
     const readable = todos === undefined ? output : () => todoLines(todos)

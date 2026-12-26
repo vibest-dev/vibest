@@ -51,7 +51,15 @@ export const ToolPart = Schema.Union([
 
 export type ToolPart = typeof ToolPart.Type
 
-const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+const FileCounts = Schema.Struct({
+  path: Schema.String,
+  added: Schema.optionalKey(Schema.Int).annotate({
+    description: "Absent, as `removed` is, when the harness does not record what the file held before",
+  }),
+  removed: Schema.optionalKey(Schema.Int),
+})
+
+export type FileCounts = typeof FileCounts.Type
 
 export const Edit = Schema.Struct({
   toolCallId: Schema.optionalKey(Schema.String).annotate({ description: "The step that made the edit" }),

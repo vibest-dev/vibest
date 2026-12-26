@@ -4,7 +4,7 @@ import { Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { openCodeSession } from "./opencode.ts"
-import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
+import { countsIn, countsOf, replacing } from "./patch.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -93,7 +93,9 @@ const decodeChanges = Schema.decodeUnknownOption(
   }),
 )
 
-const opencodeEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
+const CREATED = "Created file"
+
+const opencodeEdits = ({ toolName, input, detail, output }: Step): ReadonlyArray<T.FileCounts> => {
   const changes = Option.getOrUndefined(decodeChanges(detail))
 
   if (changes !== undefined) return changes.files.map(({ file, patch }) => ({ path: file, ...countsIn(patch) }))
@@ -102,7 +104,11 @@ const opencodeEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCou
 
   if (toolName !== "write" || path === undefined) return []
 
-  return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
+  return [
+    output?.().startsWith(CREATED)
+      ? { path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }
+      : { path },
+  ]
 }
 
 const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
