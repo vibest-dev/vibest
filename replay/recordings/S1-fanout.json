@@ -747,7 +747,7 @@
       "response": {
         "status": 200,
         "contentType": "text/event-stream",
-        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_202612092146482136cac00fe04dc8\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Two Pi agents are running in parallel in separate worktrees:\\n\\n- **ORANGE** agent — `<id:5>` (issue I-1)\\n- **LEMON** agent — `<id:6>` (issue I-2)\\n\\nI'll report what they said in one line once both have messaged back.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":8257,\"output_tokens\":94,\"cache_read_input_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_202612092146482136cac00fe04dc8\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Two Pi agents are running in parallel in separate worktrees:\\n\\n- **ORANGE** agent — `<id:4>` (issue I-1)\\n- **LEMON** agent — `<id:5>` (issue I-2)\\n\\nI'll report what they said in one line once both have messaged back.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":8257,\"output_tokens\":94,\"cache_read_input_tokens\":0,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
       }
     },
     {
@@ -1940,7 +1940,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -1952,7 +1952,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2431,7 +2431,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -2440,7 +2440,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2714,7 +2714,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -2723,7 +2723,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -2910,7 +2910,7 @@
       "response": {
         "status": 200,
         "contentType": "text/event-stream",
-        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_2026120921471196f9d8061f8d4dea\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\\n\\nStill waiting on the LEMON agent (`<id:6>`) — I'll give you the one-line summary once it reports.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":478,\"output_tokens\":99,\"cache_read_input_tokens\":8448,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_2026120921471196f9d8061f8d4dea\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\\n\\nStill waiting on the LEMON agent (`<id:5>`) — I'll give you the one-line summary once it reports.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":478,\"output_tokens\":99,\"cache_read_input_tokens\":8448,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
       }
     },
     {
@@ -3026,7 +3026,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -3035,7 +3035,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3102,7 +3102,7 @@
             {
               "content": [
                 {
-                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:6>`) — I'll give you the one-line summary once it reports.",
+                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:5>`) — I'll give you the one-line summary once it reports.",
                   "type": "text"
                 }
               ],
@@ -3114,7 +3114,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3356,7 +3356,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -3365,7 +3365,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3432,7 +3432,7 @@
             {
               "content": [
                 {
-                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:6>`) — I'll give you the one-line summary once it reports.",
+                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:5>`) — I'll give you the one-line summary once it reports.",
                   "type": "text"
                 }
               ],
@@ -3441,7 +3441,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3715,7 +3715,7 @@
             {
               "content": [
                 {
-                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:5>` (issue I-1)\n- **LEMON** agent — `<id:6>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
+                  "text": "Two Pi agents are running in parallel in separate worktrees:\n\n- **ORANGE** agent — `<id:4>` (issue I-1)\n- **LEMON** agent — `<id:5>` (issue I-2)\n\nI'll report what they said in one line once both have messaged back.",
                   "type": "text"
                 }
               ],
@@ -3724,7 +3724,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:4></session-id>\n<message>\nCreated result.txt at <root>/vibest/worktrees/app/<worktree:1>/result.txt. Verified with `cat result.txt` from the worktree root: contents are exactly `ORANGE` followed by one newline (7 bytes, confirmed with od -c). Nothing else modified, nothing committed (git status shows only the untracked result.txt). Issue I-1 set to in_review.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],
@@ -3791,7 +3791,7 @@
             {
               "content": [
                 {
-                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:6>`) — I'll give you the one-line summary once it reports.",
+                  "text": "The ORANGE agent has reported and I verified its work: `<root>/vibest/worktrees/app/<worktree:1>/result.txt` holds exactly `ORANGE\\n` (7 bytes), with nothing else changed in the worktree (I-1 marked done).\n\nStill waiting on the LEMON agent (`<id:5>`) — I'll give you the one-line summary once it reports.",
                   "type": "text"
                 }
               ],
@@ -3800,7 +3800,7 @@
             {
               "content": [
                 {
-                  "text": "<vibest-agent-message>\n<session-id><id:6></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
+                  "text": "<vibest-agent-message>\n<session-id><id:5></session-id>\n<message>\nCreated <root>/vibest/worktrees/app/<worktree:2>/result.txt. Verified via `cat result.txt`: contents are exactly \"LEMON\" followed by one newline (6 bytes, confirmed with od -c). Nothing else modified; not committed (file is untracked). Issue I-2 set to in_progress.\n</message>\n</vibest-agent-message>",
                   "type": "text"
                 }
               ],

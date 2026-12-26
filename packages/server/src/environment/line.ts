@@ -183,14 +183,14 @@ const make = Effect.gen(function* () {
           stop: "mismatch",
         })
 
-      const hello = yield* opening(
-        withHeaders(
-          client["server.remote"]["remote.hello"]({
-            payload: { environmentId: self.id, name: self.name, callsMe: name },
-          }),
-          peerHeaders(self.id),
-        ),
+      const greet = withHeaders(
+        client["server.remote"]["remote.hello"]({
+          payload: { environmentId: self.id, name: self.name, callsMe: name },
+        }),
+        peerHeaders(self.id),
       )
+
+      const hello = yield* opening(greet)
 
       const { environmentId } = hello
 
@@ -305,6 +305,7 @@ const make = Effect.gen(function* () {
               peer(caller),
             ),
           ),
+        report: call(greet),
         outbox: stream(Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer()))),
         ack: (itemIds) => call(withHeaders(client["server.remote"]["remote.ack"]({ payload: { itemIds } }), peer())),
         events: (types) =>

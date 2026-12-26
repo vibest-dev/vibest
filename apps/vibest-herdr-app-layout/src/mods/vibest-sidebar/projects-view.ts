@@ -257,10 +257,12 @@ export class ProjectsView {
   section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
     const t = this.t
 
-    const projectRows =
-      groups.length === 0
+    const empty =
+      note === ""
         ? [readable("projects-empty", "No vibest projects yet.").mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted)]
-        : groups.map((g, i) => this.group(g, i))
+        : []
+
+    const projectRows = groups.length === 0 ? empty : groups.map((g, i) => this.group(g, i))
 
     return {
       header: h_flex()

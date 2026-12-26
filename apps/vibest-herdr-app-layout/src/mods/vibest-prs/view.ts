@@ -1,5 +1,5 @@
 import { PULL_LABELS, PULL_STATES, pullColor, type PullState } from "@vibest/state/github-pull"
-import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "@vibest/state/pulls"
+import { BLOCKER_LABELS, BLOCKERS, isDone, PROGRESS_LABELS, type PullGroup, type PullRow } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
@@ -60,9 +60,21 @@ export interface PullListUi {
 
 const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
   const done = pull.state === "merged" || pull.state === "closed"
-  const number = ui.manyRepositories ? `${pull.repository} #${pull.number}` : String(pull.number)
+  const number = ui.manyRepositories ? `${pull.repository} #${pull.number}` : `#${pull.number}`
+  const about = pull.agent === null ? number : `${number} · ${pull.agent}`
 
-  return button("pull-" + pull.url, controlName(`#${pull.number}`, pull.title))
+  const states = [
+    ...pull.blockers.map((blocker) => ({ label: BLOCKER_LABELS[blocker], color: t.ansi1 })),
+    ...pull.progress.map((at) => ({ label: PROGRESS_LABELS[at], color: isDone(at) ? t.ansi2 : t.ansi3 })),
+  ]
+
+  return button(
+    "pull-" + pull.url,
+    controlName(
+      `#${pull.number}`,
+      [pull.title, pull.agent, ...states.map((state) => state.label)].filter(Boolean).join(", "),
+    ),
+  )
     .w_full()
     .min_w(0)
     .flex_none()
@@ -93,7 +105,15 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
             .when(done, (el) => el.line_through())
             .child(pull.title),
         )
-        .child(div().min_w(0).truncate().text_size(META).text_color(t.dim).child(number)),
+        .child(
+          h_flex()
+            .min_w(0)
+            .gap(INLINE_GAP)
+            .overflow_hidden()
+            .text_size(META)
+            .child(div().min_w(0).truncate().text_color(t.dim).child(about))
+            .children(states.map(({ label, color }) => div().flex_none().text_color(color).child(label))),
+        ),
     )
     .child(lineCounts(t, pull.additions, pull.deletions))
     .child(

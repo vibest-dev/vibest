@@ -1,16 +1,16 @@
 import { type ProjectGroup, projectGroups as groupsOf } from "@vibest/state/project-groups"
-import { runningInHc, sessionKey, type VibestState } from "@vibest/state/vibest-model"
+import { runningInHc, sessionKey, starterOf, type VibestState } from "@vibest/state/vibest-model"
 
 export const leadingInHc = (state: VibestState): VibestState => {
   const holding = new Set(state.sessions.filter(runningInHc).map((s) => sessionKey(s.session)))
 
   return {
     ...state,
-    sessions: state.sessions.map((s) =>
-      s.parent === null || holding.has(sessionKey({ environmentId: s.session.environmentId, sessionId: s.parent }))
-        ? s
-        : { ...s, parent: null },
-    ),
+    sessions: state.sessions.map((s) => {
+      const starter = starterOf(s)
+
+      return starter === null || holding.has(sessionKey(starter)) ? s : { ...s, parent: null }
+    }),
   }
 }
 

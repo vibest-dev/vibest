@@ -4,6 +4,7 @@ import {
   sameSession,
   sessionKey,
   type SessionRef,
+  starterOf,
   type VibestProject,
   type VibestSession,
   type VibestState,
@@ -89,11 +90,35 @@ interface Gathered {
   readonly sessions: VibestSession[]
 }
 
+export const withRemoteHelpers = (state: VibestState): VibestState => {
+  const groupOf = new Map(
+    state.projects.map((p) => [`${p.environmentId}:${p.project.projectId}`, groupKey(p)] as const),
+  )
+
+  const groupOfSession = ({ session }: VibestSession) => groupOf.get(`${session.environmentId}:${session.projectId}`)
+  const listed = new Map(state.sessions.map((s) => [sessionKey(s.session), s]))
+
+  return {
+    ...state,
+    sessions: state.sessions.map((s) => {
+      const by = s.session.remoteParent
+      const starter = by && listed.get(sessionKey(by))
+
+      return starter && groupOfSession(starter) === groupOfSession(s)
+        ? { ...s, parent: by.sessionId, parentEnvironmentId: by.environmentId }
+        : s
+    }),
+  }
+}
+
 export const projectGroups = (state: VibestState): ProjectGroup[] => {
   const listed = new Set(state.sessions.map((s) => sessionKey(s.session)))
 
-  const startedByListed = (s: VibestSession): boolean =>
-    s.parent !== null && listed.has(sessionKey({ environmentId: s.session.environmentId, sessionId: s.parent }))
+  const startedByListed = (s: VibestSession): boolean => {
+    const starter = starterOf(s)
+
+    return starter !== null && listed.has(sessionKey(starter))
+  }
 
   const sessionsOf = new Map<string, VibestSession[]>()
 
@@ -185,7 +210,11 @@ const MAX_DEPTH = 3
 
 export const agentTree = (sessions: readonly VibestSession[], parent: SessionRef, depth = 0): AgentRow[] =>
   sessions
-    .filter((s) => s.session.environmentId === parent.environmentId && s.parent === parent.sessionId)
+    .filter((s) => {
+      const starter = starterOf(s)
+
+      return starter !== null && sameSession(starter, parent)
+    })
     .flatMap((s) => [{ session: s, depth: Math.min(depth, MAX_DEPTH) }, ...agentTree(sessions, s.session, depth + 1)])
 
 export const groupAgents = (group: ProjectGroup, top: VibestSession | null): AgentRow[] =>
@@ -194,11 +223,13 @@ export const groupAgents = (group: ProjectGroup, top: VibestSession | null): Age
 export const extraLinks = (session: VibestSession, sessions: readonly VibestSession[]): string[] => {
   const names = new Map(sessions.map((s) => [sessionKey(s.session), s.session.title]))
 
-  const relatives = sessions.filter(
-    (s) =>
-      s.session.environmentId === session.session.environmentId &&
-      (s.parent === session.session.sessionId || session.parent === s.session.sessionId),
-  )
+  const startedBy = (helper: VibestSession, starter: VibestSession): boolean => {
+    const ref = starterOf(helper)
+
+    return ref !== null && sameSession(ref, starter.session)
+  }
+
+  const relatives = sessions.filter((s) => startedBy(s, session) || startedBy(session, s))
 
   return session.session.to.flatMap((ref) =>
     relatives.some((s) => sameSession(s.session, ref)) ? [] : [names.get(sessionKey(ref)) ?? ref.sessionId.slice(0, 8)],

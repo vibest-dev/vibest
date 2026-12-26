@@ -65,6 +65,10 @@ panels. An empty panel goes away. Drag a divider to resize. “Open to the right
 or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
 panel used in that project.
 
+With several terminal panels in view, all but the last one used look fainter, including their tabs and conversations.
+Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
+The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
+
 A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag the
 same sidebar row again to move the whole project, or drop it in the middle of another to swap them. The × beside
 the project controls removes it from this view
