@@ -23,7 +23,11 @@ def of(prefix, all=None):
     keys = [k for k in all if k.startswith((prefix + "terminal:", prefix + "session:"))]
     return {k[len(prefix):]: [round(n) for n in all[k]["bounds"]] for k in keys}
 def row(): t = of("tab-"); return sorted(t, key=lambda k: t[k][0])
-def panes(): return of("pane-")
+def panes(all=None):
+    # The panel owns the tab row; its current terminal only occupies the body.
+    return {child["key"][5:]: [round(n) for n in panel["bounds"]]
+            for key, panel in (all or page()).items() if key.startswith("terminal-panel-")
+            for child in panel["children"] if (child.get("key") or "").startswith(("pane-terminal:", "pane-session:"))}
 def keyboard():
     def walk(node, pane):
         key = node.get("key") or ""
@@ -88,8 +92,8 @@ def tell(name, ok, note=""):
     except KeyError as missing: ok, note = False, "not there: %s %s" % (missing, note)
     failed += not ok
     all = page()
-    print("PASS" if ok else "FAIL", name, note, "| projects:", projects(all), "| terminals:", {names.get(k, k): v for k, v in of("pane-", all).items()}, "| right side of:", right(), places(all), "| keyboard:", names.get(keyboard(), keyboard()), flush=True)
-def all_of(): a = page(); return [projects(a), of("pane-", a), places(a), right(), keyboard()]
+    print("PASS" if ok else "FAIL", name, note, "| projects:", projects(all), "| terminals:", {names.get(k, k): v for k, v in panes(all).items()}, "| right side of:", right(), places(all), "| keyboard:", names.get(keyboard(), keyboard()), flush=True)
+def all_of(): a = page(); return [projects(a), panes(a), places(a), right(), keyboard()]
 KEY = next(k for k in page() if k.startswith("project-environment:") and k.endswith("/" + ONE))[8:]
 def side_of(name): return KEY[:-len(ONE)] + name
 SHOP, DOCS = side_of(ONE), side_of(TWO)
