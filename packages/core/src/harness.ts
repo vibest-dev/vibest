@@ -603,6 +603,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
     status: yield* statusOf(definition, onPath, installed),
     listing: yield* harness.listing(definition.id),
     ...(upgrade !== undefined && { upgrade }),
+    switchModel: definition.changes ?? null,
   }
 
   return info
@@ -658,6 +659,7 @@ export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: s
     name: m.name,
     default: m.default,
     ...(m.provider !== null && { provider: m.provider }),
+    ...(m.efforts !== undefined && { variants: m.efforts.map((id) => ({ id })) }),
   }))
 })
 

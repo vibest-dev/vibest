@@ -56,10 +56,10 @@ describe("conversations read from a harness's database", () => {
         yield* sql`CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)`
         yield* sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, revert TEXT)`
         yield* sql`CREATE TABLE blob (hash TEXT PRIMARY KEY, data BLOB)`
-        yield* sql`CREATE TABLE blob_ref (hash TEXT, session_id TEXT)`
+        yield* sql`CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER)`
+        yield* sql`INSERT INTO event_sequence VALUES ('ses_c1', 5), ('ses_c2', 2)`
         yield* sql`INSERT INTO session_v2 VALUES ('ses_c1', NULL)`
         yield* sql`INSERT INTO blob VALUES ('h1', ${new TextEncoder().encode("leaf")})`
-        yield* sql`INSERT INTO blob_ref VALUES ('h1', 'ses_c1')`
 
         const message = (seq: number, type: string, data: Schema.Json, session = "ses_c1") =>
           sql`INSERT INTO session_message VALUES (${`msg_${session}_${seq}`}, ${session}, ${type}, ${seq}, ${TIME}, ${JSON.stringify(data)})`
@@ -142,24 +142,25 @@ describe("conversations read from a harness's database", () => {
           [
             "assistant",
             [
-              "reasoning:Run it first.",
-              "tool:shell:output-error:1 failed:pnpm test",
-              "tool:patch:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -1,1 +1,2 @@\n-a\n+b\n+c\n--- /dev/null\n+++ README.md\n@@ -0,0 +1,1 @@\n+a:2 files",
+              "reasoning:",
+              "tool:shell:output-error:failed:pnpm test",
+              "tool:patch:output-available::2 files",
               "edit:src/sum.ts:+2-1",
               "edit:README.md:+1-0",
-              "tool:read:output-error:not found:missing.ts",
-              "tool:write:output-available:--- /dev/null\n+++ src/new.ts\n@@ -0,0 +1,2 @@\n+a\n+b:src/new.ts",
+              "tool:read:output-error:failed:missing.ts",
+              "tool:write:output-available::src/new.ts",
               "edit:src/new.ts:+2-0",
-              "tool:write:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -0,0 +1,1 @@\n+a:src/sum.ts",
+              "tool:write:output-available::src/sum.ts",
               "edit:src/sum.ts:+1-0",
               "text:Fixed.",
             ],
           ],
-          ["user", ["text:!git status", "tool:shell:output-available:clean:git status"]],
+          ["user", ["text:!git status", "tool:shell:output-available::git status"]],
           ["assistant", ["notice:compacted:The conversation was compacted"]],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
         assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 3), messages.slice(1))
+        assert.strictEqual(yield* reader.version("", "c1"), 5)
         assert.deepInclude(messages[0]!.parts[2], { providerMetadata: { vibest: { ref: "c1:1.1", size: 4 } } })
         assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", "media:h1")), "leaf")
 
@@ -352,33 +353,8 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
-          tool("t5", 8, [[1, path]], [[1, [[10, blobId(22)]]]]),
-          tool(
-            "t6",
-            13,
-            [[1, "/work/repo"]],
-            [
-              [
-                1,
-                [
-                  [
-                    1,
-                    [
-                      [1, "/work/repo"],
-                      [
-                        2,
-                        [
-                          [1, "/work/repo/src"],
-                          [3, [[1, "sum.ts"]]],
-                        ],
-                      ],
-                      [3, [[1, "README.md"]]],
-                    ],
-                  ],
-                ],
-              ],
-            ],
-          ),
+          tool("t5", 8, [[1, path]], [[1, [[1, "a file"]]]]),
+          tool("t6", 13, [[1, "/work/repo"]], [[1, []]]),
           tool(
             "t7",
             8,
@@ -430,49 +406,55 @@ describe("conversations read from a harness's database", () => {
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
         yield* blob(20, new TextEncoder().encode("A long message"))
-        yield* blob(22, new TextEncoder().encode("a long file"))
         yield* blob(23, new TextEncoder().encode("hi"))
         yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
         yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
 
+        const picture = `agentKv:blob:${Hex.encode(blobId(23))}`
         const reader = grokReader(opened(sql))
         assert.strictEqual(yield* reader.file(source), "/home/u/.grok/agent-host/sessions/c1/session.sqlite")
         const read = (from: number) => readFrom(reader, "", "c1", from)
         assert.deepStrictEqual(yield* read(0), [], "a session before its first message")
+        assert.isUndefined(yield* reader.version("", "c1"))
 
         yield* manifest(2, 21)
         const messages = yield* read(0)
+        assert.strictEqual(yield* reader.version("", "c1"), Hex.encode(blobId(21)))
 
         assert.deepStrictEqual(conversation(messages), [
           ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],
           [
             "assistant",
             [
-              "reasoning:Run it first.",
+              "reasoning:",
               "text:I'll run the tests.",
-              "tool:Shell:output-error:1 failed:Run the tests",
-              `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
+              "tool:Shell:output-error:failed:Run the tests",
+              `tool:Edit:output-available::${path}`,
               `edit:${path}:+2-1`,
-              "tool:Read:output-error:not found:/work/repo/missing.ts",
+              "tool:Read:output-error:failed:/work/repo/missing.ts",
               "tool:UpdateTodos:output-available:✓ Fix the sum\n→ Run the tests:To-dos · Run the tests · 2 of 2",
               "notice:compacted:The conversation was compacted",
             ],
           ],
-          ["user", ["text:!git status", "tool:Shell:output-available:clean:git status"]],
+          ["user", ["text:!git status", "tool:Shell:output-available::git status"]],
           ["user", ["text:A long message"]],
           [
             "assistant",
             [
-              `tool:Read:output-available:a long file:${path}`,
-              "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
+              `tool:Read:output-available::${path}`,
+              "tool:Ls:output-available::/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
-              "file:image/png:data:image/png;base64,aGk=",
+              `file:image/png:${picture}`,
               'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
               "text:Done.",
             ],
           ],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
+        assert.deepInclude(messages.at(-1)!.parts[3], {
+          providerMetadata: { vibest: { ref: "c1:2000003.file0", size: 2 } },
+        })
+        assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", picture)), "hi")
         assert.deepInclude(messages.at(-1)!.parts.at(-2), {
           input: {
             questions: [

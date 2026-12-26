@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 
-import { GuidedError } from "./error.ts"
 import { ToolKind } from "./transcript.ts"
 
 export * as Request from "./request.ts"
@@ -37,6 +36,9 @@ export const Question = Schema.Struct({
   header: Schema.optionalKey(Schema.String),
   options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
   multiple: Schema.Boolean,
+  ownWords: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "false when only the options are an answer; absent, the person's own words are one too",
+  }),
 }).annotate({ identifier: "SessionRequestQuestion" })
 
 export type Question = typeof Question.Type
@@ -84,14 +86,3 @@ export const Answer = Schema.Union([
 ]).annotate({ identifier: "SessionRequestAnswer" })
 
 export type Answer = typeof Answer.Type
-
-export class RequestNotOpen extends GuidedError<RequestNotOpen>()(
-  "RequestNotOpen",
-  { sessionId: Schema.String, requestId: Schema.String },
-  409,
-  (e) => ({
-    message: `request ${e.requestId} of ${e.sessionId} is not open, or does not offer this answer`,
-    action: "Read the session's requests again; nothing was answered.",
-    actionBy: "user",
-  }),
-) {}

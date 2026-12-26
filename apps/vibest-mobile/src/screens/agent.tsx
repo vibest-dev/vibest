@@ -9,9 +9,8 @@ import type { Delivery } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
-import { Predicate, type Schema as EffectSchema } from "effect"
 import { useNavigation } from "expo-router"
-import { type ReactNode, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
@@ -29,108 +28,16 @@ const TOOL_STATE = {
 
 const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
 
-const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
-
-function PartBody({
-  sessionId,
-  environmentId,
-  partRef,
-  version,
-}: {
-  sessionId: string
-  environmentId: string
-  partRef: string
-  version: string
-}) {
-  const { api } = useApp()
-
-  const read = useQuery({
-    queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
-    queryFn: () => api.part(sessionId, environmentId, partRef),
-  })
-
-  if (read.isPending) return <Muted>Loading…</Muted>
-
-  if (read.isError) return <Muted>Couldn't read this part.</Muted>
-
-  const part = read.data
-
-  if (part.type === "reasoning") return <Body>{part.text}</Body>
-
-  if (part.type !== "dynamic-tool") return null
-
-  return (
-    <View>
-      <Body>{shown(part.input)}</Body>
-      {part.state === "output-available" ? <Body>{shown(part.output)}</Body> : null}
-      {part.state === "output-error" ? <Body>{part.errorText}</Body> : null}
-    </View>
-  )
-}
-
-function Fold({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const theme = useTheme()
-
-  return (
-    <View>
-      <Pressable
-        accessibilityLabel={label}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={6}
-        onPress={() => setOpen(!open)}
-        style={styles.fold}
-      >
-        <Icon
-          color={theme.mutedForeground}
-          name={
-            open
-              ? { ios: "chevron.down", android: "expand_more", web: "expand_more" }
-              : { ios: "chevron.right", android: "chevron_right", web: "chevron_right" }
-          }
-          size={12}
-        />
-        <Muted>{label}</Muted>
-      </Pressable>
-      {open ? <View style={[styles.foldBody, { backgroundColor: theme.card }]}>{children}</View> : null}
-    </View>
-  )
-}
-
-function PartView({
-  part,
-  role,
-  sessionId,
-  environmentId,
-}: {
-  part: Schema.Part
-  role: "user" | "assistant"
-  sessionId: string
-  environmentId: string
-}) {
+function PartView({ part, role }: { part: Schema.Part; role: "user" | "assistant" }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
     case "reasoning":
-      return (
-        <Fold label="Reasoning">
-          <PartBody
-            environmentId={environmentId}
-            partRef={part.providerMetadata.vibest.ref}
-            sessionId={sessionId}
-            version=""
-          />
-        </Fold>
-      )
+      return <Muted>Reasoning</Muted>
     case "dynamic-tool": {
-      const { title, ref } = part.callProviderMetadata.vibest
+      const { title } = part.callProviderMetadata.vibest
 
-      return (
-        <Fold label={`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}>
-          <PartBody environmentId={environmentId} partRef={ref} sessionId={sessionId} version={part.state} />
-        </Fold>
-      )
+      return <Muted>{`${part.toolName}${title === "" ? "" : ` ${title}`} · ${TOOL_STATE[part.state]}`}</Muted>
     }
 
     case "data-vibest-edit":
@@ -323,13 +230,7 @@ export function AgentScreen({
           ) : (
             <View style={styles.message}>
               {item.message.parts.map((part, i) => (
-                <PartView
-                  environmentId={environmentId}
-                  key={i}
-                  part={part}
-                  role={item.message.role}
-                  sessionId={sessionId}
-                />
+                <PartView key={i} part={part} role={item.message.role} />
               ))}
             </View>
           )
@@ -392,8 +293,6 @@ const styles = StyleSheet.create({
   list: { padding: 16, gap: 12 },
   message: { gap: 8, paddingVertical: 6 },
   block: { paddingHorizontal: 16, paddingVertical: 11 },
-  fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
-  foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
   mine: { alignItems: "flex-end", gap: 4 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   bubbleText: { fontSize: 17, lineHeight: 22 },

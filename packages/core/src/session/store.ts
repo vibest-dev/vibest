@@ -493,14 +493,8 @@ export const make = Effect.gen(function* () {
                 request: `${HANDOFF_REQUEST}${at}`,
               }
 
-              const firstInput =
-                handoff === undefined
-                  ? resume === undefined
-                    ? start.firstInput
-                    : undefined
-                  : handoff.atLaunch
-                    ? handoff.text
-                    : undefined
+              const atLaunch = handoff === undefined ? resume === undefined : handoff.atLaunch
+              const firstInput = atLaunch ? (handoff?.text ?? start.firstInput) : undefined
 
               const processStart = {
                 harness,
@@ -817,13 +811,6 @@ export const make = Effect.gen(function* () {
         ORDER BY id DESC LIMIT 1`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
-      ),
-    ),
-
-    conversationSince: Effect.fn("SessionStore.conversationSince")((id: string, conversation: string) =>
-      Effect.map(
-        bus.storedOf(id, [ProcessEvent.Started, ProcessEvent.Updated]),
-        (events) => events.find(({ data }) => data.harnessSessionId === conversation)?.created ?? 0,
       ),
     ),
 

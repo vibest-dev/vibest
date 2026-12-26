@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { Bus } from "@vibest/core/bus"
 import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -13,11 +14,12 @@ import { ROOT_FIRST_INPUT, withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
-import type { Transcript as T } from "@vibest/schema/transcript"
+import { Transcript as T } from "@vibest/schema/transcript"
 import { ConfigProvider, Effect, FileSystem, Layer, type Schema } from "effect"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeReader, claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { piReader } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 
 const HOME = "/home/u"
@@ -68,11 +70,18 @@ const agy: LoadedHarness = {
   transcript: { ...agyReader(fileSystem), file: () => Effect.succeed(FILE) },
 }
 
+const pi: LoadedHarness = {
+  ...PI,
+  id: Harness.Id.make("pi"),
+  transcript: { ...piReader(fileSystem), file: () => Effect.succeed(FILE) },
+}
+
 const transcriptOf = (harness: LoadedHarness, undeliveredTo: InboxStore.Interface["undeliveredTo"]) =>
   Transcript.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(FileSystem.FileSystem, fileSystem),
+        Layer.mock(Bus.Service, { sequenceOf: () => Effect.succeed(1) }),
         Layer.mock(SessionStore.Service, {
           environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
           executionsSince: () => Effect.succeed([]),
@@ -146,11 +155,10 @@ describe("Claude transcript paging", () => {
         assert.strictEqual(toolOf(done)?.state, "output-available")
         assert.deepInclude(done.parts.at(-1), { type: "text", text: "All green." })
 
+        reads.length = 0
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
-        assert.deepStrictEqual(quiet, after, "nothing new is the last message again")
-
-        const ref = toolOf(done)?.callProviderMetadata.vibest.ref
-        assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
+        assert.deepStrictEqual(quiet, { ...after, messages: [], turns: [] })
+        assert.deepStrictEqual(reads, [], "nothing new: the record is not read")
       }).pipe(Effect.provide(transcript)),
   )
 
@@ -172,39 +180,41 @@ describe("Claude transcript paging", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("a step of several at once is answered by its own result, in whatever order the results came", () =>
-    Effect.gen(function* () {
-      const service = yield* Transcript.Service
+  it.effect(
+    "a question asked with others at once is answered by its own result, in whatever order the results came",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
 
-      const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
-        `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
+        const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
+          `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
 
-      const use = (id: string) => ({ type: "tool_use", id, name: "Bash", input: { command: `echo ${id}` } })
+        const use = (id: string) => ({ type: "tool_use", id, name: "AskUserQuestion", input: { questions: [] } })
 
-      const answers = (id: string) =>
-        record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
+        const answers = (id: string) =>
+          record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
 
-      file.text =
-        record("u", null, "user", "run three") +
-        assistant("c-one", "u", use("one")) +
-        assistant("c-two", "c-one", use("two")) +
-        assistant("c-three", "c-two", use("three")) +
-        answers("three") +
-        answers("one") +
-        answers("two") +
-        record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
+        file.text =
+          record("u", null, "user", "ask three") +
+          assistant("c-one", "u", use("one")) +
+          assistant("c-two", "c-one", use("two")) +
+          assistant("c-three", "c-two", use("three")) +
+          answers("three") +
+          answers("one") +
+          answers("two") +
+          record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
 
-      const page = yield* service.page("ses_a", { limit: 50 })
-      const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
+        const page = yield* service.page("ses_a", { limit: 50 })
+        const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
 
-      for (const { toolCallId, callProviderMetadata } of tools)
-        assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
-          toolCallId,
-          output: `said ${toolCallId}`,
-        })
+        for (const { toolCallId, callProviderMetadata } of tools)
+          assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
+            toolCallId,
+            output: `said ${toolCallId}`,
+          })
 
-      assert.lengthOf(tools, 3)
-    }).pipe(Effect.provide(transcript)),
+        assert.lengthOf(tools, 3)
+      }).pipe(Effect.provide(transcript)),
   )
 
   it.effect("a line larger than a piece that is read, such as a picture, is on its page and on the older one", () =>
@@ -253,10 +263,10 @@ describe("Claude transcript paging", () => {
         const before = `${CONVERSATION}:${file.text.indexOf('{"uuid":"u5-60"')}`
         const older = yield* amount(service.page("ses_a", { before, limit: 2 }))
         assert.include(texts(older.answer), "prompt 59")
-        assert.deepStrictEqual(older.answer.cursor.after, first.answer.cursor.after)
+        assert.deepStrictEqual(older.answer.cursor.after, first.answer.messages.at(-1)!.id)
         assert.isAtMost(older.bytes, 3 * 256 * 1024)
 
-        const refresh = yield* amount(service.page("ses_a", { after: first.answer.cursor.after!, limit: 2 }))
+        const refresh = yield* amount(service.page("ses_a", { after: first.answer.messages.at(-1)!.id, limit: 2 }))
         assert.deepStrictEqual(refresh.answer.messages, first.answer.messages.slice(-1))
         assert.isAtMost(refresh.bytes, 11_000)
       }).pipe(Effect.provide(transcript)),
@@ -280,6 +290,84 @@ describe("Claude transcript paging", () => {
         assert.deepStrictEqual(after.messages[0]!.id, first.messages[0]!.id)
       }).pipe(Effect.provide(transcript)),
   )
+})
+
+const PICTURE = "iVBORw0K".repeat(90_000)
+
+const opensThePicture = (harness: LoadedHarness, lines: ReadonlyArray<Schema.JsonObject>) =>
+  Effect.gen(function* () {
+    const service = yield* Transcript.Service
+    file.text = lines.map((line) => `${JSON.stringify(line)}\n`).join("")
+
+    const page = yield* service.page("ses_a", { limit: 50 })
+
+    const refs = page.messages.flatMap(({ parts }) =>
+      parts.flatMap((part) => (part.type === "file" ? T.refOf(part) : [])),
+    )
+
+    assert.lengthOf(refs, 1)
+
+    const { part } = yield* service.part("ses_a", refs[0]!)
+
+    assert.isTrue(part.type === "file" && part.url === `data:image/png;base64,${PICTURE}`)
+  }).pipe(Effect.provide(transcriptOf(harness, () => Effect.succeed([]))))
+
+describe("a large picture an agent looked at opens by the ref its page gives", () => {
+  it.effect("Claude", () => {
+    const line = (uuid: string, parentUuid: string | null, type: string, content: Schema.Json) => ({
+      uuid,
+      parentUuid,
+      type,
+      timestamp: "2026-12-26T10:00:00.000Z",
+      message: { role: type, content },
+    })
+
+    const source = { type: "base64", data: PICTURE, media_type: "image/png" }
+
+    return opensThePicture(claude, [
+      line("u", null, "user", "Look at the logo."),
+      line("a", "u", "assistant", [
+        { type: "tool_use", id: "toolu_1", name: "Read", input: { file_path: "/work/repo/logo.png" } },
+      ]),
+      {
+        ...line("r", "a", "user", [
+          { tool_use_id: "toolu_1", type: "tool_result", content: [{ type: "image", source }] },
+        ]),
+        toolUseResult: { type: "image", file: { base64: PICTURE, type: "image/png", originalSize: 540_000 } },
+      },
+      line("e", "r", "assistant", [{ type: "text", text: "A green leaf." }]),
+    ])
+  })
+
+  it.effect("Pi", () => {
+    const line = (id: string, parentId: string | null, message: Schema.JsonObject) => ({
+      type: "message",
+      id,
+      parentId,
+      timestamp: "2026-12-26T10:00:00.000Z",
+      message,
+    })
+
+    return opensThePicture(pi, [
+      line("u", null, { role: "user", content: [{ type: "text", text: "Look at the logo." }] }),
+      line("a", "u", {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "call_1", name: "read", arguments: { path: "/work/repo/logo.png" } }],
+        stopReason: "toolUse",
+      }),
+      line("r", "a", {
+        role: "toolResult",
+        toolCallId: "call_1",
+        toolName: "read",
+        content: [
+          { type: "text", text: "Read image file [image/png]" },
+          { type: "image", data: PICTURE, mimeType: "image/png" },
+        ],
+        isError: false,
+      }),
+      line("e", "r", { role: "assistant", content: [{ type: "text", text: "A green leaf." }], stopReason: "stop" }),
+    ])
+  })
 })
 
 const step = (index: number, type: string, content: string) =>

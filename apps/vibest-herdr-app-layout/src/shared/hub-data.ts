@@ -1,7 +1,8 @@
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { HubAutomation } from "@vibest/state/automations"
-import type { VibestAttention } from "@vibest/state/project-focus"
+import { type VibestAttention, waitingAgents } from "@vibest/state/project-focus"
+import type { VibestState } from "@vibest/state/vibest-model"
 import type { Item } from "@vibest/state/watch-state"
 
 export const HUB_PAGES = ["attention", "automation"] as const
@@ -97,7 +98,7 @@ export const hubEvent = (hub: HubData, event: Item): HubData => {
   }
 }
 
-export const hubCounts = (hub: HubData): HubCounts => ({
-  attention: hub.attention.length,
+export const hubCounts = (hub: HubData, state: VibestState): HubCounts => ({
+  attention: hub.attention.length + waitingAgents(state, hub.attention).length,
   automation: hub.automations.filter((a) => a.status === "active").length,
 })

@@ -4,6 +4,8 @@ import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import { withRemoteHelpers } from "@vibest/state/project-groups"
+import type { StartIssue } from "@vibest/state/project-page"
 import {
   type HarnessList,
   type SessionRef,
@@ -83,6 +85,60 @@ export const stopSession = async ({ sessionId, environmentId }: SessionRef): Pro
 
 export const markSeen = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
   await call("session.markSeen", { params: { sessionId }, environmentId })
+}
+
+export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) =>
+  (await call("experimental.session.requestList", { params: { sessionId }, environmentId }))?.data ?? []
+
+export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
+  await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
+}
+
+export const handoffSession = async (
+  { sessionId, environmentId }: SessionRef,
+  payload: Payload<"session.handoff">,
+): Promise<void> => {
+  await call("session.handoff", { params: { sessionId }, payload, environmentId })
+}
+
+export const archiveSession = async (
+  { sessionId, environmentId }: SessionRef,
+  payload: Payload<"session.archive"> = {},
+) => call("session.archive", { params: { sessionId }, payload, environmentId })
+
+export const earlierSessions = (projectId: string, environmentId: string, limit: number, cursor?: string) =>
+  call("session.list", {
+    query: { stopped: "true", archived: "false", limit: String(limit), cursor },
+    projectId,
+    environmentId,
+  })
+
+export const createIssue = async (projectId: string, environmentId: string, title: string) =>
+  call("issue.create", { payload: { title }, projectId, environmentId })
+
+export const linkIssue = async (
+  { issueId, projectId, environmentId }: StartIssue,
+  session: SessionRef,
+): Promise<void> => {
+  await call("issue.update", { params: { issueId }, payload: { addSessions: [session] }, projectId, environmentId })
+}
+
+export const harnessModels = async (harness: string, environmentId: string) =>
+  (await call("harness.models", { params: { harness }, environmentId }))?.data ?? []
+
+export const usageLimits = async (environmentId: string) =>
+  (await call("experimental.usage.list", { environmentId }))?.data ?? []
+
+export const createAutomation = async (
+  projectId: string,
+  environmentId: string,
+  payload: Payload<"automation.create">,
+): Promise<void> => {
+  await call("automation.create", { payload, projectId, environmentId })
+}
+
+export const removeAutomation = async ({ automationId, environmentId }: HubAutomation): Promise<void> => {
+  await call("automation.remove", { params: { automationId }, environmentId })
 }
 
 export const archiveProject = async (projectId: string, environmentId: string, force = false): Promise<void> => {
@@ -248,7 +304,7 @@ export class SharedVibestState {
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = leadingInHc(viewOf(raw, CONNECTING))
+      this.value = leadingInHc(withRemoteHelpers(viewOf(raw, CONNECTING)))
     }
 
     return placed(this.value, sessionTerminals())

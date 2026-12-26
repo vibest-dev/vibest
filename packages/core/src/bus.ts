@@ -10,6 +10,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { Environment } from "@vibest/schema/environment"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
+import { EventStream } from "@vibest/schema/event-stream"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import { Runtime } from "@vibest/schema/runtime"
 import { AgentStatus, Session } from "@vibest/schema/session"
@@ -125,9 +126,7 @@ export const EphemeralDefinitions = Event.inventory(
   ProjectChanged,
   HarnessChanged,
   AutomationChanged,
-  Session.Event.TranscriptChanged,
-  Session.Event.RequestChanged,
-  Session.Event.ChatChanged,
+  ...EventStream.ConversationEvents,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,
@@ -446,6 +445,12 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     )
 
+  const sequenceOf = (aggregate: string) =>
+    sql<{ readonly seq: number }>`SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}`.pipe(
+      Effect.map(([row]) => row?.seq ?? 0),
+      Effect.orDie,
+    )
+
   const replayFrom = (after: number): Effect.Effect<void, SqlError.SqlError | InvalidDurableEvent> =>
     readLog(sql, after).pipe(
       Effect.flatMap((rows) =>
@@ -466,7 +471,7 @@ const make = Effect.gen(function* () {
     }),
   )
 
-  return { subscribe, publish, transaction, afterCommit, logPage, storedOf, project, rebuild }
+  return { subscribe, publish, transaction, afterCommit, logPage, storedOf, sequenceOf, project, rebuild }
 })
 
 export type Interface = Effect.Success<typeof make>

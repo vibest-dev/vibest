@@ -34,11 +34,12 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import * as PlanReview from "./plan-review.ts"
 import { SessionRequests } from "./requests.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
+import { CONFIRM_TIMEOUT, confirmLeft, showsPlan } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -78,6 +79,7 @@ export const make = Effect.gen(function* () {
   const { track } = sessionLive
   const locks = yield* SessionLocks.Service
   const delivery = yield* Delivery.Service
+  const planReview = yield* PlanReview.make
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
   const requests = yield* SessionRequests.Service
@@ -99,6 +101,7 @@ export const make = Effect.gen(function* () {
         yield* reactor.cancel(`claim:${id}`)
         yield* reactor.cancel(`blocked:${id}`)
         yield* sessionLive.forget(id)
+        yield* planReview.watch(id, undefined)
       }),
     )
 
@@ -154,6 +157,13 @@ export const make = Effect.gen(function* () {
     if (state === "blocked" || session.status === "blocked") yield* Ref.set(r.blockedAt, yield* Clock.currentTimeMillis)
 
     if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
+    const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
+    yield* planReview.watch(
+      id,
+      state !== "blocked" || open || terminal === undefined || planWaits === undefined
+        ? undefined
+        : showsPlan(h, terminal, planWaits),
+    )
 
     const exited =
       state === undefined &&
@@ -357,6 +367,17 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0)
           yield* armClaim(SessionId.make(event.data.sessionId))
+      }),
+  )
+  yield* reactor.on(
+    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    (event) =>
+      Effect.gen(function* () {
+        const id = SessionId.make(event.data.sessionId)
+        const session = yield* sessionStore.getSession(id)
+
+        if (session?.status === "blocked" && harnesses.find(harnessIdOf(session))?.planWaits !== undefined)
+          yield* checkSession(id)
       }),
   )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(SessionId.make(event.data.sessionId)))

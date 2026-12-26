@@ -2,8 +2,8 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce } from "./transcript-file.ts"
+import { countsOf, type FileChange, type FileCounts, type Hunk, replacing } from "./patch.ts"
+import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -92,7 +92,7 @@ const KINDS = {
 const Patch = Schema.Struct({
   type: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
-  structuredPatch: Schema.Array(Hunk),
+  structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
 })
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
@@ -118,15 +118,23 @@ const hunksIn = ({ toolName, input, detail }: Step): ReadonlyArray<Hunk> => {
   }
 }
 
-const claudeEdits = (step: Step): ReadonlyArray<FileChange> => {
-  const path = T.field(step.input, ["file_path", "notebook_path"])
+const editedIn = ({ toolName, input }: Step) =>
+  EDITS.has(toolName) ? T.field(input, ["file_path", "notebook_path"]) : undefined
 
-  if (path === undefined || !EDITS.has(step.toolName)) return []
+export const claudeChange = (step: Step): FileChange | undefined => {
+  const path = editedIn(step)
+
+  return path === undefined ? undefined : { path, hunks: hunksIn(step) }
+}
+
+const claudeEdits = (step: Step): ReadonlyArray<FileCounts> => {
+  const path = editedIn(step)
+
+  if (path === undefined) return []
   const patch = Option.getOrUndefined(decodePatch(step.detail))
+  const created = patch?.type === "create" ? [replacing("", patch.content ?? "")] : undefined
 
-  if (patch?.type === "create") return [{ path, hunks: [replacing("", patch.content ?? "")], created: true }]
-
-  return [{ path, hunks: patch?.structuredPatch ?? hunksIn(step) }]
+  return [{ path, ...countsOf(created ?? patch?.structuredPatch ?? hunksIn(step)) }]
 }
 
 export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: claudeEdits }
@@ -219,8 +227,7 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
     if (block.type === "text")
       return block.text ? transcript.add(ref, at, { type: "text", text: block.text }) : undefined
 
-    if (block.type === "thinking")
-      return block.thinking ? transcript.add(ref, at, T.reasoning(ref, block.thinking)) : undefined
+    if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(ref)) : undefined
 
     if (block.type === "redacted_thinking") return
 
@@ -257,13 +264,12 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
         }
 
         if (!text.includes("<bash-stdout>")) return
-        const printed = [within(text, "bash-stdout"), within(text, "bash-stderr")].filter((out) => out !== "")
 
-        return transcript.resolve(shell, { output: printed.join("\n") }, { at })
+        return transcript.resolve(shell, { at, output: () => within(text, "bash-stdout") })
       }
 
       case "task-notification":
-        return transcript.reported(ref, at, within(text, "summary"), within(text, "result"))
+        return transcript.reported(ref, at, within(text, "summary"))
     }
 
     if (INTERRUPTED.test(text)) return
@@ -281,11 +287,13 @@ export const claudeTranscript: Decode = (lines, shownRef) => {
 
     for (const { tool_use_id, is_error, content } of results) {
       if (tool_use_id === undefined) continue
-      const output = outputOf(content)
-      const exit = is_error === true ? EXIT_CODE.exec(output) : null
+      const failed = is_error === true
+      const exit = failed ? EXIT_CODE.exec(outputOf(content)) : null
 
-      transcript.resolve(tool_use_id, is_error === true ? { error: output } : { output }, {
+      transcript.resolve(tool_use_id, {
         at,
+        failed,
+        output: () => outputOf(content),
         detail: own,
         exitCode: exit === null ? undefined : Number(exit[1]),
         files: filesOf(content),
@@ -365,5 +373,6 @@ const SKIPPED = ['{"type":"file-history-snapshot"']
 export const claudeReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
   configDirEnv: "CLAUDE_CONFIG_DIR",
   file: (source) => Effect.succeed(claudeTranscriptPath(source)),
+  version: sizeOf(fs),
   open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })), SKIPPED),
 })

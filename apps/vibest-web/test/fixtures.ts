@@ -199,29 +199,29 @@ export const say = (id: string, role: Message["role"], ...parts: Part[]): Messag
 
 export const text = (value: string): Part => ({ type: "text", text: value })
 
-export const tool = (ref: string, toolName: string, title: string, output: string | null = null): Part => ({
+export const tool = (ref: string, toolName: string, title: string): Part => ({
   type: "dynamic-tool",
   toolName,
   toolCallId: ref,
-  input: { path: title },
+  input: null,
   state: "output-available",
-  output,
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  output: null,
+  callProviderMetadata: { vibest: { ref, size: 0, title } },
 })
 
 export const runningTool = (ref: string, toolName: string, title: string): Part => ({
   type: "dynamic-tool",
   toolName,
   toolCallId: ref,
-  input: { path: title },
+  input: null,
   state: "input-available",
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  callProviderMetadata: { vibest: { ref, size: 0, title } },
 })
 
 export const thought = (ref: string): Part => ({
   type: "reasoning",
   text: "",
-  providerMetadata: { vibest: { ref, size: 10 } },
+  providerMetadata: { vibest: { ref, size: 0 } },
 })
 
 export const edited = (path: string, added: number, removed: number): Part => ({

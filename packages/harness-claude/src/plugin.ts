@@ -1,8 +1,11 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
 import { HARNESS_HEADER } from "@vibest/schema/headers"
+import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
+
+import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
 
@@ -29,23 +32,6 @@ type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 
 const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
   source !== "builtin" || name === "compact"
-
-const STYLE = new RegExp(String.raw`\u001b\[[\d;]*m|\*\*`, "g")
-
-const plain = (text: string | undefined) => text?.replace(STYLE, "")
-
-const PRINTED = /<local-command-std(?:out|err)>([^]*?)<\/local-command-std/
-
-const PRINTED_MS = 1000
-
-const MODEL_SET = /^Set model to/
-
-const EFFORT_SET = /^Set effort level to (\w+)/
-
-const EFFORT_KEPT = /^(Couldn't|Not applied|Effort isn't)/
-
-const effortAfter = (text: string | undefined, before: string | null) =>
-  text !== undefined && EFFORT_KEPT.test(text) ? before : (EFFORT_SET.exec(text ?? "")?.[1] ?? null)
 
 interface Outcome {
   readonly status: "done" | "failed"
@@ -207,6 +193,7 @@ export function register(on: On) {
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, Asked>()
   const subagentCalls = new Map<string, SubagentCall>()
+  let live: ReturnType<typeof liveText> | undefined
   let effort: string | null = null
   const orders: Array<Json> = []
   let ordering = false
@@ -582,12 +569,34 @@ export function register(on: On) {
     })
   }
 
+  const liveFrom = (host: Host) =>
+    liveText(
+      async (written) => {
+        const { body } = await post(host, hookRoute("claude", "live"), written, REPORT_TRY_MS)
+
+        return { watched: member(body, "watched") === true }
+      },
+      (ms, wake) => void host.after(ms, wake),
+    )
+
   const follow = () => {
     try {
-      on("turn.step", async function* (_$, event, next) {
+      on("turn.step", async function* ($, event, next) {
         if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
+        const host = nativeHost($)
+
+        const written =
+          event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
+
+        written?.clear()
         const stream = next(event)
-        yield* stream
+
+        for await (const chunk of stream) {
+          if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
+          else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index)
+
+          yield chunk
+        }
 
         return await stream.result
       })
@@ -761,6 +770,7 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+      live?.clear()
 
       if (interruptFor === bound) interruptFor = undefined
       queued.splice(0, queued.length, ...queued.filter((q) => q.over === event.turnId))
@@ -940,6 +950,8 @@ export function register(on: On) {
 
     if (!(await host.env("VIBEST_SESSION_ID"))) return next(event)
     const body = { tool_name: event.tool, tool_input: toolInput(event), cwd: await host.cwd() }
+
+    if (event.agentId === undefined) live?.clear()
 
     for (let n = 0; ; n++) {
       try {

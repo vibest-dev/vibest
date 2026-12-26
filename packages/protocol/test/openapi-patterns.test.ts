@@ -8,8 +8,8 @@ import { HttpApi, OpenApi } from "effect/http-api"
 import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
-const ENDPOINT_NAME = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
-const EXPERIMENTAL_ENDPOINT_NAME = /^experimental\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
+const ENDPOINT_NAME = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){1,2}$/
+const EXPERIMENTAL_ENDPOINT_NAME = /^experimental\.[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){1,2}$/
 
 const endpointNameFor = (path: string) =>
   path.startsWith("/api/experimental/") ? EXPERIMENTAL_ENDPOINT_NAME : ENDPOINT_NAME
@@ -26,7 +26,7 @@ const isStreamType = ({ where, field }: { readonly where: string; readonly field
 const STORED_BEFORE_R11 = new Set(["project.repositories_changed", "session.directory_changed"])
 
 describe("openapi patterns", () => {
-  it("every endpoint uses a <group>.<action> identifier, prefixed experimental. under /api/experimental/, in a server.<domain> group, under /api/ with kebab-case segments", () => {
+  it("every endpoint uses a <group>.<action> or <group>.<resource>.<action> identifier, prefixed experimental. under /api/experimental/, in a server.<domain> group, under /api/ with kebab-case segments", () => {
     const endpoints: Array<{
       readonly group: string
       readonly name: string
@@ -117,6 +117,8 @@ const PATH_PARAMETERS = new Set([
   "attentionId",
   "messageId",
   "requestId",
+  "inboxId",
+  "formId",
   "harness",
   "environmentId",
   "secret",
@@ -146,7 +148,7 @@ const ENTITIES = new Set([
 
 const RULES = ".agents/rules/http-api-and-naming.md"
 
-const AI_SDK_SCHEMAS = ["VibestUIMessage.", "SessionTranscriptPart."]
+const AI_SDK_SCHEMAS = ["VibestUIMessage.", "SessionMessagePart."]
 
 const fixedByAiSdk = (at: string) => AI_SDK_SCHEMAS.some((prefix) => at.startsWith(prefix))
 
@@ -358,6 +360,16 @@ describe("one spelling per concept", () => {
 
 const OPENCODE = /^(Credential|Connection|Generate|Integration|Model|Form|Money)\./
 
+const NAMED_AS_IN_OPENCODE = new Set([
+  "SessionInboxItem",
+  "SessionInboxItemCancelled",
+  "SessionPermission",
+  "SessionForm",
+  "SessionModel",
+  "SessionModelChoice",
+  "Harness.Variant",
+])
+
 const FROZEN_FIELDS = new Set([
   "ServerInfo.remote",
   "ServerUpdate.checked",
@@ -437,7 +449,7 @@ describe("naming rules R1 to R12", () => {
 
   const sites: Array<Site> = [
     ...Object.entries(schemas).flatMap(([name, body]) =>
-      OPENCODE.test(name) ? [] : [{ name, error: errorNames.has(name), body }],
+      OPENCODE.test(name) || NAMED_AS_IN_OPENCODE.has(name) ? [] : [{ name, error: errorNames.has(name), body }],
     ),
     ...operations.flatMap(({ route, method, id, operation }) =>
       [

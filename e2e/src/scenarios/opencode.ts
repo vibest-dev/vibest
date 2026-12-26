@@ -2,8 +2,20 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import {
+  entryRun,
+  heldReplies,
+  type Message,
+  piDir,
+  reply,
+  slowReply,
+  sseHeaders,
+  text,
+  toolCall,
+} from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
+import { followingText } from "../live-text.ts"
+import { askedOf } from "../requests.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -16,9 +28,29 @@ type Execution = { id: number; outcome: string | null; reply: string | null; fai
 
 const lastUser = (messages: ReadonlyArray<Message>) => text(messages.findLast((m) => m.role === "user"))
 
+const COLOR = {
+  question: "Which color?",
+  header: "Color",
+  options: [
+    { label: "Red", description: "Warm" },
+    { label: "Blue", description: "Cold" },
+  ],
+}
+
+const SIZES = {
+  question: "Which sizes?",
+  header: "Sizes",
+  multiple: true,
+  options: [
+    { label: "Small", description: "A cup" },
+    { label: "Large", description: "A bucket" },
+  ],
+}
+
 const fakeOpenCodeModel = (ran: string) => {
   const requests: Array<Array<Message>> = []
   const models: Array<{ model: string; task: string }> = []
+  const held = heldReplies()
   let childDone = false
 
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
@@ -67,6 +99,35 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
+    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode"))
+      return slowReply(
+        { reasoning_content: "Look" },
+        { reasoning_content: " first" },
+        { content: "GROWN" },
+        { content: "-u" },
+        { content: "p" },
+      )
+
+    const written = /ocwrite(\w+)/.exec(task)?.[1]
+
+    if (written !== undefined)
+      return text(messages[0]).includes("OpenCode") ? held.write(`WRITTEN-${written}`) : reply("A title")
+
+    if (task.includes("oc-child"))
+      return toolDone
+        ? reply("OC-PARENT-DONE")
+        : toolCall("call-child", "subagent", { agent: "general", description: "child task", prompt: "oc-search" })
+
+    if (task.includes("oc-search"))
+      return toolDone ? reply("OC-SEARCHED") : toolCall(`call-${requests.length}`, "websearch", { query: "vibest" })
+
+    if (task.includes("oc-ask"))
+      return toolDone
+        ? reply("OC-ANSWERED")
+        : toolCall(`call-${requests.length}`, "question", {
+            questions: task.includes("both") ? [COLOR, SIZES] : [COLOR],
+          })
+
     if (task.includes("oc-resume"))
       return reply(messages.some((m) => text(m).includes("oc-first")) ? "OC-REMEMBERS" : "OC-FORGOT")
 
@@ -99,6 +160,7 @@ const fakeOpenCodeModel = (ran: string) => {
     requests,
     models,
     childDone: () => childDone,
+    finish: held.finish,
     url: `http://127.0.0.1:${server.port}/v1`,
     stop: () => server.stop(true),
   }
@@ -156,7 +218,7 @@ const glmProvider = (baseURL: string): ProviderConfig => ({
   model: "glm/glm-5.4",
 })
 
-const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
+const openCodeEnv = async (w: World, name: string, provider: ProviderConfig): Promise<Record<string, string>> => {
   const dir = path.join(w.root, `opencode-${name}`)
   const config = path.join(dir, "opencode.json")
 
@@ -186,6 +248,7 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
         cwd: repo,
         runtime: "hc",
         extra: ["--runtime", "hc"],
+        processEnv: { XDG_DATA_HOME: env.XDG_DATA_HOME },
         hc: { run: core.hc },
         name: `${name}-entry`,
       })
@@ -536,9 +599,132 @@ const steered: Check = {
   },
 }
 
+const written: Check = {
+  id: "S97-opencode",
+  covers: ["S97"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: a client sees that OpenCode thinks, then the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "ocwritten")
+    const at = { cwd: o.repo, env: o.cliEnv }
+    const terminal = terminalControls(w, o.core, "")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("ocwriteone")
+      ids.push(id)
+
+      await followingText(w, id, at, path.join(evidence, "S97-opencode-live.txt"), async (live) => {
+        await live.only("WRITTEN-one")
+        await w.ok(["send", "--steer", id, "--", "ocwritetwo"], { ...at, timeoutMs: 60_000 })
+        await Bun.sleep(3_000)
+        o.model.finish()
+        await live.only("WRITTEN-two")
+        expect(o.executions(id).length === 1, `the steer started another execution: ${shown(o, id)}`)
+        o.model.finish()
+        await until("the first execution", () => o.ended(id, 1), 60_000)
+        await live.recorded("WRITTEN-one", "WRITTEN-two")
+
+        await o.send(id, "oc-grow")
+        await live.only("(),GROWN-up")
+        await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
+        await live.grew("WRITTEN-one", "WRITTEN-two", "", "()", "(),GROWN", "(),GROWN-u", "(),GROWN-up", "")
+
+        await terminal.pressKeys(id, ["ctrl+x", "n"])
+        await Bun.sleep(2_000)
+        await terminal.typeText(id, "ocwritethree")
+        await until("the task typed", async () => (await terminal.screen(id)).includes("ocwritethree"), 20_000)
+        await terminal.pressKeys(id, ["enter"])
+        await live.only("WRITTEN-three")
+        o.model.finish()
+        await live.recorded("WRITTEN-three")
+      })
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
+const questions: Check = {
+  id: "S96-opencode",
+  covers: ["S96"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: its questions and its consent to search the web are listed while its terminal shows them and the session needs an answer; an answer through the api, also with own words, closes the form and OpenCode goes on with it, and an answer in the terminal empties the list; the question of its subagent is listed under the subagent's name",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "ocask")
+    const at = { cwd: o.repo, env: o.cliEnv }
+    const terminal = terminalControls(w, o.core, "")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-ask both")
+      ids.push(id)
+      const asked = askedOf(w, id, at, () => terminal.screen(id))
+      let turns = 0
+
+      const told = async (question: string) => {
+        turns += 1
+        await until("the answered execution", () => o.ended(id, turns), 60_000).catch((e: Error) => {
+          throw new Error(`${e.message}: ${shown(o, id)}`)
+        })
+        await asked.none(question)
+
+        return text(o.model.requests.findLast((m) => m.at(-1)?.role === "tool")?.at(-1))
+      }
+
+      try {
+        await asked.shown("Which color?")
+        await asked.answer(["Blue"], ["Small", "A bath"])
+        const both = await told("Which color?")
+        expect(
+          both.includes('"Which color?"="Blue"') && both.includes('"Which sizes?"="Small, A bath"'),
+          `the answers through the api: ${both}`,
+        )
+
+        await o.send(id, "oc-ask one")
+        await asked.shown("Which color?")
+        await terminal.pressKeys(id, ["down", "enter"])
+        const one = await told("Which color?")
+        expect(one.includes('"Which color?"="Blue"'), `the answer in the terminal: ${one}`)
+
+        const consent = "Allow OpenCode to search the web for up-to-date information?"
+        await o.send(id, "oc-search first")
+        await asked.shown(consent)
+        await terminal.pressKeys(id, ["esc"])
+        await told(consent)
+
+        await o.send(id, "oc-child")
+        await asked.shown(consent)
+        const [request] = await asked.open()
+        const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
+        expect(strict && request?.subagent === "general", `the consent asked by a subagent: ${JSON.stringify(request)}`)
+        await asked.answer(["Disable web search"])
+        await until(
+          "the parent hears of its subagent",
+          () => o.model.requests.some((m) => lastUser(m).includes("background-result")),
+          30_000,
+        )
+        await until("the parent rests", () => o.executions(id).every((each) => each.outcome !== null), 30_000)
+        await asked.none(consent)
+        turns = o.executions(id).length
+
+        await o.send(id, "oc-search again")
+        await told(consent)
+      } finally {
+        await asked.note("the end")
+        await asked.write(evidence, "S96-opencode")
+      }
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
+  written,
+  questions,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,

@@ -3,8 +3,8 @@ import { Detail, formatDelivery } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, hunksOf, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce } from "./transcript-file.ts"
+import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
+import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -69,15 +69,15 @@ const KINDS = {
   ls: "search",
 } as const
 
-const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileChange> => {
+const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
   const path = T.field(input, ["path"])
   const patch = T.field(detail, ["patch"])
 
   if (path === undefined) return []
 
-  if (toolName === "write") return [{ path, hunks: [replacing("", T.field(input, ["content"]) ?? "")] }]
+  if (toolName === "write") return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
 
-  return toolName === "edit" && patch !== undefined ? [{ path, hunks: hunksOf(patch) }] : []
+  return toolName === "edit" && patch !== undefined ? [{ path, ...countsIn(patch) }] : []
 }
 
 const EXIT_CODE = /Command exited with code (\d+)$/
@@ -128,8 +128,7 @@ export const piTranscript: Decode = (lines, shown) => {
       if (block.type === "text")
         return block.text ? transcript.add(ref, at, { type: "text", text: block.text }) : undefined
 
-      if (block.type === "thinking")
-        return block.thinking ? transcript.add(ref, at, T.reasoning(part, block.thinking)) : undefined
+      if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(part)) : undefined
 
       if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined)
         return transcript.call(ref, at, {
@@ -154,11 +153,13 @@ export const piTranscript: Decode = (lines, shown) => {
     if (role === "user" && content !== undefined) return user(ref, at, content)
 
     if (role === "toolResult" && toolCallId !== undefined) {
-      const text = textOf(content)
-      const exit = message.isError === true ? EXIT_CODE.exec(text) : null
+      const failed = message.isError === true
+      const exit = failed ? EXIT_CODE.exec(textOf(content)) : null
 
-      return transcript.resolve(toolCallId, message.isError === true ? { error: text } : { output: text }, {
+      return transcript.resolve(toolCallId, {
         at,
+        failed,
+        output: () => textOf(content),
         detail: details,
         exitCode: exit === null ? undefined : Number(exit[1]),
         files: blocksOf(content).flatMap((block) => attachedOf(block) ?? []),
@@ -167,7 +168,7 @@ export const piTranscript: Decode = (lines, shown) => {
 
     if (role !== "bashExecution" || command === undefined) return
     transcript.ran(ref, message.timestamp, "bash", command)
-    transcript.resolve(ref, exitCode === undefined ? { error: output } : { output }, { at, exitCode })
+    transcript.resolve(ref, { at, failed: exitCode === undefined, output: () => output, exitCode })
   }
 
   const custom = (ref: string, { timestamp, content, details }: Entry) => {
@@ -212,5 +213,6 @@ export const piReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
       Effect.orElseSucceed(() => undefined),
     )
   },
+  version: sizeOf(fs),
   open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: piTranscript(lines, shown) }))),
 })

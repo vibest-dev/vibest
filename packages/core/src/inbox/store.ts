@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
+import { type Delivery, type InboxRow, type InboxStatus, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -174,10 +174,14 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    nextPending: Effect.fn("InboxStore.nextPending")(function* (sessionId: string) {
+    nextPending: Effect.fn("InboxStore.nextPending")(function* (
+      sessionId: string,
+      only: (row: InboxRow) => boolean = () => true,
+    ) {
       const { maxMessagesPerTurn } = yield* config.current
+      const pending = yield* findSend(sql, sessionId, "pending").pipe(Effect.orDie)
 
-      return nextBatch(yield* findSend(sql, sessionId, "pending").pipe(Effect.orDie), maxMessagesPerTurn)
+      return nextBatch(pending.filter(only), maxMessagesPerTurn)
     }),
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
