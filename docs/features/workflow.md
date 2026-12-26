@@ -29,8 +29,8 @@ The session that started the workflow receives none of the notices it would get 
 not start, failed or is blocked, or that its task did not arrive. This stays so after the step has ended. Another session
 whose own message did not reach the agent still hears about that.
 
-The plugins `vibest.report-reminder` ([G18](plugins.md)) and `vibest.idle-stop` ([G20](plugins.md)) say nothing about such an
-agent either, and `vibest.idle-stop` does not stop it while its step is open.
+The plugin `vibest.report-reminder` ([G18](plugins.md)) sends no reminder about such an agent. While its step is open,
+`vibest.idle-stop` ([G20](plugins.md)) neither stops nor archives it.
 
 ## WF3. An agent runs a script that gives tasks to agents
 
