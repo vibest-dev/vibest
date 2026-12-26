@@ -38,6 +38,8 @@ struct Frame {
     /// The versions of the store and of the person's files that the window last followed.
     store: u64,
     files: Option<u64>,
+    /// The number on the icon in the Dock.
+    badge: usize,
 }
 
 static FRAME: Slot<Frame> = Slot::new();
@@ -76,6 +78,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             has_moved: false,
             store: app.version(&STORE),
             files: None,
+            badge: 0,
         },
     );
     let terminals = Terminals {
@@ -135,6 +138,7 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     }
     let is_new = follow_files(app, tx);
     keep(app);
+    count_in_dock(app);
     has_news || is_new
 }
 
@@ -174,6 +178,18 @@ fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
     let version = app.version(&FILES);
     app[&FRAME].files = Some(version);
     true
+}
+
+/// Has the icon in the Dock say how many wait for the person. Where there is none, nothing is said.
+fn count_in_dock(app: &mut App) {
+    let count = app[&STORE].attention_count();
+    if app[&FRAME].badge == count {
+        return;
+    }
+    let shown = u32::try_from(count).ok().filter(|count| *count > 0);
+    if rune::taskbar::set_app_badge(shown).is_ok() {
+        app[&FRAME].badge = count;
+    }
 }
 
 /// Has state.json follow the store and the window's place.
