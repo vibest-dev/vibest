@@ -527,6 +527,13 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
         written(&store, &pane).as_deref() == Some("The wait is")
     })
     .await;
+    let asked = vibestd.asked("GET /api/event");
+    let asked = asked.iter().find(|request| request.path.contains("sessionId="));
+    assert_eq!(
+        asked.unwrap().target,
+        Target::environment(LOCAL),
+        "the machine that runs it"
+    );
 
     let mut page = page();
     let said = json!({ "id": "c41:6000", "role": "assistant", "metadata": { "harness": "claude", "executionId": 5 },

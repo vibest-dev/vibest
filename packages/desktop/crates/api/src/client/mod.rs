@@ -91,9 +91,10 @@ impl Error {
         }
     }
 
-    /// Whether this vibestd does not know the call: it is older than the client.
+    /// Whether this vibestd does not know the call: it is older than the client. For one on another machine the vibestd
+    /// here says it in its own way.
     pub fn is_unknown_call(&self) -> bool {
-        matches!(self, Error::Api { tag, .. } if tag == "EndpointNotFound")
+        matches!(self, Error::Api { tag, .. } if tag == "EndpointNotFound" || tag == "EnvironmentIncompatible")
     }
 }
 

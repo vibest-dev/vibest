@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use vibest_api::Error;
 use vibest_api::types::VibestUiMessage;
 use vibest_state::chat::files;
 use vibest_state::live::{Live, Writing};
@@ -24,15 +23,15 @@ impl Store {
         if self.reading(pane).is_none_or(is_followed) {
             return;
         }
-        let Some((client, _, session_id)) = self.session_call(pane) else {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
         let (change, wake, of) = (self.change.clone(), self.work.wake(), pane.to_string());
         let writes = self.work.start(async move {
             loop {
-                let mut stream = match client.event_subscribe_session(&session_id).await {
+                let mut stream = match client.event_subscribe_session(&target, &session_id).await {
                     Ok(stream) => Some(stream),
-                    Err(Error::Api { .. }) => return,
+                    Err(error) if error.is_unknown_call() => return,
                     Err(_) => None,
                 };
                 loop {
