@@ -22,7 +22,7 @@ export const PROGRESS_LABELS = {
 
 export const isDone = (progress: Progress): boolean => progress === "checksPassed" || progress === "approved"
 
-type GitHubState = "OPEN" | "MERGED" | "CLOSED"
+export type GitHubState = "OPEN" | "MERGED" | "CLOSED"
 
 interface ListedPull {
   readonly number: number
@@ -63,7 +63,7 @@ const ROW = `fragment Row on PullRequest {
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }`
 
-const repository = (name: string, index: number, fields: string) => {
+export const repositoryQuery = (name: string, index: number, fields: string) => {
   const [owner, repo] = name.split("/")
 
   return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields} }`
@@ -73,7 +73,7 @@ const connection = (state: GitHubState) =>
   `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }`
 
 export const listQuery = (names: readonly string[]): string =>
-  `query { ${names.map((name, i) => repository(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
+  `query { ${names.map((name, i) => repositoryQuery(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
 
 export const pullState = (state: GitHubState, draft: boolean): PullState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
@@ -103,7 +103,7 @@ const blockers = (pull: ListedPull): Blocker[] => {
   ]
 }
 
-const reply = <T>(json: string): T => {
+export const reply = <T>(json: string): T => {
   const parsed: { data: T; errors?: readonly { message: string }[] } = JSON.parse(json)
 
   if (parsed.errors?.length) throw new Error(parsed.errors[0]!.message)
@@ -282,7 +282,7 @@ const checkState = (node: CheckNode): CheckState => {
 }
 
 export const detailQuery = (name: string, number: number): string =>
-  `query { ${repository(
+  `query { ${repositoryQuery(
     name,
     0,
     `pullRequest(number: ${number}) {
@@ -384,7 +384,7 @@ export const pullDetail = (json: string) => {
 
 export type PullDetail = ReturnType<typeof pullDetail>
 
-const OFFLINE = "Offline"
+export const OFFLINE = "Offline"
 
 const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this machine"}`
 

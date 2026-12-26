@@ -54,6 +54,8 @@ export interface ChangesUi {
   readonly committing: boolean
   readonly refused: string | null
   readonly commit: (cx: Context) => void
+  readonly next: { readonly label: string; readonly disabled: boolean } | null
+  readonly goOn: (cx: Context) => void
   readonly loading: boolean
   readonly error: string | null
   readonly pickerOpen: boolean
@@ -337,7 +339,16 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
     .border_t(1)
     .border_color(t.border)
     .when(ui.refused !== null, (el) => el.child(commitRefused(t, ui.refused!)))
-    .child(commitBox(t, ui))
+    .when(ui.toCommit !== null, (el) => el.child(commitBox(t, ui)))
+    .when(ui.next !== null, (el) => {
+      const { label, disabled } = ui.next!
+
+      return el.child(
+        h_flex()
+          .justify_end()
+          .child(actionPill(t, "changes-next", label, label, true, disabled, ui.goOn)),
+      )
+    })
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const hasFiles = ui.groups.length > 0
@@ -400,5 +411,5 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
       ),
     )
     .when(hasFiles && !ui.listShown, (el) => el.child(div().flex_1().min_h(0).size_full().child(openDiff(t, ui))))
-    .when(ui.toCommit !== null, (el) => el.child(foot(t, ui)))
+    .when(ui.toCommit !== null || ui.next !== null, (el) => el.child(foot(t, ui)))
 }

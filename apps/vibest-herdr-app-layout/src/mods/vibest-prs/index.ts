@@ -15,12 +15,12 @@ import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { exec, settings } from "herdr"
 
+import { GitHub, GitHubNotice, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
 import { type PullPatch, type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 
@@ -153,7 +153,7 @@ export default class PullRequests extends View {
 
       page.feed.load(
         this.cx,
-        () => this.github.detail(github, ref.repository, doc.pull!.number),
+        async () => (await this.github.pull(github, ref.repository, doc.pull!.number)).detail,
         (detail) => {
           if (detail) updatePanel(withPullStates(readPanel(), new Map([[detail.url, detail.state]])))
 
