@@ -257,9 +257,20 @@ for (const [harness, session] of Object.entries(by)) {
   await part("Permission", async () => {
     const card = (all) => has(all, /^chat-option-/)
     await ask("Ask for permission")
-    const all = await until((all) => card(all) || hasWords(/The build folder is there/)(all), 40, "the permission")
+    const open = (all) => card(all) || has(all, /^chat-to-terminal-/) || hasWords(/The build folder is there/)(all)
+    const all = await until(open, 40, "the permission")
     await sleep(800)
     await shot("permission")
+    if (has(all, /^chat-to-terminal-/)) {
+      await tap("chat-to-terminal-" + pane)
+      await sleep(2500)
+      await shot("permission-in-terminal")
+      await enter()
+      await sleep(2500)
+      await shot("permission-terminal-answered")
+      await tap("pane-chat-" + pane)
+      return mark("Permission", await sees(hasWords(/The build folder is there/), 40, "the end"), "in its terminal")
+    }
     if (!card(all)) return mark("Permission", undefined, "asks for none")
     say(nodes(), /^chat-option-/)
     await tap(keyed(/^chat-option-/).key)
