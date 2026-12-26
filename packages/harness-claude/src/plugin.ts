@@ -593,7 +593,7 @@ export function register(on: On) {
 
         for await (const chunk of stream) {
           if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
-          else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index, chunk.text)
+          else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index)
 
           yield chunk
         }

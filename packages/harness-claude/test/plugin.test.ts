@@ -118,11 +118,11 @@ describe("Claude plugin live text", () => {
     assert.deepStrictEqual(live(), [], "a subagent's text is not the session's")
 
     await step(h, { turnId: "t1", index: 0 })
-    assert.deepStrictEqual(live(), [{ parts: [{ type: "reasoning", text: "Look" }] }])
+    assert.deepStrictEqual(live(), [{ parts: [{ type: "reasoning", text: "" }] }])
     await h.fire(2000)
     assert.deepStrictEqual(live()[1], {
       parts: [
-        { type: "reasoning", text: "Look" },
+        { type: "reasoning", text: "" },
         { type: "text", text: "I see" },
       ],
     })

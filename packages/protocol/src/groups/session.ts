@@ -381,9 +381,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Archive session", "owner", {
         cli: {
           command: "archive",
-          brief: "End one or more sessions for good and remove their clean worktrees",
+          brief: "End one or more sessions for good and remove their worktrees",
           about:
-            "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
+            "End one or more sessions for good. Closes each terminal. Saves unsaved work in refs/vibest/<session id> for 90 days before removing the worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           args: ["sessionId"],
           repeat: "sessionId",
           fields: {
@@ -483,7 +483,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
         description: "Messages written since a page, its last turn again included: the cursor.after of that page",
       }),
       part: Schema.optional(Schema.String).annotateKey({
-        description: "Answer one reasoning, tool or file part's full content instead of a page: the part's ref",
+        description:
+          "Answer one part's content instead of a page, by its ref: a file, or the step of a to-do list, a plan or a question",
       }),
       limit: PageQuery.limit,
     }),
@@ -492,7 +493,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Read the session transcript", "user", {
       description:
-        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Reasoning and steps come without their content, and a page without that of files; part answers the content of a file, a to-do list, a plan or a question. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.chat", "/api/experimental/session/:sessionId/chat", {
@@ -523,7 +524,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Follow what a session's agent writes now", "user", {
       description:
-        "A stream of the text and reasoning the agent is writing and the transcript does not have yet. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
+        "A stream of the text the agent is writing and the transcript does not have yet; a reasoning part has no text and only says that it thinks. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
     }),
   ),
 )

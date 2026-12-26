@@ -424,7 +424,7 @@ const partsOf = (message: AgentMessage): Transcript.Live["parts"] =>
     ? message.content.flatMap((part): Transcript.Live["parts"] => {
         if (part.type === "text") return [{ type: "text", text: part.text }]
 
-        return part.type === "thinking" ? [{ type: "reasoning", text: part.thinking }] : []
+        return part.type === "thinking" ? [{ type: "reasoning", text: "" }] : []
       })
     : []
 

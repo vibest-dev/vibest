@@ -25,7 +25,7 @@ const decode: T.Decode = (lines) =>
           id: line.ref,
           role: "assistant",
           metadata: { harness: "fake" },
-          parts: [T.reasoning(line.ref, line.text.slice(6))],
+          parts: [T.reasoning(line.ref)],
         }
       : line.text.startsWith("edit ")
         ? {
@@ -187,7 +187,7 @@ describe("Transcript", () => {
       }).pipe(Effect.ensuring(Effect.sync(() => (state.configDir = undefined))), Effect.provide(transcript)),
   )
 
-  it.effect("part=<ref> answers that part's full content; an edit's path is relative to the session's directory", () =>
+  it.effect("part=<ref> answers no thinking; an edit's path is relative to the session's directory", () =>
     Effect.gen(function* () {
       files.set(FILE, "edit /work/src/a.ts\nthink the whole reason\n")
       state.conversation = "c1"
@@ -200,7 +200,7 @@ describe("Transcript", () => {
         data: { toolCallId: "c1:0", path: "src/a.ts", added: 1, removed: 0 },
       })
       reads.length = 0
-      assert.deepStrictEqual((yield* service.part("ses_a", "c1:20")).part, T.reasoning("c1:20", "the whole reason"))
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:20")))._tag, "TranscriptPartNotFound")
       assert.deepStrictEqual(reads, ["c1:20"], "part reads from its own line on")
       assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:999")))._tag, "TranscriptPartNotFound")
       assert.strictEqual((yield* Effect.flip(page({ before: "nonsense" })))._tag, "InvalidCursor")

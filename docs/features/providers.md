@@ -53,6 +53,8 @@ more than a key:
 Without a project or resource, the call fails with an `InvalidRequest` that says what the provider requires. Failures carry
 OpenCode's errors (`ModelNotFound` 404, `ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502).
 
+A plugin asks the same question through its context ([G24](plugins.md#g24-a-plugin-asks-a-decision-model)).
+
 Working means a decision model answers through a saved key, a chat model is refused as not a decision model, an unknown
 model is not found, and repeated question names are refused.
 

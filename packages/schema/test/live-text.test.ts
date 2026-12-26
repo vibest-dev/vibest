@@ -34,19 +34,27 @@ const writer = (watched: boolean) => {
 describe("live text", () => {
   it("sends all of the text at once, then the newest state after each pause", async () => {
     const { live, sent, rest, wake } = writer(true)
-    live.add("reasoning", 0, "Look")
+    live.add("reasoning", 0)
     await settle()
-    live.add("reasoning", 0, " first")
     live.add("text", 1, "I ")
     live.add("text", 1, "see")
     await settle()
-    assert.deepStrictEqual(sent, ["reasoning:Look"])
+    assert.deepStrictEqual(sent, ["reasoning:"])
     assert.strictEqual(rest(), WATCHED_MS)
 
     await wake()
-    assert.deepStrictEqual(sent, ["reasoning:Look", "reasoning:Look first|text:I see"])
+    assert.deepStrictEqual(sent, ["reasoning:", "reasoning:|text:I see"])
     await wake()
     assert.lengthOf(sent, 2, "nothing new, nothing sent")
+  })
+
+  it("sends nothing while the agent only goes on thinking", async () => {
+    const { live, sent, wake } = writer(true)
+    live.add("reasoning", 0)
+    await settle()
+    live.add("reasoning", 0)
+    await wake()
+    assert.deepStrictEqual(sent, ["reasoning:"])
   })
 
   it("says without a pause that the text is recorded, once", async () => {

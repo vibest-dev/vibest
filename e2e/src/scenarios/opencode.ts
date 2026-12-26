@@ -99,7 +99,14 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
-    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode")) return slowReply("GROWN", "-u", "p")
+    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode"))
+      return slowReply(
+        { reasoning_content: "Look" },
+        { reasoning_content: " first" },
+        { content: "GROWN" },
+        { content: "-u" },
+        { content: "p" },
+      )
 
     const written = /ocwrite(\w+)/.exec(task)?.[1]
 
@@ -596,7 +603,7 @@ const written: Check = {
   id: "S97-opencode",
   covers: ["S97"],
   title:
-    "OpenCode on herdr-core with vibest's plugin: a client sees the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
+    "OpenCode on herdr-core with vibest's plugin: a client sees that OpenCode thinks, then the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
   run: async (w, evidence) => {
     const o = await openCodeWorld(w, "hc", "ocwritten")
     const at = { cwd: o.repo, env: o.cliEnv }
@@ -619,9 +626,9 @@ const written: Check = {
         await live.recorded("WRITTEN-one", "WRITTEN-two")
 
         await o.send(id, "oc-grow")
-        await live.only("GROWN-up")
+        await live.only("(),GROWN-up")
         await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
-        await live.grew("WRITTEN-one", "WRITTEN-two", "", "GROWN", "GROWN-u", "GROWN-up", "")
+        await live.grew("WRITTEN-one", "WRITTEN-two", "", "()", "(),GROWN", "(),GROWN-u", "(),GROWN-up", "")
 
         await terminal.pressKeys(id, ["ctrl+x", "n"])
         await Bun.sleep(2_000)

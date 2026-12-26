@@ -69,6 +69,17 @@ describe.concurrent("an exited session", () => {
 
 describe.concurrent("vibest archive", () => {
   test(
+    "an idle archive leaves a session alone if it had more activity since the check",
+    Effect.gen(function* () {
+      const w = yield* idleSession(yield* makeRepository)
+      const { activeAt } = yield* w.sessions.get(w.id)
+      const refused = yield* Effect.flip(w.sessions.archive(w.id, { idleSinceAt: activeAt - 1 }))
+      assert.strictEqual(refused._tag, "SessionBusy")
+      assert.strictEqual((yield* w.sessions.get(w.id)).state, "open")
+    }),
+  )
+
+  test(
     "removes its own session folder and nothing beside it",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

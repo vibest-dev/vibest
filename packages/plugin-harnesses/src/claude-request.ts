@@ -3,7 +3,7 @@ import type { Request } from "@vibest/schema/request"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { CLAUDE } from "./claude-transcript.ts"
+import { CLAUDE, claudeChange } from "./claude-transcript.ts"
 import { patchOf } from "./patch.ts"
 import { titleOf } from "./transcript.ts"
 
@@ -208,14 +208,14 @@ const plan = (input: Schema.JsonObject): Asks => {
 
 const stepOf = (toolName: string, input: Schema.JsonObject) => {
   const kind = CLAUDE.kinds[toolName] ?? "other"
-  const edits = CLAUDE.editsOf({ toolName, input, detail: undefined })
+  const change = claudeChange({ toolName, input, detail: undefined })
   const command = kind === "command" ? T.field(input, ["command"]) : undefined
 
   return {
     toolName,
     kind,
     title: titleOf(CLAUDE, toolName, input),
-    detail: command ?? (edits.length === 0 ? JSON.stringify(input, null, 2) : edits.map(patchOf).join("\n")),
+    detail: command ?? (change === undefined ? JSON.stringify(input, null, 2) : patchOf(change)),
   }
 }
 
