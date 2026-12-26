@@ -89,10 +89,10 @@ fn an_agent_that_failed_waits_and_a_helper_that_failed_does_not() {
     assert_eq!(names.collect::<Vec<_>>(), ["Agent 3", "Agent 1"]);
 }
 
-fn words(session: &Session, asks: Value) -> (String, Option<String>) {
+fn words(session: &Session, asks: Value) -> (String, Option<String>, Option<String>) {
     let request: SessionRequest = serde_json::from_value(json!({ "requestId": "r", "asked": asks })).unwrap();
     let asked = asked(session, Some(&request));
-    (asked.line, asked.more)
+    (asked.line, asked.why, asked.more)
 }
 
 #[test]
@@ -104,20 +104,38 @@ fn an_agent_says_what_it_asks() {
             "facts": [], "options": [] })
     };
     let run = words(session, permission("command", "Bash", "Run the tests", "pnpm test"));
-    assert_eq!(run, ("Run the tests".into(), Some("```\npnpm test\n```".into())));
+    let block = Some("```\npnpm test\n```".into());
+    let wants = "Agent 1 wants to run a command".to_string();
+    assert_eq!(run, (wants.clone(), Some("Run the tests".into()), block.clone()));
+    // Without a reason of its own the title is the command, cut short where it is long: it stands once.
+    for title in ["pnpm test", "pnpm…"] {
+        let bare = words(session, permission("command", "Bash", title, "pnpm test"));
+        assert_eq!(bare, (wants.clone(), None, block.clone()));
+    }
     let edit = words(session, permission("edit", "Edit", "/work/src/a.md", "+```"));
-    assert_eq!(edit, ("src/a.md".into(), Some("````diff\n+```\n````".into())));
+    let more = Some("````diff\n+```\n````".into());
+    assert_eq!(
+        edit,
+        ("Agent 1 wants to change a file".into(), Some("src/a.md".into()), more)
+    );
     let other = words(session, permission("other", "mcp__github__create_issue", "Retry", ""));
-    assert_eq!(other, ("github: create issue · Retry".into(), None));
+    assert_eq!(
+        other,
+        (
+            "Agent 1 wants to use github: create issue".into(),
+            Some("Retry".into()),
+            None
+        )
+    );
 
     let question = |words: &str| json!({ "question": words, "options": [{ "label": "Yes" }, { "label": "No" }], "multiple": false });
     let asks = json!({ "type": "question", "questions": [question("Tonight?"), question("To all?")] });
     let more = "- Yes\n- No\n\nTo all?\n\n- Yes\n- No";
-    assert_eq!(words(session, asks), ("Tonight?".into(), Some(more.into())));
+    assert_eq!(words(session, asks), ("Tonight?".into(), None, Some(more.into())));
     let plan = json!({ "type": "plan", "plan": "# Wait\n\nLess.", "facts": [], "options": [] });
     assert_eq!(
         words(session, plan),
-        ("Plan: Wait".into(), Some("# Wait\n\nLess.".into()))
+        ("Plan: Wait".into(), None, Some("# Wait\n\nLess.".into()))
     );
 
     assert_eq!(asked(session, None).line, "Waits for your answer");

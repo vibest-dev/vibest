@@ -490,7 +490,7 @@ fn asked_by_agent(app: &App, session: &Session) -> Asked {
 fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
-    let Asked { line, more } = asked_by_agent(app, session);
+    let Asked { line, why, more } = asked_by_agent(app, session);
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
@@ -503,6 +503,10 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             k,
         ));
     let more = more.map(|more| written(format!("attention-asked-{id}"), &more, &reading_look(k)));
+    let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
+    // What would run, and right under it why.
+    let more = [more, why].into_iter().flatten().collect::<Vec<_>>();
+    let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
     let words = match focus::is_asking(session) {
         true => "Answer in the session.",
         false => "Go on in the session.",

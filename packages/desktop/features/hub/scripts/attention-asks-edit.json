@@ -1,0 +1,49 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/request": {
+      "data": [
+        {
+          "requestId": "req_1",
+          "asked": {
+            "type": "permission",
+            "toolName": "Edit",
+            "kind": "edit",
+            "title": "/work/src/retry.ts",
+            "detail": "--- /work/src/retry.ts\n+++ /work/src/retry.ts\n@@ -1,1 +1,1 @@\n-const wait = 0\n+const wait = 100",
+            "facts": [],
+            "options": [
+              {
+                "optionId": "allow",
+                "label": "Yes",
+                "effect": "allow"
+              },
+              {
+                "optionId": "deny",
+                "label": "No",
+                "effect": "deny"
+              }
+            ]
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Stuck wants to change a file\")",
+    "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
+  ]
+}
