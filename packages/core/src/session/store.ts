@@ -457,6 +457,16 @@ export const make = Effect.gen(function* () {
 
               const current = yield* currentProcess(targetId)
 
+              const open = movingHere || start.handoff !== undefined ? yield* openExecution(sql, targetId) : undefined
+
+              if (open !== undefined)
+                yield* finishExecution(
+                  targetId,
+                  open,
+                  { outcome: "interrupted", failure: { message: `moved to ${harness}` } },
+                  at,
+                )
+
               if (current !== undefined && current.ended === null)
                 yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
 
@@ -799,8 +809,10 @@ export const make = Effect.gen(function* () {
 
     conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
       sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
-          (SELECT coalesce(max(e.id), 0) FROM execution e WHERE e.session_id = p.session_id AND e.process_id = p.id)
-            AS last_execution
+          (SELECT coalesce(max(e.id), 0) FROM execution e
+            JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
+            WHERE e.session_id = p.session_id AND c.harness = p.harness
+              AND c.harness_session_id = p.harness_session_id) AS last_execution
         FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
           AND harness_session_id IS NOT NULL
         ORDER BY id DESC LIMIT 1`.pipe(
