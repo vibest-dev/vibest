@@ -119,22 +119,14 @@ const folderLines = (folder: Fields): ReadonlyArray<string> => [
   ...folder.inners(3).map((file) => file.text(1)),
 ]
 
-const PICTURES = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-])
-
 const dataUrl = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Base64.encode(bytes)}`
 
 const pictureRead = (success: Fields, stored: Stored) => {
-  const mediaType = PICTURES.get(success.text(7).split(".").at(-1)?.toLowerCase() ?? "")
+  const mediaType = T.mediaTypeOf(success.text(7))
 
-  return mediaType === undefined
-    ? []
-    : [...success.bytes(6), ...stored(success.bytes(9))].map((bytes) => ({ mediaType, url: dataUrl(mediaType, bytes) }))
+  return mediaType.startsWith("image/")
+    ? [...success.bytes(6), ...stored(success.bytes(9))].map((bytes) => ({ mediaType, url: dataUrl(mediaType, bytes) }))
+    : []
 }
 
 const SHELL = 1
