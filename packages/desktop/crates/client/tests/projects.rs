@@ -180,3 +180,23 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
     assert_eq!(store.focused_row(CARDS), right);
     assert_eq!(store.shown_terminals(), [second, beside]);
 }
+
+#[tokio::test]
+async fn a_start_page_moves_with_its_panel_and_outlasts_the_one_beside_it() {
+    const CARDS: &str = "h/cards";
+    let mut store = store(&vibestd()).await.0;
+    store.open(Page::Project(CARDS.into()));
+    let page = store.focused_row(CARDS).to_string();
+    let shown = store.tab().unwrap().key();
+    let other = store.all_tabs(CARDS).find(|tab| tab.key() != shown).unwrap().clone();
+    store.drop_terminal(CARDS, &Moved::Tab(other), &page, Some(Side::Right));
+    let beside = store.focused_row(CARDS).to_string();
+    store.arrange_panes(|panels| panels.focus(&page));
+    store.open_start(CARDS, None);
+
+    store.drop_terminal(CARDS, &Moved::Place(page.clone()), &beside, Some(Side::Right));
+    assert!(store.start_at(CARDS, &page).is_some());
+    store.close_terminal_panel(CARDS, &beside);
+    assert!(store.start_at(CARDS, &page).is_some());
+    assert_eq!(store.focused_row(CARDS), page);
+}

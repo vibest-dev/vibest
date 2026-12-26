@@ -201,7 +201,7 @@ impl Store {
             && list.layout.tree.is_split()
         {
             list.close_panel(id);
-            self.open(Page::Project(project.into()));
+            self.show(Page::Project(project.into()));
         } else {
             self.take_out_project(project);
         }
@@ -215,7 +215,11 @@ impl Store {
                 list.layout.drop_on(moved, target, side);
             }
             list.layout.focused_mut().options.arranged = true;
-            self.open(Page::Project(project.into()));
+            let page = Page::Project(project.into());
+            match moved {
+                Moved::Tab(_) => self.open(page),
+                Moved::Place(_) => self.show(page),
+            }
         }
     }
 

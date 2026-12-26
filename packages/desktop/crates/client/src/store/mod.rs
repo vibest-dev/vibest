@@ -679,9 +679,16 @@ impl Store {
     /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page) {
         if let Page::Project(key) = &page {
+            self.close_page_in_use(key);
+        }
+        self.show(page);
+    }
+
+    /// The same, but a project keeps its start page.
+    fn show(&mut self, page: Page) {
+        if let Page::Project(key) = &page {
             self.last_project = Some(key.clone());
             self.arrangements.reveal(key);
-            self.close_page_in_use(key);
         }
         self.page = page;
         self.leave_starts();
