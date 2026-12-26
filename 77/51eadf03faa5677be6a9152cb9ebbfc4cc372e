@@ -1,0 +1,23 @@
+go/cli/runtimes.go
+  s_5d2dbfa1fadf67::t_54e573d0edae86 269
+docs/features/entry.md
+  s_5d2dbfa1fadf67::t_2c25c958670750 66-68
+go/cli/choose_test.go
+  s_5d2dbfa1fadf67::t_ce77188df8ea5a 192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7751eadf03faa5677be6a9152cb9ebbfc4cc372e",
+  "prompts": {},
+  "sessions": {
+    "s_5d2dbfa1fadf67": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "7b69adc3-7b78-438d-843d-c3146a1d793a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
