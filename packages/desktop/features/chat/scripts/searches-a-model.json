@@ -406,11 +406,6 @@
   },
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/me/shop"
-    },
-    {
       "t": 0.6,
       "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
