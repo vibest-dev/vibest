@@ -1,0 +1,40 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": -121
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 1.1,
+      "menu": "tab.next"
+    },
+    {
+      "t": 1.6,
+      "type": "double-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "type",
+      "text": "Check the whole login page"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected and .rect[2] == 128)",
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .opacity == 1 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)",
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"mark\" and .rect[2] == 128 and .opacity == 1 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
+  ]
+}
