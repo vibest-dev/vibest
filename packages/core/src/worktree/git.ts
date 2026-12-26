@@ -5,6 +5,7 @@ import {
   Clock,
   Config,
   Context,
+  Deferred,
   Duration,
   Effect,
   FileSystem,
@@ -165,6 +166,7 @@ export const layer = Layer.effect(
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
+    const inFlightState = new Map<string, Deferred.Deferred<GitState | undefined, PlatformError.PlatformError>>()
 
     const gitRaw = (
       cwd: string,
@@ -644,27 +646,46 @@ export const layer = Layer.effect(
         return yield* ignored(root, named)
       }),
       ignored,
-      state: Effect.fn("Git.state")(function* (worktree) {
-        if ((yield* gitDirectory(worktree)) === undefined) return undefined
+      state: Effect.fn("Git.state")((worktree) =>
+        Effect.suspend(() => {
+          const active = inFlightState.get(worktree)
 
-        const lines = (
-          (yield* tryGit(worktree, "status", "--porcelain=v2", "--branch", "--untracked-files=normal")) ?? ""
-        ).split("\n")
+          if (active !== undefined) return Deferred.await(active)
+          const deferred = Deferred.makeUnsafe<GitState | undefined, PlatformError.PlatformError>()
+          inFlightState.set(worktree, deferred)
 
-        const header = (key: string) =>
-          lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length)
+          const read = Effect.gen(function* () {
+            if ((yield* gitDirectory(worktree)) === undefined) return undefined
 
-        const head = header("head")
-        const branch = head === undefined || head === "(detached)" ? "" : head
-        const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
+            const lines = (
+              (yield* tryGit(worktree, "status", "--porcelain=v2", "--branch", "--untracked-files=normal")) ?? ""
+            ).split("\n")
 
-        const contained = !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
+            const header = (key: string) =>
+              lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length)
 
-        const pushed = header("ab")?.startsWith("+0 ") === true
-        const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""
+            const head = header("head")
+            const branch = head === undefined || head === "(detached)" ? "" : head
+            const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
 
-        return { branch, pushed, saved: !why, why } satisfies GitState
-      }),
+            const contained =
+              !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
+
+            const pushed = header("ab")?.startsWith("+0 ") === true
+            const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""
+
+            return { branch, pushed, saved: !why, why } satisfies GitState
+          }).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                if (inFlightState.get(worktree) === deferred) inFlightState.delete(worktree)
+              }).pipe(Effect.andThen(Deferred.done(deferred, exit))),
+            ),
+          )
+
+          return Effect.forkDetach(read).pipe(Effect.andThen(Deferred.await(deferred)))
+        }),
+      ),
     })
   }),
 )
