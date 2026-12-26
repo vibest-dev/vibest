@@ -15,7 +15,6 @@ import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
-import type { Transcript } from "@vibest/schema/transcript"
 import * as Server from "@vibest/server/server"
 import { Effect, Exit, FileSystem, Layer, Path, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -365,6 +364,11 @@ describe("pi-vibest", () => {
       assert.isTrue(yield* answered(ui.confirm("Delete?", "The file goes."), "Yes"))
       assert.strictEqual(yield* answered(ui.input("Which name?"), "Ada"), "Ada")
       assert.deepStrictEqual(shown, ["Which color?", "closed", "Delete?", "closed", "Which name?", "closed"])
+
+      const declined = ui.select("Which color?", ["Red", "Blue"])
+      const [form] = yield* until(listed, (open) => open.length === 1)
+      yield* user["experimental.session.form.cancel"]({ params: { sessionId: id, formId: form!.id }, query: {} })
+      assert.isUndefined(yield* Effect.promise(() => declined))
 
       const last = ui.select("Which color?", ["Red", "Blue"])
       yield* until(listed, (open) => open.length === 1)
@@ -913,17 +917,23 @@ describe("pi-vibest", () => {
       const sessionStore = yield* SessionStore.Service
       const id = Session.Id.make("ses_ffffffffffff0000000000000F")
       yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
-      const user = (yield* asCli(yield* client, "r"))["server.session"]
-      const seen: Array<Transcript.Live["parts"]> = []
-      const written = yield* user["experimental.session.live"]({ params: { sessionId: id } })
-      yield* written.pipe(
-        Stream.runForEach(({ parts }) => Effect.sync(() => seen.push(parts))),
+      const user = (yield* asCli(yield* client, "r"))["server.event"]
+      const seen: Array<string> = []
+      const events = yield* user["event.subscribe"]({ query: { sessionId: id } })
+      yield* events.pipe(
+        Stream.filter(({ type }) => /^(server\.connected$|session\.(text|reasoning)\.)/.test(type)),
+        Stream.runForEach((event) =>
+          Effect.sync(() => seen.push(event.type === "session.text.delta" ? event.data.delta : event.type)),
+        ),
         Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => seen.length),
+        (n) => n === 1,
       )
       const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
       const count = Effect.sync(() => seen.length)
       const text = { type: "text", text: "the first answer" } as const
-      const thinks = { type: "reasoning", text: "" } as const
 
       const message = (thinking: string, ...content: ReadonlyArray<typeof text>) => ({
         message: { role: "assistant", content: [{ type: "thinking", thinking }, ...content] },
@@ -933,10 +943,17 @@ describe("pi-vibest", () => {
       yield* until(count, (n) => n === 2)
       yield* s.emit("message_update", message("Look first"), tuiStart)
       yield* s.emit("message_update", message("Look first", text), tuiStart)
-      yield* until(count, (n) => n === 3)
+      yield* until(count, (n) => n === 5)
       yield* s.emit("turn_end", { ...message("Look first", text), toolResults: [] }, tuiStart)
-      yield* until(count, (n) => n === 4)
-      assert.deepStrictEqual(seen, [[], [thinks], [thinks, text], []])
+      yield* until(count, (n) => n === 6)
+      assert.deepStrictEqual(seen, [
+        "server.connected",
+        "session.reasoning.started",
+        "session.reasoning.ended",
+        "session.text.started",
+        "the first answer",
+        "session.text.ended",
+      ])
     }),
   )
 

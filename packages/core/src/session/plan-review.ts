@@ -8,6 +8,8 @@ import { STARTUP_DIALOG_POLL } from "./typed.ts"
 
 const CALL = "plan-review"
 
+const WORDS = "q0"
+
 export const QUESTION = "The plan waits for you. Write your answer here, or review it in the terminal."
 
 const PAINT_TRIES = 5
@@ -24,11 +26,17 @@ export const make = Effect.gen(function* () {
       .report(id, {
         call: CALL,
         asks: {
-          asked: {
-            type: "question",
-            questions: [{ question: QUESTION, header: "Plan", options: [], multiple: false }],
+          type: "form",
+          form: {
+            title: "Questions",
+            metadata: { kind: "question" },
+            facts: [],
+            fields: [
+              { key: WORDS, title: "Plan", description: QUESTION, type: "string", required: true, custom: true },
+            ],
           },
-          answer: (answer) => (answer.type === "choices" ? answer.choices.flat().join("\n") : ""),
+          answer: ({ [WORDS]: words }) => (Predicate.isString(words) ? words : ""),
+          cancelled: (message) => message ?? null,
         },
       })
       .pipe(Effect.repeat({ until: written }))
@@ -45,7 +53,7 @@ export const make = Effect.gen(function* () {
               shows
                 ? delivery.wake(id).pipe(
                     Effect.andThen(ask(id)),
-                    Effect.flatMap((reply) => (Predicate.isString(reply) ? delivery.send(id, reply) : Effect.void)),
+                    Effect.flatMap((reply) => (Predicate.isString(reply) ? delivery.send(id, reply) : Effect.never)),
                   )
                 : Effect.void,
             ),

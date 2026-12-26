@@ -19,7 +19,6 @@ export interface Interface {
   readonly open: (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
     types: ReadonlyArray<EventStream.Item["type"]> | undefined,
-    sessionId: string | undefined,
   ) => Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
 }
 
@@ -39,14 +38,9 @@ const make = Effect.gen(function* () {
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
     types: ReadonlyArray<EventStream.Item["type"]> | undefined,
-    sessionId: string | undefined,
   ) =>
     Effect.gen(function* () {
-      const wanted = (type: string) =>
-        sessionId === undefined && (types === undefined || types.length === 0 || types.some((t) => t === type))
-
-      const ofSession = (item: EventStream.Item) =>
-        sessionId === undefined || item.type === "server.connected" || EventStream.sessionOf(item) === sessionId
+      const wanted = (type: string) => types === undefined || types.length === 0 || types.some((t) => t === type)
 
       const out = yield* Queue.bounded<string>(RELAY_BACKLOG)
       const upstreams = yield* FiberMap.make<Environment.Id>()
@@ -56,7 +50,7 @@ const make = Effect.gen(function* () {
         link.events(types).pipe(
           Stream.runForEach((event) =>
             Effect.flatMap(relayed(environmentId, event), (shownItem) =>
-              shownItem === undefined || !ofSession(shownItem) ? Effect.void : Queue.offer(out, frame(shownItem)),
+              shownItem === undefined ? Effect.void : Queue.offer(out, frame(shownItem)),
             ),
           ),
           Effect.tap(() => Effect.logWarning("an environment's event stream ended; reconnecting", { environmentId })),
