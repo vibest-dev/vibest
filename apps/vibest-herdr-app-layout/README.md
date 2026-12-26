@@ -180,7 +180,7 @@ project's recorded owners (`worktree.list`), so stopped and archived sessions ca
 worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
 has checked out follow the worktrees and show only their commits. The list groups a checkout's changes into Staged,
 Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
-`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. While files change in a
+`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. In a narrow panel the file list gives way to the diff, then folds away. In a narrow panel the file list gives way first, and folds away when the diff would be under 240. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
 
 A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch

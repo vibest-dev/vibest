@@ -29,13 +29,11 @@ import {
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
+import { LIST_MIN_W } from "./list-room.ts"
 
 const HEADER_H = 36
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
 const FILE_ROW_H = 26
-const LIST_W = 211
-const LIST_MIN_W = 176
-const LIST_MAX_W = 420
 const REFUSED_MAX_H = 160
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -50,6 +48,8 @@ export interface ChangesUi {
   readonly open: Selection | null
   readonly diff: Diff
   readonly listShown: boolean
+  readonly list: { readonly size: number; readonly max: number }
+  readonly resize: (width: number, cx: Context) => void
   readonly toCommit: { readonly count: number; readonly staged: boolean } | null
   readonly message: TextareaState
   readonly committing: boolean
@@ -371,6 +371,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
   return v_flex()
     .id("changes")
     .size_full()
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .min_h(0)
     .overflow_hidden()
     .bg(t.background)
@@ -422,7 +423,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
           .flex_1()
           .min_h(0)
           .child(resizable_panel().child(openDiff(t, ui)))
-          .child(resizable_panel().size(LIST_W).size_range(LIST_MIN_W, LIST_MAX_W).child(fileList(t, ui))),
+          .child(resizable_panel().size(ui.list.size).size_range(LIST_MIN_W, ui.list.max).child(fileList(t, ui))),
       ),
     )
     .when(hasFiles && !ui.listShown, (el) => el.child(div().flex_1().min_h(0).size_full().child(openDiff(t, ui))))
