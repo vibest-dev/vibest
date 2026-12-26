@@ -8,7 +8,7 @@ import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { type AppServices, clientLayer, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
-import { demoChat } from "./demo-chat.ts"
+import { demoChat, GivenFiles } from "./demo-chat.ts"
 import {
   DEMO,
   DEMO_ASLEEP,
@@ -45,6 +45,8 @@ const Body = Schema.Struct({
   attentionId: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
   prompt: Schema.optionalKey(Schema.String),
+  title: Schema.optionalKey(Schema.String),
+  files: Schema.optionalKey(GivenFiles),
   harness: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
   provider: Schema.optionalKey(Schema.String),
@@ -155,7 +157,7 @@ export const makeDemo = () => {
     const sessionId = demoId("ses", 100 + stories.length)
     const prompt = body.prompt ?? ""
 
-    const started = demoSession(sessionId, place, prompt === "" ? "New agent" : firstWords(prompt), {
+    const started = demoSession(sessionId, place, body.title ?? firstWords(prompt), {
       harness: body.harness ?? "claude",
       agent: body.agent ?? "general",
     })
@@ -168,7 +170,7 @@ export const makeDemo = () => {
     statuses.set(sessionId, "idle")
     push(place.environmentId, { type: "session.updated", data: { session: { ...started } } })
 
-    if (prompt !== "") chat.deliver(sessionId, prompt)
+    chat.deliver(sessionId, prompt, body.files)
 
     return [
       200,

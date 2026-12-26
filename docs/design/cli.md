@@ -57,7 +57,8 @@ or `-` (stdin). `hook.*`, `inbox.*`, `session.attach` and `session.claim` stay o
 integrations and are omitted from discovery, search and invocation; their output metadata stays for commands that print
 those answers. `session.launch` and `session.claim` take an optional `prompt`, the new root session's first
 prompt (seen by `session.start.before`, given to the harness at launch) or a user message queued to a reopened one;
-`vibest api session.launch --prompt <text>` starts a root session that works on it at once.
+`vibest api session.launch --prompt <text>` starts a root session that works on it at once. `session.launch` also takes
+an optional `title` and `files` ([S90](../features/entry.md)).
 
 The command mirrors the contract and does nothing else: a field is a flag or a key in `--data`, a declared header that
 selects something is a flag (`--project-id`, `--environment-id`), and each value goes out as given. The CLI fills in no

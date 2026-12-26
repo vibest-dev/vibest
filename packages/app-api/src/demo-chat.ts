@@ -29,13 +29,13 @@ const TAKES = 1500
 
 const WORD_TAKES = 60
 
-const File = Schema.Struct({ name: Schema.String, content: Schema.String })
+export const GivenFiles = Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.String }))
 
 const decodeSent = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       text: Schema.optionalKey(Schema.String),
-      files: Schema.optionalKey(Schema.Array(File)),
+      files: Schema.optionalKey(GivenFiles),
       delivery: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
     }),
   ),
@@ -202,18 +202,12 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     )
   }
 
-  const deliver = (sessionId: string, text: string) => {
-    const story = stories.find(({ info }) => info.sessionId === sessionId)
-
-    if (story !== undefined) begin(story, [{ messageId: nextId(), text }])
-  }
-
-  const send = (story: Story, body: string): Answered => {
-    const { text = "", files = [], delivery = "queue" } = decodeSent(body)
-    const { sessionId } = story.info
+  const messageOf = (sessionId: string, text: string, files: typeof GivenFiles.Type = []): Delivered => {
     const messageId = nextId()
 
-    const message: Delivered = {
+    contents.set(`${sessionId}/${messageId}`, files)
+
+    return {
       messageId,
       text,
       ...(files.length > 0 && {
@@ -222,8 +216,18 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
         ),
       }),
     }
+  }
 
-    contents.set(`${sessionId}/${messageId}`, files)
+  const deliver = (sessionId: string, text: string, files?: typeof GivenFiles.Type) => {
+    const story = stories.find(({ info }) => info.sessionId === sessionId)
+
+    if (story !== undefined) begin(story, [messageOf(sessionId, text, files)])
+  }
+
+  const send = (story: Story, body: string): Answered => {
+    const { text = "", files, delivery = "queue" } = decodeSent(body)
+    const { sessionId } = story.info
+    const message = messageOf(sessionId, text, files)
 
     if (!busy(story)) begin(story, [message])
     else if (delivery === "steer") {

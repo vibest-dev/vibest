@@ -30,6 +30,7 @@ import {
   type EdgeSpec,
   FilesTooLarge,
   SEND_FILES_LIMIT,
+  type SendInput,
   SessionLaunchFailed,
   NoCallingSession,
   NoRuntime,
@@ -97,6 +98,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                   }),
                 ),
           )
+
+    const checkFiles = (method: "session.launch" | "session.send", files: SendInput["files"]) =>
+      Effect.gen(function* () {
+        if (files === undefined) return
+        yield* userOnly(method, PERSONS_FILES)
+        const size = files.reduce((sum, { content }) => sum + content.length, 0)
+
+        if (size > SEND_FILES_LIMIT) return yield* new FilesTooLarge({ size, limit: SEND_FILES_LIMIT })
+      })
 
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
@@ -278,6 +288,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
           const prompt = yield* userPrompt("session.launch", input.prompt)
+          yield* checkFiles("session.launch", input.files)
           const caller = yield* Caller
           const project = yield* scope("session.launch")
 
@@ -302,7 +313,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: input.agent,
+            title: input.title,
             prompt,
+            files: input.files,
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -400,17 +413,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const remoteId = headers[ENVIRONMENT_ID_HEADER]
 
-        const checkFiles = Effect.gen(function* () {
-          if (p.files === undefined) return
-          yield* userOnly("session.send", PERSONS_FILES)
-          const size = p.files.reduce((sum, { content }) => sum + content.length, 0)
-
-          if (size > SEND_FILES_LIMIT) return yield* new FilesTooLarge({ size, limit: SEND_FILES_LIMIT })
-        })
+        const checked = checkFiles("session.send", p.files)
 
         if (remoteId !== undefined)
           return Effect.gen(function* () {
-            yield* checkFiles
+            yield* checked
             const caller = yield* Caller
 
             if (!Predicate.isTagged(caller, "Session"))
@@ -507,7 +514,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             : deliver(id, "queue")
 
-        return checkFiles.pipe(
+        return checked.pipe(
           Effect.andThen(sent),
           Effect.map((sent) => ({
             environmentId: "environmentId" in sent ? sent.environmentId : self.id,

@@ -228,7 +228,9 @@ export interface LaunchRequest {
   readonly harness: string
   readonly agent?: string
   readonly model?: Chat.Info["model"]
+  readonly title?: string
   readonly prompt?: string
+  readonly files?: Written["files"]
 }
 
 export interface TakeBackRequest extends SessionRequest {
@@ -413,19 +415,17 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
-    launch: ({ projectId, environmentId, harness, agent, model, prompt }: LaunchRequest): Promise<string> => {
+    launch: ({ projectId, environmentId, model, ...given }: LaunchRequest): Promise<string> => {
       const launchIn = (runtime?: string) =>
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.launch"]({
             headers: {},
             payload: {
-              harness,
+              ...given,
               focus: false,
               ...(runtime !== undefined && { runtime }),
-              ...(agent !== undefined && { agent }),
               ...(model && { model: model.model }),
               ...(model && model.provider !== null && { provider: model.provider }),
-              ...(prompt !== undefined && { prompt }),
             },
           }),
         )

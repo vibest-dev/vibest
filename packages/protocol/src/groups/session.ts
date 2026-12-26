@@ -210,6 +210,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       SessionRefused,
       PluginsNotActive,
       AgentNotFound,
+      Session.FilesTooLarge,
       ...LINE_ERRORS,
     ],
   })

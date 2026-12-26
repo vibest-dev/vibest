@@ -273,14 +273,16 @@ describe("phone app", () => {
     await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 3000 })
   })
 
-  it("sends the task again to the agent that started, and starts no second one", async () => {
-    const sent: string[] = []
+  it("starts an agent with its photo, and keeps the photo when that fails", async () => {
+    const launches: LaunchRequest[] = []
 
     const app = open({
-      sendToSession: async ({ sessionId }) => {
-        sent.push(sessionId)
+      launch: async (request) => {
+        launches.push(request)
 
-        if (sent.length === 1) throw new Error("The request timed out.")
+        if (launches.length === 1) throw new Error("The request timed out.")
+
+        return DEMO.bench
       },
     })
 
@@ -292,13 +294,15 @@ describe("phone app", () => {
     await user.click(await button("Choose photos"))
     await user.click(await button("Start agent"))
 
-    await screen.findByText("The agent started, but your task did not reach it")
-    expect((await button("Project: website")).getAttribute("aria-disabled")).toBe("true")
-    await user.click(await button("Remove photo.jpg"))
-    await user.click(await button("Send the task"))
+    await screen.findByText("Couldn't start the agent")
+    await user.clear(await screen.findByLabelText("Task"))
+    await user.click(await button("Start agent"))
 
-    await waitFor(() => expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.website}/${sent[0]}`]))
-    expect(sent[1]).toBe(sent[0])
+    await waitFor(() => expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.website}/${DEMO.bench}`]))
+    expect(launches.map(({ title, prompt, files }) => [title, prompt, files?.map(({ name }) => name)])).toEqual([
+      [undefined, "Make the first page faster", ["photo.jpg"]],
+      ["Photo", undefined, ["photo.jpg"]],
+    ])
   })
 
   it("takes the program of a role, and lets the person choose another one", async () => {
