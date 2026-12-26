@@ -151,8 +151,7 @@ the runtime owns its connections to its product.
   `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
   `--runtime` that names another runtime is refused, and so are `--runtime-session` and placement in another environment. A runtime that does not split,
   such as hc, refuses `--split` and says so. `--worktree` does not choose
-  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the root session, because
-  `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
+  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes root sessions. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
 - Core checks after the chain: the chosen runtime online in that environment, else refuses with the reason. vibest never
