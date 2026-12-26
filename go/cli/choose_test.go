@@ -137,6 +137,13 @@ func TestAttachCommandResolvesHCAfterEnvAssignments(t *testing.T) {
 	}
 }
 
+func hcOffline(_, path, _ string) (int, string) {
+	if path == "/api/experimental/runtime/doctor" {
+		return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
+	}
+	return 404, "{}"
+}
+
 func TestChooseRuntimeInstallsHCFromReleasesURLStartsItAndSavesDefault(t *testing.T) {
 	dir := testkit.TempDir(t)
 	script := `#!/bin/sh
@@ -162,16 +169,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	defer installer.Close()
 	env := hostEnvIn(dir, installer.URL)
 	started := filepath.Join(env.BinDir, "started")
-	socket := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/experimental/runtime/doctor" {
-			status := "offline"
-			if _, err := os.Stat(started); err == nil {
-				status = "online"
-			}
-			return 200, `{"data":[{"runtime":"hc","status":"` + status + `","name":"hc","checks":[]}],"cursor":{}}`
-		}
-		return 404, "{}"
-	})
+	socket := startScriptedServer(t, dir, hcOffline)
 	ui := newScriptedUI(true, "\n")
 	chosen, err := chooseRuntime(userClient(socket), ui, env)
 	if err != nil {
@@ -195,6 +193,17 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	}
 }
 
+func TestFailedHCStartShowsAllItPrinted(t *testing.T) {
+	dir := testkit.TempDir(t)
+	env := hostEnvIn(dir, "")
+	hc := filepath.Join(env.BinDir, "hc")
+	testkit.WriteExecutable(t, hc, "#!/bin/sh\necho 'starting the core'\necho 'the core did not answer' >&2\nexit 1\n")
+	err := ensureRuntime(userClient(startScriptedServer(t, dir, hcOffline)), hcRuntime, env)
+	if err == nil || err.Error() != "SessionLaunchFailed: "+hc+" server start failed\nstarting the core\nthe core did not answer" {
+		t.Fatalf("start: %v", err)
+	}
+}
+
 func TestFailedHCInstallShowsAllInstallerOutput(t *testing.T) {
 	script := []byte("echo 'downloading herdr-core'\necho 'download failed' >&2\nexit 3\n")
 	err := runInstallerScript(script, hostEnvIn(testkit.TempDir(t), ""))
@@ -205,12 +214,7 @@ func TestFailedHCInstallShowsAllInstallerOutput(t *testing.T) {
 
 func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	dir := testkit.TempDir(t)
-	offline := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/experimental/runtime/doctor" {
-			return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
-		}
-		return 404, "{}"
-	})
+	offline := startScriptedServer(t, dir, hcOffline)
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	declined := newScriptedUI(true, "n\n")
 	_, err := chooseRuntime(userClient(offline), declined, env)

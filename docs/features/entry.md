@@ -65,7 +65,7 @@ when that runtime is available; otherwise it looks for runtimes. When it finds n
 
 After Enter, vibest prints `Installing herdr-core…` on its own line before downloading the installer. It then installs
 and starts herdr-core (`hc`). On success vibest prints `herdr-core is installed and running.` with a hint on the same
-line if `hc` is not on `PATH`. If the installer fails, vibest shows its full output instead.
+line if `hc` is not on `PATH`. If the installer or `hc server start` fails, vibest shows its full output instead.
 
 When vibest finds one runtime it takes it (`defaultVibestRuntime: hc (herdr-core, the only one found)`); several are offered as a numbered list
 (`defaultVibestRuntime (where agent terminals open):`) in detection order (`hc (herdr-core, current terminal)` first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with

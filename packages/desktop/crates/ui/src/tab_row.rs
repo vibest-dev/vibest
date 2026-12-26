@@ -3,7 +3,7 @@
 //! A row of tabs that may not all fit: it scrolls, keeps the chosen tab in view, and lists those out of sight in menus
 //! beside it.
 
-use rune::{El, ScrollPos, Tx};
+use rune::{El, ScrollPos, ScrollSource, Tx};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
@@ -29,6 +29,11 @@ pub struct Unseen {
     tabs: (usize, usize),
     /// How wide the row was last laid out.
     width: f32,
+    /// How far the row is scrolled.
+    offset: f32,
+    /// The chosen tab when the person has scrolled it out of sight, of how many tabs it was one, and the place of the
+    /// first one that shows instead.
+    passed: Option<(String, usize, usize)>,
 }
 
 impl Unseen {
@@ -70,33 +75,57 @@ pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> 
     (count > 0).then(|| button.build(k).key(name).label(named))
 }
 
-/// Makes the row with this key scroll. Tab after tab stands `step` further.
+/// Makes the row with this key scroll. Tab after tab stands `step` further. `chosen` is the key and the place of the tab
+/// that stays in view.
 pub fn scrolls(
     row: El,
     key: &'static str,
     unseen: &'static Slot<Unseen>,
     tabs: usize,
     step: f32,
-    chosen: Option<String>,
+    chosen: Option<(String, usize)>,
 ) -> El {
+    let stays = chosen.clone();
     row.key(key)
         .scroll_x()
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             let now = out_of_sight(tabs, step, at.viewport[0], at.offset[0]);
-            match app[unseen].tabs == now {
-                true => tx.live_only(),
-                false => app[unseen].tabs = now,
-            }
-        })
-        // The chosen tab stays in view when the row gets narrower.
-        .on_layout_tx(move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
-            if app[unseen].width == width {
+            let row = &mut app[unseen];
+            row.offset = at.offset[0];
+            // The row is about to be laid out with another width.
+            if row.width != at.viewport[0] {
                 return tx.live_only();
             }
-            app[unseen].width = width;
-            if let Some(tab) = &chosen {
-                tx.scroll_into_view_in(key, tab.as_str());
+            let passed = stays.as_ref().filter(|(_, tab)| *tab < now.0 || *tab + now.1 >= tabs);
+            match at.source {
+                ScrollSource::Direct | ScrollSource::Momentum => {
+                    row.passed = passed.map(|(tab, _)| (tab.clone(), tabs, now.0))
+                }
+                ScrollSource::Programmatic if passed.is_none() => row.passed = None,
+                _ => {}
             }
+            match row.tabs == now {
+                true => tx.live_only(),
+                false => row.tabs = now,
+            }
+        })
+        // The chosen tab stays in view when the row gets narrower. After the person has scrolled it out of sight the tabs
+        // that show stay instead: the lists beside the row come and go then, and the room for it with them.
+        .on_layout_tx(move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
+            let row = &mut app[unseen];
+            if row.width == width {
+                return tx.live_only();
+            }
+            row.width = width;
+            match (&row.passed, &chosen) {
+                (Some((passed, of, first)), Some((tab, _))) if passed == tab && *of == tabs => {
+                    row.offset = *first as f32 * step;
+                    tx.scroll_to_x(key, row.offset);
+                }
+                (_, Some((tab, _))) => tx.scroll_into_view_in(key, tab.as_str()),
+                _ => {}
+            }
+            row.tabs = out_of_sight(tabs, step, width, row.offset);
         })
 }
 

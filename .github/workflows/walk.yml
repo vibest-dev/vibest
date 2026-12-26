@@ -792,7 +792,7 @@ jobs:
           home = "/tmp/bench-home"
           os.makedirs(home, exist_ok=True)
           env = {"HOME": home, "PATH": path, "TMPDIR": "/tmp", "SHELL": "/bin/bash", "TERM": "dumb"}
-          rows = []
+          rows = [f"git of the walk: {shutil.which('git', path=path)}; git that made the repository: {shutil.which('git')}"]
           def run(label, argv, times=3, extra=None):
               took = []
               for _ in range(times):
@@ -907,7 +907,7 @@ jobs:
           home = "/tmp/bench-home"
           os.makedirs(home, exist_ok=True)
           env = {"HOME": home, "PATH": path, "TMPDIR": "/tmp", "SHELL": "/bin/bash", "TERM": "dumb"}
-          rows = []
+          rows = [f"git of the walk: {shutil.which('git', path=path)}; git that made the repository: {shutil.which('git')}"]
           def run(label, argv, times=3, extra=None):
               took = []
               for _ in range(times):

@@ -1,11 +1,13 @@
 use serde_json::{Value, json};
-use vibest_api::types::SessionNeeds;
+use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionNeeds};
 use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status, pane_status};
-use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{AgentStatus, Session};
+use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
+use vibest_state::handoff::Handoff;
+use vibest_state::model::{AgentStatus, Session, running_agents};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
+use vibest_state::watch::{empty_state, projects_read, sessions_read};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -65,6 +67,7 @@ fn live(number: u8) -> LiveSession {
         is_top: true,
         running: true,
         parent_id: None,
+        parent_environment_id: None,
     }
 }
 
@@ -161,4 +164,45 @@ fn an_open_attention_item_changes_nothing_in_the_conversation() {
         );
         assert_eq!(agent_status(&groups, &pane(1)), Some(status));
     }
+}
+
+#[test]
+fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it() {
+    const THERE: &str = "00000000-0000-4000-8000-000000000002";
+    let main = session(1, None).session;
+    let mut helper = session(2, None).session;
+    helper.environment_id = serde_json::from_value(json!(THERE)).unwrap();
+    let by_person = helper.clone();
+    helper.remote_parent = serde_json::from_value(json!({ "environmentId": HERE, "sessionId": id(1) })).unwrap();
+
+    let project: ProjectInfo = serde_json::from_value(json!({
+        "projectId": main.project_id, "directory": "/work/shop", "archivedAt": null,
+        "repositories": [{ "path": "/work/shop", "identity": "github.com/acme/shop" }]
+    }))
+    .unwrap();
+    let projects = [project];
+    let shop = |there| {
+        let mut state = empty_state("");
+        state.local_environment_id = Some(HERE.into());
+        for (machine, info) in [(HERE, main.clone()), (THERE, there)] {
+            projects_read(&mut state, machine, &projects, 0);
+            sessions_read(&mut state, machine, &[info], &[]);
+        }
+        project_groups(&state).remove(0)
+    };
+    let ids = |sessions: &[Session]| sessions.iter().map(|s| s.id().to_string()).collect::<Vec<_>>();
+
+    assert_eq!(
+        shop(by_person).tops.len(),
+        2,
+        "without the field it is one of the person's"
+    );
+    let shop = shop(helper);
+    assert_eq!(ids(&shop.tops), [id(1)]);
+    let helpers = group_agents(&shop, &shop.tops[0]);
+    assert_eq!(ids(&helpers), [id(2)]);
+    assert!(main_session(&helpers).is_none());
+    assert!(running_agents(&shop.sessions, &shop.tops[0]).is_empty());
+    let handoff = Handoff::new(&helpers[0], SessionHandoffInput::default());
+    assert!(matches!(handoff, Handoff::Helper(..)));
 }
