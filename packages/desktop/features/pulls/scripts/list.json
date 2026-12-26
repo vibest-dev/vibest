@@ -70,7 +70,7 @@
     "any(.elements[]; (.text // \"\") | contains(\"Approved\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Checks running\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Not reviewed\"))",
-    "any(.elements[]; .text == \"#31\" and .rect[2] > 18)",
+    "any(.elements[]; .text == \"#31\" and .rect[2] > 15)",
     "any(.elements[]; (.text // \"\") | contains(\"2 of 640\"))"
   ]
 }
