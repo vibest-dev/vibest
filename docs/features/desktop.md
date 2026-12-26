@@ -48,7 +48,7 @@ and in a list. A tab shows its agent's status, its name and the machine it is on
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
 is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
-while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists and tabs.
 

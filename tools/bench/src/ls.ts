@@ -5,6 +5,7 @@ import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { binary } from "@vibest/cli/workspace"
 import { Bus } from "@vibest/core/bus"
 import { Database, SQL_NAMES } from "@vibest/core/database/database"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
@@ -163,6 +164,7 @@ const seed = (file: string, directory: string, n: number) =>
         Layer.provide(Projectors.layer),
         Layer.provide(Bus.layer),
         Layer.provide(SessionLive.layer),
+        Layer.provide(Harnesses.layer),
         Layer.provide(SecureRandom.layerWebCrypto),
         Layer.provide(Layer.succeed(Identity.Service, identity)),
         Layer.provide(SqliteClient.layer({ filename: file, disableWAL: true, ...SQL_NAMES })),

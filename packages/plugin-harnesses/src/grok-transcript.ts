@@ -4,7 +4,7 @@ import { Effect, Option, Result, Schema } from "effect"
 import { Base64, Hex } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
-import { type FileChange, hunksOf, patchOf, replacing } from "./patch.ts"
+import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
@@ -64,12 +64,10 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output: (success: Fields, stored: Stored, args: Fields) => string
+  readonly output?: (success: Fields, args: Fields) => string
   readonly detail?: (success: Fields) => Schema.Json
   readonly files?: (success: Fields, pictures: Pictures) => ReadonlyArray<T.Attached>
 }
-
-type Stored = (ids: ReadonlyArray<Uint8Array>) => ReadonlyArray<Uint8Array>
 
 type Pictures = (
   mediaType: string,
@@ -77,17 +75,9 @@ type Pictures = (
   ids: ReadonlyArray<Uint8Array>,
 ) => ReadonlyArray<T.Attached>
 
-const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
+const edited = (success: Fields) => ({ path: success.text(1), ...countsIn(success.text(5)) })
 
-const strings = (values: ReadonlyArray<Uint8Array>) => values.map((value) => decoder.decode(value)).join("\n")
-
-const silent = () => ""
-
-const deleted = (success: Fields) => {
-  const path = success.text(1)
-
-  return { path, patch: patchOf({ path, hunks: [replacing(success.text(4), "")] }) }
-}
+const deleted = (success: Fields) => ({ path: success.text(1), ...countsOf([replacing(success.text(4), "")]) })
 
 const TODO_STATES = ["pending", "pending", "in_progress", "completed", "cancelled"]
 
@@ -104,7 +94,7 @@ const questionsIn = (args: Fields) =>
     options: asked.inners(3).map((option) => ({ id: option.text(1), label: option.text(2) })),
   }))
 
-const answers: Tool["output"] = (success, _stored, args) =>
+const answers = (success: Fields, args: Fields) =>
   questionsIn(args)
     .map(({ id, question, options }) => {
       const answer = success.inners(1).find((each) => each.text(1) === id)
@@ -116,33 +106,7 @@ const answers: Tool["output"] = (success, _stored, args) =>
     })
     .join("\n")
 
-const shellOutput = (interleaved: number) => (result: Fields) =>
-  result.text(interleaved) || lines(result.text(5), result.text(6))
-
-const grepOutput = (success: Fields) =>
-  success
-    .inners(4)
-    .flatMap((workspace) => workspace.inners(2))
-    .flatMap((result) => [
-      ...result.inners(2).map((files) => strings(files.bytes(1))),
-      ...result
-        .inners(3)
-        .flatMap((content) =>
-          content
-            .inners(1)
-            .flatMap((file) =>
-              file.inners(2).map((match) => `${file.text(1)}:${match.number(1) ?? 0}:${match.text(2)}`),
-            ),
-        ),
-    ])
-    .join("\n")
-
-const folderLines = (folder: Fields): ReadonlyArray<string> => [
-  ...folder
-    .inners(2)
-    .flatMap((inner) => [`${inner.text(1).split("/").at(-1)}/`, ...folderLines(inner).map((line) => `  ${line}`)]),
-  ...folder.inners(3).map((file) => file.text(1)),
-]
+const printed = (success: Fields) => success.text(10) || success.text(5)
 
 const pictureRead = (success: Fields, pictures: Pictures) => {
   const mediaType = T.mediaTypeOf(success.text(7))
@@ -161,61 +125,27 @@ const ASK = 23
 const NOTHING = fieldsOf(new Uint8Array())
 
 const TOOLS = new Map<number, Tool>([
-  [SHELL, { name: "Shell", input: { command: 1, working_directory: 2, description: 15 }, output: shellOutput(10) }],
-  [3, { name: "Delete", input: { path: 1 }, output: silent, detail: deleted }],
-  [4, { name: "Glob", input: { pattern: 2, path: 1 }, output: (success) => strings(success.bytes(3)) }],
-  [5, { name: "Grep", input: { pattern: 1, path: 2, glob: 3 }, output: grepOutput }],
-  [
-    READ,
-    {
-      name: "Read",
-      input: { path: 1 },
-      output: (success, stored) => success.text(1) || strings(stored(success.bytes(10))),
-      files: pictureRead,
-    },
-  ],
-  [9, { name: "UpdateTodos", input: {}, output: silent, detail: todoList }],
-  [10, { name: "ReadTodos", input: {}, output: silent, detail: todoList }],
-  [
-    12,
-    {
-      name: "Edit",
-      input: { path: 1 },
-      output: silent,
-      detail: (success) => ({ path: success.text(1), patch: success.text(5) }),
-    },
-  ],
-  [13, { name: "Ls", input: { path: 1 }, output: (success) => success.inners(1).flatMap(folderLines).join("\n") }],
-  [
-    MCP,
-    {
-      name: "Mcp",
-      input: { server: 4, tool: 5 },
-      output: (success) => lines(...success.inners(1).flatMap((item) => item.inners(1).map((text) => text.text(1)))),
-    },
-  ],
-  [16, { name: "SemSearch", input: { query: 1 }, output: silent }],
-  [17, { name: "CreatePlan", input: { name: 4, plan: 1 }, output: silent }],
-  [
-    18,
-    {
-      name: "WebSearch",
-      input: { query: 1 },
-      output: (success) =>
-        success
-          .inners(1)
-          .map((page) => lines(page.text(1), page.text(2)))
-          .join("\n\n"),
-    },
-  ],
-  [19, { name: "Task", input: { description: 1, prompt: 2 }, output: silent }],
+  [SHELL, { name: "Shell", input: { command: 1, description: 15 }, output: printed }],
+  [3, { name: "Delete", input: { path: 1 }, detail: deleted }],
+  [4, { name: "Glob", input: { pattern: 2, path: 1 } }],
+  [5, { name: "Grep", input: { pattern: 1, path: 2 } }],
+  [READ, { name: "Read", input: { path: 1 }, files: pictureRead }],
+  [9, { name: "UpdateTodos", input: {}, detail: todoList }],
+  [10, { name: "ReadTodos", input: {}, detail: todoList }],
+  [12, { name: "Edit", input: { path: 1 }, detail: edited }],
+  [13, { name: "Ls", input: { path: 1 } }],
+  [MCP, { name: "Mcp", input: { server: 4, tool: 5 } }],
+  [16, { name: "SemSearch", input: { query: 1 } }],
+  [17, { name: "CreatePlan", input: { name: 4, plan: 1 } }],
+  [18, { name: "WebSearch", input: { query: 1 } }],
+  [19, { name: "Task", input: { description: 1, prompt: 2 } }],
   [ASK, { name: "AskQuestion", input: { title: 1 }, output: answers }],
-  [24, { name: "Fetch", input: { url: 1 }, output: (success) => success.text(2) }],
-  [37, { name: "WebFetch", input: { url: 1 }, output: (success) => success.text(2) }],
-  [1000, { name: "Execute", input: { code: 1 }, output: (success) => success.text(1) }],
+  [24, { name: "Fetch", input: { url: 1 } }],
+  [37, { name: "WebFetch", input: { url: 1 } }],
+  [1000, { name: "Execute", input: {} }],
 ])
 
-const UNKNOWN: Tool = { name: "Tool", input: {}, output: silent }
+const UNKNOWN: Tool = { name: "Tool", input: {} }
 
 const KINDS = {
   Shell: "command",
@@ -232,33 +162,17 @@ const KINDS = {
   Task: "agent",
 } as const
 
-const errorOf = (field: number, result: Fields) => {
-  if (field === SHELL && result.inner(3) !== undefined) return "timed out"
-  const failure = [2, 3, 4, 5, 6, 7].flatMap((other) => result.inners(other))[0]
-  const texts = field === MCP ? [1] : [3, 2, 1]
-
-  return (failure && texts.map((text) => failure.text(text)).find((text) => text !== "")) ?? "failed"
-}
-
-const resultOf = (field: number, tool: Tool, result: Fields, stored: Stored, args: Fields) => {
-  const success = result.inner(1)
-  const failed = field === SHELL ? result.inner(2) : undefined
-
-  if (success !== undefined) return { output: tool.output(success, stored, args) }
-
-  return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
-}
-
 const exitCodeOf = (field: number, result: Fields) => {
   const ran = field === SHELL ? (result.inner(1) ?? result.inner(2)) : undefined
 
   return ran?.number(3)
 }
 
-const decodeChange = Schema.decodeUnknownOption(Schema.Struct({ path: Schema.String, patch: Schema.String }))
+const decodeCounts = Schema.decodeUnknownOption(
+  Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int }),
+)
 
-const grokEdits = ({ detail }: Step): ReadonlyArray<FileChange> =>
-  Option.toArray(decodeChange(detail)).map(({ path, patch }) => ({ path, hunks: hunksOf(patch) }))
+const grokEdits = ({ detail }: Step): ReadonlyArray<FileCounts> => Option.toArray(decodeCounts(detail))
 
 const imagesOf = (user: Fields) => user.inner(3)?.inners(1) ?? []
 
@@ -365,14 +279,14 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       return value && fieldsOf(value)
     })
 
-  const show = (ref: string, step: Fields, stored: Stored, pictures: Pictures) => {
+  const show = (ref: string, step: Fields, pictures: Pictures) => {
     const said = step.inner(1)
     const thought = step.inner(3)
     const call = step.inner(2)
 
     if (said?.text(1)) transcript.add(ref, said.number(2), { type: "text", text: said.text(1) })
 
-    if (thought?.text(1)) transcript.add(ref, thought.number(3), T.reasoning(ref, thought.text(1)))
+    if (thought?.text(1)) transcript.add(ref, thought.number(3), T.reasoning(ref))
 
     if (call === undefined) return
     const toolCallId = call.text(57) || ref
@@ -396,13 +310,15 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     if (result !== undefined) {
       const success = result.inner(1)
 
-      transcript.resolve(toolCallId, resultOf(field, tool, result, stored, args), {
+      transcript.resolve(toolCallId, {
         at,
+        failed: success === undefined,
+        output: () => (success && tool.output?.(success, args)) ?? "",
         detail: success && tool.detail?.(success),
         files: (success && tool.files?.(success, pictures)) ?? [],
         exitCode: exitCodeOf(field, result),
       })
-    } else if (tool === UNKNOWN && at !== undefined) transcript.resolve(toolCallId, { output: "" }, { at })
+    } else if (tool === UNKNOWN && at !== undefined) transcript.resolve(toolCallId, { at, output: () => "" })
   }
 
   const recorded = yield* listed
@@ -428,9 +344,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   const users = wanted.flatMap(({ said }) => blob(said?.bytes(1)[0]) ?? [])
   const filesRead = wanted.flatMap(({ said }) => (said?.bytes(2) ?? []).flatMap((id) => readOf(blob(id)) ?? []))
 
-  const texts = yield* valuesOf(
-    [...users.flatMap((user) => user.bytes(18)), ...filesRead.flatMap((success) => success.bytes(10))].map(keyOf),
-  )
+  const texts = yield* valuesOf(users.flatMap((user) => user.bytes(18)).map(keyOf))
 
   const sizes = yield* sizesOf(
     [
@@ -439,7 +353,12 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     ].map(keyOf),
   )
 
-  const stored: Stored = (ids) => ids.flatMap((id) => texts.get(keyOf(id)) ?? [])
+  const textOf = (user: Fields) =>
+    user.text(1) ||
+    user
+      .bytes(18)
+      .map((id) => decoder.decode(texts.get(keyOf(id))))
+      .join("\n")
 
   const pictures: Pictures = (mediaType, inline, ids) => [
     ...inline.map((bytes) => ({ mediaType, url: `data:${mediaType};base64,${Base64.encode(bytes)}` })),
@@ -467,7 +386,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
       if (type === "text" && text) transcript.add(ref, time, { type: "text", text })
 
-      if (type === "reasoning" && text) transcript.add(ref, time, T.reasoning(ref, text))
+      if (type === "reasoning" && text) transcript.add(ref, time, T.reasoning(ref))
 
       if (type === "tool-call" && toolCallId !== undefined && toolName !== undefined)
         transcript.call(ref, time, { ref, toolCallId, toolName: RECORDED_AS.get(toolName) ?? toolName, input: args })
@@ -484,21 +403,12 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       transcript.ran(ref, undefined, "Shell", command.text(1))
 
       if (output !== undefined)
-        transcript.resolve(
-          ref,
-          { output: lines(output.text(1), output.text(2)) },
-          {
-            at: undefined,
-            exitCode: output.number(3),
-          },
-        )
+        transcript.resolve(ref, { at: undefined, output: () => output.text(1), exitCode: output.number(3) })
     }
 
     if (user !== undefined && user.number(5) !== 1 && at >= from) {
-      const text = user.text(1) || strings(stored(user.bytes(18)))
-
       transcript.user(ref, user.number(25), [
-        { type: "text", text },
+        { type: "text", text: textOf(user) },
         ...imagesOf(user).map((image, n) => pictureOf(`${ref}.${n + 1}`, image)),
       ])
     }
@@ -519,7 +429,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
           T.notice("compacted", "The conversation was compacted"),
         )
 
-      if (step !== undefined) show(T.refAt(conversation, stepAt), step, stored, pictures)
+      if (step !== undefined) show(T.refAt(conversation, stepAt), step, pictures)
     })
   }
 

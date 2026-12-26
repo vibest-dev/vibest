@@ -1,0 +1,69 @@
+import { Schema } from "effect"
+
+import { GuidedError } from "./error.ts"
+
+export class ServiceUnavailable extends GuidedError<ServiceUnavailable>()(
+  "ServiceUnavailable",
+  { message: Schema.String, service: Schema.optional(Schema.String) },
+  503,
+  () => ({ action: "Retry once the service answers; nothing was done." }),
+) {}
+
+export class ModelNotFound extends GuidedError<ModelNotFound>()(
+  "ModelNotFound",
+  { providerId: Schema.String, modelId: Schema.String, message: Schema.String },
+  404,
+  () => ({ action: "Run `vibest harness models <harness>` and use a listed model id." }),
+) {}
+
+export class ModelUnsupported extends GuidedError<ModelUnsupported>()(
+  "ModelUnsupported",
+  { providerId: Schema.String, modelId: Schema.String, capability: Schema.String, message: Schema.String },
+  422,
+  (e) => ({ action: `Choose a model that supports ${e.capability} (\`vibest harness models <harness>\`).` }),
+) {}
+
+export const ProviderFailure = Schema.Literals([
+  "authentication",
+  "rate_limit",
+  "content_filter",
+  "invalid_request",
+  "overloaded",
+  "provider",
+])
+
+export class ProviderRequestFailed extends GuidedError<ProviderRequestFailed>()(
+  "ProviderRequestFailed",
+  {
+    providerId: Schema.String,
+    reason: ProviderFailure,
+    message: Schema.String,
+    status: Schema.optional(Schema.Int),
+    retryAfterMs: Schema.optional(Schema.Int),
+  },
+  502,
+  (e) => {
+    switch (e.reason) {
+      case "authentication":
+        return {
+          action: `Ask the user to sign in to ${e.providerId} again (\`vibest auth login ${e.providerId}\`).`,
+          actionBy: "user",
+        }
+      case "rate_limit":
+        return {
+          action:
+            e.retryAfterMs === undefined
+              ? "Wait a minute, then retry."
+              : `Wait ${Math.ceil(e.retryAfterMs / 1000)} s, then retry.`,
+        }
+      case "content_filter":
+        return { action: "Change the content the provider refused, then retry." }
+      case "invalid_request":
+        return { action: "Fix the request as the message says, then retry." }
+      case "overloaded":
+        return { action: "The provider is overloaded; retry in a minute." }
+      case "provider":
+        return { action: "The provider failed; retry later." }
+    }
+  },
+) {}

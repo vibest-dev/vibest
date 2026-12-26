@@ -59,7 +59,7 @@ export type Item =
   | Files
   | Step
   | { readonly type: "text"; readonly id: string; readonly text: string }
-  | { readonly type: "thought"; readonly id: string; readonly ref: string | null }
+  | { readonly type: "thought"; readonly id: string }
   | { readonly type: "note"; readonly id: string; readonly text: string }
 
 export type Outcome = "done" | "continued" | "failed" | "stopped"
@@ -246,13 +246,10 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         if (!mine) items.push({ type: "text", id, text: part.text })
 
         break
-      case "reasoning": {
-        const { ref, size } = part.providerMetadata.vibest
-
-        items.push({ type: "thought", id, ref: size === 0 ? null : ref })
+      case "reasoning":
+        items.push({ type: "thought", id })
 
         break
-      }
 
       case "dynamic-tool":
         items.push(stepOf(part, endedAt !== null, mine))

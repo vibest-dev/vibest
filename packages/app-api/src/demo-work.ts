@@ -80,12 +80,12 @@ export const demoWork = (tell: Storyteller, now: number): readonly Story[] => {
       runs: true,
     },
     [
-      tell.read("packages/app-api/src/live.ts", "export class LiveStore {"),
+      tell.read("packages/app-api/src/live.ts"),
       tell.say("Read the live store and the reconnect loop"),
-      tell.search("LiveStore", "packages/app-api/src/live.ts"),
+      tell.search("LiveStore"),
       tell.say("Wrote a failing test for a dropped stream"),
       tell.say("Kept the cached state with a stale note"),
-      tell.run("pnpm check", "Tasks: 214 successful", 41),
+      tell.run("pnpm check", 41),
       tell.say("Ran the web and phone tests"),
     ],
   )
@@ -131,7 +131,7 @@ export const demoWork = (tell: Storyteller, now: number): readonly Story[] => {
       said: [{ messageId: 1, text: "Measure how fast the first page opens." }],
       runs: true,
     },
-    [tell.run("pnpm bench first-page", "first page 184 ms", 30), tell.say("184 ms so far, over ten runs.")],
+    [tell.run("pnpm bench first-page", 30), tell.say("184 ms so far, over ten runs.")],
   )
 
   const flaky = storyOf(

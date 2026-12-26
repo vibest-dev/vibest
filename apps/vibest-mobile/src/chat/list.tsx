@@ -81,7 +81,7 @@ export function ConversationList({
     },
     dockChanges: () => {
       const state = list.current?.getState()
-      stays.current ||= state !== undefined && (state.isAtEnd || state.isFollowingEnd)
+      stays.current ||= state !== undefined && (state.isAtEnd || (state.isFollowingEnd && settled === open))
       clearTimeout(dock.current)
       dock.current = setTimeout(() => {
         if (stays.current && list.current?.getState().isAtEnd === false)

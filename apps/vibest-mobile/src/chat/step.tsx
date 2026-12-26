@@ -1,23 +1,20 @@
-import { queryOptions, useQueries, useQuery } from "@tanstack/react-query"
-import { useApp } from "@vibest/app-api/context"
 import type { DiffFile, DiffLine } from "@vibest/app-api/diff"
-import { count } from "@vibest/app-api/rows"
-import { answersOf, bodyOf, failureOf, lastLines, type StepBody, tookOf, wordsOf } from "@vibest/app-api/step"
+import { failureOf, opens, tookOf, wordsOf } from "@vibest/app-api/step"
 import type { Step } from "@vibest/app-api/turns"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { space, type Theme, useTheme } from "../theme.ts"
-import { Button, tap, Txt } from "../ui.tsx"
-import { plainText, spanColor, spansOf } from "./ansi.ts"
+import { tap, Txt } from "../ui.tsx"
 import { CodeCard } from "./code.tsx"
+import { Content } from "./content.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
 import { SECOND, Took } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
-import { Markdown } from "./markdown.tsx"
+import { useLoadPart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
 
 const STEP_ICONS: Readonly<Record<Step["kind"], IconName>> = {
@@ -30,25 +27,43 @@ const STEP_ICONS: Readonly<Record<Step["kind"], IconName>> = {
   other: ICONS.tool,
 }
 
-const FEW_LINES = 16
+interface StepLine {
+  readonly icon: IconName
+  readonly label: string
+  readonly children: ReactNode
+  readonly trailing?: ReactNode
+  readonly inside?: boolean
+}
+
+function Words({ icon, children, trailing }: Pick<StepLine, "icon" | "children" | "trailing">) {
+  const theme = useTheme()
+
+  return (
+    <>
+      <Icon color={theme.mutedForeground} name={icon} size={16} />
+      <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.words}>
+        {children}
+      </Txt>
+      {trailing}
+    </>
+  )
+}
+
+export function Still({ label, inside = false, ...words }: StepLine) {
+  return (
+    <View accessibilityLabel={label} accessible style={[styles.fold, inside ? styles.inside : null]}>
+      <Words {...words} />
+    </View>
+  )
+}
 
 export function Fold({
-  icon,
   label,
   open,
   onPress,
-  children,
-  trailing,
   inside = false,
-}: {
-  icon: IconName
-  label: string
-  open: boolean | null
-  onPress: () => void
-  children: ReactNode
-  trailing?: ReactNode
-  inside?: boolean
-}) {
+  ...words
+}: StepLine & { open: boolean | null; onPress: () => void }) {
   const theme = useTheme()
 
   return (
@@ -63,29 +78,11 @@ export function Fold({
       }}
       style={({ pressed }) => [styles.fold, inside ? styles.inside : null, pressed && IOS ? styles.pressed : null]}
     >
-      <Icon color={theme.mutedForeground} name={icon} size={16} />
-      <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.words}>
-        {children}
-      </Txt>
-      {trailing}
+      <Words {...words} />
       <View style={open === true ? styles.turned : null}>
         <Icon color={theme.faint} name={open === null ? ICONS.chevron : ICONS.fold} size={13} />
       </View>
     </Pressable>
-  )
-}
-
-function Ansi({ text }: { text: string }) {
-  const theme = useTheme()
-
-  return (
-    <Txt kind="mono" selectable>
-      {spansOf(text).map((span, n) => (
-        <Text key={n} style={{ color: spanColor(span, theme), fontWeight: span.strong ? "600" : "400" }}>
-          {span.text}
-        </Text>
-      ))}
-    </Txt>
   )
 }
 
@@ -130,122 +127,16 @@ export function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
   )
 }
 
-export function Diff({ files, lines }: { files: readonly DiffFile[]; lines?: number }) {
+export function Diff({ files }: { files: readonly DiffFile[] }) {
   return files.map((file) => (
     <CodeCard
       copies={file.lines.map(textOf).join("\n")}
       key={file.path}
       title={`${file.path}  +${file.added} −${file.removed}`}
     >
-      <DiffLines lines={file.lines.slice(0, lines)} />
+      <DiffLines lines={file.lines} />
     </CodeCard>
   ))
-}
-
-function Output({ body, lines }: { body: Extract<StepBody, { readonly type: "output" }>; lines?: number }) {
-  const theme = useTheme()
-  const { text, earlier } = lines === undefined ? { text: body.text, earlier: 0 } : lastLines(body.text, lines)
-  const hidden = earlier + body.earlier
-
-  return (
-    <CodeCard
-      copies={[body.command, plainText(body.text)].filter(Boolean).join("\n\n")}
-      title={body.command === null ? "Details" : "Terminal"}
-    >
-      <View style={styles.output}>
-        {body.command === null ? null : (
-          <Txt kind="mono" selectable>
-            <Text style={{ color: theme.faint }}>$ </Text>
-            {body.command}
-          </Txt>
-        )}
-        {hidden === 0 ? null : (
-          <Txt color={theme.faint} kind="footnote">
-            {count(hidden, "earlier line")}
-          </Txt>
-        )}
-        {text === "" ? null : <Ansi text={text} />}
-      </View>
-    </CodeCard>
-  )
-}
-
-const linesOf = (body: StepBody): number => {
-  switch (body.type) {
-    case "words":
-      return 0
-    case "output":
-      return body.text.split("\n").length
-    case "diff":
-      return Math.max(...body.files.map(({ lines }) => lines.length))
-  }
-}
-
-function Body({ body, lines }: { body: StepBody; lines?: number }) {
-  switch (body.type) {
-    case "words":
-      return <Markdown text={body.text} />
-    case "output":
-      return <Output body={body} lines={lines} />
-    case "diff":
-      return <Diff files={body.files} lines={lines} />
-  }
-}
-
-const usePartQuery = () => {
-  const { api } = useApp()
-  const { environmentId, sessionId } = useChatPlace()
-
-  return (partRef: string, version: string) =>
-    queryOptions({
-      queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
-      queryFn: () => api.part(sessionId, environmentId, partRef),
-    })
-}
-
-export const usePart = (partRef: string, version: string) => useQuery(usePartQuery()(partRef, version))
-
-export const useAnswers = (asked: readonly Step[]): string => {
-  const partQuery = usePartQuery()
-
-  return useQueries({
-    queries: asked.map(({ ref, state }) => partQuery(ref, state)),
-    combine: (parts) => parts.flatMap(({ data }) => (data === undefined ? [] : answersOf(data))).join(", "),
-  })
-}
-
-export function PartBody({ partRef, version, title }: { partRef: string; version: string; title: string }) {
-  const theme = useTheme()
-  const { show } = useChatPlace()
-  const read = usePart(partRef, version)
-
-  if (read.isPending) return <Spinner style={styles.wait} />
-  const body = read.data === undefined ? null : bodyOf(read.data)
-
-  if (body === null)
-    return (
-      <View style={styles.unread}>
-        <Txt color={theme.mutedForeground} kind="subhead">
-          Couldn't load this step
-        </Txt>
-        <Button kind="secondary" onPress={() => void read.refetch()} small>
-          Try again
-        </Button>
-      </View>
-    )
-
-  const lines = linesOf(body)
-
-  return (
-    <View style={styles.body}>
-      <Body body={body} lines={FEW_LINES} />
-      {lines <= FEW_LINES ? null : (
-        <Button kind="plain" onPress={() => show({ title, body: <Body body={body} /> })} small>
-          {`Show all ${lines} lines`}
-        </Button>
-      )}
-    </View>
-  )
 }
 
 export function LineCounts({ added, removed }: { added: number; removed: number }) {
@@ -298,36 +189,65 @@ const stepLabel = (step: Step): string => {
     .join(", ")
 }
 
+function KeptStep({ step, line }: { step: Step; line: StepLine }) {
+  const { open, toggle } = useChatPlace()
+  const load = useLoadPart()
+  const [loading, setLoading] = useState(false)
+  const isOpen = open.has(step.id)
+
+  const press = async () => {
+    if (loading) return
+
+    if (!isOpen) {
+      setLoading(true)
+      await load(step.ref, step.state)
+      setLoading(false)
+    }
+
+    toggle(step.id)
+  }
+
+  return (
+    <>
+      <Fold {...line} onPress={() => void press()} open={isOpen} trailing={loading ? <Spinner /> : line.trailing} />
+      {isOpen ? <Content step={step} /> : null}
+    </>
+  )
+}
+
 export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
   const theme = useTheme()
   const openAgent = useOpenAgent()
-  const { environmentId, open, toggle } = useChatPlace()
+  const { environmentId } = useChatPlace()
   const { verb, object, folder, code } = wordsOf(step)
-  const { agent } = step
-  const opened = open.has(step.id)
+  const { agent, files } = step
 
-  return (
-    <View>
-      <Fold
-        icon={STEP_ICONS[step.kind]}
-        inside={inside}
-        label={stepLabel(step)}
-        onPress={() =>
-          agent === null ? toggle(step.id) : openAgent(agent.environmentId ?? environmentId, agent.sessionId)
-        }
-        open={agent === null ? opened : null}
-        trailing={<StepEnd step={step} />}
-      >
+  const line = {
+    icon: STEP_ICONS[step.kind],
+    inside,
+    label: stepLabel(step),
+    trailing: <StepEnd step={step} />,
+    children: (
+      <>
         {verb === "" ? null : `${verb} `}
         <Text style={[{ color: theme.foreground }, code ? styles.code : null]}>{object}</Text>
         {folder === "" ? null : <Text style={{ color: theme.faint }}>{`  ${folder}`}</Text>}
-      </Fold>
-      {!opened || agent !== null ? null : step.files.length > 0 ? (
-        <FilesRow files={step.files} mine={false} />
-      ) : (
-        <PartBody partRef={step.ref} title={object} version={step.state} />
-      )}
-    </View>
+      </>
+    ),
+  }
+
+  if (agent !== null)
+    return (
+      <Fold {...line} onPress={() => openAgent(agent.environmentId ?? environmentId, agent.sessionId)} open={null} />
+    )
+
+  if (opens(step)) return <KeptStep line={line} step={step} />
+
+  return (
+    <>
+      <Still {...line} />
+      {files.length === 0 ? null : <FilesRow files={files} mine={false} />}
+    </>
   )
 }
 
@@ -339,11 +259,7 @@ const styles = StyleSheet.create({
   turned: { transform: [{ rotate: "180deg" }] },
   code: { fontFamily: IOS ? "ui-monospace" : "monospace", fontSize: 13 },
   numbers: { fontVariant: ["tabular-nums"] },
-  wait: { alignSelf: "flex-start", paddingVertical: space.md },
-  unread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.xs },
-  body: { gap: space.sm, paddingBottom: space.sm, alignItems: "stretch" },
   diff: { minWidth: "100%" },
   diffLine: { flexDirection: "row", gap: space.sm, paddingRight: space.md },
   number: { fontVariant: ["tabular-nums"] },
-  output: { gap: 6 },
 })

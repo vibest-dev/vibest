@@ -107,7 +107,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const known = full.get(part.callProviderMetadata.vibest.ref)
 
     return known?.type === "dynamic-tool"
-      ? tell.remember(Transcript.toolResult(known, { output: "Done" }, { endedAt: Date.now(), exitCode: 0 }))
+      ? tell.remember(Transcript.toolResult(known, { failed: false, endedAt: Date.now(), exitCode: 0 }))
       : part
   }
 
@@ -174,7 +174,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const answer = `Done: ${prompt}`
 
     if (turn === undefined || !goesOn()) return
-    add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
+    add(story, tell.run("pnpm check"))
     turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
     changed("session.transcript.changed", story.info.sessionId)
     writeOut(story, answer, goesOn, () => {
@@ -276,6 +276,8 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
     if (request.asked.type === "question" && answer.type === "choices")
       add(story, tell.ask(request.asked.questions, answer.choices))
+
+    if (request.asked.type === "plan" && !stops) add(story, tell.plan(request.asked.plan))
 
     if (stops) end(story, "interrupted", null)
     else if (story.requests.length === 0) {

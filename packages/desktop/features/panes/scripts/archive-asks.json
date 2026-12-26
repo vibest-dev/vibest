@@ -29,7 +29,7 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Archive Reviewer?\")",
-    "any(.elements[]; .text == \"The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Its worktree is removed when nothing in it is unsaved, and kept otherwise.\")",
+    "any(.elements[]; .text == \"The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Before removing its worktree, Vibest saves unsaved files in Git for 90 days.\")",
     "any(.elements[]; .key == \"question-yes\" and .label == \"Archive\" and .focused)"
   ]
 }

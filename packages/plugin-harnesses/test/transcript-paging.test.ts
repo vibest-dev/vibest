@@ -155,9 +155,6 @@ describe("Claude transcript paging", () => {
 
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
         assert.deepStrictEqual(quiet, after, "nothing new is the last message again")
-
-        const ref = toolOf(done)?.callProviderMetadata.vibest.ref
-        assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
       }).pipe(Effect.provide(transcript)),
   )
 
@@ -179,39 +176,41 @@ describe("Claude transcript paging", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("a step of several at once is answered by its own result, in whatever order the results came", () =>
-    Effect.gen(function* () {
-      const service = yield* Transcript.Service
+  it.effect(
+    "a question asked with others at once is answered by its own result, in whatever order the results came",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
 
-      const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
-        `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
+        const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
+          `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
 
-      const use = (id: string) => ({ type: "tool_use", id, name: "Bash", input: { command: `echo ${id}` } })
+        const use = (id: string) => ({ type: "tool_use", id, name: "AskUserQuestion", input: { questions: [] } })
 
-      const answers = (id: string) =>
-        record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
+        const answers = (id: string) =>
+          record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
 
-      file.text =
-        record("u", null, "user", "run three") +
-        assistant("c-one", "u", use("one")) +
-        assistant("c-two", "c-one", use("two")) +
-        assistant("c-three", "c-two", use("three")) +
-        answers("three") +
-        answers("one") +
-        answers("two") +
-        record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
+        file.text =
+          record("u", null, "user", "ask three") +
+          assistant("c-one", "u", use("one")) +
+          assistant("c-two", "c-one", use("two")) +
+          assistant("c-three", "c-two", use("three")) +
+          answers("three") +
+          answers("one") +
+          answers("two") +
+          record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
 
-      const page = yield* service.page("ses_a", { limit: 50 })
-      const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
+        const page = yield* service.page("ses_a", { limit: 50 })
+        const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
 
-      for (const { toolCallId, callProviderMetadata } of tools)
-        assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
-          toolCallId,
-          output: `said ${toolCallId}`,
-        })
+        for (const { toolCallId, callProviderMetadata } of tools)
+          assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
+            toolCallId,
+            output: `said ${toolCallId}`,
+          })
 
-      assert.lengthOf(tools, 3)
-    }).pipe(Effect.provide(transcript)),
+        assert.lengthOf(tools, 3)
+      }).pipe(Effect.provide(transcript)),
   )
 
   it.effect("a line larger than a piece that is read, such as a picture, is on its page and on the older one", () =>
