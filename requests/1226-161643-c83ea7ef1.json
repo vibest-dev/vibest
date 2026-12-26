@@ -1,0 +1,15 @@
+{
+  "ref": "c83ea7ef13f0ce9b33f87ac126bb4ae858d4759c",
+  "pages": [
+    "chat-pictures",
+    "chat-steps",
+    "chat-work"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
