@@ -1,11 +1,14 @@
+import type { Diff } from "@vibest/state/changes"
 import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
-import { type PullDetail, shownOf } from "@vibest/state/pulls"
+import { countsDropped, type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { actionPill } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
+import { diffView } from "../../shared/diff-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -25,6 +28,17 @@ import { lineCounts, pullIcon } from "./view.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
 
+export interface PullPatch {
+  readonly reading: boolean
+  readonly diff: Diff | null
+}
+
+export interface PullStep {
+  readonly label: string
+  readonly note?: true
+  readonly press?: (cx: Context) => void
+}
+
 export interface PullUi {
   readonly now: number
   readonly url: string
@@ -32,7 +46,14 @@ export interface PullUi {
   readonly state: PullState
   readonly detail: PullDetail | null
   readonly notice: string
+  readonly step: PullStep | null
+  readonly follow: PullStep | null
+  readonly refused: string | null
+  readonly startAgent: () => void
   readonly section: PullSection
+  readonly patch: PullPatch
+  readonly width: number
+  readonly resize: (width: number, cx: Context) => void
   readonly select: (section: PullSection, cx: Context) => void
   readonly refresh: (cx: Context) => void
 }
@@ -115,33 +136,85 @@ const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, e
         .when(!!extra, (el) => el.child(extra!)),
     )
 
+const SECTIONS: readonly { readonly section: PullSection; readonly label: string }[] = [
+  { section: "description", label: "Description" },
+  { section: "changes", label: "Changes" },
+  { section: "commits", label: "Commits" },
+  { section: "checks", label: "Checks" },
+  { section: "reviews", label: "Reviews" },
+]
+
+const DROPPED_FIRST: readonly PullSection[] = ["commits", "reviews", "changes", "checks"]
+const DIGIT_WIDTH = BODY * 0.6
+const LETTER_WIDTH = BODY * 0.52
+
+const countWords = (section: PullSection, detail: PullDetail): readonly string[] => {
+  if (section === "changes") return [`+${detail.additions}`, `-${detail.deletions}`]
+
+  if (section === "commits") return [String(detail.commitCount)]
+
+  if (section === "checks") return [`${detail.passed}/${detail.checkCount}`]
+
+  return section === "reviews" && detail.reviewCount > 0 ? [String(detail.reviewCount)] : []
+}
+
+const countWidth = (section: PullSection, detail: PullDetail): number =>
+  countWords(section, detail).reduce((width, words) => width + INLINE_GAP_TIGHT + words.length * DIGIT_WIDTH, 0)
+
 const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
-  const count = (text: string) => div().text_color(t.dim).child(text)
-  const changes = sectionTab(t, ui, "changes", "Changes", lineCounts(t, detail.additions, detail.deletions))
+  const wide = SECTIONS.reduce(
+    (width, { section, label }) =>
+      width + CONTROL_INSET_X * 2 + label.length * LETTER_WIDTH + countWidth(section, detail) + INLINE_GAP_TIGHT,
+    0,
+  )
+
+  const dropped = DROPPED_FIRST.slice(
+    0,
+    countsDropped(
+      ui.width,
+      wide,
+      DROPPED_FIRST.map((section) => countWidth(section, detail)),
+    ),
+  )
+
+  const counts = (section: PullSection): Element | undefined => {
+    const words = countWords(section, detail)
+
+    if (words.length === 0 || dropped.includes(section)) return undefined
+
+    return section === "changes"
+      ? lineCounts(t, detail.additions, detail.deletions)
+      : div().text_color(t.dim).child(words.join(" "))
+  }
+
+  const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
+    const el = sectionTab(t, ui, section, label, counts(section))
+
+    return section === "changes" && detail.files.length > 0
+      ? HoverCard.new("pull-changes-card")
+          .anchor("bottom_left")
+          .open_delay(CARD_DELAY)
+          .close_delay(0)
+          .trigger(el)
+          .content(changedFilesCard(t, detail))
+      : el
+  }
 
   return h_flex()
     .id("pull-sections")
+    .w_full()
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .overflow_x_scroll()
-    .child(sectionTab(t, ui, "description", "Description"))
-    .child(
-      detail.files.length
-        ? HoverCard.new("pull-changes-card")
-            .anchor("bottom_left")
-            .open_delay(CARD_DELAY)
-            .close_delay(0)
-            .trigger(changes)
-            .content(changedFilesCard(t, detail))
-        : changes,
-    )
-    .child(sectionTab(t, ui, "commits", "Commits", count(String(detail.commitCount))))
-    .child(sectionTab(t, ui, "checks", "Checks", count(`${detail.passed}/${detail.checkCount}`)))
-    .child(sectionTab(t, ui, "reviews", "Reviews", detail.reviewCount ? count(String(detail.reviewCount)) : undefined))
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
+    .children(SECTIONS.map(tab))
 }
 
-const markdown = (id: string, text: string): Element => TextView.markdown(id, text).selectable(true)
+const markdown = (id: string, text: string): Element =>
+  TextView.markdown(id, text)
+    .selectable(true)
+    .on_link_click((url, cx) => cx.open_url(url))
 
 const listRow = (t: Theme, id: string) =>
   h_flex().id(id).min_w(0).min_h(HEADING_HEIGHT).px(CONTROL_INSET_X).gap(INLINE_GAP).items_center()
@@ -169,7 +242,11 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
     case "description":
       return [detail.body.trim() ? markdown("pull-body", detail.body) : empty(t, "No description provided.")]
     case "changes":
-      return detail.files.length ? fileRows(t, detail, "pull-file") : [empty(t, "No changed files.")]
+      if (ui.patch.reading) return [empty(t, "Loading changes…")]
+
+      return detail.files.length
+        ? [empty(t, "Cannot preview this diff"), ...fileRows(t, detail, "pull-file")]
+        : [empty(t, "No changed files.")]
     case "commits":
       return detail.commits.length
         ? detail.commits.map((commit) =>
@@ -222,6 +299,44 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
   }
 }
 
+const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
+  ui.section === "changes" && ui.patch.diff !== null
+    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff)
+    : v_flex()
+        .id("pull-section-body")
+        .flex_1()
+        .min_h(0)
+        .gap(INLINE_GAP_TIGHT)
+        .px(CONTROL_INSET_X)
+        .overflow_y_scrollbar()
+        .children(sectionBody(t, ui, detail))
+        .map(partial(t, "pull-more", sectionNote(ui.section, detail)))
+
+const stepPart = (t: Theme, id: string, step: PullStep, primary: boolean): Element =>
+  step.note
+    ? readable(id, step.label).text_color(t.muted)
+    : actionPill(t, id, step.label, step.label, primary, !step.press, (cx) => step.press?.(cx))
+
+const stepLine = (t: Theme, ui: PullUi): Element =>
+  v_flex()
+    .flex_none()
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .child(
+      h_flex()
+        .min_h(HEADING_HEIGHT)
+        .flex_wrap()
+        .gap(INLINE_GAP)
+        .items_center()
+        .when(ui.step !== null, (el) => el.child(stepPart(t, "pull-next", ui.step!, true)))
+        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false))),
+    )
+    .when(ui.refused !== null, (el) =>
+      el.child(
+        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
+      ),
+    )
+
 export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
   const state = detail?.state ?? ui.state
@@ -247,6 +362,9 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
     .child(readable("pull-number", `#${ui.number}`).text_color(t.muted))
     .child(div().flex_1())
+    .when(!!detail, (el) =>
+      el.child(actionPill(t, "pull-start-agent", "Start an agent", "Start an agent", false, false, ui.startAgent)),
+    )
     .child(
       iconButton(t, "pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", (cx) =>
         cx.write_to_clipboard(ui.url),
@@ -292,19 +410,10 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .child(div().flex_none().text_color(t.dim).child("→"))
         .child(copy(t, "pull-base", "base branch", detail.base)),
     )
+    .when(ui.step !== null || ui.follow !== null, (el) => el.child(stepLine(t, ui)))
     .when(!!ui.notice, (el) =>
       el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(META).text_color(t.muted)),
     )
     .child(sections(t, ui, detail))
-    .child(
-      v_flex()
-        .id("pull-section-body")
-        .flex_1()
-        .min_h(0)
-        .gap(INLINE_GAP_TIGHT)
-        .px(CONTROL_INSET_X)
-        .overflow_y_scrollbar()
-        .children(sectionBody(t, ui, detail))
-        .map(partial(t, "pull-more", sectionNote(ui.section, detail))),
-    )
+    .child(sectionPart(t, ui, detail))
 }

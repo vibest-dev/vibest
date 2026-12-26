@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { githubRepositories, type PullState } from "../src/github-pull.ts"
 import {
+  countsDropped,
   detailQuery,
   keepAvailable,
   listQuery,
@@ -109,6 +110,33 @@ describe("pull request list", () => {
     expect(pullAgents(rows)).toEqual(["Fix cart totals"])
   })
 
+  it("says how far the checks and the review of an open pull request are", () => {
+    const at = (state: string, checks: string, reviewDecision: string | null) => ({
+      ...pull,
+      state,
+      reviewDecision,
+      commits: { nodes: [{ commit: { statusCheckRollup: { state: checks } } }] },
+    })
+
+    const open = [
+      at("OPEN", "SUCCESS", "APPROVED"),
+      at("OPEN", "PENDING", "REVIEW_REQUIRED"),
+      at("OPEN", "FAILURE", null),
+    ]
+
+    const merged = [at("MERGED", "SUCCESS", "APPROVED")]
+    const none = { totalCount: 0, nodes: noPulls }
+    const reply = { open: { totalCount: 3, nodes: open }, merged: { totalCount: 1, nodes: merged }, closed: none }
+    const { rows } = pullRows(JSON.stringify({ data: { r0: reply } }), repos, [])
+
+    expect(rows.map((row) => row.progress)).toEqual([
+      ["checksPassed", "approved"],
+      ["checksRunning", "notReviewed"],
+      [],
+      [],
+    ])
+  })
+
   it("surfaces a GitHub error instead of an empty list", () => {
     expect(() => pullRows(JSON.stringify({ data: null, errors: [{ message: "Bad" }] }), repos, [])).toThrow("Bad")
   })
@@ -214,6 +242,13 @@ describe("pull request page", () => {
       nodes: [{ author: { login: "kim" }, state: "APPROVED", body: "", submittedAt: "2026-02-02T00:00:00Z" }],
     },
   }
+
+  it("drops as many counts from its tabs as the panel is too narrow for", () => {
+    expect(countsDropped(500, 480, [20, 30])).toBe(0)
+    expect(countsDropped(450, 480, [20, 30])).toBe(2)
+    expect(countsDropped(460, 480, [20, 30])).toBe(1)
+    expect(countsDropped(100, 480, [20, 30])).toBe(2)
+  })
 
   it("reads description, files, commits, checks and reviews", () => {
     const page = pullDetail(JSON.stringify({ data: { r0: { pullRequest: detail } } }))

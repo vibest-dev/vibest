@@ -1,15 +1,12 @@
 //! Moving a tab or its whole panel, and the terminal under the row.
 use crate::{contents, focus, peek, projects};
 use rune::{Cx, El, Tx, el};
-use rune_kit::KitCx as _;
-use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::takes;
-use vibest_ui::style::RADIUS_LG;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
@@ -61,28 +58,16 @@ pub fn zoom(app: &mut App, pane: &str, tx: &mut Tx) {
     arrange(app, tx, |shown| shown.toggle_zoom(pane));
 }
 
-pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), active: bool) -> El {
-    let k = cx.kit();
-    let p = k.ext::<Palette>();
-    let fade = app[&FILES].settings().pane_fade as f32;
-    let faded = (fade > 0. && !active).then(|| {
-        el().absolute(TERMINAL_INSET, TERMINAL_INSET)
-            .radius(RADIUS_LG)
-            .size(size.0, size.1)
-            .fill(p.background.alpha(fade))
-            .a11y_hidden()
-            .key(format!("pane-faded-{pane}"))
-    });
+pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
     let body = (peek::pane(app).as_deref() != Some(pane)).then(|| contents(app, cx, pane, size));
     let selected = pane.to_string();
-    el().key(format!("pane-{pane}"))
-        .children(body)
-        .children(faded)
-        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+    el().key(format!("pane-{pane}")).children(body).on_focus_within_change(
+        move |app: &mut App, within: bool, _: &mut Tx| {
             if within && app[&STORE].shown_key().as_deref() != Some(&selected) {
                 app[&STORE].focus_terminal(&selected);
             }
-        })
+        },
+    )
 }
 
 pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El {

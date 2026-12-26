@@ -11,7 +11,18 @@ export const BLOCKER_LABELS = {
   changes: "Changes requested",
 } as const satisfies Record<Blocker, string>
 
-type GitHubState = "OPEN" | "MERGED" | "CLOSED"
+export type Progress = "checksRunning" | "checksPassed" | "notReviewed" | "approved"
+
+export const PROGRESS_LABELS = {
+  checksRunning: "Checks running",
+  checksPassed: "Checks passed",
+  notReviewed: "Not reviewed",
+  approved: "Approved",
+} as const satisfies Record<Progress, string>
+
+export const isDone = (progress: Progress): boolean => progress === "checksPassed" || progress === "approved"
+
+export type GitHubState = "OPEN" | "MERGED" | "CLOSED"
 
 interface ListedPull {
   readonly number: number
@@ -43,6 +54,7 @@ export interface PullRow {
   readonly deletions: number
   readonly updatedAt: number
   readonly blockers: readonly Blocker[]
+  readonly progress: readonly Progress[]
   readonly agent: string | null
 }
 
@@ -51,7 +63,7 @@ const ROW = `fragment Row on PullRequest {
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }`
 
-const repository = (name: string, index: number, fields: string) => {
+export const repositoryQuery = (name: string, index: number, fields: string) => {
   const [owner, repo] = name.split("/")
 
   return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields} }`
@@ -61,13 +73,28 @@ const connection = (state: GitHubState) =>
   `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }`
 
 export const listQuery = (names: readonly string[]): string =>
-  `query { ${names.map((name, i) => repository(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
+  `query { ${names.map((name, i) => repositoryQuery(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
 
 export const pullState = (state: GitHubState, draft: boolean): PullState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
 
+const checksOf = (pull: ListedPull): string | undefined => pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+
+const progress = (pull: ListedPull): Progress[] => {
+  if (pull.state !== "OPEN") return []
+
+  const checks = checksOf(pull)
+
+  return [
+    ...(checks === "SUCCESS" ? (["checksPassed"] as const) : []),
+    ...(checks === "PENDING" || checks === "EXPECTED" ? (["checksRunning"] as const) : []),
+    ...(pull.reviewDecision === "APPROVED" ? (["approved"] as const) : []),
+    ...(pull.reviewDecision === "REVIEW_REQUIRED" ? (["notReviewed"] as const) : []),
+  ]
+}
+
 const blockers = (pull: ListedPull): Blocker[] => {
-  const checks = pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+  const checks = checksOf(pull)
 
   return [
     ...(checks === "FAILURE" || checks === "ERROR" ? (["checks"] as const) : []),
@@ -76,7 +103,7 @@ const blockers = (pull: ListedPull): Blocker[] => {
   ]
 }
 
-const reply = <T>(json: string): T => {
+export const reply = <T>(json: string): T => {
   const parsed: { data: T; errors?: readonly { message: string }[] } = JSON.parse(json)
 
   if (parsed.errors?.length) throw new Error(parsed.errors[0]!.message)
@@ -133,6 +160,7 @@ export const pullRows = (
       deletions: pull.deletions,
       updatedAt: Date.parse(pull.updatedAt),
       blockers: blockers(pull),
+      progress: progress(pull),
       agent: agent(pull.headRefName),
     }))
   })
@@ -224,6 +252,15 @@ export const shownOf = (shown: number, total: number, noun: string): string =>
 export const pullAgents = (rows: readonly PullRow[]): string[] =>
   [...new Set(rows.flatMap((row) => (row.agent === null ? [] : [row.agent])))].sort()
 
+export const countsDropped = (room: number, wide: number, counts: readonly number[]): number => {
+  let dropped = 0
+  let left = wide
+
+  while (dropped < counts.length && left > room) left -= counts[dropped++]!
+
+  return dropped
+}
+
 type CheckState = "pass" | "fail" | "pending"
 
 interface CheckNode {
@@ -245,7 +282,7 @@ const checkState = (node: CheckNode): CheckState => {
 }
 
 export const detailQuery = (name: string, number: number): string =>
-  `query { ${repository(
+  `query { ${repositoryQuery(
     name,
     0,
     `pullRequest(number: ${number}) {
@@ -347,7 +384,7 @@ export const pullDetail = (json: string) => {
 
 export type PullDetail = ReturnType<typeof pullDetail>
 
-const OFFLINE = "Offline"
+export const OFFLINE = "Offline"
 
 const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this machine"}`
 

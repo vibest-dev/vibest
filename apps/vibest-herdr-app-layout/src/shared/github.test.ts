@@ -53,6 +53,34 @@ describe("GitHub CLI", () => {
     expect(rows[0]?.agent).toBe("Fix cart totals")
   })
 
+  it("shows a pull request also when GitHub does not say what is next, and changes nothing that it refuses", async () => {
+    const detail = {
+      ...pull,
+      body: "",
+      author: { login: "din" },
+      baseRefName: "main",
+      files: none,
+      tip: none,
+      reviews: none,
+    }
+
+    const run: typeof exec = async (command, args) => {
+      const query = args.join(" ")
+
+      if (command === "git") return ok(trees)
+
+      if (query.includes("baseRefName")) return ok(JSON.stringify({ data: { r0: { pullRequest: detail } } }))
+
+      return { code: 1, stdout: "", stderr: "gh: Pull request is not mergeable" }
+    }
+
+    const github = new GitHub(run)
+    const now = await github.pull(place, "shop/web", 12)
+
+    expect(now).toMatchObject({ next: null, follow: null, worktrees: [{ branch: "fix/cart" }] })
+    await expect(github.act(place, "mutation {}")).rejects.toThrow("Pull request is not mergeable")
+  })
+
   it.each([
     [127, "", "Install the GitHub CLI on mini"],
     [4, "gh auth login", "Run gh auth login on mini"],

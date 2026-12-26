@@ -19,10 +19,10 @@ use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tone};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
-    TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT,
+    TAB_TYPOGRAPHY, TEXT_XS,
 };
-use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, show, strip, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, lists, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
@@ -106,6 +106,7 @@ pub fn view(
     let project = group.key.as_str();
     let name = strip_of(project, id);
     let free = format!("{name}-free");
+    let listed = format!("{name}-lists");
     let layout = store.terminal_layout(project);
     let row_here = layout.and_then(|layout| layout.places.get(id));
     let divided = layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none());
@@ -121,15 +122,19 @@ pub fn view(
     let is_short = wide < SHORT_BAR;
     let stacked = wide < 225.;
     let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
-    let bar = if stacked { bar.gap(0.) } else { bar };
-    let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
+    let gap = if stacked { 0. } else { INLINE_GAP_TIGHT };
+    let beside = laid_out(&free, 0.0) - least;
+    let room = laid_out(&name, f32::INFINITY) + beside;
+    let with_lists = laid_out(&listed, f32::INFINITY) + beside;
     let start = has_start.then(|| start_tab(&k, &p));
     let drawn = tabs.iter().enumerate();
     let drawn = drawn.map(|(at, each)| tab(app, group, each, on == Some(at), &k));
     let drawn: Vec<Tab> = drawn.chain(start).collect();
-    let places = Places::new(room, &drawn);
+    let is_tight = is_tight(with_lists, if is_short { 1 } else { 2 }, drawn.len());
+    let places = Places::new(room, is_tight, &drawn);
     let (strip, unseen) = strip(app, &name, places, drawn, &p);
-    let strip = strip.label("Tabs").min_w(if is_short { TAB_HEIGHT } else { 0.0 });
+    let shortest = if is_short { TAB_HEIGHT } else { 0.0 };
+    let strip = strip.label("Tabs").min_w(shortest);
     let [before, after] = match is_short {
         true => [None, unseen.combined_button("tabs-hidden", &k)],
         false => unseen.buttons("tabs", &k),
@@ -179,10 +184,16 @@ pub fn view(
             crate::focus(app, tx);
         }
     };
-    let line = takes_between(bar, &name, count, own, put)
+    let strip = row()
+        .key(listed)
+        .shrink()
+        .min_w(shortest)
+        .gap(gap)
+        .center_y()
         .children(before)
         .child(strip)
         .children(after);
+    let line = takes_between(bar.gap(gap), &name, count, own, put).child(strip);
     if stacked {
         let line = line.children(away).child(grip);
         let buttons: Vec<_> = once(add).chain(switch).chain(ends).chain(back).collect();

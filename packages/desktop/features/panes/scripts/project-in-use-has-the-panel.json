@@ -20,6 +20,11 @@
       "t": 1.6,
       "type": "tap",
       "key": "project-h/cards"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-overview"
     }
   ],
   "expect": [
@@ -28,6 +33,8 @@
     "any(.elements[]; .key == \"project-pane-h/focus\")",
     "any(.elements[]; .text == \"cards\" and (.path | contains(\"/overview-context/context-project/\")))",
     "[.elements[] | select(.key == \"context-project\" or .key == \"context-machine\") ] | sort_by(.rect[1]) | map(.key) == [\"context-project\", \"context-machine\"]",
-    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)"
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] == [\"pane-faded-h/focus-0\"]",
+    "first(.elements[] | select(.key == \"terminal-panel-h/focus-0\") | .rect) as $frame | any(.elements[]; .key == \"pane-faded-h/focus-0\" and .rect == $frame)"
   ]
 }
