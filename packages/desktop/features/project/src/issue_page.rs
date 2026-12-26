@@ -1,7 +1,7 @@
 //! The page of one issue in a tab of its own: its whole title, and all agents, files, pull requests and links that its card
 //! only counts, each to be opened from here.
 
-use rune::{Cx, El, Tx, col, icon, row, spacer, text};
+use rune::{Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::IssueStatus;
 use vibest_client::live::now;
@@ -50,7 +50,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .child(title)
-        .child(text(when).font(TEXT_XS).color(p.muted_foreground));
+        .child(text(when).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let parts = issue_parts(issue, &links(app));
     let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(store, s, &k, &p)).collect();
     if !parts.ended.is_empty() {
@@ -109,11 +109,13 @@ fn bar(k: &Kit) -> El {
         .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
         .build(k)
         .key("issue-back");
+    // In a narrow place what has no room beside the status goes below it.
     row()
         .w_full()
-        .h(TAB_HEIGHT + EDGE)
+        .min_h(TAB_HEIGHT + EDGE)
+        .flex_wrap()
+        .gaps(INLINE_GAP_TIGHT, INLINE_GAP)
         .center_y()
-        .gap(INLINE_GAP)
         .child(back)
 }
 
@@ -136,10 +138,13 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .key("issue-page-rename");
     bar(k)
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
-        .child(text(format!("I-{}", at.number)).font(TEXT_SM).color(p.muted_foreground))
-        .child(spacer())
-        .child(start)
-        .child(rename)
+        .child(
+            text(format!("I-{}", at.number))
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .grow(1.0),
+        )
+        .child(row().center_y().gap(INLINE_GAP).child(start).child(rename))
 }
 
 /// None without rows. The heading counts them where there can be more than one.

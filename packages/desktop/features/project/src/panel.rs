@@ -15,7 +15,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
-use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, comes_back, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places, workflow_page};
@@ -59,14 +59,17 @@ fn named(name: &str, id: &str) -> String {
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
     let project = store.group().map_or("", |group| group.key.as_str());
-    let mut shown = BTreeMap::new();
+    let (mut shown, mut new) = (BTreeMap::new(), vec![]);
     for (id, place) in &store.panel().layout.places {
         let tab = chosen(store, place);
         let selected = format!("{project}:{tab}");
         if app[&SHOWN].get(id) != Some(&selected) {
-            tx.scroll_into_view_in(named(STRIP, id), tab);
+            new.push((named(STRIP, id), tab));
         }
         shown.insert(id.clone(), selected);
+    }
+    for (strip, tab) in new {
+        show(app, &strip, &tab, tx);
     }
     if app[&SHOWN] == shown {
         return false;
@@ -511,8 +514,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
                 None => app[&STORE].set_panel_mode(PanelMode::Chat),
             }
             // The page that is open already can be out of sight too.
-            comes_back(app, &strip);
-            tx.scroll_into_view_in(strip.as_str(), name.as_str());
+            show(app, &strip, &name, tx);
         })
     });
     rows.collect()

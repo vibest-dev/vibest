@@ -102,8 +102,9 @@ pub(crate) fn counted(store: &Store, environment_id: &str, run: &Run, p: &Palett
                 StepState::Failed | StepState::NeedsYou => tone(state, p),
                 _ => p.dim,
             };
-            let dot = (at > 0).then(|| text("·").font(TEXT_XS).color(p.dim));
-            dot.into_iter().chain([text(words).font(TEXT_XS).color(color)])
+            let dot = (at > 0).then(|| text("·").font(TEXT_XS).color(p.dim).key(format!("dot-{state:?}")));
+            let words = text(words).font(TEXT_XS).color(color).key(format!("count-{state:?}"));
+            dot.into_iter().chain([words])
         });
     row().gap(CARD_PART_GAP).children(said.collect::<Vec<_>>())
 }

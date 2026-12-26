@@ -68,8 +68,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         .pt(INLINE_GAP_TIGHT)
         .pb(SPACING_4)
         .child(page.head(run))
-        .children(page.result(run))
-        .children((!run.steps.is_empty()).then(|| page.steps(run)));
+        .children(page.result(run).map(|result| result.key("workflow-outcome")))
+        .children((!run.steps.is_empty()).then(|| page.steps(run).key("workflow-steps")));
     let body = scrolls(
         app,
         &format!("workflow-page-{}", at.run_id),
@@ -221,7 +221,7 @@ impl Page<'_> {
             }
             Status::Completed => {
                 let output = run.output.as_ref().filter(|output| !output.is_null())?;
-                let section = section.key("workflow-result").child(heading("Result", p));
+                let section = section.child(heading("Result", p));
                 Some(section.children(self.output(&format!("result-{}", run.workflow_run_id), output, self.room)))
             }
         }
@@ -350,6 +350,7 @@ impl Page<'_> {
                 n => format!("{began} · {n} together"),
             };
             col()
+                .key(format!("workflow-group-{}", steps[0].workflow_step_id))
                 .w_full()
                 .child(
                     row()
@@ -361,7 +362,8 @@ impl Page<'_> {
         });
         let more = (run.status == Status::Running).then(|| {
             let words = text("More steps appear here as they begin.").font(TEXT_XS).color(p.dim);
-            row().px(CONTROL_INSET_X).child(words.wrap().w_full())
+            let line = row().key("workflow-more").px(CONTROL_INSET_X);
+            line.child(words.wrap().w_full())
         });
         col()
             .w_full()
@@ -376,6 +378,7 @@ impl Page<'_> {
         let state = step_state(&self.app[&STORE], &self.at.environment_id, step);
         let is_open = self.app[&UNFOLDED].contains(&step.workflow_step_id);
         let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(tone(state, p)));
+        let word = word.map(|word| word.key("word"));
         let top = row()
             .w_full()
             .gap(INLINE_GAP)
@@ -390,7 +393,7 @@ impl Page<'_> {
             )
             .child(chevron(is_open, p));
         let line = step.line().filter(|_| !is_open);
-        let line = line.map(|line| text(line).font(TEXT_XS).color(p.dim).w_full().truncate());
+        let line = line.map(|line| text(line).font(TEXT_XS).color(p.dim).w_full().truncate().key("line"));
         let toggled = step.workflow_step_id.clone();
         let head = row()
             .key(format!("workflow-step-{}", step.workflow_step_id))
@@ -407,7 +410,7 @@ impl Page<'_> {
             .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(mark(state, p)))
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
-        let body = is_open.then(|| self.opened(step));
+        let body = is_open.then(|| self.opened(step).key("body"));
         let whole = col().w_full().radius(RADIUS_MD).child(head).children(body);
         if is_open { whole.fill(p.accent) } else { whole }
     }
@@ -447,9 +450,9 @@ impl Page<'_> {
             .pl(inset)
             .pr(SPACING_3)
             .pb(SPACING_3)
-            .children(task)
-            .children(problem)
-            .children(output.into_iter().flatten().collect::<Vec<_>>())
-            .children(open)
+            .children(task.map(|task| task.key("task")))
+            .children(problem.map(|problem| problem.key("problem")))
+            .children(output.map(|output| col().key("output").w_full().children(output)))
+            .children(open.map(|open| open.key("agent")))
     }
 }
