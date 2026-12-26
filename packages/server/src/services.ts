@@ -44,6 +44,7 @@ import { Delivery } from "@vibest/core/session/delivery"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Executions } from "@vibest/core/session/executions"
 import { Exits } from "@vibest/core/session/exits"
+import { HarnessStates } from "@vibest/core/session/harness-state"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
@@ -77,6 +78,7 @@ export const services = LayerNode.group([
   Database.node,
   ProjectStore.node,
   SessionStore.node,
+  HarnessStates.node,
   InboxStore.node,
   RemoteStore.node,
   Harness.node,

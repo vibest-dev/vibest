@@ -575,7 +575,15 @@ describe("harness output", () => {
       data: {
         models: [
           { provider: "xai", id: "grok-4.3", name: "Grok 4.3", contextWindow: 1000000, maxTokens: 30000, cost: {} },
-          { provider: "zai", id: "glm-5.3", name: "GLM 5.3", contextWindow: 272000, maxTokens: 16384 },
+          {
+            provider: "zai",
+            id: "glm-5.3",
+            name: "GLM 5.3",
+            contextWindow: 272000,
+            maxTokens: 16384,
+            reasoning: true,
+            thinkingLevelMap: { minimal: null, xhigh: "max" },
+          },
         ],
       },
     })
@@ -602,6 +610,7 @@ describe("harness output", () => {
         name: "GLM 5.3",
         description: "272000 context, 16384 max output tokens",
         default: true,
+        efforts: ["off", "low", "medium", "high", "xhigh"],
       },
     ])
     assert.isUndefined(piModels([piList]))
