@@ -11,7 +11,7 @@ import { TailscalePortTaken } from "@vibest/schema/device"
 import { Devices } from "@vibest/server/devices"
 import { Tailscale } from "@vibest/server/tailscale"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, PlatformError, Scope } from "effect"
 import { Digest } from "effect/crypto"
 import { TestClock } from "effect/testing"
 
@@ -19,6 +19,7 @@ const HERE = "http://127.0.0.1:4100"
 const ELSEWHERE = "http://127.0.0.1:3000"
 
 interface Host {
+  installed?: string
   state?: string
   https?: boolean
   denied?: boolean
@@ -27,7 +28,18 @@ interface Host {
 }
 
 const tailscaleOf = (host: Host) =>
-  Spawner.make(({ args }) => {
+  Spawner.make(({ command, args }) => {
+    if (command !== (host.installed ?? "tailscale"))
+      return Effect.fail(
+        PlatformError.systemError({
+          // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- systemError is the constructor
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+          pathOrDescriptor: command,
+        }),
+      )
+
     if (args[0] === "status") {
       host.asked = (host.asked ?? 0) + 1
 
@@ -165,6 +177,7 @@ describe("signed-in phones", () => {
   it.effect("says what is missing in Tailscale", () =>
     Effect.gen(function* () {
       for (const [host, reason] of [
+        [{ installed: "/elsewhere/tailscale" }, "not_installed"],
         [{ state: "NeedsLogin" }, "not_connected"],
         [{ https: false }, "https_off"],
         [{ denied: true }, "not_allowed"],
@@ -287,5 +300,11 @@ it.effect("the Tailscale app's own program is used when none is on the PATH", ()
   Effect.gen(function* () {
     const tailscale = yield* Tailscale.Service
     assert.strictEqual(yield* tailscale.name, "mini.tail1.ts.net")
-  }).pipe(Effect.provide(Tailscale.layer.pipe(Layer.provide(tailscaleOf({}).layer)))),
+  }).pipe(
+    Effect.provide(
+      Tailscale.layer.pipe(
+        Layer.provide(tailscaleOf({ installed: "/Applications/Tailscale.app/Contents/MacOS/Tailscale" }).layer),
+      ),
+    ),
+  ),
 )
