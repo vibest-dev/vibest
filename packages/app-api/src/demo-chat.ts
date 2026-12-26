@@ -285,7 +285,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, p
     const { sessionId } = story.info
 
     story.usage = SHORT
-    add(story, tell.note("The conversation was shortened"))
+    add(story, tell.note("The conversation was compacted"))
     push(sessionId, { type: "session.usage.updated", data: { sessionId, usage: SHORT } })
     changed(sessionId)
   }

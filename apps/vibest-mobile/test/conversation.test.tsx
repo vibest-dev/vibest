@@ -439,7 +439,7 @@ describe("the conversation of an agent", () => {
       await waitFor(() => expect(screen.getAllByText(/^Done:/)).toHaveLength(many + 1), SOON)
       const writes = screen.getAllByText(/^Done:/)[many]!
 
-      await waitFor(() => expect(screen.getAllByText("1 command")).toHaveLength(many + 1), SOON)
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Copy answer" })).toHaveLength(many + 1), SOON)
       expect(writes.isConnected).toBe(true)
       expect(writes.textContent).toBe(`Done: ${text}`)
     }

@@ -379,7 +379,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     retry,
     { startedAt: ago(18), said: [said(2, REVIEW, { sender: actor(STORIES.markdown, "Review the retry change") })] },
     [
-      tell.note("The conversation was shortened"),
+      tell.note("The conversation was compacted"),
       tell.search("retry("),
       tell.edit("src/retry.ts", RETRY_PATCH),
       tell.launch("Check the three callers", STORIES.helper, environmentId),

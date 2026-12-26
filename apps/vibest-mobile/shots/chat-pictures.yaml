@@ -6,7 +6,7 @@ appId: dev.vibest.mobile
     env:
       CHAT: ses_000000000033DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "The checkout holds on all phones.*"
+    visible: "The old picture of the shop.*"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000

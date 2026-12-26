@@ -8,7 +8,9 @@ import { IOS } from "./platform.ts"
 import { space, useTheme } from "./theme.ts"
 import { IconButton, Txt, useLargeText } from "./ui.tsx"
 
-const HALF_THEN_FULL = ["55%", "92%"]
+const FULL = ["92%"]
+
+const HALF_THEN_FULL = ["55%", ...FULL]
 
 const TO_THE_BOTTOM = IOS ? [{ $type: "ignoreSafeArea", regions: "container", edges: "bottom" }] : undefined
 
@@ -28,7 +30,9 @@ export function Sheet({
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const whole = useLargeText() || tall === "whole"
-  const scrolls = whole || tall === true
+  const stops = tall === true ? HALF_THEN_FULL : undefined
+  const snapPoints = whole ? FULL : stops
+  const scrolls = snapPoints !== undefined
   const content = [styles.content, { paddingBottom: insets.bottom + space.xl }]
   const [mounted, setMounted] = useState(open)
 
@@ -54,10 +58,10 @@ export function Sheet({
     <BottomSheet
       backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
       enablePanDownToClose
-      index={open ? (whole ? 1 : 0) : -1}
+      index={open ? 0 : -1}
       modifiers={scrolls ? TO_THE_BOTTOM : undefined}
       onClose={closed}
-      snapPoints={scrolls ? HALF_THEN_FULL : undefined}
+      snapPoints={snapPoints}
     >
       {scrolls ? (
         <View style={styles.tall}>
