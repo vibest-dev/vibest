@@ -25,6 +25,7 @@ import {
   type RunBefore,
 } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { identifierSequence } from "../identifier.ts"
 import {
   acceptableIds,
@@ -32,6 +33,7 @@ import {
   confirmBatch,
   confirmTask,
   dropUnsent,
+  HANDOFF_REQUEST,
   handoffNotice,
   insertInboxRow,
   linkLate,
@@ -70,10 +72,19 @@ export const LIVE_PROCESS_COUNT =
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
 
-export type SessionFilter = {
+export type RootHandoff = {
+  readonly text: string
+  readonly resume: string | undefined
+  readonly atLaunch: boolean
+}
+
+export type SessionSelection = {
+  readonly stopped?: boolean | undefined
+  readonly archived?: boolean | undefined
+}
+
+export type SessionFilter = SessionSelection & {
   readonly projectId?: string
-  readonly stopped?: boolean
-  readonly unarchived?: boolean
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
@@ -158,7 +169,7 @@ export const make = Effect.gen(function* () {
     )
 
   const environmentId = yield* pinnedOwner(sql)
-  const edges = sessionEdges(sql, bus, environmentId)
+  const { notifyLinks, ...edges } = sessionEdges(sql, bus, environmentId, yield* Harnesses.Service)
   const carrier = carrierSql(sql, bus, sessionLive, session)
   const queries = sessionReads(sql, environmentId)
 
@@ -259,15 +270,19 @@ export const make = Effect.gen(function* () {
               if (seen.has(key)) return Effect.void
               seen.add(key)
 
+              const target = { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) }
+
               return publish(
                 SessionEvent.Linked,
                 {
                   sessionId: Session.Id.make(from),
                   from: { environmentId, sessionId: Session.Id.make(from) },
-                  to: { environmentId: remoteId ?? environmentId, sessionId: Session.Id.make(to) },
+                  to: target,
                 },
                 { at: row.createdAt },
-              ).pipe(Effect.asVoid)
+              ).pipe(
+                Effect.andThen(from === row.id || from === parentSessionId ? Effect.void : notifyLinks(from, [target])),
+              )
             }
 
             if (parentSessionId !== undefined) {
@@ -333,7 +348,7 @@ export const make = Effect.gen(function* () {
       selectSessions(
         [
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
-          ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
+          ...(filter.archived === false ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
           ...(filter.page?.after === undefined
@@ -342,7 +357,7 @@ export const make = Effect.gen(function* () {
                 sql`(s.created_at, s.id, ${environmentId}) > (${filter.page.after[0]!}, ${filter.page.after[1]!}, ${filter.page.after[2]!})`,
               ]),
         ],
-        filter.stopped || filter.unarchived
+        filter.stopped
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)
@@ -383,6 +398,7 @@ export const make = Effect.gen(function* () {
           readonly agent: string
           readonly firstInput?: string | undefined
           readonly message?: string | undefined
+          readonly handoff?: RootHandoff | undefined
         },
       ) =>
         Effect.gen(function* () {
@@ -446,18 +462,47 @@ export const make = Effect.gen(function* () {
 
               const current = yield* currentProcess(targetId)
 
+              const open = movingHere || start.handoff !== undefined ? yield* openExecution(sql, targetId) : undefined
+
+              if (open !== undefined)
+                yield* finishExecution(
+                  targetId,
+                  open,
+                  { outcome: "interrupted", failure: { message: `moved to ${harness}` } },
+                  at,
+                )
+
               if (current !== undefined && current.ended === null)
                 yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
 
               const harnessSessionId = current?.harnessSessionId ?? null
 
+              const { handoff } = start
+
               const resume =
-                !creating &&
-                current?.start.harness === harness &&
-                harnessSessionId !== null &&
-                (yield* canResumeConversation(targetId, harnessSessionId))
-                  ? harnessSessionId
-                  : undefined
+                handoff !== undefined
+                  ? handoff.resume
+                  : !creating &&
+                      current?.start.harness === harness &&
+                      harnessSessionId !== null &&
+                      (yield* canResumeConversation(targetId, harnessSessionId))
+                    ? harnessSessionId
+                    : undefined
+
+              const handedOff = handoff && {
+                sender: { type: "vibest" as const },
+                text: handoff.text,
+                request: `${HANDOFF_REQUEST}${at}`,
+              }
+
+              const firstInput =
+                handoff === undefined
+                  ? resume === undefined
+                    ? start.firstInput
+                    : undefined
+                  : handoff.atLaunch
+                    ? handoff.text
+                    : undefined
 
               const processStart = {
                 harness,
@@ -473,18 +518,20 @@ export const make = Effect.gen(function* () {
               if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
               const process = yield* startProcess(targetId, processStart, at)
 
+              if (handedOff !== undefined && firstInput === undefined)
+                yield* queueInbox(sql, publish, { recipient: targetId, ...handedOff, at })
+
               if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
 
               let execution: number | undefined
 
-              if (start.firstInput !== undefined && resume === undefined) {
+              if (firstInput !== undefined) {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
                 if (message === undefined) {
                   const queued = yield* queueInbox(sql, publish, {
                     recipient: targetId,
-                    sender: { type: "user" },
-                    text: start.firstInput,
+                    ...(handedOff ?? { sender: { type: "user" }, text: firstInput }),
                     at,
                   })
 
@@ -504,7 +551,7 @@ export const make = Effect.gen(function* () {
                 projectId: project,
                 process,
                 ...(execution !== undefined && { execution }),
-                firstInput: resume === undefined ? start.firstInput : undefined,
+                firstInput,
               } as const
             }),
           )
@@ -767,8 +814,10 @@ export const make = Effect.gen(function* () {
 
     conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
       sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
-          (SELECT coalesce(max(e.id), 0) FROM execution e WHERE e.session_id = p.session_id AND e.process_id = p.id)
-            AS last_execution
+          (SELECT coalesce(max(e.id), 0) FROM execution e
+            JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
+            WHERE e.session_id = p.session_id AND c.harness = p.harness
+              AND c.harness_session_id = p.harness_session_id) AS last_execution
         FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
           AND harness_session_id IS NOT NULL
         ORDER BY id DESC LIMIT 1`.pipe(
@@ -945,5 +994,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node, Harnesses.node],
 })

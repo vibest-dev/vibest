@@ -13,6 +13,10 @@ says `"status": "running"` and gives its pid and version as well. `vibest status
 `vibest server start` starts vibestd in the background. A second `vibest server start` exits 0 and starts no second one: the vibest
 home holds one vibestd's pid, and both commands exit 0.
 
+vibestd finds the same programs as the person's login shell, wherever it was started from: a terminal, a command over ssh
+(`ssh <host> vibest upgrade --yes`) or `vibest environment upgrade` on another computer. Each start asks the login shell
+for its `PATH` once and waits for it, at most 8 seconds.
+
 ## D3. One server per home
 
 A second vibestd started while one already runs does not take over: it says vibestd is already running, exits 0, and
@@ -124,7 +128,8 @@ A generation mismatch detected here is `EnvironmentIncompatible`; a peer that re
 project scratchpad (`<scratchpad>/<sessionId>/`); another client that asks without a session gets its file in
 `~/.vibest/tool-output`. The file is named by
 the hash of its content, so asking again for the same answer reuses it, and it is kept 7 days; an agent's file has its
-secrets redacted, as its answers do. `--full` prints the whole answer on stdout instead. Other clients of the HTTP API
+secrets redacted, as its answers do. `--full` prints the whole answer on stdout instead. `vibest ls` and `vibest issue get` read that file
+themselves and print the sessions short ([S5](sessions.md#s5-reading-sessions)); only when that is still over 20 KiB do they name the file. Other clients of the HTTP API
 (herdr-app) send no `prefer` and always get the whole answer.
 
 ## D18. Web UI sign-in

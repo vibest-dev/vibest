@@ -7,7 +7,7 @@ import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
-import { createIsolatedWorktrees, createProject } from "@vibest/core/project/create"
+import { createIsolatedWorktrees, createProject, projectRepositories, projectRoot } from "@vibest/core/project/create"
 import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -18,6 +18,7 @@ import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { Layout } from "@vibest/schema/layout"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
+import { TestClock } from "effect/testing"
 
 const files = Layer.merge(BunFileSystem.layer, BunPath.layer)
 
@@ -201,6 +202,92 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     status = "# branch.head main\n# branch.ab +0 -2\n"
     assert.deepStrictEqual(yield* git.state(dir), { branch: "main", pushed: true, saved: true, why: "" })
   }).pipe(Effect.provide(files)),
+)
+
+it.effect("archive protects a nested repository and removes only refs older than 90 days after saving", () =>
+  Effect.gen(function* () {
+    const root = yield* tempDirectory("vibest-archive-")
+    const day = 86400
+    yield* TestClock.setTime(100 * day * 1000)
+    let nested = true
+    let dirty = true
+
+    const { spawner, calls } = FakeSpawner.make(({ args, env }) => {
+      if (args.includes("--git-common-dir")) return { stdout: root }
+
+      if (args.includes("status")) return { stdout: dirty ? "?? new\n" : "" }
+
+      if (args.includes("--contains")) return {}
+
+      if (args.includes("for-each-ref"))
+        return { stdout: `${9 * day} refs/vibest/old\n${11 * day} refs/vibest/recent\n` }
+
+      if (args.includes("var")) return { exitCode: 1 }
+      assert.isTrue(args.includes("core.hooksPath=/dev/null"))
+
+      if (args.includes("diff-index")) return { stdout: nested ? ":000000 160000 0000000 1234567 A\tnew\n" : "" }
+
+      if (args.includes("write-tree")) return { stdout: "tree" }
+
+      if (args.includes("commit-tree")) {
+        assert.includeMembers([...args], ["--no-gpg-sign", "user.name=Vibest", "tree", "-p", "HEAD"])
+
+        return { stdout: "commit" }
+      }
+
+      if (args.includes("add")) assert.isString(env?.GIT_INDEX_FILE)
+
+      return {}
+    })
+
+    const git = yield* Git.Service.pipe(
+      Effect.provide(Git.layer),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    )
+
+    const archive = git.archiveWorktree(root, `${root}/worktree`, "ses_test")
+    assert.include((yield* Effect.flip(archive)).message, "nested Git repository")
+    assert.isFalse(calls.some(({ args }) => args.includes("remove") || args.includes("update-ref")))
+    nested = false
+    assert.strictEqual(yield* archive, "refs/vibest/ses_test")
+    assert.deepStrictEqual(
+      calls.filter(({ args }) => args.includes("update-ref")).map(({ args }) => args.slice(-2)),
+      [
+        ["refs/vibest/ses_test", "commit"],
+        ["-d", "refs/vibest/old"],
+      ],
+    )
+    assert.includeMembers([...calls.at(-1)!.args], ["worktree", "remove", "--force"])
+
+    dirty = false
+    assert.strictEqual(yield* git.archiveWorktree(root, `${root}/loose`, "ses_loose"), "refs/vibest/ses_loose")
+    assert.lengthOf(
+      calls.filter(({ args }) => args.includes("commit-tree")),
+      2,
+    )
+    assert.strictEqual(calls.find(({ args }) => args.includes("refs/vibest/ses_loose"))?.args.at(-1), "commit")
+    assert.isFalse(calls.at(-1)!.args.includes("--force"))
+  }).pipe(Effect.provide(files)),
+)
+
+it.effect("a repository's root and its place are each one git call, without asking first whether it is one", () =>
+  Effect.gen(function* () {
+    const repo = yield* tempDirectory("vibest-root-")
+
+    const fake = FakeSpawner.make((call) =>
+      call.args[1] === "rev-parse" ? { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` } : { exitCode: 1 },
+    )
+
+    yield* Effect.gen(function* () {
+      assert.deepStrictEqual(yield* projectRoot(repo), { root: repo })
+      assert.lengthOf(fake.calls, 1)
+      yield* projectRepositories(repo)
+    }).pipe(Effect.provide(Git.layer), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner))
+    assert.deepStrictEqual(
+      fake.calls.map((call) => call.args[1]),
+      ["rev-parse", "rev-parse", "config"],
+    )
+  }).pipe(Effect.provide(files), Effect.scoped),
 )
 
 it.effect("Git.mainCheckout names what git said when git itself fails", () =>

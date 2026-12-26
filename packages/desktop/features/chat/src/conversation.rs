@@ -13,7 +13,6 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::model::{HERE, environment_place};
-use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
@@ -92,11 +91,8 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let version = app.version(&STORE);
     if app[&CHATS].seen != Some(version) {
         app[&CHATS].seen = Some(version);
-        let sessions = &app[&STORE].snapshot().state.sessions;
-        let panes = sessions
-            .iter()
-            .map(|session| session_tab_key(session.environment_id(), session.id()));
-        for pane in panes.collect::<Vec<_>>() {
+        let panes: Vec<_> = app[&STORE].shown_chats().map(str::to_owned).collect();
+        for pane in panes {
             is_new |= follow(app, &pane) | request::follow(app, &pane, tx);
         }
     }
@@ -355,7 +351,12 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let machine = place.label.unwrap_or_else(|| HERE.into());
     let place = format!("{} · {machine}", session.session.directory.as_str());
     page.child(tile(row_of(&session.session.harness), EMPTY_TILE, None, k))
-        .child(text(session.session.title.as_str()).font(TITLE).color(p.foreground))
+        .child(
+            text(session.session.title.as_str())
+                .font(TITLE)
+                .color(p.foreground)
+                .truncate(),
+        )
         .child(text(place).font(META).color(p.muted))
 }
 

@@ -5,17 +5,18 @@
 //! agents and issues.
 
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
-use rune_kit::KitCx as _;
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
-use vibest_client::store::{ProjectData, STORE};
+use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::groups::ProjectMember;
-use vibest_state::model::{HERE, is_disconnected};
+use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
@@ -48,7 +49,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
     let focus = &data.focus;
     let cards = |items: &[FocusItem]| -> Vec<El> {
-        let card = |item: &FocusItem| focus_card(item, environment_id, disconnected, &p);
+        let card = |item: &FocusItem| focus_card(store, item, environment_id, disconnected, &k);
         items.iter().map(card).collect()
     };
     let problem = data.problem.as_ref();
@@ -159,14 +160,26 @@ fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p
 }
 
 /// A click opens an item of Attention there, and an agent that asks in its terminal or its chat, in its tab.
-fn focus_card(item: &FocusItem, environment_id: &str, disconnected: bool, p: &Palette) -> El {
+fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnected: bool, k: &Kit) -> El {
+    let p = &k.ext::<Palette>();
     let unanswerable = disconnected && item.kind == FocusKind::Attention;
     let detail = match (unanswerable, item.detail.as_str()) {
         (true, "") => "disconnected".to_string(),
         (true, detail) => format!("disconnected · {detail}"),
         (false, detail) => detail.to_string(),
     };
-    let title = text(item.title.as_str()).font(BODY).wrap().w_full();
+    let title = match &item.session {
+        // The heading says already that it waits; this says who.
+        Some(waiting) if item.kind == FocusKind::Session && failure(waiting).is_none() => {
+            format!(
+                "{} · {}",
+                harness_label(&waiting.session.harness),
+                waiting.session.title
+            )
+        }
+        _ => item.title.clone(),
+    };
+    let title = text(title).font(BODY).wrap().w_full();
     let detail = (!detail.is_empty()).then(|| text(detail).font(META).color(p.dim).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
@@ -187,7 +200,12 @@ fn focus_card(item: &FocusItem, environment_id: &str, disconnected: bool, p: &Pa
         FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
-    card.hover_fill(p.hover)
+    let recovery = session
+        .as_ref()
+        .filter(|_| item.kind == FocusKind::Session)
+        .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
+    card.children(recovery)
+        .hover_fill(p.hover)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
             Some(session) => open_session(app, session),

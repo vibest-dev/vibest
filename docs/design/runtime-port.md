@@ -175,7 +175,9 @@ the runtime owns its connections to its product.
 - Status and execution are two fields with one writer each: `status` is what the terminal last reported through OSC 7501
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
-  execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
+  execution. One reading puts the two together, [`SessionLive.afterTurn`](../../packages/core/src/session/live.ts): `working` counts as `idle` once the turn of a
+  harness with `promptStartsTurn` completed, failed or was interrupted. `session.status` and the delivery of messages both read through it; the
+  stored status stays the terminal's. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
   `Stop` after an Esc the person pressed) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
@@ -195,7 +197,10 @@ the runtime owns its connections to its product.
   `not_started` unless the harness already ended it, so a later message resumes the session again. vibestd then
   waits for the harness's report to accept it, answering the definition's startup dialogs meanwhile; no report within
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
-  `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`, OpenCode `--prompt`. A start never waits for a ready
+  `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`, OpenCode `--prompt`. A definition with
+  `takesFirstMessage` (agy, whose hooks do not run before its feature flags have arrived) is started without the message, by
+  `Launcher` and in a handoff; vibestd types it once that step says so, which reads the screen and the log file that `launchArgs` got as `logFile`.
+  An entry session keeps its first input in the argv. No other start waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
   stops a process mid-execution, it queues the continue notice as an input; Dispatch resumes the same
   harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes

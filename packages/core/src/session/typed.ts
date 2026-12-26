@@ -1,10 +1,12 @@
+import { Layout } from "@vibest/schema/layout"
 import { NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type SessionRow, executionStateOf, harnessIdOf } from "../database/rows.ts"
+import { type SessionRow, harnessIdOf } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -29,12 +31,13 @@ export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
 
-const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
-
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
 export const notReadyMessage = (definition: HarnessDefinition) =>
   `did not become ready in ${Duration.format(READY_TIMEOUT)} (${definition.binary} may be signed out: sign in with ${definition.binary}; or a startup dialog vibest could not answer: open ${definition.binary} once in the repository and accept it)`
+
+export const launchLog = (scratchRoot: string, id: string, process: number | undefined) =>
+  `${scratchRoot}/${id}-${process}.log`
 
 export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<Pickup, E>
 
@@ -43,6 +46,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
+  const layout = yield* Layout
   const { track } = yield* SessionLive.Service
   const reactor = yield* Reactor.make
   const typedByVibest = new Map<string, number>()
@@ -62,22 +66,45 @@ export const make = Effect.gen(function* () {
   )
 
   const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {
-    const seen = yield* agentState(h, terminal)
+    return SessionLive.afterTurn(harnesses.find(harnessIdOf(session)), session, yield* agentState(h, terminal))
+  })
 
-    const turnOver =
-      harnesses.find(harnessIdOf(session))?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+  const startup = Effect.fn("Typed.startup")(function* (
+    h: Runtime,
+    terminal: Terminal,
+    adapter: HarnessDefinition,
+    id: string,
+    process: number | undefined,
+  ) {
+    const pane = {
+      screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
+      logFile: launchLog(layout.scratchRoot, id, process),
+      sendKeys: (keys: ReadonlyArray<string>) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
+    }
 
-    return seen === "working" && turnOver ? ("idle" as const) : seen
+    return {
+      answer: adapter.startup === undefined ? Effect.void : (yield* adapter.startup)(pane),
+      takesFirstMessage: adapter.takesFirstMessage === undefined ? undefined : (yield* adapter.takesFirstMessage)(pane),
+    }
+  })
+
+  const type = Effect.fn("Typed.type")(function* (h: Runtime, id: string, terminal: Terminal, text: string) {
+    const { typing } = yield* track(id)
+
+    yield* Ref.set(typing, text).pipe(
+      Effect.andThen(h.send(terminal, { text })),
+      Effect.ensuring(Ref.set(typing, undefined)),
+    )
   })
 
   const awaitReady = Effect.fn("Typed.awaitReady")(
     (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: Session.Id, candidate?: number) =>
       Effect.gen(function* () {
         const reports = pulls(adapter)
-        const step = adapter.startup ? yield* adapter.startup : undefined
-        const screen = h.read(terminal, 0).pipe(Effect.orElseSucceed(() => ""))
+        const { answer, takesFirstMessage } = yield* startup(h, terminal, adapter, id, candidate)
 
         const look = Effect.gen(function* () {
+          if (candidate !== undefined && takesFirstMessage !== undefined) return { ready: yield* takesFirstMessage }
           const session = candidate === undefined ? yield* sessionStore.getSession(id) : undefined
           const seen = yield* session === undefined ? agentState(h, terminal) : agentSeen(h, terminal, session)
           const turned = (session?.lastExecution ?? null) !== null
@@ -86,18 +113,11 @@ export const make = Effect.gen(function* () {
             (yield* sessionStore.readyAt(id, candidate)) !== undefined ||
             (!reports && (atRest(seen) || (seen === "unknown" && turned)))
 
-          return { seen, ready }
+          return { ready }
         })
 
         return yield* look.pipe(
-          Effect.flatMap((now) => {
-            if (now.ready || step === undefined) return Effect.succeed(now)
-
-            return step({
-              screen,
-              sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
-            }).pipe(Effect.as(now))
-          }),
+          Effect.tap((now) => (now.ready ? Effect.void : answer)),
           Effect.repeat({ until: (now) => now.ready, schedule: STARTUP_DIALOG_POLL }),
           Effect.timeoutOrElse({
             duration: READY_TIMEOUT,
@@ -134,18 +154,12 @@ export const make = Effect.gen(function* () {
     )
 
     yield* onHandover
-    const r = yield* track(session.id)
 
     const missed = sessionStore.closeExecution(session.id, execution, "not_started")
 
     typedByVibest.set(session.id, execution)
 
-    const send = Ref.set(r.typing, text).pipe(
-      Effect.andThen(h.send(terminal, { text })),
-      Effect.ensuring(Ref.set(r.typing, undefined)),
-    )
-
-    yield* send.pipe(
+    yield* type(h, session.id, terminal, text).pipe(
       Effect.catchTag("RuntimeError", (error) =>
         Effect.gen(function* () {
           if (already) return
@@ -269,7 +283,7 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  return { agentSeen, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
+  return { agentSeen, startup, type, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -281,5 +295,13 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, SessionStore.node, InboxStore.node, Harnesses.node, Inbox.node, SessionLive.node],
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    InboxStore.node,
+    Harnesses.node,
+    Inbox.node,
+    SessionLive.node,
+    PlatformNode.layout,
+  ],
 })

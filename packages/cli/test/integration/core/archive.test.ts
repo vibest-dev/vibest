@@ -5,6 +5,7 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { liveness } from "@vibest/cli/vibestd/processes.bun"
 import { archived, executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { eventsOf, processEnds, settled, until, untilVirtual, writeEnd, launchDir } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
@@ -22,6 +23,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Session as SessionSchema } from "@vibest/schema/session"
 import { Clock, Effect, Fiber, FileSystem, HashMap, Option, Stream, type Scope } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { TestClock } from "effect/testing"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Scope.Scope>, options?: TestOptions) =>
   it.effect(name, () => program.pipe(Effect.provide(testLayer(options))))
@@ -188,6 +190,31 @@ describe.concurrent("vibest archive: process proof", () => {
   )
 
   test(
+    "a failed save keeps the files; archiving the same session again saves them and removes its worktree",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const git = yield* FakeGit
+      const { id, sessions, worktree } = yield* idleSession
+      yield* fs.writeFileString(`${worktree}/notes`, "unfinished")
+      yield* git.checkout(worktree, {
+        state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" },
+        refuseSave: "cannot write ref",
+      })
+      assert.deepInclude(yield* sessions.archive(id), {
+        worktree: "kept",
+        reasons: ["worktree kept: git refused: cannot write ref"],
+      })
+      assert.strictEqual(yield* fs.readFileString(`${worktree}/notes`), "unfinished")
+      yield* git.checkout(worktree, { refuseSave: null })
+      assert.deepInclude(yield* sessions.archive(id), {
+        worktree: "removed",
+        reasons: [`unsaved files are in refs/vibest/${id}, kept for 90 days`],
+      })
+      assert.isFalse(yield* fs.exists(worktree))
+    }),
+  )
+
+  test(
     "another program working in the worktree after the session's own processes exited: the worktree goes, without asking who works there",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -234,24 +261,39 @@ describe.concurrent("vibest archive: process proof", () => {
   )
 
   test(
-    "no process tree recorded and someone working in the worktree, or no cwd listing: the worktree is kept after one listing, the reason naming the process",
+    "no harness pid: a process leaves the worktree on the third check after close, so archive removes it",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const fake = yield* FakeProcesses
+      const { id, sessions, worktree } = yield* idleSession
+      yield* fake.setCwdUsers([4242])
+      const fiber = yield* Effect.forkChild(sessions.archive(id))
+      yield* until(fake.cwdListings, (count) => count === 1)
+      yield* TestClock.adjust("150 millis")
+      assert.strictEqual(yield* fake.cwdListings, 2)
+      yield* fake.setCwdUsers([])
+      yield* TestClock.adjust("50 millis")
+      assert.deepInclude(yield* Fiber.join(fiber), { processes: "exited", pane: "closed", worktree: "removed" })
+      assert.strictEqual(yield* fake.cwdListings, 3)
+      assert.isFalse(yield* fs.exists(worktree))
+    }),
+    { sessionStore: (store) => ({ ...store, patchLive: (id, patch) => store.patchLive(id, { ...patch, pid: null }) }) },
+  )
+
+  test(
+    "no process tree recorded: archive names a process still in the worktree after the wait and keeps it on an incomplete listing",
     Effect.gen(function* () {
       const fake = yield* FakeProcesses
       const b = yield* idleSession
       yield* fake.setTree((yield* b.sessionStore.getSession(b.id))!.process!.pid!, undefined)
       yield* fake.setCwdUsers([4242])
-      const before = yield* fake.cwdListings
-      const [out] = yield* removeTimingCwd(b.sessions, b.id)
+      const [out, elapsed] = yield* removeTimingCwd(b.sessions, b.id)
       assert.deepInclude(out!, {
         processes: "alive",
         worktree: "kept",
         reasons: ["worktree kept: process 4242 has its working directory in it"],
       })
-      assert.strictEqual(
-        (yield* fake.cwdListings) - before,
-        1,
-        "one listing, no waiting for a process that is not the session's (elapsed virtual time grows with git under load)",
-      )
+      assert.isAtLeast(elapsed, 10_000)
       const unclearListing = undefined
       yield* fake.setCwdUsers(unclearListing)
       assert.deepInclude(yield* b.sessions.archive(b.id), {

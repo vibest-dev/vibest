@@ -1,6 +1,34 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/request": {
+      "data": [
+        {
+          "requestId": "req_1",
+          "asked": {
+            "type": "permission",
+            "toolName": "Bash",
+            "kind": "command",
+            "title": "Run the retry test",
+            "detail": "pnpm test retry",
+            "facts": [],
+            "options": [
+              {
+                "optionId": "yes",
+                "label": "Yes",
+                "effect": "allow"
+              },
+              {
+                "optionId": "no",
+                "label": "No",
+                "effect": "deny"
+              }
+            ]
+          }
+        }
+      ],
+      "cursor": {}
+    },
     "GET /api/attention 00000000-0000-4000-8000-000000000001": {
       "data": [
         {
@@ -215,37 +243,37 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "att-att_000000000002FixtureFixture-note"
+      "key": "ask-att_000000000002FixtureFixture"
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-note"
+    },
+    {
+      "t": 1.6,
       "type": "type",
       "text": "after the release"
     },
     {
-      "t": 2.2,
+      "t": 2.7,
       "type": "key",
       "name": "Tab"
     },
     {
-      "t": 2.7,
+      "t": 3.2,
       "type": "type",
       "text": "It is safer."
     },
     {
-      "t": 3.62,
-      "type": "key",
-      "name": "Tab"
-    },
-    {
       "t": 4.12,
       "type": "key",
-      "name": "Down"
+      "name": "Tab"
     },
     {
       "t": 4.62,
       "type": "key",
-      "name": "Tab"
+      "name": "Down"
     },
     {
       "t": 5.12,
@@ -255,22 +283,22 @@
     {
       "t": 5.62,
       "type": "key",
-      "name": " "
+      "name": "Tab"
     },
     {
       "t": 6.12,
       "type": "key",
-      "name": "Tab"
+      "name": " "
     },
     {
       "t": 6.62,
       "type": "key",
-      "name": " "
+      "name": "Tab"
     },
     {
       "t": 7.12,
       "type": "key",
-      "name": "Tab"
+      "name": " "
     },
     {
       "t": 7.62,
@@ -280,12 +308,12 @@
     {
       "t": 8.12,
       "type": "key",
-      "name": " "
+      "name": "Tab"
     },
     {
       "t": 8.62,
       "type": "key",
-      "name": "Tab"
+      "name": " "
     },
     {
       "t": 9.12,
@@ -295,11 +323,17 @@
     {
       "t": 9.62,
       "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 10.12,
+      "type": "key",
       "name": " "
     }
   ],
   "expect": [
     "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "any(.elements[]; .text == \"Nothing needs you right now.\")"
+    "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")",
+    "any(.elements[]; .text == \"Run the retry test\")"
   ]
 }

@@ -105,6 +105,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "packages/core/test/harness-upgrade.test.ts, go/cli/harness_upgrade_test.go and isolated herdr-app acceptance; no check runs a real installer",
   ],
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
+  ["G24", "packages/plugin/test/public.test.ts and packages/core/test/generate.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
   ["M25", "packages/cli/test/integration/server/environment-invite.test.ts and acceptance by hand over real iroh"],

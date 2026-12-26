@@ -13,6 +13,7 @@ import { Projectors } from "../src/reactor.ts"
 import { RemoteStore } from "../src/remote/store.ts"
 import { SessionLive } from "../src/session/live.ts"
 import { SessionStore } from "../src/session/store.ts"
+import { harnessesLayer } from "./harnesses.ts"
 import { fakeRandom } from "./secure-random.ts"
 
 const RUNTIME = "herdr"
@@ -28,6 +29,7 @@ const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
+    Layer.provide(harnessesLayer()),
     Layer.provide(Config.testLayer()),
     Layer.provide(testIdentityLayer),
   )

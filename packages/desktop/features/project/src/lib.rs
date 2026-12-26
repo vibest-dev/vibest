@@ -12,12 +12,19 @@ mod panel;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
-use vibest_client::store::{AskKey, STORE};
+use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::panel_state::PanelState;
+use vibest_state::panel_state::{PanelItem, PanelState};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
+
+pub const STORIES: &[Story] = &[("agents", |app| {
+    app[&STORE].open(Page::Project("h/cards".into()));
+    app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
+})];
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;
@@ -46,6 +53,7 @@ pub fn join(app: &mut App, agents: Agents) {
 
 pub fn register(app: &mut Builder) {
     app.slot(&AGENTS)
+        .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
         .slot(&issues::ISSUES)
@@ -71,7 +79,7 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
 
 /// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
 fn open_session(app: &mut App, session: &Session) {
-    match app[&AGENTS].filter(|_| session.parent.is_some()) {
+    match app[&AGENTS].filter(|_| session.is_helper()) {
         Some(agents) => (agents.look)(app, session),
         None => app[&STORE].open_session(session.environment_id(), session.id()),
     }

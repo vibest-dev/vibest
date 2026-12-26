@@ -8,14 +8,14 @@ use std::rc::Rc;
 
 use rune::{El, col, row, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, DiffView, parse};
+use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
-use vibest_ui::changed::{code_font, status_color};
+use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
 use vibest_ui::parts::icon_button;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, META_MEDIUM};
@@ -104,23 +104,26 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
-    let diff = DiffView::new(
-        |app: &App| &app[&CHANGES].diff.diff,
-        |app: &mut App| &mut app[&CHANGES].diff.diff,
-    )
-    .key(format!("diff-{:?}-{}", open.group, open.path))
-    .header_height(0.0)
-    .focusable(true)
-    .scroll_bar(true)
-    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
-    // The lines after a diff that is cut off are not unchanged.
-    let diff = match shown.more {
-        0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
-        _ => diff,
-    };
     let lines = match picture {
         Some(_) => picture_page(app[&CHANGES].picture.1.as_ref(), p).key("changes-picture"),
-        None => comments::on_lines(diff, shown, k).build(app, k),
+        None => diff_view(
+            app,
+            k,
+            |app| &app[&CHANGES].diff.diff,
+            |app| &mut app[&CHANGES].diff.diff,
+            |view| {
+                let diff = view
+                    .key(format!("diff-{:?}-{}", open.group, open.path))
+                    .header_height(0.0)
+                    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
+                // The lines after a diff that is cut off are not unchanged.
+                let diff = match shown.more {
+                    0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
+                    _ => diff,
+                };
+                comments::on_lines(diff, shown, k)
+            },
+        ),
     };
     let words = words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.

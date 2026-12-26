@@ -32,6 +32,7 @@ fn shop() -> [ProjectGroup; 1] {
         machine: None,
         members: vec![member("here", None, SHOP), member("there", Some("studio"), STUDIO_SHOP)],
         tops: vec![],
+        earlier: vec![],
         sessions: vec![],
     }]
 }

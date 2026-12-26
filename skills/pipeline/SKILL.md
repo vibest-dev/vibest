@@ -5,7 +5,7 @@ description: Plan, implement, review, then open a pull request, with the user ap
 
 # Pipeline
 
-Plan → the user agrees → implement → review until the reviewer approves → pull request. Follow delegate: do not poll; each agent sends its message when it decides to; check it yourself. The user stays in the loop and may step into any pane. What they say overrides the next step.
+Plan → the user agrees → implement → review until the reviewer approves → pull request. Follow delegate: each agent sends its message when it decides to; check it yourself. The user stays in the loop and may step into any pane. What they say overrides the next step.
 
 In a project that is not a git repository (your Session section says so) there is no branch, commit, push or pull request. Leave them out of the tasks below: the implementer sends the list of files it changed, the reviewer gets that list in its task and reads those files against the plan, and the pipeline ends when it approves.
 
@@ -36,10 +36,10 @@ Its session id is `<implementer id>`. The absolute plan path is the project fold
 Start the reviewer in the implementer's directory and linked with it, so that the two work directly with each other:
 
 ```
-vibest run [--harness <harness>] --agent reviewer --issue <n> --title 'Review <topic>' --worktree <implementer id> --with '<implementer ref>' --file <absolute plan path> -- 'Review the change on this branch against the attached plan. Run git diff main...HEAD and the tests. Look for bugs, missing tests, and departures from the plan. Send your comments, each with file and line, to the implementer <implementer id>, not to me, and end your execution. It fixes them, pushes and messages you; then review again. Message me only when you approve, after 3 reviews without approval, or when a comment needs a judgment. Start that message with "verdict: approve" or "verdict: not approved", then sum up what was found, what was fixed and what is still open.'
+vibest run [--harness <harness>] --agent reviewer --issue <n> --title 'Review <topic>' --worktree <implementer id> --with <implementer id> --file <absolute plan path> -- 'Review the change on this branch against the attached plan. Run git diff main...HEAD and the tests. Look for bugs, missing tests, and departures from the plan. Send your comments, each with file and line, to the implementer <implementer id>, not to me, and end your execution. It fixes them, pushes and messages you; then review again. Message me only when you approve, after 3 reviews without approval, or when a comment needs a judgment. Start that message with "verdict: approve" or "verdict: not approved", then sum up what was found, what was fixed and what is still open.'
 ```
 
-`<implementer ref>` is its JSON reference, as `delegate` shows. The session id of the new run is `<reviewer id>`. Set `vibest issue update <n> --status in_review`, tell the user in one line that the review started, and end your execution. Do not relay comments or report single reviews.
+The session id of the new run is `<reviewer id>`. Set `vibest issue update <n> --status in_review`, tell the user in one line that the review started, and end your execution. Do not relay comments or report single reviews.
 
 `--worktree <implementer id>` works on every runtime, and archiving the reviewer never removes that directory. `--split <implementer id>` is optional: it opens a pane beside the implementer's, and hc, which has no split, refuses it.
 

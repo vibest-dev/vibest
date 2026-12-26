@@ -1,8 +1,10 @@
 //! What is next for changes and for a pull request, from what git and GitHub say.
 
 use serde_json::{Value, json};
+use vibest_api::types::AutomationInfo;
 use vibest_state::finish::{
-    BranchPull, Changed, ChangesNext, LOOKS, PullNext, branch_pull, changes_next, gh_refused, pull_next,
+    BranchPull, Changed, ChangesNext, LOOKS, PullNext, branch_pull, changes_next, gh_refused, is_followed, pull_follow,
+    pull_next,
 };
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullState};
 
@@ -278,11 +280,41 @@ fn a_pull_request_says_what_is_between_it_and_its_merge() {
         waits("BLOCKED", Some("REVIEW_REQUIRED")),
         PullNext::Wait("Not reviewed")
     );
-    assert_eq!(
-        waits("BLOCKED", Some("CHANGES_REQUESTED")),
-        PullNext::Wait("Changes requested")
-    );
+    let PullNext::Ask(review) = waits("BLOCKED", Some("CHANGES_REQUESTED")) else {
+        panic!("no agent is asked to address the review");
+    };
+    let words = "Address the review of https://github.com/shop/web/pull/12";
+    assert_eq!((review.label, review.words.as_str()), ("Address the review", words));
     assert_eq!(waits("UNKNOWN", None), PullNext::Wait(LOOKS));
+}
+
+#[test]
+fn an_agent_follows_an_open_pull_request_by_an_automation_with_its_name() {
+    let open = detail(PullState::Open, &[]);
+    let follow = pull_follow(&reply(&json!({})), &open).unwrap();
+    assert_eq!(follow.branch.as_deref(), Some("cart"));
+    assert!(
+        follow
+            .words
+            .starts_with(&format!("Follow {} until it is merged or closed", open.url))
+    );
+    assert!(follow.words.contains("\"Follow shop/web#12\""));
+    assert!(pull_follow(&reply(&json!({})), &detail(PullState::Draft, &[])).is_some());
+    assert!(pull_follow(&reply(&json!({})), &detail(PullState::Merged, &[])).is_none());
+
+    let automation = |name: &str, status: &str| -> AutomationInfo {
+        serde_json::from_value(json!({
+            "automationId": "aut_000000000001FixtureFixture", "name": name, "projectId": "prj_1",
+            "actor": { "type": "user" }, "timeZone": "UTC", "trigger": { "type": "every", "every": "5m" },
+            "action": { "type": "prompt", "prompt": "Look at it." }, "status": status, "runCount": 0, "failures": 0,
+            "createdAt": 1, "updatedAt": 1
+        }))
+        .unwrap()
+    };
+    let is_followed = |name, status| is_followed(&open.url, &[automation(name, status)]);
+    assert!(is_followed("Follow shop/web#12", "active"));
+    assert!(!is_followed("Follow shop/web#12", "done"));
+    assert!(!is_followed("Follow shop/web#1", "active"));
 }
 
 #[test]

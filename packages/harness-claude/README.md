@@ -48,7 +48,7 @@ the clients for the person's answer, and the module runs the same command for a 
   and uses the execution ID returned by vibestd in the end report. A `drop` (Claude refuses a plugin's submit
   after the person pressed Esc, until someone types) is reported with
   `refused: true`; vibestd returns the rows to the queue and types only `vibest: you have new messages [<id>]` (a random 6-character id it keeps for the session), and the module
-  stops asking until a turn starts. When `$.prompt.read` shows a draft in the box (any text but the last prompt the
+  stops asking until a turn starts, and an answer to a wait it had already opened takes nothing. When `$.prompt.read` shows a draft in the box (any text but the last prompt the
   person sent, which Claude can put back after an Esc), the report adds `draft: true` and vibestd types nothing; the
   module reads the box again every second while it waits, and asks for the messages again once the draft is gone. A
   `prompt.edit` hook would tell it at once, but it would run on every key the person types. When a `composer` or
