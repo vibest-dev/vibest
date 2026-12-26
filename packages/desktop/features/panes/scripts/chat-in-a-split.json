@@ -34,6 +34,6 @@
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")))",
     "all(.elements[]; .key != \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
-    "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")"
+    "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")"
   ]
 }
