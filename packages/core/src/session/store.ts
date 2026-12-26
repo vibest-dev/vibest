@@ -499,14 +499,8 @@ export const make = Effect.gen(function* () {
                 request: `${HANDOFF_REQUEST}${at}`,
               }
 
-              const firstInput =
-                handoff === undefined
-                  ? resume === undefined
-                    ? start.firstInput
-                    : undefined
-                  : handoff.atLaunch
-                    ? handoff.text
-                    : undefined
+              const atLaunch = handoff === undefined ? resume === undefined : handoff.atLaunch
+              const firstInput = atLaunch ? (handoff?.text ?? start.firstInput) : undefined
 
               const processStart = {
                 harness,
