@@ -37,6 +37,7 @@ import { writeAtomic } from "./effect/private-file.ts"
 import { ListingFailed, listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
 import { upgradePlan } from "./harness/upgrade.ts"
+import { LoginShell } from "./login-shell.ts"
 import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
@@ -66,13 +67,6 @@ const LOCATE_ON_PATH =
   'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
 
 const VERSION_TIMEOUT = Duration.seconds(3)
-const LOGIN_SHELL_TIMEOUT = Duration.seconds(8)
-
-const valueIn = (env: string, name: string) =>
-  env
-    .split("\n")
-    .findLast((line) => line.startsWith(`${name}=`))
-    ?.slice(name.length + 1)
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -153,7 +147,7 @@ export const make = Effect.gen(function* () {
   const embedded = layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = embedded || beside
   let runPath = yield* Config.String("PATH").pipe(Config.withDefault(""))
-  const loginShell = yield* Config.String("SHELL").pipe(Config.withDefault("/bin/sh"))
+  const loginShell = yield* LoginShell.shell
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
   const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
 
@@ -285,20 +279,16 @@ export const make = Effect.gen(function* () {
       )
 
   const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
-    spawner.string(ChildProcess.make(loginShell, ["-lic", "env"], { stdin: "ignore", extendEnv: true })).pipe(
-      Effect.timeoutOption(LOGIN_SHELL_TIMEOUT),
-      Effect.map(Option.getOrElse(() => "")),
-      Effect.orElseSucceed(() => ""),
-    ),
+    LoginShell.environment(loginShell).pipe(Effect.provide(pinned)),
     Duration.infinity,
   )
 
   const loginEnv = Effect.fn("Harness.loginEnv")((name: string) =>
-    Effect.map(loginShellEnv, (env) => valueIn(env, name) || undefined),
+    Effect.map(loginShellEnv, (env) => LoginShell.valueIn(env, name)),
   )
 
   const widenTo = (login: string) => {
-    runPath = [...new Set([...login.split(":"), ...runPath.split(":")].filter(Boolean))].join(":")
+    runPath = LoginShell.widen(login, runPath)
   }
 
   const onLoginPath = (binary: string) =>
