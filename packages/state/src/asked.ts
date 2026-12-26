@@ -30,6 +30,7 @@ export const waiting = (
 ): Waiting[] => {
   const agents = waitingAgents(state, attention).map((agent): AgentQuestion => {
     const { environmentId, projectId, activeAt } = agent.session
+
     const {
       line,
       more,

@@ -67,6 +67,7 @@ it("shows the path from the session folder and keeps the entire edit in a code b
 
 it("shows everything a permission or plan would allow, even without a body", () => {
   const facts = ["Replaces the whole file if it exists", "Also changes the mode"]
+
   const write = asked(agent, {
     type: "permission",
     kind: "edit",
@@ -76,6 +77,7 @@ it("shows everything a permission or plan would allow, even without a body", () 
     facts,
     options: [],
   })
+
   const plan = asked(agent, { type: "plan", plan: "", facts: ["Also asks to allow Bash: run tests"], options: [] })
 
   expect(write.facts).toEqual(facts)

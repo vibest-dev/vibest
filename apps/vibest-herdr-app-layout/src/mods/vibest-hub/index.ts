@@ -595,6 +595,7 @@ export default class Hub extends View {
 
     if (requested) this.selection.selected = askKey(requested)
     const sections = groupByProject(this.questions.rows(state, data.attention, this.cx), groups)
+
     const chosen = this.selection.follow(
       sections.flatMap((section) => section.items),
       (key) => filledIn(this.uis.get(key)),
