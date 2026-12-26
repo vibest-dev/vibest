@@ -1,0 +1,354 @@
+import crypto from "node:crypto"
+import fs from "node:fs"
+import path from "node:path"
+
+import { Database } from "bun:sqlite"
+import { BunServices } from "@effect/platform-bun"
+import { Bus } from "@vibest/core/bus"
+import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
+import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
+import { SqliteFile } from "@vibest/plugin-builtins"
+import { agyReader } from "@vibest/plugin-harnesses/agy-transcript"
+import { claudeReader } from "@vibest/plugin-harnesses/claude-transcript"
+import { grokReader } from "@vibest/plugin-harnesses/grok-transcript"
+import { opencodeReader } from "@vibest/plugin-harnesses/opencode-transcript"
+import { piReader } from "@vibest/plugin-harnesses/pi-transcript"
+import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
+
+import { sqliteFiles } from "./src/vibestd/sqlite.bun.ts"
+
+const [mode, harness, ...args] = process.argv.slice(2)
+const HOME = "/tmp/walk-every"
+const DIRECTORY = "/work/repo"
+const KEY = "c0ffee00-0000-4000-8000-000000000000"
+const SIDE = HOME + "/" + harness + ".side.json"
+const FILES = {
+  claude: HOME + "/.claude/projects/-work-repo/" + KEY + ".jsonl",
+  pi: HOME + "/.pi/agent/sessions/--work-repo--/2026_" + KEY + ".jsonl",
+  agy: HOME + "/.gemini/antigravity-cli/brain/" + KEY + "/.system_generated/logs/transcript.jsonl",
+  opencode: HOME + "/.local/share/opencode/opencode.db",
+  grok: HOME + "/.grok/agent-host/sessions/" + KEY + "/session.sqlite",
+}
+
+const WORDS = "the agent reads a file and then writes what it found in \"quotes\" with\nlines, paths/like/this.ts and numbers 12345 ".repeat(40_000)
+let cursor = 0
+const text = (size) => {
+  if (cursor + size > WORDS.length) cursor = 0
+  const slice = WORDS.slice(cursor, cursor + size)
+  cursor += size + 7
+  return slice
+}
+
+const jsonl = (file) => {
+  const out = fs.openSync(file, "w")
+  let buffer = [], buffered = 0
+  const made = {
+    size: 0,
+    write: (value) => {
+      const line = JSON.stringify(value) + "\n"
+      const at = made.size
+      const bytes = Buffer.byteLength(line)
+      made.size += bytes
+      buffered += bytes
+      buffer.push(line)
+      if (buffered > 8 * 1024 * 1024) made.flush()
+      return at
+    },
+    flush: () => { fs.writeSync(out, buffer.join("")); buffer = []; buffered = 0 },
+    end: () => made.flush(),
+  }
+  return made
+}
+
+const varint = (value) => value < 0x80 ? [value] : [(value % 0x80) + 0x80, ...varint(Math.floor(value / 0x80))]
+const encoded = (fields) => Buffer.concat(fields.flatMap(([field, value]) => {
+  if (typeof value === "number") return [Buffer.from([...varint(field * 8), ...varint(value)])]
+  const bytes = typeof value === "string" ? Buffer.from(value) : Array.isArray(value) ? encoded(value) : value
+  return [Buffer.from([...varint(field * 8 + 2), ...varint(bytes.length)]), bytes]
+}))
+
+const makers = {
+  claude: (file) => {
+    const out = jsonl(file)
+    let n = 0, parent = null
+    const go = (time, value) => {
+      const uuid = "u" + String(++n)
+      const at = out.write({ parentUuid: parent, isSidechain: false, ...value, uuid, timestamp: new Date(time).toISOString() })
+      parent = uuid
+      return at
+    }
+    return {
+      out,
+      user: (time, said) => go(time, { type: "user", message: { role: "user", content: said } }),
+      step: (time, id, said, command, output) => {
+        go(time, { type: "assistant", message: { id: "m" + id, role: "assistant", content: [{ type: "text", text: said }] } })
+        go(time, { type: "assistant", message: { id: "m" + id, role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command, description: "Step" } }] } })
+        go(time + 1000, { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: output }] } })
+      },
+      done: (time, said) => go(time, { type: "assistant", message: { id: "e" + n, role: "assistant", content: [{ type: "text", text: said }] } }),
+    }
+  },
+  pi: (file) => {
+    const out = jsonl(file)
+    let n = 0, parent = null
+    const go = (time, message) => {
+      const id = String(++n)
+      const at = out.write({ type: "message", id, parentId: parent, timestamp: new Date(time).toISOString(), message })
+      parent = id
+      return at
+    }
+    return {
+      out,
+      user: (time, said) => go(time, { role: "user", content: [{ type: "text", text: said }], timestamp: time }),
+      step: (time, id, said, command, output) => {
+        go(time, { role: "assistant", content: [{ type: "text", text: said }, { type: "toolCall", id, name: "bash", arguments: { command } }], stopReason: "toolUse" })
+        go(time + 1000, { role: "toolResult", toolCallId: id, toolName: "bash", content: [{ type: "text", text: output }], isError: false })
+      },
+      done: (time, said) => go(time, { role: "assistant", content: [{ type: "text", text: said }], stopReason: "stop" }),
+    }
+  },
+  agy: (file) => {
+    const out = jsonl(file)
+    let n = 0
+    const go = (time, type, value) => out.write({ step_index: n++, type, status: "DONE", created_at: new Date(time).toISOString().slice(0, 19) + "Z", ...value })
+    return {
+      out,
+      user: (time, said) => go(time, "USER_INPUT", { content: "<USER_REQUEST>\n" + said + "\n</USER_REQUEST>" }),
+      step: (time, id, said, command, output) => {
+        go(time, "PLANNER_RESPONSE", { content: said, tool_calls: [{ name: "run_command", args: { CommandLine: JSON.stringify(command), toolSummary: JSON.stringify("Step") } }] })
+        go(time + 1000, "GENERIC", { content: "Command exited with code 0.\nCommand output:\n" + output })
+      },
+      done: (time, said) => go(time, "PLANNER_RESPONSE", { content: said }),
+    }
+  },
+  opencode: (file) => {
+    const db = new Database(file)
+    db.run("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)")
+    db.run("CREATE UNIQUE INDEX session_message_session_seq_idx ON session_message (session_id, seq)")
+    db.run("CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT, PRIMARY KEY (message_id, ordinal))")
+    db.run("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, revert TEXT)")
+    db.run("CREATE TABLE blob (hash TEXT PRIMARY KEY, data BLOB)")
+    db.run("CREATE TABLE blob_ref (hash TEXT, session_id TEXT)")
+    const session = "ses_" + KEY
+    db.run("INSERT INTO session_v2 VALUES (?, NULL)", [session])
+    const insertMessage = db.prepare("INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)")
+    const insertPart = db.prepare("INSERT INTO session_part VALUES (?, ?, ?, ?, ?)")
+    db.run("CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER)")
+    const out = { size: 0, end: () => { db.run("INSERT INTO event_sequence VALUES (?, ?)", [session, seq]); db.run("COMMIT"); db.close() } }
+    db.run("BEGIN")
+    let seq = 0
+    const message = (time, type, data) => {
+      const json = JSON.stringify(data)
+      out.size += json.length
+      insertMessage.run("msg_" + ++seq, session, type, seq, time, json)
+      return seq
+    }
+    const part = (ordinal, type, data) => {
+      const json = JSON.stringify(data)
+      out.size += json.length
+      insertPart.run("msg_" + seq, session, ordinal, type, json)
+    }
+    return {
+      out,
+      user: (time, said) => message(time, "user", { text: said }),
+      step: (time, id, said, command, output) => {
+        message(time, "assistant", { content: [] })
+        part(0, "text", { text: said })
+        part(1, "tool", { id, name: "shell", state: { status: "completed", input: { command }, content: [{ type: "text", text: output }], metadata: { exit: 0 } }, time: { created: time, completed: time + 1000 } })
+      },
+      done: (time, said) => { message(time, "assistant", { content: [] }); part(0, "text", { text: said }) },
+    }
+  },
+  grok: (file) => {
+    const db = new Database(file)
+    db.run("CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)")
+    db.run("CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)")
+    const insert = db.prepare("INSERT INTO cursorDiskKV VALUES (?, ?)")
+    db.run("BEGIN")
+    let count = 0, turn, turns = 0
+    const out = {
+      size: 0,
+      end: () => {
+        close()
+        const json = Buffer.from(JSON.stringify({ version: 1, turns: [0, turns] }))
+        const length = Buffer.alloc(4)
+        length.writeUInt32LE(json.length)
+        const root = blob(Buffer.concat([length, json]))
+        db.run("INSERT INTO ItemTable VALUES ('agentHost:sessionManifest', ?)", [JSON.stringify({ manifestVersion: 2, latestRootBlobIdHex: root.toString("hex") })])
+        db.run("COMMIT")
+        db.close()
+      },
+    }
+    const blob = (bytes) => {
+      const id = Buffer.alloc(32)
+      id.writeUInt32BE(++count, 28)
+      insert.run("agentKv:blob:" + id.toString("hex"), bytes)
+      out.size += bytes.length
+      return id
+    }
+    const close = () => {
+      if (turn === undefined) return
+      const id = blob(encoded([[1, [[1, turn.said], ...turn.steps.map((step) => [2, step])]]]))
+      insert.run("agentHost:turns:" + String(turns++).padStart(12, "0"), id)
+      turn = undefined
+    }
+    return {
+      out,
+      user: (time, said) => {
+        close()
+        turn = { said: blob(encoded([[1, said], [25, time]])), steps: [] }
+        return turns * 1_000_000
+      },
+      step: (time, id, said, command, output) => {
+        turn.steps.push(blob(encoded([[1, [[1, said]]]])))
+        turn.steps.push(blob(encoded([[2, [[1, [[1, [[1, command], [15, "Step"]]], [2, [[1, [[3, 0], [5, output]]]]]]], [57, id], [59, time]]]])))
+      },
+      done: (time, said) => turn.steps.push(blob(encoded([[1, [[1, said]]]]))),
+    }
+  },
+}
+
+const make = (megabytes) => {
+  const total = megabytes * 1024 * 1024
+  fs.mkdirSync(path.dirname(FILES[harness]), { recursive: true })
+  const to = makers[harness](FILES[harness])
+  const executions = [], handed = {}, marks = []
+  let time = Date.UTC(2026, 10, 1)
+  const turn = (rounds, open = false) => {
+    time += 5_000
+    const executionId = executions.length + 1
+    const execution = { executionId, allocatedAt: time, endedAt: null, outcome: null, failure: null }
+    executions.push(execution)
+    const said = "Prompt " + executionId + ": " + text(200)
+    handed[executionId] = [{ id: executionId, sender: { type: "user" }, recipient: "ses_a", text: said, status: "delivered", delivery: "queue", handoff: false }]
+    time += 1_000
+    marks.push(to.user(time, said))
+    for (let i = 0; i < rounds; i++) {
+      time += 9_000
+      to.step(time, "t" + executionId + "x" + i, text(300), text(2800), text(9000))
+    }
+    if (open) return
+    time += 3_000
+    to.done(time, "Done " + executionId + ": " + text(800))
+    time += 2_000
+    execution.endedAt = time
+    execution.outcome = "completed"
+  }
+  while (to.out.size < total) turn(10 + (executions.length * 7) % 41)
+  if (process.env.RUNNING) turn(Number(process.env.RUNNING), true)
+  to.out.end()
+  fs.writeFileSync(SIDE, JSON.stringify({ executions, handed, middle: marks[Math.floor(marks.length / 2)], last: marks.at(-1) }))
+  console.log(JSON.stringify({ harness, bytes: fs.statSync(FILES[harness]).size, turns: executions.length }))
+}
+
+const load = async () => {
+  const side = JSON.parse(fs.readFileSync(SIDE, "utf8"))
+  const reader = await Effect.runPromise(Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem
+    const sqlite = yield* SqliteFile.Service
+    return { claude: () => claudeReader(files), pi: () => piReader(files), agy: () => agyReader(files), opencode: () => opencodeReader(sqlite), grok: () => grokReader(sqlite) }[harness]()
+  }).pipe(Effect.provide([BunServices.layer, sqliteFiles])))
+  const definition = { ...PI, id: harness, transcript: reader }
+  const layer = Transcript.layer.pipe(Layer.provide(Layer.mergeAll(
+    BunServices.layer,
+    Layer.mock(Bus.Service, { sequenceOf: () => Effect.succeed(1) }),
+    Layer.mock(SessionStore.Service, {
+      executionsSince: (_id, since) => Effect.succeed(side.executions.filter(({ endedAt }) => endedAt === null || endedAt >= since)),
+      sessionIdentity: () => Effect.succeed({ id: "ses_a", projectId: "p", agent: "general", directory: DIRECTORY, harness, harnessSessionId: KEY, parentSessionId: null }),
+    }),
+    Layer.mock(InboxStore.Service, { handedIn: (_id, execution) => Effect.succeed(side.handed[execution] ?? []) }),
+    Layer.mock(Harnesses.Service, { all: [definition], find: () => definition }),
+    harnessLayer(),
+    ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
+  )))
+  const context = await Effect.runPromise(Effect.scoped(Layer.build(layer)))
+  const run = (effect) => Effect.runPromise(Effect.provide(effect, context))
+  const service = await run(Transcript.Service)
+  const or = (effect) => run(Effect.match(effect, { onSuccess: (answer) => answer, onFailure: (e) => ({ failed: e._tag }) }))
+  return { side, list: (query) => or(service.list("ses_a", query)), get: (id) => or(service.get("ses_a", id)) }
+}
+
+const run = async (what) => {
+  const { side, list, get } = await load()
+  const kept = HOME + "/" + harness + ".first.json"
+  const first = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, "utf8")) : {}
+  const ask = {
+    none: async () => ({ data: [] }),
+    first: () => list({ limit: 50 }),
+    older: () => list({ cursor: first.next, limit: 50 }),
+    middle: () => list({ cursor: "older:" + KEY + ":" + side.middle, limit: 50 }),
+    get: () => get(KEY + ":" + side.middle),
+    refresh: () => list({ cursor: "newer:" + KEY + ":" + side.last, limit: 50 }),
+    quiet: () => list({ cursor: first.previous, limit: 50 }),
+  }[what]
+  const times = []
+  let answer
+  for (let i = 0; i < (what === "refresh" || what === "quiet" ? 5 : 1); i++) {
+    const from = performance.now()
+    answer = await ask()
+    times.push(Math.round((performance.now() - from) * 10) / 10)
+  }
+  if (what === "first") fs.writeFileSync(kept, JSON.stringify(answer.cursor))
+  console.log(JSON.stringify({ harness, what, ms: times, messages: answer.data?.length, failed: answer.failed, id: answer.id, answered: JSON.stringify(answer).length, rss: Math.round(process.memoryUsage().rss / 1048576) }))
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+const whole = async () => {
+  const { list, get, side } = await load()
+  const pages = {}
+  for (const limit of [3, 7, 50]) {
+    const all = []
+    let cursor
+    do {
+      const answer = await list({ limit, cursor })
+      if (answer.failed) throw new Error(answer.failed)
+      if (answer.data.length > limit) throw new Error("more than " + limit)
+      if (cursor !== undefined && answer.cursor.previous) throw new Error("previous on an older page")
+      all.push(...answer.data)
+      cursor = answer.cursor.next
+    } while (cursor !== undefined)
+    pages[limit] = all
+  }
+  const all = pages[50]
+  const ends = all.filter((m) => m.role === "system")
+  const times = all.map((m) => m.metadata.executionId)
+  const others = all.filter((m) => m.role !== "system")
+  let right = 0, slowest = 0
+  const wrong = []
+  const { Transcript: T } = await import("@vibest/schema/transcript")
+  for (const message of others) {
+    const from = performance.now()
+    const got = await get(message.id)
+    slowest = Math.max(slowest, performance.now() - from)
+    if (!got.failed && same({ ...got, parts: got.parts.map(T.summary) }, message)) right++
+    else wrong.push(message.id + " " + (got.failed ?? "differs"))
+  }
+  console.log(JSON.stringify({ harness, what: "whole", messages: others.length, ends: ends.length, turns: side.executions.length, limitsAgree: same(pages[3], all) && same(pages[7], all), unique: new Set(all.map((m) => m.id)).size === all.length, newestFirst: times.every((t, n) => n === 0 || t <= times[n - 1]), getRight: right, wrong: wrong.slice(0, 5), slowestGetMs: Math.round(slowest) }))
+  console.log("   an end: " + JSON.stringify(ends[0]))
+}
+
+const looks = async (name) => {
+  const { list } = await load()
+  const kept = "/tmp/looks-" + harness
+  const query = { limit: 50, ...(name !== "first" && { cursor: fs.readFileSync(kept, "utf8") }) }
+  const times = []
+  let answer
+  for (let i = 0; i < 5; i++) {
+    const from = performance.now()
+    answer = await list(query)
+    times.push(Math.round((performance.now() - from) * 10) / 10)
+  }
+  fs.writeFileSync(kept, answer.cursor.previous)
+  const steps = answer.data.flatMap((m) => m.parts).filter((part) => part.type === "dynamic-tool").length
+  console.log(JSON.stringify({ harness, name, characters: JSON.stringify(answer).length, messages: answer.data.length, steps, ms: times, cursor: answer.cursor }))
+  if (answer.data.length === 0) console.log("   " + JSON.stringify(answer))
+}
+
+if (mode === "looks") await looks(args[0])
+if (mode === "make") make(Number(args[0]))
+if (mode === "run") await run(args[0])
+if (mode === "whole") await whole()
