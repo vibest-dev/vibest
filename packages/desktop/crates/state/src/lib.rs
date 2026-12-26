@@ -43,6 +43,7 @@ pub mod project_page;
 pub mod project_tabs;
 pub mod pulls;
 pub mod right_clicks;
+pub mod session_archive;
 pub mod split_layout;
 pub mod start;
 pub mod terminal_tabs;

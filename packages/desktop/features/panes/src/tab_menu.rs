@@ -3,23 +3,45 @@
 //!
 //! What a right-click on a tab, on the line over a pane or on an agent's card offers, and stopping a session.
 
+use std::collections::HashMap;
+
 use rune::{Icon, Tx};
 use rune_kit::{Kit, MenuEntry, MenuItem};
-use vibest_api::Target;
+use vibest_api::types::{SessionArchiveAnswer, SessionArchiveInput};
+use vibest_api::{Error, Target};
 use vibest_client::store::{Beside, STORE, Store, session_of};
 use vibest_client::work::Job;
-use vibest_kernel::App;
+use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
-use vibest_state::model::{Session, running_agents};
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::groups::{ProjectMember, group_agents};
+use vibest_state::model::{Session, running_agents, session_key};
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::session_archive::{
+    archive_error_message, archive_note, archive_prompt, archive_refused_asks, waiting_messages_words,
+};
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
-use vibest_ui::{icons, messages};
+use vibest_ui::icons;
+use vibest_ui::messages::{self, Kind, Message};
 
 use crate::{PANES, close, new_menu, peek, split, tabs};
 
 /// Sessions that are being stopped. The job ends with why some did not.
 pub type Stopping = Job<Vec<String>>;
+
+struct Archiving {
+    environment_id: String,
+    id: String,
+    name: String,
+    yes: bool,
+    job: Job<Result<SessionArchiveAnswer, Error>>,
+}
+
+static ARCHIVING: Slot<HashMap<String, Archiving>> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&ARCHIVING);
+}
 
 /// The menu of a session's or a terminal's tab.
 pub fn entries(app: &App, project: &str, key: &str, k: &Kit) -> Vec<MenuEntry> {
@@ -204,16 +226,20 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
         tx.copy(copied.as_str());
     });
     let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
+    entries.push(MenuEntry::Separator);
     if session.is_live() {
         let handed = session.clone();
-        entries.push(MenuEntry::Separator);
+        let (stop_environment_id, stop_id) = (environment_id.clone(), id.clone());
         entries.push(item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
             crate::handoff(app, &handed)
         }));
         entries.push(item("stop", &icons::SQUARE, "Stop session", move |app, _| {
-            stop(app, &environment_id, &id);
+            stop(app, &stop_environment_id, &stop_id);
         }));
     }
+    entries.push(item("archive", &icons::ARCHIVE, "Archive", move |app, _| {
+        archive(app, &environment_id, &id);
+    }));
     entries
 }
 
@@ -280,14 +306,143 @@ fn end(app: &mut App, to: Target, sessions: Vec<String>) {
     app[&PANES].stopping.push(job);
 }
 
-/// Says why a session did not stop.
-pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    let Some(at) = app[&PANES].stopping.iter().position(Job::is_ready) else {
-        return false;
+/// Asks before archiving a session, describing what happens to its worktree and any helpers it started.
+pub fn archive(app: &mut App, environment_id: &str, id: &str) {
+    let store = &app[&STORE];
+    let pane = session_tab_key(environment_id, id);
+    let Some(session) = store.session_at(&pane).cloned() else {
+        return;
     };
-    let refusals = app[&PANES].stopping.remove(at).take();
-    for why in refusals.into_iter().flatten() {
-        messages::failed(app, "Couldn't stop the session", why, tx);
+    let group = store.groups().iter().find(|group| session_of(group, &pane).is_some());
+    let member = group.and_then(|group| {
+        group.members.iter().find(|member| {
+            member.place.environment_id == environment_id && member.project.id() == session.session.project_id.as_str()
+        })
+    });
+    let project_directory = member.map(|member| member.project.project.directory.as_str());
+    let has_repositories = member.is_none_or(ProjectMember::has_repositories);
+    let helpers = group.map(|group| group_agents(group, &session)).unwrap_or_default();
+    let helper_refs: Vec<&Session> = helpers.iter().collect();
+    let prompt = archive_prompt(&session, project_directory, has_repositories, &helper_refs);
+    let (environment_id, id, name) = (environment_id.to_string(), id.to_string(), name_of(&session));
+    confirm(app, prompt.title, prompt.words, "Archive", move |app, tx| {
+        archive_now(app, environment_id, id, name, false, tx);
+    });
+}
+
+fn archive_now(app: &mut App, environment_id: String, id: String, name: String, yes: bool, tx: &mut Tx) {
+    let key = format!("archive-{environment_id}:{id}");
+    if app[&ARCHIVING].contains_key(&key) {
+        return messages::failed(
+            app,
+            format!("Couldn't archive {name}"),
+            "It is already being archived.",
+            tx,
+        );
     }
-    true
+    messages::show(
+        app,
+        Message::new(Kind::Info, format!("Archiving {name}…")).key(&key).stays(),
+        tx,
+    );
+    let store = &app[&STORE];
+    let client = store.client().clone();
+    let to = Target::environment(&environment_id);
+    let archived_id = id.clone();
+    let input = SessionArchiveInput {
+        keep_worktree: None,
+        yes: yes.then_some(true),
+    };
+    let job = store
+        .work()
+        .start(async move { client.session_archive(&to, &archived_id, &input).await });
+    app[&ARCHIVING].insert(
+        key,
+        Archiving {
+            environment_id,
+            id,
+            name,
+            yes,
+            job,
+        },
+    );
+}
+
+fn archived(
+    app: &mut App,
+    key: String,
+    archiving: Archiving,
+    result: Result<SessionArchiveAnswer, Error>,
+    tx: &mut Tx,
+) {
+    match result {
+        Ok(answer) => {
+            let note = {
+                let state = &app[&STORE].snapshot().state;
+                archive_note(&archiving.id, &answer, |sid| {
+                    let live = state.sessions.iter().find(|s| s.is(&archiving.environment_id, sid));
+                    let earlier = state
+                        .earlier
+                        .get(&session_key(&archiving.environment_id, sid))
+                        .map(AsRef::as_ref);
+                    live.or(earlier)
+                        .map(|s| s.session.title.as_str())
+                        .filter(|title| !title.is_empty())
+                        .map(String::from)
+                })
+            };
+            let kind = if note.warning { Kind::Warning } else { Kind::Done };
+            let message = Message::new(kind, format!("Archived {}", archiving.name)).key(key);
+            let message = match note.detail {
+                Some(detail) => message.text(detail),
+                None => message,
+            };
+            messages::show(app, message, tx);
+        }
+        Err(Error::Api { tag, message, .. }) if archive_refused_asks(archiving.yes, &tag) => {
+            messages::close(app, &key, tx);
+            let title = confirm_title("Archive", &archiving.name);
+            let words = waiting_messages_words(&archiving.id, &message);
+            let Archiving {
+                environment_id,
+                id,
+                name,
+                ..
+            } = archiving;
+            confirm(app, title, words, "Drop and archive", move |app, tx| {
+                archive_now(app, environment_id, id, name, true, tx);
+            });
+        }
+        Err(error) => {
+            let why = archive_error_message(&archiving.id, &error.message());
+            let message = Message::new(Kind::Failed, format!("Couldn't archive {}", archiving.name))
+                .text(why)
+                .key(key);
+            messages::show(app, message, tx);
+        }
+    }
+}
+
+/// Says why a session did not stop, and handles finished archive calls.
+pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if let Some(at) = app[&PANES].stopping.iter().position(Job::is_ready) {
+        let refusals = app[&PANES].stopping.remove(at).take();
+        for why in refusals.into_iter().flatten() {
+            messages::failed(app, "Couldn't stop the session", why, tx);
+        }
+        changed = true;
+    }
+    let ready = app[&ARCHIVING]
+        .iter()
+        .find_map(|(key, archiving)| archiving.job.is_ready().then(|| key.clone()));
+    if let Some(key) = ready
+        && let Some(mut archiving) = app[&ARCHIVING].remove(&key)
+    {
+        if let Some(result) = archiving.job.take() {
+            archived(app, key, archiving, result, tx);
+        }
+        changed = true;
+    }
+    changed
 }

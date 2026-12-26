@@ -46,7 +46,10 @@ The sessions a person started and the terminals of the open project, each in a t
 and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be shown. It is
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
-is closed.
+is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
+while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+helpers it started keep running, waiting messages ask once more before dropping them, any reason a worktree was kept is
+shown, and the archived session leaves the lists and tabs.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
 chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it

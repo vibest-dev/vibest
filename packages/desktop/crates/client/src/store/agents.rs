@@ -5,11 +5,12 @@
 
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
 use vibest_state::model::{AgentStatus, Session, loudest};
-use vibest_state::project_tabs::session_tab_key;
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::session_archive::{is_archived, session_of_pane};
 use vibest_state::split_layout::{Side, terminal_of};
 use vibest_terminal::place::Place;
 
-use super::{Store, session_of};
+use super::{Event, Store, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
@@ -69,6 +70,74 @@ impl Store {
     /// Whether the session in a pane has ended.
     pub fn has_ended(&self, pane: &str) -> bool {
         has_ended(&self.snapshot.state, pane)
+    }
+
+    /// Whether a session is known to be archived on its machine.
+    pub fn is_archived(&self, environment_id: &str, session_id: &str) -> bool {
+        is_archived(&self.snapshot.state, environment_id, session_id)
+    }
+
+    /// Closes archived session panes inside split tabs so `Splits::settle` can hand over or collapse them.
+    pub(super) fn drop_archived_splits(&mut self) {
+        let mut archived = vec![];
+        for list in self.tabs.by_project.values() {
+            for tab in list.entries.iter().chain(&list.away) {
+                let tab_key = tab.key();
+                let layout = self.splits.of(&tab_key);
+                if !layout.is_split() {
+                    continue;
+                }
+                for (pane, _) in layout.panes() {
+                    if let Some((environment_id, session_id)) = session_of_pane(pane)
+                        && self.is_archived(environment_id, session_id)
+                    {
+                        archived.push((tab_key.clone(), pane.to_string()));
+                    }
+                }
+            }
+        }
+        let focused = self.shown_layout().map(|layout| layout.focused().to_string());
+        let mut refocused = false;
+        for (tab, pane) in archived {
+            if focused.as_deref() == Some(pane.as_str()) {
+                refocused = true;
+            }
+            self.splits.change(&tab, |layout| {
+                layout.close(&pane);
+            });
+        }
+        if refocused {
+            self.events.push(Event::TerminalChosen);
+        }
+    }
+
+    /// Removes tabs (including those put away) whose session is archived.
+    pub(super) fn drop_archived_tabs(&mut self) {
+        let shown = self
+            .group()
+            .map(|group| group.key.clone())
+            .zip(self.tab().map(TabEntry::key));
+        let mut archived = vec![];
+        for (project, list) in &self.tabs.by_project {
+            for entry in list.entries.iter().chain(&list.away) {
+                if let TabEntry::Session {
+                    environment_id,
+                    session_id,
+                    ..
+                } = entry
+                    && self.is_archived(environment_id, session_id)
+                {
+                    archived.push((project.clone(), entry.key()));
+                }
+            }
+        }
+        for (project, key) in archived {
+            let was_shown = shown.as_ref().is_some_and(|(p, t)| *p == project && *t == key);
+            self.tabs.remove(&project, &key);
+            if was_shown {
+                self.events.push(Event::TerminalChosen);
+            }
+        }
     }
 
     /// The session of a pane, in whichever project it is.
