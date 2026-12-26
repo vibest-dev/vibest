@@ -509,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S96",
     title:
-      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list",
+      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list; the request to write a file again shows which lines change",
     run: (w, evidence) =>
       statusCore(w, evidence, "S96", "claude", async ({ env, model, hc, terminal, worker }) => {
         const claude = await worker("claude")
@@ -533,21 +533,23 @@ const checks: ReadonlyArray<Check> = [
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
         }
 
+        const allow = (request: Permission.Info) =>
+          w.ok(
+            [
+              "api",
+              "experimental.session.permission.reply",
+              "--session-id",
+              claude,
+              "--request-id",
+              request.id,
+              "--decision",
+              "once",
+            ],
+            { env },
+          )
+
         const inChat = await asks("answered-in-chat")
-        const [request] = await open()
-        await w.ok(
-          [
-            "api",
-            "experimental.session.permission.reply",
-            "--session-id",
-            claude,
-            "--request-id",
-            request!.id,
-            "--decision",
-            "once",
-          ],
-          { env },
-        )
+        await allow((await open())[0]!)
         await inChat.ran()
 
         const inTerminal = await asks("answered-in-terminal")
@@ -564,6 +566,22 @@ const checks: ReadonlyArray<Check> = [
         )
         await inTerminal.ran()
         await until("no request left", async () => (await open()).length === 0, 30_000)
+
+        const { session } = await w.json<{ session: { directory: string } }>(
+          ["api", "session.get", "--session-id", claude],
+          { env },
+        )
+
+        const kept = path.join(session.directory, "kept.txt")
+        await fs.writeFile(kept, "one\ntwo\nthree\n")
+        await model.next({ tool: "Read", input: { file_path: kept } })
+        await model.next({ tool: "Write", input: { file_path: kept, content: "one\n2\nthree\n" } })
+        await until("the write listed", async () => (await open()).length === 1, 60_000)
+        const [write] = await open()
+        await w.writeEvidence(path.join(evidence, "S96-write.json"), JSON.stringify(write, null, 2))
+        expect(write!.detail.endsWith("\n one\n-two\n+2\n three"), "the request shows the line that changes")
+        await allow(write!)
+        await until("kept.txt written", async () => (await fs.readFile(kept, "utf8")) === "one\n2\nthree\n", 30_000)
         await model.next("done")
       }),
   },

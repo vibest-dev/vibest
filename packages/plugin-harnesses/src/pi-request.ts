@@ -9,7 +9,7 @@ const decodeDialog = Schema.decodeUnknownOption(
   }),
 )
 
-export const piRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
+export const piRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const dialog = Option.getOrUndefined(decodeDialog(event))
 
   if (dialog === undefined) return undefined

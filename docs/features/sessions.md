@@ -399,7 +399,7 @@ could not be delivered is in it too, with the reason in `failed`: the person's o
 later message is delivered. `experimental.session.inbox.update` changes the `delivery`; `steer` is a client's "Send now",
 and stops the turn of a harness that reads nothing while it works (Grok Build, agy). `experimental.session.inbox.cancel`
 takes a message out: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and
-send again. An agent whose message the person cancelled gets a notice. A message that is being handed to the agent or was
+send again. An agent whose message the person cancelled hears nothing. A message that is being handed to the agent or was
 handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it. When the person stops a turn, a client first cancels what
 waits from the person and gives it back to them: `session.interrupt` leaves the inbox as it is.
@@ -424,17 +424,20 @@ picked in the chat answers that with yes for the switch to that model only, unle
 otherwise.
 
 `experimental.command.list` lists the harness's commands and skills. Those with `terminal: true` open a dialog, sign in or
-out, or begin or leave a conversation: they work only in the terminal. `experimental.session.command` runs one of the
+out, or begin or leave a conversation, or are a command of a Pi extension, of which Pi does not say what became of it: they
+work only in the terminal. `experimental.session.command` runs one of the
 others, `compact` included. It waits in the inbox like a message, under the text the person would type (`/compact keep the
 plan`), is handed over alone once the turn has ended, and is an execution of its own, which ends as failed with the reason
-when the harness refuses it. A name that is not listed answers `CommandNotFound`, one of the terminal
+when the harness refuses it. A prompt template or a skill is done when its turn is; one that starts no turn is not started,
+like a message no turn took. A name that is not listed answers `CommandNotFound`, one of the terminal
 `CommandNeedsTerminal`. A message of the person that begins with a listed command runs it too; any other text with a slash
 in front (`/usr/bin/env is missing`), and every message of an agent, stays a message.
 
-Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed. OpenCode uses a model picked in
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed. OpenCode reports the
+conversation on its screen, and on its home screen (`/new`) the model the next one gets. OpenCode uses a model picked in
 its terminal from the next prompt on, and the session shows it then. Grok and agy report nothing: the session shows the
 model it started on, and the rest stays in the terminal. vibestd keeps what is reported in memory, for the process that
-reported it.
+reported it; what a new harness reports while it takes over in a handoff shows once the session runs in it.
 
 ## S89. A session's messages
 
@@ -529,10 +532,13 @@ Only the user may read and answer it. The event stream says when a request opens
 client gave it.
 
 `experimental.session.permission.list` lists what the agent wants to do: the `action`, what would run (the command, the
-patch of an edit, the content of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside
-the sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does
-not know shows its whole input. `experimental.session.permission.reply` answers `once`, `reject` or, when Claude suggests
-a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when it is not offered.
+patch of an edit or of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside the
+sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does not
+know shows its whole input. The patch of a file to write compares it with the file on the disk, which is still the old one;
+a file that is not there is all new. When the old text cannot be read, or is too large to compare, the detail is the text to
+write alone, and a client marks no line of it as new. `experimental.session.permission.reply` answers `once`, `reject` or,
+when Claude suggests a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when
+it is not offered.
 
 `experimental.session.form.list` lists the other requests as forms, and `experimental.session.form.reply` answers one: for
 each field, by its key, the value of an option or the person's own words. `metadata.kind` says what the form is:
@@ -545,7 +551,8 @@ each field, by its key, the value of an option or the person's own words. `metad
   "No", and `message` takes the words for a "No". Its `default` is the yes that allows the least.
 
 `experimental.session.form.cancel` declines a form. With a `message` Claude and OpenCode get those words and go on;
-without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words.
+without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words. agy's
+plan closes only with an answer: without a `message` it stays open and the call answers `InvalidFormAnswer`.
 
 | Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
 | -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -587,12 +594,13 @@ writing and the conversation does not have yet. No other stream has it.
   that ends in any other way, such as a closed terminal, ends its text too.
 - `session.reasoning.started` and `session.reasoning.ended`: the agent thinks. What it thinks is not sent.
 
-`ordinal` says which text or reasoning of the turn it is. A client that comes in the middle gets `started` and one `delta`
-with all there is; after that only new letters travel, about five times a second.
+`ordinal` numbers the texts and the reasoning of a turn, from 0 for the first that a client followed. A client that comes in
+the middle gets `started` and one `delta` with all there is; after that only new letters travel, about five times a second.
 
 A session on another machine is followed there: the request names the machine, as every other one does. A machine whose
 vibest is too old for it answers `EnvironmentIncompatible`.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
-only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
-instead. What a subagent inside the harness writes is not part of it.
+only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends no text: when it
+begins to write it asks once, and vibestd answers when a client comes. Claude asks again after half a minute if it still
+writes. What a subagent inside the harness writes is not part of it.

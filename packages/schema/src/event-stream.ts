@@ -102,11 +102,10 @@ export type ItemOf<T extends Item["type"]> = Extract<Item, { readonly type: T }>
 
 export type ViewType = (typeof ViewEvents)[number]["type"]
 
-export const Types = Schema.Literals(Definitions.map((definition) => definition.type))
-
 export const SubscribeQuery = Schema.Struct({
-  types: Schema.optional(Schema.ArrayEnsure(Types)).annotate({
-    description: "Only send events of these types, plus the first server.connected. When omitted, all events are sent.",
+  types: Schema.optional(Schema.ArrayEnsure(Schema.String)).annotate({
+    description:
+      "Only send events of these types, plus the first server.connected; a name this release does not know sends nothing. When omitted, all events are sent.",
   }),
   sessionId: Schema.optional(Session.Id).annotate({
     description:

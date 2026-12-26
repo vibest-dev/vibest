@@ -4,9 +4,8 @@ import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { useTranscript } from "@vibest/app-api/transcript"
-import type { Delivery } from "@vibest/schema/session"
-import type { Transcript as Schema } from "@vibest/schema/transcript"
+import { type Message, type Part, useTranscript } from "@vibest/app-api/transcript"
+import { type Delivery, senderHead } from "@vibest/schema/session"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
 import { useNavigation } from "expo-router"
@@ -28,10 +27,26 @@ const TOOL_STATE = {
 
 const BOTTOM = Math.max(initialWindowMetrics?.insets.bottom ?? 0, 12)
 
-function PartView({ part, role }: { part: Schema.Part; role: "user" | "assistant" }) {
+function PartView({ part, role }: { part: Part; role: Message["role"] }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Bubble>{part.text}</Bubble> : <Body>{part.text}</Body>
+    case "delivered": {
+      const { text, sender, files = [] } = part.data
+
+      return (
+        <>
+          {sender === undefined ? null : <Muted>{senderHead(sender)}</Muted>}
+          {text === "" ? null : sender === undefined ? <Bubble>{text}</Bubble> : <Body>{text}</Body>}
+          {files.map((file, i) => (
+            <PartView key={i} part={file} role={role} />
+          ))}
+        </>
+      )
+    }
+
+    case "file":
+      return <Muted>{part.filename ?? part.mediaType}</Muted>
     case "reasoning":
       return <Muted>Reasoning</Muted>
     case "dynamic-tool": {
@@ -52,6 +67,16 @@ function PartView({ part, role }: { part: Schema.Part; role: "user" | "assistant
   }
 }
 
+function MessageView({ message: { parts, role } }: { message: Message }) {
+  return (
+    <View style={styles.message}>
+      {parts.map((part, i) => (
+        <PartView key={i} part={part} role={role} />
+      ))}
+    </View>
+  )
+}
+
 function Bubble({ children, note }: { children: string; note?: string }) {
   const theme = useTheme()
 
@@ -66,7 +91,7 @@ function Bubble({ children, note }: { children: string; note?: string }) {
 }
 
 type Line =
-  | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
+  | { readonly kind: "message"; readonly key: string; readonly message: Message }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
 
 export function AgentScreen({
@@ -164,7 +189,9 @@ export function AgentScreen({
     transcript === null || unsupported
       ? []
       : [
-          ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
+          ...transcript.messages
+            .filter(({ role }) => role !== "system")
+            .map((message): Line => ({ kind: "message", key: message.id, message })),
           ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
         ]
 
@@ -229,11 +256,7 @@ export function AgentScreen({
               {item.text}
             </Bubble>
           ) : (
-            <View style={styles.message}>
-              {item.message.parts.map((part, i) => (
-                <PartView key={i} part={part} role={item.message.role} />
-              ))}
-            </View>
+            <MessageView message={item.message} />
           )
         }
         style={styles.fill}

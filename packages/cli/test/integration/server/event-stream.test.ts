@@ -238,13 +238,13 @@ describe("the event stream", () => {
   )
 
   test(
-    "a reader that names types gets server.connected and only those types",
+    "a reader that names types gets server.connected and only those types, and nothing for a name vibestd does not know",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId } = yield* withEntry
       const events = yield* Queue.unbounded<WatchEvent>()
       const c = yield* asCli(yield* client, repo)
-      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.status"] } }).pipe(
+      yield* c["server.event"]["event.subscribe"]({ query: { types: ["session.status", "session.unheard"] } }).pipe(
         Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
         Effect.forkScoped,
       )

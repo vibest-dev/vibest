@@ -7,7 +7,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Deferred, Effect, Layer, Option } from "effect"
 
 import { Bus } from "../bus.ts"
-import { harnessIdOf, type SessionRow } from "../database/rows.ts"
+import { exitedAt, harnessIdOf, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
@@ -40,8 +40,10 @@ const make = Effect.gen(function* () {
 
   const listedAs = Effect.fn("SessionChat.listedAs")(function* (session: SessionRow, model: SessionModel.InUse) {
     if (model.providerId !== null) return model
-    const { models } = yield* harness.models(harnessIdOf(session), null)
-    const same = models.filter(({ model: id, resolved }) => [id, resolved].includes(model.id))
+
+    const same = (yield* harness.known(harnessIdOf(session))).filter(({ model: id, resolved }) =>
+      [id, resolved].includes(model.id),
+    )
 
     const listed =
       same.find(({ model: id }) => id === model.id) ??
@@ -54,21 +56,27 @@ const make = Effect.gen(function* () {
   const report = Effect.fn("SessionChat.report")(function* (
     id: Session.Id,
     process: number | undefined,
+    harnessId: string,
     { model, variants, switched, ...facts }: HarnessState.Report,
   ) {
-    const session = yield* sessionStore.getSession(id)
+    if (process === undefined) return false
+    const session = yield* sessionStore.getSession(id, process)
 
-    if (session === undefined || process === undefined || process !== (yield* sessionStore.currentProcessId(id))) return
+    if (session === undefined || harnessIdOf(session) !== harnessId || exitedAt(session) !== null) return false
 
-    if (variants !== undefined) yield* harness.setVariants(harnessIdOf(session), variants)
-    yield* states.merge(id, process, {
-      ...facts,
-      ...(model !== undefined && { model: yield* listedAs(session, model) }),
-    })
+    if (variants !== undefined) yield* harness.setVariants(harnessId, variants)
+    yield* states.merge(
+      id,
+      process,
+      { ...facts, ...(model !== undefined && { model: yield* listedAs(session, model) }) },
+      process === (yield* sessionStore.currentProcessId(id)),
+    )
     const waiting = switching.get(id)
 
     if (switched !== undefined && switched.switchId === waiting?.switchId)
       yield* Deferred.succeed(waiting.failure, switched.failure)
+
+    return true
   })
 
   yield* reactor.on([ProcessEvent.Ended], ({ data }) => {

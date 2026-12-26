@@ -117,10 +117,11 @@ describe("Claude plugin live text", () => {
     await step(h, { turnId: "s1", index: 0, agentId: "a1" })
     assert.deepStrictEqual(live(), [], "a subagent's text is not the session's")
 
+    h.state.answer = (r) => (r.url.endsWith("/live") ? { status: 200, body: { watched: true } } : { status: 204 })
     await step(h, { turnId: "t1", index: 0 })
-    assert.deepStrictEqual(live(), [{ parts: [{ type: "reasoning", text: "" }] }])
-    await h.fire(2000)
-    assert.deepStrictEqual(live()[1], {
+    assert.deepStrictEqual(live(), [{ parts: [] }, { parts: [{ type: "reasoning", text: "" }] }])
+    await h.fire(200)
+    assert.deepStrictEqual(live()[2], {
       parts: [
         { type: "reasoning", text: "" },
         { type: "text", text: "I see" },
@@ -130,7 +131,7 @@ describe("Claude plugin live text", () => {
     h.state.answer = (r) => (r.url.endsWith("/guard") ? { status: 200, body: {} } : { status: 204 })
     await h.preTool({ tool: "Bash", tool_use_id: "t1", command: "ls" })
     await settle()
-    assert.deepStrictEqual(live().slice(2), [{ parts: [] }])
+    assert.deepStrictEqual(live().slice(3), [{ parts: [] }])
   })
 
   it("text that cannot be reported costs neither the model's answer nor the guard", async () => {

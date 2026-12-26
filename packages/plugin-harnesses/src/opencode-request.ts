@@ -11,7 +11,7 @@ const decodeForm = Schema.decodeUnknownOption(
   }),
 )
 
-export const opencodeRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
+export const opencodeRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const form = Option.getOrUndefined(decodeForm(event))
 
   if (form === undefined) return undefined

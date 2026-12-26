@@ -1,3 +1,7 @@
+import { SessionActor } from "@vibest/schema/event"
+import { formatDelivery } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { firstPage, withNewer, withOlder } from "../src/transcript.ts"
@@ -21,6 +25,42 @@ describe("transcript pages", () => {
 
     expect(first.echoes).toEqual([])
     expect(first.messages).toHaveLength(1)
+  })
+
+  it("shows what was delivered, with sender and files, in place of the header the agent got", () => {
+    const reviewer = Schema.decodeUnknownSync(SessionActor)({
+      type: "session",
+      sessionId: "ses_d523c46c8ffeaDA6DeI0yXEVIm",
+      environmentId: "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc",
+      agent: "reviewer",
+    })
+
+    const mine = "Fix the login\nand the logout"
+
+    const header = formatDelivery([
+      { sender: { type: "user" }, text: mine },
+      { sender: reviewer, text: "One more thing" },
+    ])
+
+    const metadata = { vibest: { ref: "1:0", size: 3 } }
+
+    const delivered: Transcript.Delivered[] = [
+      {
+        messageId: 1,
+        text: mine,
+        files: [{ type: "file", mediaType: "image/png", filename: "shot.png", url: "", providerMetadata: metadata }],
+      },
+      { messageId: 2, text: "One more thing", sender: reviewer },
+    ]
+
+    const { data, cursor } = page([{ id: "m1", role: "user", text: header }], { previous: "a1" })
+
+    const first = firstPage({ data: data.map((m) => ({ ...m, metadata: { ...m.metadata, delivered } })), cursor }, [
+      mine,
+    ])
+
+    expect(first.messages[0]?.parts).toEqual(delivered.map((entry) => ({ type: "delivered", data: entry })))
+    expect(first.echoes).toEqual([])
   })
 
   it("prepends older messages and appends newer ones", () => {

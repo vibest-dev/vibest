@@ -4718,6 +4718,7 @@
             }
           }
         },
+        "description": "A user's text that begins with a slash and the name of a command the agent offers now (experimental.command.list) runs that command; any other text is a message.",
         "summary": "Send message to session",
         "requestBody": {
           "content": {
@@ -9112,7 +9113,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "What the agent should do instead. Without it the agent stops, as in its terminal"
+                  "description": "What the agent should do instead. Without it the agent stops, as in its terminal; a form that closes only with an answer stays open, and the call answers InvalidFormAnswer"
                 }
               ]
             },
@@ -9206,11 +9207,18 @@
             "description": "<No Content>"
           },
           "400": {
-            "description": "InvalidRequest",
+            "description": "InvalidFormAnswer | InvalidRequest",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidFormAnswerEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -11941,7 +11949,7 @@
             }
           }
         },
-        "summary": "Report the text the agent writes now; the answer says whether a client shows it",
+        "summary": "Report the text the agent writes now; the answer says whether a client shows it. Without parts it comes when a client does",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29012,122 +29020,16 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "enum": [
-                    "server.connected",
-                    "project.updated",
-                    "project.removed",
-                    "session.updated",
-                    "session.removed",
-                    "session.status",
-                    "session.message.updated",
-                    "session.text.started",
-                    "session.text.delta",
-                    "session.text.ended",
-                    "session.reasoning.started",
-                    "session.reasoning.ended",
-                    "session.model.selected",
-                    "session.usage.updated",
-                    "permission.asked",
-                    "permission.replied",
-                    "form.created",
-                    "form.replied",
-                    "form.cancelled",
-                    "command.updated",
-                    "environment.updated",
-                    "runtime.status",
-                    "harness.updated",
-                    "issue.updated",
-                    "attention.updated",
-                    "automation.updated",
-                    "automation.removed",
-                    "project.created",
-                    "project.moved",
-                    "project.repositories.changed",
-                    "project.archived",
-                    "project.unarchived",
-                    "session.created",
-                    "session.handoff.done",
-                    "session.renamed",
-                    "session.directory.changed",
-                    "session.archived",
-                    "session.linked",
-                    "session.unlinked",
-                    "session.execution.started",
-                    "session.execution.completed",
-                    "session.execution.failed",
-                    "session.execution.interrupted",
-                    "session.execution.unresolved",
-                    "session.inbox.enqueued",
-                    "session.inbox.delivery.changed",
-                    "session.inbox.delivered",
-                    "session.inbox.failed",
-                    "session.inbox.dropped",
-                    "environment.added",
-                    "environment.removed"
-                  ]
+                  "type": "string"
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string",
-                    "enum": [
-                      "server.connected",
-                      "project.updated",
-                      "project.removed",
-                      "session.updated",
-                      "session.removed",
-                      "session.status",
-                      "session.message.updated",
-                      "session.text.started",
-                      "session.text.delta",
-                      "session.text.ended",
-                      "session.reasoning.started",
-                      "session.reasoning.ended",
-                      "session.model.selected",
-                      "session.usage.updated",
-                      "permission.asked",
-                      "permission.replied",
-                      "form.created",
-                      "form.replied",
-                      "form.cancelled",
-                      "command.updated",
-                      "environment.updated",
-                      "runtime.status",
-                      "harness.updated",
-                      "issue.updated",
-                      "attention.updated",
-                      "automation.updated",
-                      "automation.removed",
-                      "project.created",
-                      "project.moved",
-                      "project.repositories.changed",
-                      "project.archived",
-                      "project.unarchived",
-                      "session.created",
-                      "session.handoff.done",
-                      "session.renamed",
-                      "session.directory.changed",
-                      "session.archived",
-                      "session.linked",
-                      "session.unlinked",
-                      "session.execution.started",
-                      "session.execution.completed",
-                      "session.execution.failed",
-                      "session.execution.interrupted",
-                      "session.execution.unresolved",
-                      "session.inbox.enqueued",
-                      "session.inbox.delivery.changed",
-                      "session.inbox.delivered",
-                      "session.inbox.failed",
-                      "session.inbox.dropped",
-                      "environment.added",
-                      "environment.removed"
-                    ]
+                    "type": "string"
                   }
                 }
               ],
-              "description": "Only send events of these types, plus the first server.connected. When omitted, all events are sent."
+              "description": "Only send events of these types, plus the first server.connected; a name this release does not know sends nothing. When omitted, all events are sent."
             },
             "required": false
           },
@@ -29596,7 +29498,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29647,7 +29549,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   },
                                   "delta": {
                                     "type": "string"
@@ -29702,7 +29604,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29753,7 +29655,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -29804,7 +29706,7 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                    "description": "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed"
                                   }
                                 },
                                 "required": [
@@ -39597,7 +39499,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it"
+            "description": "What would run: the command, the patch of an edit or of a file to write, or the tool's whole input as JSON when they would not say all of it. A file to write whose old text cannot be read is its content alone, without the header of a patch"
           },
           "facts": {
             "type": "array",
@@ -47872,38 +47774,6 @@
         ],
         "additionalProperties": false
       },
-      "FormNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "FormNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "formId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "sessionId",
-          "formId"
-        ],
-        "additionalProperties": false
-      },
       "InvalidFormAnswerEncoded": {
         "type": "object",
         "properties": {
@@ -47932,6 +47802,38 @@
         "required": [
           "_tag",
           "message",
+          "sessionId",
+          "formId"
+        ],
+        "additionalProperties": false
+      },
+      "FormNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "FormNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "formId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
           "sessionId",
           "formId"
         ],

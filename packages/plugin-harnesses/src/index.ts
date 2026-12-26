@@ -1,6 +1,7 @@
 import { Effect, FileSystem } from "effect"
 
 import { agy } from "./agy.ts"
+import { claudeRequests } from "./claude-request.ts"
 import { claudeReader } from "./claude-transcript.ts"
 import { claude } from "./claude.ts"
 import { grokReader } from "./grok-transcript.ts"
@@ -22,7 +23,7 @@ export const piPlugin = Effect.flatMap(files, (fs) =>
 )
 
 export const claudePlugin = Effect.flatMap(files, (fs) =>
-  harnessPlugin({ ...claude, transcript: claudeReader(fs) }, claudeSubscription),
+  harnessPlugin({ ...claude, request: claudeRequests(fs), transcript: claudeReader(fs) }, claudeSubscription),
 )
 
 export const agyPlugin = Effect.flatMap(files, (fs) => harnessPlugin(agy(fs)))

@@ -1,10 +1,20 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, hookReport, HttpConnector, withVibest } from "@vibest/client/client"
+import {
+  Claim,
+  claimHeaders,
+  connect,
+  hookCall,
+  hookReport,
+  HttpConnector,
+  stateReports,
+  withHeaders,
+  withVibest,
+} from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { messageOf } from "@vibest/schema/error"
-import { changedFacts, type Facts, type Report as StateReport } from "@vibest/schema/harness-state"
+import type { Facts, Report as StateReport } from "@vibest/schema/harness-state"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
 import { Accepted, formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
@@ -28,7 +38,7 @@ import {
   Stream,
 } from "effect"
 
-import { compacts, factsOf, runCommand, switchModel } from "./chat.ts"
+import { compacts, type Conversation, factsOf, runCommand, switchModel } from "./chat.ts"
 import type {
   CompactionEvent,
   Context,
@@ -154,7 +164,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const busy = yield* Ref.make(false)
       const commanding = yield* Ref.make(false)
       const uncompacted = yield* Ref.make<string | undefined>(undefined)
-      const told = yield* Ref.make<Facts>({})
+      const state = yield* stateReports(layout.socket, HARNESS)
       const asked = yield* Ref.make<number | undefined>(undefined)
       const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
@@ -370,10 +380,11 @@ const integration = (ctx: Context, sessionId: string) =>
             Effect.gen(function* () {
               const headers = yield* claimHeaders(yield* claim)
 
-              return yield* Effect.flatten(
-                hookCall(layout.socket, headers, (client) =>
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
                   client["server.hook"]["hook.live"]({ params: { harness: HARNESS }, payload: written }),
                 ),
+                headers,
               )
             }),
           ),
@@ -389,32 +400,22 @@ const integration = (ctx: Context, sessionId: string) =>
           else live.add("reasoning", event.data.ordinal)
         })
 
-      const reporting = yield* Semaphore.make(1)
-
       const addressed = Effect.gen(function* () {
-        const open = (yield* Ref.get(screen))?.session
+        const shown = yield* onScreen
 
-        return open === undefined ? yield* Ref.get(current) : yield* conversationAt(open)
+        return shown?.session === undefined ? shown : { session: yield* conversationAt(shown.session) }
       })
 
-      const reportState = (switched?: StateReport["switched"]) =>
-        Effect.gen(function* () {
-          const session = yield* addressed
-
-          const now =
-            session === undefined
-              ? {}
-              : yield* Effect.tryPromise(() => factsOf(ctx, session)).pipe(Effect.orElseSucceed((): Facts => ({})))
-
-          const changed = changedFacts(yield* Ref.getAndUpdate(told, (before) => ({ ...before, ...now })), now)
-
-          if (switched === undefined && Object.keys(changed).length === 0) return
-          const payload = { ...changed, ...(switched !== undefined && { switched }) }
-          const headers = yield* claimHeaders(yield* claim)
-          yield* hookCall(layout.socket, headers, (client) =>
-            client["server.hook"]["hook.state"]({ params: { harness: HARNESS }, payload }),
-          )
-        }).pipe(Effect.ignore, reporting.withPermit)
+      const reportState = (switched?: StateReport["switched"], read?: Conversation) =>
+        state.report(
+          Effect.flatMap(addressed, (shown) =>
+            shown === undefined ? Effect.succeed({}) : Effect.tryPromise(() => factsOf(ctx, shown, read)),
+          ).pipe(Effect.orElseSucceed((): Facts => ({}))),
+          Effect.gen(function* () {
+            return yield* claimHeaders(yield* claim)
+          }),
+          switched,
+        )
 
       const switched = ({ switchId, ...choice }: SessionModel.Switch) =>
         Effect.gen(function* () {
@@ -453,7 +454,7 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Effect.forkIn(closed({ reply: "", own: true, ...(failure !== undefined && { failure }) }), scope)
         })
 
-      const closed = (end: Schema.JsonObject): Effect.Effect<void, unknown, Services> =>
+      const closed = (end: Schema.JsonObject, read?: Conversation): Effect.Effect<void, unknown, Services> =>
         Effect.gen(function* () {
           if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const executionId = yield* Ref.getAndSet(bound, undefined)
@@ -471,29 +472,35 @@ const integration = (ctx: Context, sessionId: string) =>
           )
           yield* Ref.set(busy, false)
           yield* takeNext
-          yield* reportState()
+          yield* reportState(undefined, read)
         }).pipe(Effect.provideService(Scope.Scope, scope))
 
       const ended = (event: ExecutionEvent) =>
         Effect.gen(function* () {
-          if (event.data.sessionID !== (yield* Ref.get(current))) return
+          const session = event.data.sessionID
+
+          if (session !== (yield* Ref.get(current))) return
 
           if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
 
           live.clear()
 
-          const messages = yield* Effect.tryPromise(() =>
-            ctx.session.context({ sessionID: event.data.sessionID }),
-          ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
+          const read = yield* Effect.tryPromise(() => ctx.session.context({ sessionID: session })).pipe(
+            Effect.map((messages): Conversation => ({ session, messages })),
+            Effect.orElseSucceed(() => undefined),
+          )
 
           const uncompactedFor = yield* Ref.getAndSet(uncompacted, undefined)
           const failure = event.type === "session.execution.failed" ? failureOf(event) : uncompactedFor
 
-          yield* closed({
-            reply: lastReply(messages),
-            ...(failure !== undefined && { failure }),
-            ...(event.type === "session.execution.interrupted" && { interrupted: true }),
-          })
+          yield* closed(
+            {
+              reply: lastReply(read?.messages ?? []),
+              ...(failure !== undefined && { failure }),
+              ...(event.type === "session.execution.interrupted" && { interrupted: true }),
+            },
+            read,
+          )
         })
 
       const askedBy = (session: string) =>
@@ -575,7 +582,7 @@ const integration = (ctx: Context, sessionId: string) =>
         ctx.rpc.register(SCREEN, {
           shown: async (shown) => {
             await run(Ref.set(screen, shown))
-            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext)))
+            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext), Effect.andThen(reportState())))
 
             return {}
           },
@@ -614,8 +621,8 @@ const integration = (ctx: Context, sessionId: string) =>
           if (isCompaction(event)) return compacted(event)
 
           if (isModel(event))
-            return Effect.flatMap(addressed, (session) =>
-              event.data.sessionID === session ? reportState() : Effect.void,
+            return Effect.flatMap(addressed, (shown) =>
+              event.data.sessionID === shown?.session ? reportState() : Effect.void,
             )
 
           return ended(event).pipe(Effect.ignore)
@@ -626,7 +633,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const subscription = withVibest(yield* claim, (client) =>
         client["server.inbox"]["inbox.subscribe"]().pipe(
-          Effect.tap(() => Effect.andThen(Ref.set(told, {}), reportState())),
+          Effect.tap(() => Effect.andThen(state.renew, reportState())),
           Effect.flatMap((stream) =>
             Stream.runForEach(stream, (signal) => {
               switch (signal.type) {

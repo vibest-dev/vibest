@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
 
-type Message = Schema.Message
+export type Part = Schema.Part | { readonly type: "delivered"; readonly data: Schema.Delivered }
+
+export type Message = Omit<Schema.Message, "parts"> & { readonly parts: readonly Part[] }
 
 export interface Transcript {
   readonly messages: readonly Message[]
@@ -12,14 +14,25 @@ export interface Transcript {
   readonly echoes: readonly string[]
 }
 
-const userTexts = (messages: readonly Message[]) =>
+const userTexts = (messages: readonly Schema.Message[]) =>
   messages.flatMap((m) =>
     m.role === "user"
       ? (m.metadata.delivered?.map(({ text }) => text) ?? m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
       : [],
   )
 
-const withoutEditSteps = (message: Message): Message => {
+const shown = (message: Schema.Message): Message => {
+  const { delivered } = message.metadata
+
+  if (delivered !== undefined)
+    return {
+      ...message,
+      parts: [
+        ...delivered.map((data) => ({ type: "delivered" as const, data })),
+        ...message.parts.filter(({ type }) => type !== "text"),
+      ],
+    }
+
   const edits = new Set(message.parts.flatMap((p) => (p.type === "data-vibest-edit" ? [p.data.toolCallId] : [])))
 
   return edits.size === 0
@@ -32,7 +45,7 @@ const BATCH_SEPARATOR = "\n\n"
 const matchesAt = (blocks: ReadonlyArray<string | null>, wanted: readonly string[], at: number) =>
   wanted.every((block, i) => blocks[at + i] === block)
 
-const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) => {
+const withoutEchoed = (echoes: readonly string[], arrived: readonly Schema.Message[]) => {
   const prompts = userTexts(arrived).map((text): Array<string | null> => text.split(BATCH_SEPARATOR))
 
   return echoes.filter((echo) => {
@@ -55,7 +68,7 @@ const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) =
 const oldestFirst = (page: Schema.MessagePage) => [...page.data].reverse()
 
 export const firstPage = (page: Schema.MessagePage, echoes: readonly string[] = []): Transcript => ({
-  messages: oldestFirst(page).map(withoutEditSteps),
+  messages: oldestFirst(page).map(shown),
   before: page.cursor.next ?? null,
   after: page.cursor.previous ?? null,
   echoes: withoutEchoed(echoes, oldestFirst(page)),
@@ -69,15 +82,12 @@ const missingFrom = (t: Transcript, page: Schema.MessagePage) => {
 
 export const withOlder = (t: Transcript, page: Schema.MessagePage): Transcript => ({
   ...t,
-  messages: [...missingFrom(t, page).map(withoutEditSteps), ...t.messages],
+  messages: [...missingFrom(t, page).map(shown), ...t.messages],
   before: page.cursor.next ?? null,
 })
 
 export const withNewer = (t: Transcript, page: Schema.MessagePage): Transcript => ({
-  messages: [
-    ...t.messages.filter((m) => !page.data.some((next) => next.id === m.id)),
-    ...oldestFirst(page).map(withoutEditSteps),
-  ],
+  messages: [...t.messages.filter((m) => !page.data.some((next) => next.id === m.id)), ...oldestFirst(page).map(shown)],
   before: t.before,
   after: page.cursor.previous ?? t.after,
   echoes: withoutEchoed(t.echoes, missingFrom(t, page)),

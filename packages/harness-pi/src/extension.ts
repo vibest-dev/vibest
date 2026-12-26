@@ -20,6 +20,7 @@ import {
   hookCall,
   hookReport,
   HttpConnector,
+  stateReports,
   withVibest,
   withHeaders,
 } from "@vibest/client/client"
@@ -28,7 +29,7 @@ import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { messageOf } from "@vibest/schema/error"
-import { changedFacts, type Facts, type Report } from "@vibest/schema/harness-state"
+import type { Facts, Report } from "@vibest/schema/harness-state"
 import type { Hook } from "@vibest/schema/hook"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
@@ -50,7 +51,6 @@ import {
   Schedule,
   Schema,
   Scope,
-  Semaphore,
   Stream,
 } from "effect"
 
@@ -182,19 +182,6 @@ const interruption = Effect.gen(function* () {
 
 type Interruption = Effect.Success<typeof interruption>
 
-const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const
-
-const effortsOf = (model: ExtensionContext["model"]) =>
-  model?.reasoning === true
-    ? LEVELS.filter((level) => {
-        const mapped = model.thinkingLevelMap?.[level]
-
-        return mapped !== null && (mapped !== undefined || (level !== "xhigh" && level !== "max"))
-      })
-    : []
-
-const TURN_BEGINS = "1 second"
-
 const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
 const TERMINAL_COMMANDS = [
@@ -230,6 +217,7 @@ const turnReports = Effect.fn("turnReports")(function* (
 ) {
   const layout = yield* Layout
   const { bound, initialPending, launchOpen } = interrupts
+  const ordered = yield* Ref.make<ReadonlyArray<number>>([])
 
   const headersOf = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
@@ -278,16 +266,15 @@ const turnReports = Effect.fn("turnReports")(function* (
       )
     })
 
-  return { headersOf, prompt, opens, accept, end }
+  return { ordered, headersOf, prompt, opens, accept, end }
 })
 
 type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
 
-const chatting = Effect.fn("chatting")(function* (turns: TurnReports, interrupts: Interruption) {
+const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
   const pi = yield* Pi
   const layout = yield* Layout
-  const told = yield* Ref.make<Facts>({})
-  const reporting = yield* Semaphore.make(1)
+  const state = yield* stateReports(layout.socket, "pi")
 
   const factsOf = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
@@ -308,10 +295,10 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports, interrupts
         usage: usage === undefined || measured === null ? null : { window: { measured, limit: usage.contextWindow } },
         commands: [
           COMPACT,
-          ...commands.map(({ name, description, sourceInfo }) => ({
+          ...commands.map(({ name, description, source }) => ({
             name,
             description: description ?? "",
-            terminal: sourceInfo.source === "builtin",
+            terminal: source === "extension",
           })),
           ...TERMINAL_COMMANDS.map((name) => ({ name, description: "", terminal: true })),
         ],
@@ -321,20 +308,9 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports, interrupts
     }).pipe(Effect.catchCause(() => Effect.succeed<Facts>({})))
 
   const report = (ctx: ExtensionContext, switched?: Report["switched"]) =>
-    Effect.gen(function* () {
-      if (ctx.mode !== "tui") return
-      const now = yield* factsOf(ctx)
-      const changed = changedFacts(yield* Ref.getAndUpdate(told, (before) => ({ ...before, ...now })), now)
+    ctx.mode === "tui" ? state.report(factsOf(ctx), turns.headersOf(ctx), switched) : Effect.void
 
-      if (switched === undefined && Object.keys(changed).length === 0) return
-      const payload = { ...changed, ...(switched !== undefined && { switched }) }
-
-      yield* hookCall(layout.socket, yield* turns.headersOf(ctx), (client) =>
-        client["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload }),
-      )
-    }).pipe(Effect.ignore, reporting.withPermit)
-
-  const connected = (ctx: ExtensionContext) => Effect.andThen(Ref.set(told, {}), report(ctx))
+  const connected = (ctx: ExtensionContext) => Effect.andThen(state.renew, report(ctx))
 
   const compact = (ctx: ExtensionContext, instructions: string) =>
     Effect.callback<void, Error>((resume) =>
@@ -350,15 +326,18 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports, interrupts
       const model = choice === null ? ctx.model : ctx.modelRegistry.find(choice.providerId ?? "", choice.id)
 
       if (model === undefined) return yield* Effect.fail(`Pi has no model ${choice?.id ?? ""}`)
-      const level = LEVELS.find((each) => each === variant)
-
-      if (variant !== null && (level === undefined || !effortsOf(model).includes(level)))
-        return yield* Effect.fail(`${model.id} has no effort ${variant}`)
 
       if (choice !== null && !(yield* pi.setModel(model)))
         return yield* Effect.fail(`Pi is not signed in to ${model.provider}`)
 
-      if (level !== undefined) yield* pi.setThinkingLevel(level)
+      if (variant === null) return
+      const before = yield* pi.thinkingLevel
+      yield* pi.setThinkingLevel(variant)
+
+      if ((yield* pi.thinkingLevel) === variant) return
+      yield* pi.setThinkingLevel(before)
+
+      return yield* Effect.fail(`${model.id} has no effort ${variant}`)
     })
 
   const switchModel = (order: SessionModel.Switch, ctx: ExtensionContext) =>
@@ -373,22 +352,22 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports, interrupts
     ctx: ExtensionContext,
   ) =>
     Effect.gen(function* () {
-      yield* turns.accept(ctx, messageIds)
-      const execution = yield* Ref.get(interrupts.bound)
+      if (name !== COMPACT.name) {
+        yield* Ref.set(turns.ordered, messageIds)
 
-      if (name === COMPACT.name) {
-        const failure = yield* compact(ctx, text).pipe(
-          Effect.matchCause({ onSuccess: () => undefined, onFailure: (cause) => messageOf(Cause.squash(cause)) }),
-        )
-
-        return yield* turns.end(ctx, { own: true, reply: "", ...(failure !== undefined && { failure }) })
+        return yield* pi.sendUserMessage(`/${name} ${text}`.trim(), {
+          expandPromptTemplates: true,
+          deliverAs: "followUp",
+        })
       }
 
-      yield* pi.sendUserMessage(`/${name} ${text}`.trim(), { expandPromptTemplates: true, deliverAs: "followUp" })
-      yield* Effect.sleep(TURN_BEGINS)
+      yield* turns.accept(ctx, messageIds)
 
-      if (ctx.isIdle() && execution === (yield* Ref.get(interrupts.bound)))
-        yield* turns.end(ctx, { own: true, reply: "" })
+      const failure = yield* compact(ctx, text).pipe(
+        Effect.matchCause({ onSuccess: () => undefined, onFailure: (cause) => messageOf(Cause.squash(cause)) }),
+      )
+
+      yield* turns.end(ctx, { own: true, reply: "", ...(failure !== undefined && { failure }) })
     })
 
   yield* pi.handle("model_select", (_e, ctx) => report(ctx))
@@ -424,6 +403,12 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
           yield* interrupts.settle(ctx)
           const message = e.message
 
+          if (message.role === "user") {
+            const messageIds = yield* Ref.getAndSet(turns.ordered, [])
+
+            return messageIds.length === 0 ? undefined : yield* turns.accept(ctx, messageIds)
+          }
+
           if (message.role !== "custom" || message.customType !== "vibest") return
           const details = decodeVibestDetails(message.details)
 
@@ -433,6 +418,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
           if (e.text.trim() === "" || e.source === "extension") return
+          yield* Ref.set(turns.ordered, [])
           const initial = yield* interrupts.initial
 
           if (initial !== undefined) {
@@ -483,10 +469,11 @@ const writing = (sessionId: string): Role =>
             Effect.gen(function* () {
               const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
 
-              return yield* Effect.flatten(
-                hookCall(layout.socket, headers, (client) =>
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
                   client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
                 ),
+                headers,
               )
             }),
           ),
@@ -822,7 +809,7 @@ export const extension = Layer.unwrap(
     const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS_ID"))))
     const interrupts = yield* interruption
     const turns = yield* turnReports(sessionId, processId, interrupts)
-    const chat = yield* chatting(turns, interrupts)
+    const chat = yield* chatting(turns)
     const guard: Role = Layer.merge(Layer.effectDiscard(guarded(sessionId)), ready(sessionId, processId, interrupts))
 
     return terminal(sessionId).pipe(

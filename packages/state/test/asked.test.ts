@@ -68,17 +68,22 @@ it("shows the questions in order, with their choices", () => {
 const permission = { id: "r1", action: "edit", title: "README.md", detail: "", facts: [], always: null }
 
 it("shows the path from the session folder and keeps the entire edit in a code block", () => {
-  expect(asked(agent, { ...permission, title: "/repo/README.md", detail: "+```\n" })).toEqual({
+  const patch = "--- /repo/README.md\n+++ /repo/README.md\n@@ -0,0 +1,1 @@\n+```"
+
+  expect(asked(agent, { ...permission, title: "/repo/README.md", detail: patch + "\n" })).toEqual({
     line: "README.md",
     facts: [],
-    more: "````diff\n+```\n````",
+    more: "````diff\n" + patch + "\n````",
   })
 })
 
-it("names a tool that is not one of the known kinds before what it is about", () => {
-  expect(asked(agent, { ...permission, action: "mcp__github__create_issue", title: "Fix it" }).line).toBe(
-    "github: create issue · Fix it",
-  )
+it("shows a file to write as plain text when its old text is not known", () => {
+  expect(asked(agent, { ...permission, detail: "- one\n+ two\n" }).more).toBe("```\n- one\n+ two\n```")
+})
+
+it("names a tool that is not one of the known kinds once, as its title does", () => {
+  const title = "github: search issues · live text"
+  expect(asked(agent, { ...permission, action: "mcp__github__search_issues", title }).line).toBe(title)
 })
 
 it("shows everything a permission or plan would allow, even without a body", () => {

@@ -118,6 +118,7 @@ export interface Interface {
     provider: string | null,
     env?: Readonly<Record<string, string>>,
   ) => Effect.Effect<ModelListing>
+  readonly known: (id: string) => Effect.Effect<ReadonlyArray<Model>>
   readonly listing: (id: string) => Effect.Effect<HarnessListing>
   readonly setVariants: (id: string, known: ReadonlyArray<ModelVariants>) => Effect.Effect<void>
 }
@@ -488,6 +489,12 @@ export const make = Effect.gen(function* () {
         listedAt: listed.listedAt,
       }
     }),
+    known: (id) =>
+      Effect.sync(() => {
+        const listed = latest.get(id)
+
+        return listed === undefined ? [] : Result.getOrElse(listed.models, () => []).map(withVariants)
+      }),
     listing: Effect.fn("Harness.listing")(function* (id) {
       const definition = harnesses.find(id)
       const known = latest.get(id)

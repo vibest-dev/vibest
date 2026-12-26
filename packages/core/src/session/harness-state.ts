@@ -1,6 +1,7 @@
 import { Command } from "@vibest/schema/command"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { type InboxRow, Session } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionModel } from "@vibest/schema/session-model"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Equal, Layer } from "effect"
@@ -29,18 +30,26 @@ export const commandIn = ({ commands }: Facts, { sender, text }: Pick<InboxRow, 
 const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const reactor = yield* Reactor.make
-  const states = new Map<string, { readonly process: number; readonly facts: Facts }>()
+  const running = new Map<string, number>()
+  const states = new Map<string, Facts>()
 
-  const of = (id: string) => states.get(id)?.facts ?? UNKNOWN
+  const keyOf = (id: string, process: number | undefined) => `${id}:${process}`
+
+  const of = (id: string) => states.get(keyOf(id, running.get(id))) ?? UNKNOWN
 
   const merge = Effect.fn("HarnessStates.merge")(function* (
     sessionId: Session.Id,
     process: number,
     change: Partial<Facts>,
+    current: boolean,
   ) {
     const before = of(sessionId)
-    const now = { ...(states.get(sessionId)?.process === process ? before : UNKNOWN), ...change }
-    states.set(sessionId, { process, facts: now })
+    const key = keyOf(sessionId, process)
+    const now = { ...(states.get(key) ?? UNKNOWN), ...change }
+    states.set(key, now)
+
+    if (!current && running.get(sessionId) !== process) return
+    running.set(sessionId, process)
 
     if (now.model !== undefined && !Equal.equals(before.model, now.model))
       yield* bus.publish(Session.Event.ModelSelected, { sessionId, model: now.model })
@@ -53,8 +62,13 @@ const make = Effect.gen(function* () {
 
   yield* reactor.on([ProcessEvent.Ended], ({ data }) =>
     Effect.sync(() => {
-      if (states.get(data.sessionId)?.process === data.processId) states.delete(data.sessionId)
+      states.delete(keyOf(data.sessionId, data.processId))
+
+      if (running.get(data.sessionId) === data.processId) running.delete(data.sessionId)
     }),
+  )
+  yield* reactor.on([SessionEvent.HandedOff], ({ data }) =>
+    data.processId === undefined ? Effect.void : merge(Session.Id.make(data.sessionId), data.processId, {}, true),
   )
 
   return { of, merge }

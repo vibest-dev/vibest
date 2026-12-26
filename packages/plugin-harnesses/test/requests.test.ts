@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { textFiles } from "@vibest/core/fakes/files"
 import type { Harness } from "@vibest/plugin/builtin"
 import type { Form } from "@vibest/schema/form"
 import type { Permission } from "@vibest/schema/permission"
-import type { Schema } from "effect"
+import { Effect, type Schema } from "effect"
 
-import { claudeRequest } from "../src/claude-request.ts"
+import { claudeRequest, claudeRequests } from "../src/claude-request.ts"
 import { opencodeRequest } from "../src/opencode-request.ts"
 import { piRequest } from "../src/pi-request.ts"
 
@@ -57,10 +58,15 @@ describe("Claude's requests", () => {
     assert.deepStrictEqual(given("reject", "Use bun"), decided({ behavior: "deny", message: "Use bun" }))
   })
 
-  it("a tool without a kind of its own is named as Claude names it", () => {
+  it("a tool without a kind of its own is named as Claude names it, and its title names it before what it is about", () => {
     const { permission } = permissionOf(claudeAsks("mcp__db__drop", { table: "users" }))
     assert.strictEqual(permission.action, "mcp__db__drop")
+    assert.strictEqual(permission.title, "db: drop")
     assert.isNull(permission.always)
+
+    const search = permissionOf(claudeAsks("mcp__github__search_issues", { query: "live text" }))
+    assert.strictEqual(search.permission.title, "github: search issues · live text")
+    assert.strictEqual(search.subject, "live text", "a notice names the tool itself")
   })
 
   it("an edit to allow shows its patch", () => {
@@ -74,6 +80,52 @@ describe("Claude's requests", () => {
       detail: "--- /work/a.ts\n+++ /work/a.ts\n@@ -1,1 +1,1 @@\n-one\n+two",
     })
   })
+
+  it.effect(
+    "a file to write is compared with the one on the disk; the text alone is shown when that one cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const disk = new Map([
+          ["/work/old.txt", "one\ntwo\nthree\n"],
+          ["/work/picture.png", "\0PNG"],
+          ["/work/large.txt", "x".repeat(2 * 1024 * 1024)],
+          ["/work/long.txt", "x\n".repeat(3000)],
+        ])
+
+        const ask = claudeRequests({
+          ...textFiles((file) => disk.get(file)),
+          readFileString: (file) => Effect.sync(() => disk.get(file) ?? ""),
+        })
+
+        const written = (file_path: string, content: string, more: Schema.JsonObject = {}) =>
+          Effect.map(
+            ask({
+              hook_event_name: "PermissionRequest",
+              tool_name: "Write",
+              tool_input: { file_path, content, ...more },
+            }),
+            (request) => permissionOf(request).permission.detail,
+          )
+
+        assert.strictEqual(
+          yield* written("/work/old.txt", "one\n2\nthree\n"),
+          "--- /work/old.txt\n+++ /work/old.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three",
+        )
+        assert.strictEqual(
+          yield* written("/work/old.txt", ""),
+          "--- /work/old.txt\n+++ /work/old.txt\n@@ -1,3 +0,0 @@\n-one\n-two\n-three",
+        )
+        assert.strictEqual(
+          yield* written("/work/new.txt", "one\ntwo\n"),
+          "--- /work/new.txt\n+++ /work/new.txt\n@@ -0,0 +1,2 @@\n+one\n+two",
+        )
+
+        for (const name of ["/work/picture.png", "/work/large.txt", "old.txt"])
+          assert.strictEqual(yield* written(name, "one\n"), "one\n", name)
+        assert.strictEqual(yield* written("/work/long.txt", "y\n".repeat(3000)), "y\n".repeat(3000))
+        assert.include(yield* written("/work/old.txt", "one\n", { mode: "append" }), '"mode": "append"')
+      }),
+  )
 
   it("a card says what else a yes allows, and shows the whole input when the short form cannot say it", () => {
     const shown = (toolName: string, input: Schema.JsonObject) => {
