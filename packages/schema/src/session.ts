@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 
-import { Chat } from "./chat.ts"
 import { Environment, EnvironmentNote } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
+import { HarnessState } from "./harness-state.ts"
 import { ProjectId, RequestId } from "./id.ts"
 import { Routing } from "./plugin.ts"
 import { Id, Ref, Selector } from "./session-id.ts"
@@ -116,7 +116,9 @@ export const Event = {
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
   TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
   RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
-  ChatChanged: ephemeral({ type: "session.chat.changed", schema: { sessionId: Id } }),
+  ModelChanged: ephemeral({ type: "session.model.changed", schema: { sessionId: Id } }),
+  ContextChanged: ephemeral({ type: "session.context.changed", schema: { sessionId: Id } }),
+  CommandChanged: ephemeral({ type: "session.command.changed", schema: { sessionId: Id } }),
 }
 
 export const ExecutionState = Schema.Literals([
@@ -235,6 +237,9 @@ export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
+  command: Schema.optionalKey(Schema.Struct({ name: Schema.String, args: Schema.String })).annotate({
+    description: "The message is this command of the harness: run it in place of giving the model the content",
+  }),
 })
 
 export type Taken = typeof Taken.Type
@@ -244,9 +249,7 @@ export const Accepted = Schema.Struct({ executionId: Schema.Number })
 export const InboxSignal = Schema.Union([
   Schema.Struct({
     type: Schema.tag("wake"),
-    controls: Schema.optionalKey(Schema.Array(Chat.Order)).annotate({
-      description: "What the person changed in the chat, to do before the next take",
-    }),
+    switchModel: Schema.optionalKey(HarnessState.SwitchModel),
   }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
@@ -266,7 +269,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
-  controls: Schema.optionalKey(Schema.Array(Chat.Order)),
+  switchModel: Schema.optionalKey(HarnessState.SwitchModel),
 })
 
 export type HarnessId = string
@@ -718,11 +721,11 @@ export class FilesTooLarge extends GuidedError<FilesTooLarge>()(
   }),
 ) {}
 
-export const TakenBack = Schema.Struct({ text: Schema.String, files: Schema.Array(Attachment) }).annotate({
-  identifier: "SessionTakenBack",
+export const InboxCancelled = Schema.Struct({ text: Schema.String, files: Schema.Array(Attachment) }).annotate({
+  identifier: "SessionInboxCancelled",
 })
 
-export type TakenBack = typeof TakenBack.Type
+export type InboxCancelled = typeof InboxCancelled.Type
 
 export class MessageNotWaiting extends GuidedError<MessageNotWaiting>()(
   "MessageNotWaiting",
