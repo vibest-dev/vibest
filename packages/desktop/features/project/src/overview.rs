@@ -13,9 +13,10 @@ use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::groups::ProjectMember;
-use vibest_state::model::{HERE, is_disconnected};
+use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
@@ -167,7 +168,18 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         (true, detail) => format!("disconnected · {detail}"),
         (false, detail) => detail.to_string(),
     };
-    let title = text(item.title.as_str()).font(BODY).wrap().w_full();
+    let title = match &item.session {
+        // The heading says already that it waits; this says who.
+        Some(waiting) if item.kind == FocusKind::Session && failure(waiting).is_none() => {
+            format!(
+                "{} · {}",
+                harness_label(&waiting.session.harness),
+                waiting.session.title
+            )
+        }
+        _ => item.title.clone(),
+    };
+    let title = text(title).font(BODY).wrap().w_full();
     let detail = (!detail.is_empty()).then(|| text(detail).font(META).color(p.dim).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))

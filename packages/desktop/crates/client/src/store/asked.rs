@@ -70,7 +70,7 @@ impl Store {
                     let has_changed: Box<dyn Fn(&str) -> bool + Send> = match news.recv().await {
                         Ok(News::Asked(of)) => Box::new(move |pane| pane == of),
                         Ok(News::Connected(on)) => Box::new(move |pane| environment_of(pane) == Some(on.as_str())),
-                        Ok(News::Said(_)) => continue,
+                        Ok(News::Said(_) | News::Runs(_)) => continue,
                         Err(RecvError::Lagged(_)) => Box::new(|_| true),
                         Err(RecvError::Closed) => return,
                     };

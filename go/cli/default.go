@@ -28,7 +28,7 @@ func defaultCommand() *Command {
 			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultVibestAgent. While that is not set, an interactive terminal asks each time, with coordinator preselected; without a terminal the session runs as general. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
-			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
+			{ID: "runtime", Long: "runtime", Help: "Override the detected terminal runtime. If none is available, an interactive start offers to install herdr-core and shows the installer's output only on failure. Without a terminal, pass a runtime if none is detected or saved", ValueName: "runtime"},
 			{ID: "prompt", Help: "The first prompt of the new session, which starts working on it right away; with --continue or --resume, a message to the reopened session. Literal text, or - for stdin", ValueName: "prompt", Last: true},
 		},
 		Run:    defaultEntry,

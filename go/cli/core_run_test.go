@@ -81,14 +81,16 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	h := newHarness(t, false)
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
-	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","environmentId":"`+peerEnvironmentID+`","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
+	server := spawnScriptedServer(t, h.sock, ok200(localEnvironments), ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","environmentId":"`+peerEnvironmentID+`","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
 	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree-base origin/main --worktree ses_dir --split ses_pane --runtime hc --environment "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
-	args = append(args, "--from", firstRef, "--from", secondRef, "--to", secondRef, "--with", firstRef)
+	args = append(args, "--from", firstSessionID, "--from", secondSessionID, "--to", secondSessionID, "--with", firstSessionID)
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"environmentId\":\""+peerEnvironmentID+"\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"environmentId\":\""+peerEnvironmentID+"\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 5 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
+	reqs = reqs[1:]
+	secondHere := strings.Replace(secondRef, peerEnvironmentID, localEnvironmentID, 1)
 	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" || reqs[1].Headers[sock.HeaderEnvironmentID] != "" || reqs[3].Headers[sock.HeaderEnvironmentID] != "" {
 		t.Errorf("%+v", reqs)
 	}
@@ -107,8 +109,8 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	for key, want := range map[string]string{
 		"env":   `{"BAZ":"a=b","K":"V"}`,
 		"files": `[{"name":"spec.bin","content":"` + base64.StdEncoding.EncodeToString([]byte("\x00abc\xff")) + `"},{"name":"b.txt","content":"` + base64.StdEncoding.EncodeToString([]byte("second")) + `"}]`,
-		"from":  `[` + firstRef + `,` + secondRef + `]`,
-		"to":    `[` + secondRef + `]`,
+		"from":  `[` + firstRef + `,` + secondHere + `]`,
+		"to":    `[` + secondHere + `]`,
 		"with":  `[` + firstRef + `]`,
 	} {
 		if got, _ := json.Marshal(first[key]); !sameJSON(t, string(got), want) {
