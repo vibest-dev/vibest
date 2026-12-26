@@ -1,0 +1,175 @@
+packages/desktop/crates/state/src/focus.rs
+  s_cac2e2437fe935::t_45b771459ebed2 370
+  s_cac2e2437fe935::t_bb4c9494b48bbe 367-369
+  s_cac2e2437fe935::t_c0ccb462fe06a6 371-373
+packages/desktop/crates/client/src/alerts.rs
+  s_cac2e2437fe935::t_0615b3c9c3ffbb 34
+  s_cac2e2437fe935::t_871c8ec6091bf8 35
+docs/features/desktop.md
+  s_cac2e2437fe935::t_1ec3181967b0ff 28,78-79,143-148,152-160,164-165
+docs/features/harnesses.md
+  s_cac2e2437fe935::t_2a53704b9da74a 19-20
+docs/features/server.md
+  s_cac2e2437fe935::t_2e142fe59f6a7a 127-128
+docs/features/sessions.md
+  s_cac2e2437fe935::t_8981c00d043ac9 69-75,86-88,100,432-436
+docs/features/update.md
+  s_cac2e2437fe935::t_b8a13ccec0b185 53-54
+go/api/types.gen.go
+  s_cac2e2437fe935::t_116ed0b6419348 9948-9960,9976
+go/cli/endpoint.go
+  s_cac2e2437fe935::t_81746850a33f27 148-150,452-456
+go/cli/endpoints.gen.go
+  s_cac2e2437fe935::t_0406cc4e7eeae9 69
+go/cli/output_test.go
+  s_cac2e2437fe935::t_0189495d6d39c6 104-106
+go/cli/short.go
+  s_cac2e2437fe935::t_46fbde6b54052e 1-69
+go/cli/short_test.go
+  s_cac2e2437fe935::t_a0d11fc349de01 1-73
+go/cli/testdata/argv_parity.jsonl
+  s_cac2e2437fe935::t_783d1a26ebf2b2 659,690,796,798,800,802
+packages/cli/test/integration/server/machines-remote.test.ts
+  s_cac2e2437fe935::t_1a5b8044d09cbc 818-852
+packages/cli/test/integration/server/session-requests.test.ts
+  s_cac2e2437fe935::t_030595f86b9497 3,6,10,156-195
+packages/cli/test/integration/server/session-steer.test.ts
+  s_cac2e2437fe935::t_4fa54cb5804763 5,50,52
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_cac2e2437fe935::t_cf42a311278266 225,227-230,264,267,292,466
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_cac2e2437fe935::t_46c9ea0366fe8c 263
+packages/core/src/environment/link.ts
+  s_cac2e2437fe935::t_273ba4296fe07c 45,128
+packages/core/src/environment/remote.ts
+  s_cac2e2437fe935::t_4902f204f6ea4e 23,193,227
+packages/core/src/harness.ts
+  s_cac2e2437fe935::t_86447a30bf1390 95,167,182-189,215,222,467-469,471
+packages/core/src/project/archive.ts
+  s_cac2e2437fe935::t_ec0e3454cec482 43
+packages/core/src/session/executions.ts
+  s_cac2e2437fe935::t_eac3af409cf324 184
+packages/core/src/session/reconcile.ts
+  s_cac2e2437fe935::t_a4267ef290afbe 3,6,30,37,47-67,83-84,100,105-119,193,211-214,314,324,336,441,444
+packages/core/src/session/store.ts
+  s_cac2e2437fe935::t_b6d35f591af2ff 73-78,339,348
+packages/core/test/execution-lifecycle.test.ts
+  s_cac2e2437fe935::t_40480bce7e4b59 84-96
+packages/core/test/harness-catalog.test.ts
+  s_cac2e2437fe935::t_614dc8eeb05c45 7-15,86,88,90-92,137,148,151-164,169-171,173-180,186-216
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_cac2e2437fe935::t_e2825a7b76b5f7 41-42,69-71,84,144,186-197
+packages/desktop/crates/api/src/client/automation.rs
+  s_cac2e2437fe935::t_680a49b58fdd0f 6,18-25
+packages/desktop/crates/api/src/client/session.rs
+  s_cac2e2437fe935::t_315d1feb845818 25-30
+packages/desktop/crates/client/src/github.rs
+  s_cac2e2437fe935::t_b938d1a1551f21 5-7,32,93,98
+packages/desktop/crates/client/src/lib.rs
+  s_cac2e2437fe935::t_5a45b2831d5b52 23
+packages/desktop/crates/client/src/model.rs
+  s_cac2e2437fe935::t_5048747c67c80c 6,21,24,27-28,30-33,35-36
+packages/desktop/crates/client/src/pulls_page.rs
+  s_cac2e2437fe935::t_be12dd38374580 11,132-133,409,493
+packages/desktop/crates/client/src/store/asked.rs
+  s_cac2e2437fe935::t_a917b948ec9376 1-91
+packages/desktop/crates/client/src/store/chat.rs
+  s_cac2e2437fe935::t_ee94170f30d4ae 55,264
+packages/desktop/crates/client/src/store/go_on.rs
+  s_cac2e2437fe935::t_68137cfe4cdaf1 1-68
+packages/desktop/crates/client/src/store/mod.rs
+  s_cac2e2437fe935::t_372e3d5d51f295 11,14,200-201,209-210,272,277,425,440,621
+packages/desktop/crates/client/src/store/needs.rs
+  s_cac2e2437fe935::t_6921a8ae8a9cee 3,5,9,23-34
+packages/desktop/crates/client/tests/live.rs
+  s_cac2e2437fe935::t_83e673dfc67094 106-109
+packages/desktop/crates/state/src/asked.rs
+  s_cac2e2437fe935::t_5576704bda473b 1-86
+packages/desktop/crates/state/src/finish.rs
+  s_cac2e2437fe935::t_f0987e530a42cd 8,11-12,257,284-286,293-337
+packages/desktop/crates/state/src/handoff.rs
+  s_cac2e2437fe935::t_54b561973ce048 1,4-9,64-68,79-82,94-156
+packages/desktop/crates/state/src/lib.rs
+  s_cac2e2437fe935::t_384a1da14f4489 13
+packages/desktop/crates/state/tests/finish.rs
+  s_cac2e2437fe935::t_40099010a60f77 4,6-7,283-287,291-319
+packages/desktop/crates/state/tests/logic/status.rs
+  s_cac2e2437fe935::t_bdf56f61dc7ba1 2,4-5,114-172
+packages/desktop/crates/state/tests/waiting.rs
+  s_cac2e2437fe935::t_9ad6b4fda434de 1-129
+packages/desktop/crates/ui/src/recovery.rs
+  s_cac2e2437fe935::t_a384b4e194735d 4,8,12-13,15-23,25-38,40,44-49,55
+packages/desktop/features/alerts/scripts/asks-again.json
+  s_cac2e2437fe935::t_6b183236669202 64-68
+packages/desktop/features/alerts/src/tests.rs
+  s_cac2e2437fe935::t_6e2269067725a8 87-108
+packages/desktop/features/chat/src/line.rs
+  s_cac2e2437fe935::t_af1add341c9912 87
+packages/desktop/features/hub/scripts/attention-form-filled.json
+  s_cac2e2437fe935::t_0816aff17230af 218,222-226,231,236,241,246,251,256,261,266,271,276,281,286
+packages/desktop/features/hub/scripts/attention-form-sent.json
+  s_cac2e2437fe935::t_5e1581e25280e4 4-31,246,250-254,259,264,271,276,286,291,296,301,311,316,326-330,336-337
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_cac2e2437fe935::t_7d65ea8d90fe44 1-141
+packages/desktop/features/hub/scripts/attention-to-its-session.json
+  s_cac2e2437fe935::t_c1f423701db897 218-222
+packages/desktop/features/hub/src/attention.rs
+  s_cac2e2437fe935::t_a5967ea9f0781c 5-6,19-20,23-26,71,149,152-153,156-163,200-211,280-282,291-292,345-348,352,369,372-373,377-387,394,404-408,412,463,477-480,482-518,582,585,598,608-612,614
+packages/desktop/features/hub/src/attention/tests.rs
+  s_cac2e2437fe935::t_680f85f61d30a5 79-83,148-152
+packages/desktop/features/project/scripts/agent-goes-on-at-the-reset.json
+  s_cac2e2437fe935::t_cdda6fe6853bb4 1-176
+packages/desktop/features/project/scripts/overview-goes-on-taken-back.json
+  s_cac2e2437fe935::t_eddfe14e937bac 1-152
+packages/desktop/features/project/src/agents.rs
+  s_cac2e2437fe935::t_6bb00692c598c5 208
+packages/desktop/features/project/src/overview.rs
+  s_cac2e2437fe935::t_7257175da16243 11,51,162,194
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_cac2e2437fe935::t_1946635d075bf0 1-129
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_cac2e2437fe935::t_65d25078174e92 1-129
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_cac2e2437fe935::t_eefae799232855 1-98
+packages/desktop/features/pulls/src/next.rs
+  s_cac2e2437fe935::t_20d37e5eea4214 8,12,18,29,34-56,76-78,83-92
+packages/desktop/features/sidebar/src/lib.rs
+  s_cac2e2437fe935::t_aec12bd33ac8a1 156-161
+packages/harness-agy/README.md
+  s_cac2e2437fe935::t_30c03c575e24af 28-29
+packages/protocol/openapi.json
+  s_cac2e2437fe935::t_6a8479742723e0 2458-2469,2696-2698,2706-2708
+packages/protocol/src/groups/session.ts
+  s_cac2e2437fe935::t_4b91a2a55e421e 80,91,100-102
+packages/server/src/environment/line.ts
+  s_cac2e2437fe935::t_5ea6434f5a31bd 293
+packages/server/src/handlers/issue.ts
+  s_cac2e2437fe935::t_978952ca6e98fa 56
+packages/server/src/handlers/session.ts
+  s_cac2e2437fe935::t_d10f9537962683 202,210-212
+packages/server/src/listing.ts
+  s_cac2e2437fe935::t_34b10b57f7e46f 13,95-96,212
+skills/delegate/SKILL.md
+  s_cac2e2437fe935::t_92581aba1eee36 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "cbba903dc83ad7dbf203442dee3076cef5fd069e",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0615b3c9c3ffbb": 3,
+    "t_45b771459ebed2": 3,
+    "t_89ccaf1232a40e": 3
+  }
+}
