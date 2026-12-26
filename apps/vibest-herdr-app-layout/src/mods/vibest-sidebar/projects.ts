@@ -5,7 +5,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
-import { confirmStop } from "../../shared/context-menu.ts"
+import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
@@ -162,6 +162,8 @@ export class Projects implements ProjectsUi {
     }
 
     if (name === "confirm-stop") return confirmStop(this.cx)
+
+    if (name === "confirm-session-archive") return confirmSessionArchive(this.cx)
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 

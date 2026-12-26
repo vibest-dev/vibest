@@ -91,7 +91,7 @@ describe("vibest-context-menu items", () => {
       spaceTabCount: 0,
     })
 
-    expect(labels(topLevel)).toEqual(["Copy session ID", "---", "Stop session"])
+    expect(labels(topLevel)).toEqual(["Copy session ID", "---", "Stop session", "Archive"])
 
     const stopped = topbarTabContextItems({
       tab: {
@@ -106,7 +106,7 @@ describe("vibest-context-menu items", () => {
       spaceTabCount: 0,
     })
 
-    expect(labels(stopped)).toEqual(["Copy session ID", "---", "Close tab"])
+    expect(labels(stopped)).toEqual(["Copy session ID", "---", "Archive", "Close tab"])
 
     const subagent = topbarTabContextItems({
       tab: {
@@ -121,7 +121,7 @@ describe("vibest-context-menu items", () => {
       spaceTabCount: 0,
     })
 
-    expect(labels(subagent)).toEqual(["Copy session ID", "---", "Stop session", "Close tab"])
+    expect(labels(subagent)).toEqual(["Copy session ID", "---", "Stop session", "Archive", "Close tab"])
   })
 
   it("builds space tab and start tab menu items", () => {
