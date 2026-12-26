@@ -16,9 +16,15 @@ pub enum TranscriptQuery {
 }
 
 impl Client {
-    /// Sessions of every project.
+    /// Running sessions of every project.
     pub async fn session_list(&self, target: &Target) -> Result<Vec<SessionInfo>, Error> {
         self.list("/api/session", &[("allProjects", "true")], target).await
+    }
+
+    /// Includes stopped and archived sessions as well as the running ones.
+    pub async fn session_history(&self, target: &Target) -> Result<Vec<SessionInfo>, Error> {
+        self.list("/api/session", &[("allProjects", "true"), ("stopped", "true")], target)
+            .await
     }
 
     pub async fn session_status(&self, target: &Target) -> Result<SessionStatuses, Error> {
@@ -82,6 +88,16 @@ impl Client {
     /// Starts a session of the target's project in a terminal, or opens one again there.
     pub async fn session_launch(&self, target: &Target, input: &EntryLaunchInput) -> Result<EntryLaunched, Error> {
         self.post("/api/session/launch".into(), target, Some(input)).await
+    }
+
+    pub async fn session_handoff(
+        &self,
+        target: &Target,
+        session_id: &str,
+        input: &SessionHandoffInput,
+    ) -> Result<SessionAck, Error> {
+        let path = format!("/api/session/{}/handoff", encode(session_id));
+        self.post(path, target, Some(input)).await
     }
 
     pub async fn session_send(

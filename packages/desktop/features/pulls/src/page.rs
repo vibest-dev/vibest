@@ -5,7 +5,6 @@
 
 use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
-use rune_kit::diff::DiffView;
 use rune_kit::{Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
@@ -15,7 +14,7 @@ use vibest_kernel::App;
 use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
-use vibest_ui::changed::{code_font, line_count_words, line_counts, pull_icon};
+use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill, themed};
@@ -26,7 +25,7 @@ use vibest_ui::style::{
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, card, next, with_page};
+use crate::{PULLS, ROW, next, with_page};
 
 const SECTION_ROW: &str = "pull-sections";
 /// Whose counts go when the row is too narrow, the first ones first. How the checks stand is said the longest.
@@ -195,7 +194,7 @@ fn tabs(cx: &Cx<App>, detail: Option<&PullDetail>, shown: Section, p: &Palette) 
             });
         let tab = if is_on { tab.fill(p.hover) } else { tab };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
-            true => tab.on_hover_change(card::hover),
+            true => vibest_ui::hover::trigger(tab, section_key(section), 0.3, 0.3),
             false => tab,
         }
     });
@@ -214,12 +213,16 @@ fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p
     let number = pull.tab.number;
     if page.section == Section::Changes && !app[&PULLS].diff.files().is_empty() {
         let settings = app[&FILES].settings();
-        let diff = DiffView::new(|app: &App| &app[&PULLS].diff, |app: &mut App| &mut app[&PULLS].diff)
-            .key(format!("pull-diff-{number}"))
-            .focusable(true)
-            .scroll_bar(true)
-            .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
-            .build(app, k);
+        let diff = diff_view(
+            app,
+            k,
+            |app| &app[&PULLS].diff,
+            |app| &mut app[&PULLS].diff,
+            |view| {
+                view.key(format!("pull-diff-{number}"))
+                    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+            },
+        );
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {

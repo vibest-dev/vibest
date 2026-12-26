@@ -55,12 +55,6 @@
       "wait_s": 2
     },
     {
-      "t": 2.6,
-      "type": "tap",
-      "key": "prs-group-Open",
-      "wait_s": 2
-    },
-    {
       "t": 3.1,
       "type": "tap",
       "key": "pull-https://github.com/me/shop/pull/14",
