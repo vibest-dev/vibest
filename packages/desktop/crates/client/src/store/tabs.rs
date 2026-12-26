@@ -145,7 +145,9 @@ impl Store {
         let Some(target) = self.row_of(&to.project, &to.pane).map(str::to_owned) else {
             return;
         };
-        if let Some(session) = self.session_at(pane).cloned() {
+        if self.row_of(&to.project, pane).is_none()
+            && let Some(session) = self.session_at(pane).cloned()
+        {
             self.open_session(session.environment_id(), session.id());
         }
         if let Some(tab) = self
