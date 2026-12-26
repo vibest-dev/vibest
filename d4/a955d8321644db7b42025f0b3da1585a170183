@@ -1,0 +1,185 @@
+go/api/types.gen.go
+  s_cac2e2437fe935::t_095291e1e06ba5 9947-9959,9975
+packages/core/src/session/store.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 80-85,346,355
+skills/delegate/SKILL.md
+  s_cac2e2437fe935::t_095291e1e06ba5 75
+packages/core/test/harness-catalog.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 7-15,86,88,90-92,137,148,151-164,169-171,173-180,186-215
+  s_cac2e2437fe935::t_28a6d4123c47d8 216
+packages/desktop/features/sidebar/src/lib.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 156-161
+packages/core/src/environment/remote.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 23,193,227
+packages/core/src/session/executions.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 184
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-129
+docs/features/desktop.md
+  s_cac2e2437fe935::t_095291e1e06ba5 28,75-76,140-145,149-157,161-162
+packages/cli/test/integration/server/machines-remote.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 818-852
+packages/cli/test/integration/server/session-steer.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 5,50,52
+packages/core/src/harness.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 95,167,182-189,215,222,467-469,471
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 41-42,69-71,84,144,186-195
+  s_cac2e2437fe935::t_95f24e847f9f1c 196-197
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-98
+packages/server/src/environment/line.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 293
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-141
+packages/desktop/features/project/scripts/agent-goes-on-at-the-reset.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-176
+packages/desktop/features/hub/src/attention.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 5-6,19-20,23-26,71,149,152-153,156-163,200-211,280-282,291-292,345-348,352,369,372-373,377-387,394,404-408,412,463,477-480,482-518,582,585,598,608-612,614
+docs/features/update.md
+  s_cac2e2437fe935::t_095291e1e06ba5 53-54
+packages/cli/test/integration/server/session-requests.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 3,6,10,156-192
+  s_cac2e2437fe935::t_c2f61102f69fdc 193-195
+packages/desktop/crates/state/src/focus.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 329-378
+docs/features/harnesses.md
+  s_cac2e2437fe935::t_095291e1e06ba5 19-20
+packages/desktop/crates/state/src/handoff.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 1,4-9,63-67,78-81,93-154
+  s_cac2e2437fe935::t_8488eade410dcc 155
+packages/desktop/features/chat/src/line.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 87
+packages/server/src/handlers/issue.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 56
+packages/core/src/project/archive.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 43
+packages/desktop/crates/client/src/alerts.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 12,26-28,34-35,38-40,45-47
+  s_cac2e2437fe935::t_58ebb3b5fec361 48-49
+packages/desktop/crates/state/src/lib.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 13
+packages/desktop/crates/state/tests/waiting.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 1-129
+docs/features/server.md
+  s_cac2e2437fe935::t_095291e1e06ba5 127-128
+packages/desktop/features/alerts/src/tests.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 88-108
+  s_cac2e2437fe935::t_6a98dbf621cef2 87
+packages/desktop/features/hub/scripts/attention-to-its-session.json
+  s_cac2e2437fe935::t_095291e1e06ba5 218-222
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 263
+packages/desktop/crates/client/src/store/asked.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 1-91
+packages/desktop/features/alerts/scripts/asks-again.json
+  s_cac2e2437fe935::t_095291e1e06ba5 64-68
+packages/protocol/src/groups/session.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 80,91,100-101
+  s_cac2e2437fe935::t_ff9e121a23a951 102
+packages/desktop/features/hub/scripts/attention-form-sent.json
+  s_cac2e2437fe935::t_095291e1e06ba5 4-31,246,250-254,259,264,271,276,286,291,296,301,311,316,326-330,336-337
+packages/desktop/crates/client/src/github.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 5-7,32,93,98
+packages/desktop/crates/client/src/model.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 6,21,24,27-28,30-33,35-36
+packages/desktop/crates/client/src/store/needs.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 3,5,9,23-34
+packages/core/src/session/reconcile.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 3,6,30,37,47-67,83-84,100,105-119,193,211-214,314,324,336,441,444
+packages/desktop/features/pulls/src/next.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 8,12,18,29,34-56,76-78,83-92
+packages/desktop/crates/api/src/client/session.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 25-30
+packages/desktop/crates/client/tests/live.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 106-109
+packages/desktop/crates/client/src/store/go_on.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 1-68
+packages/core/src/environment/link.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 45,128
+packages/core/test/execution-lifecycle.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 84-96
+go/cli/short.go
+  s_cac2e2437fe935::t_095291e1e06ba5 1-69
+go/cli/endpoints.gen.go
+  s_cac2e2437fe935::t_095291e1e06ba5 69
+packages/desktop/crates/client/src/lib.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 23
+packages/desktop/crates/state/src/asked.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 1-86
+go/cli/short_test.go
+  s_cac2e2437fe935::t_095291e1e06ba5 1-73
+go/cli/endpoint.go
+  s_cac2e2437fe935::t_095291e1e06ba5 148-150,452-456
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 225,227-230,264,267,292,466
+packages/desktop/crates/state/src/finish.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 8,11-12,257,284-286,293-336
+  s_cac2e2437fe935::t_ecbc5f573af21e 337
+packages/desktop/features/hub/src/attention/tests.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 79-83,148-152
+packages/desktop/features/project/src/overview.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 11,51,162,194
+packages/harness-agy/README.md
+  s_cac2e2437fe935::t_095291e1e06ba5 28-29
+packages/protocol/openapi.json
+  s_cac2e2437fe935::t_095291e1e06ba5 2459-2469,2696-2698,2706-2708
+  s_cac2e2437fe935::t_86260d2b43636a 2458
+packages/desktop/crates/client/src/store/mod.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 11,14,200-201,209-210,272,277,425,440,619
+packages/desktop/features/project/src/agents.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 208
+packages/desktop/features/hub/scripts/attention-form-filled.json
+  s_cac2e2437fe935::t_095291e1e06ba5 218,222-226,231,236,241,246,251,256,261,266,271,276,281,286
+packages/server/src/listing.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 13,95-96,212
+go/cli/output_test.go
+  s_cac2e2437fe935::t_095291e1e06ba5 104-106
+go/cli/testdata/argv_parity.jsonl
+  s_cac2e2437fe935::t_095291e1e06ba5 659,690,796,798,800,802
+packages/desktop/crates/state/tests/finish.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 4,6-7,283-287,291-317
+  s_cac2e2437fe935::t_d3a3b1c5a5242e 318-319
+packages/desktop/crates/client/src/pulls_page.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 11,132-133,409,493
+packages/desktop/crates/api/src/client/automation.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 6,18-23
+  s_cac2e2437fe935::t_2d71011d5e86b3 24-25
+packages/desktop/crates/client/src/store/chat.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 55,264
+packages/desktop/crates/ui/src/recovery.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 4,8,12-13,15-23,25-38,40,44-49,55
+packages/desktop/features/project/scripts/overview-goes-on-taken-back.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-152
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_cac2e2437fe935::t_095291e1e06ba5 1-129
+docs/features/sessions.md
+  s_cac2e2437fe935::t_095291e1e06ba5 69-75,86-88,100,431-434
+  s_cac2e2437fe935::t_9b5b70b0a9082c 435
+packages/server/src/handlers/session.ts
+  s_cac2e2437fe935::t_095291e1e06ba5 202,210-212
+packages/desktop/crates/state/tests/logic/status.rs
+  s_cac2e2437fe935::t_095291e1e06ba5 2,4-5,114-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d4a955d8321644db7b42025f0b3da1585a170183",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_095291e1e06ba5": 3,
+    "t_9a04e98f7891bb": 3,
+    "t_b2df92c8a0f454": 3,
+    "t_f01206ba358933": 3
+  }
+}
