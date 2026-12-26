@@ -82,7 +82,6 @@ export class IssueState {
     this.statusSearch.release()
     this.filterSearch.release()
     this.rename.release()
-    this.title.release()
     this.scroll.release()
 
     for (const scroll of this.columns.values()) scroll.release()
