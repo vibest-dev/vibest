@@ -12,14 +12,13 @@ use vibest_state::find::fit;
 
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{MENU_ITEM_HEIGHT, RADIUS_MD, TEXT_SM};
+use crate::style::{
+    COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_TOP, INPUT_HEIGHT, MENU_ITEM_HEIGHT, SPACING_1, SPACING_2,
+    TEXT_SM,
+};
 
-const WIDTH: f32 = 560.0;
-/// How far under the top of the window it is.
-const TOP: f32 = 70.0;
 /// The most of the list that shows at once.
 const HEIGHT: f32 = 400.0;
-const FIELD: f32 = 40.0;
 const LIST: &str = "choices";
 
 type Does = Box<dyn FnOnce(&mut App, &mut Tx)>;
@@ -175,7 +174,7 @@ impl Choosing {
             .placeholder(asks)
             .plain()
             .text_style(TEXT_SM)
-            .height(FIELD)
+            .height(INPUT_HEIGHT)
             .width(None)
             .leading_icon(&icons::SEARCH)
             .active_descendant(chosen.map(|(_, row)| format!("{LIST}-option-{}", row.id)))
@@ -183,16 +182,19 @@ impl Choosing {
             .on_change(|app: &mut App, _: &mut Tx| mark(app, 0))
             .autofocus()
             .build(k);
+        // Its icon stands over those of the rows.
+        let field = col().px(SPACING_1).py(SPACING_2).child(field.key("choices-field"));
         let list = PopupList::new(LIST, "")
             .label(asks)
             .max_height(HEIGHT)
-            .header(field.key("choices-field"))
+            .padding(SPACING_2)
+            .header(field)
             .items(items)
             .active(chosen.map(|(line, _)| *line))
             .on_active(point)
             .on_choose(|app: &mut App, id: &str, tx: &mut Tx| pick(app, id, tx))
             .build_list(&for_list(k));
-        col().w(WIDTH).on_key_preview(hear).child(list)
+        col().w(COMMAND_POPUP_WIDTH).on_key_preview(hear).child(list)
     }
 }
 
@@ -200,7 +202,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(open) = &app[&CHOOSING] else { return };
     let k = cx.kit();
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(&k, open.view(app, &k), RADIUS_MD).transition(Transition::none());
+    let list = popover::raised(&k, open.view(app, &k), COMMAND_POPUP_ROUNDED).transition(Transition::none());
     Dialog::new(open.choices.own)
         .open(true)
         .label(open.choices.asks)
@@ -208,7 +210,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .layer_box(
             col()
                 .items_center()
-                .pt(TOP)
+                .pt(DIALOG_POPUP_TOP)
                 .mount_whole()
                 .transition(Transition::none()),
         )

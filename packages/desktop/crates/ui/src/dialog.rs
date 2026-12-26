@@ -1,22 +1,83 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/confirm.rs at 1761c6f50; changed: drawn with
 //! the dialog of Rune's kit that has no look of its own, and the question is state.
 //!
-//! Questions the person answers before something is done.
+//! Dialogs, and the questions the person answers in one before something is done.
 
-use rune::{Cx, El, TextEdit, Transition, Tx, col, el, row, text};
-use rune_kit::headless::Dialog;
-use rune_kit::{Button, KitCx as _, TextInput, popover};
+use rune::{Color, Cx, El, TextEdit, TextStyle, Transition, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, TextInput, headless, popover};
 use vibest_kernel::{App, Slot};
 
 use crate::motion;
 use crate::parts::{danger, solid};
-use crate::style::{INLINE_GAP, RADIUS_MD, TEXT_BASE_SEMIBOLD, TEXT_SM};
+use crate::style::{
+    DIALOG_POPUP_PADDING, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_TITLE, DIALOG_POPUP_TOP, DIALOG_POPUP_WIDTH, INLINE_GAP,
+    SPACING_4, TEXT_SM,
+};
 use crate::theme::Palette;
 
-const WIDTH: f32 = 400.0;
-const PADDING: f32 = 16.0;
-/// How far under the top of the window a question is.
-const TOP: f32 = 70.0;
+/// What asks the person something over the window. Beside its own buttons it always has Cancel.
+pub struct Dialog<'a> {
+    /// Its key. That of Cancel is this one with `-no`.
+    pub key: &'static str,
+    pub title: &'a str,
+    /// A sentence under the title.
+    pub words: Option<&'a str>,
+    /// What stands between them and the buttons.
+    pub parts: Vec<El>,
+    /// The button that does what the dialog is for, unless its parts do.
+    pub yes: Option<El>,
+    /// Whether a press beside it leaves it open.
+    pub is_alert: bool,
+    /// What Cancel and Escape do.
+    pub close: fn(&mut App),
+}
+
+impl Dialog<'_> {
+    pub fn draw(self, k: &Kit, over: &mut Vec<El>) {
+        let p = k.ext::<Palette>();
+        let (key, close) = (self.key, self.close);
+        let line = |words: &str, style: TextStyle, tone: Color| text(words).font(style).color(tone).wrap().w_full();
+        let words = self.words.map(|words| line(words, TEXT_SM, p.muted_foreground));
+        let title = line(self.title, DIALOG_POPUP_TITLE, p.foreground);
+        let no = large("Cancel").variant(ButtonVariant::Ghost).on_press(close);
+        let no = no.build(k).key(format!("{key}-no"));
+        // The keyboard starts on a button when there is only this one.
+        let no = if self.yes.is_none() { no.autofocus() } else { no };
+        let buttons = row()
+            .w_full()
+            .justify_end()
+            .gap(INLINE_GAP)
+            .child(no)
+            .children(self.yes);
+        let sheet = col()
+            .w(DIALOG_POPUP_WIDTH)
+            .padding(DIALOG_POPUP_PADDING)
+            .gap(SPACING_4)
+            .child(col().w_full().gap(INLINE_GAP).child(title).children(words))
+            .children(self.parts)
+            .child(buttons.key(format!("{key}-buttons")));
+        let sheet = popover::raised(k, sheet, DIALOG_POPUP_ROUNDED)
+            .transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+        let dialog = match self.is_alert {
+            true => headless::Dialog::alert(key),
+            false => headless::Dialog::new(key),
+        };
+        dialog
+            .open(true)
+            .modal(true)
+            .label(self.title)
+            .scrim(el().fill(k.c.scrim).transition(motion::fade()))
+            .layer_box(col().items_center().pt(DIALOG_POPUP_TOP))
+            .on_close(close)
+            .content(sheet)
+            .build(over);
+    }
+}
+
+/// A button of a dialog, before its kind.
+pub fn large(label: &str) -> Button {
+    Button::new(label).control_size(ControlSize::Large)
+}
 
 type Answer = Box<dyn FnOnce(&mut App, String, &mut Tx)>;
 
@@ -27,14 +88,30 @@ pub(crate) struct Asked {
     /// The name being typed, in a question for one.
     name: Option<TextEdit>,
     yes: &'static str,
+    /// Whether that ends or deletes something.
+    ends: bool,
     answer: Answer,
 }
 
 pub(crate) static ASKED: Slot<Option<Asked>> = Slot::new();
 
-/// Asks before something that cannot be undone. `yes` names what happens then, such as "Stop"; Cancel and Escape do
+/// Asks before something is ended or deleted. `yes` names what happens then, such as "Stop"; Cancel and Escape do
 /// nothing.
 pub fn confirm(
+    app: &mut App,
+    title: impl Into<String>,
+    words: impl Into<String>,
+    yes: &'static str,
+    on_yes: impl FnOnce(&mut App, &mut Tx) + 'static,
+) {
+    ask_first(app, title, words, yes, on_yes);
+    if let Some(asked) = &mut app[&ASKED] {
+        asked.ends = true;
+    }
+}
+
+/// Asks before something else that is not easily undone, such as a merge.
+pub fn ask_first(
     app: &mut App,
     title: impl Into<String>,
     words: impl Into<String>,
@@ -46,6 +123,7 @@ pub fn confirm(
         text: Some(words.into()),
         name: None,
         yes,
+        ends: false,
         answer: Box::new(|app, _, tx| on_yes(app, tx)),
     });
 }
@@ -62,6 +140,7 @@ pub fn rename(
         text: None,
         name: Some(TextEdit::new(name)),
         yes: "Rename",
+        ends: false,
         answer: Box::new(on_name),
     });
 }
@@ -73,6 +152,7 @@ pub fn create(app: &mut App, title: impl Into<String>, on_name: impl FnOnce(&mut
         text: None,
         name: Some(TextEdit::default()),
         yes: "Create",
+        ends: false,
         answer: Box::new(|app, name, tx| {
             if !name.is_empty() {
                 on_name(app, name, tx);
@@ -96,19 +176,9 @@ fn cancel(app: &mut App) {
 pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(asked) = &app[&ASKED] else { return };
     let k = cx.kit();
-    let p = k.ext::<Palette>();
-    let words = asked.text.as_ref();
-    let words = words.map(|words| {
-        text(words.as_str())
-            .font(TEXT_SM)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full()
-    });
     let field = asked.name.as_ref().map(|name| {
         TextInput::new(name)
             .label(asked.title.as_str())
-            .large()
             .width(None)
             .on_edit_opt(|app: &mut App| app[&ASKED].as_mut()?.name.as_mut())
             .on_submit(answer)
@@ -117,49 +187,22 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .build(&k)
             .key("question-name")
     });
-    let yes = Button::new(asked.yes).control_size(rune_kit::ControlSize::Large);
+    let yes = large(asked.yes);
+    let yes = if asked.ends { danger(yes, &k) } else { solid(yes) };
+    let yes = yes.on_press(answer).build(&k);
     let yes = match asked.name {
-        Some(_) => solid(yes).on_press(answer).build(&k),
-        None => danger(yes, &k).on_press(answer).build(&k).default_button().autofocus(),
+        // Enter in the field answers too.
+        Some(_) => yes,
+        None => yes.default_button().autofocus(),
     };
-    let no = Button::new("Cancel")
-        .control_size(rune_kit::ControlSize::Large)
-        .on_press(cancel)
-        .build(&k);
-    let question = col()
-        .w(WIDTH)
-        .padding(PADDING)
-        .gap(PADDING)
-        .child(
-            col()
-                .gap(INLINE_GAP)
-                .child(
-                    text(asked.title.as_str())
-                        .font(TEXT_BASE_SEMIBOLD)
-                        .color(p.foreground)
-                        .wrap()
-                        .w_full(),
-                )
-                .children(words)
-                .children(field),
-        )
-        .child(
-            row()
-                .w_full()
-                .justify_end()
-                .gap(INLINE_GAP)
-                .child(no.key("question-no"))
-                .child(yes.key("question-yes")),
-        );
-    let question =
-        popover::raised(&k, question, RADIUS_MD).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
-    Dialog::alert("question")
-        .open(true)
-        .modal(true)
-        .label(asked.title.as_str())
-        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
-        .layer_box(col().items_center().pt(TOP))
-        .on_close(cancel)
-        .content(question)
-        .build(over);
+    let question = Dialog {
+        key: "question",
+        title: &asked.title,
+        words: asked.text.as_deref(),
+        parts: Vec::from_iter(field),
+        yes: Some(yes.key("question-yes")),
+        is_alert: true,
+        close: cancel,
+    };
+    question.draw(&k, over);
 }

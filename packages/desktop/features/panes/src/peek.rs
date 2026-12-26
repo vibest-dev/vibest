@@ -15,7 +15,9 @@ use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
-use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, RADIUS_LG, SECTION, SIZE_BAR, TEXT_SM};
+use vibest_ui::style::{
+    BAR_PAD, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -24,7 +26,6 @@ use crate::{PANES, contents, tabs};
 
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
-const HARNESS_TILE: f32 = 18.0;
 /// Two lines of a question.
 const QUESTION_HEIGHT: f32 = 44.0;
 
@@ -133,7 +134,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         });
     let sheet =
-        popover::raised(&k, sheet, RADIUS_LG).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+        popover::raised(&k, sheet, RADIUS_XL).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("peek")
         .open(true)
         .modal(true)
@@ -170,7 +171,7 @@ fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
         .key("peek-question")
         .w_full()
         .h(QUESTION_HEIGHT)
-        .px(2.0 * EDGE)
+        .px(EDGE)
         .gap(INLINE_GAP)
         .center_y()
         .child(words.grow(1.0).shrink().min_w(0.0))
@@ -288,7 +289,9 @@ fn bar(
         ring: p.popover,
         waits: false,
     });
-    let title = text(title).font(SECTION).color(p.foreground);
+    let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
+    let shut = icon_button(&icons::X, "Close", false).on_press(close);
+    let shut = shut.build(k).key("peek-close");
     // As high as a pane's bar, which would move the window.
     row()
         .w_full()
@@ -297,16 +300,10 @@ fn bar(
         .px(EDGE)
         .gap(INLINE_GAP)
         .center_y()
-        .child(apps::tile(runs, HARNESS_TILE, badge, k))
+        .child(apps::tile(runs, SIZE_TILE_SM, badge, k))
         .child(title.truncate().shrink().min_w(0.0))
         .children(status.and_then(|status| status_word(status, &p)))
         .children(back)
         .child(spacer())
-        .children(buttons)
-        .child(
-            icon_button(&icons::X, "Close", false)
-                .on_press(close)
-                .build(k)
-                .key("peek-close"),
-        )
+        .child(row().gap(INLINE_GAP_TIGHT).center_y().children(buttons).child(shut))
 }

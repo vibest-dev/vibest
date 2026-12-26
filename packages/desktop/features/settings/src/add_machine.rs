@@ -1,12 +1,10 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/machine.rs at aa0908a79; changed: Rune's
-//! elements, the dialog is drawn as crates/ui draws its questions, and what is asked is a job that a tick takes the answer
-//! of.
+//! elements, the dialog of crates/ui, and what is asked is a job that a tick takes the answer of.
 //!
 //! Adds a machine, by its SSH address or by an invite code from it.
 
-use rune::{Cx, El, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
-use rune_kit::headless::Dialog;
-use rune_kit::{Button, Callout, ControlSize, Field, Kit, KitCx as _, TextInput, popover};
+use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
+use rune_kit::{Callout, Field, Kit, KitCx as _, SegmentedControl, TextInput};
 use serde_json::json;
 use vibest_api::Error;
 use vibest_api::types::{EnvironmentAddInput, EnvironmentAdded};
@@ -14,23 +12,18 @@ use vibest_client::ssh_hosts::{self, Host};
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_ui::dialog::{Dialog, large};
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::motion;
-use vibest_ui::parts::{pill, solid};
-use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, RADIUS_MD, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{segmented, solid};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, LIST_ROW_TYPOGRAPHY, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::machines::command;
 
-const TITLE: &str = "Add a machine";
 /// The key of the field with the name.
 const NAME: &str = "machine-name";
-const WIDTH: f32 = 440.0;
-const PADDING: f32 = 16.0;
-/// How far under the top of the window it is.
-const TOP: f32 = 70.0;
-/// Five hosts and a half, so that more of them show.
-const HOSTS_HEIGHT: f32 = 160.0;
+/// Five hosts and a half, so that it shows when there are more.
+const HOSTS_HEIGHT: f32 = 5.5 * LIST_ROW_HEIGHT;
 
 /// What the fields ask for.
 #[derive(Clone, PartialEq)]
@@ -177,13 +170,13 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
     row()
         .key(format!("ssh-host-{name}"))
         .w_full()
+        .h(LIST_ROW_HEIGHT)
         .center_y()
-        .px(CARD_INSET_X)
-        .py(CARD_INSET_Y)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
-        .radius(RADIUS_MD)
+        .radius(LIST_ROW_ROUNDED)
         .hover_fill(p.accent)
-        .child(text(name.as_str()).font(TEXT_SM).color(p.foreground))
+        .child(text(name.as_str()).font(LIST_ROW_TYPOGRAPHY).color(p.foreground))
         .child(small(&at.unwrap_or_default()).truncate().grow(1.0).shrink().min_w(0.0))
         .children(is_added.then(|| small("Added")))
         .focusable(true)
@@ -198,22 +191,17 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
 
 /// The two fields, and how a machine is found: by an address or by a code.
 fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
-    let way = |name: &str, label: &str, by_code: bool| {
-        let is_on = form.by_code == by_code;
-        pill(label, is_on)
-            .pressed(is_on)
-            .on_press(move |app: &mut App| {
-                if let Some(form) = &mut app[&ADDING] {
-                    form.by_code = by_code;
-                }
-            })
-            .build(k)
-            .key(name)
-    };
-    let ways = row()
-        .gap(INLINE_GAP)
-        .child(way("add-by-ssh", "SSH address", false))
-        .child(way("add-by-code", "Invite code", true));
+    let ways = SegmentedControl::new(&["SSH address", "Invite code"], Some(usize::from(form.by_code)))
+        .key("add-by")
+        .segment_key(0, "add-by-ssh")
+        .segment_key(1, "add-by-code")
+        .label("Add by")
+        .fit()
+        .on_pick(|app: &mut App, at, _: &mut Tx| {
+            if let Some(form) = &mut app[&ADDING] {
+                form.by_code = at == 1;
+            }
+        });
     let name = TextInput::new(&form.name)
         .label("Name")
         .width(None)
@@ -225,7 +213,7 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
     let (label, hint) = match form.by_code {
         true => (
             "Invite code",
-            "Run `vibest environment invite` on the other machine and paste its code.",
+            "Run `vibest environment invite` there and paste its code.",
         ),
         false => (
             "SSH address",
@@ -240,7 +228,7 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
         .build(k)
         .key("machine-from");
     [
-        ways,
+        row().child(segmented(ways, k)),
         Field::new().label("Name").control(name).build(k),
         Field::new().label(label).suffix(hint).control(from).build(k),
     ]
@@ -277,37 +265,18 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .child(why.build(&k).key("machine-refused"))
             .children(help)
     });
-    let large = |label: &str| Button::new(label).control_size(ControlSize::Large);
-    let no = large("Cancel").on_press(close);
     let yes = solid(large("Add")).disabled(form.sent.is_some()).on_press(add);
-    let buttons = row()
-        .key("machine-buttons")
-        .w_full()
-        .justify_end()
-        .gap(INLINE_GAP)
-        .child(no.build(&k).key("machine-no"))
-        .child(yes.build(&k).key("machine-yes"));
-    let dialog = col()
-        .w(WIDTH)
-        .padding(PADDING)
-        .gap(PADDING)
-        .child(text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground))
-        .children(fields(form, &k))
-        .children(hosts)
-        .children(doing)
-        .children(refusal)
-        .child(buttons);
-    let dialog =
-        popover::raised(&k, dialog, RADIUS_MD).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
-    Dialog::new("add-machine-dialog")
-        .open(true)
-        .modal(true)
-        .label(TITLE)
-        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
-        .layer_box(col().items_center().pt(TOP))
-        .on_close(close)
-        .content(dialog)
-        .build(over);
+    let parts = fields(form, &k).into_iter().chain(hosts).chain(doing).chain(refusal);
+    let dialog = Dialog {
+        key: "machine",
+        title: "Add a machine",
+        words: None,
+        parts: parts.collect(),
+        yes: Some(yes.build(&k).key("machine-yes")),
+        is_alert: false,
+        close,
+    };
+    dialog.draw(&k, over);
 }
 
 #[cfg(test)]

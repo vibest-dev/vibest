@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cx, El, Tx, col, el, row, text};
-use rune_kit::headless::Dialog;
-use rune_kit::{Button, Kit, KitCx as _, popover};
+use rune::{Cx, El, Tx, col, row, text};
+use rune_kit::{Button, Kit, KitCx as _};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -16,11 +15,11 @@ use vibest_state::harness::harness_view;
 use vibest_state::model::Session;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
-use vibest_ui::dialog::confirm;
+use vibest_ui::dialog::{Dialog, ask_first};
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::parts::{faded, pill};
+use vibest_ui::parts::faded;
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 enum Page {
@@ -198,7 +197,7 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
     let key = format!("handoff-{}", session.key());
     let progress = format!("Handing off {title} to {name}…");
     let failed = format!("Couldn't hand off {title}");
-    confirm(app, question, words, "Hand off", move |app, tx| {
+    ask_first(app, question, words, "Hand off", move |app, tx| {
         if app[&SENDING].contains_key(&key) {
             return messages::failed(app, failed, "A handoff is already in progress.", tx);
         }
@@ -243,69 +242,59 @@ fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &K
 fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(picker) = &app[&PICKER] else { return };
     let k = cx.kit();
-    let p = k.ext::<Palette>();
-    let note = |words: &str| text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-    let content = match picker {
-        Page::Checking(_, _) => note("Checking accounts…"),
-        Page::Models(_, _, _) => note("Loading models…"),
-        Page::Programs(picker) => {
-            let view = harness_view(&app[&STORE].snapshot().state, picker.session.environment_id());
-            if view.loading {
-                note("Checking harnesses…")
-            } else if view.failed {
-                note(view.why.as_deref().unwrap_or("Couldn't load harnesses"))
-            } else if view.harnesses.is_empty() {
-                note("No harnesses found")
-            } else {
-                let now = now();
-                col()
-                    .w_full()
-                    .gap(INLINE_GAP)
-                    .children(view.harnesses.iter().map(|harness| {
-                        if let Some(Err(why)) = picker.models.get(&harness.id) {
-                            return program(&harness.id, Some(why), |_| {}, &k);
-                        }
-                        match Destination::checked(harness, &picker.usage, now) {
-                            Ok(to) => program(&harness.id, None, move |app| list(app, to.clone()), &k),
-                            Err(why) => program(&harness.id, Some(why), |_| {}, &k),
-                        }
-                    }))
-            }
-        }
+    let say = |words: &str, over: &mut Vec<El>| dialog(Some(words), vec![], &k, over);
+    let picker = match picker {
+        Page::Checking(..) => return say("Checking accounts…", over),
+        Page::Models(..) => return say("Loading models…", over),
+        Page::Programs(picker) => picker,
     };
-    let body = col()
-        .w(400.0)
-        .padding(16.0)
-        .gap(16.0)
-        .child(text("Hand off to…").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
-        .child(content)
-        .child(
-            row().w_full().justify_end().child(
-                pill("Cancel", false)
-                    .on_press(close)
-                    .build(&k)
-                    .key("handoff-cancel")
-                    .autofocus(),
-            ),
-        );
-    Dialog::new("handoff")
-        .open(true)
-        .modal(true)
-        .label("Hand off to…")
-        .scrim(el().fill(k.c.scrim))
-        .layer_box(col().items_center().pt(70.0))
-        .on_close(close)
-        .content(popover::raised(&k, body, RADIUS_MD))
-        .build(over);
+    let view = harness_view(&app[&STORE].snapshot().state, picker.session.environment_id());
+    if view.loading {
+        return say("Checking harnesses…", over);
+    }
+    if view.failed {
+        return say(view.why.as_deref().unwrap_or("Couldn't load harnesses"), over);
+    }
+    if view.harnesses.is_empty() {
+        return say("No harnesses found", over);
+    }
+    let now = now();
+    let programs = view.harnesses.iter().map(|harness| {
+        if let Some(Err(why)) = picker.models.get(&harness.id) {
+            return program(&harness.id, Some(why), |_| {}, &k);
+        }
+        match Destination::checked(harness, &picker.usage, now) {
+            Ok(to) => program(&harness.id, None, move |app| list(app, to.clone()), &k),
+            Err(why) => program(&harness.id, Some(why), |_| {}, &k),
+        }
+    });
+    dialog(None, programs.collect(), &k, over);
+}
+
+/// Asks which program goes on. `words` is what there is to say in place of the programs.
+fn dialog(words: Option<&str>, programs: Vec<El>, k: &Kit, over: &mut Vec<El>) {
+    let programs = (!programs.is_empty()).then(|| col().w_full().gap(INLINE_GAP).children(programs));
+    let dialog = Dialog {
+        key: "handoff",
+        title: "Hand off to…",
+        words,
+        parts: Vec::from_iter(programs),
+        yes: None,
+        is_alert: false,
+        close,
+    };
+    dialog.draw(k, over);
 }
 
 pub const STORIES: &[Story] = &[("handoff", |app| {
-    stories::show(app, |_, cx, _| {
+    stories::show(app, |_, cx, over| {
         let k = cx.kit();
-        col().w(400.0).padding(16.0).gap(INLINE_GAP).children([
+        let programs = [
             program("pi", None, |_| {}, &k),
             program("claude", Some("Not signed in"), |_| {}, &k),
             program("agy", Some("Not installed"), |_| {}, &k),
-        ])
+        ];
+        dialog(None, programs.into(), &k, over);
+        col()
     })
 })];
