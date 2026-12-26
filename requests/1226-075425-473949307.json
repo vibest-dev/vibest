@@ -1,0 +1,15 @@
+{
+  "ref": "473949307a8a0982e0098ad0d86e2453c54fa535",
+  "pages": [
+    "diag"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "diag.yaml": "appId: dev.vibest.mobile\n---\n- runFlow: common/demo.yaml\n- runFlow:\n    file: common/chat.yaml\n    env:\n      CHAT: ses_000000000024DemoDemoDemoDe\n- extendedWaitUntil:\n    visible: \"Go on with this plan.*\"\n    timeout: 60000\n- tapOn: \"Yes, and ask before edits\"\n- extendedWaitUntil:\n    visible: \".* · 4 steps\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d0-ended\n- tapOn: \".* · 4 steps\"\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d1-steps\n- tapOn: \"Plan\"\n- takeScreenshot: d2-plan-now\n- takeScreenshot: d3-plan-next\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d4-plan-later\n- repeat:\n    times: 6\n    commands:\n      - swipe:\n          start: 50%, 25%\n          end: 50%, 60%\n          duration: 200\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d5-up\n- tapOn: \"Plan\"\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d6-closed\n- tapOn: \"Plan\"\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: d7-open-again\n"
+  }
+}
