@@ -12,6 +12,13 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-progress
+- tapOn: "To-dos · Read each .*"
+- extendedWaitUntil:
+    visible: "Write the notes"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-todos
 - tapOn:
     id: progress
 - extendedWaitUntil:

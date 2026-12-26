@@ -16,8 +16,9 @@ import { Elapsed } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
+import { useAnswers } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
-import { Fold, StepRow, Still, useAnswers } from "./step.tsx"
+import { Fold, StepRow, Still } from "./step.tsx"
 
 function Thought({ latest }: { latest: boolean }) {
   const title = latest ? "Thinking…" : "Thought"

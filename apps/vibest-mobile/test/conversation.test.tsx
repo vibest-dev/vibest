@@ -90,6 +90,12 @@ describe("the conversation of an agent", () => {
     expect(screen.getAllByRole("button", { name: "Reviewer" })).toHaveLength(2)
   })
 
+  it("opens a list of to-dos in the conversation", async () => {
+    open(DEMO.release)
+    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 2 of 5"))
+    expect(await screen.findByText("Write the notes")).toBeTruthy()
+  })
+
   it("has no such line for a helper", async () => {
     open(DEMO.runner)
     await screen.findByText("Ran the web and phone tests")
@@ -332,16 +338,19 @@ describe("the conversation of an agent", () => {
     await user.click(await button("Answer"))
 
     expect(await screen.findByText(/In an object store; .*and one for mails/, undefined, SOON)).toBeTruthy()
-    expect(
+    await user.click(
       await screen.findByRole(
         "button",
         { name: /^\d+m \d+s · In an object store, Small, for lists, and one for mails$/ },
         SOON,
       ),
-    ).toBeTruthy()
+    )
+    await user.click(await button("Question"))
+    expect(await screen.findByText("Which sizes should I make of every picture?")).toBeTruthy()
+    expect(screen.getByText("Small, for lists, and one for mails")).toBeTruthy()
   })
 
-  it("reads a whole plan before it is approved", async () => {
+  it("reads a whole plan before it is approved, and in the conversation after that", async () => {
     const user = userEvent.setup()
 
     open(DEMO.chats.plan)
@@ -349,6 +358,10 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("Not part of this")).toBeTruthy()
     await user.click(await button("Yes, and ask before edits"))
     await waitFor(() => expect(screen.queryByText("Go on with this plan?")).toBeNull())
+    await user.click(await button("Close"))
+    await user.click(await screen.findByRole("button", { name: / · 4 steps$/ }, SOON))
+    await user.click(await button("Plan"))
+    expect(await screen.findByText("Not part of this")).toBeTruthy()
   })
 
   it("shows the terminal of an agent whose question has no card", async () => {

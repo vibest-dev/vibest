@@ -2,21 +2,14 @@ import type { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
 import { diffOf } from "../src/diff.ts"
-import { answersOf, wordsOf } from "../src/step.ts"
+import { answersOf, contentOf, opens, wordsOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
-
-const vibest = (kind: Transcript.ToolKind, exitCode?: number) => ({
-  ref: "r",
-  size: 1,
-  title: "src/pane/list.rs",
-  kind,
-  ...(exitCode !== undefined && { exitCode }),
-})
 
 const tool = (
   kind: Transcript.ToolKind,
   output: string,
-  input: Transcript.ToolPart["input"] = { command: "cargo test" },
+  input: Transcript.ToolPart["input"] = null,
+  title = "src/pane/list.rs",
 ): Transcript.Part => ({
   type: "dynamic-tool",
   toolName: "tool",
@@ -24,7 +17,7 @@ const tool = (
   input,
   state: "output-available",
   output,
-  callProviderMetadata: { vibest: vibest(kind) },
+  callProviderMetadata: { vibest: { ref: "r", size: 1, title, kind } },
 })
 
 describe("a step", () => {
@@ -51,7 +44,7 @@ describe("a step", () => {
 
   it("tells what the person chose, as each harness writes it down", () => {
     const questions = [{ question: "Where?" }, { question: "Which day?" }]
-    const answers = (output: string) => answersOf(tool("other", output, { questions }))
+    const answers = (output: string) => answersOf(tool("other", output, { questions }, "Question"))
 
     const said = (given: string) => `User has answered your questions: ${given}. You can now continue.`
     const both = ["At the checkout", "Friday, Monday"]
@@ -60,7 +53,36 @@ describe("a step", () => {
     expect(answers("Q1: Where?\nA1: At the checkout\nQ2: Which day?\nA2: Friday, Monday")).toEqual(both)
     expect(answers(said('"Where?"="At the checkout", "Which day?"="Unanswered"'))).toEqual(["At the checkout"])
     expect(answers("")).toEqual([])
+    expect(answersOf(tool("other", '"Where?"="At the checkout"\n"Which day?"=""', null, "Question"))).toEqual(
+      both.slice(0, 1),
+    )
     expect(answersOf(tool("command", "A1: no"))).toEqual([])
+  })
+
+  it("opens to a to-do list, a plan or the answers of the person, and to nothing else", () => {
+    const parts = [
+      tool("other", "✓ Read\n→ Change", null, "To-dos · Change · 2 of 2"),
+      tool("other", "Approved", { plan: "## Steps" }, "Plan"),
+      tool("other", '"Where?"="At the checkout"', null, "Question"),
+      tool("command", "ok", { command: "cargo test" }, "Plan"),
+      tool("other", "done", null, "notes: read page"),
+    ]
+
+    const [turn] = turnsOf([{ id: "m", role: "assistant", metadata: { harness: "pi" }, parts }], [], false)
+
+    expect(parts.slice(0, 3).map(contentOf)).toEqual([
+      {
+        type: "todos",
+        todos: [
+          { state: "done", text: "Read" },
+          { state: "current", text: "Change" },
+        ],
+      },
+      { type: "plan", text: "## Steps" },
+      { type: "answers", answers: [{ question: "Where?", answer: "At the checkout" }] },
+    ])
+    expect(turn!.items.map((item) => item.type === "step" && opens(item))).toEqual([true, true, true, false, false])
+    expect(turn!.items.map((item) => item.type === "step" && opens({ ...item, size: 0 }))).not.toContain(true)
   })
 
   it("names a file and where it is", () => {

@@ -277,6 +277,8 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     if (request.asked.type === "question" && answer.type === "choices")
       add(story, tell.ask(request.asked.questions, answer.choices))
 
+    if (request.asked.type === "plan" && !stops) add(story, tell.plan(request.asked.plan))
+
     if (stops) end(story, "interrupted", null)
     else if (story.requests.length === 0) {
       setNeeds(story.info.sessionId, null)

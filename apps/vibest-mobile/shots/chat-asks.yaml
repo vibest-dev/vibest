@@ -46,6 +46,14 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-question-answered
+- tapOn: ".* · In an object store, .*"
+- tapOn: "Question"
+- extendedWaitUntil:
+    visible: "Which sizes .*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-opened
 - runFlow:
     file: common/chat.yaml
     env:
@@ -61,6 +69,18 @@ appId: dev.vibest.mobile
     timeout: 3000
 - takeScreenshot: chat-plan-whole
 - tapOn: Close
+- tapOn: "Yes, and ask before edits"
+- extendedWaitUntil:
+    visible: ".* · 4 steps"
+    timeout: 60000
+- tapOn: ".* · 4 steps"
+- tapOn: "Plan"
+- extendedWaitUntil:
+    visible: "Import the old orders"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan-opened
 - runFlow:
     file: common/chat.yaml
     env:

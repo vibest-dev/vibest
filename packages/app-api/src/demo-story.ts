@@ -169,6 +169,7 @@ export const storyteller = (full: Map<string, Part>) => {
         result: { output: `User has answered your questions: ${answers}. You can now continue.` },
       })
     },
+    plan: (plan: string) => step("ExitPlanMode", "other", "Plan", { input: { plan } }),
     edit: (path: string, patch: string) => {
       const after = diffOf(patch).map(({ added, removed }) => ({
         type: "data-vibest-edit" as const,

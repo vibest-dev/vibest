@@ -40,6 +40,7 @@ export interface Step {
   readonly type: "step"
   readonly id: string
   readonly ref: string
+  readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
   readonly own: boolean
@@ -157,12 +158,13 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
 }
 
 const stepOf = (part: Schema.ToolPart, ended: boolean, own: boolean): Step => {
-  const { ref, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
+  const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
     type: "step",
     id: part.toolCallId,
     ref,
+    size,
     state: stateOf(part.state, ended),
     kind,
     own,

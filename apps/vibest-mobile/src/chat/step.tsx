@@ -1,7 +1,5 @@
-import { queryOptions, useQueries, useQuery } from "@tanstack/react-query"
-import { useApp } from "@vibest/app-api/context"
 import type { DiffFile, DiffLine } from "@vibest/app-api/diff"
-import { answersOf, failureOf, tookOf, wordsOf } from "@vibest/app-api/step"
+import { failureOf, opens, tookOf, wordsOf } from "@vibest/app-api/step"
 import type { Step } from "@vibest/app-api/turns"
 import type { ReactNode } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
@@ -12,6 +10,7 @@ import { IOS } from "../platform.ts"
 import { space, type Theme, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { CodeCard } from "./code.tsx"
+import { Content } from "./content.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
 import { SECOND, Took } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
@@ -139,28 +138,6 @@ export function Diff({ files }: { files: readonly DiffFile[] }) {
   ))
 }
 
-const usePartQuery = () => {
-  const { api } = useApp()
-  const { environmentId, sessionId } = useChatPlace()
-
-  return (partRef: string, version: string) =>
-    queryOptions({
-      queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
-      queryFn: () => api.part(sessionId, environmentId, partRef),
-    })
-}
-
-export const usePart = (partRef: string, version: string) => useQuery(usePartQuery()(partRef, version))
-
-export const useAnswers = (asked: readonly Step[]): string => {
-  const partQuery = usePartQuery()
-
-  return useQueries({
-    queries: asked.map(({ ref, state }) => partQuery(ref, state)),
-    combine: (parts) => parts.flatMap(({ data }) => (data === undefined ? [] : answersOf(data))).join(", "),
-  })
-}
-
 export function LineCounts({ added, removed }: { added: number; removed: number }) {
   const theme = useTheme()
 
@@ -214,7 +191,7 @@ const stepLabel = (step: Step): string => {
 export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
   const theme = useTheme()
   const openAgent = useOpenAgent()
-  const { environmentId } = useChatPlace()
+  const { environmentId, open, toggle } = useChatPlace()
   const { verb, object, folder, code } = wordsOf(step)
   const { agent, files } = step
 
@@ -235,6 +212,14 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
   if (agent !== null)
     return (
       <Fold {...line} onPress={() => openAgent(agent.environmentId ?? environmentId, agent.sessionId)} open={null} />
+    )
+
+  if (opens(step))
+    return (
+      <>
+        <Fold {...line} onPress={() => toggle(step.id)} open={open.has(step.id)} />
+        {open.has(step.id) ? <Content step={step} /> : null}
+      </>
     )
 
   return (

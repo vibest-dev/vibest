@@ -1,6 +1,7 @@
 import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, Schema } from "effect"
 
+import { todoLines, type TodoLine } from "./progress.ts"
 import { duration, WORTH_SAYING } from "./rows.ts"
 import type { Step } from "./turns.ts"
 
@@ -50,7 +51,26 @@ export const outputOf = (part: Transcript.Part): string =>
     ? part.output
     : ""
 
+const KEPT = /^(To-dos|Plan|Question)(?: · |$)/
+
+export const opens = ({ kind, title, size, state }: Step): boolean =>
+  size > 0 && kind === "other" && state !== "running" && KEPT.test(title)
+
+export interface Answered {
+  readonly question: string
+  readonly answer: string
+}
+
+export type StepContent =
+  | { readonly type: "todos"; readonly todos: readonly TodoLine[] }
+  | { readonly type: "plan"; readonly text: string }
+  | { readonly type: "answers"; readonly answers: readonly Answered[] }
+
+const hasPlan = Schema.is(Schema.Struct({ plan: Schema.String }))
+
 const isQuestions = Schema.is(Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }))
+
+const QUOTED = /"([^"]+)"="([^"]*)"/g
 
 const NO_ANSWER = new Set(["", "Unanswered", "User Skipped"])
 
@@ -63,11 +83,33 @@ const answerTo = (output: string, question: string, number: number): string => {
   return (given ?? "").trim().replace(/\s+/g, " ")
 }
 
-export const answersOf = (part: Transcript.Part): readonly string[] => {
-  if (part.type !== "dynamic-tool" || !isQuestions(part.input)) return []
+const answeredIn = (part: Transcript.ToolPart): readonly Answered[] => {
   const output = outputOf(part)
 
-  return part.input.questions
-    .map(({ question }, n) => answerTo(output, question, n + 1))
-    .filter((answer) => !NO_ANSWER.has(answer))
+  const answered = isQuestions(part.input)
+    ? part.input.questions.map(({ question }, n) => ({ question, answer: answerTo(output, question, n + 1) }))
+    : [...output.matchAll(QUOTED)].map(([, question = "", answer = ""]) => ({ question, answer }))
+
+  return answered.map((each) => (NO_ANSWER.has(each.answer) ? { ...each, answer: "" } : each))
+}
+
+export const contentOf = (part: Transcript.Part): StepContent | null => {
+  if (part.type !== "dynamic-tool") return null
+
+  switch (KEPT.exec(part.callProviderMetadata.vibest.title)?.[1]) {
+    case "To-dos":
+      return { type: "todos", todos: todoLines(outputOf(part)) }
+    case "Plan":
+      return { type: "plan", text: hasPlan(part.input) ? part.input.plan : outputOf(part) }
+    case "Question":
+      return { type: "answers", answers: answeredIn(part) }
+    default:
+      return null
+  }
+}
+
+export const answersOf = (part: Transcript.Part): readonly string[] => {
+  const content = contentOf(part)
+
+  return content?.type === "answers" ? content.answers.flatMap(({ answer }) => (answer === "" ? [] : [answer])) : []
 }

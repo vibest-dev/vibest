@@ -1,27 +1,20 @@
 import { useLive } from "@vibest/app-api/context"
-import { helpersOf, type OpenTodo, todoLines, type TodoLine } from "@vibest/app-api/progress"
+import { helpersOf, type OpenTodo, todoLines } from "@vibest/app-api/progress"
 import { outputOf } from "@vibest/app-api/step"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 
-import { type IconName, ICONS } from "../icon.tsx"
 import { HarnessIcon, harnessName, toneOf } from "../marks.tsx"
 import { changesHref } from "../routes.ts"
 import { Sheet } from "../sheet.tsx"
 import { ICON_ROW_INSET, ListRow, MARK_ROW_INSET, RowIcon, Section, useSome } from "../ui.tsx"
+import { TODO_ICONS } from "./content.tsx"
 import { useOpenAgent } from "./context.ts"
 import { Markdown } from "./markdown.tsx"
-import { usePart } from "./step.tsx"
+import { usePart } from "./part.ts"
 
 const FEW = 8
-
-const TODO_ICONS: Readonly<Record<TodoLine["state"], IconName>> = {
-  done: ICONS.answered,
-  current: ICONS.play,
-  open: ICONS.open,
-  canceled: ICONS.close,
-}
 
 function Todos({ todo }: { todo: OpenTodo }) {
   const { data } = usePart(todo.ref, "done")
