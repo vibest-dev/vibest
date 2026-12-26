@@ -12,7 +12,7 @@ use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
-use vibest_state::groups::ProjectMember;
+use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
@@ -20,6 +20,7 @@ use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion};
 
 use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, scrolls, show_ask};
@@ -42,7 +43,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let Some(data) = store.project().filter(|data| !data.loading) else {
+    let Some((data, group)) = store.project().filter(|data| !data.loading).zip(store.group()) else {
         return pane_text(LOADING, &p);
     };
     let environment_id = data.member.place.environment_id.as_str();
@@ -57,7 +58,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .label("Overview")
         .padding(PANEL_INSET)
         .gap(SECTION_GAP)
-        .child(context_section(app, data, disconnected, &p))
+        .child(context_section(app, group, data, disconnected, &p))
         .children(problem.map(|problem| {
             let problem = text(problem.as_str()).font(META).color(p.muted);
             problem.wrap().w_full().key("overview-problem")
@@ -80,10 +81,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
 /// and what is changed there.
-fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
+fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
     let store = &app[&STORE];
     let place = store.work_place();
-    let member = place.as_ref().zip(store.group()).and_then(|(place, group)| {
+    let member = place.as_ref().and_then(|place| {
         let there = |member: &&ProjectMember| member.place.environment_id == place.environment_id;
         group.members.iter().find(there)
     });
@@ -105,17 +106,33 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     };
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
-    let worktree = own.then(|| "worktree".to_string());
     let folder = short_folder(directory, root);
+    let tile = project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        INLINE_ICON,
+    );
     raised(col(), p)
         .key("overview-context")
         .w_full()
         .padding(CARD_PART_GAP)
-        .child(detail_row("machine", glyph, machine, vec![], p))
-        .child(detail_row("folder", &icons::FOLDER, &folder, said_of(worktree, p), p))
+        .child(detail_row("project", tile, &group.full_name(), vec![], p))
+        .child(detail_row("machine", detail_icon(glyph, p), machine, vec![], p))
+        .children((folder != group.label).then(|| {
+            let worktree = own.then(|| "worktree".to_string());
+            detail_row(
+                "folder",
+                detail_icon(&icons::FOLDER, p),
+                &folder,
+                said_of(worktree, p),
+                p,
+            )
+        }))
         .children(branch.filter(|_| store.has_repositories()).map(|branch| {
             let sync = said_of(work.map(sync_label), p);
-            detail_row("branch", &icons::GIT_BRANCH, &branch, sync, p)
+            detail_row("branch", detail_icon(&icons::GIT_BRANCH, p), &branch, sync, p)
         }))
         .children(work.map(|work| changes_row(work, p)))
 }
@@ -130,7 +147,7 @@ fn changes_row(work: &WorkContext, p: &Palette) -> El {
     ];
     let counts = counts.into_iter().flatten().collect();
     let label = changes_label(work.totals.files);
-    detail_row("changes", &icons::GIT_COMPARE, &label, counts, p)
+    detail_row("changes", detail_icon(&icons::GIT_COMPARE, p), &label, counts, p)
         .hover(p.hover)
         .focusable(true)
         .on_press(|app: &mut App| app[&STORE].show_changes())
@@ -144,7 +161,11 @@ fn said_of(detail: Option<String>, p: &Palette) -> Vec<El> {
         .collect()
 }
 
-fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p: &Palette) -> El {
+fn detail_icon(glyph: &'static Icon, p: &Palette) -> El {
+    icon(glyph, INLINE_ICON).color(p.dim)
+}
+
+fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette) -> El {
     row()
         .key(format!("context-{name}"))
         .w_full()
@@ -153,7 +174,7 @@ fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p
         .radius(RADIUS_SMALL)
         .gap(INLINE_GAP)
         .center_y()
-        .child(icon(glyph, INLINE_ICON).color(p.dim))
+        .child(glyph)
         .child(text(value).font(BODY).color(p.foreground).grow(1.0).truncate())
         .children(details)
 }
