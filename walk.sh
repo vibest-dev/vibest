@@ -1,21 +1,24 @@
 #!/bin/bash
-# Builds the client, vibestd and rune's own command, and runs the walks of the sidebar groups without a screen.
-set -uo pipefail
-mkdir -p walk-out
-# Else the zsh of this machine asks whether its folders are safe, and swallows the first letter that is typed.
-echo skip_global_compinit=1 | sudo tee -a /etc/zsh/zshenv > /dev/null
-PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.cargo/bin:$PATH"
-export PATH
-(
-  set -e
-  cd packages/desktop
-  bash scripts/rune.sh
-  cargo build --locked -p vibest-desktop
-  rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
-  cargo install --locked --debug --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
-) 2>&1 | tail -40 || exit 1
-pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout 2>&1 | tail -5
-export REPO=$PWD PROGRAM=$PWD/packages/desktop/target/debug/vibest-desktop
+# Exercise the same binary that went into the zip, in a fresh slot with only Pi and its scripted model.
+set -euo pipefail
+mkdir -p walk-out /tmp/tools
+cp -R kit/mac-walk .
+export REPO=$PWD PROGRAM="$PWD/packages/desktop/target/bundle/Vibest.app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw packages/desktop/target/bundle/Vibest.app/Contents/Info.plist)"
+test -x "$PROGRAM"
+export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.cargo/bin:$PATH"
+pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout 2>&1 | tail -10
+curl -fsSL -o /tmp/hc.tar.gz https://releases.herdr.dev/core/0.1.22/herdr-core-macos-aarch64.tar.gz
+echo '90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e  /tmp/hc.tar.gz' | shasum -a 256 -c -
+tar -xzf /tmp/hc.tar.gz -C /tmp/tools
+ln -s /tmp/tools/herdr-core /tmp/tools/hc
+npm install --prefix /tmp/tools --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0
+ln -s /tmp/tools/node_modules/.bin/pi /tmp/tools/pi
+python3 -m venv /tmp/probe
+/tmp/probe/bin/pip install pillow imageio-ffmpeg -q
+ln -s "$(/tmp/probe/bin/python3 -c 'import imageio_ffmpeg as ff; print(ff.get_ffmpeg_exe())')" /tmp/tools/ffmpeg
+export PATH=/tmp/probe/bin:/tmp/tools:$PATH
+ffmpeg -version
+set +e
 for step in world groups; do
   echo "== $step"
   bash mac-walk/walk.sh $step
