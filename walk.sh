@@ -206,10 +206,12 @@ R=$W/www/releases; mkdir -p "$R/latest/download" "$R/download/v0.0.8"
 cp "$HOME/pr-build/vibest-$T.tar.gz" "$R/download/v0.0.8/"
 ( cd "$R/download/v0.0.8" && shasum -a 256 "vibest-$T.tar.gz" | tee SHA256SUMS ); echo 0.0.8 | tee "$R/latest/download/version" > "$R/download/v0.0.8/version"
 ( cd "$W/www" && exec python3 -I -m http.server 8765 --bind 127.0.0.1 > "$OUT/http.log" 2>&1 ) & HTTP=$!
-sleep 1
+# on a Mac python takes some seconds before it listens
+for n in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:8765/releases/latest/download/version && break; sleep 1; done; echo "the release is offered after $n s"
 offer() { echo http://127.0.0.1:8765/releases > "$HOME/.local/share/vibest/releases"; }
 offer
 over_ssh "$W/timed vibest upgrade --yes"; look "1707 B, after vibest upgrade over ssh"; UP=$?
+[ $UP = 9 ] && { echo "the upgrade did not happen, so nothing after it would be about 1707"; exit 1; }
 bare "$W/timed" "$VIBEST" server restart --yes; look "1707 B, restarted with env -i"
 over_ssh "$W/timed vibest server restart --yes"; look "1707 B, restarted over ssh"; AGAIN=$?
 
