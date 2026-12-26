@@ -1,0 +1,23 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-card.ts
+  s_d8cf4e104e0cca::t_b8a9dd9f8c7776 119
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_d8cf4e104e0cca::t_08d03da71ed700 18-20,24,38
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-ui.ts
+  s_d8cf4e104e0cca::t_5833cb86f63f3d 566-571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ded59641b0ba363ea6158edd412c0af00827fe6d",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
