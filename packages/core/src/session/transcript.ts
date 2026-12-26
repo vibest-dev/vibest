@@ -1,5 +1,6 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidCursor } from "@vibest/schema/page"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FileSystem, Layer } from "effect"
@@ -121,7 +122,8 @@ export const layer = Layer.effect(
       const path = configured ?? (yield* written(at))
 
       if (path !== undefined) return { harness, reader, file: { key, path, directory: row.directory } }
-      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const processes = yield* bus.storedOf(sessionId, [ProcessEvent.Started, ProcessEvent.Updated])
+      const since = processes.find(({ data }) => data.harnessSessionId === key)?.created ?? 0
       const turns = yield* sessionStore.executionsSince(sessionId, since)
 
       return { harness, reader, file: undefined, missing: turns.some(({ endedAt }) => endedAt !== null) }
