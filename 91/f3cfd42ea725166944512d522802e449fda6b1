@@ -1,0 +1,30 @@
+packages/mcp/src/service.ts
+  s_4e5a1fd5782d95::t_0fb4a304cc8129 109,111,117
+  s_4e5a1fd5782d95::t_10ca9c7539bb12 43,110
+packages/cli/src/vibestd/bun.ts
+  s_4e5a1fd5782d95::t_97986e39614334 155,158
+  s_4e5a1fd5782d95::t_0c6c15d4929a9d 60-61,156-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "91f3cfd42ea725166944512d522802e449fda6b1",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0c6c15d4929a9d": 4,
+    "t_0fb4a304cc8129": 4,
+    "t_10ca9c7539bb12": 4,
+    "t_97986e39614334": 4,
+    "t_b3584b003fc4a3": 4
+  }
+}
