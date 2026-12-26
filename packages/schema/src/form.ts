@@ -38,7 +38,7 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const Reply = Schema.Struct({
-  answer: Answer.annotate({
+  answer: Answer.annotateKey({
     description: "For each field answered, by its key: the value of an option or the person's own words",
   }),
 }).annotate({ identifier: "SessionFormReply" })
@@ -52,7 +52,7 @@ export const Event = {
     schema: {
       sessionId: SessionId,
       formId: Schema.String,
-      answer: Schema.optionalKey(Answer).annotate({ description: "Absent when the harness's terminal answered" }),
+      answer: Schema.optionalKey(Answer).annotateKey({ description: "Absent when the harness's terminal answered" }),
     },
   }),
   Cancelled: ephemeral({ type: "form.cancelled", schema: { sessionId: SessionId, formId: Schema.String } }),

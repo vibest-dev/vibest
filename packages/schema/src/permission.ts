@@ -52,7 +52,7 @@ export const Event = {
     schema: {
       sessionId: SessionId,
       requestId: Schema.String,
-      reply: Schema.optionalKey(Decision).annotate({
+      reply: Schema.optionalKey(Decision).annotateKey({
         description: "Absent when the harness's terminal answered, or the agent no longer asks",
       }),
     },

@@ -33,6 +33,7 @@ interface Open {
 
 export interface Interface {
   readonly report: (id: Session.Id, request: Harness.HarnessRequest) => Effect.Effect<Schema.Json | undefined>
+  readonly list: (id: Session.Id) => Effect.Effect<ReadonlyArray<Request.Info>, SessionNotFound>
   readonly permissions: (id: Session.Id) => Effect.Effect<ReadonlyArray<Permission.Info>, SessionNotFound>
   readonly decide: (
     id: Session.Id,
@@ -151,6 +152,7 @@ export const layer = Layer.effect(
       report: Effect.fn("SessionRequests.report")((id, { call, asks }) =>
         asks === undefined ? Effect.as(settle(id, call), undefined) : ask(id, call, asks),
       ),
+      list: Effect.fn("SessionRequests.list")((id) => listed(id, (info) => info)),
       permissions: Effect.fn("SessionRequests.permissions")((id) => listed(id, permissionOf)),
       decide: Effect.fn("SessionRequests.decide")(function* (id, requestId, reply) {
         yield* requireSession(sessionStore, id)

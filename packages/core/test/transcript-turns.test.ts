@@ -104,7 +104,7 @@ const start = Effect.gen(function* () {
 const textsOf = (message: T.Message) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join()
 
-const delivered = (page: T.Page) =>
+const delivered = (page: Transcript.Page) =>
   page.messages.map(({ metadata }) =>
     metadata.delivered?.map(({ messageId, sender, text: value }) => [messageId, sender?.type, value]),
   )
@@ -518,7 +518,7 @@ describe("Transcript turns", () => {
       say("assistant", 301_000, text("On it."))
       const notes = yield* send(withAttachments("Use these", ["/vibest/ses/files/4/notes.txt"]))
 
-      const told = (messages: ReadonlyArray<T.InboxMessage> = []) =>
+      const told = (messages: ReadonlyArray<T.Delivered & { readonly delivery?: Session.Delivery }> = []) =>
         messages.map(({ messageId, text: value, files, delivery }) => [
           messageId,
           value,

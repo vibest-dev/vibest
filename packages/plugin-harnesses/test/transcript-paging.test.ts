@@ -111,7 +111,7 @@ const fixture = fs.readFileSync(path.join(import.meta.dirname, "fixtures/claude-
 
 const through = (line: number) => `${fixture.slice(0, line).join("\n")}\n`
 
-const texts = (page: T.Page) =>
+const texts = (page: Transcript.Page) =>
   page.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
 
 const toolOf = (message: T.Message | undefined) => message?.parts.find((part) => part.type === "dynamic-tool")
@@ -402,7 +402,7 @@ describe("agy's commands in the background", () => {
           service.page("ses_a", { before: `${CONVERSATION}:${file.text.indexOf('{"step_index":0', 1)}`, limit: 2 }),
         )
 
-        const states = (answer: T.Page) =>
+        const states = (answer: Transcript.Page) =>
           answer.messages.flatMap(({ parts }) =>
             parts.flatMap((part) => (part.type === "dynamic-tool" ? part.state : [])),
           )
@@ -451,6 +451,7 @@ describe("agy started without a task", () => {
               delivery: "queue",
               handoff: false,
               failed: null,
+              enqueuedAt: 0,
               recallable: false,
             },
           ]),

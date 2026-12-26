@@ -28,7 +28,7 @@ const layer = Sends.layer.pipe(
   ),
 )
 
-it.effect("a message that is being handed to the agent cannot be taken back", () =>
+it.effect("a message that is being handed to the agent cannot be cancelled", () =>
   Effect.gen(function* () {
     const inbox = yield* InboxStore.Service
     const sends = yield* Sends.Service
@@ -37,13 +37,13 @@ it.effect("a message that is being handed to the agent cannot be taken back", ()
 
     const taking = yield* (yield* SessionLocks.Service).withLock(S)(
       Effect.gen(function* () {
-        const taking = yield* Effect.forkChild(sends.takeBack(S, id), { startImmediately: true })
+        const taking = yield* Effect.forkChild(sends.cancel(S, id), { startImmediately: true })
         assert.strictEqual((yield* inbox.setInboxStatus(S, [id], "delivering", "pending")).length, 1)
 
         return taking
       }),
     )
 
-    assert.strictEqual((yield* Effect.flip(Fiber.join(taking)))._tag, "MessageNotWaiting")
+    assert.strictEqual((yield* Effect.flip(Fiber.join(taking)))._tag, "InboxItemNotWaiting")
   }).pipe(Effect.provide(layer)),
 )

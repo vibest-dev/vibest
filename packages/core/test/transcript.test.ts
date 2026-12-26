@@ -110,7 +110,7 @@ const FILE = "/home/u/t//work/c1.jsonl"
 const page = (query: Partial<Transcript.PageQuery> = {}) =>
   Effect.flatMap(Transcript.Service, (s) => s.page("ses_a", { limit: 2, ...query }))
 
-const texts = (p: T.Page) =>
+const texts = (p: Transcript.Page) =>
   p.messages.map((m) => m.parts.map((part) => ("text" in part ? part.text : part.type)).join())
 
 describe("Transcript", () => {
@@ -204,9 +204,9 @@ describe("Transcript", () => {
         data: { toolCallId: "c1:0", path: "src/a.ts", added: 1, removed: 0 },
       })
       reads.length = 0
-      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:20")))._tag, "TranscriptPartNotFound")
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:20")))._tag, "MessageNotFound")
       assert.deepStrictEqual(reads, ["c1:20"], "part reads from its own line on")
-      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:999")))._tag, "TranscriptPartNotFound")
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:999")))._tag, "MessageNotFound")
       assert.strictEqual((yield* Effect.flip(page({ before: "nonsense" })))._tag, "InvalidCursor")
     }).pipe(Effect.provide(transcript)),
   )
@@ -221,7 +221,7 @@ describe("Transcript", () => {
 
       assert.deepStrictEqual((yield* page()).messages[0]!.parts, [leaf("")])
       assert.deepStrictEqual((yield* service.part("ses_a", "c1:0")).part, leaf("data:image/png;base64,aGk="))
-      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:18")))._tag, "TranscriptPartNotFound")
+      assert.strictEqual((yield* Effect.flip(service.part("ses_a", "c1:18")))._tag, "MessageNotFound")
     }).pipe(Effect.provide(transcript)),
   )
 

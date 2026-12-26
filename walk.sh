@@ -10,5 +10,8 @@ for p in schema protocol client core server plugin plugin-harnesses cli app-api;
   (cd packages/$p && pnpm exec tsrs --noEmit --fast) > walk-out/types-$p.txt 2>&1 || { code=1; echo "types of $p fail"; }
 done
 (cd packages/protocol && pnpm exec tsrs --noEmit --fast -p tsconfig.check.json) > walk-out/types-protocol-check.txt 2>&1 || code=1
-(cd packages/desktop && cargo test -p vibest-api) > walk-out/cargo.txt 2>&1 || { code=1; echo "cargo fails"; }
+(cd packages/core && bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/core/) > walk-out/test-core.txt 2>&1 || { code=1; echo "core tests fail"; }
+(cd packages/protocol && bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/protocol) > walk-out/test-protocol.txt 2>&1 || { code=1; echo "protocol tests fail"; }
+for p in schema plugin-harnesses; do (cd packages/$p && pnpm test) > walk-out/test-$p.txt 2>&1 || { code=1; echo "$p tests fail"; }; done
+(cd packages/desktop && bash scripts/rune.sh && cargo test --locked -p vibest-api) > walk-out/cargo.txt 2>&1 || { code=1; echo "cargo fails"; }
 exit ${code:-0}
