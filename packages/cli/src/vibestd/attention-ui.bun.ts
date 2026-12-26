@@ -12,14 +12,9 @@ export const layer = Layer.effect(
     let worker: Worker | undefined
     let idleTimer: ReturnType<typeof setTimeout> | undefined
 
-    const clearIdle = () => {
-      if (idleTimer === undefined) return
+    const retire = () => {
       clearTimeout(idleTimer)
       idleTimer = undefined
-    }
-
-    const retire = () => {
-      clearIdle()
       const current = worker
 
       if (current === undefined) return
@@ -30,36 +25,31 @@ export const layer = Layer.effect(
       current.terminate()
     }
 
-    const scheduleIdle = () => {
-      clearIdle()
-      idleTimer = setTimeout(retire, IDLE_MS)
-      idleTimer.unref()
-    }
-
     yield* Effect.addFinalizer(() => Effect.sync(retire))
 
     const runOne = (source: string) =>
       Effect.callback<AttentionUi.Compiled>((resume) => {
-        clearIdle()
+        clearTimeout(idleTimer)
+        idleTimer = undefined
         const current = (worker ??= new Worker(WORKER))
         let settled = false
 
-        current.onmessage = (event: MessageEvent<AttentionUi.Compiled>) => {
+        const finish = (result: AttentionUi.Compiled, keep: boolean) => {
           if (settled) return
           settled = true
-          current.onmessage = null
-          current.onerror = null
-          scheduleIdle()
-          resume(Effect.succeed(event.data))
+
+          if (keep) {
+            current.onmessage = null
+            current.onerror = null
+            idleTimer = setTimeout(retire, IDLE_MS)
+            idleTimer.unref()
+          } else retire()
+
+          resume(Effect.succeed(result))
         }
 
-        current.onerror = (event) => {
-          if (settled) return
-          settled = true
-          retire()
-          resume(Effect.succeed({ error: `the ui compiler failed: ${event.message}` }))
-        }
-
+        current.onmessage = (event: MessageEvent<AttentionUi.Compiled>) => finish(event.data, true)
+        current.onerror = (event) => finish({ error: `the ui compiler failed: ${event.message}` }, false)
         current.postMessage(source)
 
         return Effect.sync(() => {

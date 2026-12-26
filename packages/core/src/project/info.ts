@@ -42,12 +42,7 @@ export const projectInfo =
               yield* projectStore.projectRemote(row.projectId),
             )
 
-      return {
-        projectId: row.projectId,
-        directory: row.directory,
-        archivedAt: row.archivedAt,
-        repositories: [...repositories],
-      } satisfies Project.Info
+      return { ...row, repositories: [...repositories] } satisfies Project.Info
     })
 
 export const projectInfos =

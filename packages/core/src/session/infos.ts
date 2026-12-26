@@ -2,8 +2,8 @@ import { messageOf } from "@vibest/schema/error"
 import type { Session as SessionSchema } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Context, Effect, FileSystem, Layer, type Path } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 
 import { Bus, SessionGitChanged } from "../bus.ts"
 import { archived, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
@@ -84,33 +84,34 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const git = yield* Git.Service
+
+  const gitEnv = yield* Effect.context<
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Git.Service
+  >()
 
   let gitEpoch = 0
 
-  const oneRepository = (projectId: string, cache?: Map<string, string | undefined>) =>
+  const oneRepository = (projectId: string, cache?: Map<string, boolean>) =>
     Effect.gen(function* () {
-      if (cache?.has(projectId)) return cache.get(projectId)
+      const hit = cache?.get(projectId)
+
+      if (hit !== undefined) return hit
       const directory = yield* projectStore.projectDirectory(projectId)
       const repositories = yield* projectStore.projectRemote(projectId)
 
-      const found =
-        directory === undefined || repositories.length !== 1
-          ? undefined
-          : (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === repositories[0]!.path
-            ? repositories[0]!.path
-            : undefined
+      const single =
+        directory !== undefined &&
+        repositories.length === 1 &&
+        (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === repositories[0]!.path
 
-      cache?.set(projectId, found)
+      cache?.set(projectId, single)
 
-      return found
+      return single
     })
 
-  const readGit = (projectId: string, worktree: string, oneRepoCache?: Map<string, string | undefined>) =>
+  const readGit = (projectId: string, worktree: string, oneRepoCache?: Map<string, boolean>) =>
     Effect.gen(function* () {
-      if ((yield* oneRepository(projectId, oneRepoCache)) !== undefined) return knownGit(yield* gitState(worktree))
+      if (yield* oneRepository(projectId, oneRepoCache)) return knownGit(yield* gitState(worktree))
 
       const repos = yield* workspaceGit(worktree)
 
@@ -130,25 +131,10 @@ export const make = Effect.gen(function* () {
       return knownGit(yield* gitState(worktree))
     }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
 
-  const withGitEnv = <A, E>(
-    effect: Effect.Effect<
-      A,
-      E,
-      FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Git.Service
-    >,
-  ) =>
-    effect.pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      Effect.provideService(Git.Service, git),
-    )
-
   const gitOf = Effect.fn("Session.git")((session: SessionRow) =>
-    withGitEnv(
-      sessionStore
-        .sessionDirectory(session.id)
-        .pipe(Effect.flatMap((worktree) => (worktree ? readGit(session.projectId, worktree) : Effect.succeed(null)))),
+    sessionStore.sessionDirectory(session.id).pipe(
+      Effect.flatMap((worktree) => (worktree ? readGit(session.projectId, worktree) : Effect.succeed(null))),
+      Effect.provideContext(gitEnv),
     ),
   )
 
@@ -258,51 +244,35 @@ export const make = Effect.gen(function* () {
       Effect.flatMap(({ rows }) =>
         Effect.gen(function* () {
           if (rows.length === 0) return {} satisfies SessionSchema.Statuses
-
           const briefs = yield* sessionStore.sessionBriefs(rows.map((row) => row.id))
-
-          const groups = new Map<
-            string,
-            { readonly projectId: string; readonly worktree: string; rows: Array<SessionRow> }
-          >()
-
-          for (const row of rows) {
-            const worktree = briefs.get(row.id)?.directory ?? ""
-            const key = worktree === "" ? "" : `${row.projectId}\0${worktree}`
-            const group = groups.get(key)
-
-            if (group === undefined) groups.set(key, { projectId: row.projectId, worktree, rows: [row] })
-            else group.rows.push(row)
-          }
-
-          const oneRepoCache = new Map<string, string | undefined>()
+          const directoryOf = (row: SessionRow) => briefs.get(row.id)?.directory ?? ""
+          const groups = Map.groupBy(rows, (row) => (directoryOf(row) ? `${row.projectId}\0${directoryOf(row)}` : ""))
+          const oneRepoCache = new Map<string, boolean>()
 
           const chunks = yield* Effect.forEach(
             [...groups.values()],
             (group) =>
               Effect.gen(function* () {
                 const epoch = ++gitEpoch
+                const worktree = directoryOf(group[0]!)
 
-                const sessionGit =
-                  group.worktree === ""
-                    ? null
-                    : yield* withGitEnv(readGit(group.projectId, group.worktree, oneRepoCache))
+                const sessionGit = worktree
+                  ? yield* readGit(group[0]!.projectId, worktree, oneRepoCache).pipe(Effect.provideContext(gitEnv))
+                  : null
 
-                const refreshed = yield* sessionStore.listSessions({
-                  ids: group.rows.map((row) => row.id),
-                  stopped: true,
-                  archived: true,
-                })
+                const byId = new Map(
+                  (yield* sessionStore.listSessions({
+                    ids: group.map((r) => r.id),
+                    stopped: true,
+                    archived: true,
+                  })).map((row) => [row.id, row]),
+                )
 
-                const byId = new Map(refreshed.map((row) => [row.id, row]))
-                const entries: Array<readonly [string, SessionSchema.Status]> = []
-
-                for (const before of group.rows) {
-                  const row = byId.get(before.id) ?? before
-                  entries.push([row.id, yield* publishStatus(row, sessionGit, epoch)])
-                }
-
-                return entries
+                return yield* Effect.forEach(group, (before) =>
+                  publishStatus(byId.get(before.id) ?? before, sessionGit, epoch).pipe(
+                    Effect.map((status): readonly [string, SessionSchema.Status] => [before.id, status]),
+                  ),
+                )
               }),
             { concurrency: LIST_CONCURRENCY },
           )

@@ -361,11 +361,11 @@ export const make = Effect.gen(function* () {
     const names = new Map<string, string>()
 
     return (root: string) => {
-      const existing = names.get(root)
+      const hit = names.get(root)
 
-      if (existing !== undefined) return Effect.succeed(existing)
-
-      return projectName(root).pipe(Effect.tap((name) => Effect.sync(() => void names.set(root, name))))
+      return hit !== undefined
+        ? Effect.succeed(hit)
+        : projectName(root).pipe(Effect.tap((name) => Effect.sync(() => void names.set(root, name))))
     }
   }
 
@@ -378,7 +378,7 @@ export const make = Effect.gen(function* () {
       session: SessionRow,
       terminal: Terminal,
       root: string,
-      known?: { readonly project?: string | undefined; readonly live?: number | undefined },
+      known?: { project?: string; live?: number },
     ) {
       if (h.present === undefined) return
       yield* h.present(terminal, {
@@ -605,15 +605,12 @@ export const make = Effect.gen(function* () {
           continue
         }
 
-        const ok = yield* Effect.gen(function* () {
+        yield* Effect.gen(function* () {
           if (stored === undefined) stored = (yield* storedDirectory(projectId)) ?? null
           const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
           yield* show(h, session, terminal.target, root, { project: yield* nameOf(root), live })
-
-          return true
-        }).pipe(Effect.orElseSucceed(() => false))
-
-        if (ok) labelled++
+          labelled++
+        }).pipe(Effect.ignore)
       }
     }
 

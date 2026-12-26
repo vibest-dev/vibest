@@ -100,28 +100,20 @@ export const make = Effect.gen(function* () {
   const folderAt = (directory: string) =>
     provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
-  const inspectedOf = (at: Located) =>
-    at.projectRepositories === undefined ? undefined : { root: at.root, repositories: at.projectRepositories }
+  const attach = <A, E>(at: Located, effect: Effect.Effect<A, E>) =>
+    Effect.map(effect, (found) => ({
+      ...found,
+      inspected:
+        at.projectRepositories === undefined ? undefined : { root: at.root, repositories: at.projectRepositories },
+    }))
 
   const openAt = (directory: string) =>
-    folderAt(directory).pipe(
-      Effect.flatMap((at) =>
-        Effect.map(resolveProject(projectStore, at), (resolved) => ({
-          ...resolved,
-          inspected: inspectedOf(at),
-        })),
-      ),
-    )
+    folderAt(directory).pipe(Effect.flatMap((at) => attach(at, resolveProject(projectStore, at))))
 
   const knownAt = (directory: string) =>
     provided(locateProject(projectStore, directory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
-      Effect.flatMap((at) =>
-        Effect.map(knownProject(projectStore, at), (known) => ({
-          ...known,
-          inspected: inspectedOf(at),
-        })),
-      ),
+      Effect.flatMap((at) => attach(at, knownProject(projectStore, at))),
     )
 
   const callProject = Effect.flatMap(Caller, (c) => {

@@ -219,17 +219,9 @@ export const layer = Layer.effect(
           if (config === undefined)
             config = (yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")) ?? ""
 
-          const names = order === "project" ? projectRemotes(config) : rankedRemotes(config)
-
-          for (const name of names) {
-            let url: string | undefined
-
-            if (urls.has(name)) {
-              url = urls.get(name)
-            } else {
-              url = yield* tryGit(dir, "remote", "get-url", name)
-              urls.set(name, url)
-            }
+          for (const name of order === "project" ? projectRemotes(config) : rankedRemotes(config)) {
+            if (!urls.has(name)) urls.set(name, yield* tryGit(dir, "remote", "get-url", name))
+            const url = urls.get(name)
 
             if (url !== undefined && parseRemote(url) !== undefined) return url
           }
@@ -238,22 +230,18 @@ export const layer = Layer.effect(
         })
     }
 
+    const inspect: Interface["inspect"] = Effect.fn("Git.inspect")(function* (dir) {
+      const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
+
+      if (cwd === undefined) return yield* new NotInRepository({ path: dir })
+      const checkout = yield* revParseCheckout(dir)
+
+      return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
+    })
+
     return Service.of({
-      inspect: Effect.fn("Git.inspect")(function* (dir) {
-        const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
-
-        if (cwd === undefined) return yield* new NotInRepository({ path: dir })
-        const checkout = yield* revParseCheckout(dir)
-
-        return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
-      }),
-      mainCheckout: Effect.fn("Git.mainCheckout")(function* (dir) {
-        const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
-
-        if (cwd === undefined) return yield* new NotInRepository({ path: dir })
-
-        return (yield* revParseCheckout(dir)).mainCheckout
-      }),
+      inspect,
+      mainCheckout: Effect.fn("Git.mainCheckout")((dir) => Effect.map(inspect(dir), (info) => info.mainCheckout)),
       topLevel: Effect.fn("Git.topLevel")((dir) => git(dir, "rev-parse", "--show-toplevel")),
       insideWorkTree: Effect.fn("Git.insideWorkTree")((dir) =>
         git(dir, "rev-parse", "--is-inside-work-tree").pipe(
