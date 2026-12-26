@@ -367,7 +367,12 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
       return el.child(
         h_flex()
           .justify_end()
-          .child(actionPill(t, "changes-next", label, label, true, disabled, ui.goOn)),
+          .child(
+            actionPill(t, "changes-next", label, div().min_w(0).truncate().child(label), true, disabled, ui.goOn)
+              .flex_initial()
+              .min_w(0)
+              .tooltip(label),
+          ),
       )
     })
 
