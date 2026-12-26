@@ -80,8 +80,8 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
 
 export type PiApi = Pick<
   ExtensionAPI,
-  "on" | "sendMessage" | "sendUserMessage" | "setModel" | "setThinkingLevel" | "getCommands"
->
+  "on" | "sendMessage" | "sendUserMessage" | "setModel" | "getThinkingLevel" | "getCommands"
+> & { setThinkingLevel(level: string): void }
 
 export class Pi extends Context.Service<
   Pi,
@@ -93,7 +93,8 @@ export class Pi extends Context.Service<
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
     readonly sendUserMessage: (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => Effect.Effect<void>
     readonly setModel: (...args: Parameters<ExtensionAPI["setModel"]>) => Effect.Effect<boolean>
-    readonly setThinkingLevel: (...args: Parameters<ExtensionAPI["setThinkingLevel"]>) => Effect.Effect<void>
+    readonly thinkingLevel: Effect.Effect<string>
+    readonly setThinkingLevel: (level: string) => Effect.Effect<void>
     readonly commands: Effect.Effect<ReturnType<ExtensionAPI["getCommands"]>>
   }
 >()("@vibest/harness-pi/Pi") {
@@ -118,7 +119,8 @@ export class Pi extends Context.Service<
         sendMessage: (...args) => Effect.sync(() => api.sendMessage(...args)),
         sendUserMessage: (...args) => Effect.sync(() => api.sendUserMessage(...args)),
         setModel: (...args) => Effect.promise(() => api.setModel(...args)),
-        setThinkingLevel: (...args) => Effect.sync(() => api.setThinkingLevel(...args)),
+        thinkingLevel: Effect.sync(() => api.getThinkingLevel()),
+        setThinkingLevel: (level) => Effect.sync(() => api.setThinkingLevel(level)),
         commands: Effect.sync(() => api.getCommands()),
       }),
     )

@@ -1,4 +1,5 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { messageOf } from "@vibest/schema/error"
 import { changedFacts, type Facts } from "@vibest/schema/harness-state"
 import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
@@ -37,8 +38,6 @@ interface Change {
 }
 
 const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
-
-const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 const TOOL_CALL_RESERVED_KEYS = new Set(["tool", "tool_use_id", "consent", "agentId"])
 
@@ -239,7 +238,7 @@ export function register(on: On) {
         const r = await post(host, path, body, REPORT_TRY_MS)
         retry = r.status >= 500
 
-        if (r.status === 200) answered?.(r.body)
+        if (r.status < 300) answered?.(r.body)
       } catch {}
 
       const pause = REPORT_BACKOFF_MS[n]
@@ -258,10 +257,14 @@ export function register(on: On) {
     if (!(await identity(host).catch(() => undefined))) return
     const now = await host.facts(effort).catch((): Facts => ({}))
     const changed = changedFacts(told, now)
-    told = { ...told, ...now }
 
     if (switched !== undefined || Object.keys(changed).length > 0)
-      await report(host, hookRoute("claude", "state"), { ...changed, ...(switched !== undefined && { switched }) })
+      await report(
+        host,
+        hookRoute("claude", "state"),
+        { ...changed, ...(switched !== undefined && { switched }) },
+        () => (told = { ...told, ...now }),
+      )
   }
 
   const reportState = (host: Host, switched?: Parameters<typeof tellState>[1]) => {
@@ -305,7 +308,7 @@ export function register(on: On) {
       if (Predicate.isString(variant)) await change(host, "effort", variant)
 
       return null
-    })().catch(reasonOf)
+    })().catch(messageOf)
 
     switching = false
     await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
@@ -318,7 +321,7 @@ export function register(on: On) {
 
     const ran = host.run(name, text).then(
       (reply = "") => ({ reply }),
-      (cause: unknown) => ({ reply: "", failure: reasonOf(cause) }),
+      (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),
     )
 
     const ended = await Promise.race([began, ran])

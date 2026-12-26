@@ -424,17 +424,20 @@ picked in the chat answers that with yes for the switch to that model only, unle
 otherwise.
 
 `experimental.command.list` lists the harness's commands and skills. Those with `terminal: true` open a dialog, sign in or
-out, or begin or leave a conversation: they work only in the terminal. `experimental.session.command` runs one of the
+out, or begin or leave a conversation, or are a command of a Pi extension, of which Pi does not say what became of it: they
+work only in the terminal. `experimental.session.command` runs one of the
 others, `compact` included. It waits in the inbox like a message, under the text the person would type (`/compact keep the
 plan`), is handed over alone once the turn has ended, and is an execution of its own, which ends as failed with the reason
-when the harness refuses it. A name that is not listed answers `CommandNotFound`, one of the terminal
+when the harness refuses it. A prompt template or a skill is done when its turn is; one that starts no turn is not started,
+like a message no turn took. A name that is not listed answers `CommandNotFound`, one of the terminal
 `CommandNeedsTerminal`. A message of the person that begins with a listed command runs it too; any other text with a slash
 in front (`/usr/bin/env is missing`), and every message of an agent, stays a message.
 
-Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed. OpenCode uses a model picked in
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed. OpenCode reports the
+conversation on its screen, and on its home screen (`/new`) the model the next one gets. OpenCode uses a model picked in
 its terminal from the next prompt on, and the session shows it then. Grok and agy report nothing: the session shows the
 model it started on, and the rest stays in the terminal. vibestd keeps what is reported in memory, for the process that
-reported it.
+reported it; what a new harness reports while it takes over in a handoff shows once the session runs in it.
 
 ## S89. A session's messages
 

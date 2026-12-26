@@ -87,6 +87,26 @@ describe("Claude plugin chat", () => {
     ])
   })
 
+  it("says again what vibestd did not take", async () => {
+    const { h, pick, models, switchTo } = await chatting(async (_command, args) => {
+      if (args === "nope") return { text: "Model **nope** not found" }
+      switchTo(args)
+
+      return { text: `Set model to ${args}` }
+    })
+
+    const { answer } = h.state
+    h.state.answer = (r) => (r.url.endsWith("/state") ? { status: 403 } : answer(r))
+    await pick("claude-sonnet-5-6")
+    h.state.answer = answer
+    await pick("nope")
+    await pick("nope")
+    assert.deepStrictEqual(
+      models().map(({ id }) => id),
+      ["claude-opus-5-6", "claude-sonnet-5-6", "claude-sonnet-5-6"],
+    )
+  })
+
   it("switches the model and the effort with Claude's own commands, and says what Claude refused", async () => {
     const ran: Array<string> = []
 

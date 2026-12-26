@@ -2,7 +2,7 @@ import type { Facts } from "@vibest/schema/harness-state"
 import type { Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 
-import type { Context, Message } from "./opencode.ts"
+import type { Context, Message, Shown } from "./opencode.ts"
 
 const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
@@ -81,20 +81,35 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   return input + output + reasoning + cache.read + cache.write
 }
 
-export const factsOf = async (ctx: ChatContext, sessionID: string): Promise<Facts> => {
+export interface Conversation {
+  readonly session: string
+  readonly messages: ReadonlyArray<Message>
+}
+
+const opened = async (ctx: ChatContext, { session, model }: Shown, read: Conversation | undefined) => {
+  if (session === undefined) return { model, messages: [] }
+
+  const [{ model: used, revert }, messages] = await Promise.all([
+    ctx.session.get({ sessionID: session }),
+    read?.session === session ? read.messages : ctx.session.context({ sessionID: session }),
+  ])
+
+  return { model: used, reverted: revert?.messageID, messages }
+}
+
+export const factsOf = async (ctx: ChatContext, shown: Shown, read?: Conversation): Promise<Facts> => {
   const location = { directory: ctx.location.directory }
 
-  const [{ model, revert }, models, commands, skills, messages] = await Promise.all([
-    ctx.session.get({ sessionID }),
+  const [{ model, reverted, messages }, models, commands, skills] = await Promise.all([
+    opened(ctx, shown, read),
     ctx.model.list({ location }),
     ctx.command.list({ location }),
     ctx.skill.list({ location }),
-    ctx.session.context({ sessionID }),
   ])
 
   const info = models.data.find((each) => each.id === model?.id && each.providerID === model.providerID)
   const variant = info?.variants.find(({ id }) => id === model?.variant)?.id ?? null
-  const measured = tokensOf(messages, revert?.messageID)
+  const measured = tokensOf(messages, reverted)
 
   return {
     ...(model !== undefined && { model: { providerId: model.providerID, id: model.id, variant } }),
