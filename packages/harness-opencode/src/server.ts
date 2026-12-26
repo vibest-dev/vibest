@@ -63,7 +63,10 @@ const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.A
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
 
 const decodeAnswer = Schema.decodeUnknownOption(
-  Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+  Schema.Union([
+    Schema.Struct({ answer: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])) }),
+    Schema.Struct({ cancelled: Schema.Struct({ message: Schema.optionalKey(Schema.String) }) }),
+  ]),
 )
 
 type Report =
@@ -519,7 +522,12 @@ const integration = (ctx: Context, sessionId: string) =>
             Effect.flatMap(
               Option.match({
                 onNone: () => Effect.void,
-                onSome: (answer) => Effect.tryPromise(() => ctx.session.form.reply({ sessionID, formID: id, answer })),
+                onSome: (given) =>
+                  Effect.tryPromise(() =>
+                    "answer" in given
+                      ? ctx.session.form.reply({ sessionID, formID: id, answer: given.answer })
+                      : ctx.session.form.cancel({ sessionID, formID: id, ...given.cancelled }),
+                  ),
               }),
             ),
             Effect.retry({
