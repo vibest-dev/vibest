@@ -1,3 +1,4 @@
+import { useLive } from "@vibest/app-api/context"
 import { ago } from "@vibest/state/automations"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { ReactNode } from "react"
@@ -16,9 +17,12 @@ export function LastSeen({
   children: readonly ReactNode[]
 }) {
   const seen = useComputers().lastAnswer(environmentId)
+  const alone = useLive(({ environments }) => environments.length === 1)
   const { text } = computerLook(status)
 
   if (children.length === 0) return null
+
+  if (alone) return <Section inset={MARK_ROW_INSET}>{children}</Section>
 
   return (
     <Section
