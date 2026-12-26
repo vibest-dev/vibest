@@ -95,15 +95,13 @@ export const withIdles = (
   messages: Messages,
   executions: ReadonlyArray<Execution>,
 ): ReadonlyArray<T.Message> => {
-  const lastOf = new Map(messages.map(({ id, metadata }) => [metadata.executionId, id]))
+  const lastBy = (execution: Execution) =>
+    messages.findLast(({ metadata: { executionId = Infinity } }) => executionId <= execution.executionId)?.id
 
-  return shown.flatMap((message) => {
-    const { harness, executionId } = message.metadata
-    const execution = executions.find((each) => each.executionId === executionId)
+  const idles = executions.flatMap((execution) => {
+    const { executionId, outcome, failure, allocatedAt, endedAt } = execution
 
-    if (execution === undefined || execution.outcome === null || lastOf.get(executionId) !== message.id)
-      return [message]
-    const { outcome, failure, allocatedAt, endedAt } = execution
+    if (outcome === null) return []
 
     const data: T.Idle = {
       outcome,
@@ -113,15 +111,24 @@ export const withIdles = (
       ...factsOf(messages, execution),
     }
 
-    const idle: T.Message = {
-      id: `idle:${execution.executionId}`,
-      role: "system",
-      metadata: { harness, executionId: execution.executionId, ...(endedAt !== null && { time: endedAt }) },
-      parts: [{ type: "data-vibest-idle", data }],
-    }
-
-    return [message, idle]
+    return [{ executionId, data, after: lastBy(execution) }]
   })
+
+  const endOf = (message: T.Message, { executionId, data }: (typeof idles)[number]): T.Message => ({
+    id: `idle:${executionId}`,
+    role: "system",
+    metadata: {
+      harness: message.metadata.harness,
+      executionId,
+      ...(data.endedAt !== null && { time: data.endedAt }),
+    },
+    parts: [{ type: "data-vibest-idle", data }],
+  })
+
+  return shown.flatMap((message) => [
+    message,
+    ...idles.flatMap((idle) => (idle.after === message.id ? [endOf(message, idle)] : [])),
+  ])
 }
 
 const messageOf = (row: Row): T.Delivered => ({
