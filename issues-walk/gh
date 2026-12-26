@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+# Answers the client's questions to GitHub from a script of the pull requests page. No network, no sign-in.
+import json, sys
+for program in json.load(open("/tmp/issues-gh.json")):
+    said = iter(["gh"] + sys.argv[1:])
+    if all(word in said for word in program["words"]):
+        sys.stdout.write(program.get("stdout", "")); sys.stderr.write(program.get("stderr", "")); sys.exit(program.get("code", 0))
+sys.stderr.write("no answer for " + " ".join(sys.argv)[:200]); sys.exit(1)
