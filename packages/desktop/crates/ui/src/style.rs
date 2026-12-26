@@ -25,7 +25,6 @@ pub const BAR_PAD: f32 = SPACING_1_5;
 pub const SIDEBAR_FOOTER: f32 = 32.0;
 
 pub const ROW_HEIGHT: f32 = 24.0;
-pub const MENU_ROW: f32 = 30.0;
 
 const REGULAR: f32 = 400.0;
 const MEDIUM: f32 = 500.0;

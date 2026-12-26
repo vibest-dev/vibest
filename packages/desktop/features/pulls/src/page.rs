@@ -17,7 +17,7 @@ use vibest_state::start::pull_task;
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, pill, themed};
+use vibest_ui::parts::{badge, icon_button, pill, themed};
 use vibest_ui::style::{
     CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, TEXT_LG_SEMIBOLD,
     TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, markdown_look,
@@ -94,15 +94,7 @@ fn header(
     p: &Palette,
 ) -> El {
     let tone = themed(state.color(), p);
-    let badge = row()
-        .h(ROW)
-        .px(CONTROL_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .radius(ROW / 2.0)
-        .fill(tone.alpha(0.15))
-        .child(pull_icon(state, p))
-        .child(text(state.label()).font(TEXT_SM).color(tone));
+    let badge = badge(pull_icon(state, p), state.label(), tone, k);
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));

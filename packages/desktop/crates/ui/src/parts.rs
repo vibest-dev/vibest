@@ -6,7 +6,9 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
-use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
+use rune_kit::{
+    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
+};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
@@ -14,11 +16,13 @@ use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
+use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_MD,
-    RADIUS_XS, ROW_HEIGHT, SIZE_BAR, SIZE_ICON_SM, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
-    shadow_pane,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y,
+    EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -91,10 +95,14 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
     let button = Button::new(label).control_size(ControlSize::Small);
-    match primary {
-        true => solid(button),
-        false => button.variant(ButtonVariant::Outline),
-    }
+    if primary { solid(button) } else { button }
+}
+
+/// Two to four short words that exclude each other.
+pub fn segmented(control: SegmentedControl, k: &Kit) -> El {
+    let mut k = k.clone();
+    k.ty.ui = SEGMENTED_CONTROL_ITEM_TYPOGRAPHY;
+    control.build(&k)
 }
 
 /// Stands on the button that has an agent do something, until the agent did it.
@@ -111,12 +119,18 @@ pub fn solid(button: Button) -> Button {
 
 /// Makes a button the one that ends or deletes something.
 pub fn danger(button: Button, k: &Kit) -> Button {
-    let fill = k.c.danger.bg;
-    button.variant(ButtonVariant::Danger).skin_with(move |skin| ButtonSkin {
-        fill,
-        shadows: vec![],
-        ..skin
-    })
+    let p = k.ext::<Palette>();
+    let (fill, ink) = (p.destructive, p.background);
+    button
+        .variant(ButtonVariant::Contrast)
+        .skin_with(move |skin| ButtonSkin {
+            fill,
+            ink,
+            icon: ink,
+            sheen: None,
+            shadows: vec![],
+            ..skin
+        })
 }
 
 /// The chevron of a fold, which turns as the fold opens.
@@ -237,18 +251,24 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
     icon(glyph, size).color(tone)
 }
 
-/// An issue status's icon and name on a ground of its colour.
-pub fn status_pill(status: IssueStatus, p: &Palette) -> El {
-    let (glyph, tone) = status_look(status, p);
+/// The state of a thing: its icon and name on a ground of its colour.
+pub fn badge(mark: El, label: &str, tone: Color, k: &Kit) -> El {
     row()
-        .h(ROW_HEIGHT)
-        .px(CARD_INSET_X)
+        .h(BADGE_HEIGHT)
+        .px(BADGE_PADDING)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(ROW_HEIGHT / 2.0)
-        .fill(tone.alpha(0.12))
-        .child(icon(glyph, SIZE_ICON_SM).color(tone))
-        .child(text(issue_label(status)).font(TEXT_XS_MEDIUM).color(tone))
+        .radius(BADGE_ROUNDED)
+        .fill(tone.alpha(tint(k.dark)))
+        .child(mark)
+        .child(text(label).font(BADGE_TYPOGRAPHY).color(tone))
+}
+
+/// The state of an issue.
+pub fn issue_badge(status: IssueStatus, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let (_, tone) = status_look(status, &p);
+    badge(status_icon(status, SIZE_ICON_SM, &p), issue_label(status), tone, k)
 }
 
 fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {

@@ -293,8 +293,8 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | Name                            | For                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | `sidebar`, `canvas`             | the window behind the panes; the ground of code in a page                            |
-| `background`                    | a pane, and the terminal in it                                                       |
-| `card`                          | a card, a field, an outlined button                                                  |
+| `background`                    | a pane, the terminal in it, and a field                                              |
+| `card`                          | a card, an outlined button                                                           |
 | `raised`                        | the field that sends a message                                                       |
 | `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                           |
 | `accent`                        | a row, tab or button under the pointer; the track of a segmented control             |
@@ -384,11 +384,11 @@ inside the edge in tabs and lists; disabled at `opacity.disabled`.
 - **Row of the sidebar.** `1` apart. Tile or icon, name, state word at the right.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
-- **Menu.** Checks at the right because the left has icons, a line between groups that stops `2` from the edges, the ending
-  action last in `destructive_foreground`. coss ui has the check at the left.
+- **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
+  `destructive_foreground`. coss ui has the check at the left.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right.
-- **Field.** Line `input`; focus: line `ring` and a wider faint one outside; wrong: line `destructive_foreground` and the reason
-  below in `xs`. The field of a dialog, a search, a commit and an answer are the same one.
+- **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
+  `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
 - **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other.

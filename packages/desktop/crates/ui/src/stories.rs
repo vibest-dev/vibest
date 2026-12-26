@@ -1,10 +1,10 @@
 //! The design system on pages of its own, with made-up state: `cargo run -- --scene buttons --theme dark`. The scripts
 //! draw every story, light and dark.
 
-use rune::{Cx, El, ScrollSpec, TextEdit, col, el, icon, row, text};
+use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, Loader, Menu, MenuItem, Select, SelectAppearance,
-    Switch, TextArea, TextInput,
+    Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, Loader, Menu, MenuItem, SegmentedControl, Select,
+    SelectAppearance, Switch, TextArea, TextInput,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
@@ -16,8 +16,8 @@ use crate::choose::{Choice, Choices, choose};
 use crate::feedback::copy_button;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
-    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
-    section_label, solid, status_icon, status_pill, status_word,
+    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, issue_badge, machine_icon, menu_note,
+    pane, pill, section_label, segmented, solid, status_icon, status_word,
 };
 use crate::split::shade;
 use crate::style::{
@@ -161,8 +161,7 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             "Kinds",
             &k,
             vec![
-                Button::new("Neutral").build(&k),
-                Button::new("Outline").variant(ButtonVariant::Outline).build(&k),
+                Button::new("Outlined").build(&k),
                 solid(Button::new("Solid")).build(&k),
                 danger(Button::new("Delete"), &k).build(&k),
                 Button::new("Ghost").variant(ButtonVariant::Ghost).build(&k),
@@ -265,6 +264,10 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .open(on)
         .on_toggle(turn)
         .on_close(turn);
+    let view = SegmentedControl::new(&["Terminal", "Chat"], Some(usize::from(!on)))
+        .label("View")
+        .fit()
+        .on_pick(|app: &mut App, at, _: &mut Tx| app[&SHOWN].on = at == 0);
     page(vec![
         group("Switch", &k, vec![switch(on, "Sound"), switch(!on, "Vibration")]),
         group(
@@ -272,6 +275,7 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             &k,
             vec![checkbox(on, "Viewed"), checkbox(!on, "Hide whitespace")],
         ),
+        group("One of two", &k, vec![segmented(view, &k)]),
         group("Select", &k, vec![select.build(&k, over)]),
     ])
 }
@@ -302,7 +306,6 @@ fn menu(_: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .item(MenuItem::new("Close").danger(true))
         .open(true)
         .build(&k, over);
-    // The rows behind it show through its glass.
     page(vec![menu, rows(&k, 6)])
 }
 
@@ -381,7 +384,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             issues.map(|status| status_icon(status, SIZE_ICON, &p)).into(),
         ),
-        group("Issue pills", &k, issues.map(|status| status_pill(status, &p)).into()),
+        group("Issues", &k, issues.map(|status| issue_badge(status, &k)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
