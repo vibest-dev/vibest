@@ -285,6 +285,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(
       described("Send message to session", ["owner", "session"], {
+        description:
+          "A user's text that begins with a slash and the name of a command the agent offers now (experimental.command.list) runs that command; any other text is a message.",
         cli: {
           command: "send",
           brief: "Queue a message for a session",

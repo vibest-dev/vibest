@@ -69,7 +69,7 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
 
     const command = (name: string) => sends.command(S, { name, text: "the plan" })
     assert.strictEqual((yield* Effect.flip(command("review")))._tag, "CommandNotFound", "nothing is reported yet")
-    yield* (yield* HarnessStates.Service).merge(S, 1, { commands: [REVIEW, QUIT] })
+    yield* (yield* HarnessStates.Service).merge(S, 1, { commands: [REVIEW, QUIT] }, true)
     assert.strictEqual((yield* Effect.flip(command("quit")))._tag, "CommandNeedsTerminal")
 
     yield* sends.send(S, "First this")
@@ -104,6 +104,16 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
     assert.deepStrictEqual(yield* taken, [["/review"], undefined, undefined])
   }).pipe(Effect.provide(layer)),
 )
+
+it("a text with a slash is a command only when its first word names one the program offers now", () => {
+  const ran = (text: string, commands = [REVIEW, QUIT]) =>
+    HarnessStates.commandIn({ usage: null, commands }, { sender: { type: "user" }, text })
+
+  assert.deepStrictEqual(ran("/review the plan"), { name: "review", text: "the plan" })
+  assert.isUndefined(ran("/review the plan", []))
+  assert.isUndefined(ran("/Users/me/x is missing"))
+  assert.isUndefined(ran("/unknown the plan"))
+})
 
 it.effect("Send now changes the message where it waits, and an agent learns that its message was taken back", () =>
   Effect.gen(function* () {
