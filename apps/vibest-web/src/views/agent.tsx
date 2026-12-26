@@ -21,13 +21,11 @@ import {
   AlertDialogTrigger,
   AlertTitle,
   Button,
-  ChatFold,
   ChatLine,
   ChatMarkdown,
   ChatTurn,
   ChatView,
   Chip,
-  CodeBlock,
   Composer,
   type Delivery,
   Glyph,
@@ -42,8 +40,6 @@ import {
   Text,
   toastManager,
 } from "@vibest/ui"
-import type { Schema as EffectSchema } from "effect"
-import { Predicate } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
@@ -294,35 +290,6 @@ const TOOL_STATE = {
   "output-error": { label: "failed", tone: "destructive" },
 } as const
 
-const shown = (value: EffectSchema.Json) => (Predicate.isString(value) ? value : JSON.stringify(value, null, 2))
-
-function PartContent({ where, partRef, version }: { where: Where; partRef: string; version: string }) {
-  const { api } = useApp()
-
-  const read = useQuery({
-    queryKey: ["transcript-part", where.environmentId, where.sessionId, partRef, version],
-    queryFn: () => api.part(where.sessionId, where.environmentId, partRef),
-  })
-
-  if (read.isPending) return <Text tone="muted">Loading…</Text>
-
-  if (read.isError) return <Text tone="destructive">Couldn't read this part.</Text>
-
-  const part = read.data
-
-  if (part.type === "reasoning") return <CodeBlock>{part.text}</CodeBlock>
-
-  if (part.type !== "dynamic-tool") return null
-
-  return (
-    <Stack gap="xs">
-      <CodeBlock>{shown(part.input)}</CodeBlock>
-      {part.state === "output-available" ? <CodeBlock>{shown(part.output)}</CodeBlock> : null}
-      {part.state === "output-error" ? <CodeBlock>{part.errorText}</CodeBlock> : null}
-    </Stack>
-  )
-}
-
 const OUTCOME = {
   completed: "Done",
   failed: "Failed",
@@ -425,47 +392,35 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
   )
 }
 
-function PartView({ part, role, where }: { part: Part; role: "user" | "assistant"; where: Where }) {
+function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
     case "reasoning":
       return (
-        <ChatFold
-          label={
-            <>
-              <Glyph icon={BrainIcon} />
-              <Text tone="muted">Reasoning</Text>
-            </>
-          }
-        >
-          <PartContent partRef={part.providerMetadata.vibest.ref} version="" where={where} />
-        </ChatFold>
+        <ChatLine data-kind="reasoning">
+          <Glyph icon={BrainIcon} />
+          <Text tone="muted">Reasoning</Text>
+        </ChatLine>
       )
     case "dynamic-tool": {
-      const { title, ref, kind } = part.callProviderMetadata.vibest
+      const { title, kind } = part.callProviderMetadata.vibest
       const whole = kind === "other" && title !== ""
       const state = TOOL_STATE[part.state]
 
       return (
-        <ChatFold
-          label={
-            <>
-              <Glyph icon={WrenchIcon} />
-              <Text weight="medium">{whole ? title : part.toolName}</Text>
-              {whole || title === "" ? null : (
-                <Text mono size="xs" tone="muted" truncate>
-                  {title}
-                </Text>
-              )}
-              <Text size="xs" tone={state.tone}>
-                {state.label}
-              </Text>
-            </>
-          }
-        >
-          <PartContent partRef={ref} version={part.state} where={where} />
-        </ChatFold>
+        <ChatLine data-kind="step">
+          <Glyph icon={WrenchIcon} />
+          <Text weight="medium">{whole ? title : part.toolName}</Text>
+          {whole || title === "" ? null : (
+            <Text mono size="xs" tone="muted" truncate>
+              {title}
+            </Text>
+          )}
+          <Text size="xs" tone={state.tone}>
+            {state.label}
+          </Text>
+        </ChatLine>
       )
     }
 
@@ -523,7 +478,7 @@ function MessageView({
     ) : (
       <ChatTurn key={g} role={message.role}>
         {parts.map((part, i) => (
-          <PartView key={i} part={part} role={message.role} where={where} />
+          <PartView key={i} part={part} role={message.role} />
         ))}
       </ChatTurn>
     )
