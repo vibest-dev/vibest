@@ -139,8 +139,18 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       await send({ ...now, delivery: "steer" })
 
       await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
-      await model.next(reading[harness](path.join(directory, "own.txt")))
-      await until("the message sent now at the model", () => model.requests.at(-1)!.includes("SEND-ME-NOW"), 60_000)
+      await until(
+        "the message sent now at the model",
+        async () => {
+          if (model.waiting.length === 0) return false
+
+          if (model.requests.at(-1)!.includes("SEND-ME-NOW")) return true
+          await model.next(reading[harness](path.join(directory, "own.txt")))
+
+          return false
+        },
+        60_000,
+      )
 
       const told = (name: string) =>
         new RegExp(`/[^"\\\\\\s]+/files/\\d+/${name}`).exec(model.requests.at(-1)!)?.[0] ?? ""
