@@ -352,7 +352,8 @@ once, after the handoff input, to the new harness.
 typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
 record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
 OpenCode, Grok and agy are read; another harness answers one `unsupported` notice, and what waits for it. A record whose
-form vibest does not know answers one `unsupported` notice too, and the terminal goes on working.
+form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record that is
+not found, once a turn of that conversation has ended; before that the page is empty.
 
 A message has these parts:
 

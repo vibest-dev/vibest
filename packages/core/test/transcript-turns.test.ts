@@ -22,6 +22,8 @@ const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const record: Array<Omit<T.Read, "id">> = []
 
+const disk = { hasRecord: true }
+
 const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
 
 const pi: LoadedHarness = {
@@ -37,7 +39,7 @@ const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
     Layer.provideMerge(databaseWithSql(memorySqlOnly)),
     Layer.provide([
-      FileSystem.layerNoop({ exists: () => Effect.succeed(true) }),
+      FileSystem.layerNoop({ exists: () => Effect.sync(() => disk.hasRecord) }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
@@ -337,6 +339,30 @@ describe("Transcript turns", () => {
       say("user", 300_500, text("Go on"))
       assert.deepStrictEqual(yield* waiting, [])
     }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect(
+    "a record that is not found is said once a turn of its conversation has ended, not in the first turn nor after /new",
+    () =>
+      Effect.gen(function* () {
+        const { store, transcript, execution } = yield* start
+        disk.hasRecord = false
+        const told = Effect.map(transcript.page(S, { limit: 50 }), ({ messages }) => messages.flatMap((m) => m.parts))
+        assert.deepStrictEqual(yield* told, [])
+
+        yield* TestClock.setTime(200_000)
+        yield* store.closeExecution(S, execution, "completed")
+        assert.deepStrictEqual(yield* told, [
+          T.notice(
+            "unsupported",
+            "Vibest did not find the record of this conversation on the computer where the agent runs",
+          ),
+        ])
+
+        yield* TestClock.setTime(300_000)
+        yield* store.noteConversation(S, "c2")
+        assert.deepStrictEqual(yield* told, [])
+      }).pipe(Effect.ensuring(Effect.sync(() => (disk.hasRecord = true))), Effect.provide(layer)),
   )
 
   it.effect("a handoff to a harness that gets its instructions in the prompt shows as the handoff alone", () =>

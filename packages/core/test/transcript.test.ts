@@ -77,6 +77,8 @@ const transcript = Transcript.layer.pipe(
     Layer.mergeAll(
       FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)) }),
       Layer.mock(SessionStore.Service, {
+        conversationSince: () => Effect.succeed(0),
+        executionsSince: () => Effect.succeed([]),
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
           Effect.succeed(

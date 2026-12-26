@@ -52,17 +52,19 @@ const relativeTo = (directory: string) => {
   }
 }
 
-const unsupported = (harness: string): T.Page => ({
+const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
+
+const unsupported = (harness: string, why: string, replaced: boolean): T.Page => ({
   messages: [
     {
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", why)],
     },
   ],
   cursor: { before: null, after: null },
-  replaced: false,
+  replaced,
 })
 
 type Messages = ReadonlyArray<T.Read>
@@ -109,7 +111,11 @@ export const layer = Layer.effect(
       const configured = configDir === undefined ? undefined : yield* written({ ...at, configDir })
       const path = configured ?? (yield* written(at))
 
-      return { harness, reader, file: path === undefined ? undefined : { key, path, directory: row.directory } }
+      if (path !== undefined) return { harness, reader, file: { key, path, directory: row.directory } }
+      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const turns = yield* sessionStore.executionsSince(sessionId, since)
+
+      return { harness, reader, file: undefined, missing: turns.some(({ endedAt }) => endedAt !== null) }
     })
 
     const read = (
@@ -167,13 +173,15 @@ export const layer = Layer.effect(
         const cursor = given === undefined ? undefined : parseRef(given)
 
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
-        const { harness, reader, file } = yield* source(sessionId)
+        const { harness, reader, file, missing } = yield* source(sessionId)
 
-        if (reader === undefined) {
+        if (reader === undefined || missing) {
           const undelivered = yield* inboxStore.undeliveredTo(sessionId)
           const waiting = undelivered.filter(({ status }) => status !== "delivered")
 
-          return { ...unsupported(harness), waiting: waitingIn(waiting, []) }
+          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
+
+          return { ...unsupported(harness, why, query.after !== undefined), waiting: waitingIn(waiting, []) }
         }
 
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
