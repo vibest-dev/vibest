@@ -64,6 +64,9 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);
+    app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
+        app[&STORE].go_on_at_reset(session, wanted);
+    });
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
