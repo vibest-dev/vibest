@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- tapOn:
+    id: connect-go
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: used-code

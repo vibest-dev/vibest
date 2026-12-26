@@ -13,6 +13,7 @@ import type { ComputerStore } from "./credentials.ts"
 import { phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
+import { marked, watched } from "./trial-marks.ts"
 import { Loading, Screen } from "./ui.tsx"
 import { HomeProvider } from "./use-home.ts"
 
@@ -71,10 +72,14 @@ function Connected({
   }, [demo, fleet, queryClient])
 
   useEffect(() => {
+    const unwatch = watched(fleet)
     fleet.start()
     save()
 
-    return () => void fleet.stop()
+    return () => {
+      unwatch()
+      void fleet.stop()
+    }
   }, [fleet, save])
 
   useEffect(() => {
@@ -94,7 +99,7 @@ function Connected({
       failed: (title) => toast({ text: title, failed: true }),
     }
 
-    return { api: fleet.api, live: fleet, notify }
+    return { api: marked(fleet.api), live: fleet, notify }
   }, [fleet, toast])
 
   const shared = useMemo<Computers>(() => {

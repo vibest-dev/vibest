@@ -1,0 +1,16 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- repeat:
+    times: 5
+    commands:
+      - runFlow:
+          file: common/say.yaml
+          env:
+            TEXT: Count the plants
+      - extendedWaitUntil:
+          visible: "Ten plants.*"
+          timeout: 60000
+      - waitForAnimationToEnd:
+          timeout: 12000
+- takeScreenshot: speed

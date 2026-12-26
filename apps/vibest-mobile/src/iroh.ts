@@ -5,7 +5,8 @@ import { Base64 } from "effect/encoding"
 import * as SecureStore from "expo-secure-store"
 import { AppState } from "react-native"
 
-import { VibestIroh } from "../modules/vibest-iroh/index.ts"
+import { type Line, VibestIroh } from "../modules/vibest-iroh/index.ts"
+import { mark } from "./trial-marks.ts"
 
 const KEY = "vibest.key"
 const LONG_AWAY_MS = 5000
@@ -22,6 +23,12 @@ const readKey = async (): Promise<Uint8Array> => {
   return key
 }
 
+const pathOf = (line: Line) => {
+  const path = line.paths().find((each) => each.selected)
+
+  return path === undefined ? "none" : `${path.relay ? "relay" : "direct"} ${Math.round(path.rttMs)} ms`
+}
+
 class Lines {
   readonly renewals = new Set<() => void>()
   key: Promise<Uint8Array> | undefined
@@ -34,7 +41,17 @@ class Lines {
     const key = await this.key
     await this.shut
 
-    return VibestIroh.dial(key, own, publicKey, home, [], protocol)
+    mark("dial", protocol)
+
+    const line = await VibestIroh.dial(key, own, publicKey, home, [], protocol).catch((error: Error) => {
+      mark("undialled", error.message)
+      throw error
+    })
+
+    mark("dialled", pathOf(line))
+    setTimeout(() => mark("path", pathOf(line)), 5000)
+
+    return line
   }
 
   moved(state: string) {
