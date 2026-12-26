@@ -36,104 +36,122 @@ const refuseRealKills = Effect.gen(function* () {
 
 const HARNESS = 4242
 
-const workingPiRoot = Effect.gen(function* () {
-  yield* refuseRealKills
-  const sessionStore = yield* SessionStore.Service
-  const inboxStore = yield* InboxStore.Service
-  const herdr = yield* FakeRuntime
-  const processes = yield* FakeProcesses
-  const repo = yield* makeRepository
-  const c = yield* asCli(yield* client, repo)
-  const paneId = "test/p1"
-  yield* herdr.seedAgent(paneId)
-  yield* herdr.updateAgent(paneId, (a) => ({ ...a, status: "working" }))
-  yield* processes.set(HARNESS, "alive")
+const workingRoot = (harness: "pi" | "grok", pid: number | undefined) =>
+  Effect.gen(function* () {
+    yield* refuseRealKills
+    const sessionStore = yield* SessionStore.Service
+    const inboxStore = yield* InboxStore.Service
+    const herdr = yield* FakeRuntime
+    const processes = yield* FakeProcesses
+    const repo = yield* makeRepository
+    const c = yield* asCli(yield* client, repo)
+    const paneId = "test/p1"
+    yield* herdr.seedAgent(paneId)
+    yield* herdr.updateAgent(paneId, (a) => ({ ...a, status: "working" }))
+    yield* processes.set(HARNESS, "alive")
 
-  const started = yield* c["server.session"]["session.claim"]({
-    headers: {},
-    payload: {
-      agent: "coordinator",
-      harness: "pi",
-      terminal: { id: paneId },
-      runtime: TEST_HERDR,
-      pid: HARNESS,
-    },
-  })
+    const started = yield* c["server.session"]["session.claim"]({
+      headers: {},
+      payload: {
+        agent: "coordinator",
+        harness,
+        terminal: { id: paneId },
+        runtime: TEST_HERDR,
+        ...(pid !== undefined && { pid }),
+      },
+    })
 
-  yield* sessionStore.noteConversation(started.sessionId, "conversation-1")
-  const projectId = yield* projectOf(repo)
-  const root = (yield* sessionStore.lastOpenedRoot(projectId))!
-  const origin = { runtime: runtimeOf(root), target: terminalOf(root)!.target }
-  const child = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
-  yield* sessionStore.insertSession(
-    {
-      id: child,
-      agent: "general",
-      name: "n",
-      harnessId: "pi",
-      provider: null,
-      model: null,
-      harnessSessionId: null,
-      runtime: TEST_HERDR,
-      terminal: { id: "test/p0" },
-      status: "idle",
-      startedAt: 1,
-      exitedAt: null,
-      executionState: "none",
-      executionPromptedAt: 0,
-      createdAt: 1,
-      lastActiveAt: 1,
-    },
-    projectId,
-    { parentSessionId: root.id },
-  )
-  yield* inboxStore.insertInbox({
-    sessionId: child,
-    text: "waiting for the root session",
-  })
+    yield* sessionStore.noteConversation(started.sessionId, "conversation-1")
+    const projectId = yield* projectOf(repo)
+    const root = (yield* sessionStore.lastOpenedRoot(projectId))!
+    const origin = { runtime: runtimeOf(root), target: terminalOf(root)!.target }
+    const child = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+    yield* sessionStore.insertSession(
+      {
+        id: child,
+        agent: "general",
+        name: "n",
+        harnessId: "pi",
+        provider: null,
+        model: null,
+        harnessSessionId: null,
+        runtime: TEST_HERDR,
+        terminal: { id: "test/p0" },
+        status: "idle",
+        startedAt: 1,
+        exitedAt: null,
+        executionState: "none",
+        executionPromptedAt: 0,
+        createdAt: 1,
+        lastActiveAt: 1,
+      },
+      projectId,
+      { parentSessionId: root.id },
+    )
+    yield* inboxStore.insertInbox({
+      sessionId: child,
+      text: "waiting for the root session",
+    })
 
-  const harnessStartsIn = (terminal: string) =>
-    Effect.andThen(herdr.addPane(terminal, terminal, "/"), processes.set(5151, "alive"))
+    const harnessStartsIn = (terminal: string) =>
+      Effect.andThen(herdr.addPane(terminal, terminal, "/"), processes.set(5151, "alive"))
 
-  const moveTo = (terminal: string, harness: "pi" | "claude" = "pi") =>
-    Effect.gen(function* () {
-      yield* harnessStartsIn(terminal)
+    const moveTo = (terminal: string, to: "pi" | "claude" | "grok" = harness) =>
+      Effect.gen(function* () {
+        yield* harnessStartsIn(terminal)
 
-      return yield* c["server.session"]["session.claim"]({
+        return yield* c["server.session"]["session.claim"]({
+          headers: {},
+          payload: {
+            sessionId: started.sessionId,
+            agent: "coordinator",
+            harness: to,
+            harnessSession: "move",
+            terminal: { id: terminal },
+            runtime: TEST_HERDR,
+            ...(pid !== undefined && { pid: 5151 }),
+          },
+        })
+      })
+
+    const startAt = (terminal: string, harness: "pi" | "claude" = "pi") =>
+      c["server.session"]["session.claim"]({
         headers: {},
         payload: {
-          sessionId: started.sessionId,
           agent: "coordinator",
           harness,
-          harnessSession: "move",
+          harnessSession: "continue",
           terminal: { id: terminal },
           runtime: TEST_HERDR,
           pid: 5151,
         },
       })
-    })
 
-  const startAt = (terminal: string, harness: "pi" | "claude" = "pi") =>
-    c["server.session"]["session.claim"]({
-      headers: {},
-      payload: {
-        agent: "coordinator",
-        harness,
-        harnessSession: "continue",
-        terminal: { id: terminal },
-        runtime: TEST_HERDR,
-        pid: 5151,
-      },
-    })
+    const pending = Effect.map(rootPending(sessionStore, inboxStore, projectId), (rows) =>
+      rows.map((r) => unwrapped(r.text)),
+    )
 
-  const pending = Effect.map(rootPending(sessionStore, inboxStore, projectId), (rows) =>
-    rows.map((r) => unwrapped(r.text)),
-  )
+    return {
+      sessionStore,
+      inboxStore,
+      herdr,
+      processes,
+      c,
+      paneId,
+      origin,
+      projectId,
+      started,
+      moveTo,
+      startAt,
+      pending,
+    }
+  })
 
-  return { sessionStore, inboxStore, herdr, processes, c, paneId, origin, projectId, started, moveTo, startAt, pending }
-})
+const workingPiRoot = workingRoot("pi", HARNESS)
 
-describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a group or the terminal; what waits is kept for the next launch", () => {
+const workingGrokRoot = workingRoot("grok", undefined)
+
+describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a group (without a PID the terminal is closed); what waits is kept for the next launch", () => {
   it.effect(
     "terminate signals one valid PID: ESRCH is sent; EPERM or anything else, or an invalid PID, is denied",
     () =>
@@ -190,6 +208,48 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
       assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
     }),
     { statusEvents: true },
+  )
+
+  for (const [name, closed] of [
+    ["is closed", undefined],
+    ["is already gone", "not_found"],
+  ] as const)
+    test(
+      `move of a harness that reports no process: its terminal ${name}, the same conversation resumes`,
+      Effect.gen(function* () {
+        const s = yield* workingGrokRoot
+        const held = yield* s.herdr.hold("close", s.paneId)
+        const moving = yield* Effect.forkChild(s.moveTo("test/p2"))
+        yield* held.reached
+        yield* held.release(closed)
+        const moved = yield* Fiber.join(moving)
+        assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: "conversation-1" })
+        assert.deepStrictEqual(yield* s.processes.signaled, [])
+        const row = (yield* s.sessionStore.lastOpenedRoot(s.projectId))!
+        assert.strictEqual(terminalOf(row)?.target["id"], "test/p2")
+        assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
+      }),
+      { statusEvents: true },
+    )
+
+  test(
+    "a harness that reports no process, whose terminal cannot be closed: the session stays and the reason is told",
+    Effect.gen(function* () {
+      const s = yield* workingGrokRoot
+      const held = yield* s.herdr.hold("close", s.paneId)
+      const moving = yield* Effect.forkChild(Effect.exit(s.moveTo("test/p2")))
+      yield* held.reached
+      yield* held.release("failed")
+      const result = yield* Fiber.join(moving)
+      assert.isTrue(Exit.isFailure(result))
+      assert.include(
+        String(Cause.squash((result as Exit.Failure<unknown, unknown>).cause)),
+        "closing its terminal failed",
+      )
+      const row = (yield* s.sessionStore.lastOpenedRoot(s.projectId))!
+      assert.strictEqual(terminalOf(row)?.target["id"], s.paneId)
+      assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
+    }),
   )
 
   test(
