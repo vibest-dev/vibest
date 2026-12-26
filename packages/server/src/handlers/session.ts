@@ -154,6 +154,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         return matches.length === 1 ? SessionId.make(matches[0]!) : yield* missing
       })
 
+    const stoppedBySteer = (id: Session.Id) =>
+      Effect.gen(function* () {
+        const session = yield* sessionStore.getSession(id)
+
+        return session === undefined || pulls(harnesses.find(harnessIdOf(session)))
+          ? undefined
+          : yield* sessionStore.openExecution(id)
+      })
+
     const managed = (method: MethodOf<"owner">, input: string) =>
       Effect.gen(function* () {
         const { c, scope } = yield* reach(method)
@@ -486,11 +495,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           p.delivery === "steer"
             ? Effect.gen(function* () {
                 const target = yield* sessionStore.resolveSession(id).pipe(Effect.option)
-                const session = Option.isSome(target) ? yield* sessionStore.getSession(target.value) : undefined
-                const running = session === undefined ? undefined : yield* sessionStore.openExecution(session.id)
+                const running = Option.isSome(target) ? yield* stoppedBySteer(target.value) : undefined
 
-                if (session === undefined || running === undefined || pulls(harnesses.find(harnessIdOf(session))))
-                  return yield* deliver(id, "steer")
+                if (running === undefined) return yield* deliver(id, "steer")
                 const steered = yield* managed("session.interrupt", id)
                 const queued = yield* deliver(steered, "steer")
 
@@ -595,8 +602,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.map((data) => pageReply({ data })),
         ),
       )
-      .handle("experimental.session.inbox.update", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.inbox.update", id, PERSONS_MESSAGES).pipe(Effect.andThen(notBuilt)),
+      .handle("experimental.session.inbox.update", ({ params, payload: { delivery } }) =>
+        Effect.gen(function* () {
+          const id = yield* personSession("experimental.session.inbox.update", params.sessionId, PERSONS_MESSAGES)
+          const running = delivery === "steer" ? yield* stoppedBySteer(id) : undefined
+          yield* sends.update(id, params.inboxId, delivery)
+
+          if (running !== undefined) yield* sessions.interrupt(id, running, yield* actor)
+        }),
       )
       .handle("experimental.session.inbox.cancel", ({ params: { sessionId: id, inboxId } }) =>
         personSession("experimental.session.inbox.cancel", id, PERSONS_MESSAGES).pipe(

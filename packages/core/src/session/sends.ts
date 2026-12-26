@@ -213,7 +213,21 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  return { send, admit, relay, waiting, cancel }
+  const update = Effect.fn("Sends.update")(function* (id: Session.Id, inboxId: number, delivery: Delivery) {
+    yield* requireSession(sessionStore, id)
+
+    yield* locks.withLock(id)(
+      Effect.gen(function* () {
+        const row = (yield* inboxStore.recallable(id)).find((r) => r.id === inboxId)
+
+        if (row?.status !== "pending") return yield* new InboxItem.InboxItemNotWaiting({ sessionId: id, inboxId })
+
+        if (row.delivery !== delivery) yield* inboxStore.setDelivery(id, inboxId, delivery)
+      }),
+    )
+  })
+
+  return { send, admit, relay, waiting, cancel, update }
 })
 
 export type Interface = Effect.Success<typeof make>
