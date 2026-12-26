@@ -117,7 +117,7 @@ a filled background. The file toolbar and explorer use one theme-coloured hairli
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
-`vibest-new-menu`, `vibest-panel-menu` and `vibest-handoff` are overlays the other mods open.
+`vibest-new-menu`, `vibest-panel-menu`, `vibest-new-issue` and `vibest-handoff` are overlays the other mods open.
 
 ## Mods
 
