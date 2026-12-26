@@ -392,13 +392,15 @@ and the limit, and nothing is sent. An agent names a path in its text; `files` f
 The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
 
-A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
-step. So can one that failed, which stays in `waiting` until then. `experimental.session.takeBack` (the user only)
-takes it back: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and send
-again. To send it now, a client takes it back and sends it with `delivery: "steer"` (S85). A message that is being handed
-to the agent or was handed to it, or that another agent sent, has no `delivery` and answers `MessageNotWaiting`. So
-does one typed into a terminal whose agent did not report it: it may have been read, and stays in `waiting` without a
-`delivery` until the agent reports it.
+`experimental.session.inbox.list` (the user only) lists the messages that wait for a session, the oldest first: `delivery`
+`queue` waits for the end of the turn, `steer` for the next step. One that failed stays with the reason in `failed`.
+`experimental.session.inbox.update` with `steer` sends a waiting message now, as `session.send` with `steer` would (S85): a
+harness that cannot take it mid-turn is interrupted first. `session.inbox.delivery.changed` in the log says so.
+`experimental.session.inbox.cancel` takes a message back, also one that failed: the agent never sees it, its folder is
+deleted, and the answer has its text and its files with their content, to change and send again. A message that is being
+handed to the agent or was handed to it, and one of another agent, answers `InboxItemNotWaiting` to both. So does one
+typed into a terminal whose agent did not report it: it may have been read, and stays in the list until the agent
+reports it.
 
 ## S98. What an agent runs with, and changing it
 
@@ -507,26 +509,35 @@ its `attachment` reads a picture that the record keeps elsewhere, which only `pa
 
 What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the
 question and answer it. The terminal and a client show the same request, and the first answer counts.
-`experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
-stream says when to read it again, and `experimental.session.requestReply` answers one:
+Only the user may read and answer it. The event stream says when a request opens and when it is over, with the answer when a
+client gave it.
 
-- a permission: the tool, what would run (the command, the patch of an edit, the content of a file to write, else the
-  tool's input), what a yes allows beyond that ("Runs outside the sandbox", "Replaces every match in the file",
-  "Replaces the whole file if it exists") and the choices: "Yes", "No" and, when Claude suggests a rule or a mode, a yes
-  that says what it adds and where. A call with an option vibest does not know shows its whole input.
-- a question: its choices, one or several, and the person's own words instead of or beside them. `ownWords: false` says
-  that only the choices are an answer; a question without choices takes only the person's words. An empty answer leaves
-  the question unanswered.
-- a plan: its text, each permission it asks for along with it, three yeses (go on in Auto, accept edits, ask before each
-  edit), which set Claude's mode for the session, and "No".
+`experimental.session.permission.list` lists what the agent wants to do: the `action`, what would run (the command, the
+patch of an edit, the content of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside
+the sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does
+not know shows its whole input. `experimental.session.permission.reply` answers `once`, `reject` or, when Claude suggests
+a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when it is not offered.
 
-| Harness  | Answered by a client too                                                       | Only in the terminal                                                                    |
-| -------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Claude   | permissions, questions, plans, also of its own subagents                       | sign-in, menus and notices, network requests of a command in its sandbox                |
-| OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or with fields that depend on others |
-| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus                      |
-| Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                               |
-| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan              |
+`experimental.session.form.list` lists the other requests as forms, and `experimental.session.form.reply` answers one: for
+each field, by its key, the value of an option or the person's own words. `metadata.kind` says what the form is:
+
+- `question`: a field for each question, with one choice (`string`) or several (`multiselect`). `custom` says that the
+  person's own words are an answer too; a field without options takes only them. A field left out leaves its question
+  unanswered.
+- `plan`: the plan is the form's `description`, and its `facts` are the permissions it asks for along with it. `choice` is
+  one of three yeses (go on in Auto, accept edits, ask before each edit), which set Claude's mode for the session, or
+  "No", and `message` takes the words for a "No".
+
+`experimental.session.form.cancel` declines a form. With a `message` Claude and OpenCode get those words and go on;
+without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words.
+
+| Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
+| -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Claude   | permissions, questions, plans, also of its own subagents                       | sign-in, menus and notices, network requests of a command in its sandbox   |
+| OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or a number to fill in  |
+| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus         |
+| Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
+| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none.
 
@@ -535,8 +546,8 @@ A request of a subagent says which one asks (`subagent`). While a request is ope
 terminal is not listed; the session needs an `answer` then when its terminal runtime reports that it is blocked. A "No"
 to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
 while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
-ended, and an answer there changes nothing. An answer that the request does not offer, or for a request that is closed,
-answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
+ended, and an answer there changes nothing. An answer for a request that is closed, or `always` where it is not offered,
+answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself: a request is open only while the harness
 waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
 asking stays the harness's own setting.
 
@@ -551,13 +562,20 @@ reported blocked by its terminal runtime", without what is asked.
 
 ## S97. Text while it is written
 
-`experimental.session.live` (the user only) follows one session: a stream of the text its agent is writing and the
-transcript does not have yet. A `reasoning` part says that the agent thinks: its `text` is empty, and thinking on sends no
-new item. The first item comes at once, so a client that opens the session midway gets what is there. Each item holds all
-of it and takes the place of the last one, about five times a second. An item without parts says that the transcript has
-the text now: the client reads on and drops what it showed. A harness may write its record a moment after it says it is
-done, so vibestd reads the transcript first and sends that item once the text is there, after two seconds at the latest. A
-turn that ends in any other way, such as a closed terminal, empties it too.
+`event.subscribe` with a `sessionId` sends the events of that session only, and with them, to the user, the text its agent is
+writing and the conversation does not have yet. No other stream has it.
+
+- `session.text.started`, `session.text.delta` with the new letters, `session.text.ended`: the conversation has the text
+  now, so the client reads on in it and drops what it showed. A harness may write its record a moment after it says it is
+  done, so vibestd reads the record first and sends `ended` once the text is there, after two seconds at the latest. A turn
+  that ends in any other way, such as a closed terminal, ends its text too.
+- `session.reasoning.started` and `session.reasoning.ended`: the agent thinks. What it thinks is not sent.
+
+`ordinal` says which text or reasoning of the turn it is. A client that comes in the middle gets `started` and one `delta`
+with all there is; after that only new letters travel, about five times a second.
+
+A session on another machine is followed there: the request names the machine, as every other one does. A machine whose
+vibest is too old for it answers `EnvironmentIncompatible`.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
 only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
