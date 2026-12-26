@@ -264,6 +264,15 @@ describe("conversations recorded from the real programs", () => {
         ["user", "Message from User What do we sell in our shop?"],
         ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
       ])
+
+      const [, prompt, steer] = messages.filter(({ role }) => role === "user")
+      assert.deepStrictEqual(
+        [prompt, steer].map((message) => [message?.messageIds, message?.given]),
+        [
+          [[2], "Message from User\n\nWait until the warehouse answers."],
+          [[3], "Message from User\n\nSteer: arrived while you worked.\n\nAnd tell me how long it took."],
+        ],
+      )
     }).pipe(Effect.provide(memorySqlOnly)),
   )
 

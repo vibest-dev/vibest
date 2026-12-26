@@ -47,7 +47,7 @@ describe("remote client", () => {
       `data: ${JSON.stringify({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1, environmentId, type, data })}\n\n`
 
     const fetch: typeof globalThis.fetch = async (input) =>
-      /\/api\/event(\?sessionId=ses_000000000001TestTestTestTe)?$/.test(String(input))
+      /\/api\/event(\?types=session.message.updated&sessionId=ses_000000000001TestTestTestTe)?$/.test(String(input))
         ? new Response(event("project.invented", {}) + event("server.connected", { stream: "s1" }), {
             headers: { "content-type": "text/event-stream" },
           })

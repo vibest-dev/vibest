@@ -462,6 +462,11 @@ const endpoints = HttpApiGroup.make("server.session").add(
   ),
   HttpApiEndpoint.get("experimental.session.message.get", "/api/experimental/session/:sessionId/message/:messageId", {
     params: Schema.Struct({ sessionId: sessionParam, messageId: Schema.String }),
+    query: Schema.Struct({
+      part: Schema.optional(Schema.String).annotateKey({
+        description: "Only the part of this `ref`, as a list gives it, such as one picture; the others are left out",
+      }),
+    }),
     success: Transcript.MessageAnswer,
     error: [Forbidden, SessionNotFound, Transcript.MessageNotFound, ...LINE_ERRORS],
   }).pipe(

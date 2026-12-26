@@ -152,7 +152,8 @@ const list = (query: Partial<Transcript.ListQuery> = {}) =>
     ({ data, cursor }) => ({ messages: data.toReversed(), cursor }),
   )
 
-const get = (messageId: string) => Effect.flatMap(Transcript.Service, (service) => service.get(S, messageId))
+const get = (messageId: string, part?: string) =>
+  Effect.flatMap(Transcript.Service, (service) => service.get(S, messageId, part))
 
 const texts = ({ messages }: { readonly messages: ReadonlyArray<T.Message> }) =>
   messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
@@ -345,6 +346,41 @@ describe("Claude transcript paging", () => {
     }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcript)),
   )
 
+  it.effect("one picture of a message with many is read alone, by its ref; a ref it does not have is not found", () =>
+    Effect.gen(function* () {
+      const source = { type: "base64", data: PICTURE, media_type: "image/png" }
+
+      const looks = Array.from({ length: 12 }, (_, n) => {
+        const id = `toolu_${n}`
+
+        return (
+          record(`a${n}`, n === 0 ? "u" : `r${n - 1}`, "assistant", [
+            { type: "tool_use", id, name: "Read", input: { file_path: `/work/repo/${n}.png` } },
+          ]) +
+          record(`r${n}`, `a${n}`, "user", [
+            { type: "tool_result", tool_use_id: id, content: [{ type: "image", source }] },
+          ])
+        )
+      })
+
+      file.text = record("u", null, "user", "Look at the pages.") + looks.join("")
+
+      const { id, role, metadata, parts } = (yield* list()).messages[1]!
+      const picture = parts.filter((part) => part.type === "file")[7]!
+      const { ref } = picture.providerMetadata.vibest
+      const one = yield* amount(get(id, ref))
+      assert.strictEqual(one.answer.parts.length, 1)
+      assert.isTrue(
+        JSON.stringify(one.answer) ===
+          JSON.stringify({ id, role, metadata, parts: [{ ...picture, url: `data:image/png;base64,${PICTURE}` }] }),
+      )
+      assert.isAtMost(one.bytes, 3 * 1024 * 1024)
+
+      for (const unknown of [`${ref}9`, "file:1/shot.png", "nonsense"])
+        assert.strictEqual((yield* Effect.flip(get(id, unknown)))._tag, "MessageNotFound")
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect("a rewind past the last message makes the cursor one of a record that is gone", () =>
     Effect.gen(function* () {
       file.text = through(17)
@@ -518,13 +554,30 @@ describe("a command agy started in one turn that ends in the next", () => {
       file.text += at(5, asked(0, "Meanwhile")) + at(5, step(1, "PLANNER_RESPONSE", "I waited."))
       const second = yield* refreshed(first.cursor.previous)
       assert.deepStrictEqual(states(second), ["input-available"])
+      const cut = yield* list({ limit: 5 })
+      assert.deepStrictEqual(texts(cut), ["It runs.", "Meanwhile", "I waited."])
 
       file.text += at(5, step(4, "SYSTEM_MESSAGE", ended)) + at(5, step(5, "PLANNER_RESPONSE", "It is ready."))
       const third = yield* refreshed(second.cursor.previous)
       assert.deepStrictEqual(states(third), ["output-available"])
+      const without = yield* list({ cursor: cut.cursor.previous })
+      assert.deepStrictEqual(states(without), ["output-available"], "its prompt was not on the page")
 
       const last = yield* list({ cursor: third.cursor.previous?.replace(/@.*/, "") })
       assert.deepStrictEqual(texts(last), ["Meanwhile", "I waited.", "It is ready."])
+    }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcriptOf(agy))),
+  )
+})
+
+describe("agy, whose times are whole seconds", () => {
+  it.effect("an answer of the second its turn began in has the same turn alone as in the list", () =>
+    Effect.gen(function* () {
+      ranTurns("2026-12-25T17:02")
+      turns[0] = { ...turns[0]!, allocatedAt: Date.parse("2026-12-25T17:02:51.400Z") }
+      file.text = asked(1, "Hello") + step(1, "PLANNER_RESPONSE", "Hello.")
+      const answer = (yield* list()).messages[1]!
+      assert.strictEqual(answer.metadata.executionId, 1)
+      assert.strictEqual((yield* get(answer.id)).metadata.executionId, 1)
     }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcriptOf(agy))),
   )
 })

@@ -111,7 +111,10 @@ export const liveEventsLayer = Layer.effect(
       knownEvents(
         Stream.unwrap(
           client["server.event"]["event.subscribe"]({
-            query: sessionId === undefined ? {} : { sessionId: Session.Id.make(sessionId) },
+            query:
+              sessionId === undefined
+                ? {}
+                : { sessionId: Session.Id.make(sessionId), types: [Session.Event.MessageUpdated.type] },
           }),
         ),
       ),

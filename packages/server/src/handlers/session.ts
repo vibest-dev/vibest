@@ -593,9 +593,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((resolved) => transcript.list(resolved, { limit: limit ?? DEFAULT_LIMIT, cursor })),
         ),
       )
-      .handle("experimental.session.message.get", ({ params: { sessionId: id, messageId } }) =>
+      .handle("experimental.session.message.get", ({ params: { sessionId: id, messageId }, query: { part } }) =>
         personSession("experimental.session.message.get", id).pipe(
-          Effect.flatMap((resolved) => transcript.get(resolved, messageId)),
+          Effect.flatMap((resolved) => transcript.get(resolved, messageId, part)),
           Effect.map((data) => ({ data })),
         ),
       )

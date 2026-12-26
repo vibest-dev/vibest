@@ -29,7 +29,7 @@ export interface ListQuery {
 
 export interface Interface {
   readonly list: (sessionId: string, query: ListQuery) => Effect.Effect<T.MessagePage, InvalidCursor>
-  readonly get: (sessionId: string, messageId: string) => Effect.Effect<T.Message, T.MessageNotFound>
+  readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
   readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
@@ -112,6 +112,14 @@ const isRunning = (message: T.Message, background: ReadonlyArray<string> = []) =
   message.parts.some(
     (part) => part.type === "dynamic-tool" && background.includes(part.callProviderMetadata.vibest.ref),
   )
+
+const isOpen = (part: T.Part) => part.type === "dynamic-tool" && part.state === "input-available"
+
+const refOf = (part: T.Part) => {
+  if (part.type === "dynamic-tool") return part.callProviderMetadata.vibest.ref
+
+  return part.type === "file" || part.type === "reasoning" ? part.providerMetadata.vibest.ref : undefined
+}
 
 const turnsOf = (messages: ReadonlyArray<T.Message>) =>
   messages.flatMap(({ metadata }) => (metadata.executionId === undefined ? [] : [metadata.executionId]))
@@ -268,6 +276,42 @@ export const layer = Layer.effect(
       return deliveredIn(messages, new Map(handed))
     })
 
+    const readFrom = Effect.fnUntraced(function* (
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      offset: number,
+      isRead: (message: T.Read) => boolean,
+    ) {
+      const opened = yield* reader.open(file.path, file.key, offset, true)
+      let stretch = yield* opened.later
+
+      while (!stretch.ended) {
+        const { messages, background } = stretch
+        const [message, next] = messages
+
+        if (message !== undefined && (isRead(message) || (next !== undefined && !isRunning(message, background)))) break
+        stretch = yield* stretch.later
+      }
+
+      return readIn(file, stretch)
+    })
+
+    const contentOf =
+      (file: File, { attachment }: PluginHarness.TranscriptReader) =>
+      (part: T.Part): Effect.Effect<T.Part> =>
+        part.type !== "file" || part.url.startsWith("data:") || attachment === undefined
+          ? Effect.succeed(part)
+          : Effect.map(attachment(file.path, part.url), (bytes) => ({
+              ...part,
+              url: bytes === undefined ? "" : dataUrl(part.mediaType, bytes),
+            }))
+
+    const contentSent = (session: Owner, messageId: number) => (part: typeof T.FilePart.Type) =>
+      attachments.read(session, messageId, part.filename ?? "").pipe(
+        Effect.map(({ content }) => ({ ...part, url: dataUrl(part.mediaType, content) })),
+        Effect.orElseSucceed(() => part),
+      )
+
     const marksOf = Effect.fnUntraced(function* (sessionId: string, { reader, file }: Pick<Source, "reader" | "file">) {
       const own = yield* bus.sequenceOf(sessionId, CHANGES_MESSAGES)
 
@@ -314,11 +358,8 @@ export const layer = Layer.effect(
         const shown = items.slice(cut).map(summarized)
         const isShown = (message: T.Message) => shown.some(({ id }) => id === message.id)
 
-        const running = placed.flatMap((message) =>
-          isRunning(message, background) ? (turnStart(placed, message) ?? []) : [],
-        )
-
-        const last = given?.way === "older" ? undefined : (running.find(isShown) ?? turnStart(placed, placed.at(-1)))
+        const running = placed.find((message) => isShown(message) && isRunning(message, background))
+        const last = given?.way === "older" ? undefined : turnStart(placed, running ?? placed.at(-1))
         const oldest = !isNewer && start + cut > 0 ? shown[0] : undefined
         const placeOf = ({ id }: T.Message) => T.refAt(file.key, offsetOf(id))
 
@@ -330,49 +371,55 @@ export const layer = Layer.effect(
           },
         }
       }),
-      get: Effect.fn("Transcript.get")(function* (sessionId, messageId) {
+      get: Effect.fn("Transcript.get")(function* (sessionId, messageId, ref) {
         const notFound = new T.MessageNotFound({ sessionId, messageId })
         const at = parseRef(messageId)
         const { session, reader, file } = yield* source(sessionId)
 
         if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
           return yield* notFound
+        const place = ref === undefined ? undefined : parseRef(ref)
+        const recorded = place?.key === file.key ? place.offset : undefined
+        const isAsked = (part: T.Part) => refOf(part) === ref
+        const hasBegun = ({ role }: T.Read) => recorded !== undefined && role === "assistant"
+        const read = yield* readFrom(file, reader, at.offset, hasBegun)
 
-        const opened = yield* reader.open(file.path, file.key, at.offset, true)
-        let stretch = yield* opened.later
+        if (read[0]?.id !== messageId) return yield* notFound
+        const { placed } = yield* inTheirTurns(sessionId, read.slice(0, 2))
+        const { id, role, metadata } = placed[0]!
+        const content = contentOf(file, reader)
 
-        if (stretch.messages[0]?.id !== messageId) return yield* notFound
+        if (recorded !== undefined) {
+          const holds = ({ parts }: T.Read) => parts.some((part) => isAsked(part) && !isOpen(part))
+          const [holder] = holds(placed[0]!) ? placed : yield* readFrom(file, reader, recorded, holds)
+          const part = holder?.parts.find(isAsked)
 
-        while (!stretch.ended && (stretch.messages.length < 2 || isRunning(stretch.messages[0]!, stretch.background)))
-          stretch = yield* stretch.later
+          if (part === undefined) return yield* notFound
 
-        const { placed } = yield* inTheirTurns(sessionId, readIn(file, stretch).slice(0, 2))
+          return { id, role, metadata, parts: [yield* content(part)] }
+        }
+
         const message = (yield* withDelivered(session, sessionId, placed.slice(0, 1)))[0]!
+        const sent = message.metadata.delivered ?? []
 
-        const parts = yield* Effect.forEach(message.parts, (part) =>
-          part.type !== "file" || part.url.startsWith("data:") || reader.attachment === undefined
-            ? Effect.succeed(part)
-            : Effect.map(reader.attachment(file.path, part.url), (bytes) => ({
-                ...part,
-                url: bytes === undefined ? "" : dataUrl(part.mediaType, bytes),
-              })),
-        )
+        if (ref !== undefined) {
+          const holder = sent.find(({ files = [] }) => files.some(isAsked))
+          const part = holder?.files?.find(isAsked)
 
-        const delivered = yield* Effect.forEach(message.metadata.delivered ?? [], (sent) =>
-          Effect.map(
-            Effect.forEach(sent.files ?? [], (each) =>
-              attachments.read(session, sent.messageId, each.filename ?? "").pipe(
-                Effect.map(({ content }) => ({ ...each, url: dataUrl(each.mediaType, content) })),
-                Effect.orElseSucceed(() => each),
-              ),
-            ),
-            (files) => (files.length === 0 ? sent : { ...sent, files }),
+          if (holder === undefined || part === undefined) return yield* notFound
+
+          return { id, role, metadata, parts: [yield* contentSent(session, holder.messageId)(part)] }
+        }
+
+        const parts = yield* Effect.forEach(message.parts, content)
+
+        const delivered = yield* Effect.forEach(sent, (each) =>
+          Effect.map(Effect.forEach(each.files ?? [], contentSent(session, each.messageId)), (files) =>
+            files.length === 0 ? each : { ...each, files },
           ),
         )
 
-        const metadata = delivered.length === 0 ? message.metadata : { ...message.metadata, delivered }
-
-        return { ...message, metadata, parts }
+        return { ...message, metadata: sent.length === 0 ? metadata : { ...metadata, delivered }, parts }
       }),
       watch: (sessionId) =>
         Stream.fromEffectSchedule(lookAt(sessionId), LOOK).pipe(

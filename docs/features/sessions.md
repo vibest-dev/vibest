@@ -483,8 +483,10 @@ The line vibest gives first to an agent that was started without a task, when it
 first prompt, is left out; the answer to it stays.
 
 `experimental.session.message.get` answers one message of the list with what a list leaves out: the content of its
-pictures and documents, of the files the person sent with it, and of its to-do lists, plans and questions. A `size` of 0
-says that there is nothing to read. The end of a turn has nothing more than the list says and is not read alone.
+pictures and documents, of the files the person sent with it, and of its to-do lists, plans and questions. With `part`,
+the `ref` that the list gives one of these, it reads and answers that one alone, as the only part of the message, without
+`delivered`. A `size` of 0 says that there is nothing to read. The end of a turn has nothing more than the list says and
+is not read alone.
 
 A list has 50 messages, or `limit`; the end of a turn counts and comes with the last message of its turn. `cursor.next`
 reads the older ones, and is absent when there are none. `cursor.previous` reads the last turn again and what came since,

@@ -7243,6 +7243,19 @@
             "required": true
           },
           {
+            "name": "part",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "allOf": [
+                {
+                  "description": "Only the part of this `ref`, as a list gives it, such as one picture; the others are left out"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
             "name": "vibest-protocol",
             "in": "header",
             "required": false,

@@ -279,6 +279,8 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
           { type: "text", text: data.text ?? "" },
           ...(data.files ?? []).flatMap(attachedOf).map((file, n) => T.file(`${ref}.${n}`, file)),
         ])
+
+        if (data.metadata?.vibest !== undefined) transcript.given(data.text ?? "", data.metadata.vibest.ids)
         break
       case "synthetic":
         synthetic(ref, time, data)

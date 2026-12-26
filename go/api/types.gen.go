@@ -10476,6 +10476,14 @@ func (v ExperimentalSessionMessageListQuery) MarshalJSON() ([]byte, error) {
 
 type ExperimentalSessionMessageListResponse = SessionMessagePage
 
+type ExperimentalSessionMessageGetQuery struct {
+	Part *string `json:"part,omitzero"`
+}
+
+func (v ExperimentalSessionMessageGetQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type ExperimentalSessionMessageGetResponse = SessionMessageAnswer
 
 type ExperimentalSessionSwitchModelRequest = SessionSwitchModelInput
