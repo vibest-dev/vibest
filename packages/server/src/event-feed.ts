@@ -74,6 +74,14 @@ const PERSONS: ReadonlySet<string> = new Set([
   Form.Event.Replied.type,
 ])
 
+const WRITING = [
+  Session.Event.TextStarted.type,
+  Session.Event.TextDelta.type,
+  Session.Event.TextEnded.type,
+  Session.Event.ReasoningStarted.type,
+  Session.Event.ReasoningEnded.type,
+]
+
 const selected = (subscriber: Subscriber, type: string) => subscriber.types === undefined || subscriber.types.has(type)
 
 const receives = (subscriber: Subscriber, item: EventStream.Item) =>
@@ -258,7 +266,7 @@ export const layer = Layer.effect(
 
         if (input.sessionId !== undefined && input.project === undefined)
           yield* Stream.merge(
-            writing.watch(input.sessionId),
+            WRITING.some((type) => selected(subscriber, type)) ? writing.watch(input.sessionId) : Stream.empty,
             selected(subscriber, Session.Event.MessageUpdated.type) ? transcript.watch(input.sessionId) : Stream.empty,
           ).pipe(
             Stream.filter(({ type }) => selected(subscriber, type)),

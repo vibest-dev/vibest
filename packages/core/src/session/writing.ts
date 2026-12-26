@@ -4,7 +4,7 @@ import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Queue, Schedule, Stream } from "effect"
+import { Context, Effect, Layer, Queue, Schedule, Stream, SubscriptionRef } from "effect"
 
 import { Bus } from "../bus.ts"
 import * as Reactor from "../reactor.ts"
@@ -87,9 +87,15 @@ const make = Effect.gen(function* () {
   const transcript = yield* Transcript.Service
   const reactor = yield* Reactor.make
   const writing = new Map<string, Writing>()
-  const watchers = new Set<Watcher>()
+  const watchers = yield* SubscriptionRef.make<ReadonlyArray<Watcher>>([])
 
-  const watching = (id: Session.Id) => [...watchers].filter((watcher) => watcher.sessionId === id)
+  const watching = (id: Session.Id) => SubscriptionRef.getUnsafe(watchers).filter((watcher) => watcher.sessionId === id)
+
+  const watched = (id: Session.Id) =>
+    SubscriptionRef.changes(watchers).pipe(
+      Stream.filter(() => watching(id).length > 0),
+      Stream.runHead,
+    )
 
   const show = (id: Session.Id, now: Writing) => {
     writing.set(id, now)
@@ -149,8 +155,10 @@ const make = Effect.gen(function* () {
 
   return Service.of({
     write: Effect.fn("SessionWriting.write")(function* (id, { parts }) {
-      if (parts.length === 0) yield* done(id)
-      else show(id, { before: 0, ...writing.get(id), parts })
+      if (parts.length > 0 && watching(id).length > 0) show(id, { before: 0, ...writing.get(id), parts })
+      else yield* done(id)
+
+      if (parts.length === 0) yield* watched(id)
 
       return { watched: watching(id).length > 0 }
     }),
@@ -160,8 +168,8 @@ const make = Effect.gen(function* () {
           const queue = yield* Queue.sliding<Writing>(1)
           const watcher: Watcher = { sessionId, queue }
           yield* Effect.acquireRelease(
-            Effect.sync(() => watchers.add(watcher)),
-            () => Effect.sync(() => watchers.delete(watcher)),
+            SubscriptionRef.update(watchers, (all) => [...all, watcher]),
+            () => SubscriptionRef.update(watchers, (all) => all.filter((each) => each !== watcher)),
           )
           const now = writing.get(sessionId)
 

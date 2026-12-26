@@ -4,29 +4,42 @@ type Part = Hook.LiveInput["parts"][number]
 
 export const WATCHED_MS = 200
 
-export const UNWATCHED_MS = 2000
+export const RETRY_MS = 2000
+
+const NONE: ReadonlyArray<Part> = []
 
 export const liveText = (
   send: (live: Hook.LiveInput) => Promise<{ readonly watched: boolean }>,
   after: (ms: number, wake: () => void) => void,
 ) => {
-  let parts: ReadonlyArray<Part> = []
-  let sent = parts
+  let parts = NONE
+  let sent = NONE
   let block = ""
+  let watched = false
   let sending = false
   let resting = false
 
   const report = async () => {
-    if (sending || parts === sent || (resting && parts.length > 0)) return
+    if (sending || parts === sent || (resting && parts !== NONE)) return
+    const waited = !watched
     sending = true
-    sent = parts
-    const { watched } = await send({ parts }).catch(() => ({ watched: false }))
+    sent = waited ? NONE : parts
+    watched = await send({ parts: sent }).then(
+      (answer) => answer.watched,
+      () => false,
+    )
     sending = false
-    resting = true
-    after(watched ? WATCHED_MS : UNWATCHED_MS, () => {
-      resting = false
-      next()
-    })
+
+    if (!watched) sent = NONE
+
+    if (!waited || !watched) {
+      resting = true
+      after(watched ? WATCHED_MS : RETRY_MS, () => {
+        resting = false
+        next()
+      })
+    }
+
     next()
   }
 
@@ -34,7 +47,7 @@ export const liveText = (
 
   const write = (now: ReadonlyArray<Part>) => {
     if (now.length === parts.length && now.every((part, i) => part.text === parts[i]?.text)) return
-    parts = now
+    parts = now.length === 0 ? NONE : now
     next()
   }
 
@@ -50,6 +63,6 @@ export const liveText = (
           : [...parts, { type, text }],
       )
     },
-    clear: () => write([]),
+    clear: () => write(NONE),
   }
 }

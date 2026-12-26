@@ -527,7 +527,7 @@ export function register(on: On) {
   const liveFrom = (host: Host) =>
     liveText(
       async (written) => {
-        const { body } = await post(host, hookRoute("claude", "live"), written, REPORT_TRY_MS)
+        const { body } = await post(host, hookRoute("claude", "live"), written, WAIT_TRY_MS)
 
         return { watched: member(body, "watched") === true }
       },

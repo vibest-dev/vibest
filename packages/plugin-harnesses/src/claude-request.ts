@@ -1,10 +1,10 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import type { Form } from "@vibest/schema/form"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { CLAUDE, claudeChange } from "./claude-transcript.ts"
-import { patchOf } from "./patch.ts"
+import { patchOf, replacing } from "./patch.ts"
 import { titleOf } from "./transcript.ts"
 
 const Place = { destination: Schema.String }
@@ -227,13 +227,14 @@ const stepOf = (toolName: string, input: Schema.JsonObject) => {
   return {
     toolName,
     kind,
+    subject: T.titleOf(input, CLAUDE.titleKeys),
     title: titleOf(CLAUDE, toolName, input),
     detail: command ?? (change === undefined ? JSON.stringify(input, null, 2) : patchOf(change)),
   }
 }
 
 const permission = (
-  { toolName, kind, title, ...step }: ReturnType<typeof stepOf>,
+  { toolName, kind, subject, title, ...step }: ReturnType<typeof stepOf>,
   input: Schema.JsonObject,
   suggested: Schema.Json | undefined,
   subagent: string | undefined,
@@ -244,6 +245,7 @@ const permission = (
   return {
     type: "permission",
     toolName,
+    subject,
     permission: {
       action: kind === "other" ? toolName : kind,
       title,
@@ -273,6 +275,23 @@ const saidBy = (toolName: string, input: Schema.JsonObject) => {
   }
 }
 
+const LARGEST_COMPARED = 1024 * 1024
+
+const MOST_LINES_COMPARED = 2000 * 2000
+
+const heldIn = (fs: FileSystem.FileSystem, file: string) =>
+  Effect.gen(function* () {
+    const { type, size } = yield* fs.stat(file)
+
+    if (type !== "File" || Number(size) > LARGEST_COMPARED) return undefined
+    const text = yield* fs.readFileString(file)
+
+    return /[\0\uFFFD]/.test(text) ? undefined : text
+  }).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")),
+    Effect.orElseSucceed(() => undefined),
+  )
+
 const callOf = (call: Schema.Struct.Type<typeof Call>) =>
   JSON.stringify([call.agent_id, call.tool_name, saidBy(call.tool_name, call.tool_input)])
 
@@ -290,7 +309,7 @@ const asksOf = (asked: Asked) => {
   }
 }
 
-export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
+export const claudeRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const settled = Option.getOrUndefined(decodeSettled(event))
 
   if (settled !== undefined) return { call: callOf(settled) }
@@ -303,3 +322,26 @@ export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = 
 
   return asks && { call: callOf(asked), asks }
 }
+
+export const claudeRequests = (fs: FileSystem.FileSystem): NonNullable<Harness.HarnessDefinition["request"]> =>
+  Effect.fnUntraced(function* (event: Harness.HarnessEvent) {
+    const request = claudeRequest(event)
+    const asks = request?.asks
+    const path = T.field(event.tool_input, ["file_path"])
+    const content = T.field(event.tool_input, ["content"])
+
+    if (
+      request === undefined ||
+      asks?.type !== "permission" ||
+      asks.toolName !== "Write" ||
+      asks.permission.detail !== content ||
+      path?.startsWith("/") !== true
+    )
+      return request
+    const held = yield* heldIn(fs, path)
+
+    if (held === undefined || held.split("\n").length * content.split("\n").length > MOST_LINES_COMPARED) return request
+    const detail = patchOf({ path, hunks: [replacing(held, content)] })
+
+    return { ...request, asks: { ...asks, permission: { ...asks.permission, detail } } }
+  })

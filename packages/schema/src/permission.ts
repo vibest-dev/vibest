@@ -15,7 +15,7 @@ export const Info = Schema.Struct({
   title: Schema.String.annotate({ description: "One plain line, as the step has it in the conversation" }),
   detail: Schema.String.annotate({
     description:
-      "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it",
+      "What would run: the command, the patch of an edit or of a file to write, or the tool's whole input as JSON when they would not say all of it. A file to write whose old text cannot be read is its content alone, without the header of a patch",
   }),
   facts: Schema.Array(Schema.String).annotate({
     description: "What a yes allows beyond the text shown, one plain line each: a client shows them all",

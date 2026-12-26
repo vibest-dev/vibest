@@ -532,10 +532,13 @@ Only the user may read and answer it. The event stream says when a request opens
 client gave it.
 
 `experimental.session.permission.list` lists what the agent wants to do: the `action`, what would run (the command, the
-patch of an edit, the content of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside
-the sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does
-not know shows its whole input. `experimental.session.permission.reply` answers `once`, `reject` or, when Claude suggests
-a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when it is not offered.
+patch of an edit or of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside the
+sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does not
+know shows its whole input. The patch of a file to write compares it with the file on the disk, which is still the old one;
+a file that is not there is all new. When the old text cannot be read, or is too large to compare, the detail is the text to
+write alone, and a client marks no line of it as new. `experimental.session.permission.reply` answers `once`, `reject` or,
+when Claude suggests a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when
+it is not offered.
 
 `experimental.session.form.list` lists the other requests as forms, and `experimental.session.form.reply` answers one: for
 each field, by its key, the value of an option or the person's own words. `metadata.kind` says what the form is:
@@ -548,7 +551,8 @@ each field, by its key, the value of an option or the person's own words. `metad
   "No", and `message` takes the words for a "No". Its `default` is the yes that allows the least.
 
 `experimental.session.form.cancel` declines a form. With a `message` Claude and OpenCode get those words and go on;
-without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words.
+without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words. agy's
+plan closes only with an answer: without a `message` it stays open and the call answers `InvalidFormAnswer`.
 
 | Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
 | -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -590,12 +594,13 @@ writing and the conversation does not have yet. No other stream has it.
   that ends in any other way, such as a closed terminal, ends its text too.
 - `session.reasoning.started` and `session.reasoning.ended`: the agent thinks. What it thinks is not sent.
 
-`ordinal` says which text or reasoning of the turn it is. A client that comes in the middle gets `started` and one `delta`
-with all there is; after that only new letters travel, about five times a second.
+`ordinal` numbers the texts and the reasoning of a turn, from 0 for the first that a client followed. A client that comes in
+the middle gets `started` and one `delta` with all there is; after that only new letters travel, about five times a second.
 
 A session on another machine is followed there: the request names the machine, as every other one does. A machine whose
 vibest is too old for it answers `EnvironmentIncompatible`.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
-only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
-instead. What a subagent inside the harness writes is not part of it.
+only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends no text: when it
+begins to write it asks once, and vibestd answers when a client comes. Claude asks again after half a minute if it still
+writes. What a subagent inside the harness writes is not part of it.

@@ -538,11 +538,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     params: Schema.Struct({ sessionId: sessionParam, formId: Schema.String }),
     query: Schema.Struct({
       message: Schema.optional(Schema.String).annotateKey({
-        description: "What the agent should do instead. Without it the agent stops, as in its terminal",
+        description:
+          "What the agent should do instead. Without it the agent stops, as in its terminal; a form that closes only with an answer stays open, and the call answers InvalidFormAnswer",
       }),
     }),
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, SessionNotFound, Form.FormNotFound, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, Form.FormNotFound, Form.InvalidFormAnswer, ...LINE_ERRORS],
   }).pipe(described("Decline a form of a session", "user")),
   HttpApiEndpoint.post("experimental.session.switchModel", "/api/experimental/session/:sessionId/model", {
     params: Schema.Struct({ sessionId: sessionParam }),
