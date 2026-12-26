@@ -81,11 +81,18 @@ impl Drawing<'_> {
             Line::Item(item, is_last) => self.item(key, item, *is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
-            Line::Failed(why) => {
+            Line::Failed(id, why) => {
+                let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
+                    session.limit.filter(|limit| limit.execution_id == *id as u64)?;
+                    vibest_ui::recovery::recovery(session, self.k)
+                });
                 let why = text(why.as_str()).font(BODY).color(p.muted).wrap().selectable(true);
                 let failed = card(p).w_full().py(INLINE_GAP).border(1.0, p.blocked);
                 let failed = failed.child(text("The turn failed").font(BODY_MEDIUM).color(p.foreground));
-                col().w_full().py(INLINE_GAP_TIGHT).child(failed.child(why))
+                col()
+                    .w_full()
+                    .py(INLINE_GAP_TIGHT)
+                    .child(failed.child(why).children(recovery))
             }
             Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_deref()),
             Line::Now(now) => self.now(*now),

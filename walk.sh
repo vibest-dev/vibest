@@ -13,7 +13,7 @@ curl -fsSL https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64.gz | gzip -dc
 ln -sf "$HOME/walk-programs/grok" "$HOME/.local/bin/grok"
 bash -lc "grok --version"
 code=0
-for n in 1 2 3; do pnpm verify --no-cache --leg curl --jobs 1 S95-grok || code=1; done
-pnpm verify --no-cache --leg curl --jobs 1 S95 S95-pi S95-opencode S98 S98-pi S98-opencode || code=1
+for n in 1 2 3 4; do pnpm verify --no-cache --leg curl --jobs 1 S98-opencode || code=1; done
+pnpm verify --no-cache --leg curl --jobs 1 S95-grok S95 S95-pi S95-opencode S98 S98-pi S98-opencode || code=1
 cp -R e2e/evidence walk-out/ 2>/dev/null
 exit $code

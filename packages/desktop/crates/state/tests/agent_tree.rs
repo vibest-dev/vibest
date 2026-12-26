@@ -1,9 +1,22 @@
 use serde_json::json;
-use vibest_state::agent_tree::{AgentFolds, agent_tree};
+use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree};
 use vibest_state::focus::AgentCard;
 use vibest_state::model::{AgentStatus, Session};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
+
+#[test]
+fn earlier_opens_twenty_at_a_time_in_one_project() {
+    let mut earlier = Earlier::default();
+    assert_eq!(earlier.shown("shop"), 0);
+    earlier.toggle("shop".into());
+    assert_eq!(earlier.shown("shop"), 20);
+    earlier.more();
+    assert_eq!(earlier.shown("shop"), 40);
+    assert_eq!(earlier.shown("docs"), 0);
+    earlier.toggle("shop".into());
+    assert_eq!(earlier.shown("shop"), 0);
+}
 
 fn id(number: u8) -> String {
     format!("ses_{number:012}FixtureFixture")
@@ -19,6 +32,7 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
     AgentCard {
         session: Session {
             session: serde_json::from_value(info).unwrap(),
+            limit: None,
             local: true,
             parent: started_by.map(id),
             address: None,
