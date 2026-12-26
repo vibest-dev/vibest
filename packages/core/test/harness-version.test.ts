@@ -8,7 +8,7 @@ import { Harness, harnessGet, harnessList, startable } from "@vibest/core/harnes
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { ConfigProvider, Effect, Layer, Path, PubSub } from "effect"
+import { ConfigProvider, Deferred, Effect, Fiber, Layer, Path, PubSub } from "effect"
 
 describe("compareVersions", () => {
   it("orders major, minor and patch numerically, and a pre-release before its release", () => {
@@ -58,6 +58,7 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
   const files = new Map<string, number>([["/shipped/versioned", 0]])
   const shipped = { version: "", real: "", stderr: "" }
   const counted = { probes: 0 }
+  const answering = { when: Effect.void }
 
   const install = (version: string, at: "binary" | "real" = "binary") => {
     if (at === "real") shipped.real = version
@@ -77,7 +78,10 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
     if (call.command === "/bin/sh") return { stdout: files.has("/bin/versioned") ? "/bin/versioned\n" : "" }
     counted.probes++
 
-    return { stdout: `versioned ${shipped.real || shipped.version} (build)\n`, stderr: shipped.stderr }
+    return Effect.as(answering.when, {
+      stdout: `versioned ${shipped.real || shipped.version} (build)\n`,
+      stderr: shipped.stderr,
+    })
   })
 
   const layer = Harness.layer.pipe(
@@ -95,6 +99,9 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
     shim,
     warn: (line: string) => {
       shipped.stderr = line
+    },
+    answerAfter: (when: Effect.Effect<void>) => {
+      answering.when = when
     },
     probeCount: () => counted.probes,
   }
@@ -132,6 +139,24 @@ describe("harness minimum version", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("reads at the same time share one version check", () => {
+    const w = world()
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      const release = yield* Deferred.make<void>()
+      w.answerAfter(Deferred.await(release))
+      const read = harness.version("versioned")
+      const reads = yield* Effect.forkChild(Effect.all([read, read], { concurrency: "unbounded" }))
+
+      for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+      yield* Deferred.succeed(release, undefined)
+      assert.deepStrictEqual(yield* Fiber.join(reads), ["1.4.9", "1.4.9"])
+      assert.strictEqual(w.probeCount(), 1)
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect("says what to do before the update", () => {
     const w = world({ ...versioned, version: { min: "1.5.0", beforeUpdate: "Update Node.js first." } })
