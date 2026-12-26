@@ -120,11 +120,7 @@ for (const [harness, session] of Object.entries(by)) {
     mark("An answer while it is written", highest > 5 && lost === 0 && below <= seen / 20, note)
 
     // The person reads further up while it goes on, once it is longer than the window.
-    await until(
-      (all) => Math.min(...lines(all).map(([number]) => number)) > 12,
-      90,
-      "that it is longer than the window",
-    )
+    await until((all) => lines(all).find(([, top]) => top > 60)?.[0] > 12, 90, "that it is longer than the window")
     await input({ type: "wheel", x: 640, y: 400, dy: 400 })
     const places = new Set()
     const first = lines(nodes()).find(([, top]) => top > 120)
