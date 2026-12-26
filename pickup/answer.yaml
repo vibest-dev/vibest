@@ -1,0 +1,32 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+- tapOn: Attention
+- waitForAnimationToEnd
+- takeScreenshot: 02-inbox
+- tapOn: "How long should we hold a pickup order.*"
+- extendedWaitUntil:
+    visible: 2 days
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 03-form
+- tapOn: 2 days
+- waitForAnimationToEnd
+- takeScreenshot: 04-reply
+- launchApp
+- tapOn: Projects
+- tapOn:
+    id: 'project-.*'
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: 05-team
+- tapOn: Issues
+- tapOn:
+    id: issue-1
+- waitForAnimationToEnd
+- takeScreenshot: 06-detail

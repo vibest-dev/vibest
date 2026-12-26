@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 30000
+- tapOn: Attention
+- waitForAnimationToEnd
+- takeScreenshot: 17-attention
+- tapOn: Automation
+- waitForAnimationToEnd
+- takeScreenshot: 18-automation
+- tapOn: "Opening check.*"
+- waitForAnimationToEnd
+- takeScreenshot: 19-check

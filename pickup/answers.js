@@ -1,0 +1,11 @@
+  [/Lead the shop opening/i, [{say: "Ready to organise the opening."}]],
+  [/Divide the pickup job/i, [
+    {shell: 'vibest run --harness pi --title Handbook --worktree "$(cat /tmp/shop-lead)" --issue 1 -- "Draft the staff wording and wait for Till" | tee /tmp/handbook.json', words: "Assign the handbook"},
+    {shell: 'vibest run --harness pi --title Till --worktree "$(cat /tmp/shop-lead)" --issue 1 -- "Ask for the till duration, then tell Handbook"', words: "Assign the till"},
+    {say: "Handbook and Till have their tasks. Till will ask you for the pickup duration."}]],
+  [/Draft the staff wording/i, [{say: "The line starts with ‘Hold pickup orders for’. I need the number of days."}]],
+  [/Ask for the till duration/i, [{shell: `printf %s ${quote(FORM)} > /tmp/form.a2ui && vibest attention open 'How long should we hold a pickup order?' --issue 1 --ui /tmp/form.a2ui`,words:"Ask how long the till stays signed in"}, {say:"I need the duration before I can confirm the wording."}]],
+  [/Hold pickup orders for 2 days/i, [{shell:'echo 2 > till.txt && vibest send "$(jq -r .sessionId /tmp/handbook.json)" -- "Use two days in the staff wording. Tell the lead when ready."',words:"Set the till and tell Handbook"},{say:"I set 2 days and sent the duration to Handbook."}]],
+  [/Use two days in the staff wording/i, [{shell:'echo "Hold pickup orders for 2 days." > handbook.txt && vibest send "$(cat /tmp/shop-lead)" -- "Handbook now says 2 days, as requested by Till."', words:"Update the handbook and tell the lead"},{say:"The staff wording now matches the till."}]],
+  [/Handbook now says/i, [{say:"Handbook confirmed the two-day wording. I will check both files before opening."}]],
+  [/Opening cross-check/i, [{shell:'cat till.txt handbook.txt',words:"Read both values"},{say:"Opening check complete. See the two values above."}]],

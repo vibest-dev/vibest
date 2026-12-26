@@ -1,0 +1,25 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 13-home
+- tapOn:
+    id: "agent-.*"
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: 14-chat
+- tapOn:
+    id: "settings"
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: 15-model
+- back
+- tapOn:
+    id: "message"
+    index: 0
+- inputText: "/"
+- waitForAnimationToEnd
+- takeScreenshot: 16-commands
