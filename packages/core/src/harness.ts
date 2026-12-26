@@ -37,6 +37,7 @@ import { writeAtomic } from "./effect/private-file.ts"
 import { ListingFailed, listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
 import { upgradePlan } from "./harness/upgrade.ts"
+import { LoginShell } from "./login-shell.ts"
 import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
@@ -66,13 +67,6 @@ const LOCATE_ON_PATH =
   'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
 
 const VERSION_TIMEOUT = Duration.seconds(3)
-const LOGIN_SHELL_TIMEOUT = Duration.seconds(8)
-
-const valueIn = (env: string, name: string) =>
-  env
-    .split("\n")
-    .findLast((line) => line.startsWith(`${name}=`))
-    ?.slice(name.length + 1)
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -92,6 +86,7 @@ interface Listed {
   readonly models: Result.Result<ReadonlyArray<Model>, ListingFailed>
   readonly stamp: string
   readonly listedAt: number
+  readonly againAt: number
 }
 
 export interface ModelListing {
@@ -153,7 +148,7 @@ export const make = Effect.gen(function* () {
   const embedded = layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = embedded || beside
   let runPath = yield* Config.String("PATH").pipe(Config.withDefault(""))
-  const loginShell = yield* Config.String("SHELL").pipe(Config.withDefault("/bin/sh"))
+  const loginShell = yield* LoginShell.shell
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
   const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
 
@@ -163,7 +158,7 @@ export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const latest = new Map<string, Listed>()
 
-  const listOf = (key: string) =>
+  const listOf = (key: string, before?: Listed) =>
     Effect.gen(function* () {
       const [id, providerName, entries] = decodeModelCacheKey(key)
       const definition = harnesses.find(id)
@@ -178,7 +173,14 @@ export const make = Effect.gen(function* () {
             }).pipe(Effect.provide(pinned))
       ).pipe(Effect.result)
 
-      const listed: Listed = { models, stamp, listedAt: yield* Clock.currentTimeMillis }
+      const now = yield* Clock.currentTimeMillis
+      const againAt = now + Duration.toMillis(Result.isSuccess(models) ? MODELS_TTL : FAILED_MODELS_TTL)
+      const late = Result.isFailure(models) && models.failure.reason === "timeout"
+
+      const listed: Listed =
+        late && before?.stamp === stamp && Result.isSuccess(before.models)
+          ? { ...before, againAt }
+          : { models, stamp, listedAt: now, againAt }
 
       if (Result.isFailure(models))
         yield* Effect.logWarning("harness model listing failed", {
@@ -204,14 +206,14 @@ export const make = Effect.gen(function* () {
   const refreshing = new Map<string, Fiber.Fiber<Listed>>()
   const scope = yield* Effect.scope
 
-  const refresh = (key: string) =>
+  const refresh = (key: string, before?: Listed) =>
     Effect.suspend(() => {
       const running = refreshing.get(key)
 
       if (running !== undefined) return Effect.succeed(running)
 
       return Effect.forkIn(
-        listOf(key).pipe(
+        listOf(key, before).pipe(
           Effect.tap((listed) => Cache.set(cached, key, listed)),
           Effect.ensuring(Effect.sync(() => refreshing.delete(key))),
         ),
@@ -285,20 +287,16 @@ export const make = Effect.gen(function* () {
       )
 
   const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
-    spawner.string(ChildProcess.make(loginShell, ["-lic", "env"], { stdin: "ignore", extendEnv: true })).pipe(
-      Effect.timeoutOption(LOGIN_SHELL_TIMEOUT),
-      Effect.map(Option.getOrElse(() => "")),
-      Effect.orElseSucceed(() => ""),
-    ),
+    LoginShell.environment(loginShell).pipe(Effect.provide(pinned)),
     Duration.infinity,
   )
 
   const loginEnv = Effect.fn("Harness.loginEnv")((name: string) =>
-    Effect.map(loginShellEnv, (env) => valueIn(env, name) || undefined),
+    Effect.map(loginShellEnv, (env) => LoginShell.valueIn(env, name)),
   )
 
   const widenTo = (login: string) => {
-    runPath = [...new Set([...login.split(":"), ...runPath.split(":")].filter(Boolean))].join(":")
+    runPath = LoginShell.widen(login, runPath)
   }
 
   const onLoginPath = (binary: string) =>
@@ -456,10 +454,11 @@ export const make = Effect.gen(function* () {
       const definition = harnesses.find(id)
       const stamp = definition === undefined ? "" : yield* stampOf(definition.binary)
       const cachedListing = yield* Cache.get(cached, key)
-      const listed = cachedListing.stamp === stamp ? cachedListing : yield* Fiber.join(yield* refresh(key))
-      const lifetime = Result.isSuccess(listed.models) ? MODELS_TTL : FAILED_MODELS_TTL
+      const due = (yield* Clock.currentTimeMillis) >= cachedListing.againAt
+      const usable = cachedListing.stamp === stamp && !(due && Result.isFailure(cachedListing.models))
+      const listed = usable ? cachedListing : yield* Fiber.join(yield* refresh(key))
 
-      if ((yield* Clock.currentTimeMillis) - listed.listedAt >= Duration.toMillis(lifetime)) yield* refresh(key)
+      if (usable && due) yield* refresh(key, cachedListing)
 
       return {
         models: Result.getOrElse(listed.models, () => []),

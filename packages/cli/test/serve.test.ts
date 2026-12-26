@@ -3,7 +3,8 @@ import util from "node:util"
 
 import { assert, describe, it } from "@effect/vitest"
 import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibestd as startVibestd } from "@vibest/cli/fakes/fakes"
-import { probe } from "@vibest/client/client"
+import { cliHeaders, connect, probe } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
 import { tempDaemonLayout, tempDirectory } from "@vibest/core/fakes/directory"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -177,6 +178,47 @@ describe.concurrent("vibestd.json lock", () => {
         process.kill(ping.pid!, "SIGTERM")
         yield* Fiber.await(proc)
         assert.strictEqual(yield* fs.readFileString(layout.serverInfo), "")
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
+    "started with a bare PATH, as over ssh: a harness on that PATH runs with the interpreter only the login shell's PATH has",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const layout = yield* tempDaemonLayout()
+        const bare = `${layout.home}/bare`
+        const login = `${layout.home}/login`
+        const shell = `${layout.home}/login-shell`
+
+        const program = (file: string, text: string) =>
+          Effect.andThen(fs.writeFileString(file, text), fs.chmod(file, 0o755))
+
+        yield* fs.makeDirectory(bare)
+        yield* fs.makeDirectory(login)
+        yield* program(`${bare}/pi`, "#!/usr/bin/env vibest-test-node\n")
+        yield* program(`${login}/vibest-test-node`, "#!/bin/sh\necho 1.2.3\n")
+        yield* program(shell, `#!/bin/sh\necho "welcome banner"\nPATH='${login}':$PATH exec env\n`)
+
+        const proc = yield* Effect.forkScoped(
+          runVibestd(layout.home, {
+            HOME: layout.home,
+            VIBEST_HOME: layout.home,
+            TMPDIR: layout.home,
+            SHELL: shell,
+            PATH: `${bare}:/usr/bin:/bin`,
+          }),
+        )
+
+        const ping = yield* pingOf(layout.socket)
+        const raw = yield* connect(layout.socket)
+
+        const pi = yield* withHeaders(raw["server.harness"]["harness.get"]({ params: { harness: "pi" } }), cliHeaders())
+
+        assert.strictEqual(pi.version, "1.2.3")
+        process.kill(ping.pid!, "SIGTERM")
+        yield* Fiber.await(proc)
       }).pipe(Effect.scoped, Effect.provide(services)),
     60_000,
   )

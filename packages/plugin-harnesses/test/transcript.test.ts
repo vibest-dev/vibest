@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, textFiles } from "@vibest/core/fakes/files"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
@@ -9,7 +9,8 @@ import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
-import { conversation } from "./shown.ts"
+import { TITLE_KEYS, transcriptBuilder } from "../src/transcript.ts"
+import { conversation, readFrom } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
@@ -99,7 +100,7 @@ describe("transcript decoders", () => {
   })
 
   it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {
-    const messages = agyTranscript(fixture("agy-transcript.jsonl"))
+    const { messages } = agyTranscript(fixture("agy-transcript.jsonl"))
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Fix the failing test"]],
@@ -144,7 +145,7 @@ describe("transcript decoders", () => {
     const task =
       'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
 
-    const messages = agyTranscript([
+    const { messages } = agyTranscript([
       record(0, "PLANNER_RESPONSE", call("edit_file", { Path: "a.ts", Edits: [{ Target: "a", Replacement: "b\nc" }] })),
       record(1, "GENERIC", { status: "DONE", content: `${times}Made 1 replacement` }),
       record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
@@ -164,7 +165,44 @@ describe("transcript decoders", () => {
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:no:Wait",
           "tool:run_command:output-error:Step was canceled:Watch",
-          "tool:update_steps:output-available:✓ Read\n▸ Change\n○ Tell:To-dos",
+          "tool:update_steps:output-available:✓ Read\n→ Change\n○ Tell:To-dos · Change · 2 of 3",
+        ],
+      ],
+    ])
+  })
+
+  it("to-dos: the title names the current one and its place in the list while one is open, and the opened step is the list", () => {
+    const transcript = transcriptBuilder({ harness: "claude", kinds: {}, titleKeys: TITLE_KEYS, editsOf: () => [] })
+    const long = "Ask the warehouse for the stock of every plant in the cart at once"
+
+    const lists = [
+      [
+        { content: "Read", status: "completed" },
+        { content: "Ask", status: "cancelled" },
+        { content: long, status: "pending" },
+        { content: "Tell", status: "pending" },
+      ],
+      [
+        { content: "Read", status: "completed" },
+        { content: "Ask", status: "cancelled" },
+      ],
+    ]
+
+    lists.forEach((todos, n) => {
+      const toolCallId = `t${n}`
+      transcript.call(toolCallId, undefined, { ref: toolCallId, toolCallId, toolName: "TodoWrite", input: { todos } })
+      transcript.resolve(toolCallId, { output: "Todos have been modified successfully" }, { at: undefined })
+    })
+    const input = { todos: lists[1]!, merge: true }
+    transcript.call("t2", undefined, { ref: "t2", toolCallId: "t2", toolName: "TodoWrite", input })
+
+    assert.deepStrictEqual(conversation(transcript.messages), [
+      [
+        "assistant",
+        [
+          `tool:TodoWrite:output-available:✓ Read\n✕ Ask\n○ ${long}\n○ Tell:To-dos · ${long.slice(0, 59)}… · 3 of 4`,
+          "tool:TodoWrite:output-available:✓ Read\n✕ Ask:To-dos",
+          "tool:TodoWrite:input-available::To-dos",
         ],
       ],
     ])
@@ -185,13 +223,38 @@ describe("transcript decoders", () => {
         const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
         const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
         const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
-        const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+        const read = (fs: FileSystem.FileSystem) => readFrom(agyReader(fs), "/t.jsonl", "k", 0)
 
         const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
         assert.deepStrictEqual(conversation(messages), [["assistant", [step, "file:image/png:/brain/logo.png"]]])
         assert.deepInclude(messages[0]!.parts[1], { providerMetadata: { vibest: { ref: "k:0.0.file0", size: 2 } } })
         assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
       }),
+  )
+
+  it.effect("agy: the record with whole texts is read when there is one, its arguments as they are", () =>
+    Effect.gen(function* () {
+      const logs = "/home/u/.gemini/antigravity-cli/brain/c1/.system_generated/logs"
+      const source = { userHome: "/home/u", directory: "/w", harnessSessionId: "c1" }
+
+      const planned = (Content: string) =>
+        `${JSON.stringify({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "write_file", args: { Content } }] })}\n`
+
+      const files = new Map([[`${logs}/transcript.jsonl`, planned(JSON.stringify('{"port":1}'))]])
+      const reader = agyReader(textFiles((path) => files.get(path)))
+
+      const written = Effect.gen(function* () {
+        const file = (yield* reader.file(source))!
+        const [message] = yield* readFrom(reader, file, "k", 0)
+
+        return { file, input: message!.parts.flatMap((part) => (part.type === "dynamic-tool" ? [part.input] : [])) }
+      })
+
+      const input = [{ Content: '{"port":1}' }]
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, input })
+      files.set(`${logs}/transcript_full.jsonl`, planned('{"port":1}'))
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, input })
+    }),
   )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {
@@ -236,7 +299,7 @@ describe("transcript decoders", () => {
         .at(-1)
 
     const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").slice(0, 8)))
-    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)))
+    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)).messages)
 
     assert.deepInclude(claude, { toolName: "Edit", state: "input-available", input: { path: "/work/repo/src/sum.ts" } })
     assert.deepInclude(agy, {
@@ -273,7 +336,7 @@ describe("transcript decoders", () => {
       ...bash(2, 'vibest run --title "Refused" -- x', JSON.stringify(ack), true),
     ])
 
-    const agy = agyTranscript([
+    const { messages: agy } = agyTranscript([
       record(0, {
         type: "PLANNER_RESPONSE",
         status: "DONE",

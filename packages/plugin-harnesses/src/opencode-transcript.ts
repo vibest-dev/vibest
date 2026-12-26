@@ -130,7 +130,27 @@ const outputOf = (state: typeof State.Type) => (state.content ?? []).flatMap((bl
 
 const MEDIA = "media:"
 
-const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
+const before: SqliteFile.Store["before"] = Effect.fnUntraced(function* (conversation, place, count) {
+  const sql = yield* SqlClient.SqlClient
+
+  const [row] = yield* sql<{ readonly seq: number }>`
+    SELECT seq FROM session_message WHERE session_id = ${openCodeSession(conversation)} AND seq < ${place}
+    ORDER BY seq DESC LIMIT 1 OFFSET ${count}`
+
+  return row === undefined ? 0 : row.seq + 1
+})
+
+const after: SqliteFile.Store["after"] = Effect.fnUntraced(function* (conversation, place, count) {
+  const sql = yield* SqlClient.SqlClient
+
+  const [row] = yield* sql<{ readonly seq: number }>`
+    SELECT seq FROM session_message WHERE session_id = ${openCodeSession(conversation)} AND seq >= ${place}
+    ORDER BY seq LIMIT 1 OFFSET ${count}`
+
+  return row?.seq
+})
+
+const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation, from, to) {
   const sql = yield* SqlClient.SqlClient
   const session = openCodeSession(conversation)
 
@@ -142,7 +162,7 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
       ? []
       : yield* sql<{ readonly seq: number }>`SELECT seq FROM session_message WHERE id = ${undone.messageID}`
 
-  const until = first?.seq ?? Number.MAX_SAFE_INTEGER
+  const until = Math.min(to, first?.seq ?? SqliteFile.END)
 
   const rows = yield* sql<MessageRow>`
     SELECT id, type, seq, time_created AS time, data FROM session_message
@@ -290,7 +310,7 @@ const blobData = Effect.fnUntraced(function* (hash: string) {
 export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
-  read: SqliteFile.readStore(sqlite, "opencode", read),
+  open: SqliteFile.openStore(sqlite, { harness: "opencode", count: 64, before, after, read }),
   attachment: (file, url) =>
     blobData(url.slice(MEDIA.length)).pipe(
       Effect.provide(sqlite(file)),

@@ -32,6 +32,7 @@ import {
   confirmBatch,
   confirmTask,
   dropUnsent,
+  HANDOFF_REQUEST,
   handoffNotice,
   insertInboxRow,
   linkLate,
@@ -39,6 +40,8 @@ import {
   moveInbox,
   queueInbox,
   queueSend,
+  type Said,
+  textOf,
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -70,10 +73,21 @@ export const LIVE_PROCESS_COUNT =
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
 
-export type SessionFilter = {
+export type RootHandoff = {
+  readonly text: string
+  readonly resume: string | undefined
+  readonly atLaunch: boolean
+}
+
+type FirstSent = Pick<Parameters<typeof queueInbox>[2], "sender" | "request">
+
+export type SessionSelection = {
+  readonly stopped?: boolean | undefined
+  readonly archived?: boolean | undefined
+}
+
+export type SessionFilter = SessionSelection & {
   readonly projectId?: string
-  readonly stopped?: boolean
-  readonly unarchived?: boolean
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
@@ -333,7 +347,7 @@ export const make = Effect.gen(function* () {
       selectSessions(
         [
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
-          ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
+          ...(filter.archived === false ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
           ...(filter.page?.after === undefined
@@ -342,7 +356,7 @@ export const make = Effect.gen(function* () {
                 sql`(s.created_at, s.id, ${environmentId}) > (${filter.page.after[0]!}, ${filter.page.after[1]!}, ${filter.page.after[2]!})`,
               ]),
         ],
-        filter.stopped || filter.unarchived
+        filter.stopped
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)
@@ -381,8 +395,10 @@ export const make = Effect.gen(function* () {
           readonly sessionId?: Session.Id | undefined
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
-          readonly firstInput?: string | undefined
-          readonly message?: string | undefined
+          readonly title?: string | undefined
+          readonly firstInput?: Said | undefined
+          readonly message?: Said | undefined
+          readonly handoff?: RootHandoff | undefined
         },
       ) =>
         Effect.gen(function* () {
@@ -403,15 +419,14 @@ export const make = Effect.gen(function* () {
 
               const at = yield* now
 
-              const message =
-                creating && start.firstInput !== undefined
-                  ? yield* queueInbox(sql, publish, {
-                      recipient: targetId,
-                      sender: { type: "user" },
-                      text: start.firstInput,
-                      at,
-                    })
-                  : undefined
+              const queueFirst = (said: Said, sent: FirstSent = { sender: { type: "user" } }) =>
+                Effect.gen(function* () {
+                  const text = yield* textOf(sql, targetId, said)
+
+                  return { text, id: yield* queueInbox(sql, publish, { ...sent, recipient: targetId, text, at }) }
+                })
+
+              let first = creating && start.firstInput !== undefined ? yield* queueFirst(start.firstInput) : undefined
 
               if (creating) {
                 yield* publish(
@@ -420,9 +435,9 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: entryLabel(start.projectDirectory ?? ""),
+                    title: start.title || entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
-                    ...(message !== undefined && { messageId: message }),
+                    ...(first !== undefined && { messageId: first.id }),
                     harness,
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
@@ -446,18 +461,47 @@ export const make = Effect.gen(function* () {
 
               const current = yield* currentProcess(targetId)
 
+              const open = movingHere || start.handoff !== undefined ? yield* openExecution(sql, targetId) : undefined
+
+              if (open !== undefined)
+                yield* finishExecution(
+                  targetId,
+                  open,
+                  { outcome: "interrupted", failure: { message: `moved to ${harness}` } },
+                  at,
+                )
+
               if (current !== undefined && current.ended === null)
                 yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
 
               const harnessSessionId = current?.harnessSessionId ?? null
 
+              const { handoff } = start
+
               const resume =
-                !creating &&
-                current?.start.harness === harness &&
-                harnessSessionId !== null &&
-                (yield* canResumeConversation(targetId, harnessSessionId))
-                  ? harnessSessionId
-                  : undefined
+                handoff !== undefined
+                  ? handoff.resume
+                  : !creating &&
+                      current?.start.harness === harness &&
+                      harnessSessionId !== null &&
+                      (yield* canResumeConversation(targetId, harnessSessionId))
+                    ? harnessSessionId
+                    : undefined
+
+              const handedOff = handoff && {
+                sender: { type: "vibest" as const },
+                text: handoff.text,
+                request: `${HANDOFF_REQUEST}${at}`,
+              }
+
+              const firstInput =
+                handoff === undefined
+                  ? resume === undefined
+                    ? start.firstInput
+                    : undefined
+                  : handoff.atLaunch
+                    ? handoff.text
+                    : undefined
 
               const processStart = {
                 harness,
@@ -473,24 +517,22 @@ export const make = Effect.gen(function* () {
               if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
               const process = yield* startProcess(targetId, processStart, at)
 
-              if (start.message !== undefined) yield* queueSend(sql, publish, targetId, { type: "user" }, start.message)
+              if (handedOff !== undefined && firstInput === undefined)
+                yield* queueInbox(sql, publish, { recipient: targetId, ...handedOff, at })
+
+              if (start.message !== undefined)
+                yield* queueSend(sql, publish, targetId, { type: "user" }, yield* textOf(sql, targetId, start.message))
 
               let execution: number | undefined
 
-              if (start.firstInput !== undefined && resume === undefined) {
+              if (firstInput !== undefined) {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
-                if (message === undefined) {
-                  const queued = yield* queueInbox(sql, publish, {
-                    recipient: targetId,
-                    sender: { type: "user" },
-                    text: start.firstInput,
-                    at,
-                  })
+                if (first === undefined) {
+                  first = yield* queueFirst(firstInput, handedOff)
 
-                  yield* moveInbox(sql, bus, sql`recipient_session_id = ${targetId} AND id = ${queued}`, "delivering", {
-                    execution,
-                  })
+                  const own = sql`recipient_session_id = ${targetId} AND id = ${first.id}`
+                  yield* moveInbox(sql, bus, own, "delivering", { execution })
                 }
 
                 yield* linkTask(sql, publish, targetId, execution, at)
@@ -504,7 +546,7 @@ export const make = Effect.gen(function* () {
                 projectId: project,
                 process,
                 ...(execution !== undefined && { execution }),
-                firstInput: resume === undefined ? start.firstInput : undefined,
+                firstInput: first?.text,
               } as const
             }),
           )
@@ -767,13 +809,22 @@ export const make = Effect.gen(function* () {
 
     conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
       sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
-          (SELECT coalesce(max(e.id), 0) FROM execution e WHERE e.session_id = p.session_id AND e.process_id = p.id)
-            AS last_execution
+          (SELECT coalesce(max(e.id), 0) FROM execution e
+            JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
+            WHERE e.session_id = p.session_id AND c.harness = p.harness
+              AND c.harness_session_id = p.harness_session_id) AS last_execution
         FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
           AND harness_session_id IS NOT NULL
         ORDER BY id DESC LIMIT 1`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
+      ),
+    ),
+
+    conversationSince: Effect.fn("SessionStore.conversationSince")((id: string, conversation: string) =>
+      Effect.map(
+        bus.storedOf(id, [ProcessEvent.Started, ProcessEvent.Updated]),
+        (events) => events.find(({ data }) => data.harnessSessionId === conversation)?.created ?? 0,
       ),
     ),
 

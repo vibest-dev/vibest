@@ -94,6 +94,7 @@
     "any(.elements[]; .text == \"Ended\")",
     "all(.elements[]; .text != \"Idle\")",
     "any(.elements[]; .key == \"tab-menu-copy-id\")",
-    "all(.elements[]; .key != \"tab-menu-stop\")"
+    "all(.elements[]; .key != \"tab-menu-stop\")",
+    "any(.elements[]; .key == \"tab-menu-archive\")"
   ]
 }

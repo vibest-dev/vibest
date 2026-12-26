@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use vibest_state::finish::{Act, LOOKS, PullNext};
+use vibest_state::finish::{Act, Errand, LOOKS, PullNext};
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::{FilePull, PanelTab};
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
@@ -129,6 +129,8 @@ pub enum Patch {
 pub struct PullPage {
     pub detail: Asked<PullDetail>,
     pub next: Option<PullNext>,
+    /// What has an agent follow it until it is merged.
+    pub follow: Option<Errand>,
     /// Those of its repository.
     worktrees: Vec<Worktree>,
     /// What the person told GitHub to do, and the page after it.
@@ -404,6 +406,7 @@ impl PullsPage {
                 page.refused = None;
             }
             (page.next, page.worktrees) = (now.next, now.worktrees);
+            page.follow = now.follow;
             now.detail
         }));
         // The diff is read again after another push.
@@ -487,11 +490,8 @@ impl PullsPage {
     }
 
     /// The session that works on the branch of the open pull request; None for one from a fork.
-    pub fn worker<'a>(&self, store: &'a Store) -> Option<&'a Session> {
+    pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
         let page = self.page()?;
-        let Some(PullNext::Ask(errand)) = &page.next else {
-            return None;
-        };
         let mut trees = page.worktrees.iter();
         let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
         let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();

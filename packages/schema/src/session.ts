@@ -41,6 +41,10 @@ export const Info = Schema.Struct({
   ...Ref.fields,
   projectId: ProjectId,
   parentSessionId: Schema.NullOr(Id),
+  remoteParent: Schema.optional(Ref).annotateKey({
+    description:
+      "The session on another environment that started this one, whose `parentSessionId` is then null. Left out when no session of another environment did, and by a vibestd that does not say it",
+  }),
   title: Schema.String,
   agent: Schema.String,
   harness: Schema.String,
@@ -663,6 +667,10 @@ export const SEND_FILES_LIMIT_MIB = 25
 
 export const SEND_FILES_LIMIT = SEND_FILES_LIMIT_MIB * 1024 * 1024
 
+export const PersonsFiles = Attachments.annotate({
+  description: `Files and pictures of the person, their content whole as base64, ${SEND_FILES_LIMIT_MIB} MiB together: vibest puts them into the session's files folder and names their paths after the text`,
+})
+
 export const RunInput = Schema.Struct({
   environmentId: Schema.optional(Environment.Id),
   title: Schema.optional(Schema.String),
@@ -694,9 +702,7 @@ export const SendInput = Schema.Struct({
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),
-  files: Attachments.annotate({
-    description: `Files and pictures of the person, their content whole as base64, ${SEND_FILES_LIMIT_MIB} MiB together: vibest puts them into the session's files folder and names their paths after the text`,
-  }),
+  files: PersonsFiles,
 }).annotate({ identifier: "SessionSendInput" })
 
 export type SendInput = typeof SendInput.Type

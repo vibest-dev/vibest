@@ -52,6 +52,7 @@ impl Store {
     /// Where what changes of the conversations is told.
     pub fn follow_news(&mut self, news: broadcast::Sender<News>) {
         self.news = news;
+        self.hear_asked();
     }
 
     /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches.
@@ -261,7 +262,7 @@ impl Store {
     }
 
     /// Where the calls about the session in a pane go.
-    fn session_call(&self, pane: &str) -> Option<(Client, Target, String)> {
+    pub(super) fn session_call(&self, pane: &str) -> Option<(Client, Target, String)> {
         let session = self.session_at(pane)?;
         let target = Target::environment(session.environment_id());
         Some((self.client.clone(), target, session.id().into()))
