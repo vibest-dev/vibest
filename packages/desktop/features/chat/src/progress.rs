@@ -14,7 +14,7 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, show_step};
 use crate::rows::worked_key;
-use crate::turns::{Item, StepState, Turn};
+use crate::turns::{Item, Message, Sender, StepState, Turn};
 
 /// What vibestd calls a step in which an agent writes its to-dos down. While one of them is open, "Run the tests · 2 of 5"
 /// follows.
@@ -32,16 +32,28 @@ pub struct Todo {
     folded: Option<String>,
 }
 
-/// The to-do that the newest list has open.
+/// The to-do that the newest list has open. A list goes with the person's second message after it: the agent has left it
+/// behind. What helpers report does not count.
 pub fn todo(turns: &[Turn]) -> Option<Todo> {
-    let steps = turns.iter().rev().flat_map(|turn| {
-        let items = turn.items.iter().rev();
-        items.filter_map(move |item| match item {
-            Item::Step(step) if step.state == StepState::Done => Some((turn, step)),
-            _ => None,
-        })
+    let items = turns
+        .iter()
+        .rev()
+        .flat_map(|turn| turn.items.iter().rev().map(move |item| (turn, item)));
+    let mut asked = 0;
+    let newer = items.take_while(|(_, item)| {
+        asked += usize::from(matches!(
+            item,
+            Item::Message(Message {
+                from: Sender::Person,
+                ..
+            })
+        ));
+        asked < 2
     });
-    let mut lists = steps.filter_map(|(turn, step)| Some((turn, step, step.title.strip_prefix(TODOS)?)));
+    let mut lists = newer.filter_map(|(turn, item)| match item {
+        Item::Step(step) if step.state == StepState::Done => Some((turn, step, step.title.strip_prefix(TODOS)?)),
+        _ => None,
+    });
     let (turn, step, open) = lists.next()?;
     let (what, place) = open.strip_prefix(" · ")?.rsplit_once(" · ")?;
     Some(Todo {
@@ -149,7 +161,30 @@ mod tests {
         assert_eq!(todo(std::slice::from_ref(&first)), Some(said.clone()));
         let next = |items| [first.clone(), turn("t2", None, items)];
         let written = step("b", "To-dos", running);
-        assert_eq!(todo(&next(vec![step("c", "pnpm test", done), written])), Some(said));
+        assert_eq!(
+            todo(&next(vec![step("c", "pnpm test", done), written])),
+            Some(said.clone())
+        );
+        let asks = |from| {
+            Item::Message(Message {
+                id: "m".into(),
+                from,
+                text: "Go on".into(),
+                files: vec![],
+                sent_at: None,
+                is_on_its_way: false,
+            })
+        };
+        let person = || asks(Sender::Person);
+        assert_eq!(
+            todo(&next(vec![person(), asks(Sender::System("Vibest".into()))])),
+            Some(said)
+        );
+        assert_eq!(
+            todo(&next(vec![person(), person()])),
+            None,
+            "the agent has left it behind"
+        );
         let second = todo(&next(vec![step("b", "To-dos · Run the tests · 2 of 5", done)])).unwrap();
         assert_eq!((second.place.as_str(), second.folded), ("2 of 5", None));
         assert_eq!(
