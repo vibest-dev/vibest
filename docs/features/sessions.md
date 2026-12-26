@@ -363,7 +363,8 @@ A message has these parts:
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
   about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
   each: `✓` done, `→` at it, `○` to do, `✕` cancelled. While a to-do is open its title is `To-dos · <current to-do> · 2 of 5`: the
-  first one at it, else the first to do, and its place in the list; else `To-dos`. A command the person ran themselves
+  first one at it, else the first to do, and its place in the list; else `To-dos`. A question's output is what the person
+  answered. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
