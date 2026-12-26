@@ -410,6 +410,10 @@ came since, because a tool's result lands in the message that called it and a tu
 a page of new messages, or a last turn no longer on the active branch (a Claude rewind), answers the latest page with
 `replaced: true`, and the view starts over from it. A partial last line is left out until it ends. A new harness session id
 (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`.
+When nothing was written since that page and no turn began or ended, `after` answers no messages and no turns, the same
+`cursor.after` and what waits now, and does not read the record. A step that starts or ends brings the last turn again.
+`cursor.after` carries what tells this: how far the session's own events were, and the size of the file (Claude, Pi, agy),
+the number of the session's last event (OpenCode) or the id of the newest root (Grok).
 A part's `size` says how much `part=<ref>` answers for it; at 0 there is nothing to read, and `part` answers
 `TranscriptPartNotFound`. Each accepted hook report (a prompt, a tool call, a turn end) emits
 `session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
