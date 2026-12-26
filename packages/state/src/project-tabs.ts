@@ -27,6 +27,7 @@ export interface LiveProjectSession extends SessionRef {
   readonly isTop: boolean
   readonly running: boolean
   readonly parentId: string | null
+  readonly parentEnvironmentId?: string
 }
 
 export interface PruneProjectTabsInput {
@@ -368,7 +369,7 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
         if (refreshed.topLevel) topEntries.push(refreshed)
         else if (entry.topLevel) {
           if (list.activeKey === key && match.parentId !== null) {
-            nestedUnder = { environmentId: entry.environmentId, parentId: match.parentId }
+            nestedUnder = { environmentId: match.parentEnvironmentId ?? entry.environmentId, parentId: match.parentId }
           }
         } else extraEntries.push(refreshed)
       } else if (live.pendingEnvironments === null || live.pendingEnvironments.has(entry.environmentId)) {

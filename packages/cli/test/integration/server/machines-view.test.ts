@@ -8,10 +8,13 @@ import { ENVIRONMENT_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type Environment, Plugin, Runtime } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { sessionHeaders } from "@vibest/protocol/protocol"
+import { EventDeliveryFailed } from "@vibest/protocol/errors"
+import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
+
+import { fakeRemoteSocket } from "./remote-fixture.ts"
 
 type Side = {
   readonly id: string
@@ -166,6 +169,51 @@ const pair = (
     return { net, A, B, a, b, added, onPeer, runOnB, listed, ran }
   })
 
+const added = (
+  online: () => boolean,
+  subscribe: (connected: Stream.Stream<unknown>) => Stream.Stream<unknown, EventDeliveryFailed>,
+) =>
+  Effect.gen(function* () {
+    const net = new Net()
+    const A = side("a")
+    const a = yield* repoStack(net, { plugins: [viewPlugin(A)] })
+
+    const remote = yield* fakeRemoteSocket({
+      generation: GENERATION,
+      version: "0.0.2-dev",
+      events: true,
+      runtimes: () => [
+        online()
+          ? { runtime: "view", status: "online", link: { core: "core-b" } }
+          : { runtime: "view", status: "offline", reason: "connecting" },
+      ],
+      subscribe: (environmentId) =>
+        subscribe(
+          Stream.make({
+            environmentId,
+            eventId: "evt_00000000000aRelayed0000000",
+            createdAt: 1000,
+            type: "server.connected",
+            data: { stream: "remote" },
+          }),
+        ),
+    })
+
+    net.route("b-host", remote.socket)
+    yield* a.cli(a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("b-host") } }))
+
+    return { net, A, a }
+  })
+
+const listedEnvironments = (a: Effect.Success<ReturnType<typeof repoStack>>) =>
+  a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data)))
+
+const seesOnline = (rows: ReadonlyArray<Environment.Info>) =>
+  rows[0]?.here?.[0]?.visible === true && rows[0].runtimes?.[0]?.status === "online"
+
+const onlineConnects = (s: Side) =>
+  s.connects.filter((event) => event.runtimes?.some((r) => r.runtime === "view" && r.status === "online"))
+
 const runs = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.scoped, Effect.provide(services))
 
 describe("another environment's terminals here", () => {
@@ -251,6 +299,55 @@ describe("another environment's terminals here", () => {
           environmentId: b.id,
           target: { id: `t-${ran.sessionId}` },
         })
+      }),
+    ),
+  )
+
+  it.effect("a runtime that comes online after hello and before the status subscription is seen", () =>
+    runs(
+      Effect.gen(function* () {
+        let online = false
+
+        const { A, a, net } = yield* added(
+          () => online,
+          (connected) =>
+            Stream.suspend(() => {
+              online = true
+
+              return Stream.concat(connected, Stream.never)
+            }),
+        )
+
+        yield* until(listedEnvironments(a), seesOnline)
+        assert.lengthOf(onlineConnects(A), 1)
+        assert.lengthOf(net.argv, 1)
+      }),
+    ),
+  )
+
+  it.effect("a status stream that fails while the line stays up is subscribed again, without a new dial", () =>
+    runs(
+      Effect.gen(function* () {
+        let attempts = 0
+
+        const { A, a, net } = yield* added(
+          () => attempts > 1,
+          (connected) =>
+            Stream.suspend(() => {
+              attempts++
+
+              return Stream.concat(
+                connected,
+                attempts === 1
+                  ? Stream.fail(new EventDeliveryFailed({ reason: "lagged", message: "simulated lag on remote" }))
+                  : Stream.never,
+              )
+            }),
+        )
+
+        yield* untilVirtual(listedEnvironments(a), seesOnline)
+        assert.lengthOf(onlineConnects(A), 1)
+        assert.lengthOf(net.argv, 1)
       }),
     ),
   )

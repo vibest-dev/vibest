@@ -14,6 +14,8 @@ for Claude and Pi. Use an isolated home when a check would otherwise change user
 World and credentials out of commands and evidence. To mask additional values in output and evidence, set
 `VIBEST_E2E_ENV` to newline-separated `KEY=VALUE` pairs. Redaction is not a leak check for every secret.
 
+A check that hands vibestd a program through `PATH` also gives it a `SHELL` that only runs `exec env`, as H8 and H23 do: vibestd puts the login shell's `PATH` first.
+
 Close only the processes and terminals the check started. [Track](../../tools/vitest/src/reap.ts) any process that
 could outlive it by PID, command and start time. The [runner](../../e2e/src/runner/run.ts) checks for stray terminals,
 leftover processes and herdr sessions. After the run it checks selected user settings, shell history for World names

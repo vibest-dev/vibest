@@ -6,10 +6,11 @@ import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-mod
 import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron } from "../../shared/card.ts"
+import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -62,8 +63,11 @@ const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
   switch (target.type) {
     case "file":
       return ui.openArtifact(target.rel)
-    case "url":
     case "pr":
+      if (ui.issues.pullMachine !== undefined) return showPanelPull(target.url, ui.issues.pullMachine)
+
+      return cx.open_url(target.url)
+    case "url":
       return cx.open_url(target.url)
     case "session":
       if (target.session) peekSession(target.session)
@@ -187,6 +191,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .rounded(RADIUS)
     .text_color(t.foreground)
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
+    .when(state.marked === issue.issueId, (el) => el.bg(t.selected))
     .hover((el) => el.bg(board ? t.selected : t.hover))
     .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
     .child(body)
@@ -298,6 +303,29 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
     )
 }
 
+const newIssue = (t: Theme, { issues }: InspectorUi): void => {
+  issues.title.set_value("")
+  window.open_dialog(() =>
+    v_flex()
+      .w(360)
+      .p(PANEL_INSET)
+      .gap(INLINE_GAP)
+      .rounded(RADIUS)
+      .bg(t.background)
+      .text_color(t.foreground)
+      .child(div().font_semibold().text_size(SECTION).child("New issue"))
+      .child(Input.new(issues.title).accessibility_label("Title").h(HEADING_HEIGHT).text_size(BODY))
+      .child(
+        h_flex()
+          .justify_end()
+          .gap(INLINE_GAP)
+          .child(actionPill(t, "issue-cancel", "Cancel", "Cancel", false, false, () => window.close_dialog()))
+          .child(actionPill(t, "issue-create", "Create", "Create", true, false, () => issues.create())),
+      ),
+  )
+  issues.title.focus()
+}
+
 const toolbar = (t: Theme, ui: InspectorUi): Element => {
   const state = ui.issues
 
@@ -360,6 +388,7 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
         (cx) => ui.toggleIssuesView(cx),
       ),
     )
+    .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(t, ui)))
 }
 
 export const issuesBody = (
@@ -378,7 +407,7 @@ export const issuesBody = (
   state.count = hits.length
 
   if (state.match >= state.count) state.match = 0
-  const active = state.reveal ? hits[state.match]?.issueId : undefined
+  const active = state.reveal ? (state.marked ?? hits[state.match]?.issueId) : undefined
   state.reveal = false
 
   const body = v_flex()
@@ -404,6 +433,7 @@ export const issuesBody = (
           .px(CARD_INSET_X)
           .text_center(),
       )
+      .child(actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(t, ui)))
   }
 
   body.child(toolbar(t, ui))
