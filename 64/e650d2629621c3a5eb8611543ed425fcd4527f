@@ -1,0 +1,50 @@
+packages/server/src/handlers/caller.ts
+  s_4e5a1fd5782d95::t_4484e25d1ae53f 103-108,111,116
+packages/cli/src/vibestd/attention-ui.bun.ts
+  s_4e5a1fd5782d95::t_5f1b23459f612c 15,32-33,37,41-48,51-52
+packages/core/src/session/infos.ts
+  s_4e5a1fd5782d95::t_07ecbcb87a5100 249,259-261,265
+  s_4e5a1fd5782d95::t_fa0672f799c63a 264,266-268
+  s_4e5a1fd5782d95::t_d816043567cfd6 5-6,87-90,94,96-98,102-105,107,109,112,114,135-137,248,250,257,262-263,269-275
+  s_4e5a1fd5782d95::t_9ea1a850fbf38b 258
+packages/core/src/session/launcher.ts
+  s_4e5a1fd5782d95::t_f2ad19beb97017 364,366-368
+  s_4e5a1fd5782d95::t_8a9a0bf9202cfb 381,608,612-613
+packages/core/src/worktree/git.ts
+  s_4e5a1fd5782d95::t_78adb57b5517bc 222-224,233-234,236-237,239-240,242-244
+packages/core/src/project/create.ts
+  s_4e5a1fd5782d95::t_fa0672f799c63a 307-310
+  s_4e5a1fd5782d95::t_95da2e87a61f58 235,237-238,240-245,247-249,251-254
+  s_4e5a1fd5782d95::t_a80cb5febd238f 279,286,295,297,302-306,313-315,326,332-335,342,344,346
+packages/core/src/project/info.ts
+  s_4e5a1fd5782d95::t_9221457a1311d8 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "64e650d2629621c3a5eb8611543ed425fcd4527f",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07ecbcb87a5100": 4,
+    "t_1475ebc7f84a65": 4,
+    "t_4484e25d1ae53f": 4,
+    "t_5f1b23459f612c": 4,
+    "t_78adb57b5517bc": 4,
+    "t_9221457a1311d8": 4,
+    "t_95da2e87a61f58": 4,
+    "t_a80cb5febd238f": 4,
+    "t_d816043567cfd6": 4,
+    "t_f2ad19beb97017": 4,
+    "t_fa0672f799c63a": 4
+  }
+}
