@@ -5,37 +5,31 @@ description: Several agents each follow a different possible cause of one hard b
 
 # Bug hunt
 
-Write down → start → connect → prove → fix. The `delegate` skill has the run and link syntax. Use 3 agents unless the user gives a number.
+Write down → start → prove → fix. The `delegate` skill has the run and link syntax. Use 3 agents unless the user gives a number.
 
 ## 1. Write down
 
-Write `<topic>-bug.md` in the project scratchpad: the symptom, how to reproduce it, what is already known and what was tried. Then choose one possible cause per agent.
+Write `<topic>-bug.md` in the project scratchpad: the symptom, how to reproduce it, what is already known, what was tried, and these rules. Then choose one possible cause per agent.
+
+> - You can write to all the others. Your opening instructions list those that already run, and a message from vibest names each one that joins later; the titles say who follows which cause.
+> - When you find something that matters to another agent, tell it at once with `vibest send`.
+> - When you have proved your cause, send the proof to one other agent, not to the agent that started you. That agent repeats it and tries to break it. If it holds, it sends the cause and the proof to the agent that started you; if not, it tells you why and you go on.
+> - When you have ruled out your cause, send the evidence to the agent that started you.
+> - Otherwise message the agent that started you only when you are blocked.
 
 ## 2. Start
 
-```
-vibest run --issue <n> --title 'Check <cause>' --file <absolute bug path> -- 'Find out whether <cause> causes the attached bug. Prove it or rule it out with evidence, such as a reproduction, a log or a failing test. Change no code beyond what you need to observe, and do not fix the bug. Other agents follow other causes at the same time; a message will give you their ids.'
-```
-
-## 3. Connect
-
-Link everyone at once, then send each agent the team:
+One after the other: each command needs the ids of the agents before it. Every title names its cause, since the others know an agent by its title.
 
 ```
-vibest session link <id 1> <id 2> <id 3>
-vibest send --steer <id> -- '<the message below>'
+vibest run --issue <n> --title 'Check <cause>' --file <absolute bug path> -- 'Find out whether <cause> causes the attached bug. Prove it or rule it out with evidence, such as a reproduction, a log or a failing test. Change no code beyond what you need to observe, and do not fix the bug. Other agents follow other causes at the same time; follow the rules in the attached file.'
+vibest run --issue <n> --title 'Check <cause>' --with <first id> --file <absolute bug path> -- '<the same task for its cause>'
+vibest run --issue <n> --title 'Check <cause>' --with <first id> --with <second id> --file <absolute bug path> -- '<the same task for its cause>'
 ```
-
-> Your team: <id> follows <cause>, <id> follows <cause>. You are linked with all of them. Keep working on your task.
->
-> - When you find something that matters to another agent, tell it at once with `vibest send --steer`; if that is refused, leave out `--steer`.
-> - When you have proved your cause, send the proof to one other agent, not to me. That agent repeats it and tries to break it. If it holds, it sends me the cause and the proof; if not, it tells you why and you go on.
-> - When you have ruled out your cause, send me the evidence.
-> - Otherwise message me only when you are blocked.
 
 Tell the user which causes are being followed and end your execution.
 
-## 4. Fix
+## 3. Fix
 
 When a checked proof arrives, stop the agents that still work with `vibest interrupt <id>` and tell the user the cause. Then one agent fixes it, normally the one that proved it: `vibest send <id> -- 'Fix it. Remove what you added to observe, show that the reproduction no longer fails, run the tests, commit, push, and send me the branch and hash.'` Check the result as `delegate` says.
 

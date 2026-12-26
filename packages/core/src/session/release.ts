@@ -1,7 +1,7 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { RuntimeUnreachable } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
-import { Clock, Duration, Effect, FileSystem, Option, Path } from "effect"
+import { Duration, Effect, FileSystem, Option, Path } from "effect"
 
 import { awaitOn, Bus } from "../bus.ts"
 import { type SessionRow, runtimeOf, exitedAt } from "../database/rows.ts"
@@ -16,8 +16,6 @@ import { SessionStore } from "./store.ts"
 import { removeLaunchFiles } from "./system-prompt.ts"
 
 type ProcessState = ArchiveOutcome["processes"]
-
-export const CWD_WAIT = Duration.seconds(10)
 
 export const HARNESS_EXIT_WAIT = Duration.seconds(10)
 
@@ -155,71 +153,59 @@ export const make = Effect.gen(function* () {
           return "closed" as const
         })
 
-      const confirmExited = Effect.gen(function* () {
-        const asked = yield* processes.cwdUsers([real, worktree]).pipe(Effect.timeoutOption(CWD_WAIT))
-        const users = Option.getOrUndefined(asked)
+      const harnessPid = session.process?.pid
+      const owned = validPid(harnessPid) ? yield* processes.tree(harnessPid) : undefined
+      const pane = yield* closeTerminal()
+      const projectDirectory = yield* projectStore.projectDirectory(session.projectId)
+      const roots = yield* location.roots(projectDirectory)
+      const managedWorktree = yield* location.managed(worktree, projectDirectory)
+
+      const confirmed = yield* Effect.gen(function* () {
+        if (pane === "kept")
+          return { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
+
+        if (owned === undefined && !managedWorktree) return { state: "exited" as const, why: "" }
+
+        const check =
+          owned === undefined
+            ? processes.cwdUsers([real, worktree])
+            : Effect.filter(owned, (pid) => processes.liveness(pid).pipe(Effect.map((state) => state !== "exited")))
+
+        let survivors: ReadonlyArray<number> | undefined
+
+        const wait = Effect.gen(function* () {
+          for (;;) {
+            const users = yield* check
+
+            if (users === undefined || users.length === 0) return users
+            survivors = users
+            yield* Effect.sleep(TREE_EXIT_POLL)
+          }
+        })
+
+        const asked = yield* wait.pipe(Effect.timeoutOption(TREE_EXIT_WAIT))
+        const users = Option.getOrElse(asked, () => survivors)
 
         if (users === undefined)
           return {
             state: "unknown" as const,
             why: Option.isNone(asked)
-              ? `vibest could not finish listing this user's processes working in it within ${Duration.format(CWD_WAIT)}`
+              ? `vibest could not finish listing this user's processes working in it within ${Duration.format(TREE_EXIT_WAIT)}`
               : "vibest could not get a complete list of this user's processes working in it (lsof missing, failed, warned or timed out)",
           }
 
-        if (users.length > 0)
+        if (users.length === 0) return { state: "exited" as const, why: "" }
+
+        if (owned === undefined)
           return { state: "alive" as const, why: `process ${users.join(", ")} has its working directory in it` }
 
-        return { state: "exited" as const, why: "" }
+        const why = `process ${users.join(", ")} of ${id} still runs`
+        reasons.push(`${why} after its terminal closed`)
+
+        return { state: "alive" as const, why }
       })
 
-      const harnessPid = session.process?.pid
-
-      const owned = validPid(harnessPid) ? yield* processes.tree(harnessPid) : undefined
-
-      const pane = yield* closeTerminal()
-      const survivors: Array<number> = []
-
-      if (pane !== "kept" && owned !== undefined) {
-        const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(TREE_EXIT_WAIT)
-
-        for (;;) {
-          survivors.length = 0
-
-          for (const pid of owned) if ((yield* processes.liveness(pid)) !== "exited") survivors.push(pid)
-
-          if (survivors.length === 0 || (yield* Clock.currentTimeMillis) >= deadline) break
-          yield* Effect.sleep(TREE_EXIT_POLL)
-        }
-      }
-
-      const projectDirectory = yield* projectStore.projectDirectory(session.projectId)
-      const roots = yield* location.roots(projectDirectory)
-      const managedWorktree = yield* location.managed(worktree, projectDirectory)
-
-      const confirmed =
-        pane === "kept"
-          ? { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
-          : !managedWorktree
-            ? { state: "exited" as const, why: "" }
-            : owned === undefined
-              ? yield* confirmExited
-              : survivors.length > 0
-                ? { state: "alive" as const, why: `process ${survivors.join(", ")} of ${id} still runs` }
-                : { state: "exited" as const, why: "" }
-
-      const ownState = (): ProcessState => {
-        if (exitedAt(session) !== null) return "exited"
-
-        if (owned === undefined) return confirmed.state
-
-        return survivors.length > 0 ? "alive" : "exited"
-      }
-
-      const processState: ProcessState = pane === "kept" ? "unknown" : ownState()
-
-      if (survivors.length > 0)
-        reasons.push(`process ${survivors.join(", ")} of ${id} still runs after its terminal closed`)
+      const processState: ProcessState = pane !== "kept" && exitedAt(session) !== null ? "exited" : confirmed.state
 
       if (pane !== "kept" && exitedAt(session) === null) {
         yield* sessionStore.endProcess(id, "archived")

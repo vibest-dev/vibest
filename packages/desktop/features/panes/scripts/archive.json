@@ -1,0 +1,127 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "POST /api/session/ses_000000000017FixtureFixture/archive": {
+      "sessionId": "ses_000000000017FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "processes": "exited",
+      "pane": "closed",
+      "workspace": "none",
+      "worktree": "removed",
+      "path": "/work",
+      "branches": [],
+      "reasons": []
+    },
+    "POST /api/session/ses_000000000016FixtureFixture/archive": {
+      "sessionId": "ses_000000000016FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "processes": "exited",
+      "pane": "closed",
+      "workspace": "none",
+      "worktree": "kept",
+      "path": "/work",
+      "branches": [],
+      "reasons": []
+    }
+  },
+  "after": {
+    "POST /api/session/ses_000000000017FixtureFixture/archive": [
+      {
+        "type": "session.removed",
+        "data": {
+          "sessionId": "ses_000000000017FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture"
+        },
+        "eventId": "evt_0000000000f1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/session/ses_000000000016FixtureFixture/archive": [
+      {
+        "type": "session.removed",
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture"
+        },
+        "eventId": "evt_0000000000f2FixtureFixture",
+        "createdAt": 1799999999500,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 1.6,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-open"
+    },
+    {
+      "t": 2.6,
+      "menu": "tab.previous"
+    },
+    {
+      "t": 2.8,
+      "menu": "tab.previous"
+    },
+    {
+      "t": 3.1,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "tab-menu-archive"
+    },
+    {
+      "t": 4.1,
+      "type": "tap",
+      "key": "question-yes"
+    },
+    {
+      "t": 4.6,
+      "type": "secondary-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
+      "key": "tab-menu-archive"
+    },
+    {
+      "t": 5.6,
+      "type": "tap",
+      "key": "question-yes"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
+    "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
+    "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .text == \"No agents under this conversation.\")",
+    "any(.elements[]; .text == \"Archived Helper B\")",
+    "any(.elements[]; .text == \"Its worktree was kept: /work.\")"
+  ]
+}

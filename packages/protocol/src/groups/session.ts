@@ -77,6 +77,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
+      archived: Schema.optional(BooleanFromQuery),
       allProjects: Schema.optional(BooleanFromQuery),
       ...PageQuery,
     }),
@@ -87,6 +88,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       codemode: "default",
       cli: {
         command: "ls",
+        hide: ["archived"],
         brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
           "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
@@ -94,6 +96,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
           stopped: {
             help: "Include sessions that are not running, archived ones too",
             default: false,
+          },
+          archived: {
+            help: "With stopped=true, set archived=false to leave out archived sessions",
           },
           allProjects: {
             name: "all",
@@ -374,10 +379,11 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Archive session", "owner", {
         cli: {
           command: "archive",
-          brief: "End a session for good and remove its clean worktree",
+          brief: "End one or more sessions for good and remove their clean worktrees",
           about:
-            "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch",
+            "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           args: ["sessionId"],
+          repeat: "sessionId",
           fields: {
             sessionId: SESSION_ID,
             keepWorktree: { help: "End the session and keep its worktree", default: false },

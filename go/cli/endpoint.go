@@ -133,6 +133,7 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		LongAbout: endpoint.About,
 		Aliases:   endpoint.Aliases,
 		Returns:   []string{endpoint.Operation},
+		Repeat:    endpoint.Repeat != "",
 		Run: func(m *Matches) int {
 			return endpointRun(endpoint, m)
 		},
@@ -140,6 +141,9 @@ func endpointCommand(endpoint *Endpoint) *Command {
 	switch endpoint.Output {
 	case OutputTerminal:
 		cmd.Returns, cmd.Prints = nil, "the terminal's last lines as plain text, not JSON; a note on where the terminal is, when it is in another place, goes to stderr"
+	}
+	if shortenedRows[endpoint.Operation] != "" {
+		cmd.Prints = shortHelp
 	}
 	for _, param := range endpoint.Params {
 		cmd.Args = append(cmd.Args, endpointArg(param))
@@ -273,15 +277,61 @@ func queryText(value any) string {
 	return sock.JSON(value)
 }
 
-func buildRequest(endpoint *Endpoint, m *Matches) (endpointRequest, bool) {
-	request := endpointRequest{method: endpoint.Method, path: endpoint.Path}
-	if endpoint.HasBody {
-		request.body = sock.NewObject()
+func singleValue(param Param, raw string) (any, bool) {
+	if param.Kind == KindInt {
+		number, err := integer(raw)
+		return json.Number(strconv.FormatInt(number, 10)), err == nil
 	}
-	for _, param := range endpoint.Params {
+	return textValue(param, raw)
+}
+
+func (r endpointRequest) clone() endpointRequest {
+	out := r
+	if r.body != nil {
+		out.body = ordered(r.body.Keys(), r.body)
+	}
+	return out
+}
+
+func applyParam(request *endpointRequest, param Param, value any) {
+	switch param.Place {
+	case PlacePath:
+		request.path = strings.ReplaceAll(request.path, "{"+param.Field+"}", sock.EncodeURIComponent(queryText(value)))
+	case PlaceQuery:
+		items, isList := value.([]any)
+		if !isList {
+			items = []any{value}
+		}
+		for _, item := range items {
+			if request.query == "" {
+				request.query = "?"
+			} else {
+				request.query += "&"
+			}
+			request.query += param.Field + "=" + sock.EncodeURIComponent(queryText(item))
+		}
+	case PlaceBody:
+		if request.body != nil {
+			request.body.Set(param.Field, value)
+		}
+	}
+}
+
+func buildRequests(endpoint *Endpoint, m *Matches) ([]endpointRequest, bool) {
+	base := endpointRequest{method: endpoint.Method, path: endpoint.Path}
+	if endpoint.HasBody {
+		base.body = sock.NewObject()
+	}
+	var repeated *Param
+	for i := range endpoint.Params {
+		param := endpoint.Params[i]
+		if endpoint.Repeat != "" && param.Field == endpoint.Repeat {
+			repeated = &endpoint.Params[i]
+			continue
+		}
 		value, present, ok := paramValue(param, m)
 		if !ok {
-			return request, false
+			return nil, false
 		}
 		if !present && param.Default != nil {
 			value, _ = sock.ParseJSON([]byte(*param.Default))
@@ -290,29 +340,23 @@ func buildRequest(endpoint *Endpoint, m *Matches) (endpointRequest, bool) {
 		if !present {
 			continue
 		}
-		switch param.Place {
-		case PlacePath:
-			request.path = strings.ReplaceAll(request.path, "{"+param.Field+"}", sock.EncodeURIComponent(queryText(value)))
-		case PlaceQuery:
-			items, isList := value.([]any)
-			if !isList {
-				items = []any{value}
-			}
-			for _, item := range items {
-				if request.query == "" {
-					request.query = "?"
-				} else {
-					request.query += "&"
-				}
-				request.query += param.Field + "=" + sock.EncodeURIComponent(queryText(item))
-			}
-		case PlaceBody:
-			if request.body != nil {
-				request.body.Set(param.Field, value)
-			}
-		}
+		applyParam(&base, param, value)
 	}
-	return request, true
+	if repeated == nil {
+		return []endpointRequest{base}, true
+	}
+	raws := m.Values(repeated.Field)
+	requests := make([]endpointRequest, 0, len(raws))
+	for _, raw := range raws {
+		value, ok := singleValue(*repeated, raw)
+		if !ok {
+			return nil, false
+		}
+		request := base.clone()
+		applyParam(&request, *repeated, value)
+		requests = append(requests, request)
+	}
+	return requests, true
 }
 
 func ordered(order []string, body *sock.Object) *sock.Object {
@@ -443,7 +487,7 @@ func isString(value any) bool {
 }
 
 func endpointRun(endpoint *Endpoint, m *Matches) int {
-	request, ok := buildRequest(endpoint, m)
+	requests, ok := buildRequests(endpoint, m)
 	if !ok {
 		return 1
 	}
@@ -451,11 +495,24 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	got, ok := endpointCall(endpoint, request, caller)
-	if !ok {
-		return 1
+	code := 0
+	for _, request := range requests {
+		got, ok := endpointCall(endpoint, request, caller)
+		if !ok {
+			code = 1
+			continue
+		}
+		short, err := shortened(caller, endpoint.Operation, got.data)
+		if err != nil {
+			exitWith(err)
+			code = 1
+			continue
+		}
+		if printEndpoint(endpoint, request, m, callAnswer{short}) != 0 {
+			code = 1
+		}
 	}
-	return printEndpoint(endpoint, request, m, got)
+	return code
 }
 
 func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerContext) (callAnswer, bool) {

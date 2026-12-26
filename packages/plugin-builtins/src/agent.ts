@@ -24,7 +24,7 @@ How you start, track, correct and finish agents, including issue numbers, direct
 ### Agent Messages
 
 - A message is the agent's claim, not proof: read the diff and run the check before you rely on it
-- vibest's own notices say only what an agent could not say itself: it exited, never started, ended an execution with an error, is waiting on a permission, or a message to it was not delivered
+- vibest's own notices say what an agent could not say itself: it exited, never started, ended an execution with an error, is waiting on a permission, or a message to it was not delivered
 - An idle agent may have finished without a word, or may be looping on purpose: vibest never tells you it went idle. Never poll, sleep or loop on \`vibest result\`. When the user asks, or before you conclude, read \`vibest ls\` (state) and \`vibest result <id>\` (its last reply)
 - Reply with \`vibest send <id> -- '<message>'\` using the sender's \`<session-id>\`. For a sender in another environment, pass the envelope's \`<environment-id>\` as \`--environment\` to both \`send\` and \`result\`. The \`delegate\` skill has prefixes, links and handoff. If the new harness cannot start, the agent stays where it was
 - A message may end with "## Remember": keep a lesson that stays true, as the \`delegate\` skill says

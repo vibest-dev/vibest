@@ -13,7 +13,11 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
   reply), and `vibest read` still shows the terminal.
 - **the tool guard**: `PreToolUse` posts to `POST /api/hook/agy/guard`; vibestd answers in agy's shape and
   a refused call does not run. When the post fails, `hook.sh` answers `deny` itself, with the reason (`vibestd unreachable`, an HTTP status, or why `$VIBEST_CLI_PATH` could not run).
-- **first message**: Vibest supplies `agy --prompt-interactive <message>` on launch, including a resume in a new terminal.
+- **first message**: agy runs no hook before its feature flags have arrived from Google. It waits 3 seconds for them (a new
+  conversation twice), then sends a first message from its arguments without them, and that turn runs unseen and
+  unguarded. So Vibest starts agy without the message, new or resumed, and types it once agy shows its input box and its
+  log (`--log-file`, in Vibest's scratch folder) says `Experiments refreshed after login`, or after 20 seconds. A root
+  session's first input is still `agy --prompt-interactive <message>`.
 - **typed messages**: Vibest types later messages without clearing the box. A draft may be sent with the message.
   After an observed stop, `Ctrl+E` and 40 `Ctrl+U` presses can erase a draft. See [typed delivery](../../docs/features/inbox.md#s80-a-typed-message-does-not-clear-the-box-first).
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
@@ -25,6 +29,8 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
   screen (`⎿ Interrupted ·` below the last prompt), which ends the execution as interrupted. When the screen shows none within 10 seconds, the
   execution stays open. An Esc the person presses in the terminal also leaves it open; the next prompt ends it as
   interrupted and opens another (`promptStartsTurn`).
+- When Google refuses the feature flags, agy runs no hook at all. When agy works without running the hooks, Vibest says after 60 seconds that nothing was reported and ends the execution
+  as `not_started`; it then sees no end of a turn and checks no tool call.
 - The launcher passes `--dangerously-skip-permissions`. The hook has a 30-second timeout; a guard that agy skips
   cannot block a tool call.
 - Vibest accepts the folder trust dialog and passes `--settings {"allowNonWorkspaceAccess":true}` for this session

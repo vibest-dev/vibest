@@ -31,7 +31,7 @@ func newScriptedUI(interactive bool, input string) *scriptedUI {
 func (u *scriptedUI) IsInteractive() bool { return u.interactive }
 
 func (u *scriptedUI) AskChoice(prompt string, choices []string) (int, bool) {
-	return askChoiceWith(prompt, choices, u.input, io.Discard)
+	return askChoiceWith(prompt, choices, u.input, &u.asked)
 }
 
 func (u *scriptedUI) AskDefault(prompt string, choices []string, preselected int) (int, bool) {
@@ -137,10 +137,19 @@ func TestAttachCommandResolvesHCAfterEnvAssignments(t *testing.T) {
 	}
 }
 
+func hcOffline(_, path, _ string) (int, string) {
+	if path == "/api/experimental/runtime/doctor" {
+		return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
+	}
+	return 404, "{}"
+}
+
 func TestChooseRuntimeInstallsHCFromReleasesURLStartsItAndSavesDefault(t *testing.T) {
 	dir := testkit.TempDir(t)
 	script := `#!/bin/sh
 set -eu
+echo "installer instructions"
+echo "installer notice" >&2
 [ "$HC_VERSION" = 0.1.22 ] || { echo "wrong HC_VERSION $HC_VERSION" >&2; exit 3; }
 mkdir -p "$HC_INSTALL_DIR"
 cat > "$HC_INSTALL_DIR/herdr-core" <<'EOF'
@@ -160,16 +169,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	defer installer.Close()
 	env := hostEnvIn(dir, installer.URL)
 	started := filepath.Join(env.BinDir, "started")
-	socket := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/experimental/runtime/doctor" {
-			status := "offline"
-			if _, err := os.Stat(started); err == nil {
-				status = "online"
-			}
-			return 200, `{"data":[{"runtime":"hc","status":"` + status + `","name":"hc","checks":[]}],"cursor":{}}`
-		}
-		return 404, "{}"
-	})
+	socket := startScriptedServer(t, dir, hcOffline)
 	ui := newScriptedUI(true, "\n")
 	chosen, err := chooseRuntime(userClient(socket), ui, env)
 	if err != nil {
@@ -187,23 +187,38 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	if saved(t, env.Home, "defaultVibestRuntime") != "hc" {
 		t.Fatal("default runtime not saved")
 	}
-	if !anyLine(ui.stdout, func(line string) bool { return strings.Contains(line, "to your PATH to run hc directly") }) {
-		t.Fatalf("stdout %q", ui.stdout)
+	want := "Installing herdr-core…\nherdr-core is installed and running. Add " + env.BinDir + " to your PATH to run hc directly."
+	if strings.Join(ui.stdout, "\n") != want || len(ui.stderr) != 0 {
+		t.Fatalf("stdout %q, stderr %q", ui.stdout, ui.stderr)
+	}
+}
+
+func TestFailedHCStartShowsAllItPrinted(t *testing.T) {
+	dir := testkit.TempDir(t)
+	env := hostEnvIn(dir, "")
+	hc := filepath.Join(env.BinDir, "hc")
+	testkit.WriteExecutable(t, hc, "#!/bin/sh\necho 'starting the core'\necho 'the core did not answer' >&2\nexit 1\n")
+	err := ensureRuntime(userClient(startScriptedServer(t, dir, hcOffline)), hcRuntime, env)
+	if err == nil || err.Error() != "SessionLaunchFailed: "+hc+" server start failed\nstarting the core\nthe core did not answer" {
+		t.Fatalf("start: %v", err)
+	}
+}
+
+func TestFailedHCInstallShowsAllInstallerOutput(t *testing.T) {
+	script := []byte("echo 'downloading herdr-core'\necho 'download failed' >&2\nexit 3\n")
+	err := runInstallerScript(script, hostEnvIn(testkit.TempDir(t), ""))
+	if err == nil || err.Error() != "SessionLaunchFailed: installing herdr-core failed (exit 3)\ndownloading herdr-core\ndownload failed" {
+		t.Fatalf("install: %v", err)
 	}
 }
 
 func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	dir := testkit.TempDir(t)
-	offline := startScriptedServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/experimental/runtime/doctor" {
-			return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
-		}
-		return 404, "{}"
-	})
+	offline := startScriptedServer(t, dir, hcOffline)
 	env := hostEnvIn(dir, "http://127.0.0.1:1")
 	declined := newScriptedUI(true, "n\n")
 	_, err := chooseRuntime(userClient(offline), declined, env)
-	if want := "defaultVibestRuntime (where agent terminals open): none was found. Install herdr-core (hc 0.1.22) into " + env.BinDir + " so vibest can run in this terminal? [Y/n]: "; declined.asked.String() != want {
+	if want := "vibest opens agents in terminals of herdr-core, which is not installed. Install it now? [Y/n]: "; declined.asked.String() != want {
 		t.Fatalf("offered %q", declined.asked.String())
 	}
 	if err == nil || !strings.Contains(err.Error(), "releases.herdr.dev/core/install.sh") {

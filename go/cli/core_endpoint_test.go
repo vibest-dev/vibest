@@ -431,6 +431,66 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 	}
 }
 
+func archiveBody(id string) string {
+	return contractJSON(api.SessionArchiveResponse{
+		SessionId: id,
+		Processes: api.SessionArchiveResponseProcessesExited,
+		Pane:      api.SessionArchiveResponsePaneClosed,
+		Workspace: api.SessionArchiveResponseWorkspaceNone,
+		Worktree:  api.SessionArchiveResponseWorktreeRemoved,
+		Path:      "/repo/.wt/" + id,
+		Branches:  []api.SessionArchiveResponseBranchesItem{},
+		Reasons:   []string{},
+	})
+}
+
+func TestArchiveAcceptsSeveralIDsAndContinuesPastARefusal(t *testing.T) {
+	first, second := archiveBody("ses_A"), archiveBody("ses_B")
+	h := newHarness(t, false)
+	out, reqs := h.mockScript(t, []string{"archive", "--keep-worktree", "--yes", "--environment", peerEnvironmentID, "ses_A", "ses_B"}, ok200(first), ok200(second))
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != first+"\n"+second+"\n" || len(reqs) != 2 {
+		t.Fatalf("two ids: %+v %+v", out, reqs)
+	}
+	for i, route := range []string{"/api/session/ses_A/archive", "/api/session/ses_B/archive"} {
+		if reqs[i].Method != "POST" || reqs[i].Route != route || reqs[i].Body != `{"keepWorktree":true,"yes":true}` || reqs[i].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+			t.Errorf("request %d: %+v", i, reqs[i])
+		}
+	}
+
+	good := archiveBody("ses_good")
+	status, refusedBody, wantErr := contractError(t, "SessionArchiveRefused")
+	for _, c := range []struct {
+		name   string
+		ids    []string
+		steps  []*mockStep
+		routes []string
+	}{
+		{
+			name:   "refused then good",
+			ids:    []string{"ses_bad", "ses_good"},
+			steps:  []*mockStep{reply(status, refusedBody), ok200(good)},
+			routes: []string{"/api/session/ses_bad/archive", "/api/session/ses_good/archive"},
+		},
+		{
+			name:   "good then refused",
+			ids:    []string{"ses_good", "ses_bad"},
+			steps:  []*mockStep{ok200(good), reply(status, refusedBody)},
+			routes: []string{"/api/session/ses_good/archive", "/api/session/ses_bad/archive"},
+		},
+	} {
+		out, reqs := h.mockScript(t, append([]string{"archive"}, c.ids...), c.steps...)
+		if out.Code != 1 || h.sentinelRan() || out.Stdout != good+"\n" || out.Stderr != wantErr || len(reqs) != 2 {
+			t.Errorf("%s: %+v %+v", c.name, out, reqs)
+			continue
+		}
+		for i, route := range c.routes {
+			if reqs[i].Method != "POST" || reqs[i].Route != route || reqs[i].Body != `{"keepWorktree":false,"yes":false}` {
+				t.Errorf("%s request %d: %+v", c.name, i, reqs[i])
+			}
+		}
+	}
+}
+
 func TestProtocolMismatchAndInvalidFlagsAreHandledNativelyBeforeMutation(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{{"send", "ses_1"}, {"send", "ses_1", "--file", "a.txt", "hello"}, {"stop", "--unknown", "ses_1"}} {

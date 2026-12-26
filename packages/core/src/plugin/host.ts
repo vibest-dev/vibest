@@ -93,7 +93,8 @@ const sessionsFor = (
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
   hook,
-  list: () => infos.list(),
+  list: (options) => (options?.stopped ? infos.list({ stopped: true, archived: false }) : infos.list()),
+  issuesOf: infos.issuesOf,
   get: (id) =>
     isLocalSessionId(id)
       ? infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
@@ -113,6 +114,13 @@ const sessionsFor = (
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     )
   },
+  archive: (id, { idleSinceAt }) =>
+    archive
+      .archive(id, { actor: { type: "plugin", plugin }, idleSinceAt })
+      .pipe(
+        Effect.asVoid,
+        Effect.catchTags({ SessionBusy: () => Effect.void, SessionArchiveRefused: () => Effect.void }),
+      ),
   stop: (id, options) => {
     if (!isLocalSessionId(id)) return Effect.fail(new VibestPlugin.SessionStopFailed({ message: `no session ${id}` }))
 

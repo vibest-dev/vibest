@@ -19,6 +19,7 @@ It prints the new session's `sessionId`. Several `vibest run` commands in one me
 - **Long material**: write it to a new file in the project scratchpad and attach it with `--file <absolute path>` (repeat for each file). The agent gets a copy.
 - **Title**: three to six words, verb first, saying what is done ("Fix login redirect loop"), in the user's language if you like.
 - **Files**: one writing agent per set of files. Each agent has its own new worktree, on no branch, at the commit the project's checkout is on, which can be old: `--worktree-base origin/main` starts at the newest. Without git all agents share one directory: name in each task the files that agent may change, give no file to two agents, and ask for the list of changed files.
+- **Links**: `--with <id>` lets the new agent and one that already runs write to each other from the start.
 - **Harness**: leave it out to use your own. `vibest harness ls` lists the others.
 
 `vibest run --help` has the rest: another computer, environment variables, a shared directory, links.
@@ -49,14 +50,14 @@ Then tell the user what changed, the evidence, and the branch.
 
 ## Follow up
 
-- `vibest send <id> -- '<text>'` is read when the agent's turn ends; `vibest send --steer <id> -- '<text>'` at its next tool call; if that is refused, leave out `--steer`. An agent that was stopped starts again and reads it.
+- `vibest send <id> -- '<text>'` is read when the agent's turn ends; `vibest send --steer <id> -- '<text>'` at its next tool call (agy and grok are interrupted by it first); if that is refused, leave out `--steer`. An agent that was stopped starts again and reads it.
 - Wrong direction → `vibest interrupt <id>`, then send the new task. A fresh pair of eyes → a new `vibest run`.
 - A usage limit, or a harness that cannot go on → `vibest handoff <id> --harness <harness>`: the same session goes on there, with its worktree, issues and messages.
 - Pause → `vibest stop <id>`; the next message resumes it.
 
 ## Finish
 
-- `vibest archive <id> [<id>…]` ends sessions for good. Archive research, reviews and checks once you have read them; keep an agent that changed code until the user asks. The branch stays, and so does a worktree with unsaved work.
+- `vibest archive <id> [<id>…]` ends sessions for good. Archive research, reviews and checks once you have read them; keep an agent that changed code until the user asks. The branch stays; unsaved files are kept for 90 days in `refs/vibest/<id>`, and the worktree goes.
 - Archive refuses a session with messages it has not read, and shows them. `--yes` drops them, and their senders are not told.
 - A `## Remember` section in a message: write the lesson to `memory/<name>.md` in the project folder (frontmatter `name` and `description`, then the detail; one lesson per file) and add its line `- memory/<name>.md — <summary>`, under 150 characters, to `memory/MEMORY.md`, which every agent reads at its start.
 
