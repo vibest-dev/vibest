@@ -550,6 +550,22 @@ describe("Claude plugin launch execution", () => {
     ])
   })
 
+  it("a launch that was a /compact Claude could not do ends as failed, with its reason", async () => {
+    const h = host(WORKER, 7)
+    const refusal = "Error during compaction: the request is too long"
+    await h.start()
+    const refused = () => Promise.reject(new Error(refusal))
+    const compact = () => h.hooks["session.compact"]!(h.$, { trigger: "manual" }, refused).catch(() => ({}))
+    await h.hooks["command.run"]!(h.$, { command: "compact", args: "", origin: { kind: "composer" } }, compact)
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h).at(-1), {
+      type: "execution.end",
+      reply: "",
+      failure: refusal,
+      executionId: 7,
+    })
+  })
+
   it("a launch whose turn started within the 60 s keeps its execution, however long the turn takes", async () => {
     const h = host(WORKER, 7)
     await h.start()

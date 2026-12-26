@@ -6,6 +6,7 @@ import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
+import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
@@ -25,8 +26,6 @@ const ANSWERED = "Answered in a Vibest client."
 const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
-
-type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
@@ -61,32 +60,10 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-const parse = (text: string): Json | undefined => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
-const isFields = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-  value instanceof Object && !Array.isArray(value)
-
-const member = (body: Json | undefined, name: string) => (isFields(body) ? body[name] : undefined)
-
 const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
   const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
 
   return `refusal: ${why || "the model refused to answer"}`
-}
-
-const errorOf = (body: Json | undefined) => {
-  const message = member(body, "message")
-
-  if (Predicate.isString(message)) return message
-  const error = member(body, "error")
-
-  return Predicate.isString(error) ? error : undefined
 }
 
 const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
@@ -169,6 +146,8 @@ export function register(on: On) {
     running = undefined
     initialPending = undefined
 
+    const failure = commandRan ? notCompacted : LAUNCH_NOT_SENT
+
     void inOrder(() => {
       bound = undefined
       begun = undefined
@@ -176,7 +155,7 @@ export function register(on: On) {
       return report(host, hookRoute("claude", "execution-end"), {
         type: "execution.end",
         reply: "",
-        ...(!commandRan && { failure: LAUNCH_NOT_SENT }),
+        ...(failure !== undefined && { failure }),
         executionId,
       })
     })
