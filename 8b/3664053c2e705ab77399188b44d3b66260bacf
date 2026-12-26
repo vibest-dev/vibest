@@ -1,0 +1,48 @@
+packages/server/src/environment/forward.ts
+  s_4e5a1fd5782d95::t_349d121ccc880d 26,290-298,358-364
+  s_4e5a1fd5782d95::t_91cd18898953ac 365
+packages/server/src/server.ts
+  s_4e5a1fd5782d95::t_be7eaa5115feed 10-16,18,127-134,141-150,153-167,169-175
+  s_4e5a1fd5782d95::t_c428657e2c3116 136-140,168,176-177
+  s_4e5a1fd5782d95::t_d95e21ea5477f4 9,151-152
+  s_4e5a1fd5782d95::t_26f80482d5bf18 17
+packages/server/src/gates.ts
+  s_4e5a1fd5782d95::t_3d3bfdcbec0af5 308
+  s_4e5a1fd5782d95::t_0cd5256426e310 41,268,275,277-282,284-292,294-296,298-301,309-314,367,415-421,432-433,438-449,454,458,464,466-477,483,485-497
+  s_4e5a1fd5782d95::t_6b992ce9a35675 271-274
+  s_4e5a1fd5782d95::t_86e675dc32ec0b 305-307
+packages/server/src/middleware/spill.ts
+  s_4e5a1fd5782d95::t_a495454af817b1 10,86-87
+packages/server/src/middleware/redact-response.ts
+  s_4e5a1fd5782d95::t_760554f4daec37 3,69-71
+packages/server/src/requests.ts
+  s_4e5a1fd5782d95::t_055af09a49d8fd 32-42,46-47,52-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8b3664053c2e705ab77399188b44d3b66260bacf",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_055af09a49d8fd": 2,
+    "t_0cd5256426e310": 2,
+    "t_349d121ccc880d": 2,
+    "t_3d3bfdcbec0af5": 2,
+    "t_6b992ce9a35675": 2,
+    "t_760554f4daec37": 2,
+    "t_a495454af817b1": 2,
+    "t_be7eaa5115feed": 2,
+    "t_c428657e2c3116": 2,
+    "t_d95e21ea5477f4": 2
+  }
+}
