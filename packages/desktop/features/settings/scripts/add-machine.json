@@ -18,6 +18,7 @@
     }
   ],
   "expect": [
+    "first(.elements[] | select(.key == \"machine-dialog\") | .rect)[2] == 400",
     "any(.elements[]; .text == \"Add a machine\")",
     "any(.elements[]; .key == \"machine-name\")",
     "any(.elements[]; .key == \"machine-from\")",

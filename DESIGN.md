@@ -400,7 +400,8 @@ the 50 % that Rune's kit fixes.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
   `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
   and `1.5` after it.
-- **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right.
+- **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
+  the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.

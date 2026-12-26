@@ -1,0 +1,24 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "choose",
+  "settings": {
+    "zoom": 2.5
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "ArrowDown"
+    },
+    {
+      "t": 0.4,
+      "type": "key",
+      "name": "ArrowDown"
+    }
+  ],
+  "expect": [
+    ".viewport as $window | any(.elements[]; .key == \"choose-dialog\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])",
+    ".viewport as $window | any(.elements[]; .key == \"choices-field\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])",
+    ".viewport as $window | any(.elements[]; .key == \"choices-option-Claude\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])"
+  ]
+}
