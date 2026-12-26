@@ -1,9 +1,10 @@
 import {
-  type DiffRow,
+  type Diff,
+  diffOf,
   diffRows,
-  displayColumns,
   type FileGroup,
   fileGroups,
+  filesToCommit,
   type GroupKind,
   hunkLines,
   keptSelection,
@@ -16,23 +17,31 @@ import {
   shownLines,
   type Target,
 } from "@vibest/state/changes"
+import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
+import { githubRepositories } from "@vibest/state/github-pull"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
-import { ScrollHandle } from "gpui-base"
+import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
+import { ASKED, Errands } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
-import { panelShows } from "../../shared/panel-tabs.ts"
+import { GitHub, type GitHubPlace } from "../../shared/github.ts"
+import { setPanelFocus } from "../../shared/panel-focus.ts"
+import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
+import { commitRefusal } from "./commit.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
 const WATCH_MS = 2000
+const PULL_MS = 60_000
+const MESSAGE_ROWS = 8
 
 interface Watched {
   readonly path: string
@@ -47,6 +56,15 @@ interface Where {
 interface Shown extends Where {
   readonly key: string
   readonly commits: readonly [string, string] | null
+  readonly unpushed: boolean
+}
+
+interface Asked {
+  readonly key: string
+  at: number
+  answered: boolean
+  failed: boolean
+  pull: BranchPull | null
 }
 
 export default class Changes extends View {
@@ -61,20 +79,31 @@ export default class Changes extends View {
   groups: FileGroup[] = []
   open: Selection | null = null
   base: string | null = null
-  rows: DiffRow[] = []
-  longest = 0
-  gutterChars = 4
+  diff: Diff = diffOf([])
+  folded = new Set<GroupKind>()
   loading = false
   error: string | null = null
   at = 0
   touched = false
   watched: Watched | null = null
-  diffX: ScrollHandle
+  message: TextareaState
+  committing = false
+  refused: string | null = null
+  github = new GitHub(exec)
+  asked: Asked | null = null
+  errands = new Errands()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
     this.feed = new SharedVibestState()
-    this.diffX = ScrollHandle.new()
+    this.message = TextareaState.new({ placeholder: "Commit message", rows: 1 })
+    this.message.set_auto_grow(1, MESSAGE_ROWS)
+    this.message.on("change", (_e, changed) => changed.notify())
+    this.message.on("submit", (e, submitted) => {
+      if (!e.shift) this.commit(submitted)
+    })
+    this.message.on("focus", () => setPanelFocus(CHILD, true))
+    this.message.on("blur", () => setPanelFocus(CHILD, false))
 
     if (checking()) return
 
@@ -85,6 +114,8 @@ export default class Changes extends View {
 
   close(): void {
     this.unwatch()
+    this.message.release()
+    setPanelFocus(CHILD, false)
   }
 
   due(): boolean {
@@ -112,6 +143,7 @@ export default class Changes extends View {
     this.setLines([])
     this.loading = false
     this.error = null
+    this.refused = null
     this.at = 0
   }
 
@@ -156,22 +188,26 @@ export default class Changes extends View {
         const commits = base === null ? null : await this.commitRange(where, base, branch.ref ?? "HEAD")
         const working = branch.ref === null
 
-        const [staged, unstaged, committed] = await Promise.all([
+        const [staged, unstaged, committed, unpushed] = await Promise.all([
           working ? readChanged(where.path, where.on, ["--cached"], false) : [],
           working ? readChanged(where.path, where.on, [], true) : [],
           commits === null ? [] : readChanged(where.path, where.on, commits.range, false),
+          working && commits !== null
+            ? git(where.path, where.on, ["rev-list", "--count", "HEAD", "--not", "--remotes"])
+            : "0",
         ])
 
         if (this.target !== target) return
 
         this.lists = lists
-        this.shown = { key: branch.key, ...where, commits: commits?.range ?? null }
+        this.shown = { key: branch.key, ...where, commits: commits?.range ?? null, unpushed: unpushed.trim() !== "0" }
         this.groups = fileGroups(
           staged,
           unstaged,
           commits === null || base === null ? null : { count: commits.count, base, files: committed },
         )
         this.base = base
+        this.findPull()
         this.open = keptSelection(this.groups, this.open)
 
         if (this.open === null) this.setLines([])
@@ -262,12 +298,7 @@ export default class Changes extends View {
   }
 
   setLines(lines: readonly string[]): void {
-    this.rows = diffRows(lines)
-    this.longest = Math.max(0, ...this.rows.map((row) => displayColumns(row.text)))
-    this.gutterChars = Math.max(
-      3,
-      String(Math.max(0, ...this.rows.map((row) => Math.max(row.before ?? 0, row.after ?? 0)))).length,
-    )
+    this.diff = diffOf(diffRows(lines))
   }
 
   loadOwners(place: Place): void {
@@ -315,9 +346,168 @@ export default class Changes extends View {
     cx.notify()
   }
 
+  readAgain(): void {
+    this.at = 0
+
+    if (this.asked !== null) this.asked.at = 0
+  }
+
+  worktree() {
+    const { target, shown } = this
+
+    if (target === null || shown === null) return null
+
+    for (const list of this.lists) {
+      const tree = list.worktrees.find((each) => each.path === shown.key)
+
+      if (tree) return { place: target.place, shown, tree, path: list.path }
+    }
+
+    return null
+  }
+
+  remote({ projectId, environmentId }: Place, path: string): { readonly github: string | null } | null {
+    const project = this.feed.state.projects.find(
+      (each) => each.environmentId === environmentId && each.project.projectId === projectId,
+    )
+
+    const repository = project?.project.repositories.find((each) => each.path === path)
+
+    return repository?.identity ? { github: githubRepositories([repository])[0]?.name ?? null } : null
+  }
+
+  pullPlace() {
+    const here = this.worktree()
+    const github = here && this.remote(here.place, here.path)?.github
+    const branch = here?.tree.branch
+
+    if (!here || !github || !branch || (this.base !== null && baseName(this.base) === branch)) return null
+
+    return {
+      key: JSON.stringify([here.place.on, here.path, branch]),
+      on: here.place.on,
+      cwd: here.path,
+      github,
+      branch,
+    }
+  }
+
+  findPull(): void {
+    const where = this.pullPlace()
+
+    if (where === null) return
+
+    if (this.asked?.key !== where.key)
+      this.asked = { key: where.key, at: 0, answered: false, failed: false, pull: null }
+
+    const asked = this.asked
+
+    if (Date.now() - asked.at < PULL_MS) return
+
+    asked.at = Date.now()
+    this.cx.spawn(async (task) => {
+      try {
+        const place: GitHubPlace = { on: where.on, cwd: where.cwd, owners: [], repositories: [] }
+
+        asked.pull = await this.github.branchPull(place, where.github, where.branch)
+        asked.failed = false
+      } catch {
+        asked.failed = true
+      }
+
+      asked.answered = true
+      task.notify()
+    })
+  }
+
+  next(): ChangesNext | null {
+    const here = this.worktree()
+    const remote = here && this.remote(here.place, here.path)
+
+    if (!here || !remote) return null
+
+    const where = this.pullPlace()
+    const asked = where === null ? null : this.asked
+
+    if (where !== null && (asked?.key !== where.key || !asked.answered)) return null
+
+    return changesNext({
+      machine: here.place.environmentId,
+      folder: here.tree.path,
+      hasOthers: this.lists.length > 1,
+      branch: here.tree.branch,
+      tip: here.tree.head,
+      base: this.base,
+      hasChanges: this.groups.some((group) => group.kind !== "commits"),
+      hasCommits: this.groups.some((group) => group.kind === "commits"),
+      unpushed: here.shown.unpushed,
+      canOpen: remote.github !== null && !asked?.failed,
+      pull: asked?.pull ?? null,
+    })
+  }
+
+  goOn(cx: Context): void {
+    const next = this.next()
+    const place = worktreePlace(this.feed.state)
+
+    if (next === null || place === null) return
+
+    if (next.kind === "show") {
+      showPanelPull(next.pull.url, place.on)
+    } else {
+      const worktrees = this.lists.flatMap((list) => list.worktrees.map((tree) => tree.path))
+      const folder = this.worktree()?.tree.path ?? null
+
+      this.errands.ask(next.errand, this.feed.state, { place, worktrees, folder }, this.cx)
+    }
+
+    cx.notify()
+  }
+
+  nextButton(): { readonly label: string; readonly disabled: boolean } | null {
+    const next = this.next()
+
+    if (next === null) return null
+
+    if (next.kind === "show") return { label: `Pull request #${next.pull.number}`, disabled: false }
+
+    const disabled = this.errands.isUnderWay(next.errand)
+
+    return { label: disabled ? ASKED : next.errand.label, disabled }
+  }
+
+  commit(cx: Context): void {
+    const { shown, groups } = this
+    const files = filesToCommit(groups)
+    const message = this.message.value()
+
+    if (shown === null || files === null || this.committing || message.trim() === "") return
+
+    const conflicted = groups.some((group) => group.files.some((file) => file.status === "U"))
+
+    this.committing = true
+    this.refused = null
+    this.cx.spawn(async (task) => {
+      const refused = await commitRefusal(exec, shown, !files.staged && !conflicted, message.trim()).catch(String)
+
+      this.committing = false
+      this.readAgain()
+
+      if (refused === null) {
+        if (this.message.value() === message) this.message.set_value("")
+        notify({ title: "Committed", level: "success" })
+      } else if (this.shown?.path === shown.path) this.refused = refused
+
+      task.notify()
+    })
+    cx.notify()
+  }
+
   render(): Element {
     if (!checking()) {
       this.follow(worktreePlace(this.feed.state))
+
+      if (this.errands.someEnded(this.feed.state)) this.readAgain()
 
       if (this.target !== null && panelShows(CHILD) && this.due()) this.refresh()
     }
@@ -336,10 +526,16 @@ export default class Changes extends View {
       groups: this.groups,
       noBase: this.shown !== null && this.base === null,
       open: this.open,
-      rows: this.rows,
-      longest: this.longest,
-      gutterChars: this.gutterChars,
-      diffX: this.diffX,
+      diff: this.diff,
+      folded: this.folded,
+      listShown: readPanel().changesListHidden !== true,
+      toCommit: filesToCommit(this.groups),
+      message: this.message,
+      committing: this.committing,
+      refused: this.refused,
+      commit: (cx) => this.commit(cx),
+      next: this.nextButton(),
+      goOn: (cx) => this.goOn(cx),
       loading: this.loading,
       error: this.error,
       pickerOpen: this.pickerOpen,
@@ -349,7 +545,16 @@ export default class Changes extends View {
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
       pickFile: (open, cx) => this.pickFile(open, cx),
+      toggleGroup: (kind, cx) => {
+        if (!this.folded.delete(kind)) this.folded.add(kind)
+        cx.notify()
+      },
+      showList: (listShown, cx) => {
+        updatePanel({ changesListHidden: !listShown })
+        cx.notify()
+      },
       refresh: (cx) => {
+        this.readAgain()
         this.refresh()
         cx.notify()
       },

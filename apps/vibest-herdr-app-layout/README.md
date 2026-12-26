@@ -22,12 +22,24 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 
 The number beside Attention is its open items plus the agents that wait for you; the Dock icon shows it too.
 
+**Changes** has the files beside the diff: drag the edge to make their list wider, or hide it with the button in the
+header. A click on a group's heading folds it. Long lines wrap. Below them, a message commits what is staged, or
+every change when nothing is. When git refuses, the panel shows what git said.
+The button under it is the next step, up to the pull request: "Commit, push and open a pull request", "Push", or the
+pull request that has it all. It asks the agent that works in that folder, or opens the start page of a new one with
+the task. A repository without a remote has no such button.
+
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
-machine's GitHub CLI (`gh`) while the tab is visible. Click a row to open the pull request in a panel tab. The layout
-never asks for a token or changes a pull request. The interface never shows vibest's raw error text.
+machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
+are, what blocks the merge and which agent works on the branch. Click a row to open the pull request in a panel tab,
+where Changes shows its diff. Under its branches stands the one next step: "Ready for review", "Fix the failing
+checks", "Resolve the conflicts", "Address the review" or "Merge", or what it waits for. Merge asks once. "Follow until
+merged" has an agent watch it, and "Start an agent" opens the start page with the pull request as its task. The layout
+changes a pull request only on such a click and never asks for a token. The interface never shows
+vibest's raw error text.
 
 ## Keyboard shortcuts (macOS)
 
