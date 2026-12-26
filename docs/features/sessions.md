@@ -103,11 +103,11 @@ After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set,
 
 `SessionInfo` carries `needs`, which `vibest ls`, `session.get` and the `session.updated` event show, so every client says the same:
 
-| `needs`  | Meaning                                                                                                  | Shown as                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `answer` | It waits for you: a permission prompt, or an open attention item ([P11](project.md#p11-attention-queue)) | `Needs you`                                                        |
-| `look`   | It finished and you have not looked at it yet                                                            | `Done`, or `Error` when its last execution failed or never started |
-| `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status                                                         |
+| `needs`  | Meaning                                                                                                  | Shown as                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `answer` | It waits for you: a permission prompt, or an open attention item ([P11](project.md#p11-attention-queue)) | `Needs you` while its terminal is blocked, else its status: Attention counts its items |
+| `look`   | It finished and you have not looked at it yet                                                            | `Done`, or `Error` when its last execution failed or never started                     |
+| `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status                                                                             |
 
 While a session reads `Error`, the Overview says that it stopped with an error, and why. Its page in the web UI keeps saying
 so after you looked, until its next execution starts.

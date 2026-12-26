@@ -608,6 +608,31 @@ describe("harness output", () => {
       { model: "grok-4.7-build-fast", default: true },
       { model: "grok-4.7-build", default: false },
     ])
+
+    const marked = [
+      "You are logged in with cursor.com.",
+      "",
+      "Default model: default",
+      "",
+      "Available models:",
+      "  * default (default)",
+      "  - grok-4.7",
+      "  - grok-4.6",
+      "  - composer-2.5",
+      "  - claude-opus-5-6",
+    ]
+
+    assert.deepStrictEqual(grokModels(marked), [
+      { model: "default", default: true },
+      { model: "grok-4.7", default: false },
+      { model: "grok-4.6", default: false },
+      { model: "composer-2.5", default: false },
+      { model: "claude-opus-5-6", default: false },
+    ])
+
+    assert.deepStrictEqual(grokModels(["Available models:", "  * grok-4.7 (default)"]), [
+      { model: "grok-4.7", default: true },
+    ])
     assert.isUndefined(grokModels(["Error: Not signed in"]))
   })
 })
