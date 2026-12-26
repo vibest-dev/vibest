@@ -88,6 +88,10 @@ long as it is open, the field takes the answer in one's own words; what stood in
 when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
 terminal".
 
+While the helpers of a main agent work or need you, or one of its to-dos is open, a quiet line above the field says so:
+"3 helpers · 2 working · 1 needs you", "Run the tests · 2 of 5". A click opens Agents, or the step that has the list. A
+question of the agent itself stands there first.
+
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. Its button and Escape stop the agent. A message the agent has not taken yet stands over the field: it is
 sent now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next
