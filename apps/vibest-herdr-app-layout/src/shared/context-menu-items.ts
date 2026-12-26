@@ -13,6 +13,7 @@ export interface ContextPlace extends EnvironmentPlace {
 
 export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
+  | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }

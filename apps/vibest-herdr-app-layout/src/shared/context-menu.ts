@@ -39,7 +39,14 @@ import {
   showPanelTab,
 } from "./panel-tabs.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
-import { closeCurrentProjectTab, closeStartTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
+import {
+  closeCurrentProjectTab,
+  closeStartTab,
+  newTop,
+  openProjectNewMenu,
+  requestNewAgent,
+  showTabs,
+} from "./session-ui.ts"
 import { stopSession } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
@@ -137,6 +144,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "open-new-menu":
+    case "start-task":
     case "start-agent":
     case "stop-session":
     case "copy-text":
@@ -279,6 +287,14 @@ export const processContextAction = (
       const group = groups.find((g) => g.key === action.projectKey)
 
       if (group) openProjectNewMenu(group, action.defaultEnvironmentId, "pointer")
+
+      return
+    }
+
+    case "start-task": {
+      const group = groups.find((g) => g.key === action.projectKey)
+
+      if (group) newTop(group, true, action.environmentId ?? undefined)
 
       return
     }
