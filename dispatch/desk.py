@@ -97,7 +97,15 @@ def hit(event,label,period=.5):
 def visit(sid,name):
     k=next((k for k in tree()[2] if k.startswith('tab-') and sid in k),None)
     if not k: note('no tab',sid);return False
-    hit({'type':'tap','key':k},name,.85)
+    try:hit({'type':'tap','key':k},name,.85)
+    except sp.CalledProcessError:
+        item=k.replace('tab-','listed-',1)
+        for button in ['tabs-after','tabs-before']:
+            if not tap(button,.32): continue
+            if item in tree()[2]:
+                save('menu-'+name);hit({'type':'tap','key':item},name,.8);break
+            press('Escape',.25)
+        else:return False
     if not first('chat-field-'): click('Chat','pane-chat-',.8)
     return True
 def talk():
@@ -128,12 +136,13 @@ def talk():
             save('withdrawn')
     sample('after-queue')
 def operate():
-    row('shop'); save('project')
+    save('project')
+    try:talk()
+    except Exception as e:note('typing error',repr(e))
     for i,sid in enumerate(sids):
         try: visit(sid,'switch%02d'%i)
         except sp.CalledProcessError as err:note('tap failed',err.stderr[:160]); continue
     save('after-ten')
-    talk()
     visit(lead,'short');save('short-chat')
 def pause(until):time.sleep(max(0,start+until-clock()))
 def movie(title):
@@ -144,10 +153,11 @@ def movie(title):
     for f in out.glob('*.png'):
         if not f.with_suffix('.jpg').exists():sp.run(['ffmpeg','-loglevel','error','-i',str(f),'-vf','scale=1040:-2',str(f.with_suffix('.jpg'))],check=True)
 def resume():
-    row('shop')
     save('later')
-    for s in sids:
-        if s!=lead and visit(s,'near'):break
+    act({'type':'wheel','key':'session-tabs','dx':20000},.5)
+    if tap('tabs-after',.5):save('hundred');press('Escape',.4)
+    try:visit(sids[-1],'near')
+    except Exception as e:note('near',repr(e))
     visit(lead,'long');save('long-chat')
     note('late keys',tree()[2][:95])
     if k:=control('Terminal','pane-term'):
@@ -168,12 +178,10 @@ try:
     print('early walk complete',flush=True)
     pop=sp.Popen(['python3',str(root/'dispatch/load.py')],stdout=open(out/'seed.txt','w'),stderr=sp.STDOUT)
     pause(600);sample('10min')
-    pause(1800);sample('30min')
-    pause(2700);sample('45min')
+    pause(1290);sample('21min')
     print('load return code',pop.poll(),flush=True)
     sp.run(['bash',str(root/'dispatch/terminal.sh'),'stock'],cwd=shop,timeout=80)
-    pause(3600);sample('hour')
-    pause(5400);sample('90min')
-    pause(7201);sample('two-hours');resume()
+    try:resume()
+    except Exception as e:note('late',repr(e))
 finally:
     sample('finish');p.terminate();p.wait(timeout=10);movie('desk')

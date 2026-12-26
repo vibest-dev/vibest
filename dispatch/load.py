@@ -11,7 +11,7 @@ def stock():
     for n in range(1,531):
         if not run('send',lead,'Batch %03d packed'%n): break
         if n%50==0: print('batch',n,time.time(),flush=True)
-        time.sleep(4)
+        time.sleep(2.12)
 def jobs():
     def ids(): return {s['sessionId'] for s in json.loads(run('ls'))['data']}
     known=ids()

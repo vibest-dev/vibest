@@ -2,7 +2,7 @@ set -eu
 cd "$HOME/shop"
 export SID=$(jq -r '.data[0].sessionId' "$OUT/sessions.json")
 export GIT_PAGER=cat
-script -qec 'time -p vibest ls --all > "$OUT/full.json"; jq -r ".data | group_by(.state)[] | [.[0].state,length] | @tsv" "$OUT/full.json"; time -p vibest ls > "$OUT/live.json"; jq -r ".data[]|[.title,.state,.execution.outcome]|@tsv" "$OUT/live.json"; time -p vibest result "$SID" | tail -c 620' "$OUT/$1.txt"
+script -qec 'time -p vibest ls --stopped > "$OUT/full.json"; jq -r ".data | group_by(.state)[] | [.[0].state,length] | @tsv" "$OUT/full.json"; time -p vibest ls > "$OUT/live.json"; jq -r ".data[]|[.title,.state,.execution.outcome]|@tsv" "$OUT/live.json"; time -p vibest result "$SID" | tail -c 620' "$OUT/$1.txt"
 python3 - <<'PY' >> "$OUT/$1.txt"
 import os, subprocess as sp, json, time
 args=['vibest','api','experimental.session.transcript','--session-id',os.environ['SID']]

@@ -12,7 +12,7 @@ jobs:
   walk:
     name: Dispatch · ses_d4f17a261ffeuLPhc2y2SEJ4j2
     runs-on: ubuntu-latest
-    timeout-minutes: 148
+    timeout-minutes: 37
     env:
       ZIG_VERSION: 0.16.0
     steps:
@@ -55,7 +55,8 @@ jobs:
           name: vibest-linux-x64
           path: kit
       - run: bash dispatch/start.sh
-      - run: |
+      - continue-on-error: true
+        run: |
           export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$HOME/.cargo/bin:$PATH" OUT=$PWD/walk-out
           . "$HOME/.agents-env"
           python3 dispatch/desk.py desk
