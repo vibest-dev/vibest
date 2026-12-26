@@ -1,5 +1,6 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
-import { chosenHarness, firstPrompt, shortPath, switchDraft, usable } from "@vibest/state/start"
+import type { StartTask } from "@vibest/state/project-page"
+import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
@@ -13,7 +14,14 @@ import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-butt
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { chooseEnvironment, projectHomeKey, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
+import {
+  chooseEnvironment,
+  projectHomeKey,
+  startPlace,
+  startRequest,
+  startTop,
+  takeStartTask,
+} from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
@@ -50,6 +58,7 @@ export default class Start extends View {
   menu: Menu
   focusedFor: string | null
   drafts: Map<string, string>
+  begun: Map<string, StartTask>
   tiles: ProjectTiles
   cx: AsyncContext
 
@@ -63,6 +72,7 @@ export default class Start extends View {
     this.menu = null
     this.focusedFor = null
     this.drafts = new Map()
+    this.begun = new Map()
     this.tiles = new ProjectTiles(cx)
     this.cx = cx
 
@@ -123,7 +133,9 @@ export default class Start extends View {
 
     this.starting = harness.id
     this.note = ""
-    const launching = startTop(request, harness.id, prompt)
+    const begun = this.begun.get(request.key)
+    const issue = begun && stillNames(prompt, begun) ? begun.issue : undefined
+    const launching = startTop(request, harness.id, prompt, issue)
 
     cx.spawn(async (task) => {
       const started = await launching.then(
@@ -133,6 +145,7 @@ export default class Start extends View {
 
       if (started) {
         this.drafts.delete(request.key)
+        this.begun.delete(request.key)
 
         if (this.focusedFor === request.key) this.input.set_value("")
       } else this.note = `Couldn't start ${harnessVisual(harness.id, this.known).label}`
@@ -267,8 +280,17 @@ export default class Start extends View {
         .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
     }
 
-    if (!checking() && request && this.focusedFor !== request.key) {
-      const draft = switchDraft(this.drafts, this.focusedFor, this.input.value(), request.key)
+    if (!checking() && request && (this.focusedFor !== request.key || request.task)) {
+      let draft =
+        this.focusedFor === request.key
+          ? this.input.value()
+          : switchDraft(this.drafts, this.focusedFor, this.input.value(), request.key)
+
+      if (request.task) {
+        draft = withTask(draft, this.begun.get(request.key)?.words ?? null, request.task.words)
+        this.begun.set(request.key, request.task)
+        takeStartTask(request)
+      }
 
       this.focusedFor = request.key
       this.cx.spawn(async () => {

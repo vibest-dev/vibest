@@ -551,7 +551,74 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
   return showsImage(root) ? null : root
 }
 
-export const hasForm = (state: "loading" | "summary" | "drawn" | null, tree: Drawn | null): boolean =>
+type AnswerButton = Extract<Drawn, { kind: "button" }>
+
+const buttonsOf = (node: Drawn): AnswerButton[] => {
+  if (node.kind === "button") return [node]
+
+  if (!("children" in node)) return []
+
+  const groups = node.children.map(buttonsOf)
+
+  return groups.every((group) => group.length > 0) ? groups.flat() : []
+}
+
+interface AnswerParts {
+  readonly body: Drawn
+  readonly dock: Drawn | null
+}
+
+export const splitAnswer = (tree: Drawn): AnswerParts => {
+  if (tree.kind === "card") {
+    const { body, dock } = splitAnswer(tree.child)
+
+    return { body: { ...tree, child: body }, dock }
+  }
+
+  if (tree.kind !== "column") return { body: tree, dock: null }
+
+  const children = [...tree.children]
+  const captions: Drawn[] = []
+  const buttons: AnswerButton[] = []
+
+  while (children.length) {
+    const last = children.at(-1)!
+
+    if (last.kind === "text" && last.caption) captions.unshift(last)
+    else {
+      const group = buttonsOf(last)
+
+      if (!group.length) break
+      buttons.unshift(...group)
+    }
+
+    children.pop()
+  }
+
+  if (!buttons.length) return { body: tree, dock: null }
+
+  const field = children.at(-1)
+
+  if (field?.kind === "field") children.pop()
+
+  if (children.at(-1)?.kind === "divider") children.pop()
+  buttons.sort((a, b) => Number(a.primary) - Number(b.primary))
+
+  const row: Drawn = { kind: "row", grow: false, align: "center", justify: "end", children: buttons }
+
+  return {
+    body: { ...tree, children: [...children, ...captions] },
+    dock: {
+      kind: "column",
+      grow: false,
+      align: null,
+      justify: null,
+      children: field?.kind === "field" ? [{ ...field, grow: false }, row] : [row],
+    },
+  }
+}
+
+export const hasForm = (state: "loading" | "summary" | "failed" | "drawn" | null, tree: Drawn | null): boolean =>
   state === "loading" || tree !== null
 
 export const fieldsOf = (node: Drawn | null): FieldNode[] =>

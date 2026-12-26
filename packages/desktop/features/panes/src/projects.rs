@@ -3,15 +3,16 @@
 
 use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
+use vibest_client::settings::files::FILES;
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Side, SplitLayout};
-use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, motion};
 
 use crate::split::TERMINAL_INSET;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
@@ -151,8 +152,7 @@ fn panels(
         let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
-            let active = projects.focused() == group.key && tree.focused() == id;
-            split::terminal(app, cx, key, size, active).padding(TERMINAL_INSET)
+            split::terminal(app, cx, key, size).padding(TERMINAL_INSET)
         } else {
             empty_state(
                 "No conversation is running",
@@ -168,7 +168,19 @@ fn panels(
             .shrink()
             .min_h(0.);
         let (used, selected) = (group.key.clone(), id.to_owned());
-        let contents = col().child(heading).child(body);
+        let active = projects.focused() == group.key && tree.focused() == id;
+        let fade = app[&FILES].settings().pane_fade as f32;
+        let veil = (!active && fade > 0.).then(|| {
+            el().key(format!("pane-faded-{}-{id}", group.key))
+                .absolute(0., 0.)
+                .w_full()
+                .h_full()
+                .fill(p.sidebar.alpha(fade))
+                .inert()
+                .a11y_hidden()
+                .transition(motion::fade())
+        });
+        let contents = col().child(heading).child(body).children(veil);
         let frame = if store.panel_mode().is_full() && !tree.is_split() {
             contents
         } else {

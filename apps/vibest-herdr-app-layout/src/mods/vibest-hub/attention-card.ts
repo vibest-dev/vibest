@@ -1,3 +1,4 @@
+import { fenced } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { h_flex, Input, InputState, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
@@ -15,6 +16,7 @@ import {
   type Json,
   layout,
   setAt,
+  splitAnswer,
   type Surface,
 } from "./attention-ui.ts"
 
@@ -22,16 +24,18 @@ export type UiField = { readonly input: InputState } | { readonly area: Textarea
 
 export type ShownUi =
   | { readonly state: "loading" | "summary" }
+  | { readonly state: "failed"; readonly why: string }
   | {
       readonly state: "drawn"
       readonly surface: Surface
       readonly data: { [key: string]: Json }
       readonly fields: ReadonlyMap<string, UiField>
-      readonly answered: boolean
+      missed: string | null
     }
 
 export interface Answering {
   readonly sending: boolean
+  readonly closed: boolean
   answer(message: string, cx: Context): void
 }
 
@@ -66,8 +70,17 @@ export const mountUi = (surface: Surface): ShownUi => {
     }),
   )
 
-  return { state: "drawn", surface, data, fields, answered: false }
+  return { state: "drawn", surface, data, fields, missed: null }
 }
+
+const fieldValue = (field: UiField): string => ("area" in field ? field.area : field.input).value()
+
+export const filledIn = (shown: ShownUi | undefined): boolean =>
+  shown?.state === "drawn" &&
+  (JSON.stringify(shown.data) !== JSON.stringify(shown.surface.data) ||
+    fieldsOf(layout(shown.surface, shown.surface.data)).some(
+      (field) => fieldValue(shown.fields.get(field.id)) !== field.value,
+    ))
 
 export const releaseUi = (shown: ShownUi): void => {
   if (shown.state === "drawn")
@@ -103,12 +116,14 @@ export const drawnUi = (
   shown: Extract<ShownUi, { state: "drawn" }>,
   tree: Drawn,
   ui: Answering,
-): Element => {
+) => {
   const at = (id: string): string => `att-${item.attentionId}-${id}`
   const small = (text: string): Box => div().text_size(META).text_color(t.muted).child(text)
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
 
   const put = (path: string | null, value: Json, cx: Context): void => {
+    if (ui.closed) return
+
     if (path !== null) setAt(shown.data, path, value)
 
     cx.notify()
@@ -155,22 +170,28 @@ export const drawnUi = (
 
       case "button": {
         const reply = d.reply
+        const missed = !ui.closed && d.blocked !== null && shown.missed === d.id
 
         return h_flex()
           .gap(INLINE_GAP)
           .items_center()
           .child(
-            actionPill(
-              t,
-              at(d.id),
-              d.label,
-              d.label,
-              d.primary,
-              d.blocked !== null || reply === null || ui.sending || shown.answered,
-              (cx) => ui.answer(reply!, cx),
+            actionPill(t, at(d.id), d.label, d.label, d.primary, reply === null || ui.sending || ui.closed, (cx) => {
+              if (d.blocked === null) ui.answer(reply!, cx)
+              else {
+                shown.missed = d.id
+                cx.notify()
+              }
+            }),
+          )
+          .when(missed, (it) =>
+            it.child(
+              small(d.blocked || "Complete the form first.")
+                .text_color(t.blocked)
+                .flex_initial()
+                .min_w(0),
             ),
           )
-          .when(d.blocked !== null && d.blocked !== "", (it) => it.child(small(d.blocked)))
       }
 
       case "field": {
@@ -190,9 +211,15 @@ export const drawnUi = (
           .gap(INLINE_GAP_TIGHT)
           .when(d.label !== "", (it) => it.child(small(d.label)))
           .child(
-            "area" in field
-              ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
-              : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
+            ui.closed
+              ? frame
+                  .max_h(LONG_FIELD_HEIGHT)
+                  .id(at(d.id))
+                  .overflow_y_scroll()
+                  .child(TextView.markdown(at(d.id + "-draft"), fenced(fieldValue(field))).selectable(true))
+              : "area" in field
+                ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
+                : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
           )
           .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
       }
@@ -232,5 +259,7 @@ export const drawnUi = (
     }
   }
 
-  return node(tree)
+  const { body, dock } = splitAnswer(tree)
+
+  return { body: node(body), dock: dock ? node(dock) : null }
 }

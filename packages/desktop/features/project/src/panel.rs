@@ -14,8 +14,8 @@ use vibest_state::split_layout::Side;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
-use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, show, strip, takes_between, unseen};
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places, workflow_page};
@@ -23,6 +23,8 @@ use crate::{agents, change_panel, issue_page, issues, notes, overview, places, w
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
+/// The same with the lists beside it.
+const LISTS: &str = "panel-tab-lists";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
 const CHAT: &str = "tab-chat";
@@ -114,23 +116,26 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let place = &layout.places[id];
     let is_chat = mode == PanelMode::Chat;
     let with_chat = first && mode.is_full();
-    let room_key = named(ROOM, id);
-    let room = cx.layout_size(&room_key).map_or(f32::INFINITY, |[room, _]| room);
+    let laid_out = |part: &str| cx.layout_size(part).map_or(f32::INFINITY, |[width, _]| width);
+    let (room_key, lists_key) = (named(ROOM, id), named(LISTS, id));
     let movable = layout.tree.is_split() && !is_chat;
     let bar_key = named("panel-bar", id);
-    let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
+    let bar_width = laid_out(&bar_key);
     let combined = movable && bar_width < 320.;
-    let bar = if combined { bar.gap(2.) } else { bar };
+    let gap = if combined { 2. } else { INLINE_GAP_TIGHT };
     let grip = if combined { 12. } else { TAB_HEIGHT };
-    let room = if movable { room - grip } else { room };
+    let taken = if movable { grip } else { 0. };
+    let room = laid_out(&room_key) - taken;
     let conversation = with_chat.then(|| conversation(store, is_chat, &p));
-    let shown = items(store, place).into_iter().map(|item| {
+    let shown = items(store, place);
+    let count = shown.len() + usize::from(with_chat);
+    let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
+    let shown = shown.into_iter().map(|item| {
         let is_on = !is_chat && item == *place.active();
-        item_tab(app, item, room < NAMED, is_on, &k, &p)
+        item_tab(app, item, is_tight, is_on, &k, &p)
     });
     let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
-    let count = tabs.len();
-    let placed = Places::new(room, &tabs);
+    let placed = Places::new(room, is_tight, &tabs);
     let overview = place
         .pinned()
         .then(|| square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p));
@@ -194,18 +199,28 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     });
     let bar = bar
         .key(bar_key)
+        .gap(gap)
         .children(overview)
-        .children(before)
         .child(
             row()
-                .key(room_key)
+                .key(lists_key)
                 .grow(1.)
                 .shrink()
                 .min_w(0.)
-                .child(strip)
-                .child(places::grip(id, movable, grip)),
+                .gap(gap)
+                .center_y()
+                .children(before)
+                .child(
+                    row()
+                        .key(room_key)
+                        .grow(1.)
+                        .shrink()
+                        .min_w(0.)
+                        .child(strip)
+                        .child(places::grip(id, movable, grip)),
+                )
+                .children(after),
         )
-        .children(after)
         .children(add)
         .children(zoom)
         .children(grow)
