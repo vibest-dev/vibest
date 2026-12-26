@@ -40,7 +40,6 @@ export interface Step {
   readonly type: "step"
   readonly id: string
   readonly ref: string
-  readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
   readonly own: boolean
@@ -59,7 +58,7 @@ export type Item =
   | Files
   | Step
   | { readonly type: "text"; readonly id: string; readonly text: string }
-  | { readonly type: "thought"; readonly id: string; readonly ref: string | null }
+  | { readonly type: "thought"; readonly id: string }
   | { readonly type: "note"; readonly id: string; readonly text: string }
 
 export type Outcome = "done" | "continued" | "failed" | "stopped"
@@ -158,13 +157,12 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
 }
 
 const stepOf = (part: Schema.ToolPart, ended: boolean, own: boolean): Step => {
-  const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
+  const { ref, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
     type: "step",
     id: part.toolCallId,
     ref,
-    size,
     state: stateOf(part.state, ended),
     kind,
     own,
@@ -246,13 +244,10 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         if (!mine) items.push({ type: "text", id, text: part.text })
 
         break
-      case "reasoning": {
-        const { ref, size } = part.providerMetadata.vibest
-
-        items.push({ type: "thought", id, ref: size === 0 ? null : ref })
+      case "reasoning":
+        items.push({ type: "thought", id })
 
         break
-      }
 
       case "dynamic-tool":
         items.push(stepOf(part, endedAt !== null, mine))

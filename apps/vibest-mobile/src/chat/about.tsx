@@ -1,6 +1,6 @@
 import { useLive } from "@vibest/app-api/context"
 import { helpersOf, type OpenTodo, todoLines, type TodoLine } from "@vibest/app-api/progress"
-import { bodyOf } from "@vibest/app-api/step"
+import { outputOf } from "@vibest/app-api/step"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
@@ -25,8 +25,7 @@ const TODO_ICONS: Readonly<Record<TodoLine["state"], IconName>> = {
 
 function Todos({ todo }: { todo: OpenTodo }) {
   const { data } = usePart(todo.ref, "done")
-  const body = data === undefined ? null : bodyOf(data)
-  const lines = body?.type === "output" ? todoLines(body.text) : [{ state: "current" as const, text: todo.words }]
+  const lines = data === undefined ? [{ state: "current" as const, text: todo.words }] : todoLines(outputOf(data))
 
   return (
     <Section inset={ICON_ROW_INSET} title={`To-dos · ${todo.done}`}>

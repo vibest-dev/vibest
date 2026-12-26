@@ -128,18 +128,6 @@ const TEST_PATCH = `--- a/test/retry.test.ts
  })
 `
 
-const FAILED_RUN = `\u001b[31m✗\u001b[39m tries again until the task succeeds \u001b[2m(231 ms)\u001b[22m
-
-  \u001b[1mAssertionError\u001b[22m: expected 231 to be less than 200
-    at test/retry.test.ts:7:37
-
-\u001b[1mTests\u001b[22m  \u001b[31m2 failed\u001b[39m, \u001b[32m18 passed\u001b[39m (20)`
-
-const PASSED_RUN = `\u001b[32m✓\u001b[39m tries again until the task succeeds \u001b[2m(2 ms)\u001b[22m
-
-\u001b[1mTests\u001b[22m  \u001b[32m20 passed\u001b[39m (20)
-Duration  1.41 s`
-
 const RETRY_ANSWER = `The test measured real time, so a busy machine made it fail. It now runs on a clock of its own and checks the **two waits** in place of the time that passed.
 
 - \`src/retry.ts\` takes the clock, and never waits longer than \`longest\`
@@ -157,11 +145,6 @@ Please look at those three as well before you say it is done.
 A test with only one attempt would have found the first one.
 
 Everything else is good.`
-
-const LOGS = Array.from(
-  { length: 240 },
-  (_, n) => `12:04:${String(n % 60).padStart(2, "0")} upload ${n + 1} of 240 sent in ${120 + ((n * 37) % 90)} ms`,
-).join("\n")
 
 const PLAN = `# Import the old orders
 
@@ -322,16 +305,16 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
       ],
     },
     [
-      tell.think("The failure is not steady, so time or order is part of it. Read the test first."),
-      tell.read("src/retry.ts", "export const retry = async (task, options) => {"),
-      tell.read("test/retry.test.ts", 'it("tries again until the task succeeds", async () => {'),
-      tell.search("retry(", "src/upload/queue.ts\nsrc/mail/send.ts\nsrc/import/orders.ts"),
+      tell.think(),
+      tell.read("src/retry.ts"),
+      tell.read("test/retry.test.ts"),
+      tell.search("retry("),
       tell.say("The test measures real time. I run it often enough to see it fail."),
-      tell.fail("pnpm test retry --repeat 20", FAILED_RUN, 1, 38),
-      tell.look("node test runner fake timers", "https://nodejs.org/api/test.html"),
+      tell.fail("pnpm test retry --repeat 20", 1, 38),
+      tell.look("node test runner fake timers"),
       tell.edit("src/retry.ts", RETRY_PATCH),
       tell.edit("test/retry.test.ts", TEST_PATCH),
-      tell.run("pnpm test retry --repeat 20", PASSED_RUN, 9),
+      tell.run("pnpm test retry --repeat 20", 9),
       tell.say(RETRY_ANSWER),
     ],
   )
@@ -340,7 +323,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     { startedAt: ago(18), said: [said(2, REVIEW, { sender: actor(STORIES.markdown, "Review the retry change") })] },
     [
       tell.note("The conversation was shortened"),
-      tell.search("retry(", "src/upload/queue.ts\nsrc/mail/send.ts\nsrc/import/orders.ts"),
+      tell.search("retry("),
       tell.edit("src/retry.ts", RETRY_PATCH),
       tell.launch("Check the three callers", STORIES.helper, environmentId),
       tell.say("Both are right, and repaired. A helper looks at the three places that use the old form."),
@@ -373,11 +356,11 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
       runs: true,
     },
     [
-      tell.think("Same pattern as before: find where the queue reads the time."),
-      tell.read("src/upload/queue.ts", "export const makeQueue = (options) => {"),
-      tell.search("Date.now", "src/upload/queue.ts:41"),
+      tell.think(),
+      tell.read("src/upload/queue.ts"),
+      tell.search("Date.now"),
       tell.say("The queue reads the time in one place. I repeat its test first, to see it fail."),
-      tell.run("tail -n 240 upload.log", LOGS, 1),
+      tell.run("tail -n 240 upload.log", 1),
       tell.running("pnpm test upload --repeat 20"),
     ],
   )
@@ -432,7 +415,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   )
 
   tellTurn(permission, { startedAt: ago(4), said: [said(1, "Publish the retry package as 2.4.0.")], runs: true }, [
-    tell.run("pnpm check", "Tasks: 214 successful, 214 total", 41),
+    tell.run("pnpm check", 41),
     tell.edit(
       "package.json",
       '--- a/package.json\n+++ b/package.json\n@@ -1,4 +1,4 @@\n {\n   "name": "@acme/retry",\n-  "version": "2.3.1",\n+  "version": "2.4.0",\n   "type": "module",',
@@ -486,8 +469,8 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     questions,
     { startedAt: ago(7), said: [said(1, "Let sellers add pictures to their products.")], runs: true },
     [
-      tell.read("src/products/product.ts", "export interface Product {"),
-      tell.search("upload", "src/upload/queue.ts"),
+      tell.read("src/products/product.ts"),
+      tell.search("upload"),
       tell.say("The upload is there already. Two things are yours to decide before I go on."),
     ],
   )
@@ -515,8 +498,8 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   )
 
   tellTurn(plan, { startedAt: ago(11), said: [said(1, "Plan the import of the old orders.")], runs: true }, [
-    tell.read("data/orders.csv", "id,customer,total"),
-    tell.read("src/orders/schema.sql", "create table orders ("),
+    tell.read("data/orders.csv"),
+    tell.read("src/orders/schema.sql"),
     tell.say("I know enough to plan it."),
   ])
 
@@ -527,7 +510,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   )
 
   tellTurn(terminal, { startedAt: ago(12), said: [said(1, "Bring the build tools up to date.")], runs: true }, [
-    tell.run("pnpm outdated", "vite  8.3.1  8.3.4\nvitest  5.0.2  5.1.0", 3),
+    tell.run("pnpm outdated", 3),
     tell.say("Two tools are behind. I update them one after the other."),
   ])
 
@@ -545,8 +528,8 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     failed,
     { startedAt: ago(26), said: [said(1, "Move the orders to the new tables.")], outcome: "interrupted" },
     [
-      tell.read("src/orders/schema.sql", "create table orders ("),
-      tell.run("psql -c 'select count(*) from orders'", "48200", 4),
+      tell.read("src/orders/schema.sql"),
+      tell.run("psql -c 'select count(*) from orders'", 4),
       tell.running("node scripts/move-orders.ts --all"),
     ],
   )
@@ -560,7 +543,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     },
     [
       tell.say("Only the paid ones, then. I count them first."),
-      tell.fail("node scripts/move-orders.ts --paid --dry", 'Error: relation "orders_new" does not exist', 1, 6),
+      tell.fail("node scripts/move-orders.ts --paid --dry", 1, 6),
     ],
   )
 
@@ -576,10 +559,10 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
       long,
       { startedAt: ago(700 - n * 11), said: [said(n, `Round ${n}: measure the checkout and make it faster.`)] },
       [
-        tell.read("src/checkout/page.ts", "export const page = () => {"),
-        tell.run("pnpm bench checkout", `checkout ${before} ms`, 20),
+        tell.read("src/checkout/page.ts"),
+        tell.run("pnpm bench checkout", 20),
         tell.edit("src/checkout/page.ts", RETRY_PATCH),
-        tell.run("pnpm bench checkout", `checkout ${before - 24} ms`, 20),
+        tell.run("pnpm bench checkout", 20),
         tell.say(
           `Round ${n} took the checkout from ${before} ms to ${before - 24} ms. ${
             n % 3 === 0
@@ -625,8 +608,8 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     markdown,
     { startedAt: ago(21), said: [said(1, "Which provider should take our payments? Compare price and work.")] },
     [
-      tell.look("payment providers fees europe", "https://example.com/prices"),
-      tell.use("mcp__notes__read_page", "notes: read page", "Payments, first ideas"),
+      tell.look("payment providers fees europe"),
+      tell.use("mcp__notes__read_page", "notes: read page"),
       tell.say(MARKDOWN, 8),
     ],
   )
@@ -652,7 +635,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     },
     [
       tell.edit("src/mail/send.ts", RETRY_PATCH.replaceAll("src/retry.ts", "src/mail/send.ts")),
-      tell.run("pnpm test upload mail import", PASSED_RUN, 14),
+      tell.run("pnpm test upload mail import", 14),
       tell.say("All three now use the new form. Nothing else calls it."),
     ],
   )
@@ -664,9 +647,10 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   )
 
   tellTurn(writing, { startedAt: now - 23_000, said: [said(1, "Why is the page of a product so slow?")], runs: true }, [
-    tell.think("Measure before guessing."),
-    tell.run("pnpm bench product", "product 2140 ms, 1804 ms of it in 62 queries", 9),
-    tell.read("src/products/page.ts", "export const page = async (id) => {"),
+    tell.think(),
+    tell.read("product-page.png", tell.file("product-page.png", "image/png", CART_PICTURE)),
+    tell.run("pnpm bench product", 9),
+    tell.read("src/products/page.ts"),
   ])
 
   return [writing, retry, permission, questions, plan, terminal, failed, markdown, long, empty, unsupported, helper]

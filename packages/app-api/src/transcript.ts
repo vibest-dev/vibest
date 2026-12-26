@@ -155,7 +155,7 @@ export const writingRows = (writing: Writing, said: readonly Row[]): readonly Ro
 
   return writing.map(({ type, text }, n) => {
     const id = `${WRITING}${first + n}`
-    const item = type === "text" ? { type, id, text } : { type: "thought" as const, id, ref: null }
+    const item = type === "text" ? { type, id, text } : { type: "thought" as const, id }
 
     return { key: id, inside: false, line: { type: "item", item, latest: n === writing.length - 1 } }
   })

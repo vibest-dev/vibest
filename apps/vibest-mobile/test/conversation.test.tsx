@@ -96,17 +96,26 @@ describe("the conversation of an agent", () => {
     expect(screen.queryByTestId("progress")).toBeNull()
   })
 
-  it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
-    const user = userEvent.setup()
-
+  it("folds the steps of a turn, and opens them to a line each that does not open", async () => {
     open(DEMO.chats.retry)
     await screen.findByText(/The test measured real time/)
     expect(screen.queryByText("pnpm test retry --repeat 20")).toBeNull()
 
-    await user.click(await button(/ · 8 steps$/))
-    await user.click(await button(/^Edited src\/retry\.ts/))
+    await userEvent.setup().click(await button(/ · 8 steps$/))
 
-    expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
+    expect(await screen.findByLabelText("Edited src/retry.ts, 3 added, 2 removed")).toBeTruthy()
+    expect(screen.getByLabelText("pnpm test retry --repeat 20, exit 1")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^(Edited|pnpm test|Thought)/ })).toBeNull()
+  })
+
+  it("shows a picture the agent looked at under its step, and opens it", async () => {
+    open(DEMO.chats.writing)
+
+    const picture = await screen.findByLabelText("Image product-page.png")
+
+    await waitFor(() => expect(picture.getAttribute("aria-disabled")).not.toBe("true"))
+    await userEvent.setup().click(picture)
+    expect(await screen.findByLabelText("product-page.png")).toBeTruthy()
   })
 
   it("leads from what a turn changed to all changes of the folder", async () => {

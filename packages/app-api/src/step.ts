@@ -1,7 +1,6 @@
 import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, Schema } from "effect"
 
-import { diffOf, type DiffFile } from "./diff.ts"
 import { duration, WORTH_SAYING } from "./rows.ts"
 import type { Step } from "./turns.ts"
 
@@ -46,43 +45,10 @@ export const tookOf = ({ startedAt, endedAt, state }: Step, now: number): string
 
 export const failureOf = ({ exitCode }: Step): string => (exitCode === null ? "failed" : `exit ${exitCode}`)
 
-export type StepBody =
-  | { readonly type: "words"; readonly text: string }
-  | {
-      readonly type: "output"
-      readonly command: string | null
-      readonly text: string
-      readonly earlier: number
-    }
-  | { readonly type: "diff"; readonly files: readonly DiffFile[] }
-
-const OUTPUT_LINES = 200
-
-export const lastLines = (text: string, lines: number) => {
-  const all = text.trimEnd().split("\n")
-  const earlier = Math.max(0, all.length - lines)
-
-  return { text: all.slice(earlier).join("\n"), earlier }
-}
-
-const jsonText = (value: Schema.Json): string => {
-  if (value === null) return ""
-
-  return Predicate.isString(value) ? value : JSON.stringify(value, null, 2)
-}
-
-const isCommand = Schema.is(Schema.Struct({ command: Schema.String }))
-
-const said = (part: Transcript.ToolPart) => {
-  switch (part.state) {
-    case "input-available":
-      return ""
-    case "output-available":
-      return jsonText(part.output)
-    case "output-error":
-      return part.errorText.replace(new RegExp(`^Exit code ${part.callProviderMetadata.vibest.exitCode}\\n*`), "")
-  }
-}
+export const outputOf = (part: Transcript.Part): string =>
+  part.type === "dynamic-tool" && part.state === "output-available" && Predicate.isString(part.output)
+    ? part.output
+    : ""
 
 const isQuestions = Schema.is(Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }))
 
@@ -99,26 +65,9 @@ const answerTo = (output: string, question: string, number: number): string => {
 
 export const answersOf = (part: Transcript.Part): readonly string[] => {
   if (part.type !== "dynamic-tool" || !isQuestions(part.input)) return []
-  const output = said(part)
+  const output = outputOf(part)
 
   return part.input.questions
     .map(({ question }, n) => answerTo(output, question, n + 1))
     .filter((answer) => !NO_ANSWER.has(answer))
-}
-
-export const bodyOf = (part: Transcript.Part): StepBody | null => {
-  if (part.type === "reasoning") return { type: "words", text: part.text }
-
-  if (part.type !== "dynamic-tool") return null
-  const output = said(part)
-  const files = part.callProviderMetadata.vibest.kind === "edit" ? diffOf(output) : []
-
-  if (files.length > 0) return { type: "diff", files }
-  const command = isCommand(part.input) ? part.input.command : null
-
-  return {
-    type: "output",
-    command,
-    ...lastLines(output === "" && command === null ? jsonText(part.input) : output, OUTPUT_LINES),
-  }
 }

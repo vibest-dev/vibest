@@ -174,7 +174,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const answer = `Done: ${prompt}`
 
     if (turn === undefined || !goesOn()) return
-    add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
+    add(story, tell.run("pnpm check"))
     turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
     changed("session.transcript.changed", story.info.sessionId)
     writeOut(story, answer, goesOn, () => {

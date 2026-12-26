@@ -106,9 +106,19 @@ export const storyteller = (full: Map<string, Part>) => {
       toolName: string,
       kind: Transcript.ToolKind,
       title: string,
-      input: Transcript.ToolPart["input"],
-      result: Transcript.Result | null,
-      { takes = 0.4, exitCode, after = [] }: { takes?: number; exitCode?: number; after?: readonly Part[] } = {},
+      {
+        input = null,
+        result = { output: "" },
+        takes = 0.4,
+        exitCode,
+        after = [],
+      }: {
+        input?: Transcript.ToolPart["input"]
+        result?: Transcript.Result | null
+        takes?: number
+        exitCode?: number
+        after?: readonly Part[]
+      } = {},
     ): Block =>
     (at) => {
       const ref = nextRef()
@@ -137,31 +147,27 @@ export const storyteller = (full: Map<string, Part>) => {
       (text: string, takes = 3): Block =>
       () => ({ parts: [{ type: "text", text }], takes: takes * SECOND }),
     think:
-      (text: string, takes = 4): Block =>
-      () => ({ parts: [remember(Transcript.reasoning(nextRef(), text))], takes: takes * SECOND }),
+      (takes = 4): Block =>
+      () => ({ parts: [Transcript.reasoning(nextRef(), "")], takes: takes * SECOND }),
     note:
       (text: string): Block =>
       () => ({ parts: [Transcript.notice("compacted", text)], takes: 0 }),
-    run: (command: string, output: string, takes = 2) =>
-      step("Bash", "command", command, { command }, { output }, { takes, exitCode: 0 }),
-    fail: (command: string, error: string, exitCode = 1, takes = 2) =>
-      step("Bash", "command", command, { command }, { error: `Exit code ${exitCode}\n${error}` }, { takes, exitCode }),
-    running: (command: string) => step("Bash", "command", command, { command }, null, { takes: 12 }),
-    read: (path: string, output: string) => step("Read", "read", path, { file_path: path }, { output }),
-    search: (pattern: string, output: string) => step("Grep", "search", pattern, { pattern }, { output }),
-    look: (query: string, output: string) => step("WebSearch", "web", query, { query }, { output }, { takes: 3 }),
-    use: (toolName: string, title: string, output: string) =>
-      step(toolName, "other", title, {}, { output }, { takes: 1 }),
+    run: (command: string, takes = 2) => step("Bash", "command", command, { takes, exitCode: 0 }),
+    fail: (command: string, exitCode = 1, takes = 2) =>
+      step("Bash", "command", command, { result: { error: "" }, takes, exitCode }),
+    running: (command: string) => step("Bash", "command", command, { result: null, takes: 12 }),
+    read: (path: string, after: readonly Part[] = []) => step("Read", "read", path, { after }),
+    search: (pattern: string) => step("Grep", "search", pattern),
+    look: (query: string) => step("WebSearch", "web", query, { takes: 3 }),
+    use: (toolName: string, title: string, output = "") =>
+      step(toolName, "other", title, { result: { output }, takes: 1 }),
     ask: (questions: readonly Request.Question[], chosen: ReadonlyArray<readonly string[]>) => {
       const answers = questions.map(({ question }, n) => `"${question}"="${chosen[n]?.join(", ")}"`).join(", ")
 
-      return step(
-        "question",
-        "other",
-        "Question",
-        { questions: questions.map(({ question }) => ({ question })) },
-        { output: `User has answered your questions: ${answers}. You can now continue.` },
-      )
+      return step("question", "other", "Question", {
+        input: { questions: questions.map(({ question }) => ({ question })) },
+        result: { output: `User has answered your questions: ${answers}. You can now continue.` },
+      })
     },
     edit: (path: string, patch: string) => {
       const after = diffOf(patch).map(({ added, removed }) => ({
@@ -169,19 +175,12 @@ export const storyteller = (full: Map<string, Part>) => {
         data: { path, added, removed },
       }))
 
-      return step("Edit", "edit", path, { file_path: path }, { output: patch }, { after })
+      return step("Edit", "edit", path, { result: { output: patch }, after })
     },
     launch: (title: string, sessionId: string, environmentId: string) =>
-      step(
-        "Bash",
-        "command",
-        `vibest run --title "${title}"`,
-        {},
-        { output: sessionId },
-        {
-          after: [{ type: "data-vibest-session", data: { sessionId, environmentId, title } }],
-        },
-      ),
+      step("Bash", "command", `vibest run --title "${title}"`, {
+        after: [{ type: "data-vibest-session", data: { sessionId, environmentId, title } }],
+      }),
   }
 }
 

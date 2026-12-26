@@ -7,7 +7,6 @@ import { useAppOpen } from "../app-open.ts"
 import { ICONS } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
-import { plainText } from "./ansi.ts"
 import { DockCard } from "./card.tsx"
 import { Sideways } from "./sideways.tsx"
 import { Spinner } from "./spinner.tsx"
@@ -16,8 +15,16 @@ const LINES = 40
 
 const AGAIN = 3000
 
+const ESCAPE = String.fromCharCode(27)
+
+const SEQUENCE = new RegExp(
+  `${ESCAPE}(?:\\[[0-9;?]*[@-~]|\\][^${ESCAPE}\\u0007]*(?:\\u0007|${ESCAPE}\\\\)|[@-Z\\\\^_])`,
+  "g",
+)
+
 const withoutEdges = (text: string) => {
-  const lines = plainText(text)
+  const lines = text
+    .replace(SEQUENCE, "")
     .split("\n")
     .map((line) => line.trimEnd())
 
