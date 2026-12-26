@@ -17,7 +17,6 @@ use vibest_ui::split::movable;
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
 use vibest_ui::tab_row::{scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::project_tile;
 
 use crate::{agents, change_panel, issues, notes, overview, places};
 
@@ -217,24 +216,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
             &k,
         )
     });
-    let show_name = bar_width >= 480.;
-    let owner = store.group().filter(|_| first && !with_chat).map(|group| {
-        let name = group.full_name();
-        let tile = project_tile(
-            app,
-            &group.name,
-            store.project_color(group),
-            store.favicon(group),
-            INLINE_ICON,
-        );
-        row()
-            .key("panel-project")
-            .center_y()
-            .gap(INLINE_GAP)
-            .help(name.clone())
-            .child(tile)
-            .children(show_name.then(|| text(name).font(BODY).color(p.foreground).truncate().max_w(90.)))
-    });
     let zoom = (layout.tree.is_split() && !is_chat).then(|| {
         let (glyph, label) = if layout.tree.zoomed().is_some() {
             (&icons::UNZOOM, "Restore this pane")
@@ -249,7 +230,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     });
     let bar = bar
         .key(bar_key)
-        .children(owner)
         .children(overview)
         .children(before)
         .child(
