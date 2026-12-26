@@ -1,7 +1,7 @@
 //! The projects on screen, each in a rounded pane of its own under the row of its tabs: how they stand beside and above
 //! each other, which of them is in use, and what a drag of one does there.
 
-use rune::{Cursor, Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, text};
+use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
@@ -9,17 +9,14 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Area, Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
-use vibest_ui::split::{MovedProject, divider, movable, place, takes};
-use vibest_ui::style::{BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::split::{MovedProject, divider, place, takes};
+use vibest_ui::style::{EDGE, GAP, HIT_BOX, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::project_tile;
 
-use crate::tabs::SHORT_BAR;
+use crate::split::TERMINAL_INSET;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
-/// The longest name in the bar of a project.
-const NAME_WIDTH: f32 = 180.0;
 
 pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
@@ -49,11 +46,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     let is_full = store.panel_mode().is_full();
     // In full screen it stands in the pane of the panel's tabs.
     let frame = |contents: El| {
-        if is_full {
-            contents
-        } else {
-            pane(&p).w_full().child(contents)
-        }
+        if is_full { contents } else { pane(&k, contents).w_full() }
     };
     let Some(layout) = store.shown_projects().filter(|_| store.project().is_some()) else {
         let page = col().w_full().h_full().child(first).child(without_project(store, &k));
@@ -105,15 +98,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             app[&STORE].arrange_projects(|layout| layout.place_divider(&moved.path, moved.after, to, along));
         })
     }));
-    // They reach half a gap over its edges, where nothing is to be seen of them.
     let parts = el()
         .absolute(-GAP / 2.0, -GAP / 2.0)
         .size(width + GAP, height + GAP)
         .children(parts);
-    room.clip_soft(0.0).child(parts)
+    room.child(parts)
 }
 
-/// The project has no frame of its own. Its name travels with the top left panel.
+/// The project has no frame of its own. Its controls travel with the top left panel.
 fn panels(
     app: &App,
     cx: &mut Cx<App>,
@@ -140,9 +132,6 @@ fn panels(
         let key = layout
             .and_then(|layout| layout.places[id].current())
             .map(|tab| tab.key());
-        if top {
-            line = line.child(name(app, group, projects, wide >= SHORT_BAR, &k));
-        }
         if tree.is_split()
             && let Some(key) = &key
         {
@@ -166,12 +155,15 @@ fn panels(
             line = line.pr(EDGE + HIT_BOX + INLINE_GAP_TIGHT);
         }
         let (heading, above) = tabs::view(app, cx, group, id, line, wide, ends);
-        let size = ((wide - EDGE * 2.).max(0.), (tall - above - EDGE * 2.).max(0.));
+        let size = (
+            (wide - TERMINAL_INSET * 2.).max(0.),
+            (tall - above - TERMINAL_INSET * 2.).max(0.),
+        );
         let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
             let active = projects.focused() == group.key && tree.focused() == id;
-            split::terminal(app, cx, key, size, active).padding(EDGE)
+            split::terminal(app, cx, key, size, active).padding(TERMINAL_INSET)
         } else {
             empty_state(
                 "No conversation is running",
@@ -187,24 +179,22 @@ fn panels(
             .shrink()
             .min_h(0.);
         let (used, selected) = (group.key.clone(), id.to_owned());
+        let contents = col().child(heading).child(body);
         let frame = if store.panel_mode().is_full() && !tree.is_split() {
-            col()
+            contents
         } else {
-            pane(&p)
+            pane(&k, contents)
         };
-        let frame = frame
-            .absolute(x, y)
-            .size(wide, tall)
-            .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+        let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
+            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 if (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !is_looking(app) {
                     app[&STORE].use_project(&used);
                     if app[&STORE].focused_row(&used) != selected {
                         app[&STORE].arrange_panes(|layout| layout.focus(&selected));
                     }
                 }
-            })
-            .child(heading)
-            .child(body);
+            },
+        );
         let frame = split::target(app, frame, &group.key, id, &p);
         parts.push(frame);
     }
@@ -219,47 +209,6 @@ fn panels(
     }
     let panels = el().absolute(-GAP / 2., -GAP / 2.).size(room.0, room.1).children(parts);
     el().child(panels)
-}
-
-/// The project over its tabs, by which it is moved.
-fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, in_words: bool, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let store = &app[&STORE];
-    let is_used = layout.focused() == group.key;
-    let tone = if is_used { p.foreground } else { p.muted };
-    let tile = project_tile(
-        app,
-        &group.name,
-        store.project_color(group),
-        store.favicon(group),
-        CHROME_ICON,
-    );
-    let name = row()
-        .key(format!("project-name-{}", group.key))
-        .label(group.full_name())
-        .shrink()
-        .min_w(CHROME_ICON)
-        .max_w(NAME_WIDTH)
-        .h(HIT_BOX)
-        .px(INLINE_GAP_TIGHT)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(tile)
-        .children(in_words.then(|| {
-            text(group.label.as_str())
-                .font(BODY)
-                .color(tone)
-                .truncate()
-                .shrink()
-                .min_w(0.0)
-        }));
-    match layout.zoomed() {
-        Some(_) => name,
-        None => {
-            let name = name.cursor(Cursor::Grab).help("Drag to move this project");
-            movable(name, MovedProject(group.key.clone()), &group.label)
-        }
-    }
 }
 
 /// What can be done with a project beside others.

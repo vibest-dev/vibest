@@ -123,7 +123,6 @@ fn page_key(store: &Store) -> String {
 
 fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let k = cx.kit();
-    let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
@@ -132,10 +131,10 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
     };
-    let main = pane(&p).key("main").grow(1.0).shrink();
+    let main = |contents| pane(&k, contents).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
-        (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
-        (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
+        (Page::Attention | Page::Automation, _) => main(vibest_feature_hub::view(app, cx, first)),
+        (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first)),
         (_, Some(PanelMode::Panel)) => hears_clicks(
             vibest_feature_project::places(app, cx, first, panel_page)
                 .key("main")
@@ -146,7 +145,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         (_, Some(PanelMode::Chat)) => {
             let id = store.panel().layout.tree.focused();
             let tabs = vibest_feature_project::tabs(app, cx, first, id, true, true);
-            main.child(hears_clicks(tabs)).child(projects(cx, bar()))
+            main(col().child(hears_clicks(tabs)).child(projects(cx, bar())))
         }
         // Each project has a pane of its own.
         _ => {
@@ -211,15 +210,15 @@ fn panel_page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
 /// edge it shares with the page.
 fn sliding(key: &'static str, is_open: bool, width: f32, contents: El) -> El {
     let contents = contents.w(width);
-    el().key(key)
+    let room = el()
+        .key(key)
         .h_full()
         .w(if is_open { width } else { 0.0 })
-        .motion_snaps()
-        .clip_soft(0.0)
-        .child(match is_open {
-            true => contents,
-            false => contents.inert().a11y_hidden(),
-        })
+        .motion_snaps();
+    match is_open {
+        true => room.child(contents),
+        false => room.clip_soft(0.0).child(contents.inert().a11y_hidden()),
+    }
 }
 
 /// How wide a drag wants something that was this wide when it began.

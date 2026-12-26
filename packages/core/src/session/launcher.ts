@@ -1,6 +1,7 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
+import type { Actor } from "@vibest/schema/event"
 import type { SessionId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
@@ -41,11 +42,13 @@ import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions } from "./executions.ts"
+import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
-import { isUsageLimitError } from "./replies.ts"
+import { isUsageLimitError, noticeEnvelope } from "./replies.ts"
+import { actorLabel } from "./sql-reads.ts"
 import { processKey, SessionStore } from "./store.ts"
 import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
-import { Pickup, Typed } from "./typed.ts"
+import { launchLog, Pickup, Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
 
@@ -201,6 +204,41 @@ export const make = Effect.gen(function* () {
   const systemPromptOf = (session: SessionRow) =>
     Effect.map(promptInputOf(session), (input) => secrets.redact(systemPrompt(input)))
 
+  const handoffNotice = Effect.fn("Launcher.handoffNotice")(function* (
+    session: SessionRow,
+    input: {
+      readonly actor: Actor
+      readonly interrupted: boolean
+      readonly resumedAfter: number | undefined
+      readonly limit?: number | undefined
+    },
+  ) {
+    if ((yield* inboxStore.untakenTask(session.id)) !== undefined) return undefined
+    const record = yield* sessionStore.sessionRecord(session.id, input.resumedAfter ?? 0)
+
+    const issues = (yield* issueStore.list(session.projectId)).filter((issue) =>
+      issue.sessions.some((ref) => ref.environmentId === self.id && ref.sessionId === session.id),
+    )
+
+    return noticeEnvelope(
+      handoffInput(
+        {
+          id: session.id,
+          agent: session.agent,
+          from: carrierLabel(session.choice),
+          actor: actorLabel(input.actor, self.id),
+          interrupted: input.interrupted,
+          resumed: input.resumedAfter !== undefined,
+          task: record.task?.text,
+          taskFrom: record.task?.from,
+          issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
+          entries: record.entries,
+        },
+        input.limit,
+      ),
+    )
+  })
+
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
     first?: string,
@@ -237,12 +275,21 @@ export const make = Effect.gen(function* () {
       env,
     }
 
-    const launch = {
-      harness: adapter.id,
-      argv: PluginHarness.harnessArgv(adapter, launchInput, first),
-      ...(first !== undefined && { prompt: first }),
-      ...PluginHarness.harnessEnv(adapter, launchInput, caller),
-    } satisfies Launch
+    const inArgv = adapter.takesFirstMessage === undefined ? first : undefined
+
+    const launch = (process: number | undefined): Launch => {
+      const logFile = launchLog(layout.scratchRoot, session.id, process)
+
+      return withProcess(
+        {
+          harness: adapter.id,
+          argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, inArgv),
+          ...(inArgv !== undefined && { prompt: inArgv }),
+          ...PluginHarness.harnessEnv(adapter, launchInput, caller),
+        },
+        process,
+      )
+    }
 
     return { launch, conversation: id }
   }, provided)
@@ -273,9 +320,8 @@ export const make = Effect.gen(function* () {
     first?: FirstInput,
     caller?: Readonly<Record<string, string>>,
   ) {
-    const { launch: base, conversation } = yield* launchOf(session, first?.text, caller)
+    const { launch, conversation } = yield* launchOf(session, first?.text, caller)
     const execution = yield* Ref.make<number | undefined>(undefined)
-    const launch = (process: number | undefined) => withProcess(base, process)
 
     const beforeStart =
       first === undefined
@@ -284,7 +330,9 @@ export const make = Effect.gen(function* () {
 
     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
       Effect.flatMap(Ref.get(execution), (opened) =>
-        opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened),
+        opened === undefined || first === undefined
+          ? Effect.succeed(Pickup.Taken())
+          : launched(h, row, terminal, opened, first.text),
       )
 
     const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
@@ -548,6 +596,7 @@ export const make = Effect.gen(function* () {
     inherited,
     worktreeOf,
     systemPromptOf,
+    handoffNotice,
     launching,
     taskInput,
     limitOf,

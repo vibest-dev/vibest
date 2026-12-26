@@ -18,7 +18,9 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"project-pane-h/focus\") | .rect[0]) > first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect[0])",
+    "first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect[0]) as $left | any(.elements[]; .key == \"session-tabs-h/cards\" and (.rect[0] - $left - 8 | fabs) < 0.1)",
+    "first(.elements[] | select(.key == \"project-pane-h/focus\") | .rect[0]) as $left | any(.elements[]; .key == \"session-tabs-h/focus\" and (.rect[0] - $left - 8 | fabs) < 0.1)",
+    "first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect) as $a | any(.elements[]; .key == \"project-pane-h/focus\" and (.rect[0] - $a[0] - $a[2] - 8 | fabs) < 0.1)",
     "first(.elements[] | select(.key == \"project-pane-h/focus\") | .rect[1]) == first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect[1])",
     "any(.elements[]; .key == \"panel-of-h/focus\")",
     "any(.elements[]; .text == \"focus\" and (.path | contains(\"/overview-context/context-project/\")))"

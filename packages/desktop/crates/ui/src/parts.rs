@@ -17,7 +17,7 @@ use crate::icons;
 use crate::motion;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+    META_MEDIUM, PANE_RADIUS, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 
@@ -25,14 +25,19 @@ use crate::theme::Palette;
 const LIGHTS_GAP: f32 = 9.0;
 
 /// A rounded pane on the chrome.
-pub fn pane(p: &Palette) -> El {
+pub fn pane(k: &Kit, contents: El) -> El {
+    let p = k.ext::<Palette>();
+    let shade = Color::BLACK.alpha(0.085);
+    let outline = if k.dark { p.border } else { shade };
+    // Clip only the contents: the outline and shadow fall outside the face.
     col()
         .h_full()
         .min_w(0.0)
         .fill(p.background)
-        .radius(RADIUS)
-        .border(1.0, p.border)
-        .clip_rounded(RADIUS)
+        .radius(PANE_RADIUS)
+        .outline(0.7, 0., outline)
+        .shadow(2., 12., shade)
+        .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_RADIUS))
 }
 
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.

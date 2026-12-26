@@ -11,8 +11,9 @@ panel hide, the panel can fill the window, and a drag changes their widths. In a
 way, then the conversation and the panel, and every button stays inside. Closing the window hides it and quitting ends
 the app; both leave every terminal and agent running. The next start shows the same page, tabs, splits and widths.
 
-The app has no shortcuts of its own, and none can be set. The keys that every Mac app has work here too: copy, paste and
-select all, hide, minimize and quit, and `cmd-,` for the settings. In a terminal `alt` and `cmd` with the arrows and
+The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
+Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
+copy, paste and select all, hide, minimize and quit, and `cmd-,` for settings. In a terminal `alt` and `cmd` with the arrows and
 backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
 Escape, Tab and the arrows work inside an open list, menu, form or field.
 
@@ -48,7 +49,7 @@ and in a list. A tab shows its agent's status, its name and the machine it is on
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
 is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
-while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists and tabs.
 
@@ -64,8 +65,9 @@ panels. An empty panel goes away. Drag a divider to resize. “Open to the right
 or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
 panel used in that project.
 
-A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag its
-name in the top left panel to move the whole project. The × beside the project controls removes it from this view
+A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag the
+same sidebar row again to move the whole project, or drop it in the middle of another to swap them. The × beside
+the project controls removes it from this view
 without ending anything. Selecting a project changes the right side to match. Returning to a project brings back the
 others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
 tabs go in the first panel.
@@ -81,8 +83,8 @@ they list. Unavailable programs say why and cannot be picked, including when the
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
 The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
-its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). A different
-program starts a new conversation in that root session, in the same folder. It does not get the earlier messages.
+its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
+with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
@@ -103,7 +105,8 @@ answered there says so and leads to the terminal. With vibest 0.0.6 that is ever
 
 ## Panel
 
-The panel names the project in use. Each project keeps its own arrangement, also after a restart. Drag a tab to any
+Overview names the project in use above the machine and shows the folder if its name differs. Each project keeps its
+own arrangement, also after a restart. Drag a tab to any
 side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
 of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
 A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to

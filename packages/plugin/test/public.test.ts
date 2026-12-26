@@ -1,4 +1,6 @@
+import type { Generate } from "@vibest/schema"
 import { Environment } from "@vibest/schema/environment"
+import { ModelNotFound } from "@vibest/schema/provider"
 import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, References, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
@@ -22,6 +24,7 @@ const hostWith = (
   harness: { transform: () => Effect.succeed(registration) },
   subscription: { report: () => Effect.void },
   event: { subscribe: () => Stream.never },
+  generate: { decisions: () => Effect.die("unused") },
   session: {
     hook: (_, callback) => Effect.sync(() => (onStart(callback), registration)),
     list: () => Effect.succeed([]),
@@ -29,6 +32,8 @@ const hostWith = (
     status: () => Effect.succeed(undefined),
     sentIn: () => Effect.succeed(0),
     workflowStatus: () => Effect.succeed(undefined),
+    issuesOf: () => Effect.succeed(new Map()),
+    archive: () => Effect.void,
     send: () => Effect.void,
     stop: () => Effect.succeed(false),
   },
@@ -424,6 +429,75 @@ test("the Effect form yields SessionSendFailed and the Promise form keeps that t
     operation: "session.stop",
     pluginId: "promise-plugin",
   })
+})
+
+test("experimental.generate.decisions gives both forms the answer and the tagged error, and names a wrong field", async () => {
+  const request: Generate.DecisionRequest = {
+    model: { providerID: "typesafe", id: "judge" },
+    input: [{ type: "text", text: "CI is green." }],
+    questions: [{ type: "choice", name: "route", instructions: "Where to?", choices: [{ value: "review" }] }],
+  }
+
+  const answer: Generate.DecisionResult = {
+    answers: [
+      {
+        type: "choice",
+        name: "route",
+        choice: "review",
+        probabilities: [{ value: "review", probability: 1 }],
+        confidence: 1,
+      },
+    ],
+  }
+
+  const missing = { ...request, model: { providerID: "typesafe", id: "nope" } }
+
+  const host: Context = {
+    ...hostWith(() => {}),
+    generate: {
+      decisions: ({ model }) =>
+        model.id === "judge"
+          ? Effect.succeed({ answers: answer.answers })
+          : Effect.fail(new ModelNotFound({ providerId: model.providerID, modelId: model.id, message: "no model" })),
+    },
+  }
+
+  const effectSeen: Array<unknown> = []
+  const promiseSeen: Array<unknown> = []
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "effect-plugin",
+      effect: ({ experimental }) =>
+        Effect.gen(function* () {
+          effectSeen.push(yield* experimental.generate.decisions(request))
+          yield* experimental.generate.decisions(missing)
+        }).pipe(Effect.catch((error) => Effect.sync(() => void effectSeen.push(error)))),
+    })(host).pipe(Effect.scoped),
+  )
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "promise-plugin",
+      setup: async ({ experimental }) => {
+        const keep = (cause: unknown) => void promiseSeen.push(cause)
+        promiseSeen.push(await experimental.generate.decisions(request))
+        await experimental.generate.decisions(missing).catch(keep)
+        await experimental.generate.decisions({ ...request, questions: [] }).catch(keep)
+      },
+    })(host).pipe(Effect.scoped),
+  )
+
+  expect(effectSeen[0]).toEqual(answer)
+  expect(effectSeen[1]).toBeInstanceOf(ModelNotFound)
+  expect(promiseSeen[0]).toEqual(answer)
+  expect(promiseSeen[1]).toBeInstanceOf(ModelNotFound)
+  expect(promiseSeen[1]).toMatchObject({
+    modelId: "nope",
+    operation: "experimental.generate.decisions",
+    pluginId: "promise-plugin",
+  })
+  expect(String(promiseSeen[2])).toContain('["questions"]')
 })
 
 test("Plugin.define accepts exactly one of effect or setup", () => {

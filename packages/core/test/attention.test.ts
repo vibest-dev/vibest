@@ -5,6 +5,7 @@ import { Config } from "@vibest/core/config"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
@@ -32,6 +33,7 @@ const memory = () =>
     Layer.provide(Config.testLayer()),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
+    Layer.provide(harnessesLayer()),
     Layer.provide(testIdentityLayer),
     Layer.provideMerge(memorySqlite),
   )

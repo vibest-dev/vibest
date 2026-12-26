@@ -379,9 +379,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Archive session", "owner", {
         cli: {
           command: "archive",
-          brief: "End one or more sessions for good and remove their clean worktrees",
+          brief: "End one or more sessions for good and remove their worktrees",
           about:
-            "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
+            "End one or more sessions for good. Closes each terminal. Saves unsaved work in refs/vibest/<session id> for 90 days before removing the worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           args: ["sessionId"],
           repeat: "sessionId",
           fields: {

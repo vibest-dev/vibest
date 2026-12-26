@@ -182,11 +182,13 @@ notice that carries the failure, typed into the root session once.
 A subagent's first task is in its harness's launch arguments, multi-line and with shell characters as written: its
 execution is booked before its process is placed, the model is asked it once, and it completes. A runtime plugin sees that
 text as `launch.prompt` and the system prompt inside `launch.argv` (or the harness's env), not as paths inside a shell wrapper.
+agy is the exception: its first message is typed ([H11](harnesses.md#h11-agy-runs-on-herdr-core)).
 
 ## S55. A message says who it is from
 
 A session's system prompt names the session that started it and says a session's message is never the user's consent.
 A message from the user reaches a session as plain text; a message from another session arrives in an `<vibest-agent-message>`
 that names the sender by id (and, for a task with attached files, one `<attachment>` per file, outside `<message>`), and vibest's own notices in a `<vibest-message>`.
+For example, [a new link](sessions.md#s67-session-links) tells a running session whom it can now message.
 The envelope and the list of messages written to a file name the sender's environment only when it is another one than the
 receiver's; the header line a harness shows never does.

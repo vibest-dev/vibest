@@ -4,7 +4,8 @@ use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, Issue
 
 use crate::groups::{ProjectGroup, ProjectMember};
 use crate::model::{
-    AgentStatus, Session, Watched, failure, has_failed, is_busy, is_disconnected, millis, project_status, shown_status,
+    AgentStatus, Session, Watched, failure, has_failed, is_busy, is_disconnected, live_status, millis, project_status,
+    shown_status,
 };
 
 /// Issues read from the project merged with newer `issue.updated` events.
@@ -284,6 +285,11 @@ pub fn needs(session: &Session) -> Option<SessionNeeds> {
     }
 }
 
+/// Whether a session asks the person something, in its terminal or with an attention item. One that failed asks nothing.
+pub fn is_asking(session: &Session) -> bool {
+    session.session.needs == Some(Some(SessionNeeds::Answer)) || live_status(session) == AgentStatus::Blocked
+}
+
 /// What needs the person: a session, or an attention item for which no session waits.
 #[derive(Clone, Copy, Debug)]
 pub enum Needed<'a> {
@@ -367,7 +373,7 @@ pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[Open
         .flat_map(|group| group.sessions.iter().map(move |session| (session, group)));
     let agents = agents
         .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))
-        .filter(|(session, _)| !session.is_helper() || shown_status(session) == AgentStatus::Blocked)
+        .filter(|(session, _)| !session.is_helper() || is_asking(session))
         .filter(|(session, _)| !has_item(session) && !is_disconnected(state, session.environment_id()))
         .map(|(session, group)| Waiting::Agent { session, group });
     let mut all: Vec<Waiting> = asks.iter().copied().map(Waiting::Item).chain(agents).collect();
