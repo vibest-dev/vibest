@@ -22,12 +22,12 @@ use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
     TEXT_XS,
 };
-use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
 use crate::split::Moved;
-use crate::{MenuOf, PANES, close, opens, switch};
+use crate::{MenuOf, PANES, close, opens};
 
 /// A narrower pane combines its overflow controls.
 const SHORT_BAR: f32 = 300.0;
@@ -76,8 +76,9 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     if *before == shown {
         return false;
     }
-    for (strip, tab) in shown.iter().filter(|each| !before.contains(each)) {
-        tx.scroll_into_view_in(strip.as_str(), tab.as_str());
+    let new: Vec<_> = shown.iter().filter(|each| !before.contains(each)).collect();
+    for (strip, tab) in new {
+        show(app, strip, tab, tx);
     }
     app[&PANES].shown = shown;
     true
@@ -115,14 +116,9 @@ pub fn view(
     let on = selected(store, project, id).map(|(_, at)| at);
     let count = tabs.len();
     let has_start = store.start_in(project).is_some() && store.focused_row(project) == id;
-    let all = count + usize::from(has_start);
     // What is free beside the row is there for its tabs too.
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
-    let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
-    // Leave enough room to see a second tab beside the overflow button.
-    let switch_width = if all > 2 { 480.0 } else { 380.0 };
-    let has_words = wide >= switch_width && !is_beside;
     let stacked = wide < 225.;
     let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
     let bar = if stacked { bar.gap(0.) } else { bar };
@@ -132,12 +128,11 @@ pub fn view(
     let drawn = drawn.map(|(at, each)| tab(app, group, each, on == Some(at), &k));
     let drawn: Vec<Tab> = drawn.chain(start).collect();
     let places = Places::new(room, &drawn);
-    let strip = strip(app, &name, &places, drawn, count, &p)
-        .label("Tabs")
-        .min_w(if is_short { TAB_HEIGHT } else { 0.0 });
+    let (strip, unseen) = strip(app, &name, places, drawn, &p);
+    let strip = strip.label("Tabs").min_w(if is_short { TAB_HEIGHT } else { 0.0 });
     let [before, after] = match is_short {
-        true => [None, unseen(app, &name).combined_button("tabs-hidden", &k)],
-        false => unseen(app, &name).buttons("tabs", &k),
+        true => [None, unseen.combined_button("tabs-hidden", &k)],
+        false => unseen.buttons("tabs", &k),
     };
     let which = if is_short { MenuOf::Hidden } else { MenuOf::After };
     let before = before.map(|button| opens(app, project, MenuOf::Before, button, &k));
@@ -163,10 +158,7 @@ pub fn view(
         });
         back.key("back-to-starter")
     });
-    let switch = tab.and_then(|tab| match has_words {
-        true => switch(app, &tab.key(), &k),
-        false => small_switch(app, &tab.key(), &k),
-    });
+    let switch = tab.and_then(|tab| switch(app, &tab.key(), &k));
     let grip = spacer().key(free).h(TAB_HEIGHT).min_w(least);
     let grip = if divided {
         let moved = Moved {
@@ -187,7 +179,7 @@ pub fn view(
             crate::focus(app, tx);
         }
     };
-    let line = takes_between(bar, &name, &places, count, own, put)
+    let line = takes_between(bar, &name, count, own, put)
         .children(before)
         .child(strip)
         .children(after);
@@ -215,7 +207,9 @@ pub fn view(
     (line, SIZE_BAR)
 }
 
-pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+/// The button that shows the conversation of a session in place of its terminal, or the terminal again. Its icon and its
+/// name are of what a press leads to. None where there is no session.
+fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {
@@ -382,15 +376,21 @@ pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
 pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(group) = store.group() else { return vec![] };
-    let tabs = store.tabs(&group.key);
     let unseen = unseen(app, &strip_of(&group.key, store.focused_row(&group.key)));
+    // None is the tab of the start page.
+    let start = store.start_in(&group.key).map(|_| None);
+    let tabs: Vec<Option<&TabEntry>> = store.tabs(&group.key).iter().map(Some).chain(start).collect();
     let tabs = match of {
-        MenuOf::Before => [unseen.before(tabs), &[]],
-        MenuOf::After => [&[], unseen.after(tabs)],
-        MenuOf::Hidden => [unseen.before(tabs), unseen.after(tabs)],
-        _ => [store.away(&group.key), &[]],
+        MenuOf::Before => unseen.before(&tabs).to_vec(),
+        MenuOf::After => unseen.after(&tabs).to_vec(),
+        MenuOf::Hidden => [unseen.before(&tabs), unseen.after(&tabs)].concat(),
+        _ => store.away(&group.key).iter().map(Some).collect(),
     };
-    let rows = tabs.into_iter().flatten().map(|tab| {
+    let rows = tabs.into_iter().map(|tab| {
+        let Some(tab) = tab else {
+            let row = MenuItem::new("New session").key(format!("listed-{START}"));
+            return MenuEntry::item(row.lead(icon(&icons::PLUS, SIZE_ICON)).on_select(keep_in_view));
+        };
         let (project, key) = (group.key.clone(), tab.key());
         let app = app_of(store, group, &key);
         let row = MenuItem::new(tab.label())

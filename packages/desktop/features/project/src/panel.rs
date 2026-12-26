@@ -15,7 +15,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, themed, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
-use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview, places};
@@ -59,14 +59,17 @@ fn named(name: &str, id: &str) -> String {
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
     let project = store.group().map_or("", |group| group.key.as_str());
-    let mut shown = BTreeMap::new();
+    let (mut shown, mut new) = (BTreeMap::new(), vec![]);
     for (id, place) in &store.panel().layout.places {
         let tab = chosen(store, place);
         let selected = format!("{project}:{tab}");
         if app[&SHOWN].get(id) != Some(&selected) {
-            tx.scroll_into_view_in(named(STRIP, id), tab);
+            new.push((named(STRIP, id), tab));
         }
         shown.insert(id.clone(), selected);
+    }
+    for (strip, tab) in new {
+        show(app, &strip, &tab, tx);
     }
     if app[&SHOWN] == shown {
         return false;
@@ -121,8 +124,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .pinned()
         .then(|| square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p));
     let strip_key = named(STRIP, id);
-    let strip = strip(app, &strip_key, &placed, tabs, count, &p).label("Panel tabs");
-    let unseen = unseen(app, &strip_key);
+    let (strip, unseen) = strip(app, &strip_key, placed, tabs, &p);
+    let strip = strip.label("Panel tabs");
     let [before, after] = if combined {
         [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
@@ -201,7 +204,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     takes_between(
         bar,
         &strip_key,
-        &placed,
         count,
         |_, moved| matches!(moved, Moved::Tab(_)),
         move |app, moved, gap, _| {
@@ -374,8 +376,7 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
         close: None,
         is_on,
     };
-    let place = Places::new(TAB_HEIGHT, std::slice::from_ref(&square));
-    let square = place.tab(0, square, p);
+    let square = square.draw(TAB_HEIGHT, TAB_HEIGHT, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 
@@ -482,7 +483,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
                 None => app[&STORE].set_panel_mode(PanelMode::Chat),
             }
             // The page that is open already can be out of sight too.
-            tx.scroll_into_view_in(strip.as_str(), name.as_str());
+            show(app, &strip, &name, tx);
         })
     });
     rows.collect()
