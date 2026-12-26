@@ -8,7 +8,27 @@ import { open } from "./migration.ts"
 
 export * as Database from "./database.ts"
 
-export const SQL_NAMES = { transformQueryNames: Str.camelToSnake, transformResultNames: Str.snakeToCamel } as const
+const NAME_CACHE_MAX = 1024
+
+const memoizeName = (transform: (name: string) => string) => {
+  const cache = new Map<string, string>()
+
+  return (name: string): string => {
+    const cached = cache.get(name)
+
+    if (cached !== undefined) return cached
+    const converted = transform(name)
+
+    if (cache.size < NAME_CACHE_MAX) cache.set(name, converted)
+
+    return converted
+  }
+}
+
+export const SQL_NAMES = {
+  transformQueryNames: memoizeName(Str.camelToSnake),
+  transformResultNames: memoizeName(Str.snakeToCamel),
+} as const
 
 export const PRIVATE_FILE = 0o600
 
