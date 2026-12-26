@@ -122,7 +122,7 @@ export function MessageField({
             {
               color: theme.foreground,
               lineHeight: undefined,
-              minHeight: IOS && empty ? 1 : Math.min(height ?? 0, HIGHEST),
+              minHeight: empty ? 1 : Math.min(height ?? 0, HIGHEST),
             },
           ]}
           testID="message"
