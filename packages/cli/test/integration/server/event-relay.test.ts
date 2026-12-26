@@ -410,6 +410,40 @@ describe("the event stream with remote environments", () => {
   )
 
   it.effect(
+    "one session's events are not asked of an environment that has no conversations, and its error says so",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* makeStack(net)
+
+        const old = yield* fakeRemoteSocket({
+          generation: GENERATION,
+          version: "0.0.1",
+          events: true,
+          lacks: "experimental.session.message.list",
+        })
+
+        net.route("old-host", old.socket)
+
+        const { environment } = yield* a.cli(
+          a.raw["server.environment"]["environment.add"]({
+            payload: { name: machineName("old-box"), target: ssh("old-host") },
+          }),
+        )
+
+        const asked = (sessionId?: Session.Id) =>
+          withHeaders(a.raw["server.event"]["event.subscribe"]({ query: { sessionId } }), {
+            ...cliHeaders(),
+            [ENVIRONMENT_ID_HEADER]: environment.environmentId,
+          })
+
+        yield* asked()
+        const refused = yield* Effect.flip(asked(Session.Id.make(newSessionId())))
+        assert.strictEqual(refused._tag, "EnvironmentIncompatible")
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect(
     "an incompatible environment (no event.subscribe, then no generation) is listed as needs_upgrade with the advice",
     () =>
       Effect.gen(function* () {
