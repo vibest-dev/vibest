@@ -8,8 +8,6 @@ import { countsIn, countsOf, replacing } from "./patch.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
-const Failure = Schema.Struct({ type: Schema.optional(Schema.String), message: Schema.String })
-
 const Time = Schema.Struct({ created: Schema.Number, completed: Schema.optional(Schema.Number) })
 
 const Stored = Schema.Struct({
@@ -57,7 +55,6 @@ const Data = Schema.Struct({
   exit: Schema.optional(Schema.NullOr(Schema.Number)),
   output: Schema.optional(Schema.Struct({ output: Schema.String })),
   content: Schema.optional(Schema.Array(Block)),
-  error: Schema.optional(Failure),
 })
 
 type Data = typeof Data.Type
@@ -258,9 +255,6 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     const stored = (partsOf.get(row.id) ?? []).map((part) => Option.getOrElse(decodeBlock(part.data), () => UNREADABLE))
 
     ;[...stored, ...(data.content ?? [])].forEach((block, n) => add(ref, row.time, block, n))
-
-    if (data.error !== undefined && data.error.type !== "aborted")
-      transcript.add(ref, row.time, { type: "text", text: data.error.message })
   }
 
   for (const row of rows) {
