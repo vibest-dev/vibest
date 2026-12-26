@@ -28,7 +28,6 @@ const ROUTES = routes({
   "automation.resume": ["POST", "/api/automation/:automationId/resume"],
   "automation.runNow": ["POST", "/api/automation/:automationId/run-now"],
   "event.subscribe": ["GET", "/api/event"],
-  "experimental.session.requestList": ["GET", "/api/experimental/session/:sessionId/request"],
   "experimental.usage.list": ["GET", "/api/experimental/usage"],
   "harness.list": ["GET", "/api/harness"],
   "harness.models": ["GET", "/api/harness/:harness/model"],
