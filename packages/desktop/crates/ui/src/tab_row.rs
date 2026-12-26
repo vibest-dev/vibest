@@ -56,6 +56,13 @@ pub fn unseen(app: &App, key: &str) -> Unseen {
 impl Unseen {
     /// The place between the tabs that is nearest a point of the window: 0 before the first one.
     fn gap_at(&self, x: f32, tabs: usize, step: f32) -> usize {
+        // The bar extends past the scrolled strip at both ends.
+        if x < self.left {
+            return 0;
+        }
+        if x > self.left + self.width {
+            return tabs;
+        }
         let at = (x - self.left + self.offset) / step;
         (at.round().max(0.0) as usize).min(tabs)
     }
@@ -216,13 +223,14 @@ mod tests {
     fn a_tab_goes_where_it_is_dropped_between_two_others() {
         let row = Unseen {
             left: 200.0,
+            width: 150.0,
             offset: 50.0,
             ..Unseen::default()
         };
         // Three tabs of 100 points each, the first one half out of sight.
         assert_eq!(
-            [0.0, 190.0, 210.0, 290.0, 310.0, 900.0].map(|x| row.gap_at(x, 3, 100.0)),
-            [0, 0, 1, 1, 2, 3]
+            [0.0, 190.0, 210.0, 290.0, 310.0, 360.0, 900.0].map(|x| row.gap_at(x, 3, 100.0)),
+            [0, 0, 1, 1, 2, 3, 3]
         );
     }
 }

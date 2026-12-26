@@ -5,7 +5,7 @@
 
 use std::iter::once;
 
-use rune::{Cx, El, PointerPress, Tx, icon, row, spacer, text};
+use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
@@ -19,7 +19,7 @@ use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
 use vibest_ui::tab_row::{lists, scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
@@ -95,8 +95,16 @@ pub(crate) fn keep_in_view(app: &mut App) {
     }
 }
 
-/// Puts the tabs of a project and the buttons beside them into a bar this wide, which has these at its `ends`.
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, wide: f32, ends: Vec<El>) -> El {
+/// The tabs and controls, and how much height they take from the terminal.
+pub fn view(
+    app: &App,
+    cx: &mut Cx<App>,
+    group: &ProjectGroup,
+    id: &str,
+    bar: El,
+    wide: f32,
+    ends: Vec<El>,
+) -> (El, f32) {
     let store = &app[&STORE];
     let project = group.key.as_str();
     let name = strip_of(project, id);
@@ -117,16 +125,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
     let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
-    let has_words = wide >= 380.0 && !is_beside;
-    let (bar, least) = if wide < 225. {
-        (bar.gap(0.).pr(0.), if divided { 8. } else { 0. })
-    } else if is_short && !divided {
-        (bar, 0.)
-    } else {
-        (bar, DRAG_MIN_W)
-    };
+    // Leave enough room to see a second tab beside the overflow button.
+    let switch_width = if all > 2 { 480.0 } else { 380.0 };
+    let has_words = wide >= switch_width && !is_beside;
+    let stacked = wide < 225.;
+    let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
+    let bar = if stacked { bar.gap(0.) } else { bar };
     let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
-    let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
+    let (width, strip_width) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
     let start = has_start.then(|| start_tab(width, &k, &p));
     let strip = row()
@@ -134,7 +140,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
         .label("Tabs")
         .focus_group()
         .no_focus_follows()
-        .w(wide)
+        .w(strip_width)
         .shrink()
         .min_w(if is_short { TAB_HEIGHT } else { 0.0 })
         .h(TAB_HEIGHT)
@@ -146,7 +152,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
             tab(app, group, each, width, is_on, &k)
         }))
         .children(start)
-        .children(unseen(app, &name).line(step, wide, &p));
+        .children(unseen(app, &name).line(step, strip_width, &p));
     let strip = scrolls(strip, &name, count, step, chosen);
     let [before, after] = match is_short {
         true => [None, unseen(app, &name).combined_button("tabs-hidden", &k)],
@@ -200,16 +206,32 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
             crate::focus(app, tx);
         }
     };
-    takes_between(bar, &name, count, step, own, put)
+    let line = takes_between(bar, &name, count, step, own, put)
         .children(before)
         .child(strip)
-        .children(after)
+        .children(after);
+    if stacked {
+        let line = line.children(away).child(grip);
+        let buttons: Vec<_> = once(add).chain(switch).chain(ends).chain(back).collect();
+        let across = (wide / HIT_BOX).floor().max(1.) as usize;
+        let height = buttons.len().div_ceil(across) as f32 * HIT_BOX;
+        let tools = row()
+            .w_full()
+            .h(height)
+            .center()
+            .flex_wrap()
+            .children(buttons.into_iter().map(|button| button.w(HIT_BOX)));
+        let above = BAR_HEIGHT + height;
+        return (col().w_full().h(above).child(line).child(tools), above);
+    }
+    let line = line
         .child(add)
         .children(away)
         .child(grip)
         .children(back)
         .children(switch)
-        .children(ends)
+        .children(ends);
+    (line, BAR_HEIGHT)
 }
 
 pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {

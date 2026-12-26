@@ -1,5 +1,5 @@
 {
-  "fixture": "../state/fixtures/machines.json",
+  "fixture": "crates/state/fixtures/split.json",
   "answers": {
     "terminal.run": {
       "afterMs": 500,
@@ -33,10 +33,20 @@
     {
       "t": 1.1,
       "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
     },
     {
       "t": 1.6,
+      "type": "tap",
+      "key": "tab-menu-put-away"
+    },
+    {
+      "t": 2.1,
+      "type": "secondary-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 2.6,
       "type": "tap",
       "key": "tab-menu-open-right"
     }
