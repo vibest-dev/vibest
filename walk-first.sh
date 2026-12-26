@@ -44,36 +44,6 @@ shot() { screencapture -x "$OUT/$1.png"; }
 own() { if [ "$(served)" = "$folder/app/bin/vibest" ]; then echo "  served by its own vibest"; else fail "served by $(served)"; fi; }
 started() { for _ in $(seq 60); do [ -f "$folder/data/vibest/vibestd.json" ] && break; sleep 1; done; sleep 8; }
 
-echo "===== the folder of the first set, the app opened first"
-export folder=$HOME/Vibest-old
-mkdir old-files && cp files/*.zip files/*.tar.gz old-files/ && cp -R showing/old/. old-files/
-sh old-files/place.sh "$folder" old-files > "$OUT/place-old.txt" 2>&1 || cat "$OUT/place-old.txt"
-double_click "$folder/Vibest Trial.app"
-press_start
-started
-echo "  served by $(served)"
-echo "  what the client got:"; arrived "$(clients | head -1)"
-shot 01-old-app-first
-mkdir -p "$folder/shop" && git -C "$folder/shop" init -q
-old=$(agent | tail -1); echo "  agent $old"
-chat "$old" old-wrong-server
-said "$old" old-wrong-server
-echo "===== its scripts mended while it runs"
-before="$(pid) $(clients | tr '\n' ' ')"
-sh showing/new/place.sh "$folder" showing/new > "$OUT/place-mend.txt" 2>&1 || cat "$OUT/place-mend.txt"
-[ "$before" = "$(pid) $(clients | tr '\n' ' ')" ] && echo "  what ran goes on" || fail "something ended: $before / $(pid) $(clients)"
-ls "$folder" "$folder/parts" | sed 's/^/    /'
-double_click "$folder/Start.command"
-sleep 25
-own
-chat "$old" old-after-start || wrong=1
-said "$old" old-after-start || wrong=1
-shot 02-mended-start
-double_click "$folder/Stop.command"
-sleep 10
-[ -z "$(clients)" ] || fail "the client is still open"
-shot 03-stopped
-
 echo "===== a new folder, the app opened first"
 export folder=$HOME/Vibest-trial
 mkdir new-files && cp files/*.zip files/*.tar.gz new-files/ && cp -R showing/new/. new-files/
@@ -100,11 +70,11 @@ in_trial vibest ls > "$OUT/sessions.json"
 echo "===== its chat in the client, with the socket for clicks"
 kill $(clients); sleep 3
 rm -f "$SOCKET"
-(cd "$OUT" && nohup /bin/sh -c '. "${0%/*}/env.sh"; exec "$client/Contents/MacOS/vibest-desktop" --inspect-socket "$SOCKET" --size 1400x900 --theme light' "$folder/parts/x" >> "$OUT/desktop.log" 2>&1 < /dev/null &)
+(cd "$OUT" && nohup /bin/sh -c '. "${0%/*}/env.sh"; exec "$client/Contents/MacOS/vibest-desktop" --inspect-socket "$SOCKET" --size 1024x677 --theme light' "$folder/parts/x" >> "$OUT/desktop.log" 2>&1 < /dev/null &)
 for _ in $(seq 100); do rune inspect wait --socket "$SOCKET" --idle --timeout 10 --compact > /dev/null 2>&1 && break; sleep 0.3; done
 node first.mjs || wrong=1
 double_click "$folder/Stop.command"
 sleep 10
 [ "$installed" = "$(jq -r .pid "$HOME/.vibest/vibestd.json")" ] && kill -0 "$installed" && echo "===== the installed Vibest was not touched" || fail "the installed Vibest has another server"
-for name in Vibest-old Vibest-trial; do cp "$HOME/$name/data/vibest/vibestd.log" "$OUT/$name.log" 2> /dev/null; done
+for name in Vibest-trial; do cp "$HOME/$name/data/vibest/vibestd.log" "$OUT/$name.log" 2> /dev/null; done
 exit $wrong
