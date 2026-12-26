@@ -22,8 +22,8 @@ use crate::parts::{
 };
 use crate::split::shade;
 use crate::style::{
-    CARD_INSET_X, CODE, INLINE_GAP, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM, TEXT_BASE_SEMIBOLD,
-    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_INSET_X, CODE, INLINE_GAP, INPUT_HEIGHT, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
+    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -280,7 +280,7 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             vec![checkbox(on, "Viewed"), checkbox(!on, "Hide whitespace")],
         ),
         group("One of two", &k, vec![segmented(view, &k)]),
-        group("Select", &k, vec![select.build(&for_list(&k), over)]),
+        group("Select", &k, vec![select.build(&for_list(&k), over).h(INPUT_HEIGHT)]),
     ])
 }
 
