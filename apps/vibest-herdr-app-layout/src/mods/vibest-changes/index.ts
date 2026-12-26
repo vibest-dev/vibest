@@ -24,7 +24,7 @@ import { branchTask } from "@vibest/state/start"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, notify, readTextFile, settings, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
 import { ASKED, Errands } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
@@ -37,7 +37,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { commitRefusal } from "./commit.ts"
-import { listRoom } from "./list-room.ts"
+import { ListFold, listRoom } from "./list-room.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -77,8 +77,7 @@ export default class Changes extends View {
   target: Target | null = null
   picks = new Map<string, string>()
   pickerOpen = false
-  width = 0
-  tight = false
+  fold = new ListFold()
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
   lists: RepositoryBranches[] = []
   shown: Shown | null = null
@@ -536,16 +535,10 @@ export default class Changes extends View {
     const known = this.history && this.history.project === place?.project ? [...owners, ...this.history.owners] : owners
     const options = this.lists.flatMap((list) => repositoryOptions(list, known))
 
-    const list = listRoom(this.width)
-    const tight = list.tight && this.groups.length > 0
-
-    if (tight && !this.tight) updatePanel({ changesListHidden: true })
-    this.tight = tight
-
     return changesView(themeColors(), {
-      list,
+      list: listRoom(this.fold.width),
       resize: (width, cx) => {
-        this.width = width / Number(settings().zoom ?? 1)
+        this.fold.resize(width)
         cx.notify()
       },
       hasProject: this.target !== null,
@@ -556,7 +549,7 @@ export default class Changes extends View {
       open: this.open,
       diff: this.diff,
       folded: this.folded,
-      listShown: readPanel().changesListHidden !== true,
+      listShown: this.fold.shown(readPanel().changesListHidden !== true),
       toCommit: filesToCommit(this.groups),
       message: this.message,
       committing: this.committing,
@@ -579,7 +572,7 @@ export default class Changes extends View {
         cx.notify()
       },
       showList: (listShown, cx) => {
-        updatePanel({ changesListHidden: !listShown })
+        this.fold.show(listShown, (shown) => updatePanel({ changesListHidden: !shown }))
         cx.notify()
       },
       refresh: (cx) => {

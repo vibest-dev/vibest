@@ -23,7 +23,7 @@ import {
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
+import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
 
@@ -71,7 +71,7 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, AgentQuestions } from "./agent-questions.ts"
+import { agentDetail, AgentQuestions, scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
@@ -580,19 +580,10 @@ export default class Hub extends View {
       .when(asker !== null, (el) => el.child(asker!))
       .child(this.part(t, "Your answer", answer))
 
-    const scroll = "attention-detail-" + key
-
-    const body = v_flex()
-      .relative()
-      .flex_1()
-      .min_h(0)
-      .child(v_flex().id(scroll).size_full().overflow_y_scroll().child(content))
-      .child(Scrollbar.vertical(scroll).mode("always").absolute().inset_0())
-
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
       .gap(SECTION_GAP)
-      .child(body)
+      .child(scrolledDetail("attention-detail-" + key, content))
       .when(closed, (el) =>
         el.child(
           div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),
