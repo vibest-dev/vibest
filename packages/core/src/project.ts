@@ -141,23 +141,48 @@ export const layer = Layer.effect(
 
     const search = Effect.fn("Project.search")(function* (scope: ProjectScope, input: typeof ProjectSearchInput.Type) {
       const q = input.query.toLowerCase()
+      const kinds = input.kind ? [input.kind] : KINDS
+
+      const listings = yield* Effect.forEach(
+        kinds,
+        (kind) =>
+          fs
+            .readDirectory(dir(scope, kind), { recursive: true })
+            .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => [])),
+        { concurrency: kinds.length },
+      )
+
       const hits: string[] = []
 
-      for (const kind of input.kind ? [input.kind] : KINDS) {
-        const names = yield* fs
-          .readDirectory(dir(scope, kind), { recursive: true })
-          .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+      for (let k = 0; k < kinds.length && hits.length < SEARCH_HITS; k++) {
+        const kind = kinds[k]!
+        const baseDir = dir(scope, kind)
+        const files = listings[k]!.filter((n) => EXTENSIONS.some((e) => n.endsWith(e))).sort()
 
-        for (const name of names.filter((n) => EXTENSIONS.some((e) => n.endsWith(e))).sort()) {
-          const content = yield* fs
-            .readFileString(path.join(dir(scope, kind), name))
-            .pipe(Effect.orElseSucceed(() => ""))
+        for (let offset = 0; offset < files.length && hits.length < SEARCH_HITS; offset += 16) {
+          const batch = files.slice(offset, offset + 16)
 
-          const rel = name.split(path.sep).join("/")
-          content.split("\n").forEach((l, i) => {
-            if (hits.length < SEARCH_HITS && l.toLowerCase().includes(q))
-              hits.push(`${kind}/${rel}:${i + 1}: ${Text.cut(l.trim(), 200, "")}`)
-          })
+          const contents = yield* Effect.forEach(
+            batch,
+            (name) => fs.readFileString(path.join(baseDir, name)).pipe(Effect.orElseSucceed(() => "")),
+            { concurrency: 16 },
+          )
+
+          for (let i = 0; i < batch.length && hits.length < SEARCH_HITS; i++) {
+            const content = contents[i]!
+
+            if (q !== "" && !content.toLowerCase().includes(q)) continue
+            const rel = path.sep === "/" ? batch[i]! : batch[i]!.split(path.sep).join("/")
+            const lines = content.split("\n")
+
+            for (let lineIdx = 0; lineIdx < lines.length && hits.length < SEARCH_HITS; lineIdx++) {
+              const line = lines[lineIdx]!
+
+              if (q === "" || line.toLowerCase().includes(q)) {
+                hits.push(`${kind}/${rel}:${lineIdx + 1}: ${Text.cut(line.trim(), 200, "")}`)
+              }
+            }
+          }
         }
       }
 

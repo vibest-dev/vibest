@@ -56,8 +56,7 @@ export const layer = Layer.effect(
         const target = path.resolve(directory, file)
 
         if (path.isAbsolute(file) || !inside(directory, target)) return yield* escapes(file)
-        const root = yield* real(directory, file)
-        const resolved = yield* real(target, file)
+        const [root, resolved] = yield* Effect.all([real(directory, file), real(target, file)], { concurrency: 2 })
 
         if (!inside(root, resolved)) return yield* escapes(file)
         const info = yield* fs.stat(resolved).pipe(Effect.orDie)
@@ -73,36 +72,121 @@ export const layer = Layer.effect(
       find: Effect.fn("Files.find")(function* (directory, input, page) {
         const query = input.query?.toLowerCase() ?? ""
         const after = page.after === undefined ? undefined : String(page.after[0])
-        const root = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
-        const names = yield* fs
-          .readDirectory(directory, { recursive: true })
-          .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+        const [root, rootLstat, names] = yield* Effect.all(
+          [
+            fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory)),
+            fs.lstat(directory).pipe(Effect.option),
+            fs
+              .readDirectory(directory, { recursive: true })
+              .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => [])),
+          ],
+          { concurrency: 3 },
+        )
 
-        const candidates = names
-          .map((name) => name.split(path.sep).join("/"))
-          .filter((name) => name.toLowerCase().includes(query) && (after === undefined || name > after))
-          .toSorted()
+        const hasLstat = Option.isSome(rootLstat)
 
-        const found: Array<FilesSchema.Entry> = []
+        const candidates: Array<string> = []
 
-        for (const name of candidates) {
-          if (found.length > page.limit) break
-          const resolved = yield* fs.realPath(path.join(directory, name)).pipe(Effect.option)
+        for (const raw of names) {
+          const name = path.sep === "/" ? raw : raw.split(path.sep).join("/")
 
-          if (Option.isNone(resolved) || !inside(root, resolved.value)) continue
-          const info = yield* fs.stat(resolved.value).pipe(Effect.option)
+          if ((query === "" || name.toLowerCase().includes(query)) && (after === undefined || name > after)) {
+            candidates.push(name)
+          }
+        }
 
-          if (Option.isNone(info)) continue
-          const type = ENTRY_TYPES[info.value.type]
+        candidates.sort()
 
-          if (type === undefined || (input.type !== undefined && input.type !== type)) continue
-          found.push({
-            path: name,
-            type,
-            size: Number(info.value.size),
-            modifiedAt: Option.getOrUndefined(info.value.mtime)?.getTime() ?? 0,
+        const parentCache = new Map<string, string | undefined>([["", root]])
+
+        const resolveParent = (relDir: string): Effect.Effect<string | undefined> => {
+          if (parentCache.has(relDir)) return Effect.succeed(parentCache.get(relDir))
+
+          return fs.realPath(path.join(directory, relDir)).pipe(
+            Effect.map((resolved) => (inside(root, resolved) ? resolved : undefined)),
+            Effect.orElseSucceed(() => undefined),
+            Effect.tap((resolved) => Effect.sync(() => void parentCache.set(relDir, resolved))),
+          )
+        }
+
+        const inspect = (name: string): Effect.Effect<FilesSchema.Entry | undefined> =>
+          Effect.gen(function* () {
+            const slash = name.lastIndexOf("/")
+            const relDir = slash === -1 ? "" : name.slice(0, slash)
+            const base = slash === -1 ? name : name.slice(slash + 1)
+            const parentReal = yield* resolveParent(relDir)
+
+            if (parentReal === undefined) return undefined
+            const full = path.join(parentReal, base)
+            let info: FileSystem.File.Info
+
+            if (hasLstat) {
+              const linfo = yield* fs.lstat(full).pipe(Effect.option)
+
+              if (Option.isNone(linfo)) return undefined
+
+              if (linfo.value.type === "SymbolicLink") {
+                const resolved = yield* fs.realPath(path.join(directory, name)).pipe(Effect.option)
+
+                if (Option.isNone(resolved) || !inside(root, resolved.value)) return undefined
+                const targetInfo = yield* fs.stat(resolved.value).pipe(Effect.option)
+
+                if (Option.isNone(targetInfo)) return undefined
+                info = targetInfo.value
+              } else {
+                if (!inside(root, full)) return undefined
+                info = linfo.value
+              }
+            } else {
+              const resolved = yield* fs.realPath(path.join(directory, name)).pipe(Effect.option)
+
+              if (Option.isNone(resolved) || !inside(root, resolved.value)) return undefined
+              const targetInfo = yield* fs.stat(resolved.value).pipe(Effect.option)
+
+              if (Option.isNone(targetInfo)) return undefined
+              info = targetInfo.value
+            }
+
+            const type = ENTRY_TYPES[info.type]
+
+            if (type === undefined || (input.type !== undefined && input.type !== type)) return undefined
+
+            return {
+              path: name,
+              type,
+              size: Number(info.size),
+              modifiedAt: Option.getOrUndefined(info.mtime)?.getTime() ?? 0,
+            }
           })
+
+        const needed = page.limit + 1
+        const found: Array<FilesSchema.Entry> = []
+        const batchSize = Math.max(needed, 16)
+
+        for (let offset = 0; offset < candidates.length && found.length < needed; offset += batchSize) {
+          const batch = candidates.slice(offset, offset + batchSize)
+          const missingParents = new Set<string>()
+
+          for (const name of batch) {
+            const slash = name.lastIndexOf("/")
+            const relDir = slash === -1 ? "" : name.slice(0, slash)
+
+            if (!parentCache.has(relDir)) missingParents.add(relDir)
+          }
+
+          if (missingParents.size > 0) {
+            yield* Effect.forEach(missingParents, resolveParent, { concurrency: 16, discard: true })
+          }
+
+          const inspected = yield* Effect.forEach(batch, inspect, { concurrency: 16 })
+
+          for (const entry of inspected) {
+            if (entry === undefined) continue
+            found.push(entry)
+
+            if (found.length >= needed) break
+          }
         }
 
         return pageOf(found, page.limit, (entry) => [entry.path])
