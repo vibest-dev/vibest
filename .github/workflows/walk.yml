@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        walk: [steps, walk]
+        walk: [files]
     env:
       ZIG_VERSION: 0.16.0
     steps:
