@@ -30,7 +30,7 @@ use crate::progress::{self, Todo};
 use crate::request;
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
-use crate::turns::{Item, Turn, turns};
+use crate::turns::{Item, Sender, Turn, turns};
 
 /// The widest a line of text gets.
 const COLUMN: f32 = 760.0;
@@ -80,6 +80,8 @@ pub struct Page {
     near: Range<usize>,
     /// The lines the person opened.
     pub open: HashSet<String>,
+    /// The one they opened last, until what it opened to was brought into sight.
+    opened: Option<String>,
     /// What the opened steps show, by the part it is read from.
     pub shown: HashMap<String, Shown>,
     /// The parts of the steps that asked the person something: they are read for the answer.
@@ -119,7 +121,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         app[&CHATS].seen = Some(version);
         let shown: Vec<String> = app[&STORE].shown_chats().map(String::from).collect();
         for pane in &shown {
-            is_new |= follow(app, pane) | request::follow(app, pane, tx);
+            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx);
         }
         let_go(app, &shown);
     }
@@ -176,6 +178,16 @@ fn follow(app: &mut App, pane: &str) -> bool {
     is_new | has_part | show_pictures(app, pane)
 }
 
+/// Brings what the person just opened into sight, once it is there: at the lower end only the line's head would be.
+fn show_opened(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
+    let opened = app[&CHATS].pages.get_mut(pane).and_then(Page::take_opened);
+    let is_new = opened.is_some();
+    if let Some(line) = opened {
+        tx.scroll_into_view_in(list_key(pane), line);
+    }
+    is_new
+}
+
 /// Reads the pictures about those in sight; true when one is there now.
 fn show_pictures(app: &mut App, pane: &str) -> bool {
     let Some(mut page) = app[&CHATS].pages.remove(pane) else {
@@ -227,6 +239,18 @@ impl Page {
         self.rows.extend(now);
         self.has_new |= self.is_away && last(&self.rows) != was_last;
         is_new
+    }
+
+    /// The line that was opened, once there is what it opened to. One that others fold into has nothing of its own.
+    fn take_opened(&mut self) -> Option<String> {
+        let opened = self.opened.as_ref()?;
+        let row = self.rows.iter().find(|row| row.key == *opened)?;
+        let is_there = match &row.line {
+            Line::Item(Item::Step(step)) => self.shown.get(&step.part).is_some_and(Shown::is_read),
+            Line::Item(Item::Message(message)) => matches!(message.from, Sender::System(_)),
+            _ => false,
+        };
+        self.opened.take_if(|_| is_there)
     }
 
     /// Whether the agent works and nothing came after this line: what it thinks there goes on.
@@ -387,9 +411,8 @@ fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -
 /// Opens or folds a line, whose head stays where it is.
 pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
     let page = page_of(app, pane);
-    if !page.open.remove(key) {
-        page.open.insert(key.into());
-    }
+    page.opened = (!page.open.remove(key)).then(|| key.into());
+    page.open.extend(page.opened.clone());
     page.laid = None;
     app[&CHATS].seen = None;
     tx.keep_on_screen(head_key(key));

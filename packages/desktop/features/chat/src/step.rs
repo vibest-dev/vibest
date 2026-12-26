@@ -4,7 +4,6 @@
 //! A step of the agent: one line with what it did, how long it took and what came of it. A question, a plan and a list of
 //! to-dos open to what they say.
 
-use std::iter::once;
 use std::sync::Arc;
 
 use rune::{El, Icon, col, row, text};
@@ -25,8 +24,8 @@ use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_T
 use vibest_ui::theme::Palette;
 
 use crate::conversation::head_key;
-use crate::line::{Drawing, SOURCE, Strip};
-use crate::turns::{Step, StepState};
+use crate::line::{self, Drawing, SOURCE, Strip, markdown};
+use crate::turns::{PLAN, Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
@@ -38,11 +37,20 @@ const WORTH_SAYING: i64 = 1000;
 /// What an opened line shows.
 #[derive(Default)]
 pub struct Shown {
-    /// The part it was made of; None while that is read for the first time.
+    /// The part it was made of.
     from: Option<Arc<Part>>,
-    said: AnsiLog,
+    /// None while that is read for the first time.
+    said: Option<Said>,
     /// What the person chose, where it asked them.
     pub answer: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Said {
+    /// Each question, and below it what the person chose. Its choices, where the harness does not say what that was.
+    Asked(Vec<(String, String)>),
+    Plan(String),
+    Words(String),
 }
 
 impl Shown {
@@ -50,28 +58,57 @@ impl Shown {
     pub fn take(&mut self, part: &Arc<Part>) -> bool {
         let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            let whole = serde_json::to_value(&**part).unwrap_or_default();
-            (self.said, self.answer) = (AnsiLog::parse(&said(&whole)), answer_of(&whole));
+            self.read(&serde_json::to_value(&**part).unwrap_or_default());
             self.from = Some(part.clone());
         }
         is_new
     }
+
+    fn read(&mut self, part: &Value) {
+        let questions = questions(part);
+        let answers: Vec<&str> = questions.iter().filter_map(|asked| asked.answer.as_deref()).collect();
+        self.answer = (!answers.is_empty()).then(|| answers.join(", "));
+        self.said = Some(said(part, questions));
+    }
+
+    pub fn is_read(&self) -> bool {
+        self.said.is_some()
+    }
 }
 
-/// What a step says, as vibestd sent it. A question without its answer: what is asked.
-fn said(part: &Value) -> String {
+struct Question {
+    words: String,
+    choices: String,
+    answer: Option<String>,
+}
+
+/// What a step says to the person, and not what its harness wrote for the model about it.
+fn said(part: &Value, questions: Vec<Question>) -> Said {
     let output = match &part["errorText"] {
         Value::Null => words_of(&part["output"]),
         why => words_of(why),
     };
-    match output.is_empty() {
-        true => questions(&part["input"]),
-        false => output,
+    let title = part["callProviderMetadata"]["vibest"]["title"].as_str();
+    if !questions.is_empty() {
+        let asked = questions.into_iter().map(|asked| {
+            let below = match asked.answer {
+                Some(answer) => answer,
+                None if output.is_empty() => asked.choices,
+                None => "Not answered".into(),
+            };
+            (asked.words, below)
+        });
+        return Said::Asked(asked.collect());
+    }
+    match part["input"]["plan"].as_str() {
+        Some(plan) => Said::Plan(plan.into()),
+        None if title.is_some_and(|title| title.starts_with(PLAN)) => Said::Plan(output),
+        None => Said::Words(output),
     }
 }
 
-/// The questions a harness was given to ask, each with its choices under it.
-fn questions(input: &Value) -> String {
+/// The questions a harness was given to ask, each with its choices and what the person chose.
+fn questions(part: &Value) -> Vec<Question> {
     let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
     let said = |value: &Value| {
         let words = ["question", "prompt", "label"]
@@ -79,30 +116,31 @@ fn questions(input: &Value) -> String {
             .find_map(|key| value[*key].as_str());
         words.or(value.as_str()).unwrap_or_default().to_owned()
     };
-    let lines = list(&input["questions"]).into_iter().flat_map(|question| {
-        let choices = list(&question["options"]).into_iter();
-        once(said(&question)).chain(choices.map(move |choice| format!("• {}", said(&choice))))
+    let output = part["output"].as_str().unwrap_or_default();
+    let questions = list(&part["input"]["questions"]).into_iter().enumerate();
+    let questions = questions.map(|(at, question)| {
+        let words = said(&question);
+        let choices = list(&question["options"]);
+        let choices: Vec<String> = choices.iter().map(|choice| format!("• {}", said(choice))).collect();
+        Question {
+            answer: answer_of(output, at, &words),
+            choices: choices.join("\n"),
+            words,
+        }
     });
-    lines.collect::<Vec<_>>().join("\n")
+    questions.collect()
 }
 
 /// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode, Grok Build) or in a line
-/// `A1: Here` (Antigravity). The answers to several questions stand after each other.
-fn answer_of(part: &Value) -> Option<String> {
-    let output = part["output"].as_str()?;
-    let questions = part["input"]["questions"].as_array()?;
-    let answers = questions.iter().enumerate().filter_map(|(at, question)| {
-        let asked = format!("\"{}\"=\"", question["question"].as_str()?);
-        let line = format!("A{}: ", at + 1);
-        let answer = match output.split_once(&asked) {
-            Some((_, rest)) => rest.split('"').next(),
-            None => output.lines().find_map(|text| text.trim_start().strip_prefix(&line)),
-        };
-        let answer = answer?.split_whitespace().collect::<Vec<_>>().join(" ");
-        (!matches!(answer.as_str(), "" | "Unanswered" | "User Skipped")).then_some(answer)
-    });
-    let answers = answers.collect::<Vec<_>>().join(", ");
-    (!answers.is_empty()).then_some(answers)
+/// `A1: Here` (Antigravity).
+fn answer_of(output: &str, at: usize, question: &str) -> Option<String> {
+    let line = format!("A{}: ", at + 1);
+    let answer = match output.split_once(&format!("\"{question}\"=\"")) {
+        Some((_, rest)) => rest.split('"').next(),
+        None => output.lines().find_map(|text| text.trim_start().strip_prefix(&line)),
+    };
+    let answer = answer?.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!matches!(answer.as_str(), "" | "Unanswered" | "User Skipped")).then_some(answer)
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -215,12 +253,25 @@ impl Drawing<'_> {
     }
 
     /// What an opened line shows, once it is read.
-    fn shown(&self, part: &str) -> El {
-        match self.page.shown.get(part) {
-            None | Some(Shown { from: None, .. }) => col(),
-            Some(Shown { said, .. }) if said.is_empty() => self.below(text("No output").font(META).color(self.p.muted)),
-            Some(Shown { said, .. }) => output(part, said, self.k),
-        }
+    fn shown(&self, part: &str) -> Option<El> {
+        let p = self.p;
+        let said = self.page.shown.get(part)?.said.as_ref()?;
+        Some(match said {
+            Said::Asked(questions) => {
+                let questions = questions.iter().map(|(question, below)| {
+                    let below = (!below.is_empty()).then(|| line::words(below).color(p.foreground));
+                    let question = line::words(question).color(p.muted);
+                    col().w_full().child(question).children(below)
+                });
+                col().w_full().gap(INLINE_GAP).children(questions)
+            }
+            Said::Plan(plan) => {
+                let key = format!("opened-{part}");
+                markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k)
+            }
+            Said::Words(words) if words.is_empty() => text("No output").font(META).color(p.muted),
+            Said::Words(words) => line::words(words).color(p.foreground),
+        })
     }
 
     /// An agent it started: a card that is as alive as the agent.
@@ -263,7 +314,7 @@ impl Drawing<'_> {
     }
 }
 
-/// What a step says or a request is about, in a frame.
+/// What a request is about, in a frame.
 pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let said = AnsiLogView::new(said)
@@ -294,26 +345,45 @@ mod tests {
 
     use super::*;
 
+    fn shown(part: &Value) -> Shown {
+        let mut shown = Shown::default();
+        shown.read(part);
+        shown
+    }
+
     #[test]
     fn a_question_without_an_answer_shows_what_is_asked() {
-        let asked = |options: Value| {
+        let asked = |options: Value, output: &str| {
             let asked = json!({ "question": "Where should it show?", "options": options });
-            questions(&json!({ "questions": [asked] }))
+            shown(&json!({ "input": { "questions": [asked] }, "output": output })).said
         };
-        let shown = "Where should it show?\n• In the cart\n• At the checkout";
-        assert_eq!(asked(json!(["In the cart", "At the checkout"])), shown);
+        let below = |words: &str| Some(Said::Asked(vec![("Where should it show?".into(), words.into())]));
+        let choices = below("• In the cart\n• At the checkout");
+        assert_eq!(asked(json!(["In the cart", "At the checkout"]), ""), choices);
+        let labels = json!([{ "label": "In the cart" }, { "label": "At the checkout" }]);
+        assert_eq!(asked(labels, ""), choices);
+        assert_eq!(asked(json!(["In the cart"]), "A1: User Skipped"), below("Not answered"));
+    }
+
+    #[test]
+    fn a_plan_shows_itself_and_other_words_stay_as_they_are() {
+        let plan = |title: &str, input: Value| {
+            let facts = json!({ "vibest": { "title": title } });
+            shown(&json!({ "input": input, "output": "1. Wait", "callProviderMetadata": facts })).said
+        };
         assert_eq!(
-            asked(json!([{ "label": "In the cart" }, { "label": "At the checkout" }])),
-            shown
+            plan("Plan", json!({ "plan": "# Wait" })),
+            Some(Said::Plan("# Wait".into()))
         );
-        assert_eq!(questions(&Value::Null), "");
+        assert_eq!(plan("Plan", json!({})), Some(Said::Plan("1. Wait".into())));
+        assert_eq!(plan("To-dos · 2 of 3", json!({})), Some(Said::Words("1. Wait".into())));
     }
 
     #[test]
     fn an_answer_is_what_the_person_chose() {
         let answer = |output: &str| {
             let questions = [json!({ "question": "Where?" }), json!({ "question": "Which day?" })];
-            answer_of(&json!({ "input": { "questions": questions }, "output": output }))
+            shown(&json!({ "input": { "questions": questions }, "output": output })).answer
         };
         let said = |answers: &str| format!("User has answered your questions: {answers}. You can now continue.");
         let both = Some("At the checkout, Friday, Monday".to_owned());
@@ -332,7 +402,7 @@ mod tests {
         );
         assert_eq!(answer(""), None, "a harness that does not say it");
         assert_eq!(
-            answer_of(&json!({ "input": { "command": "ls" }, "output": "A1: no" })),
+            shown(&json!({ "input": { "command": "ls" }, "output": "A1: no" })).answer,
             None
         );
     }

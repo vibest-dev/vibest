@@ -15,7 +15,7 @@ use vibest_state::model::millis;
 
 /// What vibestd calls the steps that are for the person, in every harness.
 const QUESTION: &str = "Question";
-const PLAN: &str = "Plan";
+pub const PLAN: &str = "Plan";
 pub const TODOS: &str = "To-dos";
 
 /// What follows from one message, or from several that went in together.

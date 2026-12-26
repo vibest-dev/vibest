@@ -221,6 +221,7 @@ fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
     let question = step("a6", "other", "Question", (350, 4));
+    let plan = step("a8", "other", "Plan", (346, 1));
     let todos = step("a7", "other", "To-dos · Cover a wait of zero · 2 of 3", (345, 0));
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
@@ -238,6 +239,7 @@ fn steps(app: &mut App) {
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
                 question,
+                plan,
                 todos,
                 says("Fixed."),
             ])
@@ -247,14 +249,20 @@ fn steps(app: &mut App) {
         (step["input"], step["output"]) = (input, json!(output));
         step
     };
-    let asked = json!({ "question": "How long should it wait?", "options": ["Two seconds", "Five seconds"] });
+    let asked = [
+        json!({ "question": "How long should it wait?" }),
+        json!({ "question": "Should it say so?" }),
+    ];
+    let chosen = r#"User has answered your questions: "How long should it wait?"="Two seconds". You can now continue."#;
+    let steps = "# Wait in milliseconds\n\n1. Change `wait()` in **retry.ts**\n2. Cover a wait of zero";
     let list = "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request";
     let parts = json!({
-        "a6": whole(question.clone(), json!({ "questions": [asked] }), ""),
+        "a6": whole(question.clone(), json!({ "questions": asked }), chosen),
+        "a8": whole(plan.clone(), json!({ "plan": steps }), "User has approved your plan."),
         "a7": whole(todos.clone(), json!({}), list),
     });
     let turns = json!([turn(1, 400, Some(340), json!("completed"))]);
-    let open = ["turn-1/worked", "a6", "a7"];
+    let open = ["turn-1/worked", "a6", "a7", "a8"];
     play(app, &chat(messages, turns), AgentStatus::Idle, &open, parts);
 }
 

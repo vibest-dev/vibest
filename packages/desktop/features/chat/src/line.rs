@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, El, Icon, ScrollSpec, TextStyle, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
@@ -35,6 +35,8 @@ pub const SOURCE: TextStyle = CODE.lh(20.0);
 const STRIP: f32 = 28.0;
 /// How far what belongs to a line stands under it.
 pub const INSIDE: f32 = 22.0;
+/// The most room that takes before it scrolls, so that it fits under its line in a window.
+const OPENED_MAX: f32 = 320.0;
 /// The person's message takes at most this part of the column.
 const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
@@ -207,14 +209,19 @@ impl Drawing<'_> {
         line.child(spacer()).children(strip.end)
     }
 
-    /// A line, and below it what it opened to.
-    pub fn opening(&self, strip: Strip, detail: impl FnOnce() -> El) -> El {
+    /// A line, and below it what it opened to; None while that is read.
+    pub fn opening(&self, strip: Strip, detail: impl FnOnce() -> Option<El>) -> El {
         let is_open = strip.opens && self.is_open(strip.key);
-        let line = col().w_full().child(self.strip(strip));
-        match is_open {
-            true => line.child(detail()),
-            false => line,
-        }
+        let detail = is_open.then(detail).flatten().map(|detail| {
+            let detail = col()
+                .key(format!("chat-opened-{}", strip.key))
+                .w_full()
+                .max_h(OPENED_MAX)
+                .scroll(ScrollSpec::default())
+                .child(self.below(detail));
+            self.k.scroll_bar(detail)
+        });
+        col().w_full().child(self.strip(strip)).children(detail)
     }
 
     fn own_message(&self, key: &str, message: &Message) -> El {
@@ -316,7 +323,7 @@ impl Drawing<'_> {
             end: None,
             opens: true,
         };
-        self.opening(strip, || self.below(words(&message.text).color(self.p.muted)))
+        self.opening(strip, || Some(words(&message.text).color(self.p.muted)))
     }
 
     /// Words that belong to a line, under it.
@@ -458,8 +465,8 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_l
         .build(k)
 }
 
-/// The text of a message as it was written. A path that is longer than a line breaks.
-fn words(message: &str) -> El {
+/// A text as it was written. A path that is longer than a line breaks.
+pub fn words(message: &str) -> El {
     text(message).font(WORDS).wrap_anywhere().selectable(true)
 }
 
