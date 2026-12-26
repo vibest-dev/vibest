@@ -1,4 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
+import { Form } from "@vibest/schema/form"
 import { Option, Schema } from "effect"
 
 const decodeForm = Schema.decodeUnknownOption(
@@ -6,25 +7,7 @@ const decodeForm = Schema.decodeUnknownOption(
     id: Schema.String,
     title: Schema.String,
     subagent: Schema.optional(Schema.String),
-    fields: Schema.Array(
-      Schema.Struct({
-        key: Schema.String,
-        type: Schema.Literals(["string", "multiselect"]),
-        title: Schema.optional(Schema.String),
-        description: Schema.optional(Schema.String),
-        options: Schema.optional(
-          Schema.Array(
-            Schema.Struct({
-              value: Schema.String,
-              label: Schema.String,
-              description: Schema.optional(Schema.String),
-            }),
-          ),
-        ),
-        custom: Schema.optional(Schema.Boolean),
-        when: Schema.optionalKey(Schema.Never),
-      }),
-    ),
+    fields: Schema.Array(Form.Field),
   }),
 )
 
@@ -32,34 +15,20 @@ export const opencodeRequest: NonNullable<Harness.HarnessDefinition["request"]> 
   const form = Option.getOrUndefined(decodeForm(event))
 
   if (form === undefined) return undefined
+  const { id, title, subagent, fields } = form
 
   return {
-    call: form.id,
+    call: id,
     asks: {
-      ...(form.subagent !== undefined && { subagent: form.subagent }),
-      asked: {
-        type: "question",
-        questions: form.fields.map(({ type, title = form.title, description, options = [], custom }) => ({
-          question: description ?? title,
-          header: title,
-          options: options.map((option) => ({
-            label: option.label,
-            ...(option.description !== undefined && { description: option.description }),
-          })),
-          multiple: type === "multiselect",
-          ...(options.length > 0 && custom !== true && { ownWords: false }),
-        })),
+      type: "form",
+      form: {
+        title,
+        metadata: { kind: "question", ...(subagent !== undefined && { subagent }) },
+        facts: [],
+        fields,
       },
-      answer: (answer) =>
-        Object.fromEntries(
-          form.fields.flatMap(({ key, type, options = [] }, n) => {
-            const chosen = (answer.type === "choices" ? (answer.choices[n] ?? []) : []).map(
-              (choice) => options.find(({ label }) => label === choice)?.value ?? choice,
-            )
-
-            return chosen.length === 0 ? [] : [[key, type === "multiselect" ? chosen : chosen.join(", ")]]
-          }),
-        ),
+      answer: (answer) => ({ answer }),
+      cancelled: (message) => ({ cancelled: { ...(message !== undefined && { message }) } }),
     },
   }
 }

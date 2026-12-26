@@ -41,7 +41,7 @@ const planWaits = (terminal: string) =>
     const id = yield* root(terminal)
     yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "blocked", screen: PLAN }))
     yield* sessions.check(id)
-    const [request] = yield* until(requests.list(id), (open) => open.length === 1)
+    const [form] = yield* until(requests.forms(id), (open) => open.length === 1)
 
     const typed = Effect.map(herdr.callsTo("send"), (calls) =>
       calls.flatMap(({ terminal: to, text, force }) =>
@@ -54,7 +54,7 @@ const planWaits = (terminal: string) =>
       (calls) => calls.filter(({ terminal: of }) => of === terminal).length,
     )
 
-    return { id, herdr, sessions, requests, request: request!, typed, reads }
+    return { id, herdr, sessions, requests, form: form!, typed, reads }
   })
 
 describe.concurrent("a plan that waits after its turn", () => {
@@ -107,16 +107,14 @@ describe.concurrent("a plan that waits after its turn", () => {
   test(
     "a client sees it as a question, and its answer is typed as the person's message",
     Effect.gen(function* () {
-      const { id, requests, request, typed } = yield* planWaits("test/plan-card")
-      assert.deepStrictEqual(request.asked, {
-        type: "question",
-        questions: [{ question: QUESTION, header: "Plan", options: [], multiple: false }],
-      })
-      yield* requests.fill(id, request.requestId, { q0: "go ahead" })
+      const { id, requests, form, typed } = yield* planWaits("test/plan-card")
+      assert.strictEqual(form.metadata.kind, "question")
+      assert.strictEqual(form.fields[0]?.description, QUESTION)
+      yield* requests.fill(id, form.id, { q0: "go ahead" })
       const [answer] = yield* until(typed, (all) => all.length > 0)
       assert.include(answer!.text, "go ahead")
       assert.isTrue(answer!.force)
-      assert.isEmpty(yield* requests.list(id))
+      assert.isEmpty(yield* requests.forms(id))
     }),
   )
 
@@ -134,9 +132,9 @@ describe.concurrent("a plan that waits after its turn", () => {
       yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "blocked", screen: PLAN }))
       yield* sessions.check(id)
       yield* until(sessions.inMemory, ({ locks }) => locks === 0)
-      assert.isEmpty(yield* requests.list(id))
+      assert.isEmpty(yield* requests.forms(id))
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
-      yield* until(requests.list(id), (open) => open.length === 1)
+      yield* until(requests.forms(id), (open) => open.length === 1)
     }),
   )
 
@@ -147,7 +145,7 @@ describe.concurrent("a plan that waits after its turn", () => {
       const { id, herdr, sessions, requests, typed } = yield* planWaits(terminal)
       yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "working", screen: "" }))
       yield* sessions.check(id)
-      assert.isEmpty(yield* requests.list(id))
+      assert.isEmpty(yield* requests.forms(id))
       assert.isEmpty(yield* typed)
     }),
   )

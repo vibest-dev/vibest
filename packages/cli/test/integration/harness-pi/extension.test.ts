@@ -367,6 +367,11 @@ describe("pi-vibest", () => {
       assert.strictEqual(yield* answered(ui.input("Which name?"), "Ada"), "Ada")
       assert.deepStrictEqual(shown, ["Which color?", "closed", "Delete?", "closed", "Which name?", "closed"])
 
+      const declined = ui.select("Which color?", ["Red", "Blue"])
+      const [form] = yield* until(listed, (open) => open.length === 1)
+      yield* user["experimental.session.form.cancel"]({ params: { sessionId: id, formId: form!.id }, query: {} })
+      assert.isUndefined(yield* Effect.promise(() => declined))
+
       const last = ui.select("Which color?", ["Red", "Blue"])
       yield* until(listed, (open) => open.length === 1)
       inTerminal("Red")

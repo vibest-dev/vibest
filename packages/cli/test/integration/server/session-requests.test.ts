@@ -11,13 +11,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { SessionId } from "@vibest/schema/id"
 import type { Permission } from "@vibest/schema/permission"
-import type { Request } from "@vibest/schema/request"
 import { Effect, Fiber, Stream } from "effect"
-
-const OPTIONS: ReadonlyArray<Request.Option> = [
-  { optionId: "allow", label: "Yes", effect: "allow" },
-  { optionId: "deny", label: "No", effect: "deny" },
-]
 
 const asking: HarnessDefinition = {
   ...PI,
@@ -26,19 +20,14 @@ const asking: HarnessDefinition = {
 
     if (type !== "ask") return { call }
 
-    const asked = {
-      type: "permission",
-      toolName: "bash",
-      kind: "command",
-      title: call,
-      detail: call,
-      facts: [],
-      options: OPTIONS,
-    } as const
-
     return {
       call,
-      asks: { asked, answer: (answer) => (answer.type === "option" ? { [answer.optionId]: answer.text ?? "" } : null) },
+      asks: {
+        type: "permission",
+        toolName: "bash",
+        permission: { action: "command", title: call, detail: call, facts: [], always: null },
+        answer: ({ decision, message = "" }) => ({ [decision]: message }),
+      },
     }
   },
 }
@@ -92,7 +81,7 @@ test(
 
     assert.strictEqual(failureTag(yield* Effect.exit(answer("always"))), "PermissionNotFound")
     yield* answer("reject")
-    assert.deepStrictEqual(yield* Fiber.join(first), { deny: "Use bun" })
+    assert.deepStrictEqual(yield* Fiber.join(first), { reject: "Use bun" })
     assert.strictEqual(failureTag(yield* Effect.exit(answer("reject"))), "PermissionNotFound")
 
     yield* report("settled", "npm run build")
