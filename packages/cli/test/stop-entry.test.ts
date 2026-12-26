@@ -14,7 +14,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Session } from "@vibest/schema/session"
-import { Cause, Effect, Exit, Fiber } from "effect"
+import { Cause, Effect, Exit, Fiber, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
 
 import { services } from "../src/vibestd/platform.bun.ts"
@@ -193,13 +193,18 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
   )
 
   test(
-    "move with another harness: the same root session, a new conversation for that harness",
+    "move with another harness: the same root session, whose record is that harness's first message",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
-      assert.deepInclude(yield* s.moveTo("test/p2", "claude"), {
-        sessionId: s.started.sessionId,
-        harnessSessionId: null,
-      })
+      const fs = yield* FileSystem.FileSystem
+      yield* s.sessionStore.startObserved(s.started.sessionId, "fix the login page", 1)
+      const moved = yield* s.moveTo("test/p2", "claude")
+      assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: null })
+      const first = yield* fs.readFileString(moved.command.args.find((arg) => arg.endsWith("first-input.md"))!)
+      assert.include(first, "handed over to you from pi by the user")
+      assert.include(first, "Its execution in progress was interrupted by the handoff.")
+      assert.include(first, "received from the user:\nfix the login page")
+      assert.deepStrictEqual((yield* s.pending).slice(0, 1), ["waiting for the root session"])
       assert.strictEqual(harnessIdOf((yield* s.sessionStore.lastOpenedRoot(s.projectId))!), "claude")
     }),
   )

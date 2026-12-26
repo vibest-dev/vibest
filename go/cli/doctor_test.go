@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -91,13 +92,19 @@ func TestDoctorHarnessProblemKeepsOnlyWhatTheHarnessSaid(t *testing.T) {
 
 func TestDoctorSignedOutHarnessSaysSoWithItsFix(t *testing.T) {
 	got := cannotList("agy", "agy model discovery failed: agy gave no model list: Error: Please sign in to view available models. Launch the CLI without arguments to sign in.")
-	if got.text != "not signed in" || got.info.Fix != "run agy once and sign in" || got.problem != "not signed in" {
+	if got.text != "not signed in" || got.info.Fix != signInFix("agy", runtime.GOOS) || got.problem != "not signed in" {
 		t.Fatalf("%+v", got)
 	}
 	for _, c := range [][2]string{{"grok", "grok gave no model list: Error: Not signed in"}, {"pi", "pi gave no model list: Not logged in"}} {
-		if got := cannotList(c[0], c[1]); got.text != "not signed in" || got.info.Fix != "run "+c[0]+" once and sign in" {
+		if got := cannotList(c[0], c[1]); got.text != "not signed in" || got.info.Fix != signInFix(c[0], runtime.GOOS) {
 			t.Fatalf("%s: %+v", c[0], got)
 		}
+	}
+	if got := signInFix("agy", "linux"); got != "run agy once and sign in" {
+		t.Fatal(got)
+	}
+	if got := signInFix("agy", "darwin"); got != "run agy once and sign in; if agy already works in a terminal on this Mac's desktop, run vibest server restart in that terminal: a vibestd started over ssh may not see that sign-in" {
+		t.Fatal(got)
 	}
 	next := cannotList("pi", "HarnessFailed: pi did not answer\nNext: pi --version")
 	if next.text != "HarnessFailed: pi did not answer" || next.info.Fix != "pi --version" {
