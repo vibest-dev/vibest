@@ -1,0 +1,22 @@
+packages/server/src/serve.ts
+  s_4e5a1fd5782d95::t_d53fcd22cdc09c 113-125,131-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "15398874b033db161f101eefa40637c9f97e102b",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_d53fcd22cdc09c": 2
+  }
+}
