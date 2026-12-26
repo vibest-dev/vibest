@@ -69,11 +69,13 @@ trap 'kill "$watch"' EXIT
 
 failed=0
 walk() { maestro --device "$device" test --test-output-dir "$OUT/maestro" "$1" || failed=1; }
-walk "$flows/connect.yaml"
-if [ $failed = 1 ]; then
+# A Mac of GitHub takes minutes until Maestro's own app runs in the simulator, and the first walks may fail with it.
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
+for _ in 1 2 3; do
   failed=0
   walk "$flows/connect.yaml"
-fi
+  [ $failed = 1 ] || break
+done
 [ $failed = 1 ] || walk "$flows"
 find "$OUT/maestro" -name '*.png' | while read -r picture; do
   name=$(basename "$picture")
