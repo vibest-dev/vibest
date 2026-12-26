@@ -17,8 +17,8 @@ jobs:
           persist-credentials: false
           submodules: true
       - run: |
-          test "$(git rev-parse HEAD:packages)" = f5e99ac7ea251235bd78418dd401c02790de5ea0
-          echo "Product: 38c775d63236d059830e6fb061e9fb4e2c7561e6"
+          test "$(git rev-parse HEAD:packages)" = 54eb54165191cf6a776a45fe82de75ad17faaf19
+          echo "Product: 2965f26502e491aed04f7fac1dc960f96472a63f"
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/e2e-tools
       - run: |
