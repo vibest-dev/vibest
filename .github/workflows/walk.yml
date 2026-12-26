@@ -26,7 +26,7 @@ jobs:
           || '[{"part":"client","app":"Vibest.app","who":"claude pi opencode grok agy"}]') }}
     env:
       WHO: ${{ matrix.who }}
-      ACTS: read empty newphoto
+      ACTS: read look empty newphoto
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
