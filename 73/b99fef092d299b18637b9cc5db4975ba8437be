@@ -1,0 +1,110 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 8,166
+  s_6b59cd520cc9f6::t_550edd4a4ce362 167
+apps/vibest-herdr-app-layout/src/mods/vibest-context-menu/menu-items.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 94,109,124
+apps/vibest-herdr-app-layout/src/mods/vibest-panel-tabs/index.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 92,111-112,212,249,252-263,271,274,278,304,372-380
+apps/vibest-herdr-app-layout/src/shared/context-menu-items.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 16,19-20,199-200,202-215,218-224
+  s_6b59cd520cc9f6::t_0e379377881aa3 225
+packages/state/src/handoff.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-82
+packages/state/test/session-archive.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-30
+packages/state/src/project-groups.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 7,93-113,117-121,213-217,226-232
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 107
+apps/vibest-herdr-app-layout/src/shared/hc-tabs.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 2,9-13
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/menu-data.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 68
+packages/state/test/handoff.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-47
+apps/vibest-herdr-app-layout/src/shared/context-menu.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 3,5,43-52,58,143-145,153,156,256-328,374-381,420-421
+  s_6b59cd520cc9f6::t_825839b3a58283 422
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 24,218-219
+  s_6b59cd520cc9f6::t_1aaea8f4c543d0 220-221
+apps/vibest-herdr-app-layout/src/shared/focus-target.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 3,95
+packages/state/src/vibest-model.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 43,49-50
+  s_6b59cd520cc9f6::t_dcf5c67d470c96 51
+docs/testing/e2e-plan.md
+  s_6b59cd520cc9f6::t_11b68e00555f4e 17-18
+packages/state/test/project-focus.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 5,13,17,36-79
+  s_6b59cd520cc9f6::t_fa30db2ede3988 80
+packages/state/src/project-focus.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 11,16,104-129
+apps/vibest-herdr-app-layout/README.md
+  s_6b59cd520cc9f6::t_11b68e00555f4e 12-15,120
+  s_6b59cd520cc9f6::t_7d415727970e45 23-24
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 15,53,83,87,90,97,172-182,188-192,256,265,271-273
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/index.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 11,158-165,492-498,540-548
+  s_6b59cd520cc9f6::t_079171dedad38b 549
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/topbar-state.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 13,112
+replay/recordings/S42-team.json
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1695,1821,1950,1966
+docs/testing/replay.md
+  s_6b59cd520cc9f6::t_11b68e00555f4e 19-22,38
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/view.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 29,177
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 81,111,129
+replay/recordings/S22-team.json
+  s_6b59cd520cc9f6::t_11b68e00555f4e 742,992,1004,1130,1239,1248,1258,1264,1405,1514,1523,1533,1539,1567,1708,1817,1826,1836,1842,1870,1892
+packages/state/test/remote-helpers.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-33
+packages/state/src/session-archive.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-67
+replay/recordings/S1-fanout.json
+  s_6b59cd520cc9f6::t_11b68e00555f4e 750,1943,1955,2434,2443,2717,2726,2913,3029,3038,3105,3117,3359,3368,3435,3444,3718,3727,3794,3803
+apps/vibest-herdr-app-layout/src/mods/vibest-handoff/mod.json
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1
+packages/state/src/project-tabs.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 30,372
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/menu-data.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 75-76
+apps/vibest-herdr-app-layout/src/shared/project-tabs-store.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 151
+apps/vibest-herdr-app-layout/src/mods/vibest-handoff/index.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 1-247
+replay/recordings/S1-team.json
+  s_6b59cd520cc9f6::t_11b68e00555f4e 733,1772,1784,2010,2019
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 4-5,101-102
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 7,307
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 260-261,263-265
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_6b59cd520cc9f6::t_11b68e00555f4e 2-3,6,31-35
+  s_6b59cd520cc9f6::t_aa7511326d70ed 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "73b99fef092d299b18637b9cc5db4975ba8437be",
+  "prompts": {},
+  "sessions": {
+    "s_6b59cd520cc9f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f28ae15-ec24-4bce-91d8-c87f0731f668",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_11b68e00555f4e": 5,
+    "t_7d415727970e45": 5
+  }
+}
