@@ -17,7 +17,7 @@ import (
 
 const (
 	ServerStartTimeout = 21500 * time.Millisecond
-	ServerPollInterval = 200 * time.Millisecond
+	ServerPollInterval = 50 * time.Millisecond
 )
 
 func unavailable(socket, message string) *ApiError {

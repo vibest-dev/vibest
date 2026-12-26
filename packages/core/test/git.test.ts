@@ -7,7 +7,7 @@ import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
-import { createIsolatedWorktrees, createProject } from "@vibest/core/project/create"
+import { createIsolatedWorktrees, createProject, projectRepositories, projectRoot } from "@vibest/core/project/create"
 import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -201,6 +201,26 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     status = "# branch.head main\n# branch.ab +0 -2\n"
     assert.deepStrictEqual(yield* git.state(dir), { branch: "main", pushed: true, saved: true, why: "" })
   }).pipe(Effect.provide(files)),
+)
+
+it.effect("a repository's root and its place are each one git call, without asking first whether it is one", () =>
+  Effect.gen(function* () {
+    const repo = yield* tempDirectory("vibest-root-")
+
+    const fake = FakeSpawner.make((call) =>
+      call.args[1] === "rev-parse" ? { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` } : { exitCode: 1 },
+    )
+
+    yield* Effect.gen(function* () {
+      assert.deepStrictEqual(yield* projectRoot(repo), { root: repo })
+      assert.lengthOf(fake.calls, 1)
+      yield* projectRepositories(repo)
+    }).pipe(Effect.provide(Git.layer), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner))
+    assert.deepStrictEqual(
+      fake.calls.map((call) => call.args[1]),
+      ["rev-parse", "rev-parse", "config"],
+    )
+  }).pipe(Effect.provide(files), Effect.scoped),
 )
 
 it.effect("Git.mainCheckout names what git said when git itself fails", () =>

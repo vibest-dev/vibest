@@ -186,7 +186,7 @@ export const statusCore = async (
     ANTHROPIC_AUTH_TOKEN: undefined,
     CLAUDE_CODE_OAUTH_TOKEN: undefined,
     CLAUDE_CODE_DISABLE_TERMINAL_TITLE: undefined,
-    SHELL: "/bin/sh",
+    SHELL: "/bin/bash",
     PI_PROGRAM_STATUS: undefined,
     PATH: path.join(w.root, "bin") + ":" + w.env().PATH,
     PI_PACKAGE_DIR: await fs.realpath(path.join(w.home, ".pix/current")).catch(() => undefined),
@@ -220,6 +220,26 @@ export const statusCore = async (
     JSON.stringify({
       disableAutoMode: "disable",
       permissions: { defaultMode: "default", disableAutoMode: "disable", ask: ["Bash"] },
+    }),
+  )
+
+  const offered = {
+    capabilities: { input: ["text", "image"], reasoning: { supported: true, effort: ["low", "high"] } },
+    limit: { context: 100_000, output: 1_000 },
+  }
+
+  await fs.writeFile(
+    env.OPENCODE_CONFIG,
+    JSON.stringify({
+      providers: {
+        fake: {
+          name: "Fake",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: { baseURL: model.url + "/v1", apiKey: "fake" },
+          models: { m: { name: "M", ...offered }, m2: { name: "M2", ...offered } },
+        },
+      },
+      model: "fake/m",
     }),
   )
   await fs.copyFile(path.join(checkout, "e2e/src/fixtures/status-pty.py"), path.join(w.root, "status-pty.py"))

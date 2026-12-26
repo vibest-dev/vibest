@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 import { ProjectId } from "./id.ts"
 import { Id as SessionId } from "./session-id.ts"
+import { PersonsFiles } from "./session.ts"
 import { TerminalTarget } from "./terminal.ts"
 
 export * as Entry from "./entry.ts"
@@ -9,7 +10,7 @@ export * as Entry from "./entry.ts"
 export const HarnessSession = Schema.Literals(["continue", "new", "move"]).annotate({
   identifier: "EntryHarnessSession",
   description:
-    "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in",
+    "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in. A reopened session that changes its harness hands its task, messages and replies so far to the new one",
 })
 
 export type HarnessSession = typeof HarnessSession.Type
@@ -25,10 +26,15 @@ export const LaunchInput = Schema.Struct({
   callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   runtimeSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String).annotate({
+    description:
+      "The name of a new session; without it vibest names it after its folder. A reopened one keeps its name",
+  }),
   prompt: Schema.optional(Schema.String).annotate({
     description:
       "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one",
   }),
+  files: PersonsFiles,
 }).annotate({ identifier: "EntryLaunchInput" })
 
 export type LaunchInput = typeof LaunchInput.Type

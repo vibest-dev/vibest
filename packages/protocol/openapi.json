@@ -3928,6 +3928,16 @@
               }
             }
           },
+          "413": {
+            "description": "FilesTooLarge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesTooLargeEncoded"
+                }
+              }
+            }
+          },
           "415": {
             "description": "UnsupportedMediaType",
             "content": {
@@ -48396,7 +48406,7 @@
           "new",
           "move"
         ],
-        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in"
+        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in. A reopened session that changes its harness hands its task, messages and replies so far to the new one"
       },
       "EntryAttached": {
         "type": "object",
@@ -48748,6 +48758,17 @@
               }
             ]
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of a new session; without it vibest names it after its folder. A reopened one keeps its name"
+          },
           "prompt": {
             "anyOf": [
               {
@@ -48758,6 +48779,35 @@
               }
             ],
             "description": "The person's text after -- on bare vibest: the first prompt of a new session, or a message queued to a reopened one"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string",
+                      "format": "byte",
+                      "contentEncoding": "base64"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Files and pictures of the person, their content whole as base64, 25 MiB together: vibest puts them into the session's files folder and names their paths after the text"
           }
         },
         "additionalProperties": false

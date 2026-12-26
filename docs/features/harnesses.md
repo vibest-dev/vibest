@@ -28,7 +28,7 @@ listing that times out does not replace the models known before it, unless the p
 `Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
 herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
 counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line; an outdated harness's or one that needs setup's Fix is its status argv joined (`vibest harness upgrade <id>`, `vibest harness setup <id>`). When
-one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>`, and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>`, and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`; on macOS the Fix adds what to do when that harness already works in a terminal on the Mac's desktop: run `vibest server restart` in that terminal, because a vibestd started over ssh may not see that sign-in ([the macOS login session](../design/server.md#the-macos-login-session)). A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
 `✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
 command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
 (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
@@ -65,8 +65,8 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 ## H8. Every shipped harness is loaded
 
 Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
-its login shell's `PATH` is unavailable but does not block startup. Vibest reads the login shell’s `PATH` on the first
-miss and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
+its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
+([D2](server.md#d2-starting-the-server)); on the first miss Vibest reads it again and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
 install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
@@ -88,7 +88,11 @@ handling the hook, on the machine where agy wrote it. The reply is empty, and th
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
 text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
-with `agy --conversation`.
+with `agy --conversation`. After `/clear` the session follows the new conversation from its first prompt.
+
+agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
+as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
+within 10 seconds the turn may still be running, so the execution stays open and the command says so.
 
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
@@ -96,9 +100,9 @@ within 10 seconds the turn may still be running, so the execution stays open and
 
 ## H11. agy runs on herdr-core
 
-On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
---prompt-interactive`) and completes it at `Stop`; a message sent when it is idle again is typed and completes; after
-its terminal is gone, a message resumes the same conversation with that message in the argv.
+On herdr-core, which has no state for agy, a session vibest starts gets its first message typed once agy has its
+[feature flags](../../packages/harness-agy/README.md), and completes it at `Stop`; a message sent when it is idle again is
+typed and completes; after its terminal is gone, a message resumes the same conversation and is typed the same way.
 
 ## H12. An agy root session takes messages
 
@@ -185,8 +189,9 @@ the plugin hands messages to OpenCode's session queue, not to the input box; a s
 `steer` delivery while it works (S85). A message goes to the conversation the terminal shows, which the plugin's TUI part tells
 its server part. On OpenCode's start screen, before the first prompt or after `/new`, the plugin creates a conversation with the
 model chosen there, the message is its first prompt, and the terminal opens it; a draft on the start screen is back at the next
-`/new`. A new model, effort or command given through the api (S98) goes there too. A turn that still runs when the person leaves its conversation keeps taking the steered messages. A subagent's child session finishing does not end
-the parent's execution or give it the child's reply.
+`/new`. A new model, effort or command given through the api (S98) goes there too, and the chat reports what that conversation
+runs with. A turn that still runs when the person leaves its conversation keeps its own model, takes the steered messages and
+is the one a stop ends. A subagent's child session finishing does not end the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
 

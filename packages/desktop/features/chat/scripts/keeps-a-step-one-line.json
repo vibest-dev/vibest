@@ -19,8 +19,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"Run the retry test\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"exit 1\"))",
-    "any(.elements[]; .key == \"chat-toolu_01\" and .expanded)"
+    "any(.elements[]; .key == \"chat-toolu_01\" and .expanded == null)",
+    "any(.elements[]; .text == \"Run the retry test\")",
+    "[\"exit 1\", \"· 5s\", \"· 1s\"] - [.elements[].text] == []",
+    "all(.elements[]; (.text // \"\") | contains(\"Unable\") or contains(\"Couldn't\") | not)"
   ]
 }

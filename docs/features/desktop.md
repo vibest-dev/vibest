@@ -74,8 +74,8 @@ they list. Unavailable programs say why and cannot be picked, including when the
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
 The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
-its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). A different
-program starts a new conversation in that root session, in the same folder. It does not get the earlier messages.
+its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
+with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
@@ -87,10 +87,11 @@ The line then says when the agent goes on, and "Don't go on" removes the automat
 "Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
 every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
-click opens the steps, and a step opens to its output or its changed lines. Where the agent asked you something, the line
-says what you chose instead, "2m · On the invoice", for the programs that write it down. An answer and its code can be
-copied. The last pictures of a turn stay with the answer, those the agent only looked at are in their steps, and a click
-shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
+click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
+one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
+invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
+with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
 show says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal
 goes on working.
 

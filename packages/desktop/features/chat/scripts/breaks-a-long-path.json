@@ -12,6 +12,6 @@
   ],
   "expect": [
     "first(.elements[] | select((.text // \"\") | startswith(\"Why does this one fail?\")) | .rect) | .[0] + .[2] <= 320 and .[3] >= 80",
-    "first(.elements[] | select((.text // \"\") | startswith(\"pnpm test /Users\")) | .rect) | .[0] + .[2] <= 320 and .[3] >= 60"
+    "first(.elements[] | select((.text // \"\") | startswith(\"pnpm test /Users\")) | .rect) | .[0] + .[2] <= 320 and .[3] < 30"
   ]
 }

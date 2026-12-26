@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import zlib from "node:zlib"
 
+import type { Entry } from "@vibest/schema/entry"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
@@ -15,13 +16,7 @@ import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { statusCore, type StatusCore, type StatusHarness } from "./terminal-status.ts"
 
-const seesAndThinks = {
-  pi: { input: ["text", "image"], reasoning: true, contextWindow: 100_000, maxTokens: 1_000 },
-  opencode: {
-    capabilities: { input: ["text", "image"], reasoning: { supported: true, effort: ["low", "high"] } },
-    limit: { context: 100_000, output: 1_000 },
-  },
-}
+const seesAndThinks = { input: ["text", "image"], reasoning: true, contextWindow: 100_000, maxTokens: 1_000 }
 
 const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<string>> = {
   claude: (_w, { worker }) => worker("claude"),
@@ -35,7 +30,7 @@ const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<str
             baseUrl: model.url + "/v1",
             apiKey: "fake",
             api: "openai-completions",
-            models: ["m", "m2"].map((id) => ({ id, ...seesAndThinks.pi })),
+            models: ["m", "m2"].map((id) => ({ id, ...seesAndThinks })),
           },
         },
       }),
@@ -43,24 +38,7 @@ const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<str
 
     return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
   },
-  opencode: async (_w, { env, model, worker }) => {
-    await fs.writeFile(
-      env.OPENCODE_CONFIG!,
-      JSON.stringify({
-        providers: {
-          fake: {
-            name: "Fake",
-            package: "@opencode/ai/providers/openai-compatible",
-            settings: { baseURL: model.url + "/v1", apiKey: "fake" },
-            models: { m: { name: "M", ...seesAndThinks.opencode }, m2: { name: "M2", ...seesAndThinks.opencode } },
-          },
-        },
-        model: "fake/m",
-      }),
-    )
-
-    return worker("opencode")
-  },
+  opencode: (_w, { worker }) => worker("opencode"),
 }
 
 const reading: Record<StatusHarness, (file: string) => { tool: string; input: Schema.JsonObject }> = {
@@ -121,8 +99,8 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         await w.ok(["api", "session.send", "--session-id", agent, "--data", "@" + given], at)
       }
 
-      const page = () =>
-        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", agent], at)
+      const page = (id = agent) =>
+        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", id], at)
 
       const takeBack = (messageId: number) =>
         w.json<typeof Session.TakenBack.Encoded>(
@@ -161,8 +139,18 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       await send({ ...now, delivery: "steer" })
 
       await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
-      await model.next(reading[harness](path.join(directory, "own.txt")))
-      await until("the message sent now at the model", () => model.requests.at(-1)!.includes("SEND-ME-NOW"), 60_000)
+      await until(
+        "the message sent now at the model",
+        async () => {
+          if (model.waiting.length === 0) return false
+
+          if (model.requests.at(-1)!.includes("SEND-ME-NOW")) return true
+          await model.next(reading[harness](path.join(directory, "own.txt")))
+
+          return false
+        },
+        60_000,
+      )
 
       const told = (name: string) =>
         new RegExp(`/[^"\\\\\\s]+/files/\\d+/${name}`).exec(model.requests.at(-1)!)?.[0] ?? ""
@@ -180,19 +168,26 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the model got the picture")
       await model.next("READ-THEM")
 
-      const conversation = async () => {
-        const { messages, waiting: left } = await page()
+      const conversation = async (words: string, id = agent) => {
+        const { messages, waiting: left } = await page(id)
 
         return {
           left,
-          message: messages
-            .flatMap(({ metadata }) => metadata.delivered ?? [])
-            .find(({ text }) => text === "SEND-ME-NOW"),
+          message: messages.flatMap(({ metadata }) => metadata.delivered ?? []).find(({ text }) => text === words),
         }
       }
 
-      await until("the message in the conversation", async () => (await conversation()).message !== undefined, 60_000)
-      const { message, left } = await conversation()
+      const inConversation = async (words: string, id = agent) => {
+        await until(
+          `${words} in the conversation`,
+          async () => (await conversation(words, id)).message !== undefined,
+          60_000,
+        )
+
+        return conversation(words, id)
+      }
+
+      const { message, left } = await inConversation("SEND-ME-NOW")
       await keep("delivered", { message: message ?? null, left: left ?? [] })
       expect(namesOf(message) === "photo.png,notes.txt" && left?.length === 0, "the conversation names the files")
 
@@ -208,6 +203,39 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         "the conversation opens the photo",
       )
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
+
+      while (model.waiting.length > 0) await model.next("NOTHING-MORE")
+
+      await fs.writeFile(
+        given,
+        JSON.stringify({
+          harness,
+          runtime: "hc",
+          focus: false,
+          title: "Login page",
+          prompt: "BEGIN-WITH-A-PHOTO",
+          files: [{ name: "photo.png", content: files.photo }],
+        }),
+      )
+
+      const { sessionId } = await w.json<typeof Entry.Launched.Encoded>(
+        ["api", "session.launch", "--data", "@" + given],
+        at,
+      )
+
+      const begun = (request: string | undefined) => request?.includes("BEGIN-WITH-A-PHOTO") === true
+      await until("the agent started with a photo", () => begun(model.requests.at(-1)), 60_000)
+      const before = model.requests.length
+      await model.next(reading[harness](told("photo\\.png")))
+      await until("its photo read", () => model.requests.length > before && begun(model.requests.at(-1)), 60_000)
+      expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the first task came with its picture")
+      await model.next("SAW-IT")
+
+      const { session } = await w.json<typeof Session.Result.Encoded>(["result", sessionId], at)
+      const first = await inConversation("BEGIN-WITH-A-PHOTO", sessionId)
+      await keep("launched", { title: session.title, first: first.message ?? null })
+      expect(session.title === "Login page", "the new session has the name it was given: " + session.title)
+      expect(namesOf(first.message) === "photo.png", "its conversation names the photo")
     }),
 })
 
@@ -222,7 +250,7 @@ const grokModel = () => {
       if (req.method !== "POST") return new Response(null, { status: 404 })
       const body = (await req.json()) as { messages?: Array<Message>; tools?: Array<Schema.JsonObject> }
 
-      if (!body.tools?.length) return new Response(reply("ok"), { headers: sseHeaders })
+      if ((body.tools?.length ?? 0) < 2) return new Response(reply("ok"), { headers: sseHeaders })
       const words = await new Promise<string>((answer) => asked.push({ text: text(body.messages?.at(-1)), answer }))
 
       return new Response(reply(words), { headers: sseHeaders })
@@ -455,15 +483,12 @@ const claudeControls: Check = {
     }),
 }
 
-const afterNew = async (
-  { hc, terminal, model }: StatusCore,
-  { chat, record, works }: ReturnType<typeof controlled>,
-) => {
+const startScreen = async ({ hc, terminal }: StatusCore, left: RegExp) => {
   await hc("send", terminal(), "/new")
   await until(
     "the start screen after /new",
     async () => {
-      if (!/Go on|on the new model/.test(await hc("read", terminal()))) return true
+      if (!left.test(await hc("read", terminal()))) return true
       await hc("keys", terminal(), "enter")
       await Bun.sleep(1_000)
 
@@ -472,6 +497,11 @@ const afterNew = async (
     30_000,
   )
   await Bun.sleep(1_000)
+}
+
+const afterNew = async (core: StatusCore, { chat, record, works }: ReturnType<typeof controlled>) => {
+  const { model } = core
+  await startScreen(core, /Go on|on the new model/)
   const back = await record("after /new", chat.outcome({ type: "model", provider: "fake", model: "m" }))
   await chat.until("the model of the new conversation", (known) => known.model?.model === "m")
   const asked = await works("A fresh start.")
@@ -481,6 +511,38 @@ const afterNew = async (
   expect(
     asked.model === "m" && request.includes("A fresh start.") && !request.includes("Go on."),
     `the turn after /new: ${request.slice(0, 2_000)}`,
+  )
+}
+
+const whileAnotherAnswers = async (
+  w: World,
+  agent: string,
+  core: StatusCore,
+  { at, chat, record, works }: ReturnType<typeof controlled>,
+) => {
+  const { model } = core
+  const answering = await works("Keep at it.")
+  await startScreen(core, /Keep at it/)
+  const chosen = await record("while another answers", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
+  await chat.until("the model of the conversation on the screen", (known) => known.model?.model === "m2")
+  await w.ok(["send", agent, "--", "Somewhere else."], at)
+  await model.next("kept at it")
+  await until("the message in the new conversation", () => model.requests.at(-1)!.includes("Somewhere else."), 60_000)
+  const request = model.requests.at(-1)!
+  await model.next("somewhere else")
+
+  const ended = row<{ outcome: string }>(
+    w,
+    "SELECT outcome FROM execution WHERE session_id = ? AND reply = ?",
+    agent,
+    "kept at it",
+  )
+
+  expect(answering.model === "m" && chosen?.status === "done", `the choice: ${JSON.stringify(chosen)}`)
+  expect(ended?.outcome === "completed", `the turn that was left: ${JSON.stringify(ended)}`)
+  expect(
+    requestOf(request).model === "m2" && !request.includes("Keep at it."),
+    `the turn in the conversation opened meanwhile: ${request.slice(0, 2_000)}`,
   )
 }
 
@@ -542,12 +604,15 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
       )
       expect(ran?.status === "done", `the command after the turn: ${JSON.stringify(ran)}`)
 
-      if (harness === "opencode") await afterNew(core, control)
+      if (harness === "opencode") {
+        await afterNew(core, control)
+        await whileAnotherAnswers(w, agent, core, control)
+      }
     }),
 })
 
 const FILES =
-  "(fake model) gets a photo of several megabytes and a text file of the person while it works: they wait under their names, a message taken back is not read, and the one sent now reaches the model in the same turn with the paths of its files, which the agent reads; the conversation names both files and opens the photo"
+  "(fake model) gets a photo of several megabytes and a text file of the person while it works: they wait under their names, a message taken back is not read, and the one sent now reaches the model in the same turn with the paths of its files, which the agent reads; the conversation names both files and opens the photo; an agent started with a name and a photo has that name and reads the photo with its first task"
 
 const checks: ReadonlyArray<Check> = [
   sent("S95", "claude", `a real Claude ${FILES}`),
@@ -562,7 +627,7 @@ const checks: ReadonlyArray<Check> = [
   ),
   otherControls(
     "opencode",
-    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation",
+    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation, also while the one that was left still answers",
     "the plan",
   ),
 ]
