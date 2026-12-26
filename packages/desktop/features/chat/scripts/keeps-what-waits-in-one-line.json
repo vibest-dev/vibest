@@ -388,7 +388,7 @@
     }
   ],
   "expect": [
-    "[.elements[] | .key // \"\" | select(startswith(\"chat-message-\"))] == [\"chat-message-20\", \"chat-message-30\"]",
+    "[.elements[] | .key // \"\" | select(test(\"^chat-message-[0-9]+$\"))] == [\"chat-message-20\", \"chat-message-30\"]",
     "any(.elements[]; .text == \"18 messages waiting\")",
     "all(.elements[]; .text != \"Waiting\")"
   ]

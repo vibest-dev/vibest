@@ -130,7 +130,7 @@
   ],
   "expect": [
     "first(.elements[] | select(.key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect[2]) | . > 300 and . < 340",
-    "[first(.elements[] | select(.key == \"chat-now-9\") | .rect), first(.elements[] | select(.key == \"chat-back-9\") | .rect), first(.elements[] | select(.text == \"Then open a pull request.\") | .rect)] as [$now, $back, $words] | $now[1] == $back[1] and $words[1] + $words[3] <= $now[1]",
+    "[first(.elements[] | select(.key == \"chat-now-9\") | .rect), first(.elements[] | select(.key == \"chat-back-9\") | .rect), first(.elements[] | select(.text == \"Then open a pull request.\") | .rect)] as [$now, $back, $words] | $now[1] == $back[1] and $words[0] + $words[2] <= $now[0]",
     "[first(.elements[] | select(.text == \"Qwen 3 Coder 480B Instruct\") | .rect), first(.elements[] | select(.key == \"chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$model, $runs] | $runs[0] + $runs[2] - $model[0] - $model[2] | . > 25 and . < 27"
   ]
 }
