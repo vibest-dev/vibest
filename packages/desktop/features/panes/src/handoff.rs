@@ -18,9 +18,9 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::dialog::confirm;
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::parts::pill;
+use vibest_ui::parts::{faded, pill};
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{BODY, CHROME_ICON, HEADING, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 enum Page {
@@ -224,12 +224,19 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
 
 fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &Kit) -> El {
     let button = Button::new(harness_label(id))
-        .leading(tile(row_of(id), CHROME_ICON, None, k))
+        .leading(tile(row_of(id), SIZE_ICON, None, k))
+        .skin_with(faded)
         .disabled(why.is_some())
         .on_press(pick)
         .build(k)
         .key(format!("handoff-{id}"));
-    let reason = why.map(|why| text(why).font(META).color(k.ext::<Palette>().muted).wrap().shrink());
+    let reason = why.map(|why| {
+        text(why)
+            .font(TEXT_XS)
+            .color(k.ext::<Palette>().muted_foreground)
+            .wrap()
+            .shrink()
+    });
     row().w_full().gap(INLINE_GAP).center_y().child(button).children(reason)
 }
 
@@ -237,7 +244,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(picker) = &app[&PICKER] else { return };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let note = |words: &str| text(words).font(BODY).color(p.muted).wrap().w_full();
+    let note = |words: &str| text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
     let content = match picker {
         Page::Checking(_, _) => note("Checking accounts…"),
         Page::Models(_, _, _) => note("Loading models…"),
@@ -270,7 +277,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w(400.0)
         .padding(16.0)
         .gap(16.0)
-        .child(text("Hand off to…").font(HEADING).color(p.foreground))
+        .child(text("Hand off to…").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .child(content)
         .child(
             row().w_full().justify_end().child(
@@ -288,7 +295,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .scrim(el().fill(k.c.scrim))
         .layer_box(col().items_center().pt(70.0))
         .on_close(close)
-        .content(popover::raised(&k, body, RADIUS))
+        .content(popover::raised(&k, body, RADIUS_MD))
         .build(over);
 }
 

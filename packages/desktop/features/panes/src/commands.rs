@@ -67,9 +67,6 @@ pub fn register(app: &mut Builder) {
 
 /// The commands of the panes of the tab on screen.
 fn panes(app: &mut Builder) {
-    let has_tab = |app: &App| app[&STORE].shown_layout().is_some();
-    let close = Command::new("pane.close", "Close pane", |app, _| split::close_pane(app, None));
-    app.command(close.when(has_tab));
     let has_pane = |app: &App| !is_awaited(app) && app[&STORE].shown_layout().is_some();
     let commands = [
         Command::new("pane.split-right", "Split right", |app, _| {
@@ -82,7 +79,6 @@ fn panes(app: &mut Builder) {
         Command::new(new_menu::DOWN_WITH, "Split down with…", |app, _| {
             new_menu::split_with(app, Side::Down);
         }),
-        Command::new("pane.rename", "Rename pane", |app, _| split::rename(app, None)),
     ];
     for command in commands {
         app.command(command.when(has_pane));
@@ -137,9 +133,8 @@ fn session_pane(app: &App) -> Option<String> {
 
 /// The pane with the keyboard, when it shows an agent that a listed session started.
 fn shown_helper(app: &App) -> Option<String> {
-    let layout = app[&STORE].shown_layout().filter(|_| !is_awaited(app))?;
-    let pane = layout.focused();
-    app[&STORE].parent_of(pane).map(|_| pane.to_string())
+    let pane = app[&STORE].shown_key().filter(|_| !is_awaited(app))?;
+    app[&STORE].parent_of(&pane).map(|_| pane)
 }
 
 /// The sides of a pane, each with its name in a command and its words in a list.
@@ -153,7 +148,6 @@ const SIDES: [(Side, &str, &str); 4] = [
 fn move_by(name: &str, label: &str, by: isize) -> Command {
     Command::new(name, label, move |app, _| {
         app[&STORE].move_tab(by);
-        tabs::keep_in_view(app);
     })
 }
 

@@ -4,8 +4,8 @@
 //! that started it.
 
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
-use vibest_state::model::{AgentStatus, Session, loudest};
-use vibest_state::project_tabs::{LiveSessions, TabEntry, session_tab_key};
+use vibest_state::model::{AgentStatus, Session};
+use vibest_state::project_tabs::session_tab_key;
 use vibest_state::session_archive::{is_archived, session_of_pane};
 use vibest_state::split_layout::{Side, terminal_of};
 use vibest_terminal::place::Place;
@@ -62,11 +62,6 @@ impl Store {
         pane_status(&self.groups, self.terminals.as_ref(), pane)
     }
 
-    /// The status of a tab: the loudest of its panes.
-    pub fn tab_status(&self, tab: &str) -> AgentStatus {
-        loudest(self.splits.of(tab).recent().filter_map(|pane| self.status_of(pane)))
-    }
-
     /// Whether the session in a pane has ended.
     pub fn has_ended(&self, pane: &str) -> bool {
         has_ended(&self.snapshot.state, pane)
@@ -77,64 +72,23 @@ impl Store {
         is_archived(&self.snapshot.state, environment_id, session_id)
     }
 
-    /// Closes archived session panes in split tabs and removes archived tabs (including those put away) that have no
-    /// surviving live pane to hand over to.
-    pub(super) fn drop_archived(&mut self, live: &LiveSessions) {
-        let shown = self
-            .group()
-            .map(|group| group.key.clone())
-            .zip(self.tab().map(TabEntry::key));
-        let focused = self.shown_layout().map(|layout| layout.focused().to_string());
-        let is_archived_pane = |pane: &str| {
-            session_of_pane(pane)
-                .is_some_and(|(environment_id, session_id)| self.is_archived(environment_id, session_id))
-        };
-        let can_hand_over = |pane: &str| {
-            live.sessions.iter().any(|s| s.key() == pane)
-                || match &live.terminals {
-                    Some(terminals) => terminals.iter().any(|t| t.key() == pane),
-                    None => session_of_pane(pane).is_none(),
-                }
-        };
-        let mut close_panes = vec![];
-        let mut remove_tabs = vec![];
+    /// Each pane owns a row, so removing an archived tab leaves its neighbours in place.
+    pub(super) fn drop_archived(&mut self) {
+        let mut removed = vec![];
         for (project, list) in &self.tabs.by_project {
-            for entry in list.entries.iter().chain(&list.away) {
+            for entry in list.entries().chain(&list.away) {
                 let key = entry.key();
-                let tab_archived = is_archived_pane(&key);
-                let layout = self.splits.of(&key);
-                if layout.is_split() {
-                    let panes = layout.panes();
-                    let hand_over = panes
-                        .iter()
-                        .any(|&(pane, _)| !is_archived_pane(pane) && (pane == key || can_hand_over(pane)));
-                    if tab_archived && !hand_over {
-                        remove_tabs.push((project.clone(), key));
-                        continue;
-                    }
-                    for (pane, _) in panes {
-                        if is_archived_pane(pane) {
-                            close_panes.push((key.clone(), pane.to_string()));
-                        }
-                    }
-                } else if tab_archived {
-                    remove_tabs.push((project.clone(), key));
+                if session_of_pane(&key).is_some_and(|(machine, id)| self.is_archived(machine, id)) {
+                    removed.push((project.clone(), key));
                 }
             }
         }
-        let mut refocused = false;
-        for (tab, pane) in close_panes {
-            refocused |= focused.as_deref() == Some(pane.as_str());
-            self.splits.change(&tab, |layout| {
-                layout.close(&pane);
-            });
-        }
-        for (project, key) in remove_tabs {
-            refocused |= shown.as_ref().is_some_and(|(p, t)| *p == project && *t == key);
+        let shown = self.shown_key();
+        for (project, key) in removed {
             self.tabs.remove(&project, &key);
-        }
-        if refocused {
-            self.events.push(Event::TerminalChosen);
+            if shown.as_ref() == Some(&key) {
+                self.events.push(Event::TerminalChosen);
+            }
         }
     }
 
@@ -146,12 +100,12 @@ impl Store {
     /// Whether a session has a tab or a pane.
     pub fn has_place(&self, pane: &str) -> bool {
         let mut lists = self.tabs.by_project.values();
-        self.splits.tab_of(pane).is_some() || lists.any(|list| list.entry(pane).is_some())
+        lists.any(|list| list.entry(pane).is_some())
     }
 
     fn agents(&self) -> Vec<&Session> {
         let pinned = |pane: &str| self.pinned(pane) == Some(true);
-        agent_order(&self.groups, &self.tabs, &self.splits, pinned)
+        agent_order(&self.groups, &self.tabs, pinned)
     }
 
     /// Shows the agent `by` places after the one on screen.
@@ -188,14 +142,8 @@ impl Store {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
-        if let Some(tab) = self.splits.tab_of(pane).map(String::from) {
-            self.splits.change(&tab, |layout| {
-                layout.close(pane);
-            });
-        } else {
-            for group in &self.groups {
-                self.tabs.close(&group.key, pane);
-            }
+        for group in &self.groups {
+            self.tabs.close(&group.key, pane);
         }
         self.derive();
         self.open_session(parent.environment_id(), parent.id());

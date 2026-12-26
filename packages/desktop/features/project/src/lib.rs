@@ -1,14 +1,16 @@
 //! A project's panel: its tabs, and the pages Overview, Agents, Issues and Notes. The window draws [`tabs`] in a bar and
-//! [`page`] under it, and [`join`] brings what the pages open of an agent.
+//! [`page`] under it, and [`join`] brings what the pages need of other features.
 
 #![forbid(unsafe_code)]
 
 mod agents;
 mod issue_card;
+mod issue_page;
 mod issues;
 mod notes;
 mod overview;
 mod panel;
+mod places;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
@@ -16,50 +18,74 @@ use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_state::pulls::PullRow;
 use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
+pub use places::view as places;
 
-pub const STORIES: &[Story] = &[("agents", |app| {
-    app[&STORE].open(Page::Project("h/cards".into()));
-    app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
-})];
+pub const STORIES: &[Story] = &[
+    places::SPLIT_CONTENT,
+    ("agents", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
+    }),
+    ("issues", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].update_panel("h/cards", |panel| {
+            panel.open_item(PanelItem::Tab(PanelTab::Issues), true)
+        });
+    }),
+    ("issue", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        let at = IssueRef {
+            environment_id: "00000000-0000-4000-8000-000000000001".into(),
+            project_id: "prj_00000000000bFixtureFixture".into(),
+            issue_id: "iss_000000000001FixtureFixture".into(),
+            number: 1,
+        };
+        let page = PanelFile {
+            path: at.issue_id.clone(),
+            issue: Some(at.into()),
+            ..PanelFile::default()
+        };
+        app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
+    }),
+];
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;
 const CARD_STACK_GAP: f32 = 4.0;
 const CARD_PART_GAP: f32 = 4.0;
-const HEADING_HEIGHT: f32 = 28.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 
-/// What the panel opens of an agent, which other features draw.
+/// What the pages need of other features.
 #[derive(Clone, Copy)]
-pub struct Agents {
-    /// Looks into an agent that another session started, over the conversation.
-    pub look: fn(&mut App, &Session),
+pub struct Others {
     /// Opens the menu of an agent where the pointer is in the window.
-    pub menu: fn(&mut App, &Session, f32, f32),
+    pub agent_menu: fn(&mut App, &Session, f32, f32),
     /// Goes to what an agent asks in Attention.
     pub show_ask: fn(&mut App, AskKey),
+    /// The pull requests of the project on screen that GitHub told of.
+    pub pulls: fn(&App) -> &[PullRow],
 }
 
-static AGENTS: Slot<Option<Agents>> = Slot::new();
+static OTHERS: Slot<Option<Others>> = Slot::new();
 
-pub fn join(app: &mut App, agents: Agents) {
-    app[&AGENTS] = Some(agents);
+pub fn join(app: &mut App, others: Others) {
+    app[&OTHERS] = Some(others);
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&AGENTS)
+    app.slot(&OTHERS)
         .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
         .slot(&issues::ISSUES)
         .slot(&issues::FOLLOWED)
         .slot(&panel::TABS)
-        .slot(&panel::UNSEEN)
         .slot(&panel::SHOWN)
         .on_poll(overview::poll)
         .on_poll(notes::poll)
@@ -77,28 +103,34 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
     }
 }
 
-/// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
-fn open_session(app: &mut App, session: &Session) {
-    match app[&AGENTS].filter(|_| session.is_helper()) {
-        Some(agents) => (agents.look)(app, session),
-        None => app[&STORE].open_session(session.environment_id(), session.id()),
-    }
-}
-
 fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
-    if let Some(agents) = app[&AGENTS] {
-        (agents.menu)(app, session, x, y);
+    if let Some(others) = app[&OTHERS] {
+        (others.agent_menu)(app, session, x, y);
     }
 }
 
 fn show_ask(app: &mut App, ask: AskKey) {
-    if let Some(agents) = app[&AGENTS] {
-        (agents.show_ask)(app, ask);
+    if let Some(others) = app[&OTHERS] {
+        (others.show_ask)(app, ask);
     }
 }
 
+fn pulls(app: &App) -> &[PullRow] {
+    app[&OTHERS].map_or(&[], |others| (others.pulls)(app))
+}
+
 /// Lets a page scroll in the room that is left, with a bar beside it.
-fn scrolls(page: El, k: &Kit) -> El {
-    let page = page.w_full().grow(1.0).shrink().min_h(0.0);
-    k.scroll_bar(page.scroll(ScrollSpec { stick_bottom: false }))
+fn scrolls(app: &App, key: &str, page: El, k: &Kit) -> El {
+    scrolls_beyond(app, key, page.grow(1.0), k)
+}
+
+/// As [`scrolls`], but no higher than what is in it.
+fn scrolls_beyond(app: &App, key: &str, page: El, k: &Kit) -> El {
+    let page = page
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false });
+    let owner = app[&STORE].group().map_or("", |group| group.key.as_str());
+    k.scroll_bar(vibest_ui::reading::remember(page, owner, key))
 }

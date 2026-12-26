@@ -1,17 +1,5 @@
 {
-  "fixture": "../state/fixtures/machines.json",
-  "answers": {
-    "POST /api/session/launch": {
-      "sessionId": "ses_000000000002FixtureFixture",
-      "projectId": "prj_000000000001FixtureFixture",
-      "runtime": "hc",
-      "terminal": {
-        "address": "t2"
-      },
-      "location": "t2",
-      "attach": null
-    }
-  },
+  "fixture": "crates/state/fixtures/split.json",
   "events": [
     {
       "t": 0.1,
@@ -48,8 +36,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
-    "any(.elements[]; .key == \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"choices-field\")"
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"choices-field\")",
+    "any(.elements[]; .key == \"terminal-t2\" and .focused)"
   ]
 }

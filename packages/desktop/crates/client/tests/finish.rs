@@ -166,8 +166,9 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     store.open(Page::Project("github.com/me/shop".into()));
     assert!(store.open_pull(PULL));
     let mut pulls = PullsPage::default();
+    let item = Some(store.panel().focused().active());
     until(&woken, || {
-        pulls.poll(&store);
+        pulls.poll(&store, item);
         matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
     })
     .await;
@@ -176,7 +177,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     };
     pulls.act(&store, merge.clone());
     until(&woken, || {
-        pulls.poll(&store);
+        assert!(!pulls.poll(&store, item).regroup);
         !pulls.page().unwrap().is_acting()
     })
     .await;
@@ -189,7 +190,8 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     pulls.act(&store, merge);
     until(&woken, || {
         // The tab shows it at once.
-        pulls.poll(&store).get(PULL) == Some(&PullState::Merged)
+        let update = pulls.poll(&store, item);
+        update.regroup && update.states.get(PULL) == Some(&PullState::Merged)
     })
     .await;
     let page = pulls.page().unwrap();

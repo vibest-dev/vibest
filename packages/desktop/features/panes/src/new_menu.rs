@@ -7,7 +7,7 @@ use rune::{icon, text};
 use rune_kit::{Kit, MenuEntry, MenuItem};
 use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
-use vibest_state::harness::harness_view;
+use vibest_state::harness::{Availability, harness_view};
 use vibest_state::model::{EnvironmentPlace, HERE};
 use vibest_state::split_layout::{Side, environment_of};
 use vibest_state::start::harness_rows;
@@ -15,7 +15,7 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, menu_note};
-use vibest_ui::style::{CHROME_ICON, META};
+use vibest_ui::style::{SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 /// The commands that open the list of [`split_with`].
@@ -27,8 +27,8 @@ pub fn machine_label(place: &EnvironmentPlace) -> String {
     place.label.clone().unwrap_or_else(|| HERE.into())
 }
 
-/// The harnesses of a machine. A click picks one, and `picked` has a tick. One that cannot start says why,
-/// and runs the command that helps when that is known and the machine is this one.
+/// The harnesses that are installed on a machine. A click picks one, and `picked` has a tick. One that cannot start says
+/// why, and runs the command that helps when that is known and the machine is this one.
 pub fn harnesses(
     app: &App,
     environment_id: &str,
@@ -39,7 +39,11 @@ pub fn harnesses(
     let state = &app[&STORE].snapshot().state;
     let is_here = state.local_environment_id.as_deref() == Some(environment_id);
     let view = harness_view(state, environment_id);
-    if view.harnesses.is_empty() {
+    let rows = view.harnesses.iter().zip(harness_rows(&view.harnesses));
+    let mut rows = rows
+        .filter(|(harness, _)| harness.availability != Availability::Missing)
+        .peekable();
+    if rows.peek().is_none() {
         let words = match (view.loading, view.failed) {
             (true, _) => "Checking harnesses…",
             (_, true) => "Couldn't load harnesses",
@@ -47,12 +51,11 @@ pub fn harnesses(
         };
         return vec![MenuEntry::item(menu_note(words))];
     }
-    let rows = view.harnesses.iter().zip(harness_rows(&view.harnesses));
     let rows = rows.map(|(harness, row)| {
         let id = harness.id.clone();
         let item = MenuItem::new(harness_label(&id))
             .key(format!("harness-{id}"))
-            .lead(tile(row_of(&id), CHROME_ICON, None, k));
+            .lead(tile(row_of(&id), SIZE_ICON, None, k));
         let item = match picked {
             Some(picked) => item.checked(picked == id),
             None => item,
@@ -158,7 +161,7 @@ pub fn split_with(app: &mut App, side: Side) {
             match is_on_others {
                 true => choice
                     .words(&machine)
-                    .end(move |_, k| text(name.as_str()).font(META).color(k.ext::<Palette>().dim)),
+                    .end(move |_, k| text(name.as_str()).font(TEXT_XS).color(k.ext::<Palette>().dim)),
                 false => choice,
             }
         };
@@ -171,12 +174,12 @@ pub fn split_with(app: &mut App, side: Side) {
                 let project = to.project.clone();
                 launch(app, &project, &on, &harness, Some(to));
             });
-            with_machine(choice.lead(move |_, k| tile(row_of(&row.harness), CHROME_ICON, None, k)))
+            with_machine(choice.lead(move |_, k| tile(row_of(&row.harness), SIZE_ICON, None, k)))
         });
         let (on, to) = (place.environment_id.clone(), to.clone());
         let id = format!("{on}-terminal");
         let terminal = Choice::new(id, "Terminal", move |app, _| app[&STORE].new_terminal_beside(to, &on));
-        let terminal = with_machine(terminal.lead(|_, _| icon(&icons::TERMINAL, CHROME_ICON)));
+        let terminal = with_machine(terminal.lead(|_, _| icon(&icons::TERMINAL, SIZE_ICON)));
         let rows = [terminal].into_iter().chain(agents).collect();
         (machine.clone(), rows)
     });

@@ -1,0 +1,32 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "double-click",
+      "key": "panel-name-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 0.95,
+      "type": "type",
+      "text": "Screen layout"
+    },
+    {
+      "t": 1.65,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.35,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .label == \"Pi · Screen layout\")"
+  ]
+}

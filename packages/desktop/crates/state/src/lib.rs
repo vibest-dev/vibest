@@ -10,6 +10,7 @@
 
 pub mod agent_tree;
 pub mod agents;
+pub mod arrangements;
 pub mod asked;
 pub mod attention;
 pub mod automations;
@@ -43,6 +44,7 @@ pub mod model;
 pub mod panel_data;
 pub mod panel_state;
 pub mod panel_tabs;
+pub mod places;
 pub mod project_card;
 pub mod project_page;
 pub mod project_tabs;

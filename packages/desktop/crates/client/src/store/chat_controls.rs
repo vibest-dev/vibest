@@ -43,7 +43,7 @@ impl Store {
     pub fn run_offers(&self, pane: &str) -> Option<Offers> {
         let (has, models, _) = self.running(pane)?;
         let mut offers = offers(has.as_ref(), models);
-        if self.is_start(pane) {
+        if self.started_in(pane).is_some() {
             // An agent starts with the effort that its harness has.
             offers.efforts.clear();
         }
@@ -51,8 +51,8 @@ impl Store {
     }
 
     fn running(&self, pane: &str) -> Option<Has<'_>> {
-        if self.is_start(pane) {
-            let (has, models) = self.starts()?;
+        if let Some(project) = self.started_in(pane) {
+            let (has, models) = self.start_runs(project)?;
             return Some((has, models, Some(HarnessSwitchModel::Session)));
         }
         let session = self.session_at(pane)?;
@@ -77,8 +77,8 @@ impl Store {
     /// Has the agent in a pane run with another model or effort, which shows at once. One that is not started yet will
     /// start with it.
     pub fn switch_model(&mut self, pane: &str, to: SessionModelChoice) {
-        if self.is_start(pane) {
-            return self.choose_start_model(to.provider_id, to.id);
+        if let Some(project) = self.started_in(pane) {
+            return self.choose_start_model(project, to.provider_id, to.id);
         }
         let was = self.session_at(pane).and_then(|session| in_use(&session.session));
         let Some((client, target, session_id)) = self.session_call(pane) else {
@@ -114,9 +114,9 @@ impl Store {
 
     /// Sends the agent a message, or gives it the command that the message begins with. It shows at once.
     pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
-        match self.is_start(pane) {
-            true => self.start_agent(letter),
-            false => self.send_letter(pane, letter),
+        match self.started_in(pane) {
+            Some(project) => self.start_agent(project, letter),
+            None => self.send_letter(pane, letter),
         }
     }
 

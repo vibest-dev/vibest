@@ -24,11 +24,11 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
-use vibest_ui::beside::{ListWidth, beside, list_button};
+use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
@@ -138,7 +138,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
-        let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
+        let note = text(note(app)).font(TEXT_SM).color(p.dim).wrap().w_full();
         let start = branches::without_worktree(changes).map(|branch| {
             let branch = branch.to_string();
             let start = pill("Start an agent", false);
@@ -156,11 +156,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(start);
         return page.child(note).child(foot);
     }
-    let diff = diff::view(app, &k, &p).key("changes-diff");
-    let list = has_list(app).then(|| list::view(rows, &k));
-    let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
-        &mut app[&CHANGES].list_width
-    });
+    let narrow = narrow(cx, "changes", true);
+    let shown = if narrow && has_list(app) {
+        list::view(rows, true, &k)
+    } else {
+        let diff = diff::view(app, &k, &p).key("changes-diff");
+        let list = has_list(app).then(|| list::view(rows, false, &k));
+        beside(diff, list, "changes-list-edge", changes.list_width, |app| {
+            &mut app[&CHANGES].list_width
+        })
+    };
     page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }
 
@@ -219,7 +224,7 @@ fn note(app: &App) -> String {
 fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(META).color(themed(ThemeColor::Ansi3, p));
+    let words = text(words).font(TEXT_XS).color(themed(ThemeColor::Ansi3, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(words.wrap().w_full()))
 }

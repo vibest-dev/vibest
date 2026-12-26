@@ -39,8 +39,8 @@ pub fn register(app: &mut Builder) {
   `app[&TABS]`. Changing a slot draws again what was drawn from it.
 - What a person can have done is a command, once: the palette, the menu bar and the keys all read that table. One without
   a button is an item of the menu bar.
-- The keys are fixed: `.keys(&["cmd+m"])` is for what every Mac app has and for what writes in a terminal, and nothing else
-  gets one. Every other key goes to the program in the terminal, and so does one whose command cannot run now.
+- The only app shortcuts are Cmd+B for the sidebar and Cmd+Shift+B for the panel. Other fixed keys are for standard
+  Mac commands and terminal editing. Unbound keys and keys whose commands cannot run go to the terminal program.
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
@@ -64,13 +64,14 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     row()
         .gap(INLINE_GAP)
         .child(icon_button(&icons::PLUS, "New tab", false).on_press(new_tab).build(&k).key("new-tab"))
-        .child(text("Tabs").font(BODY).color(p.muted))
+        .child(text("Tabs").font(TEXT_SM).color(p.muted_foreground))
 }
 ```
 
-- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of `DESIGN.md`.
+  Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
   and the cards of harnesses and programs in `apps`.
+- Colours, sizes and text styles come from `/DESIGN.md`: change one there and run `pnpm --filter @vibest/ui design`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
@@ -80,7 +81,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
   from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
-- Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
+- What floats is opaque and has one shadow, from `rune_kit::popover::raised` and the menus.
 
 ## Copied code
 

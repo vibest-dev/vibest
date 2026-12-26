@@ -22,7 +22,8 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::asked::{Ask, Offer, Question, Reply, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, HEADING, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    CARD_INSET_X, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON_SM, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -412,7 +413,7 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
     let many = card.many;
     let k = &cx.kit();
     let p = &k.ext::<Palette>();
-    let say = |words: String| text(words).font(META).color(p.muted);
+    let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
     let many = (many > 1).then(|| say(format!("1 of {many}")));
     let who = card.ask.subagent().map(|agent| say(format!("{agent} asks")));
     let top = (many.is_some() || who.is_some()).then(|| {
@@ -427,7 +428,7 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
     };
     let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
     // The conversation goes on under it.
-    let card = popover::raised(k, col(), RADIUS)
+    let card = popover::raised(k, col(), CARD_ROUNDED)
         .key(key(pane))
         .label("The agent asks")
         .role("group")
@@ -473,7 +474,10 @@ impl Drawn<'_> {
     }
 
     fn title(&self, title: &str) -> El {
-        text(title).font(BODY_MEDIUM).color(self.p.foreground).wrap_anywhere()
+        text(title)
+            .font(TEXT_SM_MEDIUM)
+            .color(self.p.foreground)
+            .wrap_anywhere()
     }
 
     /// A path from the session's folder on, as the steps say it.
@@ -489,12 +493,12 @@ impl Drawn<'_> {
             title => title,
         };
         // The title is whole, also a long path: it wraps.
-        let sign = icon(glyph(kind_of(asked)), INLINE_ICON).color(self.p.blocked);
+        let sign = icon(glyph(kind_of(asked)), SIZE_ICON_SM).color(self.p.blocked);
         let head = row()
             .w_full()
             .items_start()
             .gap(INLINE_GAP)
-            .child(row().h(BODY.line_height).center_y().child(sign))
+            .child(row().h(TEXT_SM.line_height).center_y().child(sign))
             .child(self.title(title).grow(1.0).shrink().min_w(0.0));
         let detail = match &self.card.edit {
             Some(edit) => {
@@ -527,7 +531,7 @@ impl Drawn<'_> {
         let mut lines = self.card.plan.iter().map(String::as_str);
         let title = lines.next().unwrap_or_default();
         let first = lines.take(PLAN_LINES);
-        let first = first.map(|line| text(line).font(BODY).color(self.p.muted).truncate());
+        let first = first.map(|line| text(line).font(TEXT_SM).color(self.p.muted_foreground).truncate());
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
             .variant(ButtonVariant::GhostMuted)
@@ -546,7 +550,7 @@ impl Drawn<'_> {
     fn facts(&self, facts: &[String]) -> Option<El> {
         let lines = facts
             .iter()
-            .map(|fact| text(fact.as_str()).font(META).color(self.p.dim).wrap_anywhere());
+            .map(|fact| text(fact.as_str()).font(TEXT_XS).color(self.p.dim).wrap_anywhere());
         (!facts.is_empty()).then(|| col().w_full().children(lines))
     }
 
@@ -573,7 +577,7 @@ impl Drawn<'_> {
         let chosen = self.card.chosen(at, question);
         let many = questions.len();
         let header = question.header;
-        let header = header.map(|header| text(header).font(META).color(self.p.muted).key("header"));
+        let header = header.map(|header| text(header).font(TEXT_XS).color(self.p.muted_foreground).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| {
@@ -625,7 +629,7 @@ impl Drawn<'_> {
             .build(k)
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
-        let place = place.map(|place| text(place).font(META).color(self.p.dim));
+        let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.dim));
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
@@ -654,7 +658,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .px(CARD_INSET_X)
         .py(INLINE_GAP)
         .center_y()
-        .child(text("Plan").font(HEADING).color(p.foreground))
+        .child(text("Plan").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .child(spacer())
         .child(
             icon_button(&icons::X, "Close", false)
@@ -677,7 +681,8 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .scroll(ScrollSpec::default())
         .child(words);
     let sheet = col().size(width, height).child(head).child(k.scroll_bar(words));
-    let sheet = popover::raised(&k, sheet, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let sheet =
+        popover::raised(&k, sheet, RADIUS_XL).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("chat-plan")
         .open(true)
         .modal(true)

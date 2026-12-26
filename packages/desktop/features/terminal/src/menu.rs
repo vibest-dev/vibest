@@ -87,13 +87,13 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let menu = add(
         menu,
         &[
-            ("pane.rename", "Rename pane"),
+            ("tab.rename", "Rename tab"),
             ("pane.split-right", "Split right"),
             ("pane.split-down", "Split down"),
             ("pane.zoom", "Zoom pane"),
         ],
     );
-    let menu = add(menu.separator().item(clicks), &[("pane.close", "Close pane")]);
+    let menu = add(menu.separator().item(clicks), &[("tab.close", "Close tab")]);
     let k = cx.kit();
     menu.build_overlay(&k, over);
 }

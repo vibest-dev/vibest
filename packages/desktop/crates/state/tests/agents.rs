@@ -5,7 +5,6 @@ use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_gro
 use vibest_state::handoff::Handoff;
 use vibest_state::model::{AgentStatus, Session, running_agents};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
-use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 use vibest_state::watch::{empty_state, projects_read, sessions_read};
 
@@ -76,7 +75,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
     let groups = groups();
     let mut tabs = ProjectTabs::default();
     let order = |tabs: &ProjectTabs| {
-        let agents = agent_order(&groups, tabs, &Splits::default(), |of| of == pane(4));
+        let agents = agent_order(&groups, tabs, |of| of == pane(4));
         agents.iter().map(|agent| agent.id().to_string()).collect::<Vec<_>>()
     };
     assert_eq!(order(&tabs), [id(4), id(1), id(2)]);
@@ -91,7 +90,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
 #[test]
 fn the_next_agent_comes_after_the_one_on_screen_and_the_row_goes_round() {
     let groups = groups();
-    let agents = agent_order(&groups, &ProjectTabs::default(), &Splits::default(), |_| false);
+    let agents = agent_order(&groups, &ProjectTabs::default(), |_| false);
     let helper = session(3, Some(2));
     let from = |group: usize, session: &Session, by| agent_after(&agents, Some((&groups[group], session)), by);
     assert_eq!(from(0, agents[0], 1), 1);
@@ -103,7 +102,7 @@ fn the_next_agent_comes_after_the_one_on_screen_and_the_row_goes_round() {
 
 #[test]
 fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person() {
-    let (mut groups, mut terminals, splits) = (groups(), CoreTerminals::default(), Splits::default());
+    let (mut groups, mut terminals) = (groups(), CoreTerminals::default());
     let says = |terminals: &mut CoreTerminals, status: Value| {
         terminals.put(&json!({
             "address": "t9", "state": "live", "created_ms": 1, "cwd": "/", "labels": labels("prj_shop"),
@@ -133,19 +132,19 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
     tabs.put_away("shop", &pane(1));
     tabs.put_away("shop", &shell.key());
     let mut statuses = Statuses::default();
-    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    statuses.follow(&mut tabs, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [pane(1), shell.key()]);
 
     says(&mut terminals, json!({ "state": "blocked", "app": "pi" }));
-    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    statuses.follow(&mut tabs, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [pane(1)], "the program in the shell needs the person");
 
     groups[0].tops[0].status = AgentStatus::Done;
-    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    statuses.follow(&mut tabs, &groups, Some(&terminals));
     assert!(away(&tabs).is_empty(), "the agent is through");
 
     tabs.put_away("shop", &shell.key());
-    Statuses::default().follow(&mut tabs, &splits, &groups, Some(&terminals));
+    Statuses::default().follow(&mut tabs, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [shell.key()], "what was so before the start is no news");
 }
 

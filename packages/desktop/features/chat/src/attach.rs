@@ -11,15 +11,16 @@ use vibest_kernel::App;
 use vibest_state::composer::{Attached, attach};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::parts::file_glyph;
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL};
+use vibest_ui::style::{
+    BORDER_LINE, BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, RADIUS_XS, TAB_CLOSE_SIZE, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
-use crate::field::{BUTTON, DRAFTS, choose, name};
+use crate::field::{DRAFTS, choose, name};
 
 const CHIP: f32 = 32.0;
 const PICTURE: f32 = 24.0;
-const REMOVE: f32 = 20.0;
 const NAME_MAX: f32 = 180.0;
 
 /// Asks for files on this computer.
@@ -43,9 +44,9 @@ pub fn button(pane: &str, k: &Kit) -> El {
     let button = IconButton::new(&icons::PLUS)
         .variant(IconButtonVariant::GhostMuted)
         .help("Add files")
-        .side(BUTTON)
+        .side(BUTTON_SM_HEIGHT)
         .on_press(press);
-    let button = button.build(k).radius(BUTTON / 2.0);
+    let button = button.build(k).radius(RADIUS_MD);
     button.key(name("add", pane))
 }
 
@@ -131,14 +132,14 @@ fn chip(app: &App, pane: &str, at: usize, file: &Attached, k: &Kit, p: &Palette)
     let mark = match picture {
         Some(picture) => el()
             .size(PICTURE, PICTURE)
-            .radius(RADIUS_SMALL)
+            .radius(RADIUS_XS)
             .pixels_fit(picture.pixels(), SurfaceFit::Fill),
         None => file_glyph(&file.name, p),
     };
     let from = pane.to_string();
     let remove = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
-        .side(REMOVE)
+        .side(TAB_CLOSE_SIZE)
         .help(format!("Remove {}", file.name))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let files = &mut app[&DRAFTS].of(&from).files;
@@ -147,15 +148,15 @@ fn chip(app: &App, pane: &str, at: usize, file: &Attached, k: &Kit, p: &Palette)
             }
             choose(&from, tx);
         });
-    let name = text(file.name.as_str()).font(META).color(p.foreground).truncate();
+    let name = text(file.name.as_str()).font(TEXT_XS).color(p.foreground).truncate();
     row()
         .key(format!("chat-chip-{pane}-{at}"))
         .h(CHIP)
         .px(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS)
-        .border(1.0, p.border)
+        .radius(RADIUS_MD)
+        .border(BORDER_LINE, p.border)
         .child(mark)
         .child(name.max_w(NAME_MAX))
         .child(remove.build(k).key(format!("chat-remove-{pane}-{at}")))

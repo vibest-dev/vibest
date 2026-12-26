@@ -7,16 +7,17 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::runs::{Offer, Runs};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::parts::menu_note;
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON};
+use vibest_ui::style::{
+    BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
-use crate::field::{self, BUTTON, name};
+use crate::field::{self, name};
 
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
 const WIDTH: f32 = 220.0;
-const RING: f32 = 16.0;
 
 /// The menu of one pane, by its key.
 static MENU: Slot<Option<(String, MenuState)>> = Slot::new();
@@ -37,7 +38,7 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     }
     let model = runs.model.as_deref().unwrap_or("Model");
     let model = text(model)
-        .font(BODY)
+        .font(TEXT_SM)
         .color(p.foreground)
         .truncate()
         .shrink()
@@ -45,10 +46,10 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let effort = runs
         .effort
         .as_deref()
-        .map(|effort| text(effort).font(BODY).color(p.muted));
+        .map(|effort| text(effort).font(TEXT_SM).color(p.muted_foreground));
     // Where both have no room, the effort goes out of sight before the model is cut. It stays beside the arrow.
     let says = row()
-        .h(BODY.line_height)
+        .h(TEXT_SM.line_height)
         .flex_wrap()
         .justify_end()
         .gap(INLINE_GAP_TIGHT)
@@ -58,13 +59,13 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .child(model)
         .children(effort);
     let words = row()
-        .h(BUTTON)
+        .h(BUTTON_SM_HEIGHT)
         .shrink()
         .min_w(0.0)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(BUTTON / 2.0)
+        .radius(RADIUS_MD)
         .child(says);
     if !runs.can_change {
         return Some(words);
@@ -73,8 +74,8 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .key(name("runs", pane))
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)
-        .hover_fill(p.hover)
-        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.dim));
+        .hover_fill(p.accent)
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.dim));
     let of = pane.to_string();
     let toggle = move |app: &mut App| {
         let is_open = is_open(app, &of);
@@ -179,8 +180,8 @@ fn choose_model(app: &mut App, pane: &str) {
 pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let used = app[&STORE].used(pane)?;
     let ring = ProgressCircle::new(used.share)
-        .size(RING)
-        .color(p.muted)
+        .size(SIZE_ICON)
+        .color(p.muted_foreground)
         .label("Context")
         .value_text(&used.words)
         .build(k);

@@ -9,7 +9,7 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
-use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, META};
+use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::PULLS;
@@ -19,15 +19,23 @@ const WIDTH: f32 = 360.0;
 const HEIGHT: f32 = 320.0;
 
 pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let pulls = &app[&PULLS];
+    let Some(anchor) = hover::open(app) else {
+        return;
+    };
+    let Some(id) = app[&PULLS]
+        .visible()
+        .find(|id| id.key(&section_key(Section::Changes)) == anchor)
+    else {
+        return;
+    };
+    let pulls = &app[&PULLS][id];
     let detail = pulls.page.page().and_then(|page| page.detail.value.as_ref());
-    let anchor = section_key(Section::Changes);
-    let Some(detail) = detail.filter(|_| hover::open(app) == Some(anchor.as_str())) else {
+    let Some(detail) = detail else {
         return;
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let title = text("Changed Files").font(META).color(p.muted);
+    let title = text("Changed Files").font(TEXT_XS).color(p.muted_foreground);
     let files = col()
         .key("pull-files-card")
         .w_full()
@@ -41,7 +49,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(files)
         .children(more.map(|more| cut(&more, &p)));
     HoverCard::new("pull-changed-files")
-        .anchor_key(anchor)
+        .anchor_key(anchor.to_owned())
         .placement(Placement::BottomStart)
         .width(WIDTH)
         .open(true)

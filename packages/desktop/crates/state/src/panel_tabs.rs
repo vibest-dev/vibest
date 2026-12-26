@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
+use vibest_api::types::IssueInfo;
 
 use crate::content_search::Hit;
 use crate::pulls::PullState;
@@ -117,6 +118,27 @@ pub struct FilePull {
     pub state: PullState,
 }
 
+/// An issue, and the project on the machine that has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueRef {
+    pub environment_id: String,
+    pub project_id: String,
+    pub issue_id: String,
+    pub number: u64,
+}
+
+impl IssueRef {
+    pub fn of(environment_id: &str, issue: &IssueInfo) -> Self {
+        Self {
+            environment_id: environment_id.into(),
+            project_id: issue.project_id.to_string(),
+            issue_id: issue.issue_id.to_string(),
+            number: issue.number.get(),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum FileMark {
     Lines(RangeInclusive<usize>),
@@ -132,7 +154,7 @@ impl FileMark {
     }
 }
 
-/// A file or a pull request that is open in the panel. For a pull request `path` is its link.
+/// A file, a pull request or an issue that is open in the panel. For a pull request `path` is its link, for an issue its id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PanelFile {
@@ -149,6 +171,8 @@ pub struct PanelFile {
     pub shown_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull: Option<FilePull>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<Box<IssueRef>>,
 }
 
 impl PanelFile {
@@ -179,75 +203,4 @@ pub fn active_panel_tab(
     let shown = shown?;
     let at = open.iter().position(|tab| *tab == shown)?;
     Some((at, format!("tab:{}", shown.name())))
-}
-
-const TAB_WIDTH: f32 = 140.;
-pub const PANEL_TAB_GAP: f32 = 4.;
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct PanelTabSize {
-    pub width: f32,
-    /// Only the icon fits.
-    pub compact: bool,
-}
-
-pub fn panel_tab_size(room: f32) -> PanelTabSize {
-    PanelTabSize {
-        width: room.min(TAB_WIDTH),
-        compact: room < TAB_WIDTH,
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct PanelTabControls {
-    pub close: bool,
-    /// 0 shows no number.
-    pub badge: usize,
-}
-
-/// Under the pointer the close button takes the place of the number.
-pub fn panel_tab_controls(badge: usize, hovered: bool) -> PanelTabControls {
-    PanelTabControls {
-        close: hovered,
-        badge: if hovered { 0 } else { badge },
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PanelTabStrip {
-    /// How far the strip is scrolled.
-    pub left: f32,
-    pub fade_left: bool,
-    pub fade_right: bool,
-    pub hovered: Option<usize>,
-}
-
-/// The strip of `count` tabs in `room`: scrolled to `offset`, or just far enough to show the tab `reveal`.
-pub fn panel_tab_strip(
-    room: f32,
-    count: usize,
-    offset: f32,
-    reveal: Option<usize>,
-    pointer: Option<f32>,
-) -> PanelTabStrip {
-    let width = panel_tab_size(room).width;
-    let stride = width + PANEL_TAB_GAP;
-    let overflow = (count as f32 * stride - PANEL_TAB_GAP - room).max(0.);
-    let mut left = offset.min(overflow).max(0.);
-    if let Some(reveal) = reveal {
-        let start = reveal as f32 * stride;
-        left = left.max(start + width - room).min(start);
-    }
-    let hovered = pointer.filter(|x| (0. ..room).contains(x)).and_then(|x| {
-        let x = x + left;
-        let at = (x / stride) as usize;
-        (at < count && x % stride < width).then_some(at)
-    });
-    PanelTabStrip {
-        left,
-        fade_left: left > 1.,
-        fade_right: left < overflow - 1.,
-        hovered,
-    }
 }

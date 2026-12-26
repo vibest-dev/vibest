@@ -764,8 +764,11 @@ async fn a_file_of_the_conversation_opens_in_the_panel() {
     store.show_chat(&pane);
     shows(&mut store, &woken, |store| store.chat(&pane).is_some()).await;
     store.open_chat_file(&pane, "c41:7", "delivery.md");
-    shows(&mut store, &woken, |store| store.panel().visible_file().is_some()).await;
-    let path = &store.panel().visible_file().unwrap().path;
+    shows(&mut store, &woken, |store| {
+        store.panel().focused().active().file().is_some()
+    })
+    .await;
+    let path = &store.panel().focused().active().file().unwrap().path;
     assert!(path.ends_with("/delivery.md"));
     assert_eq!(std::fs::read(path).unwrap(), [1, 2, 3]);
 }

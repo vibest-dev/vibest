@@ -20,12 +20,12 @@ use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    RADIUS,
+    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, filter, note, page};
+use crate::{PULLS, PageId, ROW, filter, note, page};
 
 /// How high a pull request is.
 const PULL: f32 = 58.0;
@@ -67,9 +67,8 @@ fn rows(list: &PullList, pulls: &ProjectPulls) -> Vec<Row> {
 }
 
 /// Shows a pull request in a tab; one that is not kept gives way to the next.
-fn open(app: &mut App, pull: &PullRow, keep: bool, tx: &mut Tx) {
-    let page = &app[&PULLS].page;
-    let section = page.section(&pull.url);
+fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
+    let page = &app[&PULLS][id].page;
     let file = PanelFile {
         path: pull.url.clone(),
         on: page.project().and_then(|(_, github)| github.on.clone()),
@@ -79,15 +78,21 @@ fn open(app: &mut App, pull: &PullRow, keep: bool, tx: &mut Tx) {
         }),
         ..PanelFile::default()
     };
-    app[&STORE].open_item(PanelItem::File(file), keep);
+    let item = PanelItem::File(file);
+    let section = app[&PULLS]
+        .find(app[&PULLS].project(id), &item)
+        .and_then(|id| app[&PULLS][id].page.page())
+        .map(|page| page.section)
+        .unwrap_or_default();
+    app[&STORE].open_item(item, keep);
     if tx.by_keys() {
-        tx.focus_when_shown(page::section_key(section), true);
+        tx.focus_when_shown_in(page::scope(&pull.url), page::section_key(section), true);
     }
 }
 
 /// `many` says that the project has more than one repository, whose names tell the rows apart.
-pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
-    let Some(pulls) = app[&PULLS].page.list() else {
+pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
+    let Some(pulls) = app[&PULLS][id].page.list() else {
         return note("Loading pull requests…", p);
     };
     let notice = pulls.list.notice.as_str();
@@ -106,17 +111,19 @@ pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         };
     };
     let small = |words: &str, tone| {
-        let words = text(words).font(META).color(tone).wrap().w_full();
+        let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
         col().w_full().px(CONTROL_INSET_X).child(words)
     };
     let rows = rows(list, pulls);
     let searched = pulls.filter.filtering().then(|| searched_note(&list.totals)).flatten();
     let shown = match rows.is_empty() {
         true => {
-            let none = text("No matching pull requests").font(BODY).color(p.muted);
+            let none = text("No matching pull requests")
+                .font(TEXT_SM)
+                .color(p.muted_foreground);
             col().w_full().grow(1.0).px(CONTROL_INSET_X).child(none.key("prs-none"))
         }
-        false => scrolled(rows, many, k),
+        false => scrolled(id, rows, many, k),
     };
     col()
         .w_full()
@@ -124,25 +131,25 @@ pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
-        .child(toolbar(app, pulls, k, p))
-        .children((!notice.is_empty()).then(|| small(notice, p.muted).key("prs-notice")))
+        .child(toolbar(app, id, pulls, k, p))
+        .children((!notice.is_empty()).then(|| small(notice, p.muted_foreground).key("prs-notice")))
         .child(shown)
         .children(searched.map(|searched| small(&searched, p.dim)))
 }
 
-fn toolbar(app: &App, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
-    let search = TextInput::new(&app[&PULLS].search)
+fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
+    let search = TextInput::new(&app[&PULLS][id].search)
         .placeholder("Search pull requests")
         .label("Search pull requests")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(INLINE_ICON)
-        .text_style(BODY)
+        .leading_icon_size(SIZE_ICON_SM)
+        .text_style(TEXT_SM)
         .height(ROW)
         .width(None)
-        .on_edit(|app: &mut App| &mut app[&PULLS].search)
-        .on_change(|app: &mut App, _: &mut Tx| {
-            let words = app[&PULLS].search.text.clone();
-            app[&PULLS].page.change_list(|list| list.search(&words));
+        .on_edit(move |app: &mut App| &mut app[&PULLS][id].search)
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            let words = app[&PULLS][id].search.text.clone();
+            app[&PULLS][id].page.change_list(|list| list.search(&words));
         });
     let search = search.build(k).key("prs-search");
     row()
@@ -151,10 +158,10 @@ fn toolbar(app: &App, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
         .justify_between()
         .gap(INLINE_GAP_TIGHT)
         .child(search.grow(1.0).shrink().min_w(0.0).max_w(SEARCH_MAX))
-        .child(filter::button(&app[&PULLS].filter, &pulls.filter, k, p))
+        .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k, p))
 }
 
-fn scrolled(rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
+fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
     let (count, bars) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let (keys, heights, k) = (rows.clone(), rows.clone(), k.clone());
@@ -169,39 +176,38 @@ fn scrolled(rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
             count,
             PULL,
             move |_: &App, at| keys[at].key().into(),
-            move |_: &App, at| draw(&rows[at], many, &k.ext::<Palette>()),
+            move |_: &App, at| draw(id, &rows[at], many, &k.ext::<Palette>()),
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
             Row::Group { .. } => ROW,
             Row::Pull(_) => PULL,
         });
     let list = col()
-        .key("prs-list")
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(list)
+    bars.scroll_bar(vibest_ui::reading::remember(list, &id.key("prs"), "prs-list"))
 }
 
-fn draw(drawn: &Row, many: bool, p: &Palette) -> El {
+fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
     match drawn {
-        Row::Group { state, count, folded } => heading(*state, count, *folded, p),
-        Row::Pull(pull) => listed(pull, many, p),
+        Row::Group { state, count, folded } => heading(id, *state, count, *folded, p),
+        Row::Pull(pull) => listed(id, pull, many, p),
     }
 }
 
-fn heading(state: PullState, count: &str, folded: bool, p: &Palette) -> El {
+fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette) -> El {
     row()
         .w_full()
         .h(ROW)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
-        .fill(p.hover)
+        .radius(RADIUS_MD)
+        .fill(p.accent)
         .hover_fill(p.selected)
         .label(state.label())
         .focusable(true)
@@ -209,12 +215,12 @@ fn heading(state: PullState, count: &str, folded: bool, p: &Palette) -> El {
         .expanded(!folded)
         .child(chevron(!folded, p))
         .child(pull_icon(state, p))
-        .child(text(state.label()).font(BODY_MEDIUM).color(p.foreground))
-        .child(text(count).font(META).color(p.dim))
-        .on_press(move |app: &mut App| app[&PULLS].page.change_list(|list| list.fold(state)))
+        .child(text(state.label()).font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
+        .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
-fn listed(pull: &PullRow, many: bool, p: &Palette) -> El {
+fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
     let is_over = matches!(pull.state, PullState::Merged | PullState::Closed);
     let number = match many {
         true => format!("{} #{}", pull.repository, pull.number),
@@ -227,27 +233,35 @@ fn listed(pull: &PullRow, many: bool, p: &Palette) -> El {
         (at.label(), tone)
     });
     let states = blockers.chain(progress);
-    let states = states.map(|(label, tone)| text(label).font(META).color(tone));
-    let title = text(pull.title.as_str()).font(BODY).truncate().max_w_full();
+    let states = states.map(|(label, tone)| text(label).font(TEXT_XS).color(tone).truncate().max_w_full());
+    let title = text(pull.title.as_str()).font(TEXT_SM).truncate().max_w_full();
     let title = match is_over {
-        true => title.color(p.muted).strike(0, pull.title.len(), None),
+        true => title.color(p.muted_foreground).strike(0, pull.title.len(), None),
         false => title.color(p.foreground),
     };
-    let about = text(about.join(" · ")).font(META).color(p.dim);
+    let about = text(about.join(" · ")).font(TEXT_XS).color(p.dim);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(
         row()
             .w_full()
             .gap(INLINE_GAP)
             .clip_soft(0.0)
             .child(about.truncate().shrink().min_w(0.0))
-            .children(states),
+            .child(
+                row()
+                    .h(16.)
+                    .max_w_full()
+                    .gap(INLINE_GAP)
+                    .flex_wrap()
+                    .clip_soft(0.)
+                    .children(states),
+            ),
     );
     let age = text(relative_time(Some(pull.updated_at), now()))
-        .font(BODY)
+        .font(TEXT_SM)
         .color(p.dim);
     let opens = |keep: bool| {
         let pull = pull.clone();
-        move |app: &mut App, tx: &mut Tx| open(app, &pull, keep, tx)
+        move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
     };
     row()
         .w_full()
@@ -256,13 +270,13 @@ fn listed(pull: &PullRow, many: bool, p: &Palette) -> El {
         .py(CARD_INSET_Y)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
-        .hover_fill(p.hover)
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent)
         .label(pull.title.as_str())
         .focusable(true)
         .focus_on_press()
         .help(format!("#{} · {}", pull.number, pull.title))
-        .child(row().w(CHROME_ICON).child(pull_icon(pull.state, p)))
+        .child(row().w(SIZE_ICON).child(pull_icon(pull.state, p)))
         .child(words)
         .children(line_counts(pull.additions, pull.deletions, p))
         .child(row().min_w(AGE).justify_end().child(age))

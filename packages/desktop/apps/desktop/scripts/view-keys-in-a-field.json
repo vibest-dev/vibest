@@ -1,0 +1,47 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.5,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 1,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.5,
+      "type": "key",
+      "name": "b",
+      "logo": true
+    },
+    {
+      "t": 2,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 2.5,
+      "type": "type",
+      "text": "hello"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and .label == \"Task\" and .text == \"hello\")",
+    "any(.elements[]; .key == \"sidebar\" and .rect[2] > 0)",
+    "any(.elements[]; .key == \"panel\" and .rect[2] > 0)"
+  ]
+}

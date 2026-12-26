@@ -1,26 +1,29 @@
 //! The design system on pages of its own, with made-up state: `cargo run -- --scene buttons --theme dark`. The scripts
 //! draw every story, light and dark.
 
-use rune::{Cx, El, ScrollSpec, TextEdit, col, el, icon, row, text};
+use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, Loader, Menu, MenuItem, Select, SelectAppearance,
-    Switch, TextArea, TextInput,
+    Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, Loader, Menu, MenuItem, SegmentedControl, Select,
+    SelectAppearance, Switch, TextArea, TextInput,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
+use vibest_state::split_layout::Side;
 
 use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
 use crate::choose::{Choice, Choices, choose};
 use crate::feedback::copy_button;
+use crate::look::for_list;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
-    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
-    section_label, solid, status_icon, status_pill, status_word,
+    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, issue_badge, machine_icon, menu_note,
+    pane, pill, section_label, segmented, solid, status_icon, status_word,
 };
+use crate::split::shade;
 use crate::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, QUESTION,
-    READING, ROW_HEIGHT, TITLE,
+    CARD_INSET_X, CODE, INLINE_GAP, INPUT_HEIGHT, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
+    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -38,6 +41,7 @@ pub(crate) struct Shown {
     page: Option<Page>,
     name: TextEdit,
     on: bool,
+    view: usize,
 }
 
 pub(crate) static SHOWN: Slot<Shown> = Slot::new();
@@ -60,6 +64,7 @@ pub const STORIES: &[Story] = &[
         show(app, choices);
     }),
     ("menu", |app| show(app, menu)),
+    ("drop", |app| show(app, dropped)),
     ("list", |app| show(app, list)),
     ("marks", |app| show(app, marks)),
     ("apps", |app| show(app, app_icons)),
@@ -107,8 +112,8 @@ pub const STORIES: &[Story] = &[
             choice
                 .words(machine)
                 .here(name == "Pi")
-                .lead(|_, k| icon(&icons::TERMINAL, CHROME_ICON).color(k.ext::<Palette>().muted))
-                .end(move |_, k| text(machine).font(META).color(k.ext::<Palette>().dim))
+                .lead(|_, k| icon(&icons::TERMINAL, SIZE_ICON).color(k.ext::<Palette>().muted_foreground))
+                .end(move |_, k| text(machine).font(TEXT_XS).color(k.ext::<Palette>().dim))
         };
         let machines = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
         let sections = machines.map(|(machine, rows)| {
@@ -136,7 +141,7 @@ fn page(groups: Vec<El>) -> El {
 }
 
 fn group(label: &str, k: &Kit, parts: Vec<El>) -> El {
-    let label = text(label).font(META_MEDIUM).color(k.c.text_muted);
+    let label = text(label).font(TEXT_XS_MEDIUM).color(k.c.text_muted);
     col()
         .gap(INLINE_GAP)
         .items_start()
@@ -158,14 +163,14 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             "Kinds",
             &k,
             vec![
-                Button::new("Neutral").build(&k),
-                Button::new("Outline").variant(ButtonVariant::Outline).build(&k),
+                Button::new("Outlined").build(&k),
                 solid(Button::new("Solid")).build(&k),
                 danger(Button::new("Delete"), &k).build(&k),
                 Button::new("Ghost").variant(ButtonVariant::Ghost).build(&k),
                 Button::new("Ghost muted").variant(ButtonVariant::GhostMuted).build(&k),
                 Button::new("With an icon").icon(&icons::PLUS).build(&k),
-                Button::new("Disabled").disabled(true).build(&k),
+                pill("Off", false).disabled(true).build(&k),
+                pill("Off, solid", true).disabled(true).build(&k),
             ],
         ),
         group(
@@ -256,12 +261,17 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let select = Select::new("font", &["Geist Mono", "Menlo", "Monaco"])
         .label("Font")
         .appearance(SelectAppearance::Field)
+        .control_size(ControlSize::ExtraLarge)
         .width(200.0)
         .match_trigger_width()
         .current(Some("Geist Mono"))
         .open(on)
         .on_toggle(turn)
         .on_close(turn);
+    let view = SegmentedControl::new(&["Light", "Dark"], Some(app[&SHOWN].view))
+        .label("Look")
+        .fit()
+        .on_pick(|app: &mut App, at, _: &mut Tx| app[&SHOWN].view = at);
     page(vec![
         group("Switch", &k, vec![switch(on, "Sound"), switch(!on, "Vibration")]),
         group(
@@ -269,7 +279,20 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             &k,
             vec![checkbox(on, "Viewed"), checkbox(!on, "Hide whitespace")],
         ),
-        group("Select", &k, vec![select.build(&k, over)]),
+        group("One of two", &k, vec![segmented(view, &k)]),
+        group("Select", &k, vec![select.build(&for_list(&k), over).h(INPUT_HEIGHT)]),
+    ])
+}
+
+/// What is shaded while something is dragged over a pane: the half it would get, or all of it.
+fn dropped(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let size = (360.0, 200.0);
+    let under = |side, words| pane(&k, col().child(shade(side, words, size, &p))).size(size.0, size.1);
+    page(vec![
+        group("On a side", &k, vec![under(Some(Side::Right), "Open here")]),
+        group("In the middle", &k, vec![under(None, "Change places")]),
     ])
 }
 
@@ -287,7 +310,6 @@ fn menu(_: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .item(MenuItem::new("Close").danger(true))
         .open(true)
         .build(&k, over);
-    // The rows behind it show through its glass.
     page(vec![menu, rows(&k, 6)])
 }
 
@@ -301,11 +323,11 @@ fn rows(k: &Kit, count: usize) -> El {
             .px(CARD_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .hover(p.hover)
-            .child(status_icon(IssueStatus::InProgress, CHROME_ICON, &p))
+            .hover(p.accent)
+            .child(status_icon(IssueStatus::InProgress, SIZE_ICON, &p))
             .child(
                 text(format!("Issue number {at} of this list"))
-                    .font(BODY)
+                    .font(TEXT_SM)
                     .color(p.foreground)
                     .truncate(),
             )
@@ -322,9 +344,9 @@ fn list(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .w(340.0)
         .h(400.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .child(section_label("In progress", p.muted))
+        .child(section_label("In progress", p.muted_foreground))
         .child(rows(&k, 40));
-    page(vec![pane(&p).h(400.0).child(k.scroll_bar(list))])
+    page(vec![pane(&k, k.scroll_bar(list)).size(340., 400.)])
 }
 
 fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
@@ -357,16 +379,16 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         EnvironmentInfoKind::MacStudio,
     ];
     let files = ["main.rs", "index.ts", "README.md", "logo.png", "Cargo.toml", "LICENSE"];
-    let machine = |kind| icon(machine_icon(kind), CHROME_ICON).color(p.muted);
+    let machine = |kind| icon(machine_icon(kind), SIZE_ICON).color(p.muted_foreground);
     let statuses = statuses.into_iter().filter_map(|status| status_word(status, &p));
     page(vec![
         group("Agents", &k, statuses.collect()),
         group(
             "Issues",
             &k,
-            issues.map(|status| status_icon(status, CHROME_ICON, &p)).into(),
+            issues.map(|status| status_icon(status, SIZE_ICON, &p)).into(),
         ),
-        group("Issue pills", &k, issues.map(|status| status_pill(status, &p)).into()),
+        group("Issues", &k, issues.map(|status| issue_badge(status, &k)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
@@ -409,7 +431,11 @@ fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
                 stack(&["vite", "shell", "claude", "psql"], None),
             ],
         ),
-        group("In a row", &k, vec![apps::tile(row_of("codex"), INLINE_ICON, None, &k)]),
+        group(
+            "In a row",
+            &k,
+            vec![apps::tile(row_of("codex"), SIZE_ICON_SM, None, &k)],
+        ),
     ])
 }
 
@@ -419,19 +445,19 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let styles = [
         ("Question", QUESTION),
         ("Reading", READING),
-        ("Title", TITLE),
-        ("Heading", HEADING),
-        ("Body", BODY),
-        ("Body medium", BODY_MEDIUM),
-        ("Small", META),
-        ("Small medium", META_MEDIUM),
+        ("Title", TEXT_LG_SEMIBOLD),
+        ("Heading", TEXT_BASE_SEMIBOLD),
+        ("Body", TEXT_SM),
+        ("Body medium", TEXT_SM_MEDIUM),
+        ("Small", TEXT_XS),
+        ("Small medium", TEXT_XS_MEDIUM),
         ("let code = 0;", CODE),
     ];
     let tones = [
         ("Text", p.foreground),
-        ("Muted", p.muted),
+        ("Muted", p.muted_foreground),
         ("Dim", p.dim),
-        ("Accent", p.accent),
+        ("Link", p.link),
         ("Working", p.working),
         ("Blocked", p.blocked),
         ("Done", p.done),
@@ -448,9 +474,9 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group(
             "Colours",
             &k,
-            tones.map(|(words, tone)| text(words).font(BODY).color(tone)).into(),
+            tones.map(|(words, tone)| text(words).font(TEXT_SM).color(tone)).into(),
         ),
         group("Terminal", &k, ansi.into()),
-        card(&p).child(text("A card on its pane").font(BODY).color(p.foreground)),
+        card(&p).child(text("A card on its pane").font(TEXT_SM).color(p.foreground)),
     ])
 }

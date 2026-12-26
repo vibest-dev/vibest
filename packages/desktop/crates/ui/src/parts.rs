@@ -1,45 +1,55 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
-//! its kit for the buttons. The project tiles are not here, and of the rows of tabs only the mark.
+//! its kit for the buttons. The project tiles are not here, nor the rows of tabs.
 //!
 //! The pieces the pages share.
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
-use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
+use rune::text::advance;
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune_kit::{
+    Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
+    SegmentedControl,
+};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
-use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
+use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
+    OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR,
+    SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
 /// Between the last traffic light and what stands beside it, as between two of them.
-const LIGHTS_GAP: f32 = 9.0;
+pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 
 /// A rounded pane on the chrome.
-pub fn pane(p: &Palette) -> El {
+pub fn pane(k: &Kit, contents: El) -> El {
+    let p = k.ext::<Palette>();
+    let shadow = shadow_pane();
+    // Clip only the contents: the outline and shadow fall outside the face.
     col()
         .h_full()
         .min_w(0.0)
         .fill(p.background)
-        .radius(RADIUS)
-        .border(1.0, p.border)
-        .clip_rounded(RADIUS)
+        .radius(RADIUS_LG)
+        .outline(BORDER_PANE, 0., p.pane_border)
+        .shadow(shadow.y, shadow.blur, shadow.color)
+        .child(contents.w_full().h_full().min_w(0.).clip_rounded(RADIUS_LG))
 }
 
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
 pub fn bar() -> El {
     row()
         .w_full()
-        .h(BAR_HEIGHT)
+        .h(SIZE_BAR)
         .pt(BAR_PAD)
         .px(EDGE)
         .gap(INLINE_GAP_TIGHT)
@@ -58,21 +68,20 @@ pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
 }
 
-/// The card under the selected tab of a row, whose tabs stand `step` from each other. It slides to the tab that is selected
-/// next; the row gives it a key that says of what the row is, so that another row begins with its mark in place.
-pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
-    raised(el(), p)
-        .size(width, TAB_HEIGHT)
-        .absolute(0.0, 0.0)
-        .offset(at as f32 * step, 0.0)
-        .offset_motion(motion::glide(motion::MEDIUM))
-}
-
 /// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
     (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
+}
+
+/// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A
+/// button takes one skin: what gives it another begins with this one.
+pub fn faded(skin: ButtonSkin) -> ButtonSkin {
+    ButtonSkin {
+        disabled_opacity: OPACITY_DISABLED,
+        ..skin
+    }
 }
 
 /// A square button with an icon in it; `on` shows it pressed.
@@ -81,15 +90,24 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
         .variant(IconButtonVariant::GhostMuted)
         .help(label)
         .pressed(on)
+        .skin_with(faded)
 }
 
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
     let button = Button::new(label).control_size(ControlSize::Small);
-    match primary {
-        true => solid(button),
-        false => button.variant(ButtonVariant::Outline),
+    if primary {
+        solid(button)
+    } else {
+        button.skin_with(faded)
     }
+}
+
+/// Two to four short words that exclude each other.
+pub fn segmented(control: SegmentedControl, k: &Kit) -> El {
+    let mut k = k.clone();
+    k.ty.ui = SEGMENTED_CONTROL_ITEM_TYPOGRAPHY;
+    control.build(&k)
 }
 
 /// Stands on the button that has an agent do something, until the agent did it.
@@ -100,23 +118,29 @@ pub fn solid(button: Button) -> Button {
     button.variant(ButtonVariant::Contrast).skin_with(|skin| ButtonSkin {
         sheen: None,
         shadows: vec![],
-        ..skin
+        ..faded(skin)
     })
 }
 
 /// Makes a button the one that ends or deletes something.
 pub fn danger(button: Button, k: &Kit) -> Button {
-    let fill = k.c.danger.bg;
-    button.variant(ButtonVariant::Danger).skin_with(move |skin| ButtonSkin {
-        fill,
-        shadows: vec![],
-        ..skin
-    })
+    let p = k.ext::<Palette>();
+    let (fill, ink) = (p.destructive, p.background);
+    button
+        .variant(ButtonVariant::Contrast)
+        .skin_with(move |skin| ButtonSkin {
+            fill,
+            ink,
+            icon: ink,
+            sheen: None,
+            shadows: vec![],
+            ..faded(skin)
+        })
 }
 
 /// The chevron of a fold, which turns as the fold opens.
 pub fn chevron(open: bool, p: &Palette) -> El {
-    icon(&icons::CHEVRON_RIGHT, INLINE_ICON)
+    icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
         .color(p.dim)
         .rotate(if open { FRAC_PI_2 } else { 0.0 })
         .rotate_motion(motion::glide(motion::BASE))
@@ -180,7 +204,7 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
             .center_y()
             .gap(INLINE_GAP_TIGHT)
             .children(mark)
-            .child(text(label).font(META).color(tone(status, p))),
+            .child(text(label).font(TEXT_XS).color(tone(status, p))),
     )
 }
 
@@ -195,8 +219,8 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
         .children([
-            words(title).font(TITLE).color(p.foreground),
-            words(description).font(META).color(p.muted),
+            words(title).font(TEXT_LG_SEMIBOLD).color(p.foreground),
+            words(description).font(TEXT_XS).color(p.muted_foreground),
         ])
 }
 
@@ -206,12 +230,17 @@ pub fn section_label(label: &str, tone: Color) -> El {
         .h(ROW_HEIGHT)
         .px(CARD_INSET_X)
         .center_y()
-        .child(text(label).font(META_MEDIUM).color(tone).truncate())
+        .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
 }
 
 /// A surface that stands out from its pane.
 pub fn raised(el: El, p: &Palette) -> El {
-    el.radius(RADIUS).border(1.0, p.border).fill(p.selected)
+    el.radius(RADIUS_MD).border(1.0, p.border).fill(p.card)
+}
+
+/// The one of several that is chosen.
+pub fn picked(el: El, p: &Palette) -> El {
+    raised(el, p).fill(p.selected)
 }
 
 pub fn card(p: &Palette) -> El {
@@ -220,7 +249,7 @@ pub fn card(p: &Palette) -> El {
 
 /// What a button or a tag on a hovered surface turns to under the pointer.
 pub fn hover_fill(p: &Palette) -> Color {
-    p.border.alpha(0.5)
+    p.selected
 }
 
 /// An issue status's icon in its colour.
@@ -229,18 +258,21 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
     icon(glyph, size).color(tone)
 }
 
-/// An issue status's icon and name on a ground of its colour.
-pub fn status_pill(status: IssueStatus, p: &Palette) -> El {
-    let (glyph, tone) = status_look(status, p);
-    row()
-        .h(ROW_HEIGHT)
-        .px(CARD_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .radius(ROW_HEIGHT / 2.0)
-        .fill(tone.alpha(0.12))
-        .child(icon(glyph, INLINE_ICON).color(tone))
-        .child(text(issue_label(status)).font(META_MEDIUM).color(tone))
+/// The state of a thing: its icon and name on a ground of its colour.
+pub fn badge(mark: El, label: &str, tone: Color, k: &Kit) -> El {
+    Badge::new(label)
+        .leading(mark)
+        .a11y_children(false)
+        .colors(tone.alpha(tint(k.dark)), tone, None)
+        .font(BADGE_TYPOGRAPHY)
+        .build(k)
+}
+
+/// The state of an issue.
+pub fn issue_badge(status: IssueStatus, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let (glyph, tone) = status_look(status, &p);
+    badge(icon(glyph, SIZE_ICON_SM).color(tone), issue_label(status), tone, k)
 }
 
 fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
@@ -255,6 +287,11 @@ fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
     }
 }
 
+/// How wide these words are.
+pub fn written(words: &str, style: TextStyle) -> f32 {
+    advance(words, style).ceil()
+}
+
 /// A colour the shared state names, such as a file kind's.
 pub fn themed(color: ThemeColor, p: &Palette) -> Color {
     match color {
@@ -264,7 +301,7 @@ pub fn themed(color: ThemeColor, p: &Palette) -> Color {
         ThemeColor::Ansi4 => p.ansi[4],
         ThemeColor::Ansi5 => p.ansi[5],
         ThemeColor::Ansi6 => p.ansi[6],
-        ThemeColor::Muted => p.muted,
+        ThemeColor::Muted => p.muted_foreground,
     }
 }
 
@@ -277,31 +314,47 @@ pub fn file_glyph(path: &str, p: &Palette) -> El {
     let room = row().w(FILE_MARK).center();
     let color = themed(visual.color, p);
     room.child(match (visual.kind, visual.badge) {
-        (FileVisualKind::File, _) => icon(&icons::FILE, INLINE_ICON).color(p.muted),
-        (_, None) => icon(&icons::IMAGE, INLINE_ICON).color(color),
-        (_, Some("CFG")) => icon(&icons::MENU, INLINE_ICON).color(color),
-        (_, Some(letters)) => text(letters).font(META_MEDIUM).color(color),
+        (FileVisualKind::File, _) => icon(&icons::FILE, SIZE_ICON_SM).color(p.muted_foreground),
+        (_, None) => icon(&icons::IMAGE, SIZE_ICON_SM).color(color),
+        (_, Some("CFG")) => icon(&icons::MENU, SIZE_ICON_SM).color(color),
+        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color),
     })
 }
 
 const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
+const BADGE_LEAST: f32 = 26.0;
+const BADGE_INSET: f32 = 3.0;
 
 /// A file's kind as a small label on its colour; a `compact` one fits a row.
 pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
     let visual = file_visual(path);
     let tone = themed(visual.color, p);
-    let (width, height) = if compact { (26.0, 18.0) } else { (28.0, 20.0) };
+    let (width, height) = if compact { (BADGE_LEAST, 18.0) } else { (28.0, 20.0) };
     let badge = row().h(height).min_w(width).center();
-    if visual.kind == FileVisualKind::File {
-        return badge.child(icon(&icons::FILE, INLINE_ICON).color(tone));
-    }
-    let letters = text(visual.badge.unwrap_or("IMG")).font(FILE_KIND).color(tone);
-    badge.px(3.0).radius(RADIUS_SMALL).fill(tone.alpha(0.12)).child(letters)
+    let Some(letters) = letters(&visual) else {
+        return badge.child(icon(&icons::FILE, SIZE_ICON_SM).color(tone));
+    };
+    let letters = text(letters).font(FILE_KIND).color(tone);
+    badge
+        .px(BADGE_INSET)
+        .radius(RADIUS_XS)
+        .fill(tone.alpha(0.12))
+        .child(letters)
+}
+
+/// How wide the compact one is.
+pub fn file_badge_width(path: &str) -> f32 {
+    let letters = letters(&file_visual(path)).map_or(0.0, |letters| written(letters, FILE_KIND));
+    (letters + 2.0 * BADGE_INSET).max(BADGE_LEAST)
+}
+
+fn letters(visual: &FileVisual) -> Option<&'static str> {
+    (visual.kind != FileVisualKind::File).then(|| visual.badge.unwrap_or("IMG"))
 }
 
 /// What a page of the panel says when it has nothing to show.
 pub fn pane_text(words: &str, p: &Palette) -> El {
     col()
         .padding(EDGE)
-        .child(text(words).font(BODY).color(p.muted).wrap().w_full())
+        .child(text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full())
 }

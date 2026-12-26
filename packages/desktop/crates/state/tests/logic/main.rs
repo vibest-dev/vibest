@@ -14,7 +14,6 @@ mod changes;
 mod confirm_text;
 mod file_meta;
 mod git_refs;
-mod issues;
 mod library;
 mod machine_links;
 mod panel_data;
@@ -56,16 +55,19 @@ fn normal(value: Value) -> Value {
 }
 
 /// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
-/// machine that is away says so without the words of ssh, no key selects a tab by its number, and each start page has a
-/// field of its own as the conversations have.
-const ONLY_LAYOUT: [&str; 8] = [
+/// machine that is away says so without the words of ssh, no key selects a tab by its number, the client's tabs are as
+/// wide as their words, and each start page has a field of its own as the conversations have.
+const ONLY_LAYOUT: [&str; 11] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
+    "switchDraft",
     "projectAfterLastTab",
     "environmentNote",
     "projectTabAtIndex",
-    "switchDraft",
+    "panelTabSize",
+    "panelTabControls",
+    "panelTabStrip",
     "firstPrompt",
 ];
 
@@ -129,8 +131,8 @@ macro_rules! modules {
 }
 
 modules! {
-    attention automations branch changes confirm_text file_meta git_refs issues library machine_links panel_data
-    panel_state panel_tabs project_card project_page project_tabs pulls start status worktrees zoom
+    attention automations branch changes confirm_text file_meta git_refs library machine_links panel_data panel_state
+    panel_tabs project_card project_page project_tabs pulls start status worktrees zoom
 }
 
 #[test]
@@ -147,7 +149,8 @@ fn every_fixture_has_a_module() {
                 .unwrap()
                 .replace('-', "_")
         })
-        .filter(|module| !["space_tabs", "space_tree", "switcher"].contains(&module.as_str()))
+        // The layout has another page of issues.
+        .filter(|module| !["issues", "space_tabs", "space_tree", "switcher"].contains(&module.as_str()))
         .collect();
     files.sort();
     assert_eq!(files, MODULES);

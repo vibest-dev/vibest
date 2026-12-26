@@ -1,0 +1,41 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.2,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.7,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": -48
+    },
+    {
+      "t": 1.4,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.9,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 2.4,
+      "type": "move",
+      "x": 790,
+      "y": 480
+    }
+  ],
+  "expect": [
+    "[.elements[] | select(.key? // \"\" | startswith(\"terminal-panel-\"))] | length == 2",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-close-\"))] | length == 2",
+    "[.elements[] | select(.key? // \"\" | startswith(\"session-row-\"))] | length == 3",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
+  ]
+}

@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::find::fit;
 use crate::focus::{AgentCard, waits_for_you};
 use crate::groups::ProjectGroup;
 use crate::model::{AgentStatus, Session, shown_status};
@@ -56,21 +55,10 @@ impl Earlier {
         self.project = project;
     }
 
-    pub fn rows(&self, group: &ProjectGroup, query: &str) -> (Vec<AgentRow>, bool) {
-        let mut matches = group
-            .earlier
-            .iter()
-            .filter(|s| query.is_empty() || fit(query, &s.session.title, "").is_some());
-        let rows = matches
-            .by_ref()
-            .take(self.shown(&group.key))
-            .map(|s| AgentRow::earlier(s))
-            .collect();
-        (rows, matches.next().is_some())
-    }
-
-    pub fn first(&mut self) {
-        self.count = Self::PAGE;
+    pub fn rows(&self, group: &ProjectGroup) -> (Vec<AgentRow>, bool) {
+        let count = self.shown(&group.key);
+        let rows = group.earlier.iter().take(count).map(|s| AgentRow::earlier(s)).collect();
+        (rows, group.earlier.len() > count)
     }
 
     pub fn more(&mut self) {

@@ -14,7 +14,7 @@ use vibest_state::pulls::PullState;
 
 use crate::icons;
 use crate::parts::themed;
-use crate::style::{INLINE_ICON, META, TERMINAL};
+use crate::style::{SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS};
 use crate::theme::Palette;
 
 const LETTER: TextStyle = TextStyle::new(12.0, 600.0).lh(16.0);
@@ -43,10 +43,10 @@ pub fn status_letter(status: FileStatus, p: &Palette) -> El {
 
 /// "+3" and "−1"; a file without either shows neither.
 pub fn line_counts(add: u64, del: u64, p: &Palette) -> impl Iterator<Item = El> {
-    line_count_words(add, del, p).map(|(words, color)| text(words).font(META).color(color))
+    line_count_words(add, del, p).map(|(words, color)| text(words).font(TEXT_XS).color(color))
 }
 
-/// What `line_counts` says, in META, for a place that measures it first.
+/// What `line_counts` says, in TEXT_XS, for a place that measures it first.
 pub fn line_count_words(add: u64, del: u64, p: &Palette) -> impl Iterator<Item = (String, Color)> {
     let added = (add > 0).then(|| (format!("+{add}"), status_color(FileStatus::Added, p)));
     let removed = (del > 0).then(|| (format!("−{del}"), status_color(FileStatus::Deleted, p)));
@@ -61,14 +61,14 @@ pub fn pull_icon(state: PullState, p: &Palette) -> El {
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    icon(glyph, INLINE_ICON).color(themed(state.color(), p))
+    icon(glyph, SIZE_ICON_SM).color(themed(state.color(), p))
 }
 
 /// The text of a file and of its changes: the terminal's font, as large as the person has it there.
 pub fn code_font(family: &str, size: f32) -> TextStyle {
     let family = Family::try_intern(family).unwrap_or(Family::Mono);
-    let lines = TERMINAL.line_height / TERMINAL.size;
-    TextStyle::new(size, TERMINAL.weight)
+    let lines = TEXT_SM_MONO.line_height / TEXT_SM_MONO.size;
+    TextStyle::new(size, TEXT_SM_MONO.weight)
         .family(family)
         .lh((size * lines).round())
 }
@@ -77,8 +77,8 @@ pub fn code_font(family: &str, size: f32) -> TextStyle {
 pub fn diff_view(
     app: &App,
     k: &Kit,
-    get: fn(&App) -> &DiffState,
-    edit: fn(&mut App) -> &mut DiffState,
+    get: impl Fn(&App) -> &DiffState + Send + Sync + 'static,
+    edit: impl Fn(&mut App) -> &mut DiffState + Copy + Send + Sync + 'static,
     setup: impl FnOnce(DiffView<App>) -> DiffView<App>,
 ) -> El {
     let state = get(app);
@@ -88,8 +88,14 @@ pub fn diff_view(
         // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
         let overhang = (k.text_size(16.0) - 10.0).max(0.0);
         view.scroll_bar(true).decorate_row(move |_, meta, mut row| {
-            if meta.kind == DiffRowKind::Line {
-                fit_line(&mut row, overhang);
+            match meta.kind {
+                DiffRowKind::Line => fit_line(&mut row, overhang),
+                // The hunk header after the expand buttons stays on one line.
+                DiffRowKind::Gap(_) => {
+                    row.expand_memo();
+                    return row.clip_x();
+                }
+                _ => {}
             }
             row
         })

@@ -1,36 +1,30 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/mod.rs at a93791f83; changed: Rune's elements, the
-//! page is asked for by the window, and a tab is moved by how far it is dragged.
-//!
-//! The panel beside the conversation: its tabs and buttons, over the page that is open. The row has the built-in tabs
-//! that are open, and after them the files and pull requests. In full screen the tabs stand over the whole page, with
-//! one that leads back to the conversation.
+//! page is asked for by the window and each place has a row of its own.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerPress, Span, Transition, Tx, col, el, icon, rich, row, text};
+use rune::{Color, Cx, El, Icon, PointerPress, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
+use std::collections::BTreeMap;
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
-use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
-use vibest_state::panel_tabs::{
-    ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, file_name, move_tab, panel_tab_size, tab_closable,
-};
+use vibest_state::panel_state::Moved;
+use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
+use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::pulls::PullState;
+use vibest_state::split_layout::Side;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
-use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, scrolls, short_tabs};
+use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
+use vibest_ui::split::movable;
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
-use crate::{agents, change_panel, issues, notes, overview};
+use crate::{agents, change_panel, issue_page, issues, notes, overview, places};
 
-const TAB_LEFT: f32 = 6.0;
-const TAB_GAP: f32 = 3.0;
-/// Leave the label at least 24 points beside even a file badge and a separate close button.
-const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + HIT_BOX;
-/// A narrower tab has no room for its name.
-const NAMED: f32 = 72.0;
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
+/// The same with the lists beside it.
+const LISTS: &str = "panel-tab-lists";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
 const CHAT: &str = "tab-chat";
@@ -38,10 +32,11 @@ const CHAT: &str = "tab-chat";
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
 enum MenuOf {
-    Add,
+    Add(String),
     /// The tabs that are out of sight before and after what shows of the row.
-    Before,
-    After,
+    Before(String),
+    After(String),
+    Hidden(String),
     /// A right-click on a tab.
     Tab(PanelItem, f32, f32),
 }
@@ -50,133 +45,207 @@ enum MenuOf {
 pub(crate) struct Tabs {
     menu: MenuState,
     menu_of: Option<MenuOf>,
-    /// The tab that a drag moves.
-    dragged: Option<PanelTab>,
 }
 
 pub(crate) static TABS: Slot<Tabs> = Slot::new();
-pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
-/// The project and the tab that were last brought into view.
-pub(crate) static SHOWN: Slot<(String, String)> = Slot::new();
+pub(crate) static SHOWN: Slot<BTreeMap<String, String>> = Slot::new();
+
+fn named(name: &str, id: &str) -> String {
+    if id == FIRST {
+        name.into()
+    } else {
+        format!("{name}-{id}")
+    }
+}
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
-    let tab = chosen(store);
-    let is_new = app[&SHOWN].0 != project || app[&SHOWN].1 != tab;
-    if is_new {
-        tx.scroll_into_view_in(STRIP, tab.as_str());
-        app[&SHOWN] = (project.to_string(), tab);
+    let project = store.group().map_or("", |group| group.key.as_str());
+    let (mut shown, mut new) = (BTreeMap::new(), vec![]);
+    for (id, place) in &store.panel().layout.places {
+        let tab = chosen(store, place);
+        let selected = format!("{project}:{tab}");
+        if app[&SHOWN].get(id) != Some(&selected) {
+            new.push((named(STRIP, id), tab));
+        }
+        shown.insert(id.clone(), selected);
     }
-    is_new
+    for (strip, tab) in new {
+        show(app, &strip, &tab, tx);
+    }
+    if app[&SHOWN] == shown {
+        return false;
+    }
+    app[&SHOWN] = shown;
+    true
 }
 
-/// The page of the tab that is open. None for a page of another feature, which the window knows.
-pub fn page(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    let tab = match &app[&STORE].panel().active {
-        PanelItem::Tab(tab) => *tab,
-        file => panel_child(file),
-    };
-    let page = match tab {
-        PanelTab::Overview => overview::view(app, cx),
-        PanelTab::Agents => agents::view(app, cx),
-        PanelTab::Issues => issues::view(app, cx),
-        PanelTab::Notes => notes::view(app, cx),
-        PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
+    let (page, name) = match (item.page(), item.file().and_then(|file| file.issue.as_ref())) {
+        (_, Some(at)) => (issue_page::view(app, cx, at), at.issue_id.as_str()),
+        (tab, None) => {
+            let page = match tab {
+                PanelTab::Overview => overview::view(app, cx),
+                PanelTab::Agents => agents::view(app, cx),
+                PanelTab::Issues => issues::view(app, cx),
+                PanelTab::Notes => notes::view(app, cx),
+                PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+            };
+            (page, tab.label())
+        }
     };
     let page = col().w_full().grow(1.0).shrink().min_h(0.0).child(page);
-    // Another page is there at once.
-    let page = page.mount_whole().transition(Transition::none());
-    Some(page.key(format!("page-{}", tab.label())))
+    Some(
+        page.mount_whole()
+            .transition(Transition::none())
+            .key(format!("page-{name}")),
+    )
 }
 
-/// Puts the panel's tabs and buttons into a bar. In full screen it stands over the conversation too.
-pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
+pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: bool) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let (mode, panel) = (store.panel_mode(), store.panel());
-    let (is_chat, is_full) = (mode == PanelMode::Chat, mode.is_full());
-    // Until the row was drawn once its tabs are as wide as they get.
-    let room = cx.layout_size(ROOM).map_or(f32::INFINITY, |[room, _]| room);
-    let tabs = items(store);
-    let count = tabs.len() + usize::from(is_full);
-    let (width, wide) = short_tabs(room, count, panel_tab_size(f32::INFINITY).width);
-    let size = PanelTabSize {
-        width,
-        compact: width < NAMED,
-    };
-    let conversation = is_full.then(|| {
-        let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-        let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
-        tab(CHAT, &title, size, is_chat, &p)
-            .child(ink(icon(&icons::TERMINAL, INLINE_ICON), is_chat, &p))
-            .children((!size.compact).then_some(name))
-            .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat))
+    let mode = store.panel_mode();
+    let layout = &store.panel().layout;
+    let place = &layout.places[id];
+    let is_chat = mode == PanelMode::Chat;
+    let with_chat = first && mode.is_full();
+    let laid_out = |part: &str| cx.layout_size(part).map_or(f32::INFINITY, |[width, _]| width);
+    let (room_key, lists_key) = (named(ROOM, id), named(LISTS, id));
+    let movable = layout.tree.is_split() && !is_chat;
+    let bar_key = named("panel-bar", id);
+    let bar_width = laid_out(&bar_key);
+    let combined = movable && bar_width < 320.;
+    let gap = if combined { 2. } else { INLINE_GAP_TIGHT };
+    let grip = if combined { 12. } else { TAB_HEIGHT };
+    let taken = if movable { grip } else { 0. };
+    let room = laid_out(&room_key) - taken;
+    let conversation = with_chat.then(|| conversation(store, is_chat, &p));
+    let shown = items(store, place);
+    let count = shown.len() + usize::from(with_chat);
+    let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
+    let shown = shown.into_iter().map(|item| {
+        let is_on = !is_chat && item == *place.active();
+        item_tab(app, item, is_tight, is_on, &k, &p)
     });
-    let selected = match is_chat {
-        true => Some(0),
-        false => tabs.iter().position(|item| is_shown(item, panel)),
+    let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
+    let placed = Places::new(room, is_tight, &tabs);
+    let overview = place
+        .pinned()
+        .then(|| square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p));
+    let strip_key = named(STRIP, id);
+    let (strip, unseen) = strip(app, &strip_key, placed, tabs, &p);
+    let strip = strip.label("Panel tabs");
+    let [before, after] = if combined {
+        [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
+    } else {
+        unseen.buttons(&named("panel-tabs", id), &k)
     };
-    let selected = selected.map(|at| if is_full && !is_chat { at + 1 } else { at });
-    let mark = selected.map(|at| {
-        let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
-        // Tabs of another width have their mark in place at once.
-        let name = format!("panel-tab-mark-{project}-{}", size.width);
-        tab_mark(at, size.width + PANEL_TAB_GAP, size.width, &p).key(name)
+    let before = before.map(|button| opens(app, MenuOf::Before(id.into()), button, &k));
+    let after = after.map(|button| {
+        let menu = if combined {
+            MenuOf::Hidden(id.into())
+        } else {
+            MenuOf::After(id.into())
+        };
+        opens(app, menu, button, &k)
     });
-    let tabs = tabs.into_iter().enumerate();
-    let tabs = tabs.map(|(at, item)| item_tab(app, item, at, size, !is_chat, &k, &p));
-    let overview = square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p);
-    let strip = row()
-        .role("tablist")
-        .label("Panel tabs")
-        .focus_group()
-        .no_focus_follows()
-        .w(wide)
-        .shrink()
-        .min_w(0.0)
-        .h(TAB_HEIGHT)
-        .gap(PANEL_TAB_GAP)
-        .children(mark)
-        .children(conversation)
-        .children(tabs);
-    let stride = size.width + PANEL_TAB_GAP;
-    let chosen = selected.map(|at| (chosen(store), at));
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, chosen);
-    let [before, after] = app[&UNSEEN].buttons("panel-tabs", &k);
-    let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
-    let after = after.map(|button| opens(app, MenuOf::After, button, &k));
-    let (name, glyph, hint, next) = match is_full {
-        true => ("panel-restore", &icons::MINIMIZE, "Exit full screen", PanelMode::Split),
-        false => ("panel-full", &icons::MAXIMIZE, "Enter full screen", PanelMode::Panel),
-    };
-    let grow = icon_button(glyph, hint, false).on_press(move |app: &mut App| app[&STORE].set_panel_mode(next));
+    let grow = (last && (!combined || bar_width >= 220.)).then(|| {
+        let (name, glyph, hint, next) = match mode.is_full() {
+            true => (
+                "panel-restore",
+                &icons::MINIMIZE,
+                "Restore the whole panel",
+                PanelMode::Split,
+            ),
+            false => (
+                "panel-full",
+                &icons::MAXIMIZE,
+                "Expand the whole panel",
+                PanelMode::Panel,
+            ),
+        };
+        icon_button(glyph, hint, false)
+            .on_press(move |app: &mut App| app[&STORE].set_panel_mode(next))
+            .build(&k)
+            .key(name)
+    });
     let add = closed(store).next().map(|_| {
         let button = icon_button(&icons::PLUS, "Add panel tab", false).build(&k);
-        opens(app, MenuOf::Add, button.key("panel-add-button"), &k)
+        opens(
+            app,
+            MenuOf::Add(id.into()),
+            button.key(named("panel-add-button", id)),
+            &k,
+        )
     });
-    bar.child(overview)
-        .children(before)
-        .child(row().key(ROOM).grow(1.0).shrink().min_w(0.0).child(strip))
-        .children(after)
+    let zoom = (layout.tree.is_split() && !is_chat).then(|| {
+        let (glyph, label) = if layout.tree.zoomed().is_some() {
+            (&icons::UNZOOM, "Restore this pane")
+        } else {
+            (&icons::ZOOM, "Maximize this pane")
+        };
+        let target = id.to_owned();
+        icon_button(glyph, label, false)
+            .on_press(move |app: &mut App| change_panel(app, |panel| panel.layout.tree.toggle_zoom(&target)))
+            .build(&k)
+            .key(named("panel-zoom", id))
+    });
+    let bar = bar
+        .key(bar_key)
+        .gap(gap)
+        .children(overview)
+        .child(
+            row()
+                .key(lists_key)
+                .grow(1.)
+                .shrink()
+                .min_w(0.)
+                .gap(gap)
+                .center_y()
+                .children(before)
+                .child(
+                    row()
+                        .key(room_key)
+                        .grow(1.)
+                        .shrink()
+                        .min_w(0.)
+                        .child(strip)
+                        .child(places::grip(id, movable, grip)),
+                )
+                .children(after),
+        )
         .children(add)
-        .child(grow.build(&k).key(name))
-        // The button that hides the panel stands there, in the window.
-        .child(el().size(HIT_BOX, HIT_BOX))
+        .children(zoom)
+        .children(grow)
+        .children(last.then(|| el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)));
+    let target = id.to_owned();
+    let pinned = usize::from(place.pinned());
+    takes_between(
+        bar,
+        &strip_key,
+        count,
+        |_, moved| matches!(moved, Moved::Tab(_)),
+        move |app, moved, gap, _| {
+            if let Moved::Tab(item) = moved {
+                let at = gap.saturating_sub(usize::from(with_chat)) + pinned;
+                change_panel(app, |panel| panel.layout.move_tab(item, &target, TabDrop::Row(at)));
+            }
+        },
+    )
 }
 
-/// A menu and the button that opens it have the same name.
 fn menu(of: &MenuOf) -> Menu {
     match of {
-        MenuOf::Add => Menu::new(ADD),
-        MenuOf::Before => Menu::new("panel-tabs-before-menu"),
-        MenuOf::After => Menu::new("panel-tabs-after-menu"),
+        MenuOf::Add(id) => Menu::new(named(ADD, id)),
+        MenuOf::Hidden(id) => Menu::new(named("panel-tabs-hidden-menu", id)),
+        MenuOf::Before(id) => Menu::new(named("panel-tabs-before-menu", id)),
+        MenuOf::After(id) => Menu::new(named("panel-tabs-after-menu", id)),
         MenuOf::Tab(_, x, y) => Menu::new("panel-tab-menu").at(*x, *y),
     }
 }
 
-/// Makes a button open a menu.
 fn opens(app: &App, of: MenuOf, button: El, k: &Kit) -> El {
     menu(&of)
         .trigger(button)
@@ -209,36 +278,33 @@ fn glyph(tab: PanelTab) -> &'static Icon {
     }
 }
 
-/// The pages of the row. Overview stands before it.
-fn pages(store: &Store) -> impl Iterator<Item = PanelTab> {
-    let open = store.panel().open.iter().copied();
-    open.filter(move |tab| *tab != PanelTab::Overview && store.offers(*tab))
-}
-
-/// The pages that can be added to the row.
 fn closed(store: &Store) -> impl Iterator<Item = PanelTab> {
-    let open = &store.panel().open;
     ALL_TABS
         .into_iter()
-        .filter(move |tab| !open.contains(tab) && store.offers(*tab))
+        .filter(move |tab| store.panel().layout.place_of(&PanelItem::Tab(*tab)).is_none() && store.offers(*tab))
 }
 
-/// The pages and files of the row.
-fn items(store: &Store) -> Vec<PanelItem> {
-    let files = store.panel().files.iter().map(|file| PanelItem::File(file.clone()));
-    pages(store).map(PanelItem::Tab).chain(files).collect()
+fn items(store: &Store, place: &Place) -> Vec<PanelItem> {
+    place
+        .tabs
+        .iter()
+        .filter(|item| match item {
+            PanelItem::Tab(tab) => *tab != PanelTab::Overview && store.offers(*tab),
+            PanelItem::File(_) => true,
+        })
+        .cloned()
+        .collect()
 }
 
-/// The key of the tab that is selected.
-fn chosen(store: &Store) -> String {
+fn chosen(store: &Store, place: &Place) -> String {
     match store.panel_mode() {
         PanelMode::Chat => CHAT.into(),
-        _ => key(&store.panel().active),
+        _ => key(place.active()),
     }
 }
 
 /// The key of a tab.
-fn key(item: &PanelItem) -> String {
+pub(crate) fn key(item: &PanelItem) -> String {
     match item {
         PanelItem::Tab(tab) => format!("tab-{}", tab.label().to_lowercase()),
         PanelItem::File(file) => format!("tab-file-{}:{}", file.on.as_deref().unwrap_or_default(), file.path),
@@ -249,14 +315,14 @@ fn key(item: &PanelItem) -> String {
 struct Label {
     title: String,
     about: String,
-    glyph: El,
+    /// Its icon and how wide that is.
+    glyph: (f32, El),
     count: usize,
-    closable: bool,
     /// The next file takes its place.
     is_preview: bool,
 }
 
-fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &Palette) -> Label {
+fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, p: &Palette) -> Label {
     let panel = store.panel();
     match item {
         PanelItem::Tab(tab) => {
@@ -272,37 +338,51 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
                     _ => format!("{title} {count}"),
                 },
                 title,
-                glyph: ink(icon(glyph(*tab), INLINE_ICON), is_on, p),
+                glyph: (SIZE_ICON, ink(icon(glyph(*tab), SIZE_ICON), is_on, p)),
                 count,
-                closable: tab_closable(*tab, &panel.open),
                 is_preview: false,
             }
         }
         PanelItem::File(file) => {
             let is_preview = panel.preview.as_ref().is_some_and(|each| each.same(file));
-            let (title, glyph) = file_mark(file, size, p);
+            let (title, about, glyph) = file_mark(file, compact, store, p);
             Label {
                 title,
                 about: match is_preview {
-                    true => format!("{} · Double-click to keep", file.path),
-                    false => file.path.clone(),
+                    true => format!("{about} · Double-click to keep"),
+                    false => about,
                 },
                 glyph,
                 count: 0,
-                closable: true,
                 is_preview,
             }
         }
     }
 }
 
-fn file_mark(file: &PanelFile, size: PanelTabSize, p: &Palette) -> (String, El) {
-    let Some(pull) = &file.pull else {
-        let glyph = match size.compact {
-            true => file_glyph(&file.path, p),
-            false => file_badge(&file.path, true, p),
+/// The name of a file, a pull request or an issue on its tab, what the tab says of it, and its sign.
+fn file_mark(file: &PanelFile, compact: bool, store: &Store, p: &Palette) -> (String, String, (f32, El)) {
+    if let Some(at) = &file.issue {
+        let name = format!("I-{}", at.number);
+        let (about, glyph) = match store.issue(at) {
+            Some(issue) => (
+                format!("{name} · {}", issue.title.as_str()),
+                status_icon(issue.status, SIZE_ICON, p),
+            ),
+            None => (
+                name.clone(),
+                icon(&icons::CIRCLE_CHECK, SIZE_ICON).color(p.muted_foreground),
+            ),
         };
-        return (file_name(&file.path).into(), glyph);
+        return (name, about, (SIZE_ICON, glyph));
+    }
+    let about = file.path.clone();
+    let Some(pull) = &file.pull else {
+        let glyph = match compact {
+            true => (SIZE_ICON, file_glyph(&file.path, p)),
+            false => (file_badge_width(&file.path), file_badge(&file.path, true, p)),
+        };
+        return (file_name(&file.path).into(), about, glyph);
     };
     let glyph = match pull.state {
         PullState::Open => &icons::PULL_REQUEST,
@@ -310,173 +390,137 @@ fn file_mark(file: &PanelFile, size: PanelTabSize, p: &Palette) -> (String, El) 
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    let glyph = icon(glyph, INLINE_ICON).color(themed(pull.state.color(), p));
-    (format!("#{}", pull.number), glyph)
+    let glyph = icon(glyph, SIZE_ICON).color(themed(pull.state.color(), p));
+    (format!("#{}", pull.number), about, (SIZE_ICON, glyph))
 }
 
-/// What is written on a tab.
+fn tone(is_on: bool, p: &Palette) -> Color {
+    if is_on { p.foreground } else { p.muted_foreground }
+}
+
 fn ink(words: El, is_on: bool, p: &Palette) -> El {
-    let tone = if is_on { p.foreground } else { p.muted };
-    words.color(tone).group_color(p.foreground)
-}
-
-/// A tab's look. The mark is under the one of the row that is selected.
-fn look(tab: El, is_on: bool, p: &Palette) -> El {
-    let tab = tab.role("tab").focusable(true).focus_selected(is_on);
-    let tab = tab.preserve_focus_on_press(true).radius(RADIUS).hover_group();
-    if is_on { tab } else { tab.hover_fill(p.hover) }
-}
-
-fn is_shown(item: &PanelItem, panel: &PanelState) -> bool {
-    match item {
-        PanelItem::Tab(_) => *item == panel.active,
-        PanelItem::File(file) => panel.visible_doc().is_some_and(|doc| doc.same(file)),
-    }
-}
-
-fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
-    let (left, right) = match size.compact {
-        true => (2.0, 2.0),
-        false => (TAB_LEFT, 0.0),
-    };
-    let tab = row()
-        .w(size.width)
-        .h(TAB_HEIGHT)
-        .pl(left)
-        .pr(right)
-        .gap(TAB_GAP)
-        .center_y();
-    look(tab, is_on, p).key(name).label(about).help(about)
+    words.color(tone(is_on, p)).group_color(p.foreground)
 }
 
 /// A tab that is only its icon.
 fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
-    let square = look(row().size(TAB_HEIGHT, TAB_HEIGHT).center(), is_on, p);
-    let square = if is_on { raised(square, p) } else { square };
-    square
-        .key(key(&PanelItem::Tab(tab)))
-        .label(tab.label())
-        .help(tab.label())
-        .child(ink(icon(glyph(tab), INLINE_ICON), is_on, p))
-        .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
+    let card = row().label(tab.label()).help(tab.label());
+    let square = Tab {
+        key: key(&PanelItem::Tab(tab)),
+        card: card.on_press(move |app: &mut App| app[&STORE].show_tab(tab)),
+        parts: vec![(SIZE_ICON, ink(icon(glyph(tab), SIZE_ICON), is_on, p))],
+        note: None,
+        close: None,
+        is_on,
+    };
+    let square = square.draw(TAB_HEIGHT, TAB_HEIGHT, p);
+    if is_on { square.fill(p.selected) } else { square }
 }
 
-/// The tab of a page or a file, at this place in the row. It can be dragged to another place when it is a page's.
-fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show: bool, k: &Kit, p: &Palette) -> El {
+/// The tab that leads back to the conversation from full screen.
+fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
+    let title = store.group().map(|group| group.full_name()).unwrap_or_default();
+    let card = row().label(title.as_str()).help(title.as_str());
+    Tab {
+        key: CHAT.into(),
+        card: card.on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat)),
+        parts: vec![
+            (SIZE_ICON, ink(icon(&icons::TERMINAL, SIZE_ICON), is_on, p)),
+            name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p),
+        ],
+        note: None,
+        close: None,
+        is_on,
+    }
+}
+
+/// The tab of a page or a file.
+fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: &Palette) -> Tab {
     let store = &app[&STORE];
-    let is_on = can_show && is_shown(&item, store.panel());
-    let label = label(&item, size, is_on, store, p);
-    let name = key(&item);
-    let body = tab(&name, &label.about, size, is_on, p).child(label.glyph);
-    let body = match size.compact {
-        true => body,
-        false => {
-            let title = match label.is_preview {
-                true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
-                false => text(label.title.as_str()),
-            };
-            let title = ink(title.font(BODY.lh(HIT_BOX)).truncate(), is_on, p);
-            let line = row().grow(1.0).shrink().min_w(0.0).h(HIT_BOX).center_y();
-            let words = if label.count > 0 {
-                line.gap(TAB_GAP)
-                    .child(title.shrink().min_w(0.0))
-                    .child(text(label.count.to_string()).font(META).color(p.dim))
-            } else {
-                // Preview wraps out of sight when the name takes the room.
-                let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
-                line.flex_wrap()
-                    .gap(INLINE_GAP)
-                    .clip_soft(0.0)
-                    .child(title.max_w_full())
-                    .children(preview)
-            };
-            let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
-            body.child(words).children(close)
-        }
+    let bright = is_on && store.panel().focused().active().same(&item);
+    let label = label(&item, compact, bright, store, p);
+    let key = key(&item);
+    let small = |words: &str| {
+        let drawn = text(words).font(TEXT_XS).color(p.muted_foreground);
+        (written(words, TEXT_XS), drawn)
     };
+    let style = match label.is_preview {
+        true => TAB_TYPOGRAPHY.italic(),
+        false => TAB_TYPOGRAPHY,
+    };
+    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
+    let hint = match &item {
+        PanelItem::File(file) if file.issue.is_none() => "Close file",
+        _ => "Close tab",
+    };
+    let closed = item.clone();
+    let close = move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed));
+    let close = close_button(format!("{key}-close"), hint, close, k);
     let (shown, kept, clicked) = (item.clone(), item.clone(), item.clone());
-    let body = body
+    let card = row()
+        .label(label.about.as_str())
+        .help(label.about.as_str())
         .on_press(move |app: &mut App| app[&STORE].open_item(shown.clone(), false))
         .on_double_press(move |app: &mut App| app[&STORE].open_item(kept.clone(), true))
         .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
             app[&TABS].open_menu(MenuOf::Tab(clicked.clone(), press.x, press.y));
         });
-    let PanelItem::Tab(tab) = item else { return body };
-    let is_dragged = app[&TABS].dragged == Some(tab);
-    let stride = size.width + PANEL_TAB_GAP;
-    row()
-        .key(format!("place-{name}"))
-        .child(body.opacity(if is_dragged { 0.6 } else { 1.0 }))
-        .claims_drag_axis(true)
-        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
-            Phase::Down => {
-                drag.data = at as f32;
-                app[&TABS].dragged = Some(tab);
-            }
-            Phase::Move => drag_to(app, tab, drag.data + drag.dx / stride),
-            Phase::Up => {
-                if drag.cancelled() {
-                    drag_to(app, tab, drag.data);
-                }
-                app[&TABS].dragged = None;
-            }
-        })
-}
-
-/// The dragged tab takes this place among the pages of the row.
-fn drag_to(app: &mut App, tab: PanelTab, place: f32) {
-    let row: Vec<PanelTab> = pages(&app[&STORE]).collect();
-    let place = (place.round().max(0.0) as usize).min(row.len().saturating_sub(1));
-    let onto = row.get(place).copied().filter(|onto| *onto != tab);
-    if let Some(onto) = onto {
-        change_panel(app, |panel| panel.open = move_tab(&panel.open, tab, onto));
+    Tab {
+        key,
+        card: movable(card, Moved::Tab(item), &label.title),
+        parts,
+        note: label.is_preview.then(|| small("Preview")),
+        close: Some(close),
+        is_on,
     }
-}
-
-fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
-    let hint = match item {
-        PanelItem::Tab(_) => "Close tab",
-        PanelItem::File(_) => "Close file",
-    };
-    let closed = item.clone();
-    icon_button(&icons::X, hint, false)
-        .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
-        .build(k)
-        .key(format!("{name}-close"))
-        .focus_group_item(false)
-        .group_opacity(0.0, 1.0)
 }
 
 /// Lists the tabs that do not show in the row, to choose one. The conversation is the first tab of full screen.
 fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let conversation = store.panel_mode().is_full().then_some(None);
-    let tabs = items(store).into_iter().map(Some);
-    let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
-    let tabs = match of {
-        MenuOf::Before => app[&UNSEEN].before(&tabs),
-        _ => app[&UNSEEN].after(&tabs),
+    let (MenuOf::Before(id) | MenuOf::After(id) | MenuOf::Hidden(id)) = of else {
+        return vec![];
     };
-    let rows = tabs.iter().cloned().map(|item| {
+    let Some(place) = store.panel().layout.places.get(id) else {
+        return vec![];
+    };
+    let unseen = unseen(app, &named(STRIP, id));
+    let first = store.panel().layout.tree.shown()[0].0 == id;
+    let conversation = (store.panel_mode().is_full() && first).then_some(None);
+    let tabs = items(store, place).into_iter().map(Some);
+    let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
+    let before = if matches!(of, MenuOf::After(_)) {
+        &[][..]
+    } else {
+        unseen.before(&tabs)
+    };
+    let after = if matches!(of, MenuOf::Before(_)) {
+        &[][..]
+    } else {
+        unseen.after(&tabs)
+    };
+    let rows = before.iter().chain(after).cloned().map(|item| {
         let (name, title, glyph) = match &item {
             Some(item) => {
-                let label = label(item, panel_tab_size(f32::INFINITY), false, store, &p);
-                (key(item), label.title, label.glyph)
+                let label = label(item, false, false, store, &p);
+                (key(item), label.title, label.glyph.1)
             }
             None => {
                 let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, INLINE_ICON), false, &p))
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p))
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
+        let strip = named(STRIP, id);
         row.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             match item.clone() {
                 Some(item) => app[&STORE].open_item(item, false),
                 None => app[&STORE].set_panel_mode(PanelMode::Chat),
             }
             // The page that is open already can be out of sight too.
-            tx.scroll_into_view_in(STRIP, name.as_str());
+            show(app, &strip, &name, tx);
         })
     });
     rows.collect()
@@ -484,10 +528,12 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
 
 /// Whether tabs beside this one can be closed.
 fn has_others(item: &PanelItem, panel: &PanelState) -> bool {
-    let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
-    let tabs = panel.open.iter().map(|tab| PanelItem::Tab(*tab));
-    let pinned = PanelItem::Tab(PanelTab::Overview);
-    files.chain(tabs).any(|each| each != *item && each != pinned)
+    panel
+        .layout
+        .places
+        .values()
+        .flat_map(|row| &row.tabs)
+        .any(|each| !each.same(item) && *each != PanelItem::Tab(PanelTab::Overview))
 }
 
 /// The open menu, over the page.
@@ -499,16 +545,19 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let panel = app[&STORE].panel();
     let menu = match of {
-        MenuOf::Add => closed(&app[&STORE]).fold(menu(of), |menu, tab| {
+        MenuOf::Add(id) => closed(&app[&STORE]).fold(menu(of), |menu, tab| {
             let item = MenuItem::new(tab.label()).icon(glyph(tab));
-            menu.item(item.on_select(move |app: &mut App| app[&STORE].show_tab(tab)))
+            let id = id.clone();
+            menu.item(item.on_select(move |app: &mut App| {
+                change_panel(app, |panel| panel.layout.tree.focus(&id));
+                app[&STORE].show_tab(tab);
+            }))
         }),
-        MenuOf::Before | MenuOf::After => listed(app, of, &k).into_iter().fold(menu(of), Menu::item),
+        MenuOf::Before(_) | MenuOf::After(_) | MenuOf::Hidden(_) => {
+            listed(app, of, &k).into_iter().fold(menu(of), Menu::item)
+        }
         MenuOf::Tab(item, ..) => {
-            let closable = match item {
-                PanelItem::Tab(tab) => tab_closable(*tab, &panel.open),
-                PanelItem::File(_) => true,
-            };
+            let Some(id) = panel.layout.place_of(item) else { return };
             let (closed, kept) = (item.clone(), item.clone());
             let close = MenuItem::new("Close tab")
                 .icon(&icons::X)
@@ -519,9 +568,33 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let hide = MenuItem::new("Hide panel")
                 .icon(&icons::PANEL_RIGHT)
                 .on_select(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Hidden));
-            let closes = closable.then_some(close).into_iter();
-            let closes = closes.chain(has_others(item, panel).then_some(close_others));
-            closes.fold(menu(of), Menu::item).separator().item(hide)
+            let mut menu = menu(of).item(close);
+            if has_others(item, panel) {
+                menu = menu.item(close_others);
+            }
+            if panel.layout.places[id].tabs.len() > 1 {
+                menu = menu.separator();
+                for (side, key, label, glyph) in [
+                    (
+                        Side::Right,
+                        "panel-split-right",
+                        "Open to the right",
+                        &icons::SPLIT_RIGHT,
+                    ),
+                    (Side::Down, "panel-split-down", "Open below", &icons::SPLIT_DOWN),
+                ] {
+                    let (tab, id) = (item.clone(), id.to_owned());
+                    menu = menu.item(
+                        MenuItem::new(label)
+                            .key(key)
+                            .icon(glyph)
+                            .on_select(move |app: &mut App| {
+                                change_panel(app, |panel| panel.layout.move_tab(&tab, &id, TabDrop::Edge(side)));
+                            }),
+                    );
+                }
+            }
+            menu.separator().item(hide)
         }
     };
     menu.open_state(&tabs.menu, |app: &mut App| &mut app[&TABS].menu)

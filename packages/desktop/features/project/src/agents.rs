@@ -2,8 +2,8 @@
 //!
 //! The panel's Agents: those under the open conversation, each under the one that started it.
 
-use rune::{Cx, El, PointerPress, TextEdit, Tx, col, icon, row, spacer, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextInput};
+use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
 use vibest_client::model::label_of;
@@ -17,32 +17,24 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
 use vibest_state::panel_data::project_offline_environments;
+use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::parts::{card, chevron, hover_fill, pill, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS_SMALL, ROW_HEIGHT,
+    CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XS, ROW_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
 
-use crate::{
-    CARD_PART_GAP, CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, open_session,
-    scrolls,
-};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, scrolls};
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
-const AGENT_TILE: f32 = 20.0;
+pub(crate) const AGENT_TILE: f32 = 20.0;
 const TAG_ICON: f32 = 12.0;
 /// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
 
-#[derive(Default)]
-pub(crate) struct History {
-    pages: Earlier,
-    search: TextEdit,
-}
-
-pub(crate) static EARLIER: Slot<History> = Slot::new();
+pub(crate) static EARLIER: Slot<Earlier> = Slot::new();
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
@@ -53,11 +45,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let start_folded = app[&FILES].settings().helpers == Helpers::Folded;
     let is_folded = |s: &Session| folds.is_folded(s, start_folded);
     let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
-    let mut list = col()
-        .key("agents")
-        .label("Agents")
-        .padding(PANEL_INSET)
-        .gap(CARD_STACK_GAP);
+    let mut list = col().label("Agents").padding(PANEL_INSET).gap(CARD_STACK_GAP);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
         let empty = rows.is_empty().then(|| {
@@ -66,7 +54,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             } else {
                 "Open a conversation to see its helpers."
             };
-            text(message).font(BODY).color(p.muted).wrap().w_full()
+            text(message).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * INDENT;
@@ -84,12 +72,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let offline = project_offline_environments(group, &state.environments);
         let offline = offline.into_iter().filter_map(|id| away(&state.environments, id));
         list = list.children(offline.map(|note| {
-            let note = text(note).font(META).color(p.dim).truncate();
+            let note = text(note).font(TEXT_XS).color(p.dim).truncate();
             row().px(CARD_INSET_X).child(note)
         }));
     }
     let note = (!state.note.is_empty()).then(|| {
-        let note = text(state.note.as_str()).font(META).color(p.dim).truncate();
+        let note = text(state.note.as_str()).font(TEXT_XS).color(p.dim).truncate();
         row().h(ROW_HEIGHT).px(EDGE).center_y().child(note)
     });
     col()
@@ -97,13 +85,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(scrolls(list, &k))
+        .child(scrolls(app, "agents", list, &k))
         .children(note)
 }
 
 fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
-    let history = &app[&EARLIER];
-    let open = history.pages.shown(&group.key) > 0;
+    let pages = &app[&EARLIER];
+    let open = pages.shown(&group.key) > 0;
     let key = group.key.clone();
     let heading = row()
         .key("agents-earlier")
@@ -112,35 +100,21 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .center_y()
         .px(CARD_INSET_X)
         .gap(INLINE_GAP)
-        .radius(RADIUS_SMALL)
+        .radius(RADIUS_XS)
         .hover_fill(hover_fill(p))
         .focusable(true)
         .expanded(open)
         .child(chevron(open, p))
-        .child(text("Earlier").font(BODY_MEDIUM).color(p.foreground))
-        .child(text(group.earlier.len().to_string()).font(META).color(p.dim))
-        .on_press(move |app: &mut App| {
-            let history = &mut app[&EARLIER];
-            history.search = TextEdit::default();
-            history.pages.toggle(key.clone());
-        });
+        .child(text("Earlier").font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text(group.earlier.len().to_string()).font(TEXT_XS).color(p.dim))
+        .on_press(move |app: &mut App| app[&EARLIER].toggle(key.clone()));
     if !open {
         return heading;
     }
-    let field = TextInput::new(&history.search)
-        .label("Search earlier agents")
-        .placeholder("Search earlier agents")
-        .leading_icon(&icons::SEARCH)
-        .text_style(BODY)
-        .height(HEADING_HEIGHT)
-        .width(None)
-        .on_edit(|app: &mut App| &mut app[&EARLIER].search)
-        .on_change(|app: &mut App, _: &mut Tx| app[&EARLIER].pages.first())
-        .build(k);
-    let (rows, more) = history.pages.rows(group, &history.search.text);
+    let (rows, more) = pages.rows(group);
     let more = more.then(|| {
         pill("Show more", false)
-            .on_press(|app: &mut App| app[&EARLIER].pages.more())
+            .on_press(|app: &mut App| app[&EARLIER].more())
             .build(k)
             .key("agents-more")
     });
@@ -148,11 +122,6 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .w_full()
         .gap(CARD_STACK_GAP)
         .child(heading)
-        .child(field.key("agents-search"))
-        .children(
-            rows.is_empty()
-                .then(|| text("No matching agents").font(BODY).color(p.muted)),
-        )
         .children(rows.iter().map(|r| agent_card(&app[&STORE], r, group, k, p)))
         .children(more)
 }
@@ -166,14 +135,18 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     } else {
         AgentStatus::Unknown
     };
-    let title_tone = if is_busy(status) { p.foreground } else { p.muted };
-    let title = text(s.session.title.as_str()).font(BODY_MEDIUM).color(title_tone);
+    let title_tone = if is_busy(status) {
+        p.foreground
+    } else {
+        p.muted_foreground
+    };
+    let title = text(s.session.title.as_str()).font(TEXT_SM_MEDIUM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
     let word = match status_label_of(status) {
         None if !s.is_live() => "Ended",
         word => word.unwrap_or("Idle"),
     };
-    let word = text(word).font(META).color(tone(status, p));
+    let word = text(word).font(TEXT_XS).color(tone(status, p));
     let pin = icon(&icons::PIN, TAG_ICON).color(p.dim);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -187,16 +160,21 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
         .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).child(word))
-        .child(text(since).font(META).color(p.dim));
+        .child(text(since).font(TEXT_XS).color(p.dim));
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
         let id = s.environment_id();
-        let name = text(label_of(group, id).unwrap_or(id)).font(META).color(p.muted);
-        row().px(TAG_INSET_X).radius(RADIUS_SMALL).fill(p.hover).child(name)
+        let name = text(label_of(group, id).unwrap_or(id))
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
+        row().px(TAG_INSET_X).radius(RADIUS_XS).fill(p.accent).child(name)
     });
-    let why = failure(s).map(|why| text(why).font(META).color(p.muted).truncate());
+    let why = failure(s).map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate());
     let mut second = folded_words(row_of, p);
-    second.extend(item.issues.iter().map(|issue| issue_tag(issue, &key, p)));
+    let on = store
+        .project()
+        .map_or("", |data| data.member.place.environment_id.as_str());
+    second.extend(item.issues.iter().map(|issue| issue_tag(on, issue, &key, p)));
     second.extend((!branch.is_empty()).then(|| attribute(&branch, p)));
     second.extend(machine);
     let card = card(p)
@@ -214,39 +192,51 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
     });
-    let is_there = s.address.is_some();
-    if s.is_live() && !is_there && !store.has_place(&pane_of(s)) {
+    if !can_open(store, s) {
         return card.label(s.session.title.as_str());
     }
+    let selected = store.session().is_some_and(|here| here.is(s.environment_id(), s.id()));
+    let card = if selected {
+        card.fill(p.selected)
+    } else {
+        card.hover(p.accent)
+    };
     let session = s.clone();
-    card.hover(p.hover)
-        .focusable(true)
-        .on_press(move |app: &mut App| match is_there {
-            true => open_session(app, &session),
-            false => app[&STORE].open_session(session.environment_id(), session.id()),
-        })
+    card.focusable(true)
+        .focus_selected(selected)
+        .a11y_selected(selected)
+        .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
+}
+
+/// Whether a click has a conversation to show: one that is starting has no terminal yet.
+pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
+    !s.is_live() || s.address.is_some() || store.has_place(&pane_of(s))
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
-    text(words).font(META).color(p.dim).truncate()
+    text(words).font(TEXT_XS).color(p.dim).truncate()
 }
 
-/// An issue the agent works on; a click shows it in Issues.
-fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
-    let issue_id = issue.issue_id.to_string();
+/// An issue the agent works on; a click opens its page.
+fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, p: &Palette) -> El {
+    let at = IssueRef::of(on, issue);
     row()
-        .key(format!("agent-issue-{agent}-{issue_id}"))
+        .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .h(TAG_HEIGHT)
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS_SMALL)
-        .fill(p.hover)
+        .radius(RADIUS_XS)
+        .fill(p.accent)
         .hover(hover_fill(p))
         .child(status_icon(issue.status, TAG_ICON, p))
-        .child(text(format!("I-{}", issue.number)).font(META).color(p.muted))
+        .child(
+            text(format!("I-{}", issue.number))
+                .font(TEXT_XS)
+                .color(p.muted_foreground),
+        )
         .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&issue_id))
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 /// Folds and unfolds the agents under one.
@@ -276,7 +266,7 @@ fn folded_words(row: &AgentRow, p: &Palette) -> Vec<El> {
         1 => "1 agent".to_string(),
         count => format!("{count} agents"),
     };
-    let waiting = (row.waiting > 0).then(|| text(need_you(row.waiting)).font(META).color(p.blocked));
-    let under = text(under).font(META).color(p.dim);
+    let waiting = (row.waiting > 0).then(|| text(need_you(row.waiting)).font(TEXT_XS).color(p.blocked));
+    let under = text(under).font(TEXT_XS).color(p.dim);
     [under].into_iter().chain(waiting).collect()
 }

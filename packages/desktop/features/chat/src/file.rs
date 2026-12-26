@@ -3,7 +3,9 @@
 use rune::{El, Image, SurfaceFit, Tx, col, el, icon, row, text};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::style::{
+    BORDER_LINE, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
 
@@ -19,7 +21,7 @@ const SMALL: [f32; 2] = [72.0, 48.0];
 /// So many of the small pictures under a line are shown in a column of this width. Where there is no room for all, the
 /// last place says how many more there are.
 pub fn shown_in(column: f32, many: usize) -> usize {
-    let wide = column - CONTROL_INSET_X - INSIDE;
+    let wide = column - INSIDE;
     let room = ((wide + INLINE_GAP_TIGHT) / (SMALL[0] + INLINE_GAP_TIGHT)) as usize;
     if many > room { room.saturating_sub(1) } else { many }
 }
@@ -45,9 +47,13 @@ impl Drawing<'_> {
                 .label(format!("Show all {} pictures", files.len()))
                 .role("button")
                 .focusable(true)
-                .hover_fill(self.p.hover)
+                .hover_fill(self.p.accent)
                 .on_press(move |app: &mut App, tx: &mut Tx| open_all(app, &pane, &of, &groups, tx))
-                .child(text(format!("+{}", files.len() - shown)).font(META).color(self.p.muted))
+                .child(
+                    text(format!("+{}", files.len() - shown))
+                        .font(TEXT_XS)
+                        .color(self.p.muted_foreground),
+                )
         });
         self.below(row().gap(INLINE_GAP_TIGHT).children(pictures).children(more))
     }
@@ -71,15 +77,15 @@ impl Drawing<'_> {
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .border(1.0, p.border)
-            .hover_fill(p.hover)
+            .radius(RADIUS_MD)
+            .border(BORDER_LINE, p.border)
+            .hover_fill(p.accent)
             .label(format!("Open {}", file.name))
             .role("button")
             .focusable(true)
             .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name))
-            .child(icon(&icons::FILE_TEXT, INLINE_ICON).color(p.muted))
-            .child(text(file.name.as_str()).font(BODY).color(p.foreground).truncate())
+            .child(icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground))
+            .child(text(file.name.as_str()).font(TEXT_SM).color(p.foreground).truncate())
     }
 }
 
@@ -88,10 +94,10 @@ fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
         .key(key)
         .size(wide, high)
         .center()
-        .radius(RADIUS)
-        .border(1.0, p.border)
+        .radius(RADIUS_MD)
+        .border(BORDER_LINE, p.border)
         .fill(p.canvas)
-        .clip_rounded(RADIUS)
+        .clip_rounded(RADIUS_MD)
 }
 
 /// The place of a picture, which it has before it is read: nothing moves when it is there. From then on a click opens
@@ -102,8 +108,8 @@ pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: 
     if image.error().is_some() {
         // Words have no room in a small one.
         return empty.child(match room[0] < PICTURE[0] {
-            true => icon(&icons::IMAGE, INLINE_ICON).color(p.dim),
-            false => text("Unable to load the picture").font(META).color(p.dim),
+            true => icon(&icons::IMAGE, SIZE_ICON_SM).color(p.dim),
+            false => text("Unable to load the picture").font(TEXT_XS).color(p.dim),
         });
     }
     // As large as it is, unless there is less room.

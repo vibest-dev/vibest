@@ -9,7 +9,9 @@ use vibest_kernel::App;
 use vibest_state::attention::one_line;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, chevron, pill};
-use vibest_ui::style::{BODY, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::style::{
+    CARD_INSET_Y, CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
@@ -41,6 +43,7 @@ pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p:
         let rows = messages.iter().map(|each| message(pane, each, k, p));
         let list = card(p)
             .key(format!("chat-{name}-{pane}"))
+            .radius(CARD_ROUNDED)
             .w_full()
             .shrink()
             .min_h(0.0)
@@ -56,14 +59,19 @@ pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p:
             .expanded(is_open)
             .self_start()
             .px(CONTROL_INSET_X);
-        line.child(text(words).font(META).color(p.muted).group_color(p.foreground))
-            .child(chevron(is_open, p))
-            .on_press(move |app: &mut App| {
-                let open = &mut page_of(app, &pane).open;
-                if !open.remove(OTHERS) {
-                    open.insert(OTHERS.into());
-                }
-            })
+        line.child(
+            text(words)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .group_color(p.foreground),
+        )
+        .child(chevron(is_open, p))
+        .on_press(move |app: &mut App| {
+            let open = &mut page_of(app, &pane).open;
+            if !open.remove(OTHERS) {
+                open.insert(OTHERS.into());
+            }
+        })
     });
     let highest = IN_SIGHT * (ROW_HEIGHT + INLINE_GAP_TIGHT) - INLINE_GAP_TIGHT + 2.0 * CARD_INSET_Y;
     let opened = is_open.then(|| rows("opened", &others)).flatten();
@@ -84,18 +92,21 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 
 /// One of somebody else says whose it is. One that was not delivered says why.
 fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
-    let words = text(summary(message)).font(BODY).color(p.muted).truncate();
+    let words = text(summary(message))
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
+        .truncate();
     let words = words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0);
     let line = row().w_full().min_h(ROW_HEIGHT).gap(INLINE_GAP).center_y();
     let line = match Sender::from(&message.sender) {
         Sender::Person => line.flex_wrap().child(words).children(own(pane, message, k, p)),
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = text(title).font(BODY).color(p.foreground).truncate();
+            let from = text(title).font(TEXT_SM).color(p.foreground).truncate();
             line.child(from.shrink().min_w(0.0).max_w_frac(FROM_MAX)).child(words)
         }
     };
     let why = message.failed.as_ref().map(|why| {
-        let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked);
+        let why = text(format!("Not delivered: {why}")).font(TEXT_XS).color(p.blocked);
         why.wrap_anywhere().w_full()
     });
     let whole = col().key(format!("chat-message-{}", message.id)).w_full();
@@ -128,7 +139,7 @@ fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> 
     let back = button("back", "Take back", Store::take_back);
     // Both go below the words together.
     let buttons = row().gap(INLINE_GAP).children(now).child(back);
-    let waits = (!waits_for_the_end).then(|| text("Waiting for the next step").font(META).color(p.dim));
+    let waits = (!waits_for_the_end).then(|| text("Waiting for the next step").font(TEXT_XS).color(p.dim));
     waits.into_iter().chain([buttons]).collect()
 }
 

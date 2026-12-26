@@ -1,17 +1,5 @@
 {
-  "fixture": "../state/fixtures/machines.json",
-  "answers": {
-    "POST /api/session/launch": {
-      "sessionId": "ses_000000000002FixtureFixture",
-      "projectId": "prj_000000000001FixtureFixture",
-      "runtime": "hc",
-      "terminal": {
-        "address": "t2"
-      },
-      "location": "t2",
-      "attach": null
-    }
-  },
+  "fixture": "crates/state/fixtures/split.json",
   "events": [
     {
       "t": 0.1,
@@ -24,26 +12,25 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "menu": "pane.split-right-with"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-split-right"
+      "type": "type",
+      "text": "pi"
     },
     {
-      "t": 2.1,
-      "type": "tap",
-      "key": "harness-pi"
+      "t": 2.17,
+      "type": "key",
+      "name": "Enter"
     },
     {
-      "t": 2.6,
-      "menu": "pane.close"
+      "t": 2.67,
+      "menu": "tab.close"
     }
   ],
   "expect": [
-    "all(.elements[]; .key != \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-edge-0\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"terminal-t1\" and .focused)"

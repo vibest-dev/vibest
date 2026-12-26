@@ -29,8 +29,9 @@ pub fn start_key(project: &str) -> String {
     format!("start:{project}")
 }
 
-pub fn is_start(key: &str) -> bool {
-    key.starts_with("start:")
+/// The project whose start page that is; None for a pane.
+pub fn start_project(key: &str) -> Option<&str> {
+    key.strip_prefix("start:")
 }
 
 /// What the person chose for the agents they start. It stays for the next one, also over a restart.

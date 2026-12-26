@@ -21,7 +21,10 @@ use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
-use vibest_ui::style::{BODY, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
+use vibest_ui::style::{
+    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
+    SPACING_6, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
@@ -35,10 +38,8 @@ use crate::step::Shown;
 use crate::turns::{Item, Sender, Turn, turns};
 use crate::{field, request};
 
-/// The widest a line of text gets.
-const COLUMN: f32 = 760.0;
 /// Between the column and the pane's edges.
-const SIDE: f32 = 24.0;
+const SIDE: f32 = SPACING_6;
 /// About the height of most lines.
 const LINE: f32 = 32.0;
 /// How far from the first line the older messages are asked for.
@@ -49,8 +50,6 @@ const AWAY: f32 = 60.0;
 const FEATHER: f32 = 10.0;
 /// So many lines past those in sight keep their pictures.
 const AHEAD: usize = 20;
-const EMPTY_TILE: f32 = 36.0;
-const TO_END: f32 = 28.0;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6368_6174);
 
@@ -481,7 +480,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let p = k.ext::<Palette>();
     if let Some(needs) = app[&STORE].chat_needs(pane) {
         let needs = text(needs)
-            .font(BODY)
+            .font(TEXT_SM)
             .color(p.foreground)
             .wrap()
             .w_full()
@@ -489,7 +488,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
         return page.child(needs).child(to_terminal(pane, &k));
     }
-    let column = COLUMN.min(width - 2.0 * SIDE);
+    let column = SIZE_READ.min(width - 2.0 * SIDE);
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
@@ -568,7 +567,7 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
                     .hold_landing_width()
                     .fold_glide(Spring::new(SLOW, 0.0))
                     .fold_feather(FEATHER)
-                    .child(drawing.line(line, page.is_last(at)).w(column))
+                    .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
             },
         )
         .virtual_rows_version(page.version)
@@ -609,7 +608,7 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
 fn to_end(pane: &str, has_new: bool, k: &Kit) -> El {
     let list = list_key(pane);
     let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
-    let down = |ink| icon(&icons::ARROW_DOWN, INLINE_ICON).color(ink);
+    let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
     let button = match has_new {
         true => Button::new("New")
             .variant(ButtonVariant::Ghost)
@@ -624,9 +623,16 @@ fn to_end(pane: &str, has_new: bool, k: &Kit) -> El {
             .on_press(press)
             .build(k),
     };
-    popover::raised(k, button.h(TO_END).min_w(TO_END).radius(TO_END / 2.0), TO_END / 2.0)
-        .key(format!("chat-to-end-{pane}"))
-        .transition(fade())
+    popover::raised(
+        k,
+        button
+            .h(BUTTON_SM_HEIGHT)
+            .min_w(BUTTON_SM_HEIGHT)
+            .radius(BUTTON_SM_ROUNDED),
+        BUTTON_SM_ROUNDED,
+    )
+    .key(format!("chat-to-end-{pane}"))
+    .transition(fade())
 }
 
 /// What a session without a message shows.
@@ -638,14 +644,14 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let place = environment_place(&app[&STORE].snapshot().state, session.environment_id());
     let machine = place.label.unwrap_or_else(|| HERE.into());
     let place = format!("{} · {machine}", session.session.directory.as_str());
-    page.child(tile(row_of(&session.session.harness), EMPTY_TILE, None, k))
+    page.child(tile(row_of(&session.session.harness), SIZE_TILE_LG, None, k))
         .child(
             text(session.session.title.as_str())
-                .font(TITLE)
+                .font(TEXT_LG_SEMIBOLD)
                 .color(p.foreground)
                 .truncate(),
         )
-        .child(text(place).font(META).color(p.muted))
+        .child(text(place).font(TEXT_XS).color(p.muted_foreground))
 }
 
 /// What stands in place of a conversation that is read for longer than a moment.
@@ -655,7 +661,7 @@ fn opening(column: f32, p: &Palette) -> El {
         Beat::new(0.2).opacity(0.0),
         Beat::new(0.32),
     ];
-    let line = |share: f32| el().w(column * share).h(INLINE_ICON).radius(RADIUS_SMALL).fill(p.hover);
+    let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
     let lines = col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line));
     row()
         .key("chat-opening")

@@ -37,11 +37,11 @@ impl Store {
 
     /// The folder of the agent in a pane, or of the one to start, and its machine as herdr-core knows it.
     fn folder_beside(&self, pane: &str) -> Option<(String, Option<String>)> {
-        if !self.is_start(pane) {
+        let Some(project) = self.started_in(pane) else {
             return self.folder_of(pane);
-        }
-        let on = &self.start()?.environment_id;
-        let mut members = self.group()?.members.iter();
+        };
+        let on = &self.start_page(project)?.place.environment_id;
+        let mut members = self.group_of(project)?.members.iter();
         let member = members.find(|member| member.place.environment_id == *on)?;
         let folder = member.project.project.directory.as_str().to_string();
         Some((folder, member.place.machine.clone()))

@@ -1,0 +1,44 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 74
+    },
+    {
+      "t": 0.95,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    },
+    {
+      "t": 2.75,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"back-to-starter\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture\" and (.itemSelected | not))",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture\")"
+  ]
+}
