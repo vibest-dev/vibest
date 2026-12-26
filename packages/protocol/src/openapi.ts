@@ -83,8 +83,6 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
   return operations
 }
 
-const spilled = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema))
-
 const withPrefer = (operation: OpenApi.OpenAPISpecOperation) => {
   const content = operation.responses[200]?.content
 
@@ -155,6 +153,10 @@ export const withContract =
       description:
         "TCP only: the web UI's sign-in, set by GET /auth/enter with a one-time ticket from web.open (HttpOnly, SameSite=Strict, valid until vibestd stops)",
     }
+
+    const spilled = JSON.parse(
+      JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema),
+    )
 
     return {
       ...spec,
