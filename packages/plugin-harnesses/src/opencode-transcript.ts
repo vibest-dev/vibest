@@ -130,6 +130,8 @@ const outputOf = (state: typeof State.Type) => (state.content ?? []).flatMap((bl
 
 const MEDIA = "media:"
 
+const NAMED = /media:(\w+)/g
+
 const before: SqliteFile.Store["before"] = Effect.fnUntraced(function* (conversation, place, count) {
   const sql = yield* SqlClient.SqlClient
 
@@ -174,11 +176,13 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     WHERE message.session_id = ${session} AND message.seq >= ${from} AND message.seq < ${until}
     ORDER BY part.ordinal`
 
-  const media = [...rows, ...parts].some(({ data }) => data.includes(MEDIA))
-    ? yield* sql<{ readonly hash: string; readonly size: number }>`
-        SELECT blob.hash, length(blob.data) AS size FROM blob JOIN blob_ref ON blob_ref.hash = blob.hash
-        WHERE blob_ref.session_id = ${session}`
-    : []
+  const named = [...rows, ...parts].flatMap(({ data }) => [...data.matchAll(NAMED)].flatMap(([, hash]) => hash ?? []))
+
+  const media =
+    named.length === 0
+      ? []
+      : yield* sql<{ readonly hash: string; readonly size: number }>`
+          SELECT hash, length(data) AS size FROM blob WHERE hash IN (SELECT value FROM json_each(${JSON.stringify(named)}))`
 
   const sizes = new Map(media.map(({ hash, size }) => [`${MEDIA}${hash}`, size]))
   const partsOf = Map.groupBy(parts, (part) => part.message)
