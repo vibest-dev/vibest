@@ -288,7 +288,6 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
       functions: "drop",
       promises: "await",
     },
-    reuse: false,
   })
 
   const rawResult = yield* runtime.execute(input.code, {

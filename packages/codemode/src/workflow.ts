@@ -22,13 +22,15 @@ const COMPUTE_LIMIT = "30 seconds"
 const unavailable = (name: string) =>
   `throw new Error("${name} is not available: after a restart the script runs again and must do the same")`
 
-const repeatable = (code: string) => `return await (async (Date) => { ${code}
+const repeatable = (code: string) => `return await (async (Date, Math) => { ${code}
 })(class {
   constructor(...args) { if (args.length === 0) ${unavailable("new Date()")}; return new Date(...args) }
   static now() { ${unavailable("Date.now()")} }
   static parse(text) { return Date.parse(text) }
   static UTC(...parts) { return Date.UTC(...parts) }
-}, Math.random = () => { ${unavailable("Math.random()")} })`
+}, Object.create(Math, {
+  random: { value() { ${unavailable("Math.random()")} }, writable: true, configurable: true },
+}))`
 
 const runtimeOf = (start: Start, waited: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>) => {
   const started = new Map<unknown, Agent>()
@@ -65,7 +67,6 @@ const runtimeOf = (start: Start, waited: <A, E>(effect: Effect.Effect<A, E>) => 
       agent: Host.fn(one, { type: "async", properties: { start: several } }),
     }),
     translate: { functions: "drop", promises: "await" },
-    reuse: false,
   })
 }
 
