@@ -4,17 +4,24 @@ import { assert, describe, it } from "@effect/vitest"
 import { test } from "@vibest/cli/fakes/sessions-helpers"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { AGY, CLAUDE, GROK, PI } from "@vibest/core/fakes/harnesses"
+import { AGY, CLAUDE, GROK, PI, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
+import { untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
+import { Inbox } from "@vibest/core/inbox"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
+import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { Project } from "@vibest/schema/project"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
+import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>
   Effect.gen(function* () {
@@ -352,6 +359,196 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.isUndefined(thirdOpen?.parent)
       assert.strictEqual(thirdOpen?.target, "explicit-session")
     }),
+  )
+
+  test(
+    "a root session that changes its harness takes its task, messages and replies along, and only the news back",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const sessionStore = yield* SessionStore.Service
+      const entry = yield* SessionLaunch.Service
+      const root = yield* makeRepository
+      const projectId = yield* projectOf(root)
+
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+        projectId,
+        root,
+        sessionId: undefined,
+        harnessSession: "new",
+        harness: "pi",
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+        prompt: "fix the login page",
+      }
+
+      const { sessionId } = yield* entry.launch(launchInput)
+
+      const answered = (harness: string, reply: string) =>
+        Effect.gen(function* () {
+          yield* TestClock.adjust("1 second")
+          yield* sessionStore.endObserved(sessionId, {
+            harness,
+            status: "completed",
+            reply,
+            at: yield* Clock.currentTimeMillis,
+            needsReady: false,
+            failure: undefined,
+            limited: false,
+            conversation: undefined,
+          })
+        })
+
+      const moveTo = (harness: string) =>
+        entry.launch({ ...launchInput, sessionId, harnessSession: "move", harness, prompt: undefined })
+
+      const given = sql<{ text: string; status: string }>`SELECT text, status FROM inbox
+        WHERE recipient_session_id = ${sessionId} AND sender_type = 'vibest' ORDER BY id DESC LIMIT 1`.pipe(
+        Effect.map((rows) => ({ text: unwrapped(rows[0]!.text), status: rows[0]!.status })),
+      )
+
+      yield* sessionStore.acceptExecution(sessionId, 1)
+      yield* sessionStore.noteConversation(sessionId, "conversation-1")
+      yield* answered("pi", "the button is fixed")
+      yield* sessionStore.startObserved(sessionId, "now the tests", yield* Clock.currentTimeMillis)
+      yield* answered("pi", "the tests pass")
+
+      yield* moveTo("pulling-claude")
+      const taken = yield* given
+      assert.strictEqual(taken.status, "pending")
+
+      for (const part of [
+        "handed over to you from pi by the user",
+        "First task, recorded from the user:\nfix the login page",
+        "reply:\nthe button is fixed",
+        "received from the user:\nnow the tests",
+        "reply:\nthe tests pass",
+      ])
+        assert.include(taken.text, part)
+
+      yield* sessionStore.startObserved(sessionId, "and the docs", yield* Clock.currentTimeMillis)
+      yield* answered("pulling-claude", "the docs are written")
+
+      yield* moveTo("pi")
+      const back = yield* given
+      const row = (yield* sessionStore.getSession(sessionId))!
+      assert.strictEqual(back.status, "delivered")
+      assert.strictEqual(row.process?.harnessSessionId, "conversation-1")
+      assert.include(back.text, "handed back to you from pulling-claude by the user")
+      assert.include(back.text, "received from the user:\nand the docs")
+      assert.include(back.text, "reply:\nthe docs are written")
+      assert.notInclude(back.text, "the tests pass")
+    }),
+    { harnesses: [PI, PULLING_CLAUDE] },
+  )
+
+  const workingPi = Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const entry = yield* SessionLaunch.Service
+    const root = yield* makeRepository
+
+    const input: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+      projectId: yield* projectOf(root),
+      root,
+      sessionId: undefined,
+      harnessSession: "new",
+      harness: "pi",
+      provider: undefined,
+      model: undefined,
+      focus: false,
+      runtime: "herdr",
+      agent: "coordinator",
+      prompt: "fix the login page",
+    }
+
+    const { sessionId } = yield* entry.launch(input)
+    yield* sessionStore.acceptExecution(sessionId, 1)
+    yield* sessionStore.noteConversation(sessionId, "conversation-1")
+
+    const ends = (harness: string, reply: string) =>
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 second")
+        yield* sessionStore.endObserved(sessionId, {
+          harness,
+          status: "completed",
+          reply,
+          at: yield* Clock.currentTimeMillis,
+          needsReady: false,
+          failure: undefined,
+          limited: false,
+          conversation: undefined,
+        })
+      })
+
+    const moveTo = (harness: string) =>
+      entry.launch({ ...input, sessionId, harnessSession: "move", harness, prompt: undefined })
+
+    return { sessionStore, sessionId, ends, moveTo }
+  })
+
+  test(
+    "a root session moved in the middle of a turn to a harness that pulls: it takes the record, ends its turn and takes the next message",
+    Effect.gen(function* () {
+      const { sessionStore, sessionId, ends, moveTo } = yield* workingPi
+      const inbox = yield* Inbox.Service
+      const inboxStore = yield* InboxStore.Service
+      yield* moveTo("pulling-claude")
+
+      const takes = Effect.gen(function* () {
+        const taken = yield* inbox.take(sessionId, undefined)
+        assert.isDefined(taken)
+        yield* sessionStore.acceptClaim(sessionId, taken!.messageIds)
+
+        return taken!.content
+      })
+
+      const record = yield* takes
+      assert.include(record, "Its execution in progress was interrupted by the handoff.")
+      assert.include(record, "fix the login page")
+      yield* ends("pulling-claude", "the page is fixed")
+      assert.isUndefined(yield* sessionStore.openExecution(sessionId))
+      yield* inboxStore.sendOnce(sessionId, "now the tests", { type: "user" })
+      assert.include(yield* takes, "now the tests")
+    }),
+    { harnesses: [PI, PULLING_CLAUDE] },
+  )
+
+  test(
+    "a root session moved in the middle of a turn to a harness vibest types into: its first message is its turn, and the next one is typed after it",
+    Effect.gen(function* () {
+      const { sessionStore, sessionId, ends, moveTo } = yield* workingPi
+      const herdr = yield* FakeRuntime
+      yield* moveTo("grok")
+      const execution = yield* sessionStore.openExecution(sessionId)
+      assert.strictEqual(execution, 2)
+      yield* sessionStore.acceptExecution(sessionId, execution!)
+      yield* herdr.endExecution(sessionId)
+      yield* ends("grok", "the page is fixed")
+      assert.isUndefined(yield* sessionStore.openExecution(sessionId))
+      yield* (yield* Session.Service).send(sessionId, "now the tests")
+      yield* untilVirtual(herdr.callsTo("send"), (calls) =>
+        calls.some((call) => call.text?.includes("now the tests") === true),
+      )
+    }),
+    { harnesses: [PI, GROK] },
+  )
+
+  test(
+    "a harness that was only opened again before the move does not get back what its conversation already has",
+    Effect.gen(function* () {
+      const { sessionStore, sessionId, ends, moveTo } = yield* workingPi
+      yield* ends("pi", "the button is fixed")
+      yield* moveTo("pi")
+      yield* moveTo("claude")
+      yield* sessionStore.startObserved(sessionId, "and the docs", yield* Clock.currentTimeMillis)
+      yield* ends("claude", "the docs are written")
+
+      const earlier = yield* sessionStore.conversationOf(sessionId, "pi", null)
+      assert.deepStrictEqual(earlier, { conversation: "conversation-1", lastExecution: 1 })
+    }),
+    { harnesses: [PI, CLAUDE] },
   )
 
   test(

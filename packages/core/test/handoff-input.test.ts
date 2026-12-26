@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { handoffInput } from "../src/dispatch/handoff-input.ts"
+import { handoffInput } from "../src/session/handoff-input.ts"
 import { sessionEnvelope } from "../src/session/replies.ts"
 
 const record = {
