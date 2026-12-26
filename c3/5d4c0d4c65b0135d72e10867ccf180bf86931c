@@ -1,0 +1,84 @@
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_e2ae623027207c::t_0ceb7f294df0b0 1-135
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_e2ae623027207c::t_966d12e937f304 1-135
+packages/desktop/crates/state/tests/finish.rs
+  s_e2ae623027207c::t_cb3a14faf25eb7 283-287
+  s_e2ae623027207c::t_622a1e795fc842 291-316
+  s_e2ae623027207c::t_985a7ce1af3e19 4,6-7
+  s_e2ae623027207c::t_28bed9d8ba1ed0 317-319
+packages/desktop/crates/client/src/pulls_page.rs
+  s_e2ae623027207c::t_48086f6857dda6 132-133
+  s_e2ae623027207c::t_2bea42afe9f0f9 409
+  s_e2ae623027207c::t_6d9cdec5d8e28c 493
+  s_e2ae623027207c::t_93d06c46ea2a25 11
+packages/desktop/crates/client/src/github.rs
+  s_e2ae623027207c::t_8b20e5b4a715ee 5-7
+  s_e2ae623027207c::t_c9d1203cbc918a 32
+  s_e2ae623027207c::t_16d5dc53dbe76d 93,98
+packages/desktop/features/pulls/src/next.rs
+  s_e2ae623027207c::t_3ad71a9e60e328 18
+  s_e2ae623027207c::t_544faff8d1527a 12
+  s_e2ae623027207c::t_a3d2d9fed2ba10 29,34-39,41-55
+  s_e2ae623027207c::t_1471a6411267fd 40
+  s_e2ae623027207c::t_010191c8e3e52d 76-78
+  s_e2ae623027207c::t_23d79406b3bc2c 83-92
+  s_e2ae623027207c::t_bc296bb2ba4e0d 8
+  s_e2ae623027207c::t_9e1808500eb952 56
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_e2ae623027207c::t_72a5a0f654eeba 1-156
+docs/features/desktop.md
+  s_e2ae623027207c::t_2d5ab49b86f28b 137-139
+  s_e2ae623027207c::t_23dbc54e6ae003 140-142
+packages/desktop/crates/state/src/finish.rs
+  s_e2ae623027207c::t_4d749de75ce863 284-286
+  s_e2ae623027207c::t_e5671d5af84024 8,11-12
+  s_e2ae623027207c::t_7ef963e725e26b 293-335
+  s_e2ae623027207c::t_75ccb2d24e2f25 257
+  s_e2ae623027207c::t_cb4dfee52e3f04 336-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c35d4c0d4c65b0135d72e10867ccf180bf86931c",
+  "prompts": {},
+  "sessions": {
+    "s_e2ae623027207c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd6c74d1-39d2-4bc8-a6e4-f667373a2384",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_010191c8e3e52d": 1,
+    "t_0ceb7f294df0b0": 1,
+    "t_1471a6411267fd": 1,
+    "t_16d5dc53dbe76d": 1,
+    "t_23d79406b3bc2c": 1,
+    "t_23dbc54e6ae003": 1,
+    "t_2bea42afe9f0f9": 1,
+    "t_2d5ab49b86f28b": 1,
+    "t_3ad71a9e60e328": 1,
+    "t_48086f6857dda6": 1,
+    "t_4d749de75ce863": 1,
+    "t_544faff8d1527a": 1,
+    "t_622a1e795fc842": 1,
+    "t_6d9cdec5d8e28c": 1,
+    "t_72a5a0f654eeba": 1,
+    "t_75ccb2d24e2f25": 1,
+    "t_7ef963e725e26b": 1,
+    "t_8b20e5b4a715ee": 1,
+    "t_93d06c46ea2a25": 1,
+    "t_966d12e937f304": 1,
+    "t_985a7ce1af3e19": 1,
+    "t_a3d2d9fed2ba10": 1,
+    "t_a6d37883589e9f": 1,
+    "t_bc296bb2ba4e0d": 1,
+    "t_c9d1203cbc918a": 1,
+    "t_cb3a14faf25eb7": 1,
+    "t_e5671d5af84024": 1
+  }
+}
