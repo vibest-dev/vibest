@@ -1,0 +1,240 @@
+//! The projects on screen, each in a rounded pane of its own under the row of its tabs: how they stand beside and above
+//! each other, which of them is in use, and what a drag of one does there.
+
+use rune::{Cursor, Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, text};
+use rune_kit::{Kit, KitCx as _};
+use vibest_client::store::{PanelMode, STORE};
+use vibest_kernel::App;
+use vibest_state::groups::ProjectGroup;
+use vibest_state::split_layout::{Area, Side, SplitLayout};
+use vibest_ui::icons;
+use vibest_ui::parts::{bar, empty_state, icon_button, pane};
+use vibest_ui::split::{MovedProject, divider, movable, place, takes};
+use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
+
+use crate::tabs::SHORT_BAR;
+use crate::{PANES, is_looking, split, start, tabs, without_project};
+
+const ROOM: &str = "projects";
+/// The longest name in the bar of a project.
+const NAME_WIDTH: f32 = 180.0;
+
+pub fn pane_key(project: &str) -> String {
+    format!("project-pane-{project}")
+}
+
+/// How large the room for the panes of a tab is in the pane of its project, when that has this size.
+fn inside((width, height): (f32, f32)) -> (f32, f32) {
+    // Half of the gap between two panes stands at every side of each.
+    let beside = 2.0 * (EDGE - GAP / 2.0);
+    (width - beside, height - BAR_HEIGHT - beside)
+}
+
+/// The place of a project in the room of all, which reaches half a gap further at each side.
+fn place_in((width, height): (f32, f32), area: Area) -> (f32, f32, f32, f32) {
+    place(area, (width + GAP, height + GAP))
+}
+
+/// How large the room for the panes of the tab on screen is, in the project in use.
+pub fn room(app: &App) -> Option<(f32, f32)> {
+    let layout = app[&STORE].shown_projects()?;
+    let (_, area) = layout
+        .shown()
+        .into_iter()
+        .find(|(project, _)| *project == layout.focused())?;
+    let (_, _, width, height) = place_in(app[&PANES].room, area);
+    Some(inside((width, height)))
+}
+
+/// Every project on screen. `first` is the bar at the top on the left, which leaves room for what stands over it.
+pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let is_full = store.panel_mode().is_full();
+    // In full screen it stands in the pane of the panel's tabs.
+    let frame = |contents: El| {
+        if is_full {
+            contents
+        } else {
+            pane(&p).w_full().child(contents)
+        }
+    };
+    let Some(layout) = store.shown_projects().filter(|_| store.project().is_some()) else {
+        let page = col().w_full().h_full().child(first).child(without_project(store, &k));
+        return frame(page);
+    };
+    let room = el()
+        .key(ROOM)
+        .w_full()
+        .h_full()
+        .on_layout(|app: &mut App, [_, _, width, height]| {
+            if app[&PANES].room != (width, height) {
+                app[&PANES].room = (width, height);
+            }
+        });
+    let Some([width, height]) = cx.layout_size(ROOM) else {
+        return room;
+    };
+    let can_move = layout.is_split() && layout.zoomed().is_none();
+    let mut first = Some(first);
+    let mut parts = vec![];
+    for (project, area) in layout.shown() {
+        let Some(group) = store.group_of(project) else { continue };
+        let (x, y, wide, tall) = place_in((width, height), area);
+        let is_first = area.x == 0.0 && area.y == 0.0;
+        let line = first.take_if(|_| is_first).unwrap_or_else(bar);
+        let line = match layout.is_split() {
+            true => line.child(name(app, group, &layout, wide >= SHORT_BAR, &k)),
+            false => line,
+        };
+        // The button that shows the panel stands there, in the window.
+        let is_last = area.y == 0.0 && area.x + area.width > 0.999;
+        let toggle = (is_last && store.panel_mode() == PanelMode::Hidden).then(|| el().size(HIT_BOX, HIT_BOX));
+        let ends = layout
+            .is_split()
+            .then(|| buttons(group, &layout, &k))
+            .into_iter()
+            .flatten();
+        let ends = ends.chain(toggle).collect();
+        let contents = col()
+            .w_full()
+            .h_full()
+            .child(tabs::view(app, cx, group, line, wide, ends))
+            .child(contents(app, cx, group, inside((wide, tall))));
+        let used = project.to_string();
+        let whole = frame(contents).absolute(x, y).size(wide, tall).on_any_press(
+            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+                let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
+                // A click in a look over the page is none in the page.
+                if is_inside && !is_looking(app) {
+                    app[&STORE].use_project(&used);
+                }
+            },
+        );
+        let key = pane_key(project);
+        if is_full || layout.zoomed().is_some() {
+            parts.push(whole.key(key));
+            continue;
+        }
+        let (over, onto) = (project.to_string(), project.to_string());
+        parts.push(takes(
+            app,
+            whole,
+            &key,
+            &p,
+            move |app, moved: &MovedProject, side| offered(app, &moved.0, &over, side),
+            move |app, moved: &MovedProject, side, _| app[&STORE].put_project(&moved.0, &onto, side),
+        ));
+    }
+    let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
+    parts.extend(dividers.map(|each| {
+        let room = (width + GAP, height + GAP);
+        divider("project-edge", each, room, |app, moved, to, along| {
+            app[&STORE].arrange_projects(|layout| layout.place_divider(&moved.path, moved.after, to, along));
+        })
+    }));
+    // They reach half a gap over its edges, where nothing is to be seen of them.
+    let parts = el()
+        .absolute(-GAP / 2.0, -GAP / 2.0)
+        .size(width + GAP, height + GAP)
+        .children(parts);
+    room.clip_soft(0.0).child(parts)
+}
+
+/// What a project shows under its tabs.
+fn contents(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, room: (f32, f32)) -> El {
+    let store = &app[&STORE];
+    let page = if let Some(at) = store.start_in(&group.key) {
+        start::view(app, cx, group, at)
+    } else if let Some(tab) = store.tab_in(&group.key) {
+        split::view(app, cx, group, tab, room)
+    } else {
+        empty_state(
+            "No conversation is running",
+            "The plus button above opens an agent or a terminal.",
+            &cx.kit().ext::<Palette>(),
+        )
+    };
+    // Another tab is there at once.
+    let page = page.mount_whole().transition(Transition::none());
+    let page = match tabs::selected(store, &group.key) {
+        Some((tab, _)) => page.key(format!("of-{tab}")),
+        None => page,
+    };
+    page.w_full().grow(1.0).shrink().min_h(0.0)
+}
+
+/// The project over its tabs, by which it is moved.
+fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, in_words: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let is_used = layout.focused() == group.key;
+    let tone = if is_used { p.foreground } else { p.muted };
+    let tile = project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        CHROME_ICON,
+    );
+    let name = row()
+        .key(format!("project-name-{}", group.key))
+        .label(group.full_name())
+        .shrink()
+        .min_w(CHROME_ICON)
+        .max_w(NAME_WIDTH)
+        .h(HIT_BOX)
+        .px(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(tile)
+        .children(in_words.then(|| {
+            text(group.label.as_str())
+                .font(BODY)
+                .color(tone)
+                .truncate()
+                .shrink()
+                .min_w(0.0)
+        }));
+    match layout.zoomed() {
+        Some(_) => name,
+        None => {
+            let name = name.cursor(Cursor::Grab).help("Drag to move this project");
+            movable(name, MovedProject(group.key.clone()), &group.label)
+        }
+    }
+}
+
+/// What can be done with a project beside others.
+fn buttons(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> [El; 2] {
+    let (glyph, label) = match layout.zoomed() {
+        Some(_) => (&icons::UNZOOM, "Restore"),
+        None => (&icons::ZOOM, "Maximize"),
+    };
+    let (filled, left) = (group.key.clone(), group.key.clone());
+    let fills = icon_button(glyph, label, false).on_press(move |app: &mut App| {
+        app[&STORE].arrange_projects(|layout| layout.toggle_zoom(&filled));
+    });
+    let leaves = icon_button(&icons::X, "Take out of this view", false)
+        .on_press(move |app: &mut App| app[&STORE].take_out_project(&left));
+    [
+        fills.build(k).key(format!("project-zoom-{}", group.key)),
+        leaves.build(k).key(format!("project-out-{}", group.key)),
+    ]
+}
+
+/// What a drop of a project does on this side of another one, or in its middle.
+fn offered(app: &App, moved: &str, onto: &str, side: Option<Side>) -> Option<&'static str> {
+    let layout = app[&STORE].shown_projects()?;
+    let is_here = layout.panes().iter().any(|(project, _)| *project == moved);
+    let words = match (is_here, side) {
+        (true, Some(_)) => "Move here",
+        (true, None) => "Change places",
+        (false, Some(_)) => "Open beside",
+        (false, None) => "Open instead",
+    };
+    (moved != onto).then_some(words)
+}

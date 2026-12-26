@@ -104,8 +104,11 @@ impl Store {
         self.visible && self.group().is_some() && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
     }
 
-    pub fn main_share(&self) -> f32 {
-        self.main_share
+    /// The conversation's share of the room that it and the panel have beside the open sidebar, and how wide it is at least
+    /// while the panel keeps its own. Projects beside each other have an edge of the panel of their own.
+    pub fn main_share(&self) -> (f32, f32) {
+        let edge = self.group().and_then(|group| self.arrangements.edge(&group.key));
+        edge.unwrap_or((self.main_share, 0.))
     }
 
     pub fn sidebar_open(&self) -> bool {
@@ -277,7 +280,10 @@ impl Store {
     }
 
     pub fn set_main_share(&mut self, share: f32) {
-        self.main_share = share;
+        let project = self.group().map(|group| group.key.clone());
+        if !project.is_some_and(|project| self.arrangements.set_share(&project, share)) {
+            self.main_share = share;
+        }
     }
 
     pub fn toggle_sidebar(&mut self) {

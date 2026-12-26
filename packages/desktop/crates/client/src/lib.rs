@@ -7,6 +7,9 @@
 //!   came; then `poll` takes it, and `take_events` gives what is told once: the terminal takes the keyboard, a form closes,
 //!   something failed.
 //!   - The page: `page`, `open`, `groups`, `group`, `project`, `favicon`, `snapshot`, `open_asks`.
+//!   - Projects beside each other: `group` is the one in use, which the panel, the commands and the menus are about.
+//!     `shown_projects` and `shown_layouts` are what is on screen; `use_project`, `put_project`, `take_out_project` and
+//!     `arrange_projects` change it. `tab_in` and `start_in` tell what each of them shows.
 //!   - Tabs and panes: `tabs`, `tab`, `select_tab`, `step_tab`, `move_tab`, `put_away`, `splits`, `shown_layout`,
 //!     `arrange_panes`, `change_splits`, `pane_title`, `session`, `session_at`, `status_of`, `tab_status`, `place_of`,
 //!     `step_agent`, `keep_beside`, `send_back`.

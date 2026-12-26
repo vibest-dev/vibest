@@ -10,6 +10,6 @@
     "any(.elements[]; .key == \"panel\" and .rect[2] == 466)",
     "any(.elements[]; .key == \"main\" and (.rect[2] - 722 | fabs) < 1)",
     "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect) | .[0] == 84 and .[1] + .[3] / 2 == 26",
-    "first(.elements[] | select(.key == \"session-tabs\") | .rect[0]) == 112"
+    "first(.elements[] | select((.key // \"\") | startswith(\"session-tabs-h/\")) | .rect[0]) == 112"
   ]
 }

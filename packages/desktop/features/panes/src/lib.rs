@@ -8,17 +8,18 @@ mod handoff;
 mod new_menu;
 mod pane_head;
 mod peek;
+mod projects;
 mod split;
 mod start;
 mod tab_menu;
 mod tabs;
 
-use rune::{Cx, El, Transition, Tx, col, el};
+use rune::{Cx, El, Tx, col, el};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl, SegmentedMetrics};
 use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::split_layout::{Side, SplitLayout};
+use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
@@ -29,6 +30,7 @@ pub use handoff::{STORIES, open as handoff};
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
+pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
 
@@ -67,6 +69,8 @@ pub(crate) enum MenuOf {
     /// The tabs out of sight at the start and at the end of the row.
     Before,
     After,
+    /// Both, where one button stands for them.
+    Hidden,
     /// The tabs that were put away.
     Away,
     /// A right-click on the tab with this key.
@@ -87,8 +91,8 @@ pub(crate) enum MenuOf {
 pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
-    /// The project and the tab that were last brought into view.
-    shown: Option<(String, String)>,
+    /// The projects on screen, each with its tab that was last brought into view.
+    shown: Vec<(String, String)>,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
@@ -98,7 +102,7 @@ pub(crate) struct Panes {
     /// Shows an item on the page Attention.
     show_ask: Option<fn(&mut App, AskKey)>,
     branches: Branches,
-    /// The room of the panes, as it was last laid out.
+    /// The room of the projects, as it was last laid out.
     room: (f32, f32),
     peek: Option<Looked>,
     /// The pane that the keyboard was last meant for.
@@ -131,38 +135,6 @@ pub fn is_looking(app: &App) -> bool {
 /// Opens the menu of an agent's card, where the pointer is in the window.
 pub fn open_agent_menu(app: &mut App, agent: &Session, x: f32, y: f32) {
     app[&PANES].open_menu(MenuOf::Agent(peek::pane_of(agent), x, y));
-}
-
-/// The conversation on screen under the row of its tabs, which stands in this bar; or why there is none.
-pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
-    let k = cx.kit();
-    let store = &app[&STORE];
-    let page = if store.project().is_none() {
-        without_project(store, &k)
-    } else if store.start().is_some() {
-        start::view(app, cx)
-    } else if store.tab().is_some() {
-        split::view(app, cx)
-    } else {
-        empty_state(
-            "No conversation is running",
-            "The plus button above opens an agent or a terminal.",
-            &k.ext::<Palette>(),
-        )
-    };
-    // Another tab is there at once.
-    let page = page.mount_whole().transition(Transition::none());
-    let page = match tabs::selected(store) {
-        Some((tab, _)) => page.key(format!("of-{tab}")),
-        None => page,
-    };
-    col()
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .child(tabs::view(app, cx, bar))
-        .child(page.w_full().grow(1.0).shrink().min_h(0.0))
 }
 
 fn without_project(store: &Store, k: &Kit) -> El {
@@ -198,8 +170,8 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
-    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
-        tx.focus_when_shown(start::TASK, false);
+    } else if let Some(project) = started_in(app) {
+        start::focus(&project, tx);
     } else if let Some(pane) = typed_into(app) {
         match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
             Some(chats) => (chats.choose)(&pane, tx),
@@ -210,6 +182,13 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
             }
         }
     }
+}
+
+/// The project in use while its start page is on screen, and nothing is looked into.
+fn started_in(app: &App) -> Option<String> {
+    let store = &app[&STORE];
+    let project = store.start().and(store.group()).map(|group| group.key.clone());
+    project.filter(|_| app[&PANES].peek.is_none())
 }
 
 /// The pane whose terminal or conversation takes the keyboard on this page.
@@ -257,11 +236,9 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
 /// Has the store follow the conversations on screen, and no others.
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
-    let layout = store.shown_layout();
-    let panes = layout
-        .iter()
-        .flat_map(SplitLayout::shown)
-        .map(|(pane, _)| pane.to_string());
+    let layouts = store.shown_layouts();
+    let panes = layouts.iter().flat_map(|(_, layout)| layout.shown());
+    let panes = panes.map(|(pane, _)| pane.to_string());
     let mut shown: Vec<String> = panes
         .chain(peek::pane(app))
         .filter(|pane| store.is_chat(pane))
@@ -321,13 +298,15 @@ impl Panes {
     }
 }
 
-/// A menu and the button that opens it have the same name.
-fn menu(of: &MenuOf) -> Menu {
+/// A menu and the button that opens it have the same name, in each of the projects on screen.
+fn menu(project: &str, of: &MenuOf) -> Menu {
+    let named = |name: &str| Menu::new(format!("{name}-menu-{project}"));
     match of {
-        MenuOf::New => Menu::new("new-session-menu"),
-        MenuOf::Before => Menu::new("tabs-before-menu"),
-        MenuOf::After => Menu::new("tabs-after-menu"),
-        MenuOf::Away => Menu::new("tabs-away-menu"),
+        MenuOf::New => named("new-session"),
+        MenuOf::Before => named("tabs-before"),
+        MenuOf::After => named("tabs-after"),
+        MenuOf::Hidden => named("tabs-hidden"),
+        MenuOf::Away => named("tabs-away"),
         MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
         MenuOf::Pane(_, x, y) => Menu::new("pane-menu").at(*x, *y),
         MenuOf::Beside(to) => Menu::new(match to.side {
@@ -335,16 +314,17 @@ fn menu(of: &MenuOf) -> Menu {
             _ => format!("split-right-menu-{}", to.pane),
         }),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
-        MenuOf::Harness => Menu::new("start-harness-menu"),
-        MenuOf::Machine => Menu::new("start-place-menu"),
+        MenuOf::Harness => named("start-harness"),
+        MenuOf::Machine => named("start-place"),
     }
 }
 
-/// Makes a button open a menu.
-pub(crate) fn opens(app: &App, of: MenuOf, button: El, k: &Kit) -> El {
-    menu(&of)
+/// Makes a button in a project open a menu. The press makes that project the one in use, which the menu is about.
+pub(crate) fn opens(app: &App, project: &str, of: MenuOf, button: El, k: &Kit) -> El {
+    let is_used = app[&STORE].group().is_some_and(|used| used.key == project);
+    menu(project, &of)
         .trigger(button)
-        .open(app[&PANES].is_open(&of))
+        .open(is_used && app[&PANES].is_open(&of))
         .on_toggle(move |app: &mut App| app[&PANES].open_menu(of.clone()))
         .build_trigger(k)
 }
@@ -359,7 +339,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
     let entries = match of {
         MenuOf::New => new_menu::entries(app, project, None, &k),
-        MenuOf::Before | MenuOf::After | MenuOf::Away => tabs::listed(app, of, &k),
+        MenuOf::Before | MenuOf::After | MenuOf::Hidden | MenuOf::Away => tabs::listed(app, of, &k),
         MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab, &k),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),
@@ -368,7 +348,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Harness => start::harnesses(app, &k),
         MenuOf::Machine => start::machines(app),
     };
-    let menu = entries.into_iter().fold(menu(of), |menu, entry| match entry {
+    let menu = entries.into_iter().fold(menu(project, of), |menu, entry| match entry {
         MenuEntry::Item(item) => menu.item(*item),
         MenuEntry::Separator => menu.separator(),
         MenuEntry::Label(words) => menu.group_label(words),
