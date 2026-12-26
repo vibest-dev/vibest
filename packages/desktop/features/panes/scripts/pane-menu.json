@@ -31,7 +31,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Rename tab…\")",
+    "any(.elements[]; .text == \"Rename…\")",
     "any(.elements[]; .text == \"Open to the right\")",
     "any(.elements[]; .text == \"Open below\")",
     "any(.elements[]; .text == \"Send back to entry\")",

@@ -62,7 +62,7 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     };
     let of = (project.to_string(), key.to_string());
     let (renamed, put_away) = (of.clone(), of);
-    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename tab…", move |app, _| {
+    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
     entries.extend(splits(project, tab, layout.focused().current()));

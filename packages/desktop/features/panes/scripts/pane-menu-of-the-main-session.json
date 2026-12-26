@@ -30,5 +30,5 @@
       "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"Rename tab…\")", "all(.elements[]; .key != \"tab-menu-close\")"]
+  "expect": ["any(.elements[]; .text == \"Rename…\")", "all(.elements[]; .key != \"tab-menu-close\")"]
 }
