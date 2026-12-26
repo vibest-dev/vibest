@@ -202,11 +202,16 @@ export const transcriptBuilder = (dialect: Dialect) => {
     messages.push({ id: ref, role: "user", metadata: metadataOf(at), parts })
   }
 
-  const given = (text: string) => {
+  const given = (text: string, messageIds?: ReadonlyArray<number>) => {
     const last = messages.at(-1)
 
     if (last?.role !== "user") return
-    messages.splice(-1, 1, { ...last, given: last.given === undefined ? text : `${last.given}\n\n${text}` })
+
+    messages.splice(-1, 1, {
+      ...last,
+      given: last.given === undefined ? text : `${last.given}\n\n${text}`,
+      ...(messageIds !== undefined && { messageIds }),
+    })
   }
 
   const add = (ref: string, at: At, part: T.Part) => {

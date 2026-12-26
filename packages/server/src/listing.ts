@@ -179,6 +179,7 @@ const make = Effect.gen(function* () {
       const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
       const gitIds = new Set<SessionSchema.Id>()
+      const reportedIds = new Set<SessionSchema.Id>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
       const attention = new Map<string, { readonly projectId: string; readonly attentionId: string }>()
@@ -197,6 +198,7 @@ const make = Effect.gen(function* () {
         else if (event.type === "automation.changed") automations.set(event.data.automationId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "session.git.changed") gitIds.add(event.data.sessionId)
+        else if (event.type === "session.reported") reportedIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (EventStream.isConversation(event)) {
@@ -226,9 +228,9 @@ const make = Effect.gen(function* () {
 
       const askGit = (id: SessionSchema.Id) => slow.set(id, { types: ["session.status"], read: readGit(id) })
 
-      for (const row of rows)
-        if (row.type === "session.updated") askGit(row.data.session.sessionId)
-        else if (row.type === "session.message.updated") askGit(row.data.sessionId)
+      for (const row of rows) if (row.type === "session.updated") askGit(row.data.session.sessionId)
+
+      for (const id of reportedIds) askGit(id)
 
       for (const id of projectIds)
         slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })

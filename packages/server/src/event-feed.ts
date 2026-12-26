@@ -7,12 +7,14 @@ import {
   RuntimeChanged,
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
 } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
 import { RunCoordinator } from "@vibest/core/session/run-coordinator"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
 import { SessionWriting } from "@vibest/core/session/writing"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
@@ -20,7 +22,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { Form } from "@vibest/schema/form"
 import { Permission } from "@vibest/schema/permission"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import type { Session } from "@vibest/schema/session"
+import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
 
@@ -34,6 +36,7 @@ export const SUBSCRIBER_BUDGET = 2 * 1024 * 1024
 const followed = [
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
   ProjectChanged,
   HarnessChanged,
   RuntimeChanged,
@@ -101,6 +104,7 @@ export const layer = Layer.effect(
     const listing = yield* Listing.Service
     const sessionStore = yield* SessionStore.Service
     const writing = yield* SessionWriting.Service
+    const transcript = yield* Transcript.Service
     const subscribers = new Set<Subscriber>()
     const nextId = yield* identifierSequence("ascending")
 
@@ -253,7 +257,10 @@ export const layer = Layer.effect(
         })
 
         if (input.sessionId !== undefined && input.project === undefined)
-          yield* writing.watch(input.sessionId).pipe(
+          yield* Stream.merge(
+            writing.watch(input.sessionId),
+            selected(subscriber, Session.Event.MessageUpdated.type) ? transcript.watch(input.sessionId) : Stream.empty,
+          ).pipe(
             Stream.filter(({ type }) => selected(subscriber, type)),
             Stream.mapEffect(item),
             Stream.runForEach((row) => Effect.sync(() => offer(subscriber, frame(row)))),
@@ -272,5 +279,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, SessionWriting.node, PlatformNode.secureRandom],
+  deps: [
+    Bus.node,
+    Identity.node,
+    Listing.node,
+    SessionStore.node,
+    SessionWriting.node,
+    Transcript.node,
+    PlatformNode.secureRandom,
+  ],
 })

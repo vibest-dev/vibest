@@ -218,9 +218,8 @@ export interface Line {
 
 export interface Read extends Message {
   readonly given?: string
+  readonly messageIds?: ReadonlyArray<number>
 }
-
-export type Decode = (lines: ReadonlyArray<Line>) => ReadonlyArray<Read>
 
 const SUMMARY_TEXT = 200
 
@@ -254,8 +253,9 @@ const MEDIA_TYPES = new Map([
 export const mediaTypeOf = (name: string) =>
   MEDIA_TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
 
-const bytesOf = (dataUrl: string) =>
-  Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
+export const bytesIn = (base64: string) => Math.floor((base64.replace(/=+$/, "").length * 3) / 4)
+
+const bytesOf = (dataUrl: string) => bytesIn(dataUrl.slice(dataUrl.indexOf(",") + 1))
 
 export const file = (ref: string, { mediaType, url, filename, size = bytesOf(url) }: Attached): Part => ({
   type: "file",
@@ -354,15 +354,4 @@ export const summary = (part: Part): Part => {
   }
 
   return part
-}
-
-export const refOf = (part: Part) => {
-  switch (part.type) {
-    case "file":
-      return part.providerMetadata.vibest.ref
-    case "dynamic-tool":
-      return part.callProviderMetadata.vibest.ref
-  }
-
-  return undefined
 }

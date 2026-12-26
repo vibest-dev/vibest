@@ -146,11 +146,8 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
   useEffect(() => {
     readNewer()
 
-    return live.hear((item) => {
-      if (item.environmentId !== environmentId) return
-
-      if (item.type === "server.connected") readNewer()
-      else if (item.type === "session.message.updated" && item.data.sessionId === sessionId) readNewer()
+    return live.hear({ sessionId, environmentId }, ({ type }) => {
+      if (type === "session.message.updated") readNewer()
     })
   }, [live, readNewer, environmentId, sessionId])
 

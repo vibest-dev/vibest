@@ -3,16 +3,16 @@ import fs from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { fileInfo } from "@vibest/core/fakes/files"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
-import type { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, FileSystem, Layer, Stream } from "effect"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { Effect, FileSystem, Layer, type Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { agyReader } from "../src/agy-transcript.ts"
+import { claudeLine } from "../src/claude-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
-import { piTranscript } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
-import { countsOf, readFrom } from "./shown.ts"
+import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
 
@@ -53,7 +53,7 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
 
 describe("conversations recorded from the real programs", () => {
   it("Pi 1.10.0", () => {
-    assert.deepStrictEqual(outline(piTranscript(linesIn("pi-session.jsonl"))), [
+    assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
       ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
       [
         "assistant",
@@ -97,6 +97,52 @@ describe("conversations recorded from the real programs", () => {
       ["user", "Message from User What do we sell in our shop?"],
       ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
     ])
+  })
+
+  it("a list keeps less of each line and says the same", () => {
+    const summaries = (messages: ReadonlyArray<T.Message>) =>
+      messages.map((message) => ({ ...message, parts: message.parts.map(T.summary) }))
+
+    const recorded = [
+      [claudeMessages, "claude-session.jsonl"],
+      [claudeMessages, "claude-transcript.jsonl"],
+      [piMessages, "pi-session.jsonl"],
+      [agyMessages, "agy-session.jsonl"],
+    ] as const
+
+    for (const [messagesIn, name] of recorded) {
+      const lines = linesIn(name)
+      assert.deepStrictEqual(summaries(messagesIn(lines, false)), summaries(messagesIn(lines)), name)
+    }
+
+    const line = (n: number, type: string, block: Schema.JsonObject) => ({
+      ref: `key:${n}`,
+      text: JSON.stringify({
+        uuid: `u${n}`,
+        parentUuid: n === 0 ? null : `u${n - 1}`,
+        type,
+        message: { content: [block] },
+      }),
+    })
+
+    const runs = (id: string, command: string) => ({ type: "tool_use", id, name: "Bash", input: { command } })
+    const printed = "a line of the output\n".repeat(1000)
+
+    const long = [
+      line(0, "assistant", runs("t1", "pnpm test")),
+      line(1, "user", { type: "tool_result", tool_use_id: "t1", content: `Exit code 1\n${printed}`, is_error: true }),
+      line(2, "assistant", runs("t2", "vibest run -- go")),
+      line(3, "user", {
+        type: "tool_result",
+        tool_use_id: "t2",
+        content: `${printed}{"sessionId":"ses_2","environmentId":null}`,
+      }),
+    ]
+
+    const [listed] = summaries(claudeMessages(long, false))
+    assert.deepStrictEqual([listed], summaries(claudeMessages(long)))
+    assert.strictEqual(listed?.parts.at(-1)?.type, "data-vibest-session")
+    assert.isBelow(JSON.stringify(long.map((each) => claudeLine(each, false))).length, 12_000)
   })
 
   it.effect("Antigravity 1.6.4", () =>
