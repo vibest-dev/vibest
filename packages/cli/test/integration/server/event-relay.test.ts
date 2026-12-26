@@ -438,7 +438,7 @@ describe("the event stream with remote environments", () => {
           })
 
         yield* asked()
-        const refused = yield* Effect.flip(asked(newSessionId()))
+        const refused = yield* Effect.flip(asked(Session.Id.make(newSessionId())))
         assert.strictEqual(refused._tag, "EnvironmentIncompatible")
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
@@ -813,7 +813,13 @@ describe("the event stream with remote environments", () => {
         yield* events.next(connectedFrom(b.id))
         const direct = yield* eventStream(a.raw, { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id })
         yield* direct.next(connectedFrom(b.id))
-        const one = yield* eventStream(a.raw, { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }, bRemoteId)
+
+        const one = yield* eventStream(
+          a.raw,
+          { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id },
+          Session.Id.make(bRemoteId),
+        )
+
         yield* one.next(connectedFrom(b.id))
 
         const touch = (stack: typeof a, sessionId: string) =>

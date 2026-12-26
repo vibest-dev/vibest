@@ -338,6 +338,7 @@ export const make = Effect.gen(function* () {
 
   const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
     Effect.gen(function* () {
+      if (yield* sessionLive.isCompacting(id)) return
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
@@ -350,6 +351,9 @@ export const make = Effect.gen(function* () {
     })
 
   const armClaim = (id: SessionId) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
+
+  const compaction = (id: SessionId, running: boolean) =>
+    sessionLive.setCompacting(id, running).pipe(Effect.andThen(running ? Effect.void : armClaim(id)))
 
   const armClaims = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
@@ -434,7 +438,7 @@ export const make = Effect.gen(function* () {
     scope,
   )
 
-  return { check: checkLocked, reconciles: Effect.sync(() => reconciles) }
+  return { check: checkLocked, compaction, reconciles: Effect.sync(() => reconciles) }
 })
 
 export type Interface = Effect.Success<typeof make>
