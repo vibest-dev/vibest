@@ -1,0 +1,83 @@
+packages/state/src/handoff.ts
+  s_d8be06920bcf10::t_a38cddf81910e1 1-10,15-27,29-30,32-42,46-47,49-82
+  s_d8be06920bcf10::t_7ad8c0c305634e 11-14
+  s_d8be06920bcf10::t_b1643f5d409c8f 28
+  s_d8be06920bcf10::t_a28c434799a6bd 31
+  s_d8be06920bcf10::t_7296d0de7995b3 48
+  s_d8be06920bcf10::t_bc61aae4fdb4bf 43-45
+apps/vibest-herdr-app-layout/src/mods/vibest-context-menu/menu-items.test.ts
+  s_d8be06920bcf10::t_e8c3376aa9437a 94,124
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_d8be06920bcf10::t_56cb9d3cf38a71 218-221
+  s_d8be06920bcf10::t_0d4411a277e652 24
+apps/vibest-herdr-app-layout/src/mods/vibest-handoff/mod.json
+  s_d8be06920bcf10::t_ebff3b25b06f50 1
+apps/vibest-herdr-app-layout/src/shared/context-menu-items.ts
+  s_d8be06920bcf10::t_f98717bc830c0f 19
+  s_d8be06920bcf10::t_209a7761272e21 204-208
+  s_d8be06920bcf10::t_11921720b618e5 202-203
+packages/state/test/handoff.test.ts
+  s_d8be06920bcf10::t_1b3fe44cd01d86 27
+  s_d8be06920bcf10::t_1f1043d1c9788d 1-17,19-21,23-26,28-30,33-39
+  s_d8be06920bcf10::t_31f3e33815e2a9 31
+  s_d8be06920bcf10::t_0e68de13fe6508 32
+  s_d8be06920bcf10::t_3b20e8c56451ca 22
+  s_d8be06920bcf10::t_990736fcc291c7 18
+apps/vibest-herdr-app-layout/src/mods/vibest-handoff/index.ts
+  s_d8be06920bcf10::t_532a9518b6c498 1-68,72-132,136-164,168-173,176-215,217-247
+  s_d8be06920bcf10::t_69ab225bf0cde1 133-135
+  s_d8be06920bcf10::t_5817a64d1769e0 165-167
+  s_d8be06920bcf10::t_ca0b58bc257096 216
+  s_d8be06920bcf10::t_972177803315ac 174-175
+  s_d8be06920bcf10::t_2bcaa9d749ba1b 69-71
+apps/vibest-herdr-app-layout/src/shared/context-menu.ts
+  s_d8be06920bcf10::t_49629cb66d6610 143-145
+  s_d8be06920bcf10::t_31ee5bbf34dc53 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "33bb0cd7ab9e8870847eaaf8771bb7b8385b2003",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0d4411a277e652": 4,
+    "t_0e68de13fe6508": 4,
+    "t_1b3fe44cd01d86": 4,
+    "t_1f1043d1c9788d": 4,
+    "t_209a7761272e21": 4,
+    "t_2bcaa9d749ba1b": 4,
+    "t_31ee5bbf34dc53": 4,
+    "t_31f3e33815e2a9": 4,
+    "t_3b20e8c56451ca": 4,
+    "t_49629cb66d6610": 4,
+    "t_532a9518b6c498": 4,
+    "t_56cb9d3cf38a71": 4,
+    "t_5817a64d1769e0": 4,
+    "t_69ab225bf0cde1": 4,
+    "t_7296d0de7995b3": 4,
+    "t_7a25859e1a5c78": 4,
+    "t_7ad8c0c305634e": 4,
+    "t_972177803315ac": 4,
+    "t_990736fcc291c7": 4,
+    "t_a28c434799a6bd": 4,
+    "t_a38cddf81910e1": 4,
+    "t_b1643f5d409c8f": 4,
+    "t_bc61aae4fdb4bf": 4,
+    "t_ca0b58bc257096": 4,
+    "t_d2dfa71592ec1c": 4,
+    "t_e8c3376aa9437a": 4,
+    "t_ebff3b25b06f50": 4,
+    "t_f98717bc830c0f": 4,
+    "t_fa8c891e64e6b7": 4
+  }
+}
