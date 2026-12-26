@@ -140,7 +140,7 @@ the runtime owns its connections to its product.
   variable they declare from its own environment (the platform's `HostEnv.drop`), so a process it starts does not
   inherit a runtime's variables. A plugin cannot read its own caller variables inside vibestd, because those are
   removed; it connects through another variable, as hc uses `HC_SOCKET` rather than `HC_TERMINAL_SOCKET`.
-- The main agent (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
+- The root session (`vibest`) starts in that terminal. `vibest --runtime <id>` overrides the detection and, when this
   terminal is not that runtime's, opens one there. None detected and no `--runtime`: vibestd refuses, saying to pass
   `--runtime`. The CLI then tries `defaultVibestRuntime` from vibest.json (written by `vibest config set defaultVibestRuntime <runtime>` or by
   this choice), and on an interactive terminal without one it offers the runtimes found (or, with none,
@@ -151,7 +151,7 @@ the runtime owns its connections to its product.
   `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
   `--runtime` that names another runtime is refused, and so are `--runtime-session` and placement in another environment. A runtime that does not split,
   such as hc, refuses `--split` and says so. `--worktree` does not choose
-  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the main agent, because
+  the runtime: `--runtime` and `--runtime-session` still place the pane, and remote placement is refused because the directory stays here. The parent lookup includes the root session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback.
 - vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultVibestRuntime`.
@@ -200,10 +200,10 @@ the runtime owns its connections to its product.
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`, OpenCode `--prompt`. A definition with
   `takesFirstMessage` (agy, whose hooks do not run before its feature flags have arrived) is started without the message, by
   `Launcher` and in a handoff; vibestd types it once that step says so, which reads the screen and the log file that `launchArgs` got as `logFile`.
-  A main agent keeps its first input in the argv. No other start waits for a ready
+  A root session keeps its first input in the argv. No other start waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
   stops a process mid-execution, it queues the continue notice as an input; Dispatch resumes the same
-  harness session with it as the launch's first message, and the process continues the interrupted work. The main agent's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
+  harness session with it as the launch's first message, and the process continues the interrupted work. The root session's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startRoot` opens its execution with the
   process, and `Launch.sessionCommand` builds the line with `Harness.harnessArgv`.
 - Every start names its process: every launch line carries `VIBEST_PROCESS_ID=<n>` among its identity pairs (`launchLine`).
