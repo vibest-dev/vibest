@@ -322,8 +322,9 @@ describe("Claude transcript paging", () => {
 
       const listed = yield* amount(list({ limit: 2 }))
       const [answer, idle] = listed.answer.messages
+      assert.isDefined(answer)
       assert.strictEqual(idle?.role, "system")
-      assert.strictEqual(answer?.metadata.executionId, 2)
+      assert.strictEqual(answer.metadata.executionId, 2)
       const picture = answer.parts.find((part) => part.type === "file")
       assert.deepInclude(picture, {
         url: "",

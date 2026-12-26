@@ -195,25 +195,25 @@ const lightened = (block: Block): Block => {
 
 export const claudeLine = ({ ref, text }: T.Line, isWhole: boolean) => {
   const record = Option.getOrUndefined(decodeRecord(text))
-  const link = record ?? Option.getOrUndefined(decodeLink(text))
-  const content = record?.message?.content
 
-  if (isWhole || !Array.isArray(content)) return { ref, link, record }
+  if (record === undefined) return { ref, link: Option.getOrUndefined(decodeLink(text)) }
+  const content = record.message?.content
 
-  return { ref, link, record: { ...record, message: { ...record.message, content: content.map(lightened) } } }
+  if (isWhole || !Array.isArray(content)) return { ref, record }
+
+  return { ref, record: { ...record, message: { ...record.message, content: content.map(lightened) } } }
 }
 
 type Line = ReturnType<typeof claudeLine>
 
 const activeRecords = (lines: ReadonlyArray<Line>, shown: string | undefined) => {
-  const active = activeBranch(
-    lines.flatMap(({ link }) =>
-      link?.uuid === undefined
-        ? []
-        : [{ id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
-    ),
-    lines.find(({ ref }) => ref === shown)?.link?.uuid,
+  const links = lines.flatMap(({ ref, record, link = record }) =>
+    link?.uuid === undefined
+      ? []
+      : [{ ref, id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
   )
+
+  const active = activeBranch(links, links.find(({ ref }) => ref === shown)?.id)
 
   const messages = new Set(
     lines.flatMap(({ record }) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),

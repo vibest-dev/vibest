@@ -318,7 +318,7 @@ describe("transcript decoders", () => {
       editsOf(
         claudeMessages(
           lines([
-            ...claude("t1", "Write", { file_path: "new" }, { type: "create", content: "a\nb\n", structuredPatch: [] }),
+            ...claude("t1", "Write", { file_path: "new", content: "a\nb\n" }, { type: "create", structuredPatch: [] }),
             ...claude("t2", "Write", { file_path: "old" }, { type: "update", structuredPatch: replaced }),
             ...claude("t3", "Write", { file_path: "unknown", content: "a\n" }, "ok"),
             ...claude("t4", "Edit", { file_path: "edited", old_string: "a", new_string: "b" }, "ok"),

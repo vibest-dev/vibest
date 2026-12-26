@@ -334,7 +334,7 @@ describe("the event stream", () => {
       const { repo, entryId } = yield* withEntry
       const c = yield* asCli(yield* client, repo)
 
-      const heardOn = Effect.fnUntraced(function* (sessionId?: Session.Id) {
+      const heardOn = Effect.fnUntraced(function* (sessionId?: SessionId) {
         const events = yield* Queue.unbounded<WatchEvent>()
         yield* c["server.event"]
           ["event.subscribe"]({
@@ -351,10 +351,10 @@ describe("the event stream", () => {
 
       const everything = yield* heardOn()
       const own = yield* heardOn(entryId)
-      const next = Queue.take(own).pipe(Effect.timeout("20 seconds"), Effect.orDie)
-      assert.deepInclude(yield* next, { type: "session.message.updated", data: { sessionId: entryId } })
+      const told = joinVirtual(Queue.take(own))
+      assert.deepInclude(yield* told, { type: "session.message.updated", data: { sessionId: entryId } })
       yield* sessionStore.startExecution(entryId, 1)
-      assert.deepInclude(yield* next, { type: "session.message.updated", data: { sessionId: entryId } })
+      assert.deepInclude(yield* told, { type: "session.message.updated", data: { sessionId: entryId } })
       assert.strictEqual(yield* Queue.size(everything), 0)
     }),
   )

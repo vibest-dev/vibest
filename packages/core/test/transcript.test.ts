@@ -162,6 +162,8 @@ describe("Transcript", () => {
         assert.deepStrictEqual(texts(newer), ["five", "four", "three"])
         assert.deepStrictEqual(newer.cursor, { previous: "newer:c1:25@7.30" })
 
+        assert.deepStrictEqual(yield* list({ cursor: first.cursor.previous }), newer, "a small limit is no refusal")
+        files.set(FILE, `one\nthink why\nthree\n${"more\n".repeat(50)}`)
         const tooMany = yield* Effect.flip(list({ cursor: first.cursor.previous }))
         assert.strictEqual(tooMany._tag, "InvalidCursor", "more than a page changed")
         assert.strictEqual((yield* Effect.flip(list({ cursor: "nonsense" })))._tag, "InvalidCursor")
