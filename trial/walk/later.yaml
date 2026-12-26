@@ -1,0 +1,28 @@
+appId: dev.vibest.mobile
+---
+# Antigravity answers, and then says how its command in the background ended: the answer must still stand there.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Wait a while
+- extendedWaitUntil:
+    visible: "The warehouse answered.*"
+    timeout: 60000
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: What is in the picture
+- extendedWaitUntil:
+    visible: "No picture came with your message.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-later-answered
+- extendedWaitUntil:
+    visible:
+      text: "The warehouse answered.*"
+      index: 1
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-later-one-more-sentence
+- assertVisible: "No picture came with your message.*"
