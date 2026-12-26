@@ -83,16 +83,18 @@ pub(crate) fn tone(state: StepState, p: &Palette) -> Color {
     }
 }
 
+/// Every sign takes the place of an icon: the moving dots are narrower by themselves.
 pub(crate) fn mark(state: StepState, p: &Palette) -> El {
+    let place = row().w(SIZE_ICON_SM).center();
     let glyph = match state {
-        StepState::Working => return working_mark(p),
+        StepState::Working => return place.child(working_mark(p)),
         StepState::Done => &icons::CIRCLE_CHECK,
         StepState::Failed => &icons::STATUS_CANCELED,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
         StepState::Waiting => &icons::STATUS_TODO,
     };
-    icon(glyph, SIZE_ICON_SM).color(tone(state, p))
+    place.child(icon(glyph, SIZE_ICON_SM).color(tone(state, p)))
 }
 
 /// How many steps of a run stand how, each count in its colour where it asks for a look.

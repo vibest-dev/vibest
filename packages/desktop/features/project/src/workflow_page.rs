@@ -122,8 +122,8 @@ fn header(at: &WorkflowRef, run: &Run, k: &Kit, p: &Palette) -> El {
 fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
     let title = match working {
         0 => "Stop the workflow?".to_string(),
-        1 => "Stop the agent?".to_string(),
-        n => format!("Stop all {n} agents?"),
+        1 => "Stop 1 agent?".to_string(),
+        n => format!("Stop {n} agents?"),
     };
     let at = at.clone();
     dialog::confirm(
