@@ -57,7 +57,19 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-settings-changed
-- tapOn: Close
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Close
+- extendedWaitUntil:
+    notVisible: "Effort"
+    timeout: 10000
 - tapOn:
     id: add-files
     optional: true
