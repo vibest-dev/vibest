@@ -144,13 +144,13 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
 
     store.open_start(CARDS, None);
     assert!(store.start().is_some());
-    assert_eq!(store.shown_terminals(), [beside.clone()]);
+    assert_eq!(store.shown_terminals(), std::slice::from_ref(&beside));
     store.focus_terminal(&beside);
     assert!(store.start().is_none());
     assert_eq!(store.tab().map(TabEntry::key), Some(beside.clone()));
     assert!(store.start_at(CARDS, &left).is_some());
     assert!(store.start_at(CARDS, &right).is_none());
-    assert_eq!(store.shown_terminals(), [beside.clone()]);
+    assert_eq!(store.shown_terminals(), std::slice::from_ref(&beside));
     // Another conversation in the panel in use leaves the page where it is.
     store.open_session(&on, &more[1]);
     assert!(store.start_at(CARDS, &left).is_some());
