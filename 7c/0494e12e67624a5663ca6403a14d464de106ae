@@ -1,0 +1,45 @@
+docs/design/schema.md
+  s_afa05c03468cab::t_25dd84dd1d0106 212,214,225,287,293,367
+docs/design/server.md
+  s_afa05c03468cab::t_1b7aacc2e3fa44 55
+docs/design/runtime-rex.md
+  s_afa05c03468cab::t_200e85fa1faecb 22
+docs/design/architecture.md
+  s_afa05c03468cab::t_24b36bbf3d5ca9 8,14,16,18,21,23,25,41,46,62,125,200,203,318
+  s_afa05c03468cab::t_4a2aef2736a30a 37-40,42-45,47-51
+docs/design/runtime-port.md
+  s_afa05c03468cab::t_52e3304d7db74b 143,154,203,206
+tools/eval/test/eval.test.ts
+  s_afa05c03468cab::t_ec81e5f687a99b 210
+docs/design/runtime-herdr-core.md
+  s_afa05c03468cab::t_684e76e744bf8e 11,18,25-26,36
+packages/plugin/README.md
+  s_afa05c03468cab::t_0068cd665a0e9a 205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7c0494e12e67624a5663ca6403a14d464de106ae",
+  "prompts": {},
+  "sessions": {
+    "s_afa05c03468cab": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3a65f11f-641f-48f4-ad5d-5c1adcfe06f1",
+        "model": "gemini-helium-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0068cd665a0e9a": 1,
+    "t_1b7aacc2e3fa44": 1,
+    "t_200e85fa1faecb": 1,
+    "t_24b36bbf3d5ca9": 1,
+    "t_25dd84dd1d0106": 1,
+    "t_4a2aef2736a30a": 1,
+    "t_52e3304d7db74b": 1,
+    "t_684e76e744bf8e": 1,
+    "t_ec81e5f687a99b": 1
+  }
+}
