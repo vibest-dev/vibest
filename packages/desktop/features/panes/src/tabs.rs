@@ -1,6 +1,6 @@
 //! A terminal panel shows one conversation. The project in the sidebar owns the choices.
 
-use rune::{Cursor, Cx, El, PointerPress, Tx, col, icon, row, text};
+use rune::{Cursor, Cx, El, PointerPress, Tx, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
@@ -13,8 +13,8 @@ use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::parts::{icon_button, status_word};
 use vibest_ui::split::{between, movable};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_BAR, SIZE_ICON,
-    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
+    SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::close_button;
 use vibest_ui::theme::Palette;
@@ -45,15 +45,7 @@ fn machine(store: &Store, tab: &TabEntry, p: &Palette) -> Option<El> {
         .map(|name| label(&name, p).font(TEXT_XS).color(p.muted_foreground).max_w(88.))
 }
 
-pub fn view(
-    app: &App,
-    cx: &mut Cx<App>,
-    group: &ProjectGroup,
-    id: &str,
-    bar: El,
-    wide: f32,
-    ends: Vec<El>,
-) -> (El, f32) {
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, ends: Vec<El>) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -115,21 +107,11 @@ pub fn view(
     } else {
         title
     };
-    let line = bar
-        .key(format!("panel-header-{project}-{id}"))
+    bar.key(format!("panel-header-{project}-{id}"))
         .gap(INLINE_GAP_TIGHT)
-        .child(title);
-    let switches = tab.and_then(|tab| switch(app, &tab.key(), &k));
-    let buttons = switches.into_iter().chain(ends);
-    if wide < 225. {
-        let buttons: Vec<_> = buttons.collect();
-        let across = (wide / BUTTON_ICON_XS_SIZE).floor().max(1.) as usize;
-        let height = buttons.len().div_ceil(across) as f32 * BUTTON_ICON_XS_SIZE;
-        let tools = row().w_full().h(height).center().flex_wrap().children(buttons);
-        let above = SIZE_BAR + height;
-        return (col().w_full().h(above).child(line).child(tools), above);
-    }
-    (line.children(buttons), SIZE_BAR)
+        .child(title)
+        .children(tab.and_then(|tab| switch(app, &tab.key(), &k)))
+        .children(ends)
 }
 
 fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
