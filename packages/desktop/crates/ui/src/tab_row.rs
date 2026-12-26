@@ -30,7 +30,9 @@ const INSIDE: f32 = SPACING_1_5;
 /// What the button that closes a tab takes of its end: it stands as far from the name as from three edges.
 const CLOSES: f32 = TAB_HEIGHT;
 /// A row with less room has the icons of its tabs alone.
-pub const NAMED: f32 = 64.0;
+const NAMED: f32 = 64.0;
+/// What a list of tabs out of sight takes of a row.
+const LIST: f32 = TAB_HEIGHT + GAP;
 
 /// A tab of a row.
 pub struct Tab {
@@ -88,7 +90,7 @@ impl Tab {
             .scroll_snap_align(ScrollSnapAlign::Start)
             .frame_motion(motion::glide(motion::MEDIUM));
         let drawn = if self.is_on { drawn } else { drawn.hover_fill(p.accent) };
-        if room < NAMED {
+        if width <= TAB_HEIGHT {
             return drawn.center().children(parts.take(1));
         }
         let ground = over(if self.is_on { p.selected } else { p.accent }, p.background);
@@ -109,6 +111,15 @@ impl Tab {
     }
 }
 
+/// Whether a row has the icons of its tabs alone. `wide` is what the tabs and the lists beside them have together, and
+/// `lists` is how many of these the row can have. All that can come count as if they were there: a list comes and goes
+/// with what the tabs show, so what they show cannot depend on whether it does.
+pub fn is_tight(wide: f32, lists: usize, tabs: usize) -> bool {
+    let lists = lists.min(tabs.saturating_sub(1));
+    // A sum of measured widths is not exact.
+    wide - LIST * lists as f32 + 0.1 < NAMED
+}
+
 /// Where the tabs of a row stand, one after the other.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Places {
@@ -119,22 +130,22 @@ pub struct Places {
 }
 
 impl Places {
-    pub fn new(room: f32, tabs: &[Tab]) -> Self {
+    pub fn new(room: f32, is_tight: bool, tabs: &[Tab]) -> Self {
         let whole: Vec<f32> = tabs.iter().map(|tab| tab.whole(room)).collect();
         Self {
             keys: tabs.iter().map(|tab| tab.key.clone()).collect(),
-            ..Self::fit(room, &whole, tabs.iter().position(|tab| tab.is_on))
+            ..Self::fit(room, is_tight, &whole, tabs.iter().position(|tab| tab.is_on))
         }
     }
 
     /// Each tab is as wide as it is whole. Where the row has no room for that the widest ones are cut first, down to the
     /// least width of a tab, and then the row scrolls. The chosen one, `on`, is whole again in a row that scrolls.
-    fn fit(room: f32, whole: &[f32], on: Option<usize>) -> Self {
+    fn fit(room: f32, is_tight: bool, whole: &[f32], on: Option<usize>) -> Self {
         let cut = |most: f32| whole.iter().map(move |width| width.min(most));
         let fits = |most: &f32| cut(*most).map(|width| width + GAP).sum::<f32>() - GAP <= room;
         let narrower = |most: &f32| (*most > TAB_MIN_WIDTH).then_some(most - 1.0);
         let (most, chosen) = match successors(Some(TAB_MAX_WIDTH), narrower).find(fits) {
-            _ if room < NAMED => (TAB_HEIGHT, TAB_HEIGHT),
+            _ if is_tight => (TAB_HEIGHT, TAB_HEIGHT),
             Some(most) => (most, most),
             None => (TAB_MIN_WIDTH.min(room), TAB_MAX_WIDTH.min(room)),
         };
@@ -464,9 +475,14 @@ mod tests {
         assert_eq!(too_many(346.0, 478.0, counts), 4);
     }
 
+    /// These tabs where so much is left for them and no list can come.
+    fn fit(room: f32, whole: &[f32], on: Option<usize>) -> Places {
+        Places::fit(room, is_tight(room, 0, whole.len()), whole, on)
+    }
+
     #[test]
     fn a_tab_is_as_wide_as_it_is_whole_until_the_row_is_full() {
-        let chosen = |room, whole: &[f32], on| Places::fit(room, whole, on).widths;
+        let chosen = |room, whole: &[f32], on| fit(room, whole, on).widths;
         let widths = |room, whole: &[f32]| chosen(room, whole, None);
         assert_eq!(widths(424.0, &[86.0, 94.0, 65.0]), [86.0, 94.0, 65.0]);
         assert_eq!(widths(f32::INFINITY, &[86.0, 420.0]), [86.0, TAB_MAX_WIDTH]);
@@ -490,7 +506,7 @@ mod tests {
     /// A row of these tabs with so much room that begins with the tab at a place.
     fn scrolled(whole: &[f32], room: f32, first: usize) -> Unseen {
         Unseen {
-            places: Places::fit(room, whole, None),
+            places: fit(room, whole, None),
             first,
             ..Unseen::default()
         }
@@ -533,7 +549,7 @@ mod tests {
     fn the_chosen_tab_shows_after_others_came_or_went() {
         let places = |room, keys: &[&str], whole: &[f32]| Places {
             keys: keys.iter().map(|key| (*key).to_string()).collect(),
-            ..Places::fit(room, whole, None)
+            ..fit(room, whole, None)
         };
         let mut row = Unseen {
             places: places(104.0, &["agents"], &[85.0]),
@@ -548,6 +564,46 @@ mod tests {
         let row = |first| scrolled(&[86.0, 94.0, 65.0, 105.0], 200.0, first);
         assert_eq!([0, 1, 2, 3].map(|at| row(0).showing(at)), [0, 0, 1, 2]);
         assert_eq!([0, 1, 2, 3].map(|at| row(2).showing(at)), [0, 1, 2, 2]);
+    }
+
+    #[test]
+    fn a_row_that_is_drawn_twice_stays_the_same_at_every_width() {
+        // The row after one more drawing, with what the lists that stood beside it have left of this width.
+        let again = |row: &Unseen, wide: f32, lists: usize, names: &[f32], on: usize| {
+            let tabs = names.iter().enumerate().map(|(at, width)| Tab {
+                key: at.to_string(),
+                card: el(),
+                parts: vec![(*width, el())],
+                note: None,
+                close: Some(el()),
+                is_on: at == on,
+            });
+            let tabs: Vec<Tab> = tabs.collect();
+            let (before, after) = row.counts();
+            let stood = (usize::from(before > 0) + usize::from(after > 0)).min(lists);
+            let is_tight = is_tight(wide, lists, tabs.len());
+            let mut next = row.clone();
+            next.moved_to(Places::new(wide - LIST * stood as f32, is_tight, &tabs));
+            next.first = next.showing(on);
+            next
+        };
+        for names in [&[150.0, 150.0][..], &[30.0, 140.0, 60.0], &[20.0, 20.0, 90.0, 180.0]] {
+            for (on, lists) in (0..names.len()).flat_map(|on| [(on, 1), (on, 2)]) {
+                let mut row = Unseen::default();
+                // Somebody drags the edge out and back.
+                for wide in (60..=260_u16).chain((60..=260).rev()) {
+                    let wide = f32::from(wide);
+                    for _ in 0..3 {
+                        row = again(&row, wide, lists, names, on);
+                    }
+                    let twice = again(&row, wide, lists, names, on);
+                    assert_eq!(
+                        twice, row,
+                        "{names:?}, the one at {on} chosen, {lists} lists, {wide} wide"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

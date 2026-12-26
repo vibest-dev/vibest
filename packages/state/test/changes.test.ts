@@ -5,10 +5,12 @@ import {
   branchOptions,
   diffRows,
   fileGroups,
+  filesToCommit,
   hunkLines,
   keptSelection,
   newFileLines,
   nextTarget,
+  patchRows,
   repositoryOptions,
   shownBranch,
   shownLines,
@@ -132,6 +134,12 @@ describe("file groups", () => {
     expect(fileGroups([], [], { count: 1, base: "main", files: files("a") })[0]!.title).toBe("1 commit ahead of main")
   })
 
+  it("commits what is staged, or everything when nothing is", () => {
+    expect(filesToCommit(groups)).toEqual({ count: 1, staged: true })
+    expect(filesToCommit(fileGroups([], files("a", "b"), null))).toEqual({ count: 2, staged: false })
+    expect(filesToCommit(fileGroups([], [], { count: 1, base: "main", files: files("a") }))).toBe(null)
+  })
+
   it("keeps the selected file across a refresh by path, in its group when it is still there", () => {
     expect(keptSelection(groups, { group: "unstaged", path: "src/a.ts" })).toEqual({
       group: "unstaged",
@@ -175,6 +183,29 @@ describe("diff rows", () => {
     expect(newFileLines("a\nb\n")).toEqual(["@@ -0,0 +1,2 @@", "+a", "+b"])
     expect(newFileLines("PNG\0")).toEqual(["Binary file · no text diff"])
     expect(newFileLines(null)).toEqual(["Cannot preview this file (binary, too large, or unreadable)"])
+  })
+
+  it("names each file of a patch above its lines", () => {
+    const patch = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1 +1 @@",
+      "-gone",
+      "+came",
+      "diff --git a/logo.png b/logo.png",
+      "Binary files a/logo.png and b/logo.png differ",
+      "",
+    ].join("\n")
+
+    expect(patchRows(patch).map((row) => [row.kind, row.text])).toEqual([
+      ["file", "src/a.ts"],
+      ["@", "@@ -1 +1 @@"],
+      ["-", "gone"],
+      ["+", "came"],
+      ["file", "logo.png"],
+      ["", "Binary file changed"],
+    ])
   })
 
   it("ends a long diff with how many lines are left out", () => {

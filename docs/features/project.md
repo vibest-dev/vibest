@@ -59,7 +59,10 @@ The local interface, which acts for the user and has no repository of its own, n
 every Project's issues and `issue.get` takes only an issue id (P15). None of these records a Project: from a
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
-In herdr-app, Issues is open by default on a fresh layout. Search matches titles and chips; filter by status or switch
+In herdr-app, Issues is open by default on a fresh layout. **New issue** creates an issue from its title and reveals the
+new card. If creation fails, the title stays in the dialog for another try. Links in Attention, Overview and Agents
+reveal the matching card, clearing search and status filters and opening its group. A GitHub pull request opens in the
+panel for a GitHub project and in the browser otherwise. Search matches titles and chips; filter by status or switch
 between list and board. In review and Blocked come first. Done and Canceled start folded. Click a status icon to change
 it, or right-click a row to change status or rename the issue as the user. A row opens its first artifact file, otherwise
 its GitHub pull request, otherwise a linked live session. Each chip opens its own target. A stopped session's chip
@@ -104,7 +107,18 @@ The local interface lists a Project's items, reads their ui, resolves them and r
 `ProjectNotFound` and records nothing (P14).
 The event stream sends an `attention.updated` row with the whole item each time one opens, changes or is resolved (a
 resolved item carries `resolvedAt`), so a client reads `attention.list` once after `server.connected` and applies the rows.
-In herdr-app, the Attention page lists every project's open items on the left and shows the chosen one on the right: the session that asked and the item's ui, whose buttons answer it with `attention.resolve` and a message. Only an item without a ui, or whose ui cannot be drawn, also shows that session's task. Each listed item can also be resolved without an answer. An item of a disconnected environment stays, grey and without an answer (M26). Overview shows attention items; an Agents card shows only its agent's own status. The Issues tab lists only issues and its badge counts open issues.
+
+In herdr-app, Attention lists open items and agents waiting in their terminals, newest first within each project.
+An agent with an open item is not counted again. A failed helper stays out of the list unless it asks for an answer.
+Select an agent to read its question, plan or permission request, including what else approval allows, and open its
+session to answer. An item in Overview opens that exact item in Attention. An Agents card shows only its agent's own status.
+
+Select an item on the left to see who asked and answer its form on the right. The final answer field and buttons stay in view. A blocked
+button explains what is missing, and **Try again** reloads a form that failed to load. An answer resumes a stopped
+session. If someone else closes the item, the unsent draft stays until the user sees **Closed elsewhere** and leaves
+or selects another item. Only an item without a form, or whose form cannot be drawn, also shows the session's task.
+An item can also be resolved without an answer. A disconnected environment's items stay grey and cannot be answered
+(M26). The Issues tab lists only issues and its badge counts open issues.
 
 ## S14. Several repositories
 

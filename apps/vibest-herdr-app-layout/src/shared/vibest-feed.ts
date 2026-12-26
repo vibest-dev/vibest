@@ -36,6 +36,8 @@ export const ISSUES = "vibest.environment.issues"
 
 export const REPLIES = "vibest.environment.replies"
 
+export const REQUESTS_CHANGED = "vibest.environment.requests-changed"
+
 export const CONNECTING = "Connecting…"
 
 export interface Server {
@@ -78,7 +80,7 @@ const sharedHub = (host: FeedHost): HubData => ({
 export class VibestFeed {
   state: WatchedState
   hub: HubData
-  written: (Published & { readonly hub: HubData }) | null = null
+  written: (Published & { readonly hub: HubData; readonly counts: string }) | null = null
   stopped = false
   order: ListOrder | null = null
 
@@ -108,7 +110,7 @@ export class VibestFeed {
   set(state: WatchedState, hub = this.hub): void {
     if (this.stopped) return
 
-    const next = { ...published(state), hub }
+    const next = { ...published(state), hub, counts: JSON.stringify(hubCounts(hub, state)) }
     const before = this.written
 
     if (next.view !== before?.view) this.host.write(STATE, next.view)
@@ -126,7 +128,7 @@ export class VibestFeed {
     if (hub.automations !== before?.hub.automations)
       this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations }))
 
-    if (hub !== before?.hub) this.host.write(VIEW.hubCounts.key, JSON.stringify(hubCounts(hub)))
+    if (next.counts !== before?.counts) this.host.write(VIEW.hubCounts.key, next.counts)
 
     this.state = state
     this.hub = hub
@@ -222,6 +224,7 @@ export class VibestFeed {
           if (frame.error) return this.set({ ...state, note: RECONNECTING })
 
           for (const item of frame.result ?? []) {
+            if (item.type === "session.request.changed") this.host.write(REQUESTS_CHANGED, item.eventId)
             const { apply, read } = order.arrive(item)
 
             state = apply.reduce((next, event) => applyEvent(next, event, now), state)
