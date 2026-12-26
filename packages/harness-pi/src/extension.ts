@@ -29,11 +29,11 @@ import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { messageOf } from "@vibest/schema/error"
 import { changedFacts, type Facts, type Report } from "@vibest/schema/harness-state"
+import type { Hook } from "@vibest/schema/hook"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
 import { Detail, Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
-import type { Transcript } from "@vibest/schema/transcript"
 import {
   Cause,
   Config,
@@ -461,9 +461,9 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
     }),
   )
 
-const partsOf = (message: AgentMessage): Transcript.Live["parts"] =>
+const partsOf = (message: AgentMessage): Hook.LiveInput["parts"] =>
   message.role === "assistant"
-    ? message.content.flatMap((part): Transcript.Live["parts"] => {
+    ? message.content.flatMap((part): Hook.LiveInput["parts"] => {
         if (part.type === "text") return [{ type: "text", text: part.text }]
 
         return part.type === "thinking" ? [{ type: "reasoning", text: "" }] : []

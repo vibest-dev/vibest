@@ -51,7 +51,15 @@ export const ToolPart = Schema.Union([
 
 export type ToolPart = typeof ToolPart.Type
 
-const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+const FileCounts = Schema.Struct({
+  path: Schema.String,
+  added: Schema.optionalKey(Schema.Int).annotate({
+    description: "Absent, as `removed` is, when the harness does not record what the file held before",
+  }),
+  removed: Schema.optionalKey(Schema.Int),
+})
+
+export type FileCounts = typeof FileCounts.Type
 
 export const Edit = Schema.Struct({
   toolCallId: Schema.optionalKey(Schema.String).annotate({ description: "The step that made the edit" }),
@@ -192,12 +200,6 @@ const KnownMessage = Message.mapFields(Struct.assign({ parts: KnownParts }))
 export const KnownPage = MessagePage.mapFields(Struct.assign({ data: Schema.Array(KnownMessage) }))
 
 export const KnownAnswer = MessageAnswer.mapFields(Struct.assign({ data: KnownMessage }))
-
-export const Live = Schema.Struct({
-  parts: Schema.Array(Schema.Struct({ type: Schema.Literals(["text", "reasoning"]), text: Schema.String })),
-}).annotate({ identifier: "SessionTranscriptLive" })
-
-export type Live = typeof Live.Type
 
 export class MessageNotFound extends GuidedError<MessageNotFound>()(
   "MessageNotFound",

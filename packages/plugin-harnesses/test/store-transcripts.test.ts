@@ -151,7 +151,7 @@ describe("conversations read from a harness's database", () => {
               "tool:write:output-available::src/new.ts",
               "edit:src/new.ts:+2-0",
               "tool:write:output-available::src/sum.ts",
-              "edit:src/sum.ts:+1-0",
+              "edit:src/sum.ts:",
               "text:Fixed.",
             ],
           ],
