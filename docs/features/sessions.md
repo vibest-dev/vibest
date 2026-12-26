@@ -66,8 +66,13 @@ missing directory is refused.
 
 `vibest result` prints `{ session, reply }`. Before the first execution ends, `reply` is null. After that it holds the
 latest ended execution’s status and full reply text. Both `vibest result` and `vibest ls` cut the task at 500 characters.
-An execution Vibest ended as lost or on exit has no reply text. A late reply to a lost execution belongs to that
-execution, never a later one.
+An execution Vibest ended as lost or on exit has no reply text. A late reply that names a lost execution, or one that
+ended `not_started`, belongs to that execution, never a later one.
+
+When a harness reports nothing about the message it was started with within 60 seconds, that execution ends `not_started`
+and the session's creator is told so, with the last lines of its terminal: the harness may be signed out, or its hooks did
+not run. Without its hooks it may be working all the same, but Vibest does not see its turns end and does not check its
+tool calls.
 
 A prompt the user types in a subagent’s terminal starts one execution of that subagent. It ends once and `vibest result`
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the

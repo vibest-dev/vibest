@@ -147,7 +147,7 @@ export const make = Effect.gen(function* () {
     })
 
     if (verdict.kind === "expired") {
-      const message = yield* notStarted(session, "if it starts late, that reply is not collected")
+      const message = yield* notStarted(session)
 
       yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message)
 
@@ -268,7 +268,7 @@ export const make = Effect.gen(function* () {
   const checkFailed = (id: SessionId) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
-  const notStarted = (session: SessionRow, late: string) =>
+  const notStarted = (session: SessionRow, batch = "") =>
     Effect.gen(function* () {
       const terminal = terminalOf(session)?.target
       const routed = yield* live(session).pipe(Effect.option)
@@ -278,7 +278,7 @@ export const make = Effect.gen(function* () {
           ? ""
           : yield* screen.lastLinesOrHint(routed.value, terminal, session)
 
-      return `${sessionLabel(session)} did not start the execution it was sent; it takes queued messages again (${late})${shows}`
+      return `${sessionLabel(session)} did not start the execution it was sent; it takes queued messages again${batch}${shows}`
     })
 
   const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
@@ -290,7 +290,7 @@ export const make = Effect.gen(function* () {
       if ((yield* inboxStore.claimed(id)).length > 0)
         yield* sessionStore.expireClaim(
           id,
-          yield* notStarted(session, "the batch it was sent waits for its next take, or for its late start"),
+          yield* notStarted(session, " (the batch it was sent waits for its next take, or for its late start)"),
         )
     })
 
