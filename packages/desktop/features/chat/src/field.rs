@@ -225,8 +225,9 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let around = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
-    let words = (high / 2.0 - around).max(1.0);
+    let buttons = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
+    let words = (high / 2.0 - buttons - files).max(1.0);
     col()
         .w_full()
         .shrink()
