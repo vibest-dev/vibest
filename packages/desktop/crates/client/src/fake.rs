@@ -324,6 +324,27 @@ mod tests {
         assert_eq!(json!(events.next().await.unwrap().unwrap())["data"]["stream"], "second");
     }
 
+    #[tokio::test]
+    async fn a_handoff_checks_accounts_and_models_and_sends_the_choice_on_the_sessions_machine() {
+        let target = Target::environment("00000000-0000-4000-8000-000000000001");
+        let session = "ses_000000000001FixtureFixture";
+        let path = format!("POST /api/session/{session}/handoff");
+        let vibestd = FakeVibestd::from_state_fixture(&json!({ "answers": {
+            "GET /api/experimental/usage": page(&json!([])),
+            "GET /api/harness/pi/model": page(&json!([])),
+            &path: { "_tag": "HandoffRefused", "message": "a handoff is in progress" }
+        }}));
+        let client = vibestd.client();
+        client.usage_list(&target).await.unwrap();
+        client.harness_models(&target, "pi").await.unwrap();
+        let choice = json!({ "harness": "pi", "provider": "demo", "model": "test" });
+        let input = serde_json::from_value(choice.clone()).unwrap();
+        let error = client.session_handoff(&target, session, &input).await.unwrap_err();
+        assert_eq!(error.message(), "a handoff is in progress");
+        assert!(vibestd.data().requests.iter().all(|request| request.target == target));
+        assert_eq!(vibestd.asked(&path)[0].body, Some(choice));
+    }
+
     #[test]
     fn a_fixture_reads_as_written_just_now() {
         let now = 1_900_000_000_000;

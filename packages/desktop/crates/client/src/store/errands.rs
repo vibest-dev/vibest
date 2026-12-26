@@ -55,6 +55,7 @@ impl Store {
                 text: errand.words,
                 actor: None,
                 delivery: None,
+                files: None,
                 request_id: None,
             };
             let to = Target::environment(session.environment_id());

@@ -1,6 +1,6 @@
 //! automations.ts: when an automation runs, what it sends and how it went, in words.
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use serde::Serialize;
 use vibest_api::types::{
     AutomationActor, AutomationInfo, AutomationOutcome, AutomationStatus, AutomationStoredAction, AutomationTarget,
@@ -10,7 +10,7 @@ use vibest_api::types::{
 use crate::attention::attention_target;
 use crate::cron_text::{capitalized, cron_text};
 use crate::groups::ProjectGroup;
-use crate::model::{Session, millis, relative_time};
+use crate::model::{Session, local_time, millis, relative_time};
 
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
@@ -54,12 +54,6 @@ fn cron_label(cron: &str) -> String {
 /// The time of a one-time trigger that names its offset; None for one in the time zone of the automation.
 fn moment(at: &str) -> Option<Timestamp> {
     at.parse().ok()
-}
-
-fn local_time(at: Timestamp) -> String {
-    at.to_zoned_datetime(TimeZone::system())
-        .strftime("%Y-%m-%d %H:%M")
-        .to_string()
 }
 
 pub fn trigger_label(trigger: &AutomationTrigger) -> String {

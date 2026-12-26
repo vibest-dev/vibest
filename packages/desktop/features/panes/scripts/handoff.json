@@ -1,0 +1,86 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        { "harnessId": "pi", "binary": "pi", "status": { "type": "available" }, "listing": { "type": "pending" } },
+        {
+          "harnessId": "claude",
+          "binary": "claude",
+          "status": { "type": "available" },
+          "listing": { "type": "pending" }
+        },
+        {
+          "harnessId": "agy",
+          "binary": "agy",
+          "status": { "type": "missing", "message": "Missing" },
+          "listing": { "type": "pending" }
+        },
+        {
+          "harnessId": "broken",
+          "binary": "broken",
+          "status": { "type": "available" },
+          "listing": { "type": "pending" }
+        },
+        {
+          "harnessId": "offline",
+          "binary": "offline",
+          "status": { "type": "available" },
+          "listing": { "type": "pending" }
+        },
+        { "harnessId": "full", "binary": "full", "status": { "type": "available" }, "listing": { "type": "pending" } }
+      ],
+      "cursor": {}
+    },
+    "GET /api/harness/broken/model 00000000-0000-4000-8000-000000000001": {
+      "_tag": "HarnessListingFailed",
+      "message": "timeout; vibest lists it again on the first request after 2027-01-01T00:00:00Z"
+    },
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        { "harness": "pi", "provider": "demo", "account": { "type": "api_key" }, "limits": [], "updatedAt": 1 },
+        { "harness": "claude", "provider": "", "account": { "type": "none" }, "limits": [], "updatedAt": 1 },
+        {
+          "harness": "offline",
+          "provider": "",
+          "account": { "type": "none" },
+          "limits": [],
+          "updatedAt": 1,
+          "error": "offline"
+        },
+        {
+          "harness": "full",
+          "provider": "",
+          "account": { "type": "subscription" },
+          "limits": [{ "window": "weekly", "percent": 100, "status": "limited", "resetAt": null }],
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    {
+      "t": 0.6,
+      "type": "secondary-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    { "t": 1.1, "type": "tap", "key": "tab-menu-handoff" },
+    { "t": 1.6, "type": "tap", "key": "handoff-broken" }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"handoff-pi\" and (.disabled | not))",
+    "any(.elements[]; .key == \"handoff-claude\" and .disabled)",
+    "any(.elements[]; .text == \"Not signed in\")",
+    "any(.elements[]; .key == \"handoff-agy\" and .disabled)",
+    "any(.elements[]; .text == \"Not installed\")",
+    "any(.elements[]; .key == \"handoff-broken\" and .disabled)",
+    "any(.elements[]; .text == \"Couldn't load models\")",
+    "any(.elements[]; .key == \"handoff-offline\" and .disabled)",
+    "any(.elements[]; .text == \"Couldn't check account\")",
+    "any(.elements[]; .key == \"handoff-full\" and .disabled)",
+    "any(.elements[]; .text == \"Usage limit reached\")",
+    "all(.elements[]; (.text // \"\") | contains(\"2027-01-01T\") | not)"
+  ]
+}
