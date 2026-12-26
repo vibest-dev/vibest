@@ -147,8 +147,8 @@ pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
 /// something else now.
 fn follow(app: &mut App) -> bool {
     let store = &app[&STORE];
-    let mut items = store.panel().layout.visible();
-    let is_shown = store.panel_visible() && items.any(|item| item.page() == PanelTab::Issues);
+    let is_issues = |item: &PanelItem| item.page() == PanelTab::Issues;
+    let is_shown = store.panel_visible() && store.panel().layout.visible().any(is_issues);
     let Some(data) = store.project().filter(|_| is_shown) else {
         if app[&ISSUES].asks_pulls {
             app[&ISSUES].asks_pulls = false;

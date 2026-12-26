@@ -14,8 +14,8 @@ use vibest_state::model::{Session, failure, millis, relative_time, shown_status}
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::parts::{chevron, file_badge, icon_button, pane_text, pill, status_pill, status_word, themed};
 use vibest_ui::style::{
-    AGE_WIDTH, BODY, CARD_INSET_X, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM,
-    PART_GAP, RADIUS, ROW_HEIGHT, TAB_HEIGHT, TEXT_WIDTH, TITLE,
+    AGE_WIDTH, BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, PART_GAP,
+    RADIUS, ROW_HEIGHT, TAB_HEIGHT, TEXT_WIDTH, TITLE,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};

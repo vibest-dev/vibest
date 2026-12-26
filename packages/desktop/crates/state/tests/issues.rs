@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 use vibest_api::types::{IssueInfo, SessionState};
 use vibest_state::issue_search::IssueSearch;
-use vibest_state::issues::{FoundIn, IssueLinks, IssueResults, PastSession, issue_parts, issue_results, whole_columns};
+use vibest_state::issues::{
+    FoundIn, IssueLinks, IssueResults, IssueText, PastSession, issue_parts, issue_results, whole_columns,
+};
 use vibest_state::model::{AgentStatus, Session, session_key};
 use vibest_state::panel_state::{IssuesView, PanelState};
 use vibest_state::pulls::{PullRow, PullState};
@@ -60,6 +62,11 @@ fn pull(number: u64, title: &str, state: &str) -> PullRow {
 
 fn url(number: u64) -> String {
     format!("https://github.com/acme/shop/pull/{number}")
+}
+
+/// The words that a search marks.
+fn marked(text: &IssueText) -> Vec<&str> {
+    text.matches.iter().map(|found| &text.value[found.clone()]).collect()
 }
 
 #[derive(Default)]
@@ -242,15 +249,9 @@ fn a_search_finds_an_issue_by_its_number_its_title_and_what_it_links_to() {
     let [exact, start, title] = &results.groups[0].rows[..] else {
         panic!("three issues");
     };
-    assert_eq!(
-        (&exact.number.matches[..], &exact.title.matches[..]),
-        (&[2..4][..], &[][..])
-    );
-    assert_eq!(start.number.matches, [2..4]);
-    assert_eq!(
-        (&title.number.matches[..], &title.title.matches[..]),
-        (&[][..], &[4..6][..])
-    );
+    assert_eq!((marked(&exact.number), marked(&exact.title)), (vec!["12"], vec![]));
+    assert_eq!(marked(&start.number), ["12"]);
+    assert_eq!((marked(&title.number), marked(&title.title)), (vec![], vec!["12"]));
 
     page.search.search("login");
     let results = page.results(1);
@@ -262,7 +263,7 @@ fn a_search_finds_an_issue_by_its_number_its_title_and_what_it_links_to() {
         (found.place, found.text.value.as_str()),
         (FoundIn::File, "artifacts/login.md")
     );
-    assert_eq!((&found.text.matches[..], found.more), (&[10..15][..], 1));
+    assert_eq!((marked(&found.text), found.more), (vec!["login"], 1));
 }
 
 #[test]
