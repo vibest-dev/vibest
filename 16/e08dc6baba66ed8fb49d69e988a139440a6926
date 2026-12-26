@@ -1,0 +1,22 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_d8cf4e104e0cca::t_ed995ecf75e6b9 24,42,53-60,70,82,89,235,238
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_d8cf4e104e0cca::t_d73f2819f2d204 40,90,547-549
+  s_d8cf4e104e0cca::t_44ca90b159c8b3 191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "16e08dc6baba66ed8fb49d69e988a139440a6926",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
