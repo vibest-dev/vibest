@@ -203,7 +203,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const { id: messageId, sent } = await inConversation("SEND-ME-NOW")
       const left = await inboxOf(w, agent, at)
-      await keep("delivered", { sent, left })
+      await keep("delivered", { text: sent.text, files: namesOf(sent), left })
       expect(namesOf(sent) === "photo.png,notes.txt" && left.length === 0, "the conversation names the files")
 
       const opened = await w.json<typeof Transcript.MessageAnswer.Encoded>(
@@ -248,7 +248,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const { session } = await w.json<typeof Session.Result.Encoded>(["result", sessionId], at)
       const first = await inConversation("BEGIN-WITH-A-PHOTO", sessionId)
-      await keep("launched", { title: session.title, first: first.sent })
+      await keep("launched", { title: session.title, first: first.sent.text, files: namesOf(first.sent) })
       expect(session.title === "Login page", "the new session has the name it was given: " + session.title)
       expect(namesOf(first.sent) === "photo.png", "its conversation names the photo")
     }),
