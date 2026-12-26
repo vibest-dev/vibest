@@ -387,6 +387,8 @@ the 50 % that Rune's kit fixes.
 - **Button.** `button-xs` beside text, `button-sm` or `button` when it stands alone. Kinds: solid, outlined, ghost, danger
   (filled). One solid button in a view. Cancel is a ghost.
 - **Icon button.** A ghost in `muted_foreground`. Pressed it stays filled. An active filter is a pressed button, not a blue icon.
+  Where one thing is shown in two ways, one button leads to the other way and back, always at the same place. Its icon and name
+  are of where it leads: "Show chat" over a terminal, "Show terminal" over a chat.
 - **Tab.** As wide as its icon and words, at most `maxWidth`, then the name is cut. In a full row the widest are cut first, down
   to `minWidth`; then the row scrolls and shows only whole tabs. The chosen one shows its close button; on another it lies over
   the end of the name under the pointer. coss ui has no tabs that close.
