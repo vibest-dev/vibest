@@ -2,7 +2,7 @@
 name: Walk
 on:
   push:
-    branches: ["walk/mac-files"]
+    branches: ["walk/mac-files", "walk/mac-phone"]
 permissions:
   contents: read
   actions: read
@@ -20,9 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: client, app: Vibest.app, who: "claude pi opencode grok agy" }
-          - { part: phone, app: iphone-simulator, who: "pi claude" }
+        include: >-
+          ${{ fromJSON(github.ref_name == 'walk/mac-phone'
+          && '[{"part":"phone","app":"iphone-simulator","who":"pi claude"}]'
+          || '[{"part":"client","app":"Vibest.app","who":"claude pi opencode grok agy"}]') }}
     env:
       WHO: ${{ matrix.who }}
     steps:
@@ -43,10 +44,6 @@ jobs:
           ref: trial/pictures
           path: .kit
           persist-credentials: false
-      - if: matrix.part == 'phone'
-        run: |
-          echo '{ "devices": ["iphone"] }' > request.json
-          REQUEST=request.json bash .kit/prepare.sh
       - if: matrix.part == 'client'
         id: rune
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

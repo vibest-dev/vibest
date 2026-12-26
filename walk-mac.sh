@@ -7,8 +7,18 @@ mkdir -p "$OUT"
 bash trial/world.sh files/vibest-darwin-arm64.tar.gz > "$OUT/world.txt" 2>&1 || { tail -40 "$OUT/world.txt"; exit 1; }
 export PATH="$HOME/.local/bin:$HOME/rune-cli/bin:$PATH"
 vibest --version
+# The models of OpenCode's own configuration were missing from vibest's list once.
+models() {
+  echo "== $1 $(date -u +%T)"
+  (cd "$HOME/shop" && opencode models --standalone | sort | head -40; echo "-- vibest"; vibest api harness.models --harness-id opencode | jq -c '[.listedAt, (.data | length), [.data[] | [.provider, .modelId]][0:14]]')
+} >> "$OUT/opencode-models.txt" 2>&1
+models "after the start"
 
 if [ "$1" = phone ]; then
+  # Only now: with a simulator that starts, vibestd does not come up in time.
+  echo '{ "devices": ["iphone"] }' > request.json
+  REQUEST=request.json bash .kit/prepare.sh
+  export PATH="$RUNNER_TEMP/maestro-cli/maestro/bin:$PATH"
   export DEVICE=$(xcrun simctl list devices -j | jq -r '[.devices[][] | select(.name == "iphone")][0].udid')
   xcrun simctl bootstatus "$DEVICE" -b
   xcrun simctl spawn "$DEVICE" defaults write com.apple.launchservices.schemeapproval 'com.apple.CoreSimulator.CoreSimulatorBridge-->vibest' dev.vibest.mobile
@@ -36,6 +46,7 @@ eval "$CLIENT"
 screencapture -x "$OUT/00-screen.png"
 node walk.mjs 2>&1 | tee "$OUT/walk.txt"
 code=${PIPESTATUS[0]}
+models "after the walk"
 screencapture -x "$OUT/99-screen.png"
 tail -20 "$OUT/desktop.log"
 exit $code
