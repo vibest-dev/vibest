@@ -1,5 +1,5 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
-import { awaitedTop, type StartTask } from "@vibest/state/project-page"
+import type { StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
@@ -13,6 +13,7 @@ import { projectGroups } from "../../shared/hc-tabs.ts"
 import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
+import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   chooseEnvironment,
@@ -42,6 +43,7 @@ const MENU_WIDTH = 260
 const SEND_ICON = 14
 const INPUT_ROWS = 3
 const INPUT_MAX_ROWS = 12
+const SAY_STARTING_MS = 500
 
 type Menu = "harness" | "place" | null
 
@@ -60,6 +62,7 @@ export default class Start extends View {
   drafts: Map<string, string>
   begun: Map<string, StartTask>
   tiles: ProjectTiles
+  heldSince: number | null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -74,6 +77,7 @@ export default class Start extends View {
     this.drafts = new Map()
     this.begun = new Map()
     this.tiles = new ProjectTiles(cx)
+    this.heldSince = null
     this.cx = cx
 
     if (checking() || this.home) return
@@ -234,9 +238,7 @@ export default class Start extends View {
     return this.picker(t, "place", trigger, items)
   }
 
-  status(loading: boolean, place: EnvironmentPlace | null, awaited: boolean): string {
-    if (awaited) return "Starting…"
-
+  status(loading: boolean, place: EnvironmentPlace | null): string {
     if (this.starting !== null) return `Starting ${this.starting}…`
 
     if (loading && place !== null) return `Loading harnesses on ${placeName(place).toLowerCase()}…`
@@ -256,6 +258,22 @@ export default class Start extends View {
     )
       .w(ROW_HEIGHT)
       .px(0)
+  }
+
+  waiting(t: Theme, since: number): Element {
+    if (this.heldSince !== since) {
+      this.heldSince = since
+      this.cx.timer.after(SAY_STARTING_MS, (later) => later.notify())
+    }
+
+    return v_flex()
+      .size_full()
+      .items_center()
+      .justify_center()
+      .bg(t.background)
+      .when(Date.now() - since >= SAY_STARTING_MS, (el) =>
+        el.child(div().text_size(META).text_color(t.muted).child("Starting…")),
+      )
   }
 
   render(): Element {
@@ -281,6 +299,10 @@ export default class Start extends View {
         )
         .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
     }
+
+    const held = heldConversation()
+
+    if (held) return this.waiting(t, held.since)
 
     if (!checking() && request && (this.focusedFor !== request.key || request.task)) {
       let draft =
@@ -316,8 +338,7 @@ export default class Start extends View {
 
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
-    const awaited = group !== undefined && awaitedTop(group, request) !== null
-    const status = this.status(listed?.loading === true, place, awaited)
+    const status = this.status(listed?.loading === true, place)
     const where = place === null ? "" : shortPath(place.directory, home())
 
     const toolbar = h_flex()

@@ -1,9 +1,10 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import {
-  awaitedTop,
+  afterHold,
   closeStartPage,
   followedTop,
+  type HeldConversation,
   type SessionOrStart,
   type StartIssue,
   type StartPlace,
@@ -46,6 +47,8 @@ import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, v
 import {
   activeFocus,
   focusedVibestSession,
+  heldConversation,
+  mainPage,
   readProjectTabs,
   recordActivatedProjectTab,
   removeProjectTab,
@@ -123,7 +126,7 @@ const activeTab = (allSpaces: readonly SpaceInfo[]): string | null =>
 
 export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo[]) => {
   const tab = activeTab(allSpaces)
-  let start = startRequest()
+  let start = mainPage()
 
   if (start && tab !== start.originTab && !allSpaces.some((s) => s.tabs.some((t) => t.id === start?.originTab))) {
     start = { ...start, originTab: tab }
@@ -167,7 +170,16 @@ export const followMain = (child: MainChild): void => {
   if (findNode(liveLayout(), MAIN)?.active !== child) run("layout.select", { stack: MAIN, child })
 }
 
-const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
+const setStart = (page: StartRequest | HeldConversation | null): void =>
+  setShared(START, page ? JSON.stringify(page) : null)
+
+export const holdConversation = (group: ProjectGroup, { environmentId, sessionId }: SessionRef): void =>
+  setStart({
+    key: group.key,
+    session: { environmentId, sessionId },
+    since: Date.now(),
+    originTab: activeTab(spaces()),
+  })
 
 const showStart = (request: StartRequest | null): void => {
   clearPanelFocus()
@@ -356,7 +368,6 @@ export const newTop = (
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
   task?: StartTask,
-  awaited?: SessionRef,
 ): void => {
   remember(group.key)
   showStart({
@@ -366,7 +377,6 @@ export const newTop = (
     places: startPlaces(group),
     environmentId,
     launched: null,
-    awaited,
     originTab: activeTab(spaces()),
     task,
   })
@@ -718,6 +728,18 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
   }
 }
 
+const followHeld = (groups: readonly ProjectGroup[], cx: Context): void => {
+  const held = heldConversation()
+  const group = groups.find((g) => g.key === held?.key)
+
+  if (!held || !group || hubPage() !== null) return
+
+  const next = afterHold(group, held.session, (terminal) => paneOf(terminal) !== undefined)
+
+  if (next === "start") newTop(group, false, held.session.environmentId)
+  else if (next?.address) showMain(next.address, group, next, cx)
+}
+
 export const followProjects = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   keepSpaces(groups, moving, cx)
 
@@ -726,8 +748,8 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   for (const group of groups) {
     const wanted = followedTop(group, start)
 
-    if (!wanted?.address) continue
-
-    if (awaitedTop(group, start) === null || paneOf(wanted.address)) showMain(wanted.address, group, wanted, cx)
+    if (wanted?.address) showMain(wanted.address, group, wanted, cx)
   }
+
+  followHeld(groups, cx)
 }

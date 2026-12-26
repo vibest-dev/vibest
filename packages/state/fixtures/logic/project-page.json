@@ -144,7 +144,7 @@
     ]
   },
   {
-    "rule": "the last session of the open project ended: its start page opens",
+    "rule": "the last session of the open project ended: the project stays open",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
@@ -168,7 +168,7 @@
     "answer": "h/tool"
   },
   {
-    "rule": "the terminal of the only session is gone: the start page opens",
+    "rule": "the terminal of the only session is gone: its project waits for it",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
@@ -214,7 +214,7 @@
     "answer": "github.com/acme/vibest"
   },
   {
-    "rule": "a session ended and the project has another main session: nothing opens",
+    "rule": "a session ended and the project has another main session: nothing is held",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",
@@ -232,7 +232,7 @@
     "answer": null
   },
   {
-    "rule": "the person is somewhere else: nothing opens",
+    "rule": "the person is somewhere else: nothing is held",
     "call": "projectAfterLastTab",
     "input": {
       "scenario": "machines",

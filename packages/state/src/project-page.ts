@@ -25,7 +25,6 @@ export interface StartRequest {
   readonly places: readonly StartPlace[]
   readonly environmentId: string
   readonly launched: SessionRef | null
-  readonly awaited?: SessionRef
   readonly attempt?: number
   readonly task?: StartTask
   readonly originTab: string | null
@@ -37,14 +36,6 @@ export interface SessionOrStart {
   readonly fresh: boolean
 }
 
-export const awaitedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
-  if (start?.key !== group.key || start.fresh) return null
-
-  const { awaited } = start
-
-  return (awaited && group.tops.find((s) => sameSession(s.session, awaited))) ?? null
-}
-
 export const followedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
   if (start?.key !== group.key) return null
 
@@ -52,7 +43,22 @@ export const followedTop = (group: ProjectGroup, start: StartRequest | null): Vi
 
   if (launched !== null) return group.tops.find((s) => sameSession(s.session, launched)) ?? null
 
-  return fresh ? null : (awaitedTop(group, start) ?? mainSession(group.tops))
+  return fresh ? null : mainSession(group.tops)
+}
+
+export interface HeldConversation {
+  readonly key: string
+  readonly session: SessionRef
+  readonly since: number
+  readonly originTab: string | null
+}
+
+export const afterHold = (group: ProjectGroup, held: SessionRef, hasPane: (terminal: string) => boolean) => {
+  const living = group.tops.find((s) => sameSession(s.session, held))
+
+  if (!living) return mainSession(group.tops) ?? "start"
+
+  return living.address !== null && hasPane(living.address) ? living : null
 }
 
 interface CloseActions {

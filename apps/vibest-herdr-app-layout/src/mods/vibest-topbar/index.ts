@@ -1,5 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { awaitedTop, projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
+import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
 import { isProjectSpace } from "@vibest/state/project-space"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
@@ -35,8 +35,8 @@ import {
   focusProjectTab,
   followMain,
   followView,
+  holdConversation,
   type MenuAnchor,
-  newTop,
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
@@ -199,10 +199,10 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
 
     if (!checking() && page === null && live.note === "") {
-      const emptied = projectAfterLastTab(this.shown, groups, allSpaces)
+      const left = projectAfterLastTab(this.shown, groups, allSpaces)
 
-      if (emptied) {
-        newTop(emptied, false, undefined, undefined, this.shown?.session)
+      if (left && this.shown) {
+        holdConversation(left, this.shown.session)
         page = syncProjectPage(this.page, allSpaces)
       }
     }
@@ -241,9 +241,6 @@ export default class Topbar extends View {
       if (lookedAt && unseen !== null) void markSeen(lookedAt).catch(() => {})
     }
 
-    const start = page?.start ?? null
-    const awaited = activeGroup && awaitedTop(activeGroup, start)
-
     const state = topbarState({
       layout: tree,
       state: live,
@@ -251,7 +248,7 @@ export default class Topbar extends View {
       activeProjectKey,
       hasActiveGroup: activeGroup !== null,
       sessions: live.sessions,
-      start: awaited ? null : start,
+      start: page?.start ?? null,
     })
 
     const active = activeTopbarTab(state.tabs)

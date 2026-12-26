@@ -7,25 +7,21 @@ import { lastSelection, resolveSelection, type Selected } from "./focus-target.t
 import { projectGroups } from "./hc-tabs.ts"
 import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
-import { activeFocus, focusedVibestSession, readProjectTabs } from "./project-tabs-store.ts"
+import { activeFocus, focusedVibestSession, heldSession, mainPage, readProjectTabs } from "./project-tabs-store.ts"
 import { SharedVibestState } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export const startRequest = (): StartRequest | null => {
-  const value = shared(SIGNAL.starting)
+  const page = mainPage()
 
-  if (!value) return null
-
-  const request: StartRequest = JSON.parse(String(value))
-
-  return request
+  return page && "places" in page ? page : null
 }
 
 export const projectHomeKey = (): string | null =>
   findNode(liveLayout(), MAIN)?.active === PROJECT_HOME ? (viewState.recentProjects.get()[0] ?? null) : null
 
-export const projectPageKey = (): string | null => startRequest()?.key ?? projectHomeKey()
+export const projectPageKey = (): string | null => mainPage()?.key ?? projectHomeKey()
 
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
   request.places.find((p) => p.environmentId === request.environmentId)
@@ -58,7 +54,7 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
   if (key !== null) {
     const group = groups.find((g) => g.key === key)
 
-    return group ? { group, top: null } : null
+    return group ? { group, top: heldSession(groups)?.session ?? null } : null
   }
 
   const f = activeFocus()

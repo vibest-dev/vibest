@@ -90,12 +90,12 @@ export const projectPage = () => [
     scenario: "machines",
     start: start(EMPTY),
   }),
-  afterLast("the last session of the open project ended: its start page opens", {
+  afterLast("the last session of the open project ended: the project stays open", {
     scenario: "machines",
     shown: shown(EMPTY),
     spaces: [{ id: "space-1", active: true, tabs: [] }],
   }),
-  afterLast("the terminal of the only session is gone: the start page opens", {
+  afterLast("the terminal of the only session is gone: its project waits for it", {
     scenario: "machines",
     shown: shown("github.com/me/vibest", sessionRef(6)),
     spaces: [],
@@ -105,12 +105,12 @@ export const projectPage = () => [
     shown: shown(VIBEST),
     spaces: [{ id: "space-1", active: true, tabs: [{ id: "tab-2" }] }],
   }),
-  afterLast("a session ended and the project has another main session: nothing opens", {
+  afterLast("a session ended and the project has another main session: nothing is held", {
     scenario: "machines",
     shown: shown(VIBEST, sessionRef(99)),
     spaces: [],
   }),
-  afterLast("the person is somewhere else: nothing opens", {
+  afterLast("the person is somewhere else: nothing is held", {
     scenario: "machines",
     shown: shown(EMPTY),
     spaces: [{ id: "space-1", active: false, tabs: [] }],
