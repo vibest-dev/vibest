@@ -572,6 +572,11 @@ impl Store {
         &self.work
     }
 
+    /// Hears what changes from now on.
+    pub(crate) fn hear_news(&self) -> broadcast::Receiver<News> {
+        self.news.subscribe()
+    }
+
     pub fn page(&self) -> &Page {
         &self.page
     }

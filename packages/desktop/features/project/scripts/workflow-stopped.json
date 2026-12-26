@@ -1,0 +1,147 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/workflow": {
+      "data": [
+        {
+          "workflowRunId": "wfr_2",
+          "creatorSessionId": "ses_000000000016FixtureFixture",
+          "title": "Summarise the reviews",
+          "status": "completed",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "steps": [
+            {
+              "workflowStepId": "wfs_2",
+              "sessionId": "ses_000000000017FixtureFixture",
+              "title": "Review #1730",
+              "task": "Review pull request #1730 of vibest-dev/vibest.",
+              "status": "completed",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            }
+          ]
+        },
+        {
+          "workflowRunId": "wfr_1",
+          "creatorSessionId": "ses_000000000016FixtureFixture",
+          "title": "Review two pull requests",
+          "status": "running",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "steps": [
+            {
+              "workflowStepId": "wfs_1",
+              "sessionId": "ses_000000000015FixtureFixture",
+              "title": "Review #1728",
+              "task": "Review pull request #1728 of vibest-dev/vibest.",
+              "status": "running",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            },
+            {
+              "workflowStepId": "wfs_2",
+              "sessionId": "ses_000000000017FixtureFixture",
+              "title": "Review #1730",
+              "task": "Review pull request #1730 of vibest-dev/vibest.",
+              "status": "completed",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/workflow/wfr_1": {
+      "workflowRunId": "wfr_1",
+      "creatorSessionId": "ses_000000000016FixtureFixture",
+      "title": "Review two pull requests",
+      "status": "running",
+      "createdAt": 1000,
+      "updatedAt": 289000,
+      "steps": [
+        {
+          "workflowStepId": "wfs_1",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "title": "Review #1728",
+          "task": "Review pull request #1728 of vibest-dev/vibest.",
+          "status": "running",
+          "createdAt": 1000,
+          "updatedAt": 289000
+        },
+        {
+          "workflowStepId": "wfs_2",
+          "sessionId": "ses_000000000017FixtureFixture",
+          "title": "Review #1730",
+          "task": "Review pull request #1730 of vibest-dev/vibest.",
+          "status": "completed",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "output": {
+            "bugs": [],
+            "pr": 1730
+          }
+        }
+      ]
+    },
+    "POST /api/experimental/workflow/wfr_1/stop": {
+      "workflowRunId": "wfr_1",
+      "creatorSessionId": "ses_000000000016FixtureFixture",
+      "title": "Review two pull requests",
+      "status": "stopped",
+      "createdAt": 1000,
+      "updatedAt": 289000,
+      "steps": [
+        {
+          "workflowStepId": "wfs_1",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "title": "Review #1728",
+          "task": "Review pull request #1728 of vibest-dev/vibest.",
+          "status": "stopped",
+          "createdAt": 1000,
+          "updatedAt": 289000
+        },
+        {
+          "workflowStepId": "wfs_2",
+          "sessionId": "ses_000000000017FixtureFixture",
+          "title": "Review #1730",
+          "task": "Review pull request #1730 of vibest-dev/vibest.",
+          "status": "completed",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "output": {
+            "bugs": [],
+            "pr": 1730
+          }
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.8,
+      "type": "tap",
+      "key": "overview-workflow-wfr_1"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "workflow-stop"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "question-yes"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Stopped before there was a result.\")",
+    "all(.elements[]; .key != \"workflow-stop\" and .key != \"question-yes\")"
+  ]
+}

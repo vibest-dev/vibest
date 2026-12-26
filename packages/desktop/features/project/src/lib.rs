@@ -11,6 +11,9 @@ mod notes;
 mod overview;
 mod panel;
 mod places;
+mod workflow_page;
+mod workflow_stories;
+mod workflows;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
@@ -24,6 +27,8 @@ use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
 pub use places::view as places;
+
+pub use workflow_stories::STORIES as WORKFLOW_STORIES;
 
 pub const STORIES: &[Story] = &[
     places::SPLIT_CONTENT,
@@ -83,12 +88,15 @@ pub fn register(app: &mut Builder) {
         .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
+        .slot(&workflows::WORKFLOWS)
+        .slot(&workflows::UNFOLDED)
         .slot(&issues::ISSUES)
         .slot(&issues::FOLLOWED)
         .slot(&panel::TABS)
         .slot(&panel::SHOWN)
         .on_poll(overview::poll)
         .on_poll(notes::poll)
+        .on_poll(workflows::poll)
         .on_poll(issues::poll)
         .on_poll(panel::poll)
         .layer(Layer::Menu, issues::menus)

@@ -56,6 +56,7 @@ pub fn run() {
             shell::STORIES,
             finder::STORIES,
             vibest_feature_project::STORIES,
+            vibest_feature_project::WORKFLOW_STORIES,
             hub::STORIES,
             settings::STORIES,
             terminal::stories::STORIES,

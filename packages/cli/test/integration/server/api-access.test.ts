@@ -301,6 +301,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "experimental.workflow.run",
           c["server.workflow"]["experimental.workflow.run"]({ payload: { codeFile: "a.js" } }),
         ],
+        ["experimental.workflow.list", c["server.workflow"]["experimental.workflow.list"]({ query: {} })],
         [
           "experimental.workflow.get",
           c["server.workflow"]["experimental.workflow.get"]({ params: { workflowRunId: "wfr_1" } }),

@@ -20,7 +20,7 @@ use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
-    read_ended, sessions_read, with_inventory,
+    read_ended, runs_news_of, sessions_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
@@ -281,7 +281,7 @@ impl Live {
                             }
                         }
                     }
-                    if let Some(news) = news_of(&event) {
+                    for news in [news_of(&event), runs_news_of(&event)].into_iter().flatten() {
                         self.news.send(news).ok();
                     }
                     self.reads.arrive(&event);

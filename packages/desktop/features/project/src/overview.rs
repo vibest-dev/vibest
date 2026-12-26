@@ -59,6 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .padding(PANEL_INSET)
         .gap(SECTION_GAP)
         .child(context_section(app, group, data, disconnected, &p))
+        .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
             let problem = text(problem.as_str()).font(TEXT_XS).color(p.muted_foreground);
             problem.wrap().w_full().key("overview-problem")
