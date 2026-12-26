@@ -182,12 +182,9 @@ export function register(on: On) {
     begun = "prompted"
     initialPending = execution
 
-    if (running === undefined && !turnSeen) {
-      running = LAUNCH_TURN
-      host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
-    }
-
+    if (running === undefined && !turnSeen) running = LAUNCH_TURN
     await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
+    host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
     void abortInterrupted(host)
   }
 
