@@ -501,10 +501,10 @@ nothing was written since and no turn began or ended, it answers no messages and
 record. While a command that agy started in an earlier turn of the page still runs, it reads from that turn on. A cursor
 answers `InvalidCursor` when its record is gone: a new harness session id (Claude's `/clear`), or a last turn that is no
 longer on the active branch (a Claude rewind). So does `cursor.previous` when it would answer more than `limit` messages,
-or more than 50 with a smaller `limit`. The client then lists again without one, and its view starts over. A partial last
-line is left out until it ends. The cursor carries what tells that nothing is new: how far the turns and deliveries of
-the session were, and the size of the file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the
-id of the newest root (Grok).
+or more than 50 with a smaller `limit`. The client then lists again without one: where that page begins with a message the
+client has, what is before it stays, else its view starts over. A partial last line is left out until it ends. The
+cursor carries what tells that nothing is new: how far the turns and deliveries of the session were, and the size of the
+file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the id of the newest root (Grok).
 
 `session.message.updated` says that the messages changed. It comes on `event.subscribe` with the session's `sessionId`,
 for the user only, as the text while it is written does (S97), and on no other stream: once when the stream opens and

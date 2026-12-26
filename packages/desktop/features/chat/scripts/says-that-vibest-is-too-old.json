@@ -4,7 +4,27 @@
   "answers": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "_tag": "EndpointNotFound",
-      "message": "No GET /message"
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/command": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
     }
   },
   "events": [
@@ -15,7 +35,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"This conversation cannot be shown\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"is too old for the chat. The terminal still works.\"))"
+    "any(.elements[]; (.text // \"\") | startswith(\"Chat needs a newer Vibest on this \"))",
+    "any(.elements[]; .key == \"chat-to-terminal-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")",
+    "all(.elements[]; .label != \"Message\")"
   ]
 }

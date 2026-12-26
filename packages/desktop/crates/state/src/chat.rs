@@ -311,13 +311,21 @@ impl Chat {
             }
             Which::Newest => {
                 self.unread = unsupported(&messages);
-                self.put(0..told, if self.unread.is_some() { vec![] } else { messages });
-                (self.older, self.newer) = (page.cursor.next, page.cursor.previous);
+                if self.unread.is_some() {
+                    messages.clear();
+                }
+                // It is read again in a turn that is longer than a page: what is before it stays. Another record has
+                // none of these messages.
+                let from = self.place_of(messages.first());
+                if from.is_none() {
+                    self.older = page.cursor.next;
+                }
+                self.put(from.unwrap_or(0)..told, messages);
+                self.newer = page.cursor.previous;
             }
             Which::Since(_) => {
                 // The page has all from its first message on as it is now.
-                let first = messages.first();
-                let from = first.and_then(|first| self.messages.iter().position(|message| message.id == first.id));
+                let from = self.place_of(messages.first());
                 self.put(from.unwrap_or(told)..told, messages);
                 self.newer = page.cursor.previous.or(self.newer.take());
             }
@@ -362,6 +370,13 @@ impl Chat {
         }
         self.waiting = waiting;
         self.put(self.told()..self.messages.len(), said);
+    }
+
+    /// Where this message is, if it is there.
+    fn place_of(&self, message: Option<&VibestUiMessage>) -> Option<usize> {
+        self.messages
+            .iter()
+            .position(|each| Some(&each.id) == message.map(|message| &message.id))
     }
 
     /// So many of the messages are out of pages; the others were sent from here.
@@ -532,6 +547,18 @@ mod tests {
         chat.take(&chat.older().unwrap(), page(&["a", "b"], None, None));
         assert_eq!(ids(&chat), ["a", "b", "c", "d"]);
         assert_eq!((chat.older(), chat.newer()), (None, Which::Since("d".into())));
+    }
+
+    #[test]
+    fn a_turn_that_is_longer_than_a_page_keeps_what_is_before_the_page() {
+        let mut chat = Chat::default();
+        chat.take(&Which::Newest, page(&["c", "d"], Some("c"), Some("c")));
+        chat.take(&chat.older().unwrap(), page(&["a", "b"], Some("a"), None));
+        // vibestd refuses the page since "c", which would be too long, and the newest one is read.
+        chat.take(&Which::Newest, page(&["d", "e"], Some("d"), Some("c")));
+        assert_eq!(ids(&chat), ["a", "b", "c", "d", "e"]);
+        assert_eq!(chat.older(), Some(Which::Before("a".into())));
+        assert_eq!(chat.newer(), Which::Since("c".into()));
     }
 
     #[test]

@@ -7,6 +7,8 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
+#[path = "chat/old.rs"]
+mod old;
 mod playing;
 
 use std::sync::Arc;
@@ -179,24 +181,6 @@ async fn a_conversation_that_cannot_be_read_says_why() {
     away["answers"][format!("GET {CHAT}/message")] = refusal;
     let (_, store, _, pane) = store_over(&away).await;
     assert_eq!(store.chat_unread(&pane).as_deref(), Some("mini does not answer"));
-}
-
-#[tokio::test]
-async fn a_vibest_that_is_too_old_for_the_chat_is_said_to_be() {
-    let mut old = fixture();
-    let read = format!("GET {CHAT}/message");
-    old["answers"][&read] = json!({ "_tag": "EndpointNotFound", "message": "No GET /message" });
-    let (vibestd, mut store, woken, pane) = store_over(&old).await;
-    shows(&mut store, &woken, |store| store.chat_unread(&pane).is_some()).await;
-    assert!(store.chat_unread(&pane).unwrap().contains("is too old for the chat"));
-
-    vibestd.data().answers.insert(read, page());
-    tell(&vibestd, &store, changed()).await;
-    shows(&mut store, &woken, |store| {
-        !store.chat(&pane).unwrap().messages.is_empty()
-    })
-    .await;
-    assert_eq!(store.chat_unread(&pane), None, "what there is shows");
 }
 
 /// Has vibestd tell this event, and waits until the store has heard it: how full the context is shows after it.
@@ -637,7 +621,7 @@ async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
     assert_eq!(vibestd.asked(&read).len(), 1);
     // The agent began another record: what is there goes.
     let gone = json!({ "_tag": "InvalidCursor", "message": "This record is over" });
-    let mut other = page();
+    let mut other: Value = serde_json::from_str(&page().to_string().replace("c41:", "c42:")).unwrap();
     other["data"].as_array_mut().unwrap().truncate(2);
     vibestd.data().answers.insert(since(), gone);
     vibestd.data().answers.insert(read.clone(), other);
