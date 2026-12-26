@@ -48333,7 +48333,7 @@
               "steer",
               "queue"
             ],
-            "description": "steer sends it now: the agent gets it at its next step"
+            "description": "steer sends it now: the agent gets it at its next step, and is interrupted for it when its harness takes nothing mid-turn"
           }
         },
         "required": [
