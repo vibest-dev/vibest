@@ -73,6 +73,7 @@ pub(crate) enum MenuOf {
 pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
+    hovered: Option<String>,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
