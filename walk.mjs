@@ -295,7 +295,9 @@ if (by.agy) {
   await until(hasWords(/No picture came with your message/), 60, "the answer")
   await sleep(1500)
   await pic("agy-answered")
-  await until(hasWords(/The warehouse answered/), 200, "the later sentence")
+  // The command is over after 150 s; the model then gets a message of Antigravity itself.
+  const over = () => fs.readFileSync(OUT + "/model.log", "utf8").split("\n").some((line) => /gemini/.test(line) && /finished with result/.test(line))
+  await until(over, 200, "the end of the command")
   await sleep(3000)
   await pic("agy-later")
   console.log("  the answer still stands:", hasWords(/No picture came with your message/)(nodes()))
