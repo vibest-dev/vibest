@@ -24,16 +24,23 @@ const decodeProjectRows = Schema.decodeUnknownSync(Schema.Array(ProjectRow))
 
 export const projectsFrom = (rows: ReadonlyArray<StoredProjectRow>) => decodeProjectRows(rows)
 
+export interface InspectedRepositories {
+  readonly root: string
+  readonly repositories: ReadonlyArray<RecordedRepository>
+}
+
 export const projectInfo =
-  (projects: Projects, projectStore: ProjectStore.Interface) =>
-  (row: ProjectRow, inspected?: ReadonlyArray<RecordedRepository>) =>
+  (projects: Projects, projectStore: ProjectStore.Interface) => (row: ProjectRow, inspected?: InspectedRepositories) =>
     Effect.gen(function* () {
+      const matched = inspected?.root === row.directory ? inspected.repositories : undefined
+
       const repositories =
-        inspected === undefined
-          ? yield* projects.repositories(row.directory, yield* projectStore.projectRemote(row.projectId))
-          : inspected.length > 0
-            ? yield* projects.repositoryIdentities(inspected)
-            : yield* projects.repositories(null, yield* projectStore.projectRemote(row.projectId))
+        matched !== undefined && matched.length > 0
+          ? yield* projects.repositoryIdentities(matched)
+          : yield* projects.repositories(
+              matched === undefined ? row.directory : null,
+              yield* projectStore.projectRemote(row.projectId),
+            )
 
       return {
         projectId: row.projectId,

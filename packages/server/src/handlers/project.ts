@@ -1,9 +1,9 @@
 import { Remote } from "@vibest/core/environment/remote"
-import { Project, type RecordedRepository } from "@vibest/core/project"
+import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
 import { moveProjectHere } from "@vibest/core/project/identity"
-import { projectInfo, projectInfos } from "@vibest/core/project/info"
+import { type InspectedRepositories, projectInfo, projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
@@ -36,7 +36,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const infos = projectInfos(project, projectStore)
     const info = projectInfo(project, projectStore)
 
-    const infoOf = (id: ProjectId, inspected?: ReadonlyArray<RecordedRepository>) =>
+    const infoOf = (id: ProjectId, inspected?: InspectedRepositories) =>
       Effect.flatMap(projectStore.projectRow(id), (row) =>
         row === undefined ? Effect.map(infos([]), ([found]) => found!) : info(row, inspected),
       )
@@ -77,7 +77,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
-          return yield* infoOf(opened.id, opened.projectRepositories)
+          return yield* infoOf(opened.id, opened.inspected)
         }),
       )
       .handle("project.move", ({ payload: { from, to } }) =>
@@ -112,7 +112,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         }),
       )
       .handle("project.locate", ({ query: { directory } }) =>
-        Effect.flatMap(knownAt(directory), (found) => infoOf(found.id, found.projectRepositories)),
+        Effect.flatMap(knownAt(directory), (found) => infoOf(found.id, found.inspected)),
       )
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {

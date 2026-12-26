@@ -6,7 +6,13 @@ import {
 } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { knownProject, locateOrFolder, locateProject, resolveProject } from "@vibest/core/project/identity"
+import {
+  type Located,
+  knownProject,
+  locateOrFolder,
+  locateProject,
+  resolveProject,
+} from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -94,12 +100,15 @@ export const make = Effect.gen(function* () {
   const folderAt = (directory: string) =>
     provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
+  const inspectedOf = (at: Located) =>
+    at.projectRepositories === undefined ? undefined : { root: at.root, repositories: at.projectRepositories }
+
   const openAt = (directory: string) =>
     folderAt(directory).pipe(
       Effect.flatMap((at) =>
         Effect.map(resolveProject(projectStore, at), (resolved) => ({
           ...resolved,
-          projectRepositories: at.projectRepositories,
+          inspected: inspectedOf(at),
         })),
       ),
     )
@@ -110,7 +119,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((at) =>
         Effect.map(knownProject(projectStore, at), (known) => ({
           ...known,
-          projectRepositories: at.projectRepositories,
+          inspected: inspectedOf(at),
         })),
       ),
     )
