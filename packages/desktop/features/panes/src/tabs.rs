@@ -53,7 +53,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let p = k.ext::<Palette>();
     let project = &group.key;
     let layout = store.terminal_layout(project);
-    let start = store.start_in(project).is_some() && store.focused_row(project) == id;
+    let start = store.start_at(project, id).is_some();
     let tab = layout.and_then(|layout| layout.places[id].current()).filter(|_| !start);
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {

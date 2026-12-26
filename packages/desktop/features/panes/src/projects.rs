@@ -158,8 +158,16 @@ fn panels(
             (wide - TERMINAL_INSET * 2.).max(0.),
             (tall - SIZE_BAR - TERMINAL_INSET * 2.).max(0.),
         );
-        let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
+        let (used, selected) = (group.key.clone(), id.to_owned());
+        let body = if let Some(at) = store.start_at(&group.key, id) {
+            let (used, selected) = (used.clone(), selected.clone());
             start::view(app, cx, group, at)
+                .key(format!("start-page-{}", group.key))
+                .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+                    if within {
+                        use_panel(app, &used, &selected);
+                    }
+                })
         } else if let Some(key) = &key {
             split::terminal(app, cx, key, size).padding(TERMINAL_INSET)
         } else {
@@ -176,7 +184,6 @@ fn panels(
             .grow(1.)
             .shrink()
             .min_h(0.);
-        let (used, selected) = (group.key.clone(), id.to_owned());
         let active = projects.focused() == group.key && tree.focused() == id;
         let fade = app[&FILES].settings().pane_fade as f32;
         let veil = (!active && fade > 0.).then(|| {
@@ -198,10 +205,7 @@ fn panels(
         let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
             move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 if (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !is_looking(app) {
-                    app[&STORE].use_project(&used);
-                    if app[&STORE].focused_row(&used) != selected {
-                        app[&STORE].arrange_panes(|layout| layout.focus(&selected));
-                    }
+                    use_panel(app, &used, &selected);
                 }
             },
         );
@@ -218,6 +222,13 @@ fn panels(
         }));
     }
     el().children(parts)
+}
+
+fn use_panel(app: &mut App, project: &str, id: &str) {
+    app[&STORE].use_project(project);
+    if app[&STORE].focused_row(project) != id {
+        app[&STORE].arrange_panes(|layout| layout.focus(id));
+    }
 }
 
 fn project_zoom(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {

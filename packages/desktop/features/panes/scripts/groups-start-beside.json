@@ -1,0 +1,48 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.2,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.7,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.2,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 1.7,
+      "type": "tap",
+      "key": "pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 2.2,
+      "menu": "session.new"
+    },
+    {
+      "t": 2.7,
+      "type": "type",
+      "text": "Write the notes"
+    },
+    {
+      "t": 3.7,
+      "type": "tap",
+      "key": "pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Write the notes\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "first(.elements[] | select(.key == \"start-heading-github.com/acme/vibest\") | .rect[0]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\") | .rect[0])",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)"
+  ]
+}

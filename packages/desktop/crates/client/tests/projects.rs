@@ -15,7 +15,9 @@ use tokio::sync::Notify;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Page, Store};
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::model::Session;
+use vibest_state::places::Moved;
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 
 use playing::{store_running, until};
@@ -109,4 +111,72 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
     assert!(store.start_in("h/focus").is_some());
     store.open(Page::Project("h/focus".into()));
     assert!(store.start().is_none());
+}
+
+#[tokio::test]
+async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
+    const CARDS: &str = "h/cards";
+    let vibestd = vibestd();
+    let (mut store, woken) = store(&vibestd).await;
+    store.open(Page::Project(CARDS.into()));
+    let key = |session: &Session| session_tab_key(session.environment_id(), session.id());
+    let group = store.group().unwrap();
+    let (first, second) = (key(&group.tops[0]), key(&group.tops[1]));
+    let (on, started) = (
+        group.tops[1].environment_id().to_string(),
+        group.tops[1].id().to_string(),
+    );
+    let more = group
+        .listed()
+        .filter(|session| ![&first, &second].contains(&&key(session)));
+    let more: Vec<_> = more.map(|session| session.id().to_string()).collect();
+    // The first conversation on the left. On the right another one, over the one that the start page gives way to.
+    store.select_tab(CARDS, &first);
+    let left = store.focused_row(CARDS).to_string();
+    let tab = store.all_tabs(CARDS).find(|tab| tab.key() == second).unwrap().clone();
+    store.drop_terminal(CARDS, &Moved::Tab(tab), &left, Some(Side::Right));
+    store.open_session(&on, &more[0]);
+    let right = store.focused_row(CARDS).to_string();
+    let beside = store.tab().unwrap().key();
+    store.select_tab(CARDS, &first);
+    assert_eq!(store.focused_row(CARDS), left);
+    assert_eq!(store.shown_terminals(), [first, beside.clone()]);
+
+    store.open_start(CARDS, None);
+    assert!(store.start().is_some());
+    assert_eq!(store.shown_terminals(), [beside.clone()]);
+    store.focus_terminal(&beside);
+    assert!(store.start().is_none());
+    assert_eq!(store.tab().map(TabEntry::key), Some(beside.clone()));
+    assert!(store.start_at(CARDS, &left).is_some());
+    assert!(store.start_at(CARDS, &right).is_none());
+    assert_eq!(store.shown_terminals(), [beside.clone()]);
+    // Another conversation in the panel in use leaves the page where it is.
+    store.open_session(&on, &more[1]);
+    assert!(store.start_at(CARDS, &left).is_some());
+    store.select_tab(CARDS, &beside);
+
+    store.arrange_panes(|panels| panels.focus(&left));
+    assert!(store.start().is_some());
+    let launched = json!({
+        "sessionId": started,
+        "projectId": "prj_00000000000bFixtureFixture",
+        "runtime": "hc",
+        "terminal": { "address": "t99" },
+        "location": "t99",
+        "attach": null,
+    });
+    vibestd
+        .data()
+        .answers
+        .insert("POST /api/session/launch".into(), launched);
+    store.launch_from_menu(CARDS, &on, "pi", None, "Couldn't start Pi".into());
+    store.focus_terminal(&beside);
+    until(&woken, || {
+        store.poll();
+        store.start_at(CARDS, &left).is_none()
+    })
+    .await;
+    assert_eq!(store.focused_row(CARDS), right);
+    assert_eq!(store.shown_terminals(), [second, beside]);
 }

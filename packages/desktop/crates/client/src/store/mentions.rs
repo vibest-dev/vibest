@@ -40,7 +40,7 @@ impl Store {
         let Some(project) = self.started_in(pane) else {
             return self.folder_of(pane);
         };
-        let on = &self.start_in(project)?.environment_id;
+        let on = &self.start_page(project)?.place.environment_id;
         let mut members = self.group_of(project)?.members.iter();
         let member = members.find(|member| member.place.environment_id == *on)?;
         let folder = member.project.project.directory.as_str().to_string();
