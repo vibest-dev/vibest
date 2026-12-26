@@ -337,8 +337,6 @@ fn colors(k: &mut Kit, p: &Palette) {
     };
     (c.danger, c.warning) = (state(p.destructive_foreground), state(p.blocked));
     (c.success, c.info) = (state(p.done), state(p.working));
-    // As red as the counts of removed lines.
-    k.roles.removed = Some(p.ansi[1]);
 }
 
 /// How much of a state's colour the ground of its words takes.
