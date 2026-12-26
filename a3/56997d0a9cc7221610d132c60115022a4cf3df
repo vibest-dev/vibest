@@ -1,0 +1,47 @@
+packages/server/src/gates.ts
+  s_4e5a1fd5782d95::t_64c06cd0cef8bc 41
+  s_4e5a1fd5782d95::t_aa1023734e0d94 46-47,51-67,71-72,74-83,279-293
+  s_4e5a1fd5782d95::t_d83102f3f9a8cb 377-378,380-381,383,385-386,388-389,391,405-411,413-416
+  s_4e5a1fd5782d95::t_93f337e788d60a 392-394,419-421
+  s_4e5a1fd5782d95::t_1186a54a747f85 373-376
+  s_4e5a1fd5782d95::t_c4f04a7b8c4a4c 418
+packages/server/src/middleware/spill.ts
+  s_4e5a1fd5782d95::t_25f581f7fa0221 86-87,89-90,92
+packages/core/src/secret/redact.ts
+  s_4e5a1fd5782d95::t_4c64602f579a6a 102-115
+packages/core/src/secret/secret.ts
+  s_4e5a1fd5782d95::t_1ec6e50cc09938 160-161,163-195,197,202
+packages/server/src/requests.ts
+  s_4e5a1fd5782d95::t_b3c1314dc54d40 32-40,50-56
+packages/server/src/middleware/redact-response.ts
+  s_4e5a1fd5782d95::t_e8a015f779cad5 69-70,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a356997d0a9cc7221610d132c60115022a4cf3df",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1186a54a747f85": 2,
+    "t_1ec6e50cc09938": 2,
+    "t_25f581f7fa0221": 2,
+    "t_4c64602f579a6a": 2,
+    "t_64c06cd0cef8bc": 2,
+    "t_67231c4da52b22": 2,
+    "t_93f337e788d60a": 2,
+    "t_aa1023734e0d94": 2,
+    "t_b3c1314dc54d40": 2,
+    "t_d83102f3f9a8cb": 2,
+    "t_e8a015f779cad5": 2
+  }
+}
