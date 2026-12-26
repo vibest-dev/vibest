@@ -274,6 +274,7 @@ mod tests {
             name: "Small".into(),
             default: false,
             provider: Some(String::from(provider)),
+            variants: vec![],
         };
         let choice = destination.choice(Some(&model("a"))).unwrap();
         assert_eq!(json!(choice), json!({"harness":"pi","provider":"a","model":"small"}));
