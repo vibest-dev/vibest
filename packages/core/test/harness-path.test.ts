@@ -60,7 +60,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
       login.other = `${line}\n`
     },
     shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
-    lookups: () => spawner.calls.filter((call) => call.command === "/bin/sh").length,
+    lookups: () => spawner.calls.filter((call) => call.command === "/bin/sh" && call.args.at(-1) === "late").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
   }
 }

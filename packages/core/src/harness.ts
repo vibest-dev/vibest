@@ -54,7 +54,7 @@ export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
 
 export const MODELS_TTL = Duration.minutes(5)
 export const FAILED_MODELS_TTL = Duration.seconds(30)
-const MODEL_CACHE_CAPACITY = 32
+const CACHE_CAPACITY = 32
 
 const decodeModelCacheKey = Schema.decodeSync(
   Schema.fromJsonString(
@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
     })
 
   const cached = yield* Cache.makeWith(listOf, {
-    capacity: MODEL_CACHE_CAPACITY,
+    capacity: CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
   })
 
@@ -342,6 +342,25 @@ export const make = Effect.gen(function* () {
 
   const current = new Map<string, { readonly stamp: string; readonly version: string }>()
 
+  const versionOutput = yield* Cache.makeWith(
+    (binary: string) =>
+      spawner
+        .string(
+          ChildProcess.make(binary, ["--version"], {
+            stdin: "ignore",
+            cwd: userHome,
+            env: { HOME: userHome, PATH: runPath },
+            extendEnv: true,
+          }),
+        )
+        .pipe(
+          Effect.timeoutOption(VERSION_TIMEOUT),
+          Effect.map(Option.getOrUndefined),
+          Effect.orElseSucceed(() => undefined),
+        ),
+    { capacity: CACHE_CAPACITY, timeToLive: () => Duration.zero },
+  )
+
   const version = Effect.fn("Harness.version")(function* (id: string) {
     const definition = harnesses.find(id)
 
@@ -354,22 +373,7 @@ export const make = Effect.gen(function* () {
 
     if (known?.stamp === stamp) return known.version
     current.delete(id)
-
-    const output = yield* spawner
-      .string(
-        ChildProcess.make(binary, ["--version"], {
-          stdin: "ignore",
-          cwd: userHome,
-          env: { HOME: userHome, PATH: runPath },
-          extendEnv: true,
-        }),
-      )
-      .pipe(
-        Effect.timeoutOption(VERSION_TIMEOUT),
-        Effect.map(Option.getOrUndefined),
-        Effect.orElseSucceed(() => undefined),
-      )
-
+    const output = yield* Cache.get(versionOutput, binary)
     const found = output === undefined ? undefined : firstVersion(output)
 
     if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
