@@ -43,7 +43,8 @@ function PartView({ part, role }: { part: Schema.Part; role: "user" | "assistant
     case "data-vibest-edit":
       return (
         <Muted>
-          {part.data.path} +{part.data.added} −{part.data.removed}
+          {part.data.path}
+          {part.data.added === undefined ? "" : ` +${part.data.added} −${part.data.removed}`}
         </Muted>
       )
     case "data-vibest-notice":

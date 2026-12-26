@@ -6508,8 +6508,8 @@ func (v SessionIdleError) MarshalJSON() ([]byte, error) {
 
 type SessionIdleFilesItem struct {
 	Path    string `json:"path"`
-	Added   int64  `json:"added"`
-	Removed int64  `json:"removed"`
+	Added   *int64 `json:"added,omitzero"`
+	Removed *int64 `json:"removed,omitzero"`
 }
 
 func (v SessionIdleFilesItem) MarshalJSON() ([]byte, error) {
@@ -7182,8 +7182,8 @@ func (v SessionMessagePartType5) MarshalJSON() ([]byte, error) {
 type SessionMessagePartType6Data struct {
 	ToolCallId *string `json:"toolCallId,omitzero"`
 	Path       string  `json:"path"`
-	Added      int64   `json:"added"`
-	Removed    int64   `json:"removed"`
+	Added      *int64  `json:"added,omitzero"`
+	Removed    *int64  `json:"removed,omitzero"`
 }
 
 func (v SessionMessagePartType6Data) MarshalJSON() ([]byte, error) {

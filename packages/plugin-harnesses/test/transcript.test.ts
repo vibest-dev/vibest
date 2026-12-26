@@ -8,9 +8,10 @@ import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 
 import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { piTranscript } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { TITLE_KEYS, transcriptBuilder } from "../src/transcript.ts"
-import { conversation, readFrom } from "./shown.ts"
+import { conversation, countsOf, readFrom } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
@@ -227,7 +228,9 @@ describe("transcript decoders", () => {
           .map((step) => `${JSON.stringify(step)}\n`)
           .join("")
 
-      const files = new Map([[`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"' })]])
+      const files = new Map([
+        [`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"', Overwrite: "false" })],
+      ])
       const reader = agyReader(textFiles((path) => files.get(path)))
 
       const written = Effect.gen(function* () {
@@ -241,7 +244,7 @@ describe("transcript decoders", () => {
       ]
 
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, shown })
-      files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}' }))
+      files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}', Overwrite: false }))
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, shown })
     }),
   )
@@ -287,6 +290,77 @@ describe("transcript decoders", () => {
     assert.deepInclude(T.summary(plan!), { input: null, output: null })
     assert.isDefined(assignable)
     assert.isDefined(assignableToAny)
+  })
+
+  it("a new file, a rewritten one and an edit in one turn have the lines the record knows; a rewritten file whose old text it does not hold has none", () => {
+    const lines = (records: ReadonlyArray<Schema.JsonObject>) =>
+      records.map((value, n) => ({
+        ref: `k:${n}`,
+        text: JSON.stringify({ uuid: `r${n}`, parentUuid: n === 0 ? null : `r${n - 1}`, ...value }),
+      }))
+
+    const linked = (records: ReadonlyArray<Schema.JsonObject>) =>
+      lines(records.map((value, n) => ({ id: `r${n}`, parentId: n === 0 ? null : `r${n - 1}`, ...value })))
+
+    const editsOf = (messages: ReadonlyArray<T.Message>) =>
+      messages
+        .flatMap(({ parts }) => parts)
+        .flatMap((part) => (part.type === "data-vibest-edit" ? [`${part.data.path} ${countsOf(part.data)}`] : []))
+
+    const claude = (id: string, name: string, input: Schema.JsonObject, toolUseResult: Schema.Json) => [
+      { type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } },
+      { type: "user", toolUseResult, message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } },
+    ]
+
+    const replaced = [{ lines: [" a", "-b", "-c", "+B", "+C", " d"] }]
+
+    assert.deepStrictEqual(
+      editsOf(
+        claudeTranscript(
+          lines([
+            ...claude("t1", "Write", { file_path: "new" }, { type: "create", content: "a\nb\n", structuredPatch: [] }),
+            ...claude("t2", "Write", { file_path: "old" }, { type: "update", structuredPatch: replaced }),
+            ...claude("t3", "Write", { file_path: "unknown", content: "a\n" }, "ok"),
+            ...claude("t4", "Edit", { file_path: "edited", old_string: "a", new_string: "b" }, "ok"),
+          ]),
+        ),
+      ),
+      ["new +2-0", "old +2-2", "unknown ", "edited +1-1"],
+    )
+
+    const pi = (id: string, name: string, args: Schema.JsonObject, details?: Schema.Json) => [
+      { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } },
+      { type: "message", message: { role: "toolResult", toolCallId: id, content: "ok", ...(details && { details }) } },
+    ]
+
+    assert.deepStrictEqual(
+      editsOf(
+        piTranscript(
+          linked([
+            ...pi("t1", "write", { path: "new", content: "a\nb\n" }),
+            ...pi("t2", "write", { path: "old", content: "a\nB\nC\nd\n" }),
+            ...pi("t3", "edit", { path: "edited" }, { patch: "@@ -1 +1 @@\n-a\n+b\n" }),
+          ]),
+        ),
+      ),
+      ["new ", "old ", "edited +1-1"],
+    )
+
+    const agy = (name: string, args: Schema.JsonObject) => [
+      { type: "PLANNER_RESPONSE", tool_calls: [{ name, args }] },
+      { type: "GENERIC", status: "DONE", content: "Created file." },
+    ]
+
+    const { messages } = agyTranscript(
+      lines([
+        ...agy("write_file", { Path: "new", Content: "a\nb\n", Overwrite: false }),
+        ...agy("write_file", { Path: "old", Content: "a\nB\nC\nd\n", Overwrite: true }),
+        ...agy("edit_file", { Path: "edited", Target: "a", Replacement: "b" }),
+      ]),
+      true,
+    )
+
+    assert.deepStrictEqual(editsOf(messages), ["new +2-0", "old ", "edited +1-1"])
   })
 
   it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {

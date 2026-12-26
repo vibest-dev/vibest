@@ -2,7 +2,7 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { countsOf, type FileCounts, type Hunk, replacing } from "./patch.ts"
+import { countsOf, type Hunk, replacing } from "./patch.ts"
 import { openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
@@ -88,8 +88,14 @@ const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => 
   return undefined
 }
 
-const agyEdits = (step: Done): ReadonlyArray<FileCounts> => {
+const WRITES = new Set(["write_file", "write_to_file"])
+
+const isNew = (input: Schema.Json) => Predicate.isObject(input) && "Overwrite" in input && input.Overwrite === false
+
+const agyEdits = (step: Done): ReadonlyArray<T.FileCounts> => {
   const path = T.pathIn(step.input)
+
+  if (path !== undefined && WRITES.has(step.toolName) && !isNew(step.input)) return [{ path }]
   const hunks = hunksIn(step)
 
   return path === undefined || hunks === undefined ? [] : [{ path, ...countsOf(hunks) }]

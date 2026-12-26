@@ -11,12 +11,6 @@ export interface FileChange {
   readonly hunks: ReadonlyArray<Hunk>
 }
 
-export interface FileCounts {
-  readonly path: string
-  readonly added: number
-  readonly removed: number
-}
-
 const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
 
 const diffOf = (before: ReadonlyArray<string>, after: ReadonlyArray<string>) => {
