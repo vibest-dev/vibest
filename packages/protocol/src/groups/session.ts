@@ -146,7 +146,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "read",
         brief: "Print the last lines of a session's terminal",
         about:
-          "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start",
+          "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start, or that the session reported nothing",
         args: ["sessionId"],
         fields: {
           sessionId: SESSION_ID,

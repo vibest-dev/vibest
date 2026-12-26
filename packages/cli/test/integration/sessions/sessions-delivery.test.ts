@@ -463,6 +463,7 @@ describe.concurrent("Session", () => {
       const later = yield* notices
       assert.strictEqual(later.length, 1)
       assert.include(later[0], "did not start the execution it was sent; it takes queued messages again")
+      assert.notInclude(later[0], "not collected")
     }),
     { hooked: ["pi"] },
   )
