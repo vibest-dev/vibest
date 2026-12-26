@@ -8,7 +8,9 @@ use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
 use vibest_ui::parts::file_glyph;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_FOCUS, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{PageId, note, tree};
@@ -61,7 +63,7 @@ fn list(
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(INLINE_GAP_TIGHT)
+        .padding(EDGE)
         .scroll(ScrollSpec { stick_bottom: false });
     if found.more {
         let message = if found.hits.len() == vibest_state::content_search::LIMIT {
@@ -81,8 +83,8 @@ fn list(
                     .w_full()
                     .center_y()
                     .gap(INLINE_GAP)
-                    .px(CONTROL_INSET_X)
-                    .h(ROW_HEIGHT)
+                    .px(LIST_ROW_PADDING)
+                    .h(LIST_ROW_HEIGHT)
                     .child(file_glyph(path, p))
                     .child(
                         text(path)
@@ -100,11 +102,11 @@ fn list(
             .role("option")
             .label(format!("{path}:{} {}", hit.line, hit.snippet))
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(LIST_ROW_HEIGHT)
             .gap(INLINE_GAP)
-            .px(CONTROL_INSET_X)
+            .px(LIST_ROW_PADDING)
             .center_y()
-            .radius(RADIUS_MD)
+            .radius(LIST_ROW_ROUNDED)
             .hover_fill(p.accent)
             .focus_selected(at == chosen)
             .child(text(hit.line.to_string()).color(p.muted_foreground).font(TEXT_XS))
@@ -119,7 +121,7 @@ fn list(
             .help(hit.snippet.as_str())
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));
         list = list.child(if at == chosen {
-            item.fill(p.accent).outline(1.0, -1.0, p.link)
+            item.outline(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
         } else {
             item
         });

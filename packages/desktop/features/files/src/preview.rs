@@ -19,7 +19,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
-use vibest_ui::style::{INLINE_GAP, TEXT_SM, markdown_look};
+use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -211,12 +211,13 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     match files.page.preview().content() {
-        Content::Message(message) => col()
-            .key("file-message")
-            .w_full()
-            .px(12.0)
-            .py(INLINE_GAP)
-            .child(text(message.as_str()).font(TEXT_SM).color(p.dim).wrap().w_full()),
+        Content::Message(message) => col().key("file-message").w_full().padding(EDGE).child(
+            text(message.as_str())
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        ),
         Content::Image(_) => image(id, &files.preview, p),
         Content::Text {
             document: Some(document),
@@ -229,8 +230,7 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             let page = col()
                 .w_full()
                 .h_full()
-                .px(20.0)
-                .py(16.0)
+                .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(words.render(&markdown_look(k)));
             k.scroll_bar(vibest_ui::reading::remember(

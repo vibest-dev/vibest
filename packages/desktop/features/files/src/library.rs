@@ -18,16 +18,14 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_badge, icon_button};
-use vibest_ui::style::{INLINE_GAP, RADIUS_MD, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 
 use crate::open_file;
 
-const INSET: f32 = 10.0;
-const GAP: f32 = 12.0;
-const HEAD: f32 = 36.0;
-const ROW: f32 = 40.0;
-const INDENT: f32 = 16.0;
 const CARD: f32 = 168.0;
 const CARD_PAGE: f32 = 144.0;
 /// How many lines of a document fit its card.
@@ -92,7 +90,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let message = (!message.is_empty()).then(|| {
         text(message)
             .font(TEXT_SM)
-            .color(p.dim)
+            .color(p.muted_foreground)
             .wrap()
             .w_full()
             .key("library-message")
@@ -105,8 +103,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         row()
             .key("library-recent")
             .w_full()
-            .gap(GAP)
-            .pb(8.0)
+            .gap(SPACING_3)
+            .pb(INLINE_GAP)
             .scroll_x()
             .children(cards)
     });
@@ -117,11 +115,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let list = (!rows.is_empty()).then(|| {
         let head = row()
             .w_full()
-            .h(HEAD)
-            .px(INSET)
+            .h(LIST_ROW_HEIGHT)
+            .px(LIST_ROW_PADDING)
             .center_y()
-            .radius(RADIUS_MD)
-            .fill(p.accent)
             .child(row().grow(1.0).child(heading(library, LibraryColumn::Name, &p)))
             .child(columns(
                 heading(library, LibraryColumn::Size, &p),
@@ -134,8 +130,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(INSET)
-        .gap(GAP)
+        .padding(EDGE)
+        .gap(SPACING_3)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(title)
         .children(message)
@@ -148,22 +144,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     k.scroll_bar(vibest_ui::reading::remember(page, project, "library"))
 }
 
-/// One of the newest files, as a small page.
+/// One of the newest files: how it begins, its name and its age.
 fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
     let name = file_name(&entry.path);
     let kind = match is_markdown(name) {
         true => "Markdown".to_string(),
         false => name.rsplit('.').next().unwrap_or(name).to_uppercase(),
     };
-    let page = col()
-        .w_full()
-        .h_full()
-        .padding(INSET)
-        .fill(p.background)
-        .radius(RADIUS_MD);
+    let page = col().w_full().h(CARD_PAGE);
     let page = match library.preview(&entry.path) {
         Some(words) => {
-            let words = text(words).font(TEXT_XS).color(p.foreground).wrap().w_full();
+            let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
             page.child(words.max_lines(CARD_LINES))
         }
         None => page.center().child(file_badge(name, false, p)),
@@ -176,17 +167,13 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
         .focusable(true)
         .help(path.as_str())
         .w(CARD)
+        .padding(CARD_PADDING)
         .gap(INLINE_GAP)
-        .child(
-            col()
-                .w_full()
-                .h(CARD_PAGE)
-                .padding(INSET)
-                .radius(RADIUS_MD)
-                .fill(p.accent)
-                .hover_fill(p.selected)
-                .child(page),
-        )
+        .radius(CARD_ROUNDED)
+        .border(BORDER_LINE, p.border)
+        .fill(p.card)
+        .hover_fill(p.accent)
+        .child(page)
         .child(text(name).font(TEXT_SM).color(p.foreground).truncate().w_full())
         .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate().w_full())
         .on_press(move |app: &mut App| open(app, &path))
@@ -203,23 +190,16 @@ fn heading(library: &Library, column: LibraryColumn, p: &Palette) -> El {
         LibrarySort { descending: true, .. } => " ↓",
         LibrarySort { descending: false, .. } => " ↑",
     };
-    let font = if column == LibraryColumn::Name {
-        TEXT_SM
-    } else {
-        TEXT_XS
-    };
-    let tone = if column == LibraryColumn::Name {
-        p.foreground
-    } else {
-        p.muted_foreground
-    };
+    let words = text(format!("{label}{arrow}"))
+        .font(TEXT_XS_MEDIUM)
+        .color(p.muted_foreground);
     row()
         .key(key)
         .label(label)
         .focusable(true)
-        .h(TAB_HEIGHT)
+        .h(LIST_ROW_HEIGHT)
         .center_y()
-        .child(text(format!("{label}{arrow}")).font(font).color(tone))
+        .child(words)
         .on_press(move |app: &mut App| {
             let sort = &mut app[&LIBRARY].sort;
             *sort = sort.clicked(column);
@@ -242,12 +222,12 @@ fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
         .focusable(true)
         .help(entry.path.as_str())
         .w_full()
-        .h(ROW)
-        .pl(INSET + depth * INDENT)
-        .pr(INSET)
+        .h(LIST_ROW_HEIGHT)
+        .pl(LIST_ROW_PADDING + depth * SPACING_4)
+        .pr(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(LIST_ROW_ROUNDED)
         .hover_fill(p.accent);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
     let row = match is_folder {

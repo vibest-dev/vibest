@@ -9,12 +9,11 @@ use rune_kit::{Kit, TextInput};
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP_TIGHT, SIZE_ICON_SM, TAB_HEIGHT, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId};
 
-const BAR: f32 = 36.0;
 const FIELD: &str = "file-find";
 
 #[derive(Default)]
@@ -95,9 +94,6 @@ pub fn view(id: PageId, find: &Find, k: &Kit, p: &Palette) -> El {
         .placeholder("Find")
         .label("Find in file")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(SIZE_ICON_SM)
-        .text_style(TEXT_XS)
-        .height(TAB_HEIGHT)
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.find.words)
         .on_change(move |app: &mut App, tx: &mut Tx| changed(app, id, tx))
@@ -111,11 +107,11 @@ pub fn view(id: PageId, find: &Find, k: &Kit, p: &Palette) -> El {
     let away = icon_button(&icons::X, "Close", false).on_press(move |app: &mut App| close(app, id));
     row()
         .w_full()
-        .h(BAR)
+        .h(SIZE_TOOLBAR)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(field.grow(1.0).shrink().min_w(0.0))
         .child(
             text(count)
