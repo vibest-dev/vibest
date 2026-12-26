@@ -8,7 +8,7 @@
           "asked": {
             "type": "plan",
             "plan": "# Wait before a retry\n\nWait 100 ms, then twice as long.",
-            "facts": [],
+            "facts": ["Also asks to allow Bash: run the tests"],
             "options": [
               {
                 "optionId": "allow",
@@ -40,7 +40,9 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Plan\")",
     "any(.elements[]; .text == \"Plan: Wait before a retry\")",
+    "any(.elements[]; .text == \"Also asks to allow Bash: run the tests\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }

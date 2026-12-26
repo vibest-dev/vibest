@@ -12,6 +12,12 @@ use crate::model::{Session, failure};
 pub struct Asked {
     /// It in a line: what is wanted, or the question itself.
     pub line: String,
+    /// `line` says who asks, so the agent is not named under it again.
+    pub names_agent: bool,
+    /// What a yes allows beyond what is shown, in the server's words.
+    pub facts: Vec<String>,
+    /// The headline over `more` where that says `line` itself.
+    pub head: Option<&'static str>,
     /// The reason the program gives for what it wants to do, when what would run does not say it already.
     pub why: Option<String>,
     /// What there is to read about it, as Markdown.
@@ -20,7 +26,8 @@ pub struct Asked {
 
 /// What a session waits for. `request` is what vibestd says that it asks: not every harness tells it.
 pub fn asked(session: &Session, request: Option<&SessionRequest>) -> Asked {
-    let mut why = None;
+    let (mut why, mut head, mut facts, mut names_agent) = (None, None, vec![], false);
+    let helper = request.and_then(|request| request.subagent.as_deref());
     let (line, more) = match request.map(|request| &request.asked) {
         _ if !is_asking(session) => (
             failure(session).unwrap_or("Stopped with an error").into(),
@@ -29,20 +36,41 @@ pub fn asked(session: &Session, request: Option<&SessionRequest>) -> Asked {
         None => ("Waits for your answer".into(), String::new()),
         Some(SessionAsked::PermissionRequest(asked)) => {
             why = reason(asked, &session.session.directory);
-            (wants(&session.session.title, asked), detail(asked))
+            facts.clone_from(&asked.facts);
+            names_agent = true;
+            let title = &session.session.title;
+            let who = helper.map_or_else(|| title.to_string(), |helper| format!("A helper of {title} ({helper})"));
+            (wants(&who, asked), detail(asked))
         }
-        Some(SessionAsked::QuestionRequest(asked)) => questions(asked),
+        Some(SessionAsked::QuestionRequest(asked)) => {
+            why = helper.map(asked_by_helper);
+            questions(asked)
+        }
         Some(SessionAsked::PlanRequest(asked)) => {
+            why = helper.map(asked_by_helper);
+            facts.clone_from(&asked.facts);
             let title = heading(&asked.plan);
+            head = title.map(|_| "Plan");
             let line = title.map_or_else(|| "Plan".into(), |title| format!("Plan: {title}"));
             (line, asked.plan.clone())
         }
     };
     let more = Some(more).filter(|more| !more.trim().is_empty());
-    Asked { line, why, more }
+    Asked {
+        line,
+        names_agent,
+        facts,
+        head,
+        why,
+        more,
+    }
 }
 
-/// What the agent wants to do, in words. A tool that neither runs a command nor changes a file says its name.
+fn asked_by_helper(helper: &str) -> String {
+    format!("Asked by its {helper} helper")
+}
+
+/// What the agent wants to do, in words. A tool of no kind we know says its name.
 fn wants(agent: &str, asked: &SessionPermissionRequest) -> String {
     let server = asked.tool_name.strip_prefix("mcp__");
     let tool = match server.and_then(|tool| tool.split_once("__")) {
@@ -52,7 +80,11 @@ fn wants(agent: &str, asked: &SessionPermissionRequest) -> String {
     match asked.kind {
         SessionStepKind::Command => format!("{agent} wants to run a command"),
         SessionStepKind::Edit => format!("{agent} wants to change a file"),
-        _ => format!("{agent} wants to use {tool}"),
+        SessionStepKind::Read => format!("{agent} wants to read a file"),
+        SessionStepKind::Search => format!("{agent} wants to search the files"),
+        SessionStepKind::Web => format!("{agent} wants to use the web"),
+        SessionStepKind::Agent => format!("{agent} wants to start a helper"),
+        SessionStepKind::Other => format!("{agent} wants to use {tool}"),
     }
 }
 

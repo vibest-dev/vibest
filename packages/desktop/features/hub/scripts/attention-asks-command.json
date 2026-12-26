@@ -11,7 +11,7 @@
             "kind": "command",
             "title": "Find where the retry waits",
             "detail": "rg --line-number --glob '!node_modules' --glob '!dist' \"retry|backoff|wait\" packages/core/src packages/server/src packages/cli/src packages/desktop/crates | head -n 200 && git log --oneline -20 -- packages/core/src/session/retry.ts",
-            "facts": [],
+            "facts": ["Runs outside the sandbox", "Keeps running in the background"],
             "options": [
               {
                 "optionId": "allow",
@@ -45,6 +45,8 @@
   "expect": [
     "any(.elements[]; .text == \"Stuck wants to run a command\")",
     "any(.elements[]; .text == \"Find where the retry waits\")",
+    "any(.elements[]; .text == \"Runs outside the sandbox\")",
+    "any(.elements[]; .text == \"Keeps running in the background\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }
