@@ -12,6 +12,7 @@ pub mod choose;
 pub mod dialog;
 pub mod drag;
 pub mod feedback;
+pub mod hover;
 pub mod icons;
 pub mod look;
 pub mod messages;
@@ -35,6 +36,8 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::MESSAGES)
         .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
+        .slot(&hover::CARD)
+        .on_poll(hover::poll)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .slot(&picture::OPEN)

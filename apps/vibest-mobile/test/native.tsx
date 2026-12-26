@@ -23,7 +23,11 @@ export const KeyboardStickyView = View
 
 export const KeyboardEvents = { addListener: () => ({ remove: () => undefined }) }
 
-export const useKeyboardState = () => false
+export const useKeyboardState = () => 0
+
+export const useKeyboardHandler = () => undefined
+
+export const KeyboardController = { state: () => ({ height: 0 }) }
 
 export const GlassView = View
 

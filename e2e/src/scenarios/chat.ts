@@ -15,13 +15,7 @@ import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { statusCore, type StatusCore, type StatusHarness } from "./terminal-status.ts"
 
-const seesAndThinks = {
-  pi: { input: ["text", "image"], reasoning: true, contextWindow: 100_000, maxTokens: 1_000 },
-  opencode: {
-    capabilities: { input: ["text", "image"], reasoning: { supported: true, effort: ["low", "high"] } },
-    limit: { context: 100_000, output: 1_000 },
-  },
-}
+const seesAndThinks = { input: ["text", "image"], reasoning: true, contextWindow: 100_000, maxTokens: 1_000 }
 
 const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<string>> = {
   claude: (_w, { worker }) => worker("claude"),
@@ -35,7 +29,7 @@ const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<str
             baseUrl: model.url + "/v1",
             apiKey: "fake",
             api: "openai-completions",
-            models: ["m", "m2"].map((id) => ({ id, ...seesAndThinks.pi })),
+            models: ["m", "m2"].map((id) => ({ id, ...seesAndThinks })),
           },
         },
       }),
@@ -43,24 +37,7 @@ const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<str
 
     return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
   },
-  opencode: async (_w, { env, model, worker }) => {
-    await fs.writeFile(
-      env.OPENCODE_CONFIG!,
-      JSON.stringify({
-        providers: {
-          fake: {
-            name: "Fake",
-            package: "@opencode/ai/providers/openai-compatible",
-            settings: { baseURL: model.url + "/v1", apiKey: "fake" },
-            models: { m: { name: "M", ...seesAndThinks.opencode }, m2: { name: "M2", ...seesAndThinks.opencode } },
-          },
-        },
-        model: "fake/m",
-      }),
-    )
-
-    return worker("opencode")
-  },
+  opencode: (_w, { worker }) => worker("opencode"),
 }
 
 const reading: Record<StatusHarness, (file: string) => { tool: string; input: Schema.JsonObject }> = {

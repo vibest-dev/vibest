@@ -5,6 +5,6 @@ appId: dev.vibest.mobile
 - extendedWaitUntil:
     visible: "It is a small shop.*"
     timeout: 60000
-- tapOn: "Worked for .*"
+- tapOn: ".* · [0-9]+ steps?"
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-steps
