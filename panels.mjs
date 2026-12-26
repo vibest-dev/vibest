@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 
-import { by, enter, has, hasWords, input, keyed, nodes, pic, say, sleep, tap, type, until, vibest } from "./hand.mjs"
+import { by, enter, has, hasWords, input, keyed, nodes, pic, project, say, sleep, tap, type, until, vibest } from "./hand.mjs"
 
 const rowOf = (id) => keyed(new RegExp("^session-row-.*" + id))?.key
 const paneOf = (id) => rowOf(id)?.replace("session-row-", "")
@@ -27,6 +27,9 @@ const toTerminal = async (pane) => {
 }
 
 console.log("\n===== one panel, a terminal and its chat")
+// The first press chooses the project, the next one unfolds it.
+if (!rowOf(by.claude)) await tap(project.key)
+await until((all) => has(all, /^session-row-/), 10, "the sessions of the project")
 say(nodes(), /^(group|project|session-row|new-session|panel|pane|tab)-/)
 const [claude, pi] = [paneOf(by.claude), paneOf(by.pi)]
 console.log("  claude:", claude, "pi:", pi)
