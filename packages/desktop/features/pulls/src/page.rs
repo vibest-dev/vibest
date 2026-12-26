@@ -153,7 +153,7 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
 
 /// How much there is in a part, as texts with their font and colour.
 fn counts(section: Section, detail: &PullDetail, p: &Palette) -> Vec<(String, TextStyle, Color)> {
-    let count = |words: String| vec![(words, TEXT_SM, p.dim)];
+    let count = |words: String| vec![(words, TEXT_SM, p.muted_foreground)];
     match section {
         Section::Description => vec![],
         Section::Changes => {

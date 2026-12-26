@@ -107,7 +107,7 @@ fn list(
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
             .focus_selected(at == chosen)
-            .child(text(hit.line.to_string()).color(p.dim).font(TEXT_XS))
+            .child(text(hit.line.to_string()).color(p.muted_foreground).font(TEXT_XS))
             .child(
                 text(hit.snippet.as_str())
                     .color(p.foreground)

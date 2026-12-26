@@ -103,11 +103,14 @@ mod tests {
 
     #[test]
     fn a_persons_theme_changes_the_colours_it_names() {
-        let theme = json!({ "foreground": "#112233", "colors": { "foreground": "#445566", "hover": "#1f23280f" } });
+        let theme = json!({ "foreground": "#112233", "colors": { "foreground": "#445566", "hover": "#1f23280f", "accent": "#aa3300" } });
         let mine = LIGHT.with(&theme).unwrap();
         assert_eq!(mine.terminal_foreground, Color::srgb(0x112233));
         assert_eq!(mine.foreground, Color::srgb(0x445566));
-        assert_eq!(mine.accent, Color::srgba(0x1f23280f));
+        assert_eq!(
+            (mine.accent, mine.link),
+            (Color::srgba(0x1f23280f), Color::srgb(0xaa3300))
+        );
         assert_eq!(mine.background, LIGHT.background);
         for (_, text) in BUNDLED {
             LIGHT.with(&serde_json::from_str(text).unwrap()).unwrap();

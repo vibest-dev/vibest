@@ -322,11 +322,11 @@ mod tests {
         for p in [&*LIGHT, &*DARK] {
             let modified = crate::changed::status_color(vibest_state::changes::FileStatus::Modified, p);
             let grounds = [p.background, p.card, p.canvas].map(|ground| (ground, 1.0, ground));
-            let chosen = (p.selected, p.selected.a, p.background);
+            let chosen = grounds.map(|(ground, ..)| (p.selected, p.selected.a, ground));
             let faint = grounds.map(|on| (p.dim, on));
             let words = [p.muted_foreground, p.blocked, modified]
                 .into_iter()
-                .flat_map(|text| grounds.into_iter().chain([chosen]).map(move |on| (text, on)));
+                .flat_map(|text| grounds.into_iter().chain(chosen).map(move |on| (text, on)));
             for (text, (surface, cover, behind)) in faint.into_iter().chain(words) {
                 assert!(
                     contrast(text, surface, cover, behind) >= 4.5,

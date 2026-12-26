@@ -76,7 +76,7 @@ pub fn choices(app: &App) -> Choices {
 
 /// The project or the machine a row is of, at its end.
 fn place(name: &str, p: &Palette) -> El {
-    text(name).font(TEXT_XS).color(p.dim)
+    text(name).font(TEXT_XS).color(p.muted_foreground)
 }
 
 /// Whether the window shows this tab, or this project without one.

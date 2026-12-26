@@ -52,5 +52,6 @@ if (lists.every(([, lines]) => lines.length === 0)) console.log(`Nothing to chan
 
 if (values.write) {
   fs.writeFileSync(file, takeOver(design, found, now))
-  console.log("Written to DESIGN.md. Now: pnpm --filter @vibest/ui design")
+  await import("./write-design.ts")
+  console.log("Written to DESIGN.md and to the files made from it.")
 }

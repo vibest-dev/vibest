@@ -153,7 +153,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
     // What waits in Attention waits for the person.
     let tone = match page {
         Page::Attention => p.foreground,
-        _ => p.dim,
+        _ => p.muted_foreground,
     };
     let count = (count > 0).then(|| {
         text(count.to_string())
