@@ -14,14 +14,15 @@ use vibest_kernel::{App, Slot};
 
 use crate::motion;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON, BUTTON_ICON_XS_ICON,
-    BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT, BUTTON_SM_PADDING,
-    BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, CHECKBOX_ROUNDED,
-    CHECKBOX_SIZE, CODE, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED,
-    MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE,
-    RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING,
-    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SPACING_1,
-    SWITCH_THUMB, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
+    BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
+    BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
+    CHECKBOX_ROUNDED, CHECKBOX_SIZE, CODE, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
+    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED,
+    OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
+    SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
+    SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
+    TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
     TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
 };
 use crate::theme::{DARK, LIGHT, Palette};
@@ -176,26 +177,33 @@ fn kit(p: &Palette) -> Kit {
     };
     let square = |size, radius, icon| IconButtonMetrics { size, radius, icon };
     let thumb = SwitchMetrics {
-        track_width: 2.0 * SWITCH_THUMB - 2.0,
-        track_height: SWITCH_THUMB + 2.0,
+        track_width: 2.0 * (SWITCH_THUMB - SWITCH_PADDING),
+        track_height: SWITCH_THUMB + 2.0 * SWITCH_PADDING,
         knob_width: SWITCH_THUMB,
         knob_height: SWITCH_THUMB,
-        inset: 1.0,
+        inset: SWITCH_PADDING,
     };
+    // DESIGN.md has three sizes for a button and three for an icon alone; the kit's smallest and largest are the one next
+    // to them.
+    let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
+    let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
+    let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
+    let large_icon = square(BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, SIZE_ICON);
+    let focus = FocusRingMetrics::inset(BORDER_FOCUS);
     let m = &mut k.metrics;
     m.button = Some(BySize {
-        mini: button(20.0, 6.0, RADIUS_XS, SIZE_ICON_XS),
-        small: button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON),
+        mini: small,
+        small,
         regular: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
-        large: button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON),
-        extra_large: button(36.0, 16.0, BUTTON_ROUNDED, SIZE_ICON),
+        large,
+        extra_large: large,
     });
     m.icon_button = Some(BySize {
-        mini: square(16.0, RADIUS_XS, SIZE_ICON_XS),
-        small: square(20.0, RADIUS_XS, SIZE_ICON_SM),
+        mini: small_icon,
+        small: small_icon,
         regular: square(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_ICON),
-        large: square(BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, SIZE_ICON),
-        extra_large: square(36.0, BUTTON_ROUNDED, 20.0),
+        large: large_icon,
+        extra_large: large_icon,
     });
     m.switch = Some(BySize {
         mini: thumb,
@@ -209,14 +217,14 @@ fn kit(p: &Palette) -> Kit {
         active_hover: Some(p.accent),
         active_ink: Some(p.foreground),
     });
-    m.focus_ring = Some(FocusRingMetrics::inset(2.0));
+    m.focus_ring = Some(focus);
     m.field = Some(FieldMetrics {
         height: INPUT_HEIGHT,
         large_height: INPUT_HEIGHT,
         padding_x: INPUT_PADDING,
         radius: INPUT_ROUNDED,
-        focus_width: 2.0,
-        focus_offset: -2.0,
+        focus_width: focus.width,
+        focus_offset: focus.offset,
     });
     m.popup_row = Some(PopupRowMetrics {
         height: MENU_ITEM_HEIGHT,
@@ -268,17 +276,18 @@ fn kit(p: &Palette) -> Kit {
         ..MenuMetrics::kit(&k)
     };
     let popover = PopoverMetrics {
+        border_width: BORDER_LINE,
         border_color: Some(p.border),
         ..PopoverMetrics::kit(&k)
     };
     let keybind = KeybindMetrics {
-        height: 18.0,
-        padding_x: 4.0,
-        radius: RADIUS_XS,
-        border_width: BORDER_LINE,
+        height: KBD_HEIGHT,
+        padding_x: KBD_PADDING,
+        radius: KBD_ROUNDED,
+        border_width: 0.0,
         border_color: p.border,
-        label: TEXT_XS,
-        fill: Some(p.background),
+        label: KBD_TYPOGRAPHY,
+        fill: Some(p.accent),
         text_color: Some(p.muted_foreground),
     };
     let badge = BadgeMetrics {

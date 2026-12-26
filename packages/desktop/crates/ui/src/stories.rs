@@ -22,8 +22,8 @@ use crate::parts::{
 };
 use crate::split::shade;
 use crate::style::{
-    CARD_INSET_X, CODE, INLINE_GAP, INPUT_HEIGHT, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
-    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_INSET_X, CODE, INLINE_GAP, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM, TEXT_BASE_SEMIBOLD,
+    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -41,6 +41,7 @@ pub(crate) struct Shown {
     page: Option<Page>,
     name: TextEdit,
     on: bool,
+    view: usize,
 }
 
 pub(crate) static SHOWN: Slot<Shown> = Slot::new();
@@ -168,7 +169,8 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
                 Button::new("Ghost").variant(ButtonVariant::Ghost).build(&k),
                 Button::new("Ghost muted").variant(ButtonVariant::GhostMuted).build(&k),
                 Button::new("With an icon").icon(&icons::PLUS).build(&k),
-                Button::new("Disabled").disabled(true).build(&k),
+                pill("Off", false).disabled(true).build(&k),
+                pill("Off, solid", true).disabled(true).build(&k),
             ],
         ),
         group(
@@ -266,10 +268,10 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .open(on)
         .on_toggle(turn)
         .on_close(turn);
-    let view = SegmentedControl::new(&["Terminal", "Chat"], Some(usize::from(!on)))
+    let view = SegmentedControl::new(&["Terminal", "Chat"], Some(app[&SHOWN].view))
         .label("View")
         .fit()
-        .on_pick(|app: &mut App, at, _: &mut Tx| app[&SHOWN].on = at == 0);
+        .on_pick(|app: &mut App, at, _: &mut Tx| app[&SHOWN].view = at);
     page(vec![
         group("Switch", &k, vec![switch(on, "Sound"), switch(!on, "Vibration")]),
         group(
@@ -278,7 +280,7 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             vec![checkbox(on, "Viewed"), checkbox(!on, "Hide whitespace")],
         ),
         group("One of two", &k, vec![segmented(view, &k)]),
-        group("Select", &k, vec![select.build(&for_list(&k), over).h(INPUT_HEIGHT)]),
+        group("Select", &k, vec![select.build(&for_list(&k), over)]),
     ])
 }
 

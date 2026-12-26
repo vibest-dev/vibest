@@ -73,6 +73,7 @@ const PLACES = {
   "checkbox.rounded": ["checkbox", /function Checkbox\(/, "rounded-"],
   "radio.size": ["radio-group", /function Radio\(/, "size-"],
   "switch.thumb": ["switch", /function Switch\(/, "[--thumb-size:"],
+  "switch.padding": ["switch", /function Switch\(/, "p-"],
   "card.rounded": ["card", /function Card\(/, "rounded-"],
   "card.padding": ["card", /function CardPanel\(/, "p-"],
   "badge.height": ["badge", /size: \{/, "h-"],
@@ -81,6 +82,10 @@ const PLACES = {
   "badge.typography": ["badge", /size: \{/, "text-"],
   "badge.tint-light": ["badge", /^ +info:/m, "bg-info/"],
   "badge.tint-dark": ["badge", /^ +info:/m, "dark:bg-info/"],
+  "kbd.height": ["kbd", /function Kbd\(/, "h-"],
+  "kbd.rounded": ["kbd", /function Kbd\(/, "rounded-"],
+  "kbd.padding": ["kbd", /function Kbd\(/, "px-"],
+  "kbd.typography": ["kbd", /function Kbd\(/, "text-"],
   "toast.width": ["toast", /<Toast\.Viewport/, "max-w-"],
   "toast.rounded": ["toast", /<Toast\.Root/, "rounded-"],
   "toast.padding": ["toast", /<Toast\.Content/, "py-"],
@@ -144,6 +149,8 @@ const measure = (utility: string, raw: string, spacing: number, values: Readonly
   if (utility.endsWith("/") || utility.endsWith("opacity-")) return String(round(Number(raw) / 100))
 
   if (utility === "shadow-") return shadow(values, raw)
+
+  if (raw === "px") return "1px"
 
   const steps = /^([\d.]+)$/.exec(raw)?.[1] ?? /--spacing\(([\d.]+)\)/.exec(raw)?.[1]
 
