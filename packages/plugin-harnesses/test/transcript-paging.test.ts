@@ -226,6 +226,26 @@ describe("Claude transcript paging", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
+  it.effect("a line larger than a piece that is read, such as a picture, is on its page and on the older one", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      const picture = "x".repeat(700_000)
+      const shows = [{ type: "text", text: picture }]
+
+      file.text =
+        record("u0", null, "user", "one") +
+        record("a0", "u0", "assistant", shows) +
+        record("u1", "a0", "user", "two") +
+        record("a1", "u1", "assistant", shows) +
+        record("u2", "a1", "user", "three")
+
+      const first = yield* service.page("ses_a", { limit: 3 })
+      assert.isTrue(texts(first).join() === ["two", picture, "three"].join())
+      const older = yield* service.page("ses_a", { before: first.cursor.before!, limit: 3 })
+      assert.isTrue(texts(older).join() === ["one", picture].join())
+    }).pipe(Effect.provide(transcript)),
+  )
+
   it.effect(
     "a page, an older page, a part and a refresh of a long conversation read what they answer, not the file",
     () =>
