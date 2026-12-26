@@ -53,8 +53,8 @@ while its messages stay readable, its branch is kept and unsaved files are saved
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists and tabs.
 
-The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
-chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
+The plus button beside the tabs offers a terminal and the harnesses that are installed, on each machine of the project,
+and opens what is chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
 takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the model,
 on the machine and in the project chosen there. A role that names a harness and a model brings them along. A draft stays
 with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
