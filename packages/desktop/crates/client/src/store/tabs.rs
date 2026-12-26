@@ -202,13 +202,11 @@ impl Store {
 
     pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
-            if let (Moved::Tab(tab), None) = (moved, side)
-                && list.layout.place_of(tab) == Some(target)
-            {
-                self.select_tab(project, &tab.key());
-                return;
+            if let (Moved::Tab(tab), None) = (moved, side) {
+                list.select(tab.key(), Some(target));
+            } else {
+                list.layout.drop_on(moved, target, side);
             }
-            list.layout.drop_on(moved, target, side);
             list.layout.focused_mut().options.arranged = true;
             self.open(Page::Project(project.into()));
         }
