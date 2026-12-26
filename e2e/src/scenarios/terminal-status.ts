@@ -543,8 +543,8 @@ const checks: ReadonlyArray<Check> = [
             claude,
             "--request-id",
             request!.id,
-            "--data",
-            JSON.stringify({ decision: "once" }),
+            "--decision",
+            "once",
           ],
           { env },
         )
@@ -586,9 +586,9 @@ const checks: ReadonlyArray<Check> = [
             await Bun.sleep(2_000)
             await model.next({ tool: "Bash", input: { command: "VIBEST_SESSION_ID=other vibest ls" } })
             await model.next({ thinking: ["Look", " first"], text: ["LIVE", "-AN", "SWER"] })
-            await live.only("(),LIVE-ANSWER")
+            await live.only("LIVE-ANSWER")
             await live.only("")
-            await live.grew("()", "(),LIVE", "(),LIVE-AN", "(),LIVE-ANSWER", "")
+            await live.grew("()", "LIVE", "LIVE-AN", "LIVE-ANSWER", "")
             const read = ["api", "experimental.session.message.list", "--session-id", claude]
             const page = await w.json<typeof Transcript.MessagePage.Encoded>(read, { env })
             const parts = page.data.flatMap((message) => message.parts)
@@ -638,9 +638,9 @@ const checks: ReadonlyArray<Check> = [
           await live.recorded("WRITTEN-one")
 
           await model.next({ thinking: ["Look", " first"], text: ["WRITTEN", "-t", "wo"] })
-          await live.only("(),WRITTEN-two")
+          await live.only("WRITTEN-two")
           await live.recorded("WRITTEN-one", "WRITTEN-two")
-          await live.grew("WRITTEN-one", "", "()", "(),WRITTEN", "(),WRITTEN-t", "(),WRITTEN-two", "")
+          await live.grew("WRITTEN-one", "", "()", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
           await until("the turn ended", () => executions() !== "open", 30_000)
           expect(executions() === "completed", `the executions: ${executions()}`)
         })

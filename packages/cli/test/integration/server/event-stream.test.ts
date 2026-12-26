@@ -328,7 +328,7 @@ describe("the event stream", () => {
   )
 
   test(
-    "every accepted hook report says the session's messages changed, a tool call the guard does not check and another conversation too",
+    "every accepted hook report of a harness without a record vibest reads says the session's messages may have changed, a tool call the guard does not check and another conversation too",
     Effect.gen(function* () {
       const { repo, entryId } = yield* withEntry
       const events = yield* Queue.unbounded<WatchEvent>()
