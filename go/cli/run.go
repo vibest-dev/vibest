@@ -32,9 +32,9 @@ func runCommand() *Command {
 			{ID: "project", Long: "project", Help: "With --environment: the project in that environment to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that environment has several such projects", ValueName: "project"},
 			{ID: "agent", Long: "agent", Help: "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Leave it out for the default", ValueName: "agent"},
 			{ID: "files", Long: "file", Help: "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run", ValueName: "file", Action: Append},
-			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
-			{ID: "to", Long: "to", Help: "Allow the new session to send messages to this session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
-			{ID: "with", Long: "with", Help: "Allow bidirectional messages between this session and the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
+			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session. " + sessionRefHelp, ValueName: "session", Action: Append, Validate: sessionIDValue},
+			{ID: "to", Long: "to", Help: "Allow the new session to send messages to this session. Repeat for each session. " + sessionRefHelp, ValueName: "session", Action: Append, Validate: sessionIDValue},
+			{ID: "with", Long: "with", Help: "Allow bidirectional messages between this session and the new session. Repeat for each session. " + sessionRefHelp, ValueName: "session", Action: Append, Validate: sessionIDValue},
 			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its Session section. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
@@ -74,15 +74,11 @@ func runRun(m *Matches) int {
 		return exitText(noCurrentDir)
 	}
 	payload := buildRunRequest(m, prompt, attachments, callerEnvFrom(os.Environ()))
-	if payload.From, err = sessionRefs(m.Values("from")); err != nil {
-		return invalidInput(m, "--from: "+err.Error())
+	linked, err := sessionRefs(caller, m.Values("from"), m.Values("to"), m.Values("with"))
+	if err != nil {
+		return exitWith(err)
 	}
-	if payload.To, err = sessionRefs(m.Values("to")); err != nil {
-		return invalidInput(m, "--to: "+err.Error())
-	}
-	if payload.With, err = sessionRefs(m.Values("with")); err != nil {
-		return invalidInput(m, "--with: "+err.Error())
-	}
+	payload.From, payload.To, payload.With = linked[0], linked[1], linked[2]
 	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) ([]byte, error) {
 		payload.RequestId = optional(requestID)
 		return client.WithoutTimeout().Answer("POST", api.EndpointSessionRun.Path, nil, payload)

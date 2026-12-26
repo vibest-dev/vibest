@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -82,32 +83,59 @@ func TestIssueGetSendsTheFolderAndLooksUpNoProject(t *testing.T) {
 
 func TestIssueUpdateSendsEachReferenceAsAnObjectInFlagOrder(t *testing.T) {
 	h := newHarness(t, false)
-	server := spawnOneShotServer(t, h.sock, "200 OK", contractJSON(issue()))
-	args := []string{"issue", "update", "1", "--add-session", firstRef, "--remove-session", secondRef, "--add-session=" + secondRef, "--remove-session=" + firstRef}
+	server := spawnScriptedServer(t, h.sock, ok200(localEnvironments), ok200(localEnvironments), ok200(contractJSON(issue())))
+	args := []string{"issue", "update", "1", "--add-session", firstSessionID, "--remove-session", secondSessionID, "--add-session=" + secondSessionID, "--remove-session=" + firstSessionID}
 	out := h.run(t, args, "VIBEST_SESSION_ID="+firstSessionID)
-	req := server.one(t)
-	want := `{"addSessions":[` + firstRef + `,` + secondRef + `],"removeSessions":[` + secondRef + `,` + firstRef + `],"addArtifacts":[],"removeArtifacts":[]}`
+	req := server.wait(t)[2]
+	secondHere := strings.Replace(secondRef, peerEnvironmentID, localEnvironmentID, 1)
+	want := `{"addSessions":[` + firstRef + `,` + secondHere + `],"removeSessions":[` + secondHere + `,` + firstRef + `],"addArtifacts":[],"removeArtifacts":[]}`
 	if out.Code != 0 || req.Route != "/api/issue/1" || req.Method != "PATCH" || req.Headers[sock.HeaderEnvironmentID] != "" || !sameJSON(t, req.Body, want) {
 		t.Errorf("%+v %+v", out, req)
 	}
 }
 
-func TestInvalidSessionReferencesFailBeforeConnecting(t *testing.T) {
+func TestASessionIsNamedByItsFullIDAlone(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{
-		{"issue", "create", "task", "--session", firstRef, "--session", "{"},
-		{"issue", "create", "task", "--session", "[" + firstRef + "]"},
-		{"issue", "update", "1", "--add-session", "null"},
-		{"issue", "update", "1", "--remove-session", firstRef + " true"},
-		{"session", "link", firstRef, strings.Replace(secondRef, peerEnvironmentID, "mini", 1)},
-		{"session", "unlink", firstRef, "--to", strings.Replace(secondRef, secondSessionID, "ses_0123", 1)},
+		{"issue", "create", "task", "--session", firstRef},
+		{"issue", "update", "1", "--add-session", firstRef},
+		{"issue", "update", "1", "--remove-session", "ses_0123"},
+		{"session", "link", firstRef, secondRef},
+		{"session", "unlink", firstSessionID, "--to", secondRef},
 		{"run", "--from", peerEnvironmentID + "/" + secondSessionID, "task"},
-		{"run", "--with", `{"sessionId":"` + firstSessionID + `"}`, "task"},
+		{"run", "--to", firstRef, "task"},
+		{"run", "--with", firstRef, "task"},
 	} {
 		out := h.run(t, args, "VIBEST_SESSION_ID="+firstSessionID)
-		if out.Code != 2 || out.Stdout != "" || !strings.Contains(out.Stderr, "expected") || h.sentinelRan() {
+		line, _, _ := strings.Cut(out.Stderr, "\n")
+		if out.Code != 2 || out.Stdout != "" || !strings.HasSuffix(line, "expected a full session id alone, such as "+firstSessionID+"; vibest finds its computer") || h.sentinelRan() {
 			t.Errorf("%q: %+v", args, out)
 		}
+	}
+}
+
+func TestASessionIsLookedForHereThenOnTheConnectedComputers(t *testing.T) {
+	peer := func(id string, status api.EnvironmentInfoStatus) api.EnvironmentInfo {
+		return api.EnvironmentInfo{Name: "mini", EnvironmentID: id, Status: status, Target: api.EnvironmentTarget{Ssh: &api.EnvironmentTargetSsh{Destination: "mini.local"}}}
+	}
+	known := ok200(contractJSON(api.EnvironmentPage{EnvironmentID: localEnvironmentID, Data: []api.EnvironmentInfo{peer(otherEnvironmentID, api.EnvironmentInfoStatusUnreachable), peer(peerEnvironmentID, api.EnvironmentInfoStatusConnected)}, Guests: []api.EnvironmentGuest{}}))
+	found := ok200(contractJSON(api.SessionResult{Session: session("ses_1")}))
+	missing := reply("404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_1"}`)
+	linked := callEndpoint(t, []string{"session", "link", firstSessionID, secondSessionID}, nil, known, found, missing, found, ok200(contractJSON(edges())))
+	if linked.out.Code != 0 || linked.out.Stdout != contractJSON(edges())+"\n" || len(linked.requests) != 5 {
+		t.Fatalf("%+v", linked)
+	}
+	for i, want := range []struct{ session, environment string }{{firstSessionID, ""}, {secondSessionID, ""}, {secondSessionID, peerEnvironmentID}} {
+		if got := linked.requests[i+1]; got.Route != "/api/session/"+want.session || got.Headers[sock.HeaderEnvironmentID] != want.environment {
+			t.Errorf("lookup %d: %+v", i, got)
+		}
+	}
+	if want := `{"spec":{"type":"mutual","sessions":[` + firstRef + `,` + secondRef + `]}}`; !sameJSON(t, linked.requests[4].Body, want) {
+		t.Errorf("body %s", linked.requests[4].Body)
+	}
+	nowhere := callEndpoint(t, []string{"session", "link", firstSessionID, secondSessionID}, nil, known, missing, missing)
+	if nowhere.out.Code != 1 || !strings.HasPrefix(nowhere.out.Stderr, "SessionNotFound: no session "+firstSessionID+" here or on a connected computer\n") || len(nowhere.requests) != 3 {
+		t.Errorf("%+v", nowhere)
 	}
 }
 

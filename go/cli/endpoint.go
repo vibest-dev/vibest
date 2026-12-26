@@ -115,11 +115,7 @@ func endpointArg(param Param) *Arg {
 	}
 	switch {
 	case param.Kind == KindJSON:
-		arg.ValueName = "json"
-		arg.Validate = func(raw string) error {
-			_, err := parseSessionRef(raw)
-			return err
-		}
+		arg.Validate, arg.ValueName = sessionIDValue, "session"
 	case param.Kind == KindInt:
 		arg.Validate, arg.ValueName = integerValue, "integer"
 	case len(param.Choices) > 0:
@@ -189,6 +185,8 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 	case param.Kind == KindInt:
 		number, ok := m.Int(param.Field)
 		return json.Number(strconv.FormatInt(number, 10)), ok, true
+	case param.Kind == KindJSON:
+		return sessionsValue(m, m.Values(param.Field))
 	case param.List:
 		raws := m.Values(param.Field)
 		if len(raws) == 0 {
@@ -212,10 +210,21 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 	return value, true, ok
 }
 
-func textValue(param Param, raw string) (any, bool) {
-	if param.Kind == KindJSON {
-		return json.RawMessage(raw), true
+func sessionsValue(m *Matches, ids []string) (any, bool, bool) {
+	caller, ok := callerOf(m)
+	if !ok {
+		exitText(noCurrentDir)
+		return nil, false, false
 	}
+	refs, err := sessionRefs(caller, ids)
+	if err != nil {
+		exitWith(err)
+		return nil, false, false
+	}
+	return refs[0], len(ids) > 0, true
+}
+
+func textValue(param Param, raw string) (any, bool) {
 	if param.File {
 		return fileValue(param, raw)
 	}
