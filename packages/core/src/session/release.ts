@@ -37,9 +37,23 @@ export const stopAgent = (
     const pid = input.pid
     const unsupported = (reason: string) => ({ result: "unsupported" as const, reason })
 
-    if (pid === undefined || !validPid(pid))
-      return unsupported("it was started by an older vibest, which recorded no process to stop")
     const detached = Effect.map(input.detach, (ok) => ({ result: ok ? ("stopped" as const) : ("moved" as const) }))
+
+    if (pid === undefined || !validPid(pid))
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          if ((yield* detached).result === "moved") return { result: "moved" as const }
+
+          return yield* h.close(terminal).pipe(
+            Effect.as({ result: "stopped" as const }),
+            Effect.catchTag("RuntimeError", (error) =>
+              error.code === "not_found"
+                ? Effect.succeed({ result: "stopped" as const })
+                : Effect.as(input.reattach, unsupported(`closing its terminal failed: ${error.message}`)),
+            ),
+          )
+        }),
+      )
 
     const liveness = yield* processes.liveness(pid)
 
