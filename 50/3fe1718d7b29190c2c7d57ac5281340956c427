@@ -1,0 +1,41 @@
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_d8be06920bcf10::t_07d7073dcc8ade 81
+  s_d8be06920bcf10::t_68d8a0e0d8db1b 129
+  s_d8be06920bcf10::t_0ae657b7903734 111
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_d8be06920bcf10::t_8b2e5e3c033f08 2-3
+  s_d8be06920bcf10::t_55f71992525f1a 6
+  s_d8be06920bcf10::t_3594770aa136e1 31-37
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_d8be06920bcf10::t_2aa2e2c8bbdeee 4-5
+  s_d8be06920bcf10::t_dec284402ffdd6 101-102
+apps/vibest-herdr-app-layout/README.md
+  s_d8be06920bcf10::t_4749c2dec7d24e 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "503fe1718d7b29190c2c7d57ac5281340956c427",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07d7073dcc8ade": 8,
+    "t_0ae657b7903734": 8,
+    "t_2aa2e2c8bbdeee": 8,
+    "t_3594770aa136e1": 8,
+    "t_4749c2dec7d24e": 8,
+    "t_55f71992525f1a": 8,
+    "t_68d8a0e0d8db1b": 8,
+    "t_8b2e5e3c033f08": 8,
+    "t_dec284402ffdd6": 8
+  }
+}
