@@ -27,12 +27,7 @@ use crate::{MenuOf, PANES, close, new_menu, opens};
 const BACK_WIDTH: f32 = 180.;
 
 fn root<'a>(store: &'a Store, pane: &str) -> Option<&'a Session> {
-    let state = &store.snapshot().state;
-    let mut root = store.parent_of(pane)?;
-    while let Some(parent) = state.starter(root) {
-        root = parent;
-    }
-    Some(root)
+    store.snapshot().state.root_of(store.session_at(pane)?)
 }
 
 fn label(name: &str, p: &Palette) -> El {
