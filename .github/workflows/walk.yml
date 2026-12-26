@@ -1,0 +1,56 @@
+name: Project groups Apple silicon package
+on:
+  push:
+    branches: [walk/project-groups-package]
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.16.0
+
+jobs:
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          ref: 38c775d63236d059830e6fb061e9fb4e2c7561e6
+      - run: test "$(git rev-parse HEAD:packages)" = f5e99ac7ea251235bd78418dd401c02790de5ea0
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: rune-bundle-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          restore-keys: rune-bundle-${{ runner.os }}-
+      - run: bash scripts/bundle.sh aarch64-apple-darwin
+      - run: |
+          plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          codesign -dv target/bundle/Vibest.app
+          file target/bundle/Vibest.app/Contents/MacOS/*
+          codesign --verify --deep --strict --verbose=2 target/bundle/Vibest.app
+          cd target/bundle && shasum -a 256 -- *.zip | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest.app
+          path: |
+            packages/desktop/target/bundle/*.zip
+            packages/desktop/target/bundle/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
