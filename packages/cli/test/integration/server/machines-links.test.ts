@@ -17,6 +17,7 @@ import { Bus, SessionChanged } from "@vibest/core/bus"
 import { newSessionId } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
 import { RemoteStore } from "@vibest/core/remote/store"
+import { noticeEnvelope } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
@@ -99,6 +100,15 @@ describe("cross-environment directed session graph", () => {
         const asLocal = asSession(local.sessionId, a.project)
         const asRemote = asSession(remoteId, b.project)
 
+        for (const [owner, id] of [
+          [a, local.sessionId],
+          [b, remoteId],
+        ] as const) {
+          yield* owner.db.session.placeProcess(id, { id: "worker" })
+          const { execution } = yield* owner.db.session.startExecution(id, 1)
+          yield* owner.db.session.acceptExecution(id, execution)
+        }
+
         const blockedForward = yield* Effect.flip(
           asLocal(
             a.raw["server.session"]["session.send"]({
@@ -130,6 +140,17 @@ describe("cross-environment directed session graph", () => {
           }),
         )
 
+        const notices = (owner: typeof a, id: string) =>
+          Effect.map(owner.run(inboxOf(id)), (rows) =>
+            rows.flatMap((row) => (row.senderType === "vibest" ? [row.content] : [])),
+          )
+
+        assert.deepStrictEqual(yield* notices(a, local.sessionId), [
+          noticeEnvelope(`You can now message: ${remoteId} (on ${b.id})`),
+        ])
+        assert.isEmpty(yield* notices(b, remoteId))
+        assert.isEmpty(yield* notices(a, entryId))
+
         yield* asLocal(
           a.raw["server.session"]["session.send"]({
             headers: { [ENVIRONMENT_ID_HEADER]: b.id },
@@ -158,6 +179,9 @@ describe("cross-environment directed session graph", () => {
             payload: { spec: EdgeDirected.make({ from: [remoteRef], to: [localRef] }) },
           }),
         )
+        assert.deepStrictEqual(yield* notices(b, remoteId), [
+          noticeEnvelope(`You can now message: ${local.sessionId} (on ${a.id})`),
+        ])
         yield* asRemote(
           b.raw["server.session"]["session.send"]({
             headers: { [ENVIRONMENT_ID_HEADER]: a.id },
