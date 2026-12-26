@@ -33,8 +33,10 @@ import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
+import { defaultSessionName } from "./name.ts"
 import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
+import { ROOT_FIRST_INPUT } from "./system-prompt.ts"
 
 export * as SessionLaunch from "./entry.ts"
 
@@ -72,9 +74,6 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
   return place !== undefined && place.runtime === runtime && canonicalTarget(place.target) === canonicalTarget(target)
 }
 
-const ROOT_FIRST_INPUT =
-  "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
-
 const firstTexts = (
   existing: SessionRow | undefined,
   decided: string,
@@ -87,6 +86,9 @@ const firstTexts = (
     ? { firstInput: decided === "" ? bootstrap : decided }
     : { firstInput: bootstrap, message }
 }
+
+const titleOf = (existing: SessionRow | undefined, task = "", directory: string) =>
+  existing?.title || (task.trim() === "" ? entryLabel(directory) : defaultSessionName(task))
 
 const firstStart = new SessionLaunchFailed({
   message:
@@ -423,7 +425,7 @@ const make = Effect.gen(function* () {
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
-              const title = existing?.title || entryLabel(root)
+              const title = titleOf(existing, input.prompt, root)
 
               const near =
                 runtimeTarget === undefined || runtimeTarget === ""
@@ -459,6 +461,7 @@ const make = Effect.gen(function* () {
                     routing: { decisions: decision.decisions, trace: decision.trace },
                     projectDirectory: root,
                     agent,
+                    title,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing === undefined ? { sessionId } : { targetSessionId: existing.id }),
                   },
@@ -559,7 +562,7 @@ const make = Effect.gen(function* () {
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
-        const title = existing?.title || entryLabel(directory)
+        const title = titleOf(existing, input.prompt, directory)
 
         let claimed:
           | (Effect.Success<ReturnType<typeof sessionStore.startRoot>> & { readonly runtime: string })
@@ -587,6 +590,7 @@ const make = Effect.gen(function* () {
                     pid: input.pid,
                     projectDirectory: directory,
                     agent,
+                    title,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing !== undefined && { targetSessionId: existing.id }),
                   },

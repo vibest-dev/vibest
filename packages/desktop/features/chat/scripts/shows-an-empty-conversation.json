@@ -40,6 +40,7 @@
   ],
   "expect": [
     "any(.elements[]; (.text // \"\") | contains(\"Fix the retry test\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))"
+    "any(.elements[]; (.text // \"\") | contains(\"/home/me/shop · \"))",
+    "all(.elements[]; .key // \"\" | startswith(\"chat-context-\") | not)"
   ]
 }

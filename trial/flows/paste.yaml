@@ -1,0 +1,25 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: "connect-link"
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "connect-go"
+    commands:
+      - longPressOn:
+          id: "connect-link"
+      - tapOn:
+          text: "Paste"
+          optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 15-pasted
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 150000
+- waitForAnimationToEnd
+- takeScreenshot: 16-signed-in-again

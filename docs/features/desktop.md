@@ -49,9 +49,10 @@ is closed.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
 chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
-takes a task and starts a session with the harness, on the machine and in the project chosen there; a draft stays with
-its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task
-written, and the tab takes that name; a session started from an issue is linked to it.
+takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the model,
+on the machine and in the project chosen there. A role that names a harness and a model brings them along. A draft stays
+with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
+task written, and the tab takes that name; a session started from an issue is linked to it.
 
 The menu of a tab, the line over a pane and the menu File split a tab to the right or down, with a new terminal or an
 agent. The splits are resized, swapped, zoomed and closed by pointer. The line over a pane names its program, folder,
@@ -73,15 +74,33 @@ same choice and shows the local reset time when known. A failure summary alone i
 
 ## Conversation
 
-A session shows its terminal or its conversation, and "Terminal | Chat" over its pane, one button in a narrow pane, goes
-from one to the other: the same session, also while it works. The conversation has the messages with their sender, the
-answers, and the steps of each turn, which open with a click; it goes back to the first message, and an answer and its
-code can be copied. A message written while the agent works says that it waits, and arrives after the turn; the button
-and Escape stop the agent. After a restart of the client the same conversation is open.
+"Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
+every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
+that is done folds to one line, "2m · 6 steps", above its answer; a click opens the steps, and a step opens
+to its output or its changed lines. An answer and its code can be copied. The last pictures of a turn stay with the
+answer, those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears
+while Claude Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
 
-What Claude Code asks stands over the field: an edit with its lines, a command, a plan, or a question with its choices.
-It is answered there, with words to a no, and goes away when it was answered in the terminal first. What cannot be
-answered there says so and leads to the terminal. With vibest 0.0.6 that is every request.
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
+long as it is open, the field takes the answer in one's own words; what stood in it before stays a message. It goes away
+when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
+terminal".
+
+The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
+one message. Its button and Escape stop the agent. A message the agent has not taken yet stands over the field: it is
+sent now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next
+step of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the
+model and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the
+context is, from the first message on. What a harness does not say or cannot change is not there for it. Words that
+were not sent are there again after a restart, on the start page too; files are not.
+
+An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
+into the message.
+
+A slash at the start of the field lists the commands and skills of the harness that can be finished in the chat, by the
+letters after it: the arrows choose one, Enter or Tab writes it into the field, and Enter gives it to the harness. What
+it answers stands over the field until the next message. One that works only in the terminal says so and stays in the
+field.
 
 ## Panel
 
@@ -151,7 +170,9 @@ conversation, the buttons under the changes. A helper's news goes to the agent t
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here.
+invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that signs a phone in over
+Tailscale, once and within five minutes; what is missing for it, with what helps; and the phones that are signed in,
+each with when it was last used and a button that removes it.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.

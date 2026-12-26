@@ -1,3 +1,4 @@
+import type { Chat } from "@vibest/schema/chat"
 import type { Request } from "@vibest/schema/request"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
@@ -28,6 +29,8 @@ export interface RawModel {
   readonly name?: string | undefined
   readonly description?: string | undefined
   readonly default: boolean
+  readonly resolved?: string | undefined
+  readonly efforts?: ReadonlyArray<string> | undefined
 }
 
 export interface ModelLister {
@@ -77,8 +80,9 @@ export interface TranscriptSource {
 
 export interface TranscriptReader {
   readonly configDirEnv?: string
-  readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
+  readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
+  readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
 export interface HarnessRequest {
@@ -95,6 +99,7 @@ export interface HarnessDefinition {
   readonly interrupt:
     | "integration"
     | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
+  readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
   readonly clearKeys?: ReadonlyArray<string>
@@ -133,6 +138,7 @@ export interface HarnessDefinition {
   readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
+  readonly changes?: Chat.Changes
 }
 
 export interface HarnessEditor {

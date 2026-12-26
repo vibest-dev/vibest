@@ -1,11 +1,12 @@
 //! What agents do for the person, who asked for it on a page of the panel.
 
 use vibest_api::Target;
-use vibest_api::types::SessionSendInput;
+use vibest_state::composer::Letter;
 use vibest_state::finish::Errand;
 use vibest_state::model::Session;
 use vibest_state::worktrees::{holding, owns_worktree};
 
+use super::chat::input_of;
 use super::{Store, pane_of};
 
 /// An errand that an agent has.
@@ -45,20 +46,18 @@ impl Store {
             pane: pane.into(),
             has_begun: self.is_busy(pane),
         });
+        let letter = Letter {
+            text: errand.words,
+            files: vec![],
+        };
         // A conversation on screen has the message at once.
-        if self.shown_chats().any(|shown| shown == pane) && self.send_chat(pane, errand.words.clone()) {
+        if self.shown_chats().any(|shown| shown == pane) && self.send_chat(pane, letter.clone()).is_ok() {
             return;
         }
         let (client, pane) = (self.client.clone(), pane.to_string());
         let answer = async move {
-            let input = SessionSendInput {
-                text: errand.words,
-                actor: None,
-                delivery: None,
-                request_id: None,
-            };
             let to = Target::environment(session.environment_id());
-            client.session_send(&to, session.id(), &input).await
+            client.session_send(&to, session.id(), &input_of(letter, None)).await
         };
         let take = move |store: &mut Self, answer: Result<_, vibest_api::Error>| {
             if let Err(error) = answer {

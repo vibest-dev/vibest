@@ -1,15 +1,16 @@
-import { NotReady, type Session } from "@vibest/schema/session"
+import { type InboxRow, NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type SessionRow, harnessIdOf } from "../database/rows.ts"
+import { type SessionRow, executionStateOf, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import * as Reactor from "../reactor.ts"
+import { fromUser } from "../runtime/batch.ts"
 import { agentState, atRest, type Runtime, RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
@@ -28,6 +29,14 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
+
+export const showsPlan = (h: Runtime, terminal: Terminal, planWaits: NonNullable<HarnessDefinition["planWaits"]>) =>
+  h.read(terminal, 0).pipe(
+    Effect.map(planWaits),
+    Effect.orElseSucceed(() => false),
+  )
+
+const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -60,7 +69,12 @@ export const make = Effect.gen(function* () {
   )
 
   const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {
-    return SessionLive.afterTurn(harnesses.find(harnessIdOf(session)), session, yield* agentState(h, terminal))
+    const seen = yield* agentState(h, terminal)
+
+    const turnOver =
+      harnesses.find(harnessIdOf(session))?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+
+    return seen === "working" && turnOver ? ("idle" as const) : seen
   })
 
   const awaitReady = Effect.fn("Typed.awaitReady")(
@@ -108,6 +122,7 @@ export const make = Effect.gen(function* () {
     kept: number | undefined,
     text: string,
     onHandover: Effect.Effect<void>,
+    answersPlan = false,
   ) {
     const open = yield* sessionStore.openExecution(session.id)
 
@@ -134,7 +149,7 @@ export const make = Effect.gen(function* () {
     typedByVibest.set(session.id, execution)
 
     const send = Ref.set(r.typing, text).pipe(
-      Effect.andThen(h.send(terminal, { text })),
+      Effect.andThen(h.send(terminal, { text, ...(answersPlan && { force: true }) })),
       Effect.ensuring(Ref.set(r.typing, undefined)),
     )
 
@@ -187,9 +202,9 @@ export const make = Effect.gen(function* () {
         )
     })
 
-  const hand = <E>(session: SessionRow, into: Into<E>) =>
+  const hand = <E>(session: SessionRow, into: Into<E>, only?: (row: InboxRow) => boolean) =>
     Effect.gen(function* () {
-      const next = yield* inboxStore.nextPending(session.id)
+      const next = yield* inboxStore.nextPending(session.id, only)
       const batch = next.rows
 
       if (batch.length === 0) return
@@ -262,7 +277,16 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  return { agentSeen, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
+  const answerPlan = Effect.fn("Typed.answerPlan")(function* (h: Runtime, session: SessionRow, terminal: Terminal) {
+    const kept = yield* sessionStore.openExecution(session.id)
+    const { planWaits } = yield* harnesses.get(harnessIdOf(session))
+
+    if (planWaits === undefined || !(yield* showsPlan(h, terminal, planWaits))) return
+
+    yield* hand(session, (text, onHandover) => prompt(h, session, terminal, kept, text, onHandover, true), fromUser)
+  })
+
+  return { agentSeen, awaitReady, prepare, openFirst, clearAfterInterrupt, hand, answerPlan }
 })
 
 export type Interface = Effect.Success<typeof make>

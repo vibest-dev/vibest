@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { Chat } from "./chat.ts"
 import { Environment, EnvironmentNote } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
@@ -111,6 +112,7 @@ export const Event = {
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
   TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
   RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
+  ChatChanged: ephemeral({ type: "session.chat.changed", schema: { sessionId: Id } }),
 }
 
 export const ExecutionState = Schema.Literals([
@@ -236,7 +238,12 @@ export type Taken = typeof Taken.Type
 export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
-  Schema.Struct({ type: Schema.tag("wake") }),
+  Schema.Struct({
+    type: Schema.tag("wake"),
+    controls: Schema.optionalKey(Schema.Array(Chat.Order)).annotate({
+      description: "What the person changed in the chat, to do before the next take",
+    }),
+  }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
@@ -255,6 +262,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
+  controls: Schema.optionalKey(Schema.Array(Chat.Order)),
 })
 
 export type HarnessId = string
@@ -647,9 +655,13 @@ export const InvalidAgent = Schema.Struct({
 
 export type InvalidAgent = typeof InvalidAgent.Type
 
-export const Attachments = Schema.optional(
-  Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
-)
+const Attachment = Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })
+
+export const Attachments = Schema.optional(Schema.Array(Attachment))
+
+export const SEND_FILES_LIMIT_MIB = 25
+
+export const SEND_FILES_LIMIT = SEND_FILES_LIMIT_MIB * 1024 * 1024
 
 export const RunInput = Schema.Struct({
   environmentId: Schema.optional(Environment.Id),
@@ -682,9 +694,40 @@ export const SendInput = Schema.Struct({
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),
+  files: Attachments.annotate({
+    description: `Files and pictures of the person, their content whole as base64, ${SEND_FILES_LIMIT_MIB} MiB together: vibest puts them into the session's files folder and names their paths after the text`,
+  }),
 }).annotate({ identifier: "SessionSendInput" })
 
 export type SendInput = typeof SendInput.Type
+
+export class FilesTooLarge extends GuidedError<FilesTooLarge>()(
+  "FilesTooLarge",
+  { size: Schema.Int, limit: Schema.Int },
+  413,
+  (e) => ({
+    message: `the files are ${(e.size / 1024 / 1024).toFixed(1)} MiB together; a message takes ${SEND_FILES_LIMIT_MIB} MiB`,
+    action: "Send fewer or smaller files; nothing was sent.",
+    actionBy: "user",
+  }),
+) {}
+
+export const TakenBack = Schema.Struct({ text: Schema.String, files: Schema.Array(Attachment) }).annotate({
+  identifier: "SessionTakenBack",
+})
+
+export type TakenBack = typeof TakenBack.Type
+
+export class MessageNotWaiting extends GuidedError<MessageNotWaiting>()(
+  "MessageNotWaiting",
+  { sessionId: Schema.String, messageId: Schema.Int },
+  409,
+  (e) => ({
+    message: `message ${e.messageId} to ${e.sessionId} is not waiting, or another agent sent it`,
+    action: "Read the session's transcript again; nothing was taken back.",
+    actionBy: "user",
+  }),
+) {}
 
 export const HandoffInput = Schema.Struct({
   harness: Schema.optional(

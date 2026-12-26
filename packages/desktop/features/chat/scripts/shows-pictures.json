@@ -1,0 +1,220 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Make the mark on the wide one as on the high one.",
+                "sender": {
+                  "type": "user"
+                },
+                "files": [
+                  {
+                    "type": "file",
+                    "mediaType": "image/svg+xml",
+                    "filename": "wide.svg",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "c41:1",
+                        "size": 200
+                      }
+                    }
+                  },
+                  {
+                    "type": "file",
+                    "mediaType": "image/svg+xml",
+                    "filename": "high.svg",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "c41:2",
+                        "size": 200
+                      }
+                    }
+                  },
+                  {
+                    "type": "file",
+                    "mediaType": "text/csv",
+                    "filename": "sales.csv",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "c41:3",
+                        "size": 200
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "parts": []
+        },
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "c41:5",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5",
+                  "size": 1,
+                  "title": "wide.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "wide.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:1",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "c41:8",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:8",
+                  "size": 1,
+                  "title": "browser: take screenshot",
+                  "kind": "other"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "both.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:9",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "Both have it now."
+            }
+          ]
+        }
+      ],
+      "turns": [
+        {
+          "executionId": 4,
+          "allocatedAt": 1799999900000,
+          "endedAt": 1799999960000,
+          "outcome": "completed",
+          "failure": null,
+          "files": [],
+          "commands": {
+            "total": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": "c41:0"
+      },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A1": {
+      "part": {
+        "type": "file",
+        "mediaType": "image/svg+xml",
+        "filename": "wide.svg",
+        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iMjAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iIzRhNyIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjEwMCIgcj0iNTAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+        "providerMetadata": {
+          "vibest": {
+            "ref": "c41:1",
+            "size": 200
+          }
+        }
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A2": {
+      "part": {
+        "type": "file",
+        "mediaType": "image/svg+xml",
+        "filename": "high.svg",
+        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMzAwIj48cmVjdCB3aWR0aD0iMTIwIiBoZWlnaHQ9IjMwMCIgZmlsbD0iI2Q2NCIvPjxjaXJjbGUgY3g9IjYwIiBjeT0iMTUwIiByPSIzMCIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==",
+        "providerMetadata": {
+          "vibest": {
+            "ref": "c41:2",
+            "size": 200
+          }
+        }
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A9": {
+      "part": {
+        "type": "file",
+        "mediaType": "image/svg+xml",
+        "filename": "both.svg",
+        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSIjNjZjIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMTIiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+        "providerMetadata": {
+          "vibest": {
+            "ref": "c41:9",
+            "size": 200
+          }
+        }
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "[.elements[] | select(.path | endswith(\"/chat-picture-c41:1/#0\") or endswith(\"/chat-picture-c41:2/#0\") or endswith(\"/chat-picture-c41:9/#0\")) | .rect[2] > 0] == [true, true, true]",
+    "any(.elements[]; .key == \"chat-file-c41:3\")"
+  ]
+}

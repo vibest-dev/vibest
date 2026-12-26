@@ -9,7 +9,7 @@ use vibest_kernel::{App, Slot};
 
 use crate::icons;
 use crate::motion::POP;
-use crate::parts::icon_button;
+use crate::parts::{icon_button, pill};
 use crate::style::CHROME_ICON;
 
 const POPS: &[Beat] = &[Beat::new(0.0).scale(0.5), Beat::new(0.24).easing(POP)];
@@ -46,6 +46,15 @@ pub fn copy_button(app: &App, name: &str, label: &str, words: String, k: &rune_k
     copies(last_copied(app).as_deref(), name, label, words, k)
 }
 
+/// A `copy_button` with words in place of an icon.
+pub fn copy_pill(app: &App, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
+    let label = match last_copied(app).as_deref() == Some(name) {
+        true => "Copied",
+        false => label,
+    };
+    pill(label, false).on_press(copy(name, words)).build(k).key(name)
+}
+
 /// The name of the button that copied last, as long as its tick stays.
 pub fn last_copied(app: &App) -> Option<String> {
     app[&COPIED].0.as_ref().map(|(name, _)| name.clone())
@@ -59,14 +68,17 @@ pub fn copies(last_copied: Option<&str>, name: &str, label: &str, words: String,
             .help("Copied"),
         false => icon_button(&icons::FILES, label, false),
     };
+    button.on_press(copy(name, words)).build(k).key(name)
+}
+
+fn copy(name: &str, words: String) -> impl Fn(&mut App, &mut Tx) + 'static {
     let copied = name.to_string();
-    let copy = move |app: &mut App, tx: &mut Tx| {
+    move |app, tx| {
         tx.copy(words.as_str());
         let until = tx.clock() + COPIED_FOR;
         app[&COPIED] = Copied(Some((copied.clone(), until)));
         tx.wake_at_key(WAKE, until);
-    };
-    button.on_press(copy).build(k).key(name)
+    }
 }
 
 pub(crate) fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {

@@ -87,11 +87,21 @@ handling the hook, on the machine where agy wrote it. The reply is empty, and th
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
 text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
-with `agy --conversation`.
+with `agy --conversation`. After `/clear` the session follows the new conversation from its first prompt.
 
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
 within 10 seconds the turn may still be running, so the execution stays open and the command says so.
+
+agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
+as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
+within 10 seconds the turn may still be running, so the execution stays open and the command says so.
+
+When agy's turn left a plan to review, a message the person wrote is typed as their answer to it: `vibest send` from their
+own terminal, a client, or an answer to the listed question ([S96](sessions.md#s96-answering-what-an-agent-asks)). A
+message of another agent, or of vibest, waits until the turn that follows ends, so it never stands for the person's yes.
+Vibest types only while agy's screen shows the plan above its input box: with the `/artifact` panel open, or anything else
+on the screen, the message waits until the plan is answered or the next message comes.
 
 ## H11. agy runs on herdr-core
 
@@ -184,8 +194,9 @@ the plugin hands messages to OpenCode's session queue, not to the input box; a s
 `steer` delivery while it works (S85). A message goes to the conversation the terminal shows, which the plugin's TUI part tells
 its server part. On OpenCode's start screen, before the first prompt or after `/new`, the plugin creates a conversation with the
 model chosen there, the message is its first prompt, and the terminal opens it; a draft on the start screen is back at the next
-`/new`. A turn that still runs when the person leaves its conversation keeps taking the steered messages. A subagent's child session finishing does not end
-the parent's execution or give it the child's reply.
+`/new`. A new model, effort or command given through the api (S98) goes there too, and the chat reports what that conversation
+runs with. A turn that still runs when the person leaves its conversation keeps its own model, takes the steered messages and
+is the one a stop ends. A subagent's child session finishing does not end the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
 

@@ -2,14 +2,21 @@
 //! goes into what is there. What a message, a step and a turn are, vibestd says. What is decided here: where a message
 //! shows that was sent just now, what the line of work says, and which sessions show their conversation.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use vibest_api::TranscriptQuery;
 use vibest_api::types::{
-    SessionInboxMessage, SessionRequest, SessionTranscript, SessionTranscriptPart as Part,
-    SessionTranscriptPartDataVibestNoticeDataKind, SessionTranscriptPartText, SessionTranscriptPartTextType,
-    SessionTranscriptTurn, VibestUiMessage, VibestUiMessageMetadata, VibestUiMessageRole as Role,
+    SessionInboxMessage, SessionInboxMessageFilesItem, SessionInboxMessageFilesItemProviderMetadata,
+    SessionInboxMessageFilesItemProviderMetadataVibest, SessionInboxMessageFilesItemType, SessionRequest,
+    SessionTranscript, SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind,
+    SessionTranscriptPartFile, SessionTranscriptPartFileProviderMetadata,
+    SessionTranscriptPartFileProviderMetadataVibest, SessionTranscriptPartFileType, SessionTranscriptPartText,
+    SessionTranscriptPartTextType, SessionTranscriptTurn, VibestUiMessage, VibestUiMessageMetadata,
+    VibestUiMessageRole as Role,
 };
 
+use crate::composer::{Attached, Letter};
 use crate::model::{AgentStatus, millis};
 
 /// So many sessions keep that they show their conversation.
@@ -75,11 +82,20 @@ pub fn duration(milliseconds: i64) -> String {
 struct Sent {
     /// Below zero, unlike the numbers that vibestd gives.
     id: i64,
-    text: String,
+    letter: Letter,
     at: i64,
     /// The agent rested: it shows in the conversation, for nothing is before it.
     is_said: bool,
     way: Way,
+}
+
+/// Names a file of a message that was sent from here, for who draws it.
+fn file_ref(message_id: i64, at: usize) -> String {
+    format!("{SENT}{}:{at}", -message_id)
+}
+
+fn media_type(file: &Attached) -> String {
+    file.picture().unwrap_or("application/octet-stream").into()
 }
 
 /// How far a message is.
@@ -97,6 +113,25 @@ enum Way {
 
 impl Sent {
     fn message(&self) -> VibestUiMessage {
+        let words = Some(&self.letter.text).filter(|text| !text.is_empty()).map(|text| {
+            Part::Text(SessionTranscriptPartText {
+                text: text.clone(),
+                type_: SessionTranscriptPartTextType::Text,
+            })
+        });
+        let files = self.letter.files.iter().enumerate().map(|(at, file)| {
+            let vibest = SessionTranscriptPartFileProviderMetadataVibest {
+                ref_: file_ref(self.id, at),
+                size: file.bytes.len() as i64,
+            };
+            Part::File(SessionTranscriptPartFile {
+                filename: Some(file.name.clone()),
+                media_type: media_type(file),
+                provider_metadata: SessionTranscriptPartFileProviderMetadata { vibest },
+                type_: SessionTranscriptPartFileType::File,
+                url: String::new(),
+            })
+        });
         VibestUiMessage {
             id: format!("{SENT}{}", -self.id),
             role: Role::User,
@@ -106,17 +141,29 @@ impl Sent {
                 execution_id: None,
                 delivered: vec![],
             },
-            parts: vec![Part::Text(SessionTranscriptPartText {
-                text: self.text.clone(),
-                type_: SessionTranscriptPartTextType::Text,
-            })],
+            parts: words.into_iter().chain(files).collect(),
         }
     }
 
     fn waiting(&self) -> SessionInboxMessage {
+        let files = self.letter.files.iter().enumerate().map(|(at, file)| {
+            let vibest = SessionInboxMessageFilesItemProviderMetadataVibest {
+                ref_: file_ref(self.id, at),
+                size: file.bytes.len() as i64,
+            };
+            SessionInboxMessageFilesItem {
+                filename: Some(file.name.clone()),
+                media_type: media_type(file),
+                provider_metadata: SessionInboxMessageFilesItemProviderMetadata { vibest },
+                type_: SessionInboxMessageFilesItemType::File,
+                url: String::new(),
+            }
+        });
         SessionInboxMessage {
             message_id: self.id,
-            text: self.text.clone(),
+            text: self.letter.text.clone(),
+            files: files.collect(),
+            delivery: None,
             sender: None,
             failed: match &self.way {
                 Way::Failed(why) => Some(why.clone()),
@@ -138,6 +185,8 @@ pub struct Chat {
     pub requests: Vec<SessionRequest>,
     /// Why the conversation cannot be read.
     pub unread: Option<String>,
+    /// Goes up when the messages and turns may be other ones.
+    version: u64,
     /// Where the older messages end; None when there are none.
     before: Option<String>,
     /// Where the newer messages begin; None before the first page.
@@ -147,13 +196,18 @@ pub struct Chat {
     sent: Vec<Sent>,
     /// How many were sent, for their numbers.
     count: i64,
-    /// The messages that were not delivered and went back into the field.
+    /// The messages that vibestd has and that go back into the field.
     taken_back: Vec<i64>,
     /// Whether vibestd was heard on what the agent asks.
     knows_requests: bool,
 }
 
 impl Chat {
+    /// Stays the same as long as the messages and turns do.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     pub fn has_older(&self) -> bool {
         self.before.is_some()
     }
@@ -175,6 +229,14 @@ impl Chat {
     pub fn step(&self, part: &str) -> Option<&Part> {
         let mut parts = self.messages.iter().rev().flat_map(|message| &message.parts);
         parts.find(|each| step_ref(each) == Some(part))
+    }
+
+    /// A file of a message that was sent from here and that vibestd does not show yet, by its `ref`.
+    pub fn sent_file(&self, part: &str) -> Option<&Arc<[u8]>> {
+        self.sent.iter().find_map(|sent| {
+            let mut files = sent.letter.files.iter().enumerate();
+            files.find_map(|(at, file)| (file_ref(sent.id, at) == part).then_some(&file.bytes))
+        })
     }
 
     /// What the agent does, for the line at the end.
@@ -210,11 +272,11 @@ impl Chat {
 
     /// Shows a message that is sent now, and gives its number: in the conversation when the agent rests, else with what
     /// waits.
-    pub fn send(&mut self, text: String, now: i64, rests: bool) -> i64 {
+    pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> i64 {
         self.count += 1;
         self.sent.push(Sent {
             id: -self.count,
-            text,
+            letter,
             at: now,
             is_said: rests,
             way: Way::Sending,
@@ -246,16 +308,21 @@ impl Chat {
         }
     }
 
-    /// Takes a message that was not delivered out of what waits, for the field.
-    pub fn take_back(&mut self, message_id: i64) -> Option<String> {
-        let mut waiting = self.waiting.iter();
-        let text = waiting.find(|each| each.message_id == message_id)?.text.clone();
-        self.sent.retain(|sent| sent.id != message_id);
-        if message_id > 0 {
+    /// Takes a message that vibestd did not take back, for the field; None for one that vibestd has.
+    pub fn take_back(&mut self, message_id: i64) -> Option<Letter> {
+        let at = self.sent.iter().position(|sent| sent.id == message_id)?;
+        let sent = self.sent.remove(at);
+        self.arrange();
+        Some(sent.letter)
+    }
+
+    /// Shows a message that waits no more, also while a page still has it, or shows it again.
+    pub fn hide(&mut self, message_id: i64, is_hidden: bool) {
+        self.taken_back.retain(|id| *id != message_id);
+        if is_hidden {
             self.taken_back.push(message_id);
         }
         self.arrange();
-        Some(text)
     }
 
     /// Puts the page that vibestd answered to `query` in its place.
@@ -295,20 +362,21 @@ impl Chat {
                 sent.is_said
                     && queued
                         .iter()
-                        .any(|each| each.failed.is_none() && each.text == sent.text)
+                        .any(|each| each.failed.is_none() && each.text == sent.letter.text)
             }
-            None => !said.iter().any(|said| said.contains(sent.text.trim())),
+            None => !said.iter().any(|said| said.contains(sent.letter.text.trim())),
         });
     }
 
     /// Shows what was sent from here at the end of the conversation, or with what waits.
     fn arrange(&mut self) {
+        self.version += 1;
         self.messages.retain(|message| !message.id.starts_with(SENT));
         let mut waiting = self.queued.clone().unwrap_or_default();
         waiting.retain(|each| !self.taken_back.contains(&each.message_id));
         for sent in &self.sent {
             if sent.is_said && !matches!(sent.way, Way::Failed(_)) {
-                waiting.retain(|each| each.failed.is_some() || each.text != sent.text);
+                waiting.retain(|each| each.failed.is_some() || each.text != sent.letter.text);
                 self.messages.push(sent.message());
             } else {
                 waiting.push(sent.waiting());
@@ -319,6 +387,7 @@ impl Chat {
 
     /// Nothing is told of what waits: that is said with the newest messages only.
     fn add_older(&mut self, page: SessionTranscript) {
+        self.version += 1;
         self.messages.splice(0..0, page.messages);
         let known = |turn: &SessionTranscriptTurn| self.turns.iter().any(|t| t.execution_id == turn.execution_id);
         let turns: Vec<_> = page.turns.into_iter().filter(|turn| !known(turn)).collect();
@@ -492,6 +561,13 @@ mod tests {
         chat.waiting.iter().map(|each| each.text.as_str()).collect()
     }
 
+    fn letter(text: &str) -> Letter {
+        Letter {
+            text: text.into(),
+            files: vec![],
+        }
+    }
+
     /// Reads the newer messages, which are these.
     fn read(chat: &mut Chat, page: SessionTranscript) {
         chat.ask();
@@ -502,7 +578,7 @@ mod tests {
     fn a_message_to_an_agent_that_rests_is_said_at_once_and_stays_there_until_the_agent_took_it() {
         let mut chat = Chat::default();
         read(&mut chat, with_waiting(pages(&["a"], &[1], None, Some("a")), &[]));
-        let id = chat.send("Go on".into(), 9, true);
+        let id = chat.send(letter("Go on"), 9, true);
         assert_eq!(ids(&chat), ["a", "sent:1"]);
         chat.sent(id, Ok(()));
         read(
@@ -524,7 +600,7 @@ mod tests {
             &mut chat,
             with_waiting(pages(&["a"], &[1], None, Some("a")), &["First"]),
         );
-        let id = chat.send("Then this".into(), 9, false);
+        let id = chat.send(letter("Then this"), 9, false);
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a"], vec!["First", "Then this"]));
         chat.sent(id, Ok(()));
         read(
@@ -544,7 +620,7 @@ mod tests {
         let mut chat = Chat::default();
         read(&mut chat, pages(&["a"], &[], None, Some("a")));
         for text in ["b", "c"] {
-            let id = chat.send(text.into(), 9, false);
+            let id = chat.send(letter(text), 9, false);
             chat.sent(id, Ok(()));
         }
         read(&mut chat, pages(&["a", "b"], &[], None, Some("b")));
@@ -556,20 +632,34 @@ mod tests {
     #[test]
     fn a_message_that_was_not_taken_says_why_and_goes_back_into_the_field() {
         let mut chat = Chat::default();
-        let id = chat.send("Go on".into(), 9, true);
+        let picture = Attached {
+            name: "a.png".into(),
+            bytes: Arc::default(),
+        };
+        let with_picture = Letter {
+            files: vec![picture],
+            ..letter("Go on")
+        };
+        let id = chat.send(with_picture.clone(), 9, true);
+        assert_eq!(chat.messages[0].parts.len(), 2);
+        assert!(chat.sent_file("sent:1:0").is_some());
         chat.sent(id, Err("The session has ended".into()));
         read(&mut chat, pages(&["a"], &[], None, Some("a")));
         assert_eq!(ids(&chat), ["a"]);
         assert_eq!(chat.waiting[0].failed.as_deref(), Some("The session has ended"));
-        assert_eq!(chat.take_back(id).as_deref(), Some("Go on"));
-        assert!(chat.waiting.is_empty());
+        assert_eq!(chat.waiting[0].files[0].filename.as_deref(), Some("a.png"));
+        assert_eq!(chat.take_back(id), Some(with_picture));
+        assert!(chat.waiting.is_empty() && chat.sent_file("sent:1:0").is_none());
 
         let mut failed = with_waiting(pages(&["a"], &[], None, Some("a")), &["Lost"]);
         failed.waiting.as_mut().unwrap()[0].failed = Some("Its terminal is gone".into());
         read(&mut chat, failed.clone());
-        assert_eq!(chat.take_back(1).as_deref(), Some("Lost"));
+        assert_eq!(chat.take_back(1), None, "vibestd has it");
+        chat.hide(1, true);
         read(&mut chat, failed);
         assert!(chat.waiting.is_empty(), "the page still has it");
+        chat.hide(1, false);
+        assert_eq!(waiting(&chat), ["Lost"]);
     }
 
     #[test]

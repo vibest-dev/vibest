@@ -1,0 +1,42 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: connect
+- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link)}
+- openLink: vibest://connect?link=${output.link}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: "Connect to .*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: connect-link
+- tapOn:
+    text: Connect
+    below: "Connect to .*"
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home
+- tapOn:
+    id: "agent-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: home-opened

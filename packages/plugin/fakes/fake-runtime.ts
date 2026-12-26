@@ -25,6 +25,7 @@ export interface FakeAgent {
   readonly seq: number
   readonly alive: boolean
   readonly registerPrompt?: boolean
+  readonly screen?: string
 }
 
 export interface FakeRuntimeOptions {
@@ -54,7 +55,12 @@ export interface RuntimeCalls {
     readonly remote?: boolean
     readonly target?: string
   }
-  readonly send: { readonly terminal: string; readonly text?: string; readonly keys?: ReadonlyArray<string> }
+  readonly send: {
+    readonly terminal: string
+    readonly text?: string
+    readonly keys?: ReadonlyArray<string>
+    readonly force?: boolean
+  }
   readonly read: { readonly terminal: string; readonly lines: number }
   readonly process: { readonly terminal: string }
   readonly state: { readonly terminal: string }
@@ -496,6 +502,7 @@ export class FakeRuntime extends Context.Service<
               terminal: terminal.id,
               ...("text" in input && input.text !== undefined && { text: input.text }),
               ...("keys" in input && input.keys !== undefined && { keys: [...input.keys] }),
+              ...(input.force && { force: input.force }),
             },
             terminal.id,
             Effect.gen(function* () {
@@ -524,11 +531,12 @@ export class FakeRuntime extends Context.Service<
             "read",
             { terminal: terminal.id, lines },
             terminal.id,
-            Effect.flatMap(Ref.get(panes), (map): Effect.Effect<string, R.RuntimeError> =>
-              HashMap.has(map, terminal.id)
-                ? Effect.succeed(options.screen ?? "pane tail")
-                : new R.RuntimeError({ code: "not_found", message: `read: not_found` }),
-            ),
+            Effect.gen(function* () {
+              if (!HashMap.has(yield* Ref.get(panes), terminal.id)) return yield* fail("read", "not_found")
+              const agent = Option.getOrUndefined(HashMap.get(yield* Ref.get(agents), terminal.id))
+
+              return agent?.screen ?? options.screen ?? "pane tail"
+            }),
           ),
         process: (terminal) =>
           call(

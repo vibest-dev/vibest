@@ -1,0 +1,40 @@
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: REQUEST=trial/request.json bash trial/prepare.sh
+      - uses: ./.github/actions/e2e-tools
+      # What the trial set handed out: vibest and the iPhone app of one commit, not built again here.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51863622890 -n vibest-darwin-arm64 -D built
+          for _ in $(seq 20); do gh run download 51863622890 -n iphone-simulator -D phone && break; sleep 60; done
+          [ -e phone/vibest-simulator.zip ] || { echo "the app of 3d956fd38"; gh run download 51855009164 -n iphone-simulator -D phone; }
+          (cd built && shasum -a 256 -c SHA256SUMS-darwin-arm64) && (cd phone && shasum -a 256 -c SHA256SUMS-simulator)
+          mkdir app && ditto -x -k phone/vibest-simulator.zip app && ls app
+      - run: bash walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore

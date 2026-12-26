@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Try the demo"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: connect
+- tapOn:
+    id: connect-link
+- inputText: https://mac-mini.example.ts.net/auth/enter
+- waitForAnimationToEnd
+- takeScreenshot: connect-typed

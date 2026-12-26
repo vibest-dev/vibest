@@ -6,14 +6,18 @@ import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
+import { ROOT_FIRST_INPUT, withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
 
-import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { agyReader } from "../src/agy-transcript.ts"
+import { claudeReader, claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { linesOf } from "../src/transcript-file.ts"
 
 const HOME = "/home/u"
 const DIRECTORY = "/work/repo"
@@ -41,47 +45,55 @@ const result =
   record("r-run", "a-run", "user", [{ type: "tool_result", tool_use_id: "toolu_run", content: "1 passed" }]) +
   record("a-done", "r-run", "assistant", [{ type: "text", text: "All green." }])
 
-const noop = FileSystem.makeNoop({})
-
 const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
   options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
+
+const fileSystem = FileSystem.makeNoop({
+  exists: (path) => Effect.succeed(path === FILE),
+  stream: (_, options) => Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options))),
+})
 
 const claude: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("claude"),
-  transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
+  transcript: claudeReader(fileSystem),
 }
 
-const transcript = Transcript.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      FileSystem.layerNoop({
-        stream: (path, options) =>
-          path === FILE
-            ? Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options)))
-            : noop.stream(path),
-      }),
-      Layer.mock(SessionStore.Service, {
-        environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
-        executionsSince: () => Effect.succeed([]),
-        sessionIdentity: () =>
-          Effect.succeed({
-            id: "ses_a",
-            projectId: "prj_a",
-            agent: "general",
-            directory: DIRECTORY,
-            harness: "claude",
-            harnessSessionId: CONVERSATION,
-            parentSessionId: null,
-          }) as never,
-      }),
-      Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
-      Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
-      harnessLayer(),
-      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
+const agy: LoadedHarness = {
+  ...PI,
+  id: Harness.Id.make("agy"),
+  transcript: { ...agyReader(fileSystem), file: () => Effect.succeed(FILE) },
+}
+
+const transcriptOf = (harness: LoadedHarness, undeliveredTo: InboxStore.Interface["undeliveredTo"]) =>
+  Transcript.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(FileSystem.FileSystem, fileSystem),
+        Layer.mock(SessionStore.Service, {
+          environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+          executionsSince: () => Effect.succeed([]),
+          sessionIdentity: () =>
+            Effect.succeed({
+              id: "ses_a",
+              projectId: "prj_a",
+              agent: "general",
+              directory: DIRECTORY,
+              harness: harness.id,
+              harnessSessionId: CONVERSATION,
+              parentSessionId: null,
+            }) as never,
+        }),
+        Layer.mock(InboxStore.Service, { undeliveredTo }),
+        Layer.mock(Attachments.Service, { shown: (_, { text }) => Effect.succeed({ text, files: [] }) }),
+        Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
+        harnessLayer(),
+        ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
+      ),
     ),
-  ),
-)
+  )
+
+const transcript = transcriptOf(claude, () => Effect.succeed([]))
 
 const fixture = fs.readFileSync(path.join(import.meta.dirname, "fixtures/claude-transcript.jsonl"), "utf8").split("\n")
 
@@ -113,7 +125,7 @@ describe("Claude transcript paging", () => {
         }
 
         const whole = new TextEncoder().encode(history + call)
-        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION))
+        const decoded = claudeTranscript(linesOf(whole, CONVERSATION))
         assert.deepStrictEqual(
           seen.map((m) => m.id),
           decoded.map((m) => m.id),
@@ -156,5 +168,54 @@ describe("Claude transcript paging", () => {
         assert.include(texts(after), "Run it again")
         assert.deepStrictEqual(after.messages[0]!.id, first.messages[0]!.id)
       }).pipe(Effect.provide(transcript)),
+  )
+})
+
+const step = (index: number, type: string, content: string) =>
+  `${JSON.stringify({ step_index: index, type, status: "DONE", created_at: `2026-12-25T17:02:5${index}Z`, content })}\n`
+
+const asked = (index: number, text: string) =>
+  step(
+    index,
+    "USER_INPUT",
+    `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-25T17:02:51Z.\n</ADDITIONAL_METADATA>`,
+  )
+
+describe("agy started without a task", () => {
+  it.effect("the line vibest gives it first is not in its conversation, neither waiting nor read; the answer is", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+      file.text = asked(0, withTask("<vibest>\nYou are running inside vibest.\n</vibest>", ROOT_FIRST_INPUT))
+
+      const opened = yield* service.page("ses_a", { limit: 50 })
+      assert.deepStrictEqual(opened.messages, [])
+      assert.deepStrictEqual(opened.waiting, [])
+
+      file.text += step(1, "PLANNER_RESPONSE", "What shall I do?")
+      const answered = yield* service.page("ses_a", { after: opened.cursor.after!, limit: 50 })
+      assert.isFalse(answered.replaced)
+      assert.deepStrictEqual(texts(answered), ["What shall I do?"])
+
+      file.text += asked(2, "Open the shop.")
+      assert.deepStrictEqual(texts(yield* service.page("ses_a", { limit: 50 })), ["What shall I do?", "Open the shop."])
+    }).pipe(
+      Effect.provide(
+        transcriptOf(agy, (recipient) =>
+          Effect.succeed([
+            {
+              id: 1,
+              sender: { type: "user" },
+              recipient,
+              text: ROOT_FIRST_INPUT,
+              status: "delivering",
+              delivery: "queue",
+              handoff: false,
+              failed: null,
+              recallable: false,
+            },
+          ]),
+        ),
+      ),
+    ),
   )
 })

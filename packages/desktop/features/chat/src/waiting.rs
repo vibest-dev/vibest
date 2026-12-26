@@ -1,0 +1,92 @@
+//! The messages that the agent has not taken yet, the next one on top. The person takes their own back into the field, or
+//! has the agent read it at its next step.
+
+use rune::{El, Tx, col, row, text};
+use rune_kit::Kit;
+use vibest_api::types::{SessionInboxMessage, SessionInboxMessageDelivery};
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::App;
+use vibest_state::attention::one_line;
+use vibest_ui::parts::{card, pill};
+use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::theme::Palette;
+
+use crate::field::choose;
+use crate::turns::{Sender, sender};
+
+/// With less room than this for the words of a message, what can be done with it goes below them.
+const WORDS_MIN: f32 = 120.0;
+
+pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
+    let waiting = &app[&STORE].chat(pane)?.waiting;
+    let rows = waiting.iter().map(|each| message(pane, each, k, p));
+    let list = card(p)
+        .key(format!("chat-waiting-{pane}"))
+        .w_full()
+        .gap(INLINE_GAP_TIGHT);
+    (!waiting.is_empty()).then(|| list.children(rows))
+}
+
+/// One of somebody else says whose it is. One that was not delivered says why.
+fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
+    let id = message.message_id;
+    let words = text(summary(message)).font(BODY).color(p.muted).truncate();
+    let line = row()
+        .w_full()
+        .min_h(ROW_HEIGHT)
+        .flex_wrap()
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0));
+    let whole = col().key(format!("chat-message-{id}")).w_full();
+    let from = match sender(message.sender.as_ref()) {
+        Sender::Person => None,
+        Sender::Session { title, .. } | Sender::System(title) => Some(title),
+    };
+    let fact = |words: String| text(words).font(META).color(p.dim);
+    let button = |name: &str, words: &str, press: fn(&mut Store, &str, i64)| {
+        let pane = pane.to_string();
+        let press = move |app: &mut App, tx: &mut Tx| {
+            press(&mut app[&STORE], &pane, id);
+            choose(&pane, tx);
+        };
+        pill(words, false)
+            .on_press(press)
+            .build(k)
+            .key(format!("chat-{name}-{id}"))
+    };
+    let Some(why) = &message.failed else {
+        let waits_for_the_end = message.delivery == Some(SessionInboxMessageDelivery::Queue);
+        // One that vibestd does not have yet has a number below zero.
+        let waits = match from {
+            Some(from) => format!("{from} · Waiting"),
+            None if waits_for_the_end || id < 0 => "Waiting".into(),
+            None => "Waiting for the next step".into(),
+        };
+        let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
+        let back = message
+            .delivery
+            .is_some()
+            .then(|| button("back", "Take back", Store::take_back));
+        return whole.child(line.child(fact(waits)).children(now).children(back));
+    };
+    let end = match from {
+        Some(from) => fact(from),
+        None => button("edit", "Edit", Store::take_back),
+    };
+    let why = text(format!("Not delivered: {why}"))
+        .font(META)
+        .color(p.blocked)
+        .wrap_anywhere();
+    whole.child(line.child(end)).child(why.w_full())
+}
+
+/// The words of a message and the names of its files, in one line.
+fn summary(message: &SessionInboxMessage) -> String {
+    let files = message.files.iter().filter_map(|file| file.filename.as_deref());
+    let words = one_line(&message.text);
+    let parts = std::iter::once(words.as_str())
+        .chain(files)
+        .filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" · ")
+}

@@ -1,0 +1,151 @@
+name: Trial builds
+
+# Only on trial/chat-everywhere, which is never merged: everything a person needs to try the chat on every agent and on
+# the phone. No secret is used and nothing is signed with a real identity. Macs are scarce: what needs one is built only
+# when the same commit is pushed to trial/handover.
+on:
+  push:
+    branches: [trial/chat-everywhere, trial/handover, trial/next]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Only for a new set: the merged branches together, before anybody tries them.
+  check:
+    if: github.ref_name == 'trial/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Our own kit belongs to no package of the repository.
+      - run: rm -r trial && pnpm check --continue
+
+  cli:
+    name: vibest ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(github.ref_name == 'trial/handover'
+          && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"darwin-arm64","runner":"macos-26"}]'
+          || '[{"target":"linux-x64","runner":"ubuntu-latest"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: >-
+          pnpm exec turbo run pack:npm --filter=@vibest/cli --
+          --target ${{ matrix.target }} --no-wrapper --archives dist/github
+      - run: |
+          cd packages/cli/dist/github
+          shasum -a 256 vibest-*.tar.gz | tee "SHA256SUMS-${{ matrix.target }}"
+          mkdir "$RUNNER_TEMP/check" && tar -xzf "vibest-${{ matrix.target }}.tar.gz" -C "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/bin/vibest" --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vibest-${{ matrix.target }}
+          path: packages/cli/dist/github
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop:
+    if: github.ref_name == 'trial/handover'
+    uses: ./.github/workflows/desktop-app.yml
+
+  # vibest-simulator.zip starts in any iPhone simulator, without Metro. vibest-unsigned.ipa is for a real iPhone: it is
+  # not signed, so somebody with an Apple ID has to sign it before the phone takes it.
+  iphone:
+    name: iPhone app
+    if: github.ref_name == 'trial/handover'
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: apps/vibest-mobile
+    env:
+      CI: "1"
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: apps/vibest-mobile/ios
+      - run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
+          { echo "WORKSPACE=$workspace"; echo "SCHEME=$(basename "$workspace" .xcworkspace)"; } >> "$GITHUB_ENV"
+          mkdir out
+      - run: |
+          xcodebuild -quiet -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+          ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/*.app out/vibest-simulator.zip
+          cd out && shasum -a 256 vibest-simulator.zip | tee SHA256SUMS-simulator
+      # Before the archive, which takes as long again: the simulator's app does not wait for it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: iphone-simulator
+          path: apps/vibest-mobile/out
+          if-no-files-found: error
+          retention-days: 14
+      - run: |
+          xcodebuild archive -quiet -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/vibest.xcarchive \
+            CODE_SIGNING_ALLOWED=NO
+          mkdir build/Payload && cp -R build/vibest.xcarchive/Products/Applications/*.app build/Payload/
+          mkdir device && (cd build && zip -qry ../device/vibest-unsigned.ipa Payload)
+          cd device && shasum -a 256 vibest-unsigned.ipa | tee SHA256SUMS-device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: iphone-device
+          path: apps/vibest-mobile/device
+          if-no-files-found: error
+          retention-days: 14
+
+  # Expo's template signs a Release build with the debug key it brings along, which everybody has: enough to install the
+  # file on a phone, and never to be updated from a store.
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/vibest-mobile
+    env:
+      CI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: |
+          pnpm exec expo prebuild --platform android --no-install
+          sed -i 's/<application /&android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+      - run: >-
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --console=plain -q
+        working-directory: apps/vibest-mobile/android
+      - run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk out/vibest.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs out/vibest.apk
+          cd out && shasum -a 256 vibest.apk | tee SHA256SUMS-android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android
+          path: apps/vibest-mobile/out
+          if-no-files-found: error
+          retention-days: 14

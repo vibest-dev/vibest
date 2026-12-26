@@ -1,16 +1,28 @@
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
+import url from "node:url"
 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { knownMigrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
+import { SqliteFile } from "@vibest/plugin-builtins"
 import { messageOf } from "@vibest/schema/error"
 import { Effect, Layer, Predicate, Schedule } from "effect"
 import { SqlError } from "effect/sql"
 
 const sqliteLayer = (filename: string, readonly: boolean) =>
   SqliteClient.layer({ filename, readonly, disableWAL: true, ...SQL_NAMES })
+
+const leavingNoFile = (filename: string) => `${url.pathToFileURL(filename).href}?immutable=1`
+
+export const sqliteFiles = Layer.succeed(SqliteFile.Service, (file) =>
+  Layer.suspend(() => {
+    const inUse = fs.existsSync(`${file}-wal`)
+
+    return SqliteClient.layer({ filename: inUse ? file : leavingNoFile(file), readonly: true, disableWAL: true })
+  }),
+)
 
 const privateDatabase = (filename: string) =>
   Effect.tryPromise({

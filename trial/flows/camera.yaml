@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- tapOn: "Scan the code"
+- waitForAnimationToEnd
+- takeScreenshot: 02-may-it
+- tapOn:
+    text: "(?i)don.t allow"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 03-no-camera

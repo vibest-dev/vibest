@@ -352,7 +352,7 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let rows = tabs.iter().map(|tab| {
         let (project, key) = (group.key.clone(), tab.key());
         let app = app_of(store, group, store.splits().of(&key).focused());
-        let row = MenuItem::new(tab.label())
+        let row = MenuItem::new(about(store, group, tab))
             .key(format!("listed-{key}"))
             .lead(apps::tile(app, CHROME_ICON, None, k));
         MenuEntry::item(row.on_select(move |app: &mut App| {

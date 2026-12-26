@@ -51,6 +51,7 @@ const idleGrok = Effect.gen(function* () {
       return (yield* inboxStore.handedIn(id, session!.lastExecution!.id)).map(({ text, status }) => [text, status])
     }),
     waiting: Effect.map(inboxStore.undeliveredTo(id), (rows) => rows.map(({ text }) => text)),
+    recallable: Effect.map(inboxStore.recallable(id), (rows) => rows.map(({ text }) => text)),
   }
 })
 
@@ -149,7 +150,7 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
-    "a message the harness never reported still waits after another prompt was answered",
+    "a message the harness never reported still waits after another prompt was answered, and cannot be taken back: it was typed",
     Effect.gen(function* () {
       const grok = yield* idleGrok
       yield* grok.take("GONE")
@@ -163,6 +164,7 @@ describe.concurrent("a message typed into a harness", () => {
       yield* grok.ends("did NEXT")
       assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, ["GONE"])
+      assert.deepStrictEqual(yield* grok.recallable, [])
     }),
     { hooked: ["grok"] },
   )

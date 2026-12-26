@@ -175,9 +175,7 @@ the runtime owns its connections to its product.
 - Status and execution are two fields with one writer each: `status` is what the terminal last reported through OSC 7501
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
-  execution. One reading puts the two together, [`SessionLive.afterTurn`](../../packages/core/src/session/live.ts): `working` counts as `idle` once the turn of a
-  harness with `promptStartsTurn` completed, failed or was interrupted. `session.status` and the delivery of messages both read through it; the
-  stored status stays the terminal's. Executions open and close only through hooks, an interrupt and the process exit: no status report
+  execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
   `Stop` after an Esc the person pressed) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
@@ -234,9 +232,12 @@ kinds and restores the prior state when a dialog closes. Vibest writes no Pi sta
 Pi UI widget kinds describe how a prompt is drawn, not why it blocks, so vibest never maps them to permission,
 question or auth; an unknown blocked reason would omit kind, and native reports are left unchanged.
 
-The agy integration is described in [its README](../../packages/harness-agy/README.md). agy writes no OSC 7501:
-classic herdr detects its state from its screen (it finds agy by process name), and on herdr-core its status is `unknown`
-and its `execution` alone says whether it works. With the cursor on the last line, its
+The agy integration is described in [its README](../../packages/harness-agy/README.md). agy reports OSC 7501 itself
+since 1.4.0, seen with 1.6.4 on herdr-core: `working`, `done`, and `blocked` while a question or a permission is open in its
+terminal, and also after a turn that left a plan to review. Its definition's `planWaits` says from the screen that this plan
+is what waits. The person's messages are then typed with `send`'s `force`, because herdr-core otherwise refuses text
+for a blocked program; vibest forces nothing else. The screen is read right before. Classic herdr detects its state from its screen (it finds agy
+by process name). With the cursor on the last line, its
 `clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal

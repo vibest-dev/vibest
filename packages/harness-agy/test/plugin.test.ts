@@ -55,7 +55,7 @@ describe("@vibest/harness-agy", () => {
       child.stdin.end(JSON.stringify({ hookEventName: event, ...payload }, null, 2))
     })
 
-  it("only the process's first conversation reports prompt and execution-end with full headers", async () => {
+  it("the process's own conversation reports prompt and execution-end with full headers: the first one, and one that starts while it rests; a subagent's does not", async () => {
     recorded.length = 0
     respond(() => ({ status: 204 }))
 
@@ -78,6 +78,16 @@ describe("@vibest/harness-agy", () => {
     assert.deepStrictEqual(
       recorded.map((r) => r.path),
       ["/api/hook/agy/prompt", "/api/hook/agy/prompt", "/api/hook/agy/execution-end"],
+    )
+
+    await run("PreInvocation", { conversationId: "sub" })
+    assert.strictEqual(recorded.length, 3)
+    await run("SessionStart", { conversationId: "cleared" })
+    await run("SessionStart", { conversationId: "sub" })
+    await run("Stop", { conversationId: "cleared" })
+    assert.deepStrictEqual(
+      recorded.slice(3).map((r) => r.path),
+      ["/api/hook/agy/prompt", "/api/hook/agy/execution-end"],
     )
   })
 

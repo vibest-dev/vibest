@@ -3,6 +3,9 @@
 //!
 //! A step of the agent: one line with what it did and what came of it, which opens to the whole of it.
 
+use std::iter::once;
+use std::sync::Arc;
+
 use rune::{El, Icon, col, row, text};
 use rune_kit::diff::{DiffRowKind, DiffState, DiffView, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
@@ -40,8 +43,8 @@ const WORTH_SAYING: i64 = 1000;
 /// What an opened line shows.
 #[derive(Default)]
 pub struct Shown {
-    /// The part it was made of; null while that is read for the first time.
-    from: Value,
+    /// The part it was made of; None while that is read for the first time.
+    from: Option<Arc<Part>>,
     body: Body,
 }
 
@@ -62,12 +65,11 @@ enum Body {
 
 impl Shown {
     /// Takes the part as it was read; false when it is the one that is shown.
-    pub fn take(&mut self, part: &Part) -> bool {
-        let part = serde_json::to_value(part).unwrap_or_default();
-        let is_new = part != self.from;
+    pub fn take(&mut self, part: &Arc<Part>) -> bool {
+        let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.body = body_of(&part);
-            self.from = part;
+            self.body = body_of(&serde_json::to_value(&**part).unwrap_or_default());
+            self.from = Some(part.clone());
         }
         is_new
     }
@@ -87,6 +89,12 @@ fn body_of(part: &Value) -> Body {
     {
         return Body::Diff(Box::new(diff));
     }
+    // A question without its answer: what is asked.
+    let output = if output.is_empty() {
+        questions(&part["input"])
+    } else {
+        output
+    };
     let (output, earlier) = last_lines(&output, OUTPUT_LINES);
     Body::Output {
         command: part["input"]["command"].as_str().map(String::from),
@@ -99,6 +107,22 @@ fn body_of(part: &Value) -> Body {
 fn without_code<'a>(why: &'a str, exit_code: &Value) -> &'a str {
     let said = why.strip_prefix(&format!("Exit code {exit_code}"));
     said.map_or(why, |said| said.trim_start_matches('\n'))
+}
+
+/// The questions a harness was given to ask, each with its choices under it.
+fn questions(input: &Value) -> String {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let said = |value: &Value| {
+        let words = ["question", "prompt", "label"]
+            .iter()
+            .find_map(|key| value[*key].as_str());
+        words.or(value.as_str()).unwrap_or_default().to_owned()
+    };
+    let lines = list(&input["questions"]).into_iter().flat_map(|question| {
+        let choices = list(&question["options"]).into_iter();
+        once(said(&question)).chain(choices.map(move |choice| format!("• {}", said(&choice))))
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -148,6 +172,11 @@ fn words(step: &Step) -> Words<'_> {
         Kind::Web => (&icons::GLOBE, "Looked up", title, false, ""),
         Kind::Agent | Kind::Other => (&icons::WRENCH, "", title, false, ""),
     };
+    let verb = if title.is_empty() && verb.is_empty() {
+        "Used a tool"
+    } else {
+        verb
+    };
     Words {
         glyph,
         verb,
@@ -182,7 +211,13 @@ impl Drawing<'_> {
             end: self.end(step),
             opens: true,
         };
-        self.opening(strip, || self.shown(&step.part))
+        self.opening(strip, || {
+            // Next to a picture its output says nothing: "Read image file".
+            match self.files(&step.files) {
+                Some(files) => self.below(files.pt(INLINE_GAP_TIGHT)),
+                None => self.shown(&step.part),
+            }
+        })
     }
 
     /// What came of a step, at the right end of its line.
@@ -218,8 +253,11 @@ impl Drawing<'_> {
         match &shown.body {
             Body::Nothing => col(),
             Body::Words(words) => {
-                let words = markdown(self.app, self.pane, part, words, self.p.muted, self.k);
+                let words = markdown(self.app, self.pane, part, words, self.p.muted, false, self.k);
                 self.below(words)
+            }
+            Body::Output { command: None, log, .. } if log.is_empty() => {
+                self.below(text("No output").font(META).color(self.p.muted))
             }
             Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
             Body::Diff(diff) => {
@@ -321,7 +359,13 @@ fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit
 /// A command and its output, or text of another kind.
 pub fn output(name: &str, command: Option<&str>, log: &AnsiLog, earlier: usize, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let command = command.map(|command| text(command).font(SOURCE).color(p.foreground).wrap().selectable(true));
+    let command = command.map(|command| {
+        text(command)
+            .font(SOURCE)
+            .color(p.foreground)
+            .wrap_anywhere()
+            .selectable(true)
+    });
     let before = (earlier > 0).then(|| {
         let earlier = count(earlier, "earlier line", "earlier lines");
         text(format!("… {earlier}")).font(META).color(p.dim)
@@ -380,6 +424,21 @@ mod tests {
         assert_eq!(without_code("Exit code 2\n1 failed", &json!(2)), "1 failed");
         assert_eq!(without_code("Exit code 2", &json!(2)), "");
         assert_eq!(without_code("No such tool", &Value::Null), "No such tool");
+    }
+
+    #[test]
+    fn a_question_without_an_answer_shows_what_is_asked() {
+        let asked = |options: Value| {
+            let asked = json!({ "question": "Where should it show?", "options": options });
+            questions(&json!({ "questions": [asked] }))
+        };
+        let shown = "Where should it show?\n• In the cart\n• At the checkout";
+        assert_eq!(asked(json!(["In the cart", "At the checkout"])), shown);
+        assert_eq!(
+            asked(json!([{ "label": "In the cart" }, { "label": "At the checkout" }])),
+            shown
+        );
+        assert_eq!(questions(&Value::Null), "");
     }
 
     #[test]
