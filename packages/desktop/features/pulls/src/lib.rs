@@ -36,7 +36,6 @@ pub(crate) struct Pulls {
     /// The diff of the open pull request, and the text it is made of.
     diff: DiffState,
     patch: String,
-    card: card::Card,
 }
 
 pub(crate) static PULLS: Slot<Pulls> = Slot::new();
@@ -44,7 +43,6 @@ pub(crate) static PULLS: Slot<Pulls> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
         .on_poll(poll)
-        .on_poll(card::poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view);
 }

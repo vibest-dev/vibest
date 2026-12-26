@@ -4,7 +4,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type SessionRow, executionStateOf, harnessIdOf } from "../database/rows.ts"
+import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -35,8 +35,6 @@ export const showsPlan = (h: Runtime, terminal: Terminal, planWaits: NonNullable
     Effect.map(planWaits),
     Effect.orElseSucceed(() => false),
   )
-
-const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -69,12 +67,7 @@ export const make = Effect.gen(function* () {
   )
 
   const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {
-    const seen = yield* agentState(h, terminal)
-
-    const turnOver =
-      harnesses.find(harnessIdOf(session))?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
-
-    return seen === "working" && turnOver ? ("idle" as const) : seen
+    return SessionLive.afterTurn(harnesses.find(harnessIdOf(session)), session, yield* agentState(h, terminal))
   })
 
   const awaitReady = Effect.fn("Typed.awaitReady")(

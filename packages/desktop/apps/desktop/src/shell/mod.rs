@@ -63,6 +63,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             show_ask: vibest_feature_hub::show_ask,
         },
     );
+    app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(

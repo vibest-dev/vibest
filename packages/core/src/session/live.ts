@@ -3,7 +3,22 @@ import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
+import { executionStateOf, type SessionRow } from "../database/rows.ts"
+import type { HarnessDefinition } from "../plugin/domains.ts"
+import type { AgentSeen } from "../runtime/registry.ts"
+
 export * as SessionLive from "./live.ts"
+
+const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
+
+export const afterTurn = <Seen extends AgentSeen>(
+  definition: HarnessDefinition | undefined,
+  session: SessionRow,
+  seen: Seen,
+) =>
+  seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+    ? ("idle" as const)
+    : seen
 
 export interface Tracked {
   readonly blockedNotified: Ref.Ref<number | undefined>
