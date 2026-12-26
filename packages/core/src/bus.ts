@@ -10,6 +10,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { Environment } from "@vibest/schema/environment"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
+import { EventStream } from "@vibest/schema/event-stream"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import { Runtime } from "@vibest/schema/runtime"
 import { AgentStatus, Session } from "@vibest/schema/session"
@@ -125,9 +126,7 @@ export const EphemeralDefinitions = Event.inventory(
   ProjectChanged,
   HarnessChanged,
   AutomationChanged,
-  Session.Event.TranscriptChanged,
-  Session.Event.RequestChanged,
-  Session.Event.ChatChanged,
+  ...EventStream.ConversationEvents,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,

@@ -40,6 +40,8 @@ const shown = (part: T.Part) => {
       return `session ${part.data.title}`
     case "data-vibest-notice":
       return part.data.text
+    case "data-vibest-idle":
+      return part.data.outcome
   }
 }
 

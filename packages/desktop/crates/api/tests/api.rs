@@ -16,7 +16,7 @@ use hyper::{Request, Response, body::Incoming, service::service_fn};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::{net::UnixListener, runtime::Handle};
-use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, TranscriptQuery, types::*};
+use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, types::*};
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("samples.json")).unwrap()
@@ -46,16 +46,16 @@ fn decodes_recorded_answers() {
     let automations: AutomationPage = decode(answer("GET /api/automation"));
     assert_eq!(automations.data[0].name.as_str(), "PR gate");
     let _: AutomationInfo = decode(answer("POST /api/automation/aut_000000000001TestTestTestTe/pause"));
-    let transcript: SessionTranscriptAnswer = decode(answer("GET /api/experimental/session/{sessionId}/transcript"));
-    let json = serde_json::to_value(&transcript).unwrap();
-    assert_eq!(json["messages"][1]["parts"].as_array().unwrap().len(), 6);
+    let page: SessionMessagePage = decode(answer("GET /api/experimental/session/{sessionId}/message"));
+    assert_eq!(page.data[1].parts.len(), 6);
+    assert!(matches!(&page.data[0].parts[0], SessionMessagePart::DataVibestIdle(_)));
 }
 
 #[test]
 fn decodes_recorded_events() {
     let events: Vec<Event> = decode(&samples()["events"]);
     assert!(matches!(&events[0], Event::ServerConnected(e) if e.data.stream == "s1"));
-    assert!(matches!(&events[1], Event::SessionTranscriptChanged(_)));
+    assert!(matches!(&events[1], Event::SessionMessageUpdated(_)));
     assert!(matches!(&events[2], Event::IssueUpdated(e) if e.data.issue.title.as_str() == "Live state"));
     assert!(matches!(&events[3], Event::SessionUpdated(_)));
     assert!(matches!(&events[4], Event::SessionExecutionCompleted(_)));
@@ -159,14 +159,14 @@ async fn sends_protocol_and_target_headers_and_reads_every_page_of_a_listing() {
 }
 
 #[tokio::test]
-async fn posts_json_and_reads_transcript_pages() {
+async fn posts_json_and_reads_pages_of_the_conversation() {
     let (client, seen) = fake(|method, path| match (method, path) {
         ("POST", "/api/session/ses_000000000001TestTestTestTe/send") => {
             (200, "application/json", answer("POST /api/session/{sessionId}/send"))
         }
-        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript?after=a1") => {
-            let mut page = samples()["answers"]["GET /api/experimental/session/{sessionId}/transcript"].clone();
-            let parts = page["messages"][1]["parts"].as_array_mut().unwrap();
+        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/message?cursor=newer%3Aa1") => {
+            let mut page = samples()["answers"]["GET /api/experimental/session/{sessionId}/message"].clone();
+            let parts = page["data"][1]["parts"].as_array_mut().unwrap();
             parts.push(serde_json::json!({ "type": "invented", "x": 1 }));
             parts.push(serde_json::json!({ "type": "text", "text": "newer", "invented": 1 }));
             (200, "application/json", page.to_string())
@@ -180,14 +180,13 @@ async fn posts_json_and_reads_transcript_pages() {
         serde_json::from_value(serde_json::json!({ "text": "你好", "delivery": "steer" })).unwrap();
     let ack = client.session_send(&Target::default(), session, &input).await.unwrap();
     assert_eq!(ack.session_id.as_str(), session);
-    let transcript = client
-        .session_transcript(&Target::default(), session, &TranscriptQuery::After("a1".into()))
+    let page = client
+        .session_message_list(&Target::default(), session, Some("newer:a1"))
         .await
         .unwrap();
-    let json = serde_json::to_value(&transcript).unwrap();
-    let parts = json["messages"][1]["parts"].as_array().unwrap();
+    let parts = &page.data[1].parts;
     assert_eq!(parts.len(), 7);
-    assert_eq!(parts[6]["text"], "newer");
+    assert!(matches!(&parts[6], SessionMessagePart::Text(part) if part.text == "newer"));
     client.automation_remove(&Target::default(), "aut_1").await.unwrap();
 
     let seen = seen.lock().unwrap();
@@ -195,9 +194,59 @@ async fn posts_json_and_reads_transcript_pages() {
     assert_eq!(seen[0].headers["content-type"], "application/json");
     assert_eq!(
         seen[1].uri,
-        format!("/api/experimental/session/{session}/transcript?after=a1")
+        format!("/api/experimental/session/{session}/message?cursor=newer%3Aa1")
     );
     assert_eq!(seen[2].method, "DELETE");
+}
+
+#[tokio::test]
+async fn answers_what_the_agent_asks_and_changes_what_waits() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("GET", "/api/experimental/session/ses_1/permission") => {
+            let asked = serde_json::json!({
+                "id": "req_1", "action": "command", "title": "Run make", "detail": "make", "facts": [], "always": null,
+            });
+            let page = serde_json::json!({ "data": [asked], "cursor": {} });
+            (200, "application/json", page.to_string())
+        }
+        ("DELETE", "/api/experimental/session/ses_1/inbox/3") => {
+            let file = serde_json::json!({ "name": "a.txt", "mediaType": "text/plain", "size": 2, "content": "SGk=" });
+            let item = serde_json::json!({
+                "id": 3, "type": "user", "payload": { "text": "Go on", "files": [file] }, "delivery": "queue",
+                "sender": { "type": "user" }, "time": { "created": 1 },
+            });
+            (200, "application/json", serde_json::json!({ "data": item }).to_string())
+        }
+        ("GET", "/api/experimental/session/ses_1/context/usage") => {
+            (200, "application/json", r#"{"data":null}"#.into())
+        }
+        ("POST" | "DELETE", _) => (204, "text/plain", String::new()),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let target = Target::default();
+    let asked = client.session_permission_list(&target, "ses_1").await.unwrap();
+    assert_eq!(asked[0].id, "req_1");
+    let reply = decode(&serde_json::json!({ "decision": "reject", "message": "Use ninja" }));
+    client
+        .session_permission_reply(&target, "ses_1", "req_1", &reply)
+        .await
+        .unwrap();
+    client
+        .session_form_cancel(&target, "ses_1", "req_2", Some("Not now"))
+        .await
+        .unwrap();
+    let taken = client.session_inbox_cancel(&target, "ses_1", 3).await.unwrap();
+    assert_eq!(taken.payload.text, "Go on");
+    assert_eq!(taken.payload.files[0].content, "SGk=");
+    assert!(client.session_context_usage(&target, "ses_1").await.unwrap().is_none());
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[1].uri, "/api/experimental/session/ses_1/permission/req_1/reply");
+    assert_eq!(
+        seen[2].uri,
+        "/api/experimental/session/ses_1/form/req_2?message=Not%20now"
+    );
 }
 
 #[tokio::test]

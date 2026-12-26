@@ -112,7 +112,7 @@ describe.concurrent("a plan that waits after its turn", () => {
         type: "question",
         questions: [{ question: QUESTION, header: "Plan", options: [], multiple: false }],
       })
-      yield* requests.reply(id, request.requestId, { type: "choices", choices: [["go ahead"]] })
+      yield* requests.fill(id, request.requestId, { q0: "go ahead" })
       const [answer] = yield* until(typed, (all) => all.length > 0)
       assert.include(answer!.text, "go ahead")
       assert.isTrue(answer!.force)

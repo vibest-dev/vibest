@@ -29,7 +29,7 @@ const RECORD_POLL = Schedule.spaced("100 millis")
 
 const RECORD_WAIT = "2 seconds"
 
-const lastText = (messages: T.Page["messages"]) =>
+const lastText = (messages: ReadonlyArray<T.Message>) =>
   messages
     .filter((message) => message.role === "assistant")
     .flatMap((message) => message.parts)

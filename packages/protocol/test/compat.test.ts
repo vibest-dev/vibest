@@ -128,8 +128,8 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     const transcript = (...tags: ReadonlyArray<string>) =>
       contract({
         access: "remote",
-        output: object({ parts: { type: "array", items: { $ref: "#/components/schemas/SessionTranscriptPart" } } }),
-        components: { SessionTranscriptPart: tagged(...tags) },
+        output: object({ parts: { type: "array", items: { $ref: "#/components/schemas/SessionMessagePart" } } }),
+        components: { SessionMessagePart: tagged(...tags) },
       })
 
     for (const [old, next, where] of [

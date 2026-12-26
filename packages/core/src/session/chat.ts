@@ -1,8 +1,10 @@
 import { Chat } from "@vibest/schema/chat"
+import { Command } from "@vibest/schema/command"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { Session, type SessionNotFound } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Equal, Layer, Schema } from "effect"
 
 import { Bus } from "../bus.ts"
 import { harnessIdOf, type SessionRow } from "../database/rows.ts"
@@ -19,6 +21,8 @@ export * as SessionChat from "./chat.ts"
 export interface Interface {
   readonly report: (id: Session.Id, process: number | undefined, report: Chat.Report) => Effect.Effect<void>
   readonly read: (id: Session.Id) => Effect.Effect<Chat.Info, SessionNotFound>
+  readonly usage: (id: Session.Id) => Effect.Effect<SessionModel.ContextUsage | null, SessionNotFound>
+  readonly commands: (id: Session.Id) => Effect.Effect<ReadonlyArray<Command.Info>, SessionNotFound>
   readonly control: (
     id: Session.Id,
     control: Chat.Control,
@@ -32,6 +36,14 @@ const Known = Schema.Struct({ process: Schema.Number, facts: Chat.Facts, control
 type Known = typeof Known.Type
 
 const same = Schema.toEquivalence(Known)
+
+const usageOf = ({ context }: Chat.Facts): SessionModel.ContextUsage | null =>
+  context === null || context.tokens === null ? null : { window: { measured: context.tokens, limit: context.window } }
+
+const commandsOf = ({ commands, terminalCommands }: Chat.Facts): ReadonlyArray<Command.Info> => [
+  ...commands.map((command) => ({ ...command, terminal: false })),
+  ...terminalCommands.map((name) => ({ name, description: "", terminal: true })),
+]
 
 const STOPPED = { status: "failed", text: "The agent stopped before it was done" } as const
 
@@ -57,6 +69,23 @@ export const layer = Layer.effect(
     const listed = (session: SessionRow) =>
       Effect.map(harness.models(harnessIdOf(session), session.process?.provider ?? null), ({ models }) => models)
 
+    const tell = Effect.fnUntraced(function* (sessionId: Session.Id, before: Chat.Facts | undefined, now: Chat.Facts) {
+      const { model, effort } = now
+
+      if (model !== null && !Equal.equals([before?.model, before?.effort], [model, effort]))
+        yield* bus.publish(Session.Event.ModelSelected, {
+          sessionId,
+          model: { providerId: model.provider, id: model.model, variant: effort },
+        })
+      const usage = usageOf(now)
+
+      if (!Equal.equals(before === undefined ? null : usageOf(before), usage))
+        yield* bus.publish(Session.Event.UsageUpdated, { sessionId, usage })
+
+      if (!Equal.equals(before === undefined ? [] : commandsOf(before), commandsOf(now)))
+        yield* bus.publish(Command.Event.Updated, { sessionId })
+    })
+
     const keep = (id: Session.Id, next: Known) =>
       Effect.suspend(() => {
         const before = reported.get(id)
@@ -64,7 +93,7 @@ export const layer = Layer.effect(
         if (before !== undefined && same(before, next)) return Effect.void
         reported.set(id, next)
 
-        return bus.publish(Session.Event.ChatChanged, { sessionId: id })
+        return tell(id, before?.facts, next.facts)
       })
 
     const ended = (known: Known, outcome: Chat.Outcome) =>
@@ -143,6 +172,12 @@ export const layer = Layer.effect(
         else if (known !== undefined) yield* keep(id, { ...known, controls: ended(known, report.outcome) })
       }),
       read: Effect.fn("SessionChat.read")((id) => Effect.flatMap(requireSession(sessionStore, id), chatOf)),
+      usage: Effect.fn("SessionChat.usage")((id) =>
+        Effect.map(Effect.flatMap(requireSession(sessionStore, id), chatOf), usageOf),
+      ),
+      commands: Effect.fn("SessionChat.commands")((id) =>
+        Effect.map(Effect.flatMap(requireSession(sessionStore, id), chatOf), commandsOf),
+      ),
       control: Effect.fn("SessionChat.control")(function* (id, control) {
         const session = yield* requireSession(sessionStore, id)
         const offered = yield* offers(session, control)

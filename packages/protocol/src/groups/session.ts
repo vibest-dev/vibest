@@ -1,5 +1,5 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { Chat } from "@vibest/schema/chat"
+import { Command } from "@vibest/schema/command"
 import { Entry } from "@vibest/schema/entry"
 import {
   Environment,
@@ -12,12 +12,14 @@ import {
   EnvironmentNotFound,
 } from "@vibest/schema/environment"
 import { Event } from "@vibest/schema/event"
+import { Form } from "@vibest/schema/form"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionPrefix } from "@vibest/schema/id"
+import { InboxItem } from "@vibest/schema/inbox-item"
 import { Issue } from "@vibest/schema/issue"
+import { Permission } from "@vibest/schema/permission"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { Request } from "@vibest/schema/request"
 import {
   ExecutionAllocationFailed,
   RequestConflict,
@@ -37,6 +39,7 @@ import {
   AgentNotFound,
   Session,
 } from "@vibest/schema/session"
+import { SessionModel } from "@vibest/schema/session-model"
 import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -439,93 +442,142 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.requestList", "/api/experimental/session/:sessionId/request", {
+  HttpApiEndpoint.get("experimental.session.message.list", "/api/experimental/session/:sessionId/message", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Page("SessionRequests", Request.Info),
+    query: Schema.Struct({
+      limit: PageQuery.limit,
+      cursor: Schema.optional(Schema.String).annotateKey({
+        description: "The cursor.next of a page for older messages, or its cursor.previous for newer ones",
+      }),
+    }),
+    success: Transcript.MessagePage,
+    error: [Forbidden, SessionNotFound, InvalidCursor, ...LINE_ERRORS],
+  }).pipe(
+    described("List a session's messages", "user", {
+      description:
+        "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated on event.subscribe says so: it answers what was written since, and a message that has grown again under its id. When the harness started a new record the cursor is an InvalidCursor: list again without one. Reasoning, steps and files come without their content; experimental.session.message.get answers it.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.message.get", "/api/experimental/session/:sessionId/message/:messageId", {
+    params: Schema.Struct({ sessionId: sessionParam, messageId: Schema.String }),
+    success: Transcript.MessageAnswer,
+    error: [Forbidden, SessionNotFound, Transcript.MessageNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Get one message of a session", "user", {
+      description: "With the content of its files, to-do lists, plans and questions, which a list leaves out.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.inbox.list", "/api/experimental/session/:sessionId/inbox", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionInboxPage", InboxItem.Info),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
-    described("List what a session's harness asks the person", "user", {
+    described("List the messages that wait for a session", "user", {
       description:
-        "Open permission requests, questions and plans to approve, the oldest first, with the harness's own choices. session.request.changed on event.subscribe says when to read again. The harness's terminal shows the same, and the first answer counts.",
+        "From the user, other agents and vibest, the oldest first, and those that could not be delivered, with why. The session.inbox events on event.subscribe say when to read again.",
+    }),
+  ),
+  HttpApiEndpoint.patch("experimental.session.inbox.update", "/api/experimental/session/:sessionId/inbox/:inboxId", {
+    params: Schema.Struct({ sessionId: sessionParam, inboxId: IntFromQuery }),
+    payload: InboxItem.UpdateInput,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, InboxItem.InboxItemNotWaiting, ...LINE_ERRORS],
+  }).pipe(described("Change when a waiting message is delivered", "user")),
+  HttpApiEndpoint.delete("experimental.session.inbox.cancel", "/api/experimental/session/:sessionId/inbox/:inboxId", {
+    params: Schema.Struct({ sessionId: sessionParam, inboxId: IntFromQuery }),
+    success: InboxItem.CancelledAnswer,
+    error: [Forbidden, SessionNotFound, InboxItem.InboxItemNotWaiting, ...LINE_ERRORS],
+  }).pipe(
+    described("Take a waiting message out of a session's inbox", "user", {
+      description: "Answers it with the content of its files, to change it and send it again.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.permission.list", "/api/experimental/session/:sessionId/permission", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionPermissionPage", Permission.Info),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("List the permissions a session asks for", "user", {
+      description:
+        "The open ones, the oldest first. permission.asked and permission.replied on event.subscribe tell of each. The harness's terminal asks the same, and the first answer counts.",
     }),
   ),
   HttpApiEndpoint.post(
-    "experimental.session.requestReply",
-    "/api/experimental/session/:sessionId/request/:requestId/reply",
+    "experimental.session.permission.reply",
+    "/api/experimental/session/:sessionId/permission/:requestId/reply",
     {
       params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
-      payload: Request.Answer,
+      payload: Permission.Reply,
       success: HttpApiSchema.NoContent,
-      error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
+      error: [Forbidden, SessionNotFound, Permission.PermissionNotFound, ...LINE_ERRORS],
     },
   ).pipe(
-    described("Answer what a session's harness asks the person", "user", {
-      description: "Gives the person's answer to the harness, which applies its own rules to it.",
+    described("Answer a permission a session asks for", "user", {
+      description: "Gives the user's answer to the harness, which applies its own rules to it.",
     }),
   ),
-  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/message/:messageId", {
-    params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
-    success: Session.TakenBack,
-    error: [Forbidden, SessionNotFound, Session.MessageNotWaiting, ...LINE_ERRORS],
-  }).pipe(
-    described("Take back a message that waits for a session", "user", {
-      description:
-        "Only a message the person sent, while the transcript shows it in waiting with a delivery. Answers its text and files, in the form session.send takes: change it and send it again, or send it now with delivery steer.",
-    }),
-  ),
-  HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {
+  HttpApiEndpoint.get("experimental.session.form.list", "/api/experimental/session/:sessionId/form", {
     params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionFormPage", Form.Info),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("List the forms a session asks the user to fill in", "user", {
+      description:
+        "Its open questions and plans to approve, the oldest first. form.created, form.replied and form.cancelled on event.subscribe tell of each. The harness's terminal asks the same, and the first answer counts.",
+    }),
+  ),
+  HttpApiEndpoint.post("experimental.session.form.reply", "/api/experimental/session/:sessionId/form/:formId/reply", {
+    params: Schema.Struct({ sessionId: sessionParam, formId: Schema.String }),
+    payload: Form.Reply,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, Form.FormNotFound, Form.InvalidFormAnswer, ...LINE_ERRORS],
+  }).pipe(described("Answer a form of a session", "user")),
+  HttpApiEndpoint.delete("experimental.session.form.cancel", "/api/experimental/session/:sessionId/form/:formId", {
+    params: Schema.Struct({ sessionId: sessionParam, formId: Schema.String }),
     query: Schema.Struct({
-      before: Schema.optional(Schema.String).annotateKey({
-        description: "Older messages: the cursor.before of a page",
+      message: Schema.optional(Schema.String).annotateKey({
+        description: "What the agent should do instead. Without it the agent stops, as in its terminal",
       }),
-      after: Schema.optional(Schema.String).annotateKey({
-        description:
-          "Messages written since a page, its last turn again included, or none when nothing was written: the cursor.after of that page",
-      }),
-      part: Schema.optional(Schema.String).annotateKey({
-        description:
-          "Answer one part's content instead of a page, by its ref: a file, or the step of a to-do list, a plan or a question",
-      }),
-      limit: PageQuery.limit,
     }),
-    success: Transcript.Answer,
-    error: [Forbidden, SessionNotFound, InvalidCursor, Transcript.PartNotFound, ...LINE_ERRORS],
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, Form.FormNotFound, ...LINE_ERRORS],
+  }).pipe(described("Decline a form of a session", "user")),
+  HttpApiEndpoint.post("experimental.session.switchModel", "/api/experimental/session/:sessionId/model", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    payload: SessionModel.SwitchInput,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, SessionModel.ModelNotSwitched, ...LINE_ERRORS],
   }).pipe(
-    described("Read the session transcript", "user", {
+    described("Switch a running session's model and effort", "user", {
       description:
-        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Reasoning and steps come without their content, and a page without that of files; part answers the content of a file, a to-do list, a plan or a question. session.transcript.changed on event.subscribe says when to read with after.",
+        "Answers once the harness has switched. harness.models lists the models and their variants; switchModel of harness.get says whether the harness can, and whether new sessions get the model too.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.chat", "/api/experimental/session/:sessionId/chat", {
+  HttpApiEndpoint.post("experimental.session.command", "/api/experimental/session/:sessionId/command", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Chat.Info,
+    payload: Command.Input,
+    success: HttpApiSchema.NoContent,
+    error: [
+      Forbidden,
+      SessionNotFound,
+      Command.CommandNotFound,
+      Command.CommandNeedsTerminal,
+      Session.FilesTooLarge,
+      ...LINE_ERRORS,
+    ],
+  }).pipe(
+    described("Run a command or skill of a session's harness", "user", {
+      description:
+        "It waits in the inbox like a message, and what it does shows in the conversation. experimental.command.list lists the commands.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.contextUsage", "/api/experimental/session/:sessionId/context/usage", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: SessionModel.ContextUsageAnswer,
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
-    described("Get a session's model, effort, context and commands", "user", {
-      description:
-        "What the running harness reports: the model and effort in use, how full the context is, the commands and skills that can be finished in the chat, and what became of the changes asked of it. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
-    }),
-  ),
-  HttpApiEndpoint.post("experimental.session.control", "/api/experimental/session/:sessionId/chat", {
-    params: Schema.Struct({ sessionId: sessionParam }),
-    payload: Chat.Control,
-    success: Chat.Asked,
-    error: [Forbidden, SessionNotFound, Chat.ControlNotOffered, ...LINE_ERRORS],
-  }).pipe(
-    described("Change a running session's model or effort, or run a command of its harness", "user", {
-      description:
-        "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
-    }),
-  ),
-  HttpApiEndpoint.get("experimental.session.live", "/api/experimental/session/:sessionId/transcript/live", {
-    params: Schema.Struct({ sessionId: sessionParam }),
-    success: HttpApiSchema.StreamSse({ data: Transcript.Live, keepAlive: "15 seconds" }),
-    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
-  }).pipe(
-    described("Follow what a session's agent writes now", "user", {
-      description:
-        "A stream of the text the agent is writing and the transcript does not have yet; a reasoning part has no text and only says that it thinks. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
+    described("Get how full a session's context is", "user", {
+      description: "session.usage.updated on event.subscribe brings each new measure.",
     }),
   ),
 )

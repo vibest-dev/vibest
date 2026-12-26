@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 
-import { GuidedError } from "./error.ts"
 import { ToolKind } from "./transcript.ts"
 
 export * as Request from "./request.ts"
@@ -87,14 +86,3 @@ export const Answer = Schema.Union([
 ]).annotate({ identifier: "SessionRequestAnswer" })
 
 export type Answer = typeof Answer.Type
-
-export class RequestNotOpen extends GuidedError<RequestNotOpen>()(
-  "RequestNotOpen",
-  { sessionId: Schema.String, requestId: Schema.String },
-  409,
-  (e) => ({
-    message: `request ${e.requestId} of ${e.sessionId} is not open, or does not offer this answer`,
-    action: "Read the session's requests again; nothing was answered.",
-    actionBy: "user",
-  }),
-) {}

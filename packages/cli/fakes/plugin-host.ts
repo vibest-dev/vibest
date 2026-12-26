@@ -30,7 +30,8 @@ export const memoryPluginHost = Layer.mergeAll(
     send: () => noSessions,
     admit: () => noSessions,
     relay: () => noSessions,
-    takeBack: () => noSessions,
+    waiting: () => noSessions,
+    cancel: () => noSessions,
   }),
   Layer.succeed(Archive.Service, {
     archive: () => noSessions,

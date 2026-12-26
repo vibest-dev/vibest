@@ -17,7 +17,6 @@ import { SessionRequests } from "@vibest/core/session/requests"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
-import { SessionWriting } from "@vibest/core/session/writing"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -43,6 +42,7 @@ import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
+import { byId, PERSONS_CHAT, PersonSession } from "./person-session.ts"
 import { Routing } from "./remote.ts"
 
 const LOOKED = {
@@ -56,12 +56,7 @@ const PERSONS_ANSWER = {
 } as const
 
 const PERSONS_MESSAGES = {
-  why: "changes what the person sent, so only the user may call it",
-  actionBy: "user",
-} as const
-
-const PERSONS_CHAT = {
-  why: "shows and changes how the person's agent runs, so only the user may call it",
+  why: "shows and changes what waits for the person's agent, so only the user may call it",
   actionBy: "user",
 } as const
 
@@ -69,6 +64,8 @@ const PERSONS_FILES = {
   why: "takes files only from the person: name the paths in the text",
   actionBy: "caller",
 } as const
+
+const notBuilt = Effect.die(new Error("not built yet"))
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
@@ -123,21 +120,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
     const requests = yield* SessionRequests.Service
-    const writing = yield* SessionWriting.Service
     const sends = yield* Sends.Service
     const chat = yield* SessionChat.Service
 
-    const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
-      scope === undefined || scope.session !== undefined ? scope : { remote: scope.remote, project: "" }
-
-    const personSession = (method: MethodOf<"user">, input: string, why?: Parameters<typeof userOnly>[1]) =>
-      userOnly(method, why).pipe(
-        Effect.andThen(reach(method)),
-        Effect.flatMap(({ scope }) => sessionStore.resolveSession(input, byId(scope))),
-        Effect.catchTag("AmbiguousSession", (e) =>
-          Effect.fail(new SessionNotFound({ sessionId: input, message: e.message })),
-        ),
-      )
+    const { find: personSession } = yield* PersonSession.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -595,40 +581,66 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("experimental.session.requestList", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.requestList", id, PERSONS_ANSWER).pipe(
-          Effect.flatMap(requests.list),
-          Effect.map((data) => ({ data, cursor: {} })),
+      .handle("experimental.session.message.list", ({ params: { sessionId: id }, query: { limit, cursor } }) =>
+        personSession("experimental.session.message.list", id).pipe(
+          Effect.flatMap((resolved) => transcript.list(resolved, { limit: limit ?? DEFAULT_LIMIT, cursor })),
         ),
       )
-      .handle("experimental.session.requestReply", ({ params: { sessionId: id, requestId }, payload }) =>
-        personSession("experimental.session.requestReply", id, PERSONS_ANSWER).pipe(
-          Effect.flatMap((resolved) => requests.reply(resolved, requestId, payload)),
+      .handle("experimental.session.message.get", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.message.get", id).pipe(Effect.andThen(notBuilt)),
+      )
+      .handle("experimental.session.inbox.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.inbox.list", id, PERSONS_MESSAGES).pipe(
+          Effect.flatMap(sends.waiting),
+          Effect.map((data) => pageReply({ data })),
         ),
       )
-      .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
-        personSession("experimental.session.takeBack", id, PERSONS_MESSAGES).pipe(
-          Effect.flatMap((resolved) => sends.takeBack(resolved, messageId)),
+      .handle("experimental.session.inbox.update", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.inbox.update", id, PERSONS_MESSAGES).pipe(Effect.andThen(notBuilt)),
+      )
+      .handle("experimental.session.inbox.cancel", ({ params: { sessionId: id, inboxId } }) =>
+        personSession("experimental.session.inbox.cancel", id, PERSONS_MESSAGES).pipe(
+          Effect.flatMap((resolved) => sends.cancel(resolved, inboxId)),
+          Effect.map((data) => ({ data })),
         ),
       )
-      .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
-        Effect.gen(function* () {
-          const resolved = yield* personSession("experimental.session.transcript", id)
-
-          return query.part === undefined
-            ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
-            : yield* transcript.part(resolved, query.part)
-        }),
+      .handle("experimental.session.permission.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.permission.list", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.permissions),
+          Effect.map((data) => pageReply({ data })),
+        ),
       )
-      .handle("experimental.session.live", ({ params: { sessionId: id } }) =>
-        Effect.map(personSession("experimental.session.live", id), writing.watch),
+      .handle("experimental.session.permission.reply", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.permission.reply", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.decide(resolved, requestId, payload)),
+        ),
       )
-      .handle("experimental.session.chat", ({ params: { sessionId: id } }) =>
-        Effect.flatMap(personSession("experimental.session.chat", id, PERSONS_CHAT), chat.read),
+      .handle("experimental.session.form.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.form.list", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.forms),
+          Effect.map((data) => pageReply({ data })),
+        ),
       )
-      .handle("experimental.session.control", ({ params: { sessionId: id }, payload }) =>
-        Effect.flatMap(personSession("experimental.session.control", id, PERSONS_CHAT), (resolved) =>
-          chat.control(resolved, payload),
+      .handle("experimental.session.form.reply", ({ params: { sessionId: id, formId }, payload: { answer } }) =>
+        personSession("experimental.session.form.reply", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.fill(resolved, formId, answer)),
+        ),
+      )
+      .handle("experimental.session.form.cancel", ({ params: { sessionId: id, formId }, query: { message } }) =>
+        personSession("experimental.session.form.cancel", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.cancel(resolved, formId, message)),
+        ),
+      )
+      .handle("experimental.session.switchModel", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.switchModel", id, PERSONS_CHAT).pipe(Effect.andThen(notBuilt)),
+      )
+      .handle("experimental.session.command", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.command", id, PERSONS_CHAT).pipe(Effect.andThen(notBuilt)),
+      )
+      .handle("experimental.session.contextUsage", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.contextUsage", id, PERSONS_CHAT).pipe(
+          Effect.flatMap(chat.usage),
+          Effect.map((data) => ({ data })),
         ),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>

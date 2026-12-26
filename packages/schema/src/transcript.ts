@@ -3,7 +3,7 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
 import { isJsonObject } from "./json.ts"
-import { Delivery, InboxActor } from "./session.ts"
+import { InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -80,9 +80,26 @@ export const FilePart = Schema.Struct({
   type: Schema.Literal("file"),
   mediaType: Schema.String,
   filename: Schema.optionalKey(Schema.String),
-  url: Schema.String.annotate({ description: "A data: URL; empty on a page, its part answers it" }),
+  url: Schema.String.annotate({
+    description: "A data: URL; empty in a list, experimental.session.message.get answers the message with it",
+  }),
   providerMetadata: Schema.Struct({ vibest: Ref }),
 })
+
+export const Idle = Schema.Struct({
+  outcome: ExecutionOutcome,
+  error: Schema.optionalKey(Schema.Struct({ message: Schema.String })).annotate({
+    description: "Why the turn failed, as the harness said it",
+  }),
+  allocatedAt: Schema.Int,
+  endedAt: Schema.NullOr(Schema.Int).annotate({ description: "Null when vibest did not see the end" }),
+  files: Schema.Array(FileCounts).annotate({ description: "What the turn's edit steps changed" }),
+  commands: Schema.Struct({ total: Schema.Int, failed: Schema.Int }),
+}).annotate({ identifier: "SessionIdle" })
+
+export type Idle = typeof Idle.Type
+
+export const IdlePart = Schema.Struct({ type: Schema.Literal("data-vibest-idle"), data: Idle })
 
 export const Part = Schema.Union([
   TextPart,
@@ -92,27 +109,21 @@ export const Part = Schema.Union([
   LaunchPart,
   NoticePart,
   FilePart,
-]).annotate({ identifier: "SessionTranscriptPart" })
+  IdlePart,
+]).annotate({ identifier: "SessionMessagePart" })
 
 export type Part = typeof Part.Type
 
-export const InboxMessage = Schema.Struct({
-  messageId: Schema.Int.annotate({ description: "Its number, as in the session.inbox events" }),
+export const Delivered = Schema.Struct({
+  messageId: Schema.Int.annotate({ description: "Its number in the inbox, as in the session.inbox events" }),
   text: Schema.String,
-  sender: Schema.optionalKey(InboxActor.annotate({ identifier: "SessionTranscriptActor" })).annotate({
-    description: "Who sent it; absent for the person",
-  }),
+  sender: Schema.optionalKey(InboxActor).annotate({ description: "Who sent it; absent for the person" }),
   files: Schema.optionalKey(Schema.Array(FilePart)).annotate({
-    description: "The files the person sent with it, by name: the content is empty here, part answers it",
+    description: "The files the person sent with it: a list has their names only",
   }),
-  delivery: Schema.optionalKey(Delivery).annotate({
-    description:
-      "Only while the person can take it back (experimental.session.takeBack), also when it failed: queue waits for the end of the turn, steer for the next step",
-  }),
-  failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
-}).annotate({ identifier: "SessionInboxMessage" })
+}).annotate({ identifier: "SessionDeliveredMessage" })
 
-export type InboxMessage = typeof InboxMessage.Type
+export type Delivered = typeof Delivered.Type
 
 export const Metadata = Schema.Struct({
   harness: Schema.String,
@@ -120,7 +131,7 @@ export const Metadata = Schema.Struct({
   executionId: Schema.optionalKey(Schema.Int).annotate({
     description: "The turn the message belongs to; absent when vibest did not see it",
   }),
-  delivered: Schema.optionalKey(Schema.Array(InboxMessage)).annotate({
+  delivered: Schema.optionalKey(Schema.Array(Delivered)).annotate({
     description:
       "The messages vibest gave the harness here, whole and without its envelope: a client shows these in place of the text part",
   }),
@@ -132,44 +143,37 @@ export type DataParts = {
   readonly "vibest-edit": typeof Edit.Type
   readonly "vibest-session": Launch
   readonly "vibest-notice": typeof Notice.Type
+  readonly "vibest-idle": Idle
 }
 
 export const Message = Schema.Struct({
   id: Schema.String,
-  role: Schema.Literals(["user", "assistant"]),
+  role: Schema.Literals(["user", "assistant", "system"]).annotate({
+    description: "system: a turn ended here; its one part is data-vibest-idle",
+  }),
   metadata: Metadata,
   parts: Schema.mutable(Schema.Array(Part)),
 }).annotate({ identifier: "VibestUIMessage" })
 
 export type Message = typeof Message.Type
 
-export const Turn = Schema.Struct({
-  executionId: Schema.Int,
-  allocatedAt: Schema.Int,
-  endedAt: Schema.NullOr(Schema.Int),
-  outcome: Schema.NullOr(ExecutionOutcome),
-  failure: Schema.NullOr(Schema.String).annotate({ description: "Why the turn failed, as the harness said it" }),
-  files: Schema.Array(FileCounts).annotate({ description: "What the turn's edit steps changed" }),
-  commands: Schema.Struct({ total: Schema.Int, failed: Schema.Int }),
-}).annotate({ identifier: "SessionTranscriptTurn" })
-
-export type Turn = typeof Turn.Type
-
-export const Page = Schema.Struct({
-  messages: Schema.Array(Message),
-  turns: Schema.optionalKey(Schema.Array(Turn)).annotate({ description: "One for each executionId on the page" }),
-  waiting: Schema.optionalKey(Schema.Array(InboxMessage)).annotate({
-    description:
-      "Messages that are not in the conversation yet, in their order; one that failed stays until the harness takes another. Not on older pages",
-  }),
+export const MessagePage = Schema.Struct({
+  data: Schema.Array(Message).annotate({ description: "The newest first" }),
   cursor: Schema.Struct({
-    before: Schema.NullOr(Schema.String),
-    after: Schema.NullOr(Schema.String),
-  }),
-  replaced: Schema.Boolean,
-}).annotate({ identifier: "SessionTranscript" })
+    previous: Schema.optional(Schema.String).annotateKey({
+      description: "Newer messages: a client keeps it and reads with it what was written since. Not on an older page",
+    }),
+    next: Schema.optional(Schema.String).annotateKey({
+      description: "Older messages; absent when there are none",
+    }),
+  }).annotate({ identifier: "SessionMessageCursor" }),
+}).annotate({ identifier: "SessionMessagePage" })
 
-export type Page = typeof Page.Type
+export type MessagePage = typeof MessagePage.Type
+
+export const MessageAnswer = Schema.Struct({ data: Message }).annotate({ identifier: "SessionMessageAnswer" })
+
+export type MessageAnswer = typeof MessageAnswer.Type
 
 const isPart = Schema.is(Part)
 
@@ -183,9 +187,11 @@ const KnownParts = Schema.Array(Schema.Unknown).pipe(
   ),
 )
 
-export const KnownPage = Page.mapFields(
-  Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
-)
+const KnownMessage = Message.mapFields(Struct.assign({ parts: KnownParts }))
+
+export const KnownPage = MessagePage.mapFields(Struct.assign({ data: Schema.Array(KnownMessage) }))
+
+export const KnownAnswer = MessageAnswer.mapFields(Struct.assign({ data: KnownMessage }))
 
 export const Live = Schema.Struct({
   parts: Schema.Array(Schema.Struct({ type: Schema.Literals(["text", "reasoning"]), text: Schema.String })),
@@ -193,19 +199,13 @@ export const Live = Schema.Struct({
 
 export type Live = typeof Live.Type
 
-export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
-
-export type PartContent = typeof PartContent.Type
-
-export const Answer = Schema.Union([Page, PartContent]).annotate({ identifier: "SessionTranscriptAnswer" })
-
-export class PartNotFound extends GuidedError<PartNotFound>()(
-  "TranscriptPartNotFound",
-  { part: Schema.String },
+export class MessageNotFound extends GuidedError<MessageNotFound>()(
+  "MessageNotFound",
+  { sessionId: Schema.String, messageId: Schema.String },
   404,
   (e) => ({
-    message: `no part ${e.part} in this session's transcript`,
-    action: "Read the transcript again and expand a part it lists; nothing was read.",
+    message: `no message ${e.messageId} in the conversation of ${e.sessionId}`,
+    action: "List the session's messages again and use an id of that list; nothing was read.",
   }),
 ) {}
 

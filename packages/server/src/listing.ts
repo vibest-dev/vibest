@@ -12,7 +12,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { type SessionSelection, SessionStore } from "@vibest/core/session/store"
 import { Automation } from "@vibest/schema/automation"
-import type { EventStream } from "@vibest/schema/event-stream"
+import { EventStream } from "@vibest/schema/event-stream"
 import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import type { Session as SessionSchema } from "@vibest/schema/session"
@@ -199,13 +199,11 @@ const make = Effect.gen(function* () {
         else if (event.type === "session.git.changed") gitIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
-        else if (event.type === "session.transcript.changed")
-          passed.push(change({ type: event.type, data: event.data }))
-        else if (event.type === "session.request.changed") {
-          sessionIds.add(event.data.sessionId)
-          passed.push(change({ type: event.type, data: event.data }))
-        } else if (event.type === "session.chat.changed") passed.push(change({ type: event.type, data: event.data }))
-        else if (event.type === "runtime.changed") {
+        else if (EventStream.isConversation(event)) {
+          if (event.type.startsWith("permission.") || event.type.startsWith("form."))
+            sessionIds.add(event.data.sessionId)
+          passed.push(event)
+        } else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))
 
@@ -230,7 +228,7 @@ const make = Effect.gen(function* () {
 
       for (const row of rows)
         if (row.type === "session.updated") askGit(row.data.session.sessionId)
-        else if (row.type === "session.transcript.changed") askGit(row.data.sessionId)
+        else if (row.type === "session.message.updated") askGit(row.data.sessionId)
 
       for (const id of projectIds)
         slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })

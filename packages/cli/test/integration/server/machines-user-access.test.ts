@@ -129,15 +129,18 @@ describe("the user on A and sessions created on B", () => {
       const asUser = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
 
       for (const call of [
-        session["experimental.session.transcript"]({ params, query: {} }),
-        session["experimental.session.takeBack"]({ params: { sessionId, messageId: 1 } }),
-        session["experimental.session.requestList"]({ params }),
-        session["experimental.session.requestReply"]({
+        session["experimental.session.message.list"]({ params, query: {} }),
+        session["experimental.session.inbox.list"]({ params }),
+        session["experimental.session.inbox.cancel"]({ params: { sessionId, inboxId: 1 } }),
+        session["experimental.session.permission.list"]({ params }),
+        session["experimental.session.permission.reply"]({
           params: { sessionId, requestId: "req_1" },
-          payload: { type: "option", optionId: "allow" },
+          payload: { decision: "once" },
         }),
-        session["experimental.session.chat"]({ params }),
-        session["experimental.session.control"]({ params, payload: { type: "effort", effort: "low" } }),
+        session["experimental.session.form.list"]({ params }),
+        session["experimental.session.switchModel"]({ params, payload: { model: { providerId: null, id: "opus" } } }),
+        session["experimental.session.command"]({ params, payload: { name: "compact", text: "" } }),
+        a.raw["server.command"]["experimental.command.list"]({ query: { sessionId } }),
       ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
         assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
     }).pipe(Effect.scoped, Effect.provide(services)),

@@ -22,7 +22,6 @@ use crate::types::PageCursor;
 
 pub use event::Events;
 pub use files::Location;
-pub use session::TranscriptQuery;
 
 /// Where a call goes: another environment through the local vibestd, and the project it is about.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

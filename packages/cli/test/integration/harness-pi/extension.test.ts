@@ -347,16 +347,16 @@ describe("pi-vibest", () => {
 
       yield* s.emit("session_start", { reason: "startup" }, { ...tuiStart, ui })
 
-      const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
+      const listed = user["experimental.session.form.list"]({ params: { sessionId: id } }).pipe(
         Effect.map(({ data }) => data),
       )
 
       const answered = <A>(asked: Promise<A>, choice: string) =>
         Effect.gen(function* () {
-          const [request] = yield* until(listed, (open) => open.length === 1)
-          yield* user["experimental.session.requestReply"]({
-            params: { sessionId: id, requestId: request!.requestId },
-            payload: { type: "choices", choices: [[choice]] },
+          const [form] = yield* until(listed, (open) => open.length === 1)
+          yield* user["experimental.session.form.reply"]({
+            params: { sessionId: id, formId: form!.id },
+            payload: { answer: { q0: choice } },
           })
 
           return yield* Effect.promise(() => asked)
