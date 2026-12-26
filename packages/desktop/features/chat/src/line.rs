@@ -419,15 +419,19 @@ impl Drawing<'_> {
             let to_terminal = to_terminal.on_press(move |app: &mut App| app[&STORE].switch_chat(&pane, false));
             to_terminal.build(self.k).key(format!("chat-to-terminal-{}", self.pane))
         });
+        let words = text(words).font(BODY).color(tone).wrap().shrink().min_w(0.0);
+        let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
+        let says = says.child(row().w(INLINE_ICON).center().child(mark)).child(words);
+        // In a narrow pane the button goes below the words.
         row()
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(STRIP)
             .px(CONTROL_INSET_X)
+            .flex_wrap()
             .gap(INLINE_GAP)
             .center_y()
-            .child(row().w(INLINE_ICON).center().child(mark))
-            .child(text(words).font(BODY).color(tone))
+            .child(says)
             .children(to_terminal)
     }
 }
