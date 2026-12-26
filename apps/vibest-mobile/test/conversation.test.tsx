@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api } from "@vibest/app-api/api"
+import type { Api, SendRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoHarnesses } from "@vibest/app-api/demo-data"
 import { modelsOf } from "@vibest/app-api/demo-stories"
@@ -31,6 +31,8 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 const SOON = { timeout: 5000 }
 
 const LATER = { timeout: 10_000 }
+
+const PUBLISH = "Commit, push and open a pull request"
 
 const passes = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -619,13 +621,58 @@ describe("the conversation of an agent", () => {
 
   it("asks the agent to commit, push and open a pull request once its turn changed files", async () => {
     const user = userEvent.setup()
-    const words = "Commit, push and open a pull request"
 
     open(DEMO.chats.long)
-    await user.click(await button(words))
-    expect(screen.queryByRole("button", { name: words })).toBeNull()
-    expect(await screen.findByText(`Done: ${words}`, undefined, SOON)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: words })).toBeNull()
+    await user.click(await button(PUBLISH))
+    expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
+    expect(await screen.findByText(`Done: ${PUBLISH}`, undefined, SOON)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
+  })
+
+  it("sends only the words of that button, also while the field has the same words with a photo", async () => {
+    const user = userEvent.setup()
+    const sent: SendRequest[] = []
+
+    const app = open(DEMO.chats.long, {
+      sendToSession: (message) => {
+        sent.push(message)
+
+        return app.api.sendToSession(message)
+      },
+    })
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(/^Message /)
+
+    await user.type(field, PUBLISH)
+    await user.click(await button("Add photos or files"))
+    await user.click(await button("Choose photos"))
+    await button("Remove photo.jpg")
+    await user.click(await button(PUBLISH))
+    await waitFor(() =>
+      expect(sent.map(({ text, files }) => ({ text, files }))).toEqual([{ text: PUBLISH, files: [] }]),
+    )
+    expect(field.value).toBe(PUBLISH)
+    await user.click(await button("Remove photo.jpg"))
+    await user.clear(field)
+  })
+
+  it("sends the words of that button again as the same message when they could not be sent", async () => {
+    const user = userEvent.setup()
+    const requests: unknown[] = []
+
+    const app = open(DEMO.chats.long, {
+      sendToSession: (message) => {
+        requests.push(message.requestId)
+
+        return requests.length === 1 ? Promise.reject(new Error("offline")) : app.api.sendToSession(message)
+      },
+    })
+
+    await user.click(await button(PUBLISH))
+    await screen.findByText("Couldn't send. Your text is still here.")
+    await user.click(await button(PUBLISH))
+    await waitFor(() => expect(requests).toEqual([requests[0], requests[0]]))
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Message /).value).toBe("")
   })
 
   it("sends a photo with a message and changes the model", async () => {

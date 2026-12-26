@@ -84,7 +84,8 @@ and so does the line of a helper the agent started. Text shows while it is writt
 other file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's
 folder against the main branch, committed or not, one file under the other, each to be folded. The details of the agent
 lead there too. It is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit,
-push and open a pull request_ stands under that turn and sends the agent these words.
+push and open a pull request_ stands under that turn and sends the agent these words; what stands in the field stays
+there.
 
 A permission, a question or a plan stands over the message field. A permission is allowed once, always where the harness
 offers that, or refused; the field is then the answer in the person's own words, and where only the choices are an

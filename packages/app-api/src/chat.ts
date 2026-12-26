@@ -191,8 +191,9 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
   const say = useCallback(
     (text: string) => {
       const unsent = readDraft()
+      const again = unsent.requestId !== undefined && unsent.text === text && unsent.files.length === 0
 
-      if (unsent.text !== text) return give({ text, files: [] })
+      if (!again) return give({ text, files: [] })
       setDraft(() => EMPTY)
       give(unsent)
     },
