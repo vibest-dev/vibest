@@ -8,8 +8,10 @@
 //! such as a search or a fold, stays in that view.
 
 mod agents;
+mod asked;
 mod chat;
 mod errands;
+mod go_on;
 mod issues;
 mod launch;
 mod links;
@@ -195,6 +197,8 @@ pub struct Store {
     issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
+    /// What the agents ask that wait in their terminals, by the key of a pane.
+    asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
@@ -202,6 +206,8 @@ pub struct Store {
     /// What agents were asked for on a page of the panel, and how much of that is over.
     errands: Vec<errands::Under>,
     errands_over: usize,
+    /// The agents whose going on after a usage limit is being changed, by session key, and to what.
+    going_on: HashMap<String, bool>,
 }
 
 impl Store {
@@ -262,10 +268,12 @@ impl Store {
             kept: Saved::new(),
             issue: None,
             chats: vec![],
+            asked: HashMap::new(),
             news: broadcast::Sender::new(1),
             views: Views::default(),
             errands: vec![],
             errands_over: 0,
+            going_on: HashMap::new(),
         };
         store.derive();
         store.follow_snapshots();
@@ -416,6 +424,7 @@ impl Store {
         self.take_seats();
         self.follow_chats();
         self.follow_errands();
+        self.follow_going_on();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -430,7 +439,7 @@ impl Store {
         let asks = open_asks(&self.snapshot, &self.groups);
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
-        self.attention = asks.len() - self.answered.len();
+        self.attention = self.waiting().len();
         self.automations = self
             .snapshot
             .automations
@@ -442,6 +451,7 @@ impl Store {
         numbers.retain(|pane| self.has_place(pane));
         let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
+        self.drop_archived();
         self.tabs.prune(&live);
         self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
@@ -514,6 +524,7 @@ impl Store {
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
             for session in group.tops.iter().chain(others) {
+                let (parent_environment_id, parent_id) = session.started_by().unzip();
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
@@ -521,7 +532,8 @@ impl Store {
                     title: session.session.title.clone(),
                     is_top: is_top(session),
                     running: true,
-                    parent_id: session.parent.clone(),
+                    parent_id: parent_id.map(String::from),
+                    parent_environment_id: parent_environment_id.map(String::from),
                 });
             }
         }
@@ -601,6 +613,7 @@ impl Store {
         asks
     }
 
+    /// How many stand on the page Attention.
     pub fn attention_count(&self) -> usize {
         self.attention
     }

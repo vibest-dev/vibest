@@ -62,7 +62,7 @@ ownership. Verify both sessions and their environment UUIDs independently before
 owner is uncertain, leave it unresolved.
 
 For a link you still want, run [`vibest session link <from> --to <to>`](../features/sessions.md#s67-session-links)
-in the project. Pass each endpoint as one JSON object with the verified `environmentId` and full `sessionId`.
+in the project, each endpoint by its verified full session id. vibest looks for it here first, then in the connected environments.
 Keep `--to` to grant only that direction. The new link does not remove the original triple: `unresolved_edge`
 is historical evidence, not a list of outstanding repairs. Do not edit the database.
 
@@ -129,12 +129,12 @@ By default the lookup service stays on and the saved URL is a hint.
 
 ## Routing versus placement
 
-| Purpose                     | Selector                                                                     | Effect                                                                                                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route a supported operation | `vibest-environment-id: <uuid>`, CLI `--environment <environment>`           | The selected owner handles the request. Omission or self is local.                                                                                      |
-| Place new work              | `session.run` body `environmentId`, CLI `run --environment <environment>`    | A handles the run for its calling session. Omission or self starts here; B is called via `remote.run`. Any routing header on `session.run` is an error. |
-| Manage A's saved connection | `environment.connect` or `environment.remove` path parameter `environmentId` | A manages its registration for B. The path is not a forwarding header.                                                                                  |
-| Reference a session         | `{ environmentId, sessionId }`                                               | Both full IDs are required, even for a local endpoint. This names an object, not a route.                                                               |
+| Purpose                     | Selector                                                                     | Effect                                                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Route a supported operation | `vibest-environment-id: <uuid>`, CLI `--environment <environment>`           | The selected owner handles the request. Omission or self is local.                                                                                           |
+| Place new work              | `session.run` body `environmentId`, CLI `run --environment <environment>`    | A handles the run for its calling session. Omission or self starts here; B is called via `remote.run`. Any routing header on `session.run` is an error.      |
+| Manage A's saved connection | `environment.connect` or `environment.remove` path parameter `environmentId` | A manages its registration for B. The path is not a forwarding header.                                                                                       |
+| Reference a session         | `{ environmentId, sessionId }`                                               | Both full IDs are required, even for a local endpoint. This names an object, not a route. The CLI takes the full session id alone and finds the environment. |
 
 On both Unix and authenticated TCP, `forward.ts` uses the matched HTTP endpoint. A malformed or repeated target
 is not a local call; an unknown UUID fails. A does not infer a destination from a name, URL fragment, session ID,

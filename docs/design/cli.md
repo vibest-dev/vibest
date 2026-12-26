@@ -113,13 +113,12 @@ name or a UUID.
 `<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest for
 `vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name; the CLI looks it
 up with `environment.list` and sends the UUID. When several environments have the name, the command asks which one in a
-terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. Session
-references take UUIDs only. A printed command shows the name when one saved environment has it, else the UUID.
+terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. A printed command shows the name when one saved environment has it, else the UUID.
 
 `session link`, `session unlink`, the repeatable `run` flags `--from`, `--to` and `--with` and the issue flags
-`--session`, `--add-session` and `--remove-session` take one JSON object per endpoint, with both full IDs:
-`'{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`.
-See [S67](../features/sessions.md#s67-session-links) and [P10](../features/project.md#p10-issues).
+`--session`, `--add-session` and `--remove-session` take one full session ID each. When the CLI knows other
+environments, it reads the session here first, then in each connected one, and sends vibestd the ID with the environment it was found in.
+A session it finds nowhere is `SessionNotFound`, and nothing is sent. See [S67](../features/sessions.md#s67-session-links) and [P10](../features/project.md#p10-issues).
 
 ## Skills
 
