@@ -10,6 +10,7 @@ import { knownMigrations, type Migration, migrations, open } from "@vibest/core/
 import { APPLICATION_ID } from "@vibest/core/database/schema.sql"
 import { database, session, place, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
@@ -62,6 +63,7 @@ describe("Db", () => {
       Layer.provide(Config.testLayer()),
       Layer.provide(Bus.layer),
       Layer.provide(SessionLive.layer),
+      Layer.provide(harnessesLayer()),
       Layer.provide(
         Layer.effect(
           SqlClient.SqlClient,

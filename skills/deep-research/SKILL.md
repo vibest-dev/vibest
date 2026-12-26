@@ -5,7 +5,7 @@ description: Several agents research one large question at the same time, then c
 
 # Deep research
 
-Collect → check each other → report. The `delegate` skill has the run and link syntax. Do not poll. Use 3 agents unless the user gives a number.
+Collect → check each other → report. The `delegate` skill has the run and link syntax. Use 3 agents unless the user gives a number.
 
 ## 1. Collect
 
