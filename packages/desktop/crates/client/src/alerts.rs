@@ -9,7 +9,7 @@ use std::sync::Arc;
 use vibest_api::types::{AttentionInfo, SessionNeeds};
 use vibest_state::focus::needs;
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{Session, Watched};
+use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
@@ -23,20 +23,28 @@ pub enum News {
     Finished,
 }
 
-/// The news between two states. A session that was not there before is none, so the first listing is silent; a subagent
-/// reports to the session that started it. One the person has in front of them, by the key of its pane, is none either.
+/// The news between two states. A session that was not there before is none, so the first listing is silent. A helper
+/// tells the person only what it asks them: that it finished or failed, it tells the session that started it. One the
+/// person has in front of them, by the key of its pane, is none either.
 pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
         let mut known = before.state.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
         let another = || asks_another(before, after, session).then_some(News::NeedsYou);
-        Some((news_of(was, session).or_else(another)?, session))
+        let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
+        Some((news.or_else(another)?, session))
     };
-    let main = after.state.sessions.iter().filter(|session| !session.is_helper());
     let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
-    main.filter(|session| !looking.contains(&pane(session).as_str()))
+    let sessions = after.state.sessions.iter();
+    sessions
+        .filter(|session| !looking.contains(&pane(session).as_str()))
         .filter_map(told)
         .collect()
+}
+
+/// A session that failed needs an answer too, but asks nothing.
+fn is_question(news: News, session: &Session) -> bool {
+    news == News::NeedsYou && shown_status(session) == AgentStatus::Blocked
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {

@@ -325,6 +325,56 @@ pub fn needed<'a>(state: &Watched, groups: &'a [ProjectGroup], asks: &[OpenAsk<'
     all.into_iter().map(|(_, _, needed)| needed).collect()
 }
 
+/// What stands on the page Attention: an open item, or an agent that waits in its terminal.
+#[derive(Clone, Copy, Debug)]
+pub enum Waiting<'g, 'a> {
+    Item(OpenAsk<'g, 'a>),
+    Agent {
+        session: &'g Session,
+        group: &'g ProjectGroup,
+    },
+}
+
+impl<'g> Waiting<'g, '_> {
+    pub fn group(&self) -> &'g ProjectGroup {
+        match self {
+            Self::Item(ask) => ask.group,
+            Self::Agent { group, .. } => group,
+        }
+    }
+
+    /// When it was last asked, or the agent last active.
+    pub fn at(&self) -> f64 {
+        match self {
+            Self::Item(ask) => millis(&ask.ask.info.updated_at),
+            Self::Agent { session, .. } => session.active_at(),
+        }
+    }
+}
+
+/// Everything that waits for the person's answer, over all projects, the newest first. An agent with an open item is
+/// there with that alone. A helper is there only while it asks something: that it failed, it tells the agent that started
+/// it. One on a machine that is away takes no answer, so it is left out.
+pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[OpenAsk<'g, 'a>]) -> Vec<Waiting<'g, 'a>> {
+    let has_item = |session: &Session| {
+        asks.iter().any(|OpenAsk { ask, .. }| {
+            let id = ask.info.session_id.as_ref();
+            id.is_some_and(|id| session.is(ask.environment_id, id))
+        })
+    };
+    let agents = groups
+        .iter()
+        .flat_map(|group| group.sessions.iter().map(move |session| (session, group)));
+    let agents = agents
+        .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))
+        .filter(|(session, _)| !session.is_helper() || shown_status(session) == AgentStatus::Blocked)
+        .filter(|(session, _)| !has_item(session) && !is_disconnected(state, session.environment_id()))
+        .map(|(session, group)| Waiting::Agent { session, group });
+    let mut all: Vec<Waiting> = asks.iter().copied().map(Waiting::Item).chain(agents).collect();
+    all.sort_by(|a, b| b.at().total_cmp(&a.at()));
+    all
+}
+
 pub const ISSUE_ORDER: [IssueStatus; 7] = [
     IssueStatus::InReview,
     IssueStatus::Blocked,

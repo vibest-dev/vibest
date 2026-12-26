@@ -8,8 +8,10 @@
 //! such as a search or a fold, stays in that view.
 
 mod agents;
+mod asked;
 mod chat;
 mod errands;
+mod go_on;
 mod issues;
 mod launch;
 mod links;
@@ -195,6 +197,8 @@ pub struct Store {
     issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
+    /// What the agents ask that wait in their terminals, by the key of a pane.
+    asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
@@ -202,6 +206,8 @@ pub struct Store {
     /// What agents were asked for on a page of the panel, and how much of that is over.
     errands: Vec<errands::Under>,
     errands_over: usize,
+    /// The agents whose going on after a usage limit is being changed, by session key, and to what.
+    going_on: HashMap<String, bool>,
 }
 
 impl Store {
@@ -263,10 +269,12 @@ impl Store {
             kept: Saved::new(),
             issue: None,
             chats: vec![],
+            asked: HashMap::new(),
             news: broadcast::Sender::new(1),
             views: Views::default(),
             errands: vec![],
             errands_over: 0,
+            going_on: HashMap::new(),
         };
         store.derive();
         store.follow_snapshots();
@@ -414,6 +422,7 @@ impl Store {
         self.take_seats();
         self.follow_chats();
         self.follow_errands();
+        self.follow_going_on();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -428,7 +437,7 @@ impl Store {
         let asks = open_asks(&self.snapshot, &self.groups);
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
-        self.attention = asks.len() - self.answered.len();
+        self.attention = self.waiting().len();
         self.automations = self
             .snapshot
             .automations
@@ -609,6 +618,7 @@ impl Store {
         asks
     }
 
+    /// How many stand on the page Attention.
     pub fn attention_count(&self) -> usize {
         self.attention
     }
