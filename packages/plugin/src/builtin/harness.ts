@@ -1,5 +1,6 @@
 import type { Chat } from "@vibest/schema/chat"
-import type { Request } from "@vibest/schema/request"
+import type { Form } from "@vibest/schema/form"
+import type { Permission } from "@vibest/schema/permission"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
@@ -97,9 +98,23 @@ export interface TranscriptReader {
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
+export type HarnessAsks =
+  | {
+      readonly type: "permission"
+      readonly toolName: string
+      readonly permission: Omit<Permission.Info, "id">
+      readonly answer: (reply: Permission.Reply) => Schema.Json
+    }
+  | {
+      readonly type: "form"
+      readonly form: Omit<Form.Info, "id">
+      readonly answer: (answer: Form.Answer) => Schema.Json
+      readonly cancelled: (message: string | undefined) => Schema.Json
+    }
+
 export interface HarnessRequest {
   readonly call: string
-  readonly asks?: Omit<Request.Info, "requestId"> & { readonly answer: (answer: Request.Answer) => Schema.Json }
+  readonly asks?: HarnessAsks
 }
 
 export interface HarnessDefinition {

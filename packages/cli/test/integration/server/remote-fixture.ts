@@ -85,6 +85,7 @@ export const fakeRemoteSocket = (options: {
   readonly upgrade?: (input: Server.UpgradeInput) => Effect.Effect<void, EnvironmentUpgradeFailed>
   readonly hello?: Effect.Effect<void>
   readonly events?: boolean
+  readonly lacks?: string
   readonly id?: string
   readonly subscribe?: (id: Environment.Id) => Stream.Stream<unknown, EventDeliveryFailed>
   readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
@@ -100,7 +101,9 @@ export const fakeRemoteSocket = (options: {
           Effect.succeed({
             version: options.version,
             ...(options.generation !== undefined && { generation: options.generation }),
-            remote: [...REMOTE_CALLS].filter((op) => options.events === true || op !== "event.subscribe"),
+            remote: [...REMOTE_CALLS].filter(
+              (op) => op !== options.lacks && (options.events === true || op !== "event.subscribe"),
+            ),
           }),
         )
         .handle("server.stop", () => Effect.die("unused"))

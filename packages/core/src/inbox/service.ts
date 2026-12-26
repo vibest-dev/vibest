@@ -173,7 +173,9 @@ export const layer = Layer.effect(
       ],
       (event) => wake(event.data.sessionId),
     )
-    yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
+    yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged], (event) =>
+      wake(event.data.sessionId),
+    )
 
     const signals = (sessionId: string, process: number | undefined) =>
       Stream.unwrap(

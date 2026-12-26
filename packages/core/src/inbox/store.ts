@@ -192,6 +192,12 @@ export const make = Effect.gen(function* () {
       recallable(sql, sessionId).pipe(Effect.orDie),
     ),
 
+    setDelivery: Effect.fn("InboxStore.setDelivery")((sessionId: string, messageId: number, delivery: Delivery) =>
+      tx(
+        publish(SessionEvent.InboxDeliveryChanged, { sessionId: Session.Id.make(sessionId), messageId, delivery }),
+      ).pipe(Effect.orDie),
+    ),
+
     pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>
       pendingBefore(sql, sessionId, at).pipe(Effect.orDie),
     ),

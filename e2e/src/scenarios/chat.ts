@@ -3,6 +3,7 @@ import path from "node:path"
 import zlib from "node:zlib"
 
 import type { Entry } from "@vibest/schema/entry"
+import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
@@ -74,8 +75,26 @@ const photo = (side: number) => {
   ])
 }
 
-const namesOf = (message: typeof Transcript.InboxMessage.Encoded | undefined) =>
+const namesOf = (message: typeof Transcript.Delivered.Encoded | undefined) =>
   (message?.files ?? []).map(({ filename }) => filename).join()
+
+const inboxOf = (w: World, sessionId: string, at: Parameters<World["json"]>[1]) => {
+  const call = (operation: string, ...more: ReadonlyArray<string>) => [
+    "api",
+    `experimental.session.inbox.${operation}`,
+    "--session-id",
+    sessionId,
+    ...more,
+  ]
+
+  return {
+    list: async () => (await w.json<{ data: ReadonlyArray<typeof InboxItem.Info.Encoded> }>(call("list"), at)).data,
+    sendNow: (id: number) => w.ok(call("update", "--inbox-id", String(id), "--delivery", "steer"), at),
+    cancel: async (id: number) =>
+      (await w.json<typeof InboxItem.CancelledAnswer.Encoded>(call("cancel", "--inbox-id", String(id)), at)).data
+        .payload,
+  }
+}
 
 const sent = (id: string, harness: StatusHarness, title: string): Check => ({
   id,
@@ -99,14 +118,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         await w.ok(["api", "session.send", "--session-id", agent, "--data", "@" + given], at)
       }
 
-      const page = (id = agent) =>
-        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", id], at)
-
-      const takeBack = (messageId: number) =>
-        w.json<typeof Session.TakenBack.Encoded>(
-          ["api", "experimental.session.takeBack", "--session-id", agent, "--message-id", String(messageId)],
-          at,
-        )
+      const inbox = inboxOf(w, agent, at)
 
       const picture = photo(1_500)
       const notes = Buffer.from("NOTES-OF-THE-PERSON")
@@ -123,20 +135,18 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       })
       await send({ text: "TAKE-ME-BACK", files: [{ name: "notes.txt", content: files.notes }] })
 
-      const { waiting = [] } = await page()
+      const waiting = await inbox.list()
       await keep("waiting", waiting)
       expect(
-        waiting.map((message) => `${message.text} ${message.delivery} ${namesOf(message)}`).join("; ") ===
-          "SEND-ME-NOW queue photo.png,notes.txt; TAKE-ME-BACK queue notes.txt",
+        waiting
+          .map(({ delivery, payload }) => `${payload.text} ${delivery} ${payload.files.map(({ name }) => name).join()}`)
+          .join("; ") === "SEND-ME-NOW queue photo.png,notes.txt; TAKE-ME-BACK queue notes.txt",
         `what waits: ${JSON.stringify(waiting)}`,
       )
 
-      const back = await takeBack(waiting[1]!.messageId)
+      const back = await inbox.cancel(waiting[1]!.id)
       expect(back.text === "TAKE-ME-BACK" && back.files[0]?.content === files.notes, "the message came back whole")
-
-      const now = await takeBack(waiting[0]!.messageId)
-      expect(now.files[0]?.content === files.photo, "the photo came back whole")
-      await send({ ...now, delivery: "steer" })
+      await inbox.sendNow(waiting[0]!.id)
 
       await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
       await until(
@@ -168,38 +178,36 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the model got the picture")
       await model.next("READ-THEM")
 
-      const conversation = async (words: string, id = agent) => {
-        const { messages, waiting: left } = await page(id)
-
-        return {
-          left,
-          message: messages.flatMap(({ metadata }) => metadata.delivered ?? []).find(({ text }) => text === words),
-        }
-      }
+      const toldIn = ({ metadata }: typeof Transcript.Message.Encoded, words: string) =>
+        metadata.delivered?.find(({ text }) => text === words)
 
       const inConversation = async (words: string, id = agent) => {
-        await until(
-          `${words} in the conversation`,
-          async () => (await conversation(words, id)).message !== undefined,
-          60_000,
-        )
+        const read = ["api", "experimental.session.message.list", "--session-id", id]
 
-        return conversation(words, id)
+        const find = async () =>
+          (await w.json<typeof Transcript.MessagePage.Encoded>(read, at)).data.find((each) => toldIn(each, words))
+
+        await until(`${words} in the conversation`, async () => (await find()) !== undefined, 60_000)
+        const message = (await find())!
+
+        return { id: message.id, told: toldIn(message, words)! }
       }
 
-      const { message, left } = await inConversation("SEND-ME-NOW")
-      await keep("delivered", { message: message ?? null, left: left ?? [] })
-      expect(namesOf(message) === "photo.png,notes.txt" && left?.length === 0, "the conversation names the files")
+      const delivered = await inConversation("SEND-ME-NOW")
+      const left = await inbox.list()
+      await keep("delivered", { message: delivered.told, left })
+      expect(
+        namesOf(delivered.told) === "photo.png,notes.txt" && left.length === 0,
+        "the conversation names the files, and nothing waits",
+      )
 
-      const { ref } = message!.files![0]!.providerMetadata.vibest
-
-      const { part: opened } = await w.json<typeof Transcript.PartContent.Encoded>(
-        ["api", "experimental.session.transcript", "--session-id", agent, "--part", ref],
+      const { data: opened } = await w.json<typeof Transcript.MessageAnswer.Encoded>(
+        ["api", "experimental.session.message.get", "--session-id", agent, "--message-id", delivered.id],
         at,
       )
 
       expect(
-        opened.type === "file" && opened.url === "data:image/png;base64," + files.photo,
+        toldIn(opened, "SEND-ME-NOW")?.files?.[0]?.url === "data:image/png;base64," + files.photo,
         "the conversation opens the photo",
       )
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
@@ -233,9 +241,9 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const { session } = await w.json<typeof Session.Result.Encoded>(["result", sessionId], at)
       const first = await inConversation("BEGIN-WITH-A-PHOTO", sessionId)
-      await keep("launched", { title: session.title, first: first.message ?? null })
+      await keep("launched", { title: session.title, first: first.told })
       expect(session.title === "Login page", "the new session has the name it was given: " + session.title)
-      expect(namesOf(first.message) === "photo.png", "its conversation names the photo")
+      expect(namesOf(first.told) === "photo.png", "its conversation names the photo")
     }),
 })
 
@@ -316,16 +324,12 @@ const grokSent: Check = {
 
       const at = { cwd: repo, env: {} }
 
-      const send = (words: string, delivery: "queue" | "steer") =>
-        w.ok(["api", "session.send", "--session-id", id, "--text", words, "--delivery", delivery], at)
+      const send = (words: string) => w.ok(["api", "session.send", "--session-id", id, "--text", words], at)
+
+      const inbox = inboxOf(w, id, at)
 
       const waits = async () => {
-        const page = await w.json<typeof Transcript.Page.Encoded>(
-          ["api", "experimental.session.transcript", "--session-id", id],
-          at,
-        )
-
-        const waiting = page.waiting ?? []
+        const waiting = await inbox.list()
         seen.push({ at: Date.now(), waiting, screen: await core.screens() })
 
         return waiting
@@ -339,22 +343,16 @@ const grokSent: Check = {
       await settled("BEGIN-HERE")
 
       for (const round of ["ONE", "TWO"]) {
-        await send(`WORK-LONG-${round}`, "queue")
+        await send(`WORK-LONG-${round}`)
         await model.works(`WORK-LONG-${round}`)
         await Bun.sleep(12_000)
-        await send(`AND-THIS-${round}`, "queue")
-        const [next] = (await waits()).filter(({ delivery }) => delivery !== undefined)
-
-        const { text: back } = await w.json<typeof Session.TakenBack.Encoded>(
-          ["api", "experimental.session.takeBack", "--session-id", id, "--message-id", String(next?.messageId)],
-          at,
-        )
-
-        await send(back, "steer")
+        await send(`AND-THIS-${round}`)
+        const next = (await waits()).find(({ payload }) => payload.text === `AND-THIS-${round}`)
+        await inbox.sendNow(next!.id)
         await settled(`AND-THIS-${round}`)
       }
 
-      await send("ONE-MORE", "queue")
+      await send("ONE-MORE")
       await settled("ONE-MORE")
 
       const missed = row<{ n: number }>(
