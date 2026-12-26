@@ -1,4 +1,5 @@
 import { Harness } from "@vibest/plugin/builtin"
+import { Effect } from "effect"
 import { Base64 } from "effect/encoding"
 
 import { opencodeRequest } from "./opencode-request.ts"

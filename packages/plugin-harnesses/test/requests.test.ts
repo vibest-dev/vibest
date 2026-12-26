@@ -5,7 +5,7 @@ import type { Form } from "@vibest/schema/form"
 import type { Permission } from "@vibest/schema/permission"
 import { Effect, type Schema } from "effect"
 
-import { claudeAsks, claudeRequest } from "../src/claude-request.ts"
+import { claudeRequest, claudeRequests } from "../src/claude-request.ts"
 import { opencodeRequest } from "../src/opencode-request.ts"
 import { piRequest } from "../src/pi-request.ts"
 
@@ -92,7 +92,7 @@ describe("Claude's requests", () => {
           ["/work/long.txt", "x\n".repeat(3000)],
         ])
 
-        const ask = claudeAsks({
+        const ask = claudeRequests({
           ...textFiles((file) => disk.get(file)),
           readFileString: (file) => Effect.sync(() => disk.get(file) ?? ""),
         })

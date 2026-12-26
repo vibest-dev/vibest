@@ -323,7 +323,7 @@ export const claudeRequest = (event: Harness.HarnessEvent): Harness.HarnessReque
   return asks && { call: callOf(asked), asks }
 }
 
-export const claudeAsks = (fs: FileSystem.FileSystem): NonNullable<Harness.HarnessDefinition["request"]> =>
+export const claudeRequests = (fs: FileSystem.FileSystem): NonNullable<Harness.HarnessDefinition["request"]> =>
   Effect.fnUntraced(function* (event: Harness.HarnessEvent) {
     const request = claudeRequest(event)
     const asks = request?.asks
