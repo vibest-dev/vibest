@@ -8,6 +8,7 @@ import {
   executionAndSentCounts,
   sqlNotices,
 } from "@vibest/cli/fakes/sessions-helpers"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { rootPending } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -17,8 +18,28 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
-import { Effect, Fiber, FileSystem } from "effect"
+import type { AgentStatus } from "@vibest/schema/session"
+import { Clock, Effect, Fiber, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
+
+const terminalOfA = (harness: "pi" | "claude") =>
+  Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const working = yield* runWorking(yield* makeRepository, harness)
+    const { id, sessions, sessionStore } = working
+    yield* writeEnd(id, harness, { type: "execution.end", reply: "done" })
+    yield* sessionStore.startObserved(id, "go on", (yield* Clock.currentTimeMillis) + 2000)
+
+    const reads = Effect.all([
+      Effect.map(sessions.lastStatus(id), (told) => told?.status),
+      Effect.map(sessions.get(id), ({ needs }) => needs),
+    ])
+
+    const says = (status: AgentStatus) =>
+      herdr.updateAgent(id, (agent) => ({ ...agent, status })).pipe(Effect.andThen(sessions.check(id)))
+
+    return { ...working, reads, says }
+  })
 
 describe.concurrent("Session", () => {
   test(
@@ -191,6 +212,56 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
     }),
+  )
+
+  test(
+    "a program that says blocked after a failed turn reads error; with an open attention item it reads blocked and needs an answer",
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const { id, row, sessionStore, reads, says } = yield* terminalOfA("claude")
+
+      yield* says("blocked")
+      assert.deepStrictEqual(yield* reads, ["blocked", "answer"])
+      yield* writeEnd(id, "claude", { type: "execution.end", failure: "authentication_failed" }, 3000)
+      assert.deepStrictEqual(yield* reads, ["error", "look"])
+
+      const asker = { type: "session", environmentId: sessionStore.environmentId, sessionId: id } as const
+      yield* attention.open(row.projectId, id, { summary: "sign in again?" }, asker)
+      assert.deepStrictEqual(yield* reads, ["blocked", "answer"])
+    }),
+  )
+
+  test(
+    "a program that says idle after a failed turn keeps reading error once the user has looked, and idle after a turn that worked",
+    Effect.gen(function* () {
+      const { id, sessionStore, reads, says } = yield* terminalOfA("pi")
+
+      yield* says("idle")
+      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" }, 3000)
+      assert.deepStrictEqual(yield* reads, ["error", "look"])
+      yield* sessionStore.markSeen(id)
+      assert.deepStrictEqual(yield* reads, ["error", null])
+
+      yield* sessionStore.startObserved(id, "again", (yield* Clock.currentTimeMillis) + 4000)
+      yield* writeEnd(id, "pi", { reply: "done" }, 5000)
+      assert.deepStrictEqual(yield* reads, ["idle", "look"])
+    }),
+    { hooked: ["pi"], harnesses: [{ ...PI, failureStatus: "idle" }, CLAUDE] },
+  )
+
+  test(
+    "a program that reports its errors itself reads blocked and needs an answer when it opens its own sign-in after a failed turn",
+    Effect.gen(function* () {
+      const { id, sessionStore, reads, says } = yield* terminalOfA("pi")
+
+      yield* says("error")
+      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" }, 3000)
+      yield* sessionStore.markSeen(id)
+      assert.deepStrictEqual(yield* reads, ["error", null])
+      yield* says("blocked")
+      assert.deepStrictEqual(yield* reads, ["blocked", "answer"])
+    }),
+    { hooked: ["pi"] },
   )
 
   test(

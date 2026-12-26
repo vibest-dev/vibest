@@ -90,7 +90,9 @@ status and the worktree's git state are read apart, with `session.status` (`vibe
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
 A command that agy left running in its background does not make it `working`: its terminal goes on saying so, but once its turn has
-ended `session.status` says `idle`, until its next turn starts.
+ended `session.status` says `idle`, until its next turn starts. After a failed turn it says
+`error` also when the terminal says `blocked` (Claude Code and Grok, after refused credentials) or `idle` (OpenCode), unless a
+request or an attention item is open. The session's `needs` follows it: it is not `answer` then.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
@@ -329,7 +331,7 @@ Antigravity and Grok Build get it after the turn, without interruption. An idle 
 ## S66. Stopping a session
 
 `vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal; a
-working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed: the harness reports the end of that execution through its end hook within the stop wait (the terminal status is not read). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
+working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed: the harness reports the end of that execution through its end hook within the stop wait (the terminal status never confirms a stop). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
 worktree, branch and messages stay. `vibest ls --stopped` lists the session as `stopped`. The next `vibest send` resumes
 the same conversation in a new terminal; a message that arrived before the stop does not wake it. For a queued start,
 stop does nothing and says to archive with `--yes` to cancel it. For an exited session, it says a message resumes it.
