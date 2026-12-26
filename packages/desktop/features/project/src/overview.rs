@@ -53,7 +53,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let problem = data.problem.as_ref();
     let page = col()
-        .key("overview")
         .label("Overview")
         .padding(PANEL_INSET)
         .gap(SECTION_GAP)
@@ -75,7 +74,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             cards(&focus.to_review),
         ))
         .child(elsewhere(focus.working.len(), data.open_issues, &p));
-    scrolls(page, &k)
+    scrolls(app, "overview", page, &k)
 }
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch

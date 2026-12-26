@@ -15,9 +15,12 @@ use rune::{Cx, El, TextEdit, Transition, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
+use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::pulls_page::{Patch, PullsPage};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE};
 use vibest_ui::theme::Palette;
 
@@ -29,8 +32,6 @@ const NO_GITHUB: &str =
 #[derive(Default)]
 pub(crate) struct Pulls {
     page: PullsPage,
-    /// The project whose words the search has.
-    project: Option<String>,
     search: TextEdit,
     filter: MenuState,
     /// The diff of the open pull request, and the text it is made of.
@@ -39,28 +40,21 @@ pub(crate) struct Pulls {
     card: card::Card,
 }
 
-pub(crate) static PULLS: Slot<Pulls> = Slot::new();
+pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
         .on_poll(poll)
-        .on_poll(card::poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view);
 }
 
 /// Lets the page follow the store. The search and the diff on screen follow the page.
-fn with_page<T>(app: &mut App, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
-    let mut page = std::mem::take(&mut app[&PULLS].page);
+fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut app[&PULLS][id].page);
     let said = change(&mut page, &app[&STORE]);
-    let pulls = &mut app[&PULLS];
+    let pulls = &mut app[&PULLS][id];
     pulls.page = page;
-    let project = pulls.page.project().map(|(project, _)| project);
-    if pulls.project.as_deref() != project {
-        pulls.project = project.map(String::from);
-        let words = pulls.page.list().map(|list| list.filter.query.as_str());
-        pulls.search = TextEdit::new(words.unwrap_or_default());
-    }
     let patch = match pulls.page.page().map(|page| &page.patch) {
         Some(Patch::Read(patch)) => patch.as_str(),
         _ => "",
@@ -72,27 +66,39 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut PullsPage, &Store) -> T)
     said
 }
 
-fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
-    let has_news = app[&PULLS].page.has_news(&app[&STORE]);
-    if has_news {
-        let states = with_page(app, PullsPage::poll);
-        let project = app[&STORE].group().map(|group| group.key.clone());
-        // The tabs of the open pull requests show their state.
-        if let Some(project) = project.filter(|_| !states.is_empty()) {
-            app[&STORE].update_panel(&project, |panel| panel.set_pull_states(&states));
+fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
+    let mut changed = false;
+    for id in Pages::sync(app, &PULLS, PanelTab::Prs) {
+        let item = app[&PULLS].shown(id);
+        if app[&PULLS][id].page.has_news(&app[&STORE], item) {
+            let item = item.cloned();
+            let update = with_page(app, id, |page, store| page.poll(store, item.as_ref()));
+            let project = app[&PULLS].project(id);
+            if update.regroup
+                && let Some(list) = app[&PULLS].find(project, &PanelItem::Tab(PanelTab::Prs))
+            {
+                with_page(app, list, PullsPage::regroup);
+            }
+            if !update.states.is_empty() {
+                let project = app[&PULLS].project(id).to_string();
+                app[&STORE].update_panel(&project, |panel| panel.set_pull_states(&update.states));
+            }
+            changed = true;
         }
+        changed |= card::poll(app, id, now);
     }
-    has_news
+    changed
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
+    let Some(id) = app[&PULLS].id(item) else { return col() };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let page = &app[&PULLS].page;
+    let page = &app[&PULLS][id].page;
     let shown = match (page.project(), page.pull()) {
         (None, _) => note(&no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()), &p),
-        (Some(_), Some(pull)) => page::view(app, cx, pull, &k, &p),
-        (Some((_, github)), None) => list::view(app, github.repositories.len() > 1, &k, &p),
+        (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
+        (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
     col()
         .key("prs")

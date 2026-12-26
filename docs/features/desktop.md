@@ -85,9 +85,15 @@ answered there says so and leads to the terminal. With vibest 0.0.6 that is ever
 
 ## Panel
 
-The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
-its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
-that leads back to the conversation.
+The panel names the project in use. Each project keeps its own arrangement, also after a restart. Drag a tab to any
+side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
+of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
+A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to
+the conversation.
+
+Overview stays pinned. Each plus button offers the pages not already open in that project. A tab closes with its button
+or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
+preview to keep it. Several files or pull requests can be read at once.
 
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.

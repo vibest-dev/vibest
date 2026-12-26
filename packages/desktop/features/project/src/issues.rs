@@ -324,10 +324,15 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
                 .min_w(0.0)
                 .max_w(SEARCH_MAX),
         )
-        .child(spacer())
-        .child(filter)
-        .child(view.build(k).key("issues-view"))
-        .child(add.build(k).key("issues-new"))
+        .justify_between()
+        .child(
+            row()
+                .center_y()
+                .gap(INLINE_GAP_TIGHT)
+                .child(filter)
+                .child(view.build(k).key("issues-view"))
+                .child(add.build(k).key("issues-new")),
+        )
 }
 
 /// Asks for the title of a new issue. Its card shows once it is there.
@@ -370,7 +375,12 @@ fn list(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
             rows.extend(group.rows.iter().map(|row| card(&app[&ISSUES], row, false, k, p)));
         }
     }
-    scrolls(col().key("issues-list").label("Issues").gap(LIST_GAP).children(rows), k)
+    scrolls(
+        app,
+        "issues-list",
+        col().label("Issues").gap(LIST_GAP).children(rows),
+        k,
+    )
 }
 
 fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
@@ -389,6 +399,7 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
         col()
             .key(format!("issues-open-{}", group.status))
             .w(BOARD_COLUMN)
+            .max_w_full()
             .max_h_full()
             .padding(CARD_STACK_GAP)
             .radius(RADIUS)
@@ -401,6 +412,7 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
         col()
             .key("issues-folded")
             .w(COLUMN_WIDTH)
+            .max_w_full()
             .gap(CARD_STACK_GAP)
             .children(folded)
     });

@@ -11,8 +11,8 @@ use vibest_state::pulls::shown_of;
 use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, META};
 use vibest_ui::theme::Palette;
 
-use crate::PULLS;
 use crate::page::{cut, file, section_key};
+use crate::{PULLS, PageId};
 
 /// How many seconds the pointer rests on Changes before the card opens, and may be on its way to the card.
 const DELAY: f64 = 0.3;
@@ -28,25 +28,28 @@ pub struct Card {
     is_open: bool,
 }
 
-pub fn hover(app: &mut App, is_over: bool, tx: &mut Tx) {
+pub fn hover(app: &mut App, id: PageId, is_over: bool, tx: &mut Tx) {
     let now = tx.clock();
-    let card = &mut app[&PULLS].card;
+    let card = &mut app[&PULLS][id].card;
     (card.is_over, card.since) = (is_over, now);
     tx.wake_at_key(WAKE, now + DELAY);
 }
 
-pub fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
-    let card = &app[&PULLS].card;
+pub fn poll(app: &mut App, id: PageId, now: f64) -> bool {
+    let card = &app[&PULLS][id].card;
     let is_due = card.is_open != card.is_over && now + 1e-3 >= card.since + DELAY;
     if is_due {
-        let card = &mut app[&PULLS].card;
+        let card = &mut app[&PULLS][id].card;
         card.is_open = card.is_over;
     }
     is_due
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let pulls = &app[&PULLS];
+    let Some(id) = app[&PULLS].visible().find(|&id| app[&PULLS][id].card.is_open) else {
+        return;
+    };
+    let pulls = &app[&PULLS][id];
     let detail = pulls.page.page().and_then(|page| page.detail.value.as_ref());
     let Some(detail) = detail.filter(|_| pulls.card.is_open) else {
         return;
@@ -71,7 +74,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .placement(Placement::BottomStart)
         .width(WIDTH)
         .open(true)
-        .on_hover_tx(hover)
+        .on_hover_tx(move |app: &mut App, over, tx: &mut Tx| hover(app, id, over, tx))
         .child(body)
         .build_overlay(&k, over);
 }

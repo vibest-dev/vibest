@@ -59,6 +59,7 @@ pub mod library_page;
 pub mod live;
 pub mod model;
 pub mod notes;
+pub mod panel_pages;
 pub mod preview;
 pub mod pulls_page;
 pub mod saved;

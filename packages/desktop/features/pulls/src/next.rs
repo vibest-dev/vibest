@@ -12,19 +12,19 @@ use vibest_ui::parts::{ASKED, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, with_page};
+use crate::{PULLS, PageId, ROW, with_page};
 
-fn go_on(app: &mut App) {
-    let (page, store) = (&app[&PULLS].page, &app[&STORE]);
+fn go_on(app: &mut App, id: PageId) {
+    let (page, store) = (&app[&PULLS][id].page, &app[&STORE]);
     let Some(next) = page.page().and_then(|page| page.next.clone()) else {
         return;
     };
     match next {
         PullNext::Do(act) => match act.question.clone() {
             Some((question, words)) => confirm(app, question, words, act.label, move |app: &mut App, _: &mut Tx| {
-                with_page(app, |page, store| page.act(store, act));
+                with_page(app, id, |page, store| page.act(store, act));
             }),
-            None => with_page(app, |page, store| page.act(store, act)),
+            None => with_page(app, id, |page, store| page.act(store, act)),
         },
         PullNext::Ask(errand) => {
             let agent = page.worker(store).map(pane_of);
@@ -35,9 +35,11 @@ fn go_on(app: &mut App) {
 }
 
 /// None for a pull request that is merged or closed.
-pub fn line(app: &App, page: &PullPage, k: &Kit, p: &Palette) -> Option<El> {
+pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Option<El> {
     let button = |label, is_under_way| {
-        let button = pill(label, true).disabled(is_under_way).on_press(go_on);
+        let button = pill(label, true)
+            .disabled(is_under_way)
+            .on_press(move |app: &mut App| go_on(app, id));
         button.build(k).key("pull-next")
     };
     let (shown, failed) = match page.next.as_ref()? {

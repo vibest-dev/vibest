@@ -12,7 +12,7 @@ use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMateria
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::panel_state::{PanelItem, panel_child};
+use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
@@ -125,12 +125,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let store = &app[&STORE];
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
-    let first = first_bar(app, cx);
-    let first = match is_full {
-        true => vibest_feature_project::tabs(app, cx, first),
-        false => first,
-    };
-    let first = first.key("main-bar");
+    let first = first_bar(app, cx).key("main-bar");
     let projects = |cx: &mut Cx<App>, bar: El| {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
@@ -139,9 +134,18 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
-        (_, Some(PanelMode::Panel)) => hears_clicks(main.child(first).children(panel_page(app, cx))),
+        (_, Some(PanelMode::Panel)) => hears_clicks(
+            vibest_feature_project::places(app, cx, first, panel_page)
+                .key("main")
+                .grow(1.)
+                .shrink(),
+        ),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(projects(cx, bar())),
+        (_, Some(PanelMode::Chat)) => {
+            let id = store.panel().layout.tree.focused();
+            let tabs = vibest_feature_project::tabs(app, cx, first, id, true, true);
+            main.child(hears_clicks(tabs)).child(projects(cx, bar()))
+        }
         // Each project has a pane of its own.
         _ => {
             let main = col().key("main").grow(1.0).shrink().min_w(0.0).h_full();
@@ -172,16 +176,9 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             }),
         )
-        .child(at_once(
-            el().key(format!("panel-of-{}", project.key))
-                .h_full()
-                .child(hears_clicks(
-                    pane(&p)
-                        .w(wide)
-                        .child(vibest_feature_project::tabs(app, cx, bar()))
-                        .children(panel_page(app, cx)),
-                )),
-        ));
+        .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
+            hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
+        )));
     page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
 }
 
@@ -198,17 +195,13 @@ fn hears_clicks(panel: El) -> El {
 }
 
 /// The page under the panel's tabs.
-fn panel_page(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    let tab = match &app[&STORE].panel().active {
-        PanelItem::Tab(tab) => *tab,
-        file => panel_child(file),
-    };
-    match tab {
+fn panel_page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
+    match item.page() {
         PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
-        PanelTab::Files => Some(vibest_feature_files::view(app, cx)),
+        PanelTab::Files => Some(vibest_feature_files::view(app, cx, item)),
         PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
-        PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx)),
-        _ => vibest_feature_project::page(app, cx),
+        PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx, item)),
+        tab => vibest_feature_project::page(app, cx, tab),
     }
 }
 
