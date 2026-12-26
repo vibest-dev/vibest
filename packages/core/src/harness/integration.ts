@@ -127,6 +127,8 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
+    if ("compacting" in prompt) return yield* sessions.compaction(who.id, prompt.compacting)
+
     if ("messageIds" in prompt) {
       if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds, prompt.draft)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)

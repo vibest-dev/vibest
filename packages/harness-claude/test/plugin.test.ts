@@ -274,6 +274,21 @@ describe("Claude plugin requests", () => {
     assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
   })
 
+  it("reports a main-loop compaction's start and end, a failed one too", async () => {
+    const h = host(WORKER)
+    await h.start()
+    const compact = (e: HookEvent, next: () => Promise<object>) => h.hooks["session.compact"]!(h.$, e, next)
+    await compact({ trigger: "auto" }, async () => ({ messages: [] }))
+    await compact({ trigger: "precompute" }, async () => ({ messages: [] }))
+    await compact({ trigger: "auto", agentId: "a1" }, async () => ({ messages: [] }))
+    await compact({ trigger: "manual" }, () => Promise.reject(new Error("stopped"))).catch(() => undefined)
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [true, false, true, false].map((running) => ({ type: "compaction", running })),
+    )
+  })
+
   it("an execution end carries the plan's usage windows, and an API error with one used up is a usage limit", async () => {
     const h = host(WORKER)
     const resetsAt = "2026-12-24T03:00:00Z"
