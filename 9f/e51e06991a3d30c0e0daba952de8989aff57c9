@@ -1,0 +1,61 @@
+apps/vibest-herdr-app-layout/README.md
+  s_6b59cd520cc9f6::t_e5fff844185e30 21-23
+packages/state/src/changes.ts
+  s_6b59cd520cc9f6::t_7270e5ae4702a2 21-25
+  s_6b59cd520cc9f6::t_6c7fc9242e1aa8 184-190
+  s_d8cf4e104e0cca::t_9072ab491ffd91 191
+packages/state/src/panel-state.ts
+  s_6b59cd520cc9f6::t_3d51257af924a6 25
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/index.ts
+  s_6b59cd520cc9f6::t_09f44b8e83b764 2-3
+  s_6b59cd520cc9f6::t_92b6e4a28d0907 63-64
+  s_6b59cd520cc9f6::t_191817c171fdb3 25
+  s_6b59cd520cc9f6::t_24c057b74152c3 261
+  s_6b59cd520cc9f6::t_7a14f640865531 330-332
+  s_6b59cd520cc9f6::t_84a68d417693e0 342-349
+apps/vibest-herdr-app-layout/src/shared/diff-view.ts
+  s_6b59cd520cc9f6::t_b683c3faf5fc9f 1-73
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/view.ts
+  s_6b59cd520cc9f6::t_96f59ea1cdb1c7 2-3,6,8,10,17-19,28,31-32,39-40,144,147,153-157,159,219-242,244-252,254-255,286-295,297,305-312,314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9fe51e06991a3d30c0e0daba952de8989aff57c9",
+  "prompts": {},
+  "sessions": {
+    "s_6b59cd520cc9f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f28ae15-ec24-4bce-91d8-c87f0731f668",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_09f44b8e83b764": 1,
+    "t_0a40ad816c57bb": 1,
+    "t_0c9d540535fb9d": 1,
+    "t_191817c171fdb3": 1,
+    "t_24c057b74152c3": 1,
+    "t_3d51257af924a6": 1,
+    "t_6c7fc9242e1aa8": 1,
+    "t_7270e5ae4702a2": 1,
+    "t_7a14f640865531": 1,
+    "t_84a68d417693e0": 1,
+    "t_92b6e4a28d0907": 1,
+    "t_96f59ea1cdb1c7": 1,
+    "t_b683c3faf5fc9f": 1,
+    "t_dc428890c6759a": 1,
+    "t_e5fff844185e30": 1
+  }
+}
