@@ -43,8 +43,14 @@ export interface Content {
 
 const HERE: Place = { messageId: "", part: "" }
 
+const OUT_OF_SIGHT_MS = 10_000
+
 export const useAttached = ({ place, url }: Attached): Content => {
-  const read = useQuery({ ...usePartQuery()(place ?? HERE, "file"), enabled: place !== null && url === null })
+  const read = useQuery({
+    ...usePartQuery()(place ?? HERE, "file"),
+    enabled: place !== null && url === null,
+    gcTime: OUT_OF_SIGHT_MS,
+  })
 
   return { url: url ?? (read.data?.type === "file" ? read.data.url : null), failed: read.isError }
 }
@@ -63,6 +69,7 @@ export const useFile = (path: string): Content => {
       return `data:${Transcript.mediaTypeOf(path)};base64,${Base64.encode(content)}`
     },
     staleTime: FRESH_MS,
+    gcTime: OUT_OF_SIGHT_MS,
   })
 
   return { url: read.data ?? null, failed: read.isError }
