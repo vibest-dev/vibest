@@ -91,9 +91,10 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
         workflow: Some(at.clone().into()),
         ..PanelFile::default()
     };
+    let item = PanelItem::File(page);
     let mut workflows = Workflows::default();
     settle(&mut store, &mut workflows).await;
-    store.open_item(PanelItem::File(page), false);
+    store.open_item(item.clone(), false);
     settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 1);
     let [agent, message] = changes(&fixture);
@@ -107,4 +108,11 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
     vibestd.say(&[agent, message]);
     settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 3);
+    // Nothing of it is kept once its tab is closed, so it is read again when it is opened again.
+    store.update_panel("h/cards", |panel| panel.close_item(&item));
+    settle(&mut store, &mut workflows).await;
+    assert!(workflows.run(&at).is_none());
+    store.open_item(item, false);
+    settle(&mut store, &mut workflows).await;
+    assert_eq!(vibestd.asked(GET).len(), 4);
 }

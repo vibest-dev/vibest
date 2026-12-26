@@ -1,7 +1,7 @@
 //! The runs of workflows that a page shows. vibestd announces no run, so a run is read again when something is said that
 //! can change it (`News::Runs`), and a run that ended is never read again.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use tokio::sync::broadcast::error::RecvError;
@@ -102,6 +102,17 @@ pub struct Workflows {
     stops: Vec<(Key, Job<Result<Run, Error>>)>,
     second: Option<Job<()>>,
     hearing: Option<Hearing>,
+}
+
+/// The open tabs that have a run, shown or not, and the conversation in use: what is read is kept for these alone.
+fn kept(store: &Store) -> (HashSet<Key>, Option<Key>) {
+    let places = store.group().map(|_| store.panel().layout.places.values());
+    let tabs = places.into_iter().flatten().flat_map(|place| &place.tabs);
+    let runs = tabs.filter_map(|item| item.file()?.workflow.as_deref());
+    let runs = runs.map(|at| (at.environment_id.clone(), at.run_id.clone())).collect();
+    let session = store.session();
+    let list = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
+    (runs, list)
 }
 
 /// What is on screen.
@@ -258,6 +269,28 @@ impl Workflows {
         Wanted { list, pages }
     }
 
+    /// Whether something is kept that nothing shows any more.
+    fn holds_more(&self, (runs, list): &(HashSet<Key>, Option<Key>)) -> bool {
+        let other = |key: &Key| list.as_ref().is_some_and(|list| list != key);
+        self.lists.keys().any(other) || self.runs.keys().any(|key| !runs.contains(key) && !self.is_listed(key))
+    }
+
+    fn is_listed(&self, (environment_id, run_id): &Key) -> bool {
+        let lists = self.lists.iter().filter(|(key, _)| key.0 == *environment_id);
+        let mut runs = lists.filter_map(|(_, read)| read.value.as_ref()).flatten();
+        runs.any(|run| run.workflow_run_id == *run_id)
+    }
+
+    /// Drops what nothing shows any more, and ends what is still read of it.
+    fn drop_left(&mut self, (runs, list): &(HashSet<Key>, Option<Key>)) {
+        if let Some(list) = list {
+            self.lists.retain(|key, _| key == list);
+        }
+        let mut read = std::mem::take(&mut self.runs);
+        read.retain(|key, _| runs.contains(key) || self.is_listed(key));
+        self.runs = read;
+    }
+
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store) -> bool {
         let wanted = wanted(store);
@@ -274,7 +307,7 @@ impl Workflows {
             || self.second.as_ref().is_some_and(Job::is_ready)
             || self.hearing.as_ref().is_none_or(|hearing| !hearing.told.is_empty());
         let is_due = due.list.is_some() || !due.pages.is_empty();
-        is_due || came || (self.second.is_none() && self.counts(&wanted))
+        is_due || came || self.holds_more(&kept(store)) || (self.second.is_none() && self.counts(&wanted))
     }
 
     /// Whether a time on screen goes on.
@@ -340,6 +373,7 @@ impl Workflows {
         for news in heard {
             self.hear(news);
         }
+        self.drop_left(&kept(store));
         let wanted = wanted(store);
         let due = self.due(&wanted);
         if let Some(key) = due.list {
