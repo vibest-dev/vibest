@@ -59,6 +59,7 @@ describe("vibest.idle-stop", () => {
           harness: { transform: () => Effect.succeed(registration) },
           subscription: { report: () => Effect.void },
           event: { subscribe: () => Stream.empty },
+          generate: { decisions: () => Effect.die("unused") },
           session: {
             hook: () => Effect.succeed(registration),
             list: () => Effect.succeed([PLAIN, WORKING, DONE].map(idle)),

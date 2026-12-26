@@ -1,3 +1,5 @@
+import type { DecisionError } from "@vibest/schema/generate-public"
+import type { Generate } from "@vibest/schema/provider"
 import type { Workflow } from "@vibest/schema/workflow"
 import type { Cause, Effect, Scope } from "effect"
 
@@ -53,6 +55,10 @@ export interface SessionDomain {
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
 }
 
+interface GenerateDomain {
+  readonly decisions: (request: Generate.DecisionRequest) => Effect.Effect<Generate.DecisionResult, DecisionError>
+}
+
 interface SubscriptionDomain {
   readonly report: (input: SubscriptionReport) => Effect.Effect<void>
 }
@@ -66,6 +72,7 @@ export interface Context {
   readonly harness: HarnessDomain
   readonly subscription: SubscriptionDomain
   readonly event: EventDomain
+  readonly generate: GenerateDomain
   readonly session: SessionDomain
   readonly tool: ToolDomain
 }

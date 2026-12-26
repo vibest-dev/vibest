@@ -19,6 +19,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
 import { Activation, activationNode, Builtins, builtinsNode, DEFAULT_TIMEOUT, type Host } from "../plugin.ts"
+import { Generate } from "../provider/generate.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Archive } from "../session/archive.ts"
 import { Infos } from "../session/infos.ts"
@@ -133,6 +134,7 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
+  const generate = yield* Generate.Service
   const run = yield* FiberSet.makeRuntime()
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
@@ -177,6 +179,7 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
+      generate: { decisions: generate.decisions },
       session: sessionsFor(infos, sends, archive, hook, plugin),
     }
   }
@@ -241,6 +244,7 @@ export const node = LayerNode.make({
     Admission.node,
     Agents.node,
     Bus.node,
+    Generate.node,
     Harnesses.node,
     Hooks.node,
     Runtimes.node,
