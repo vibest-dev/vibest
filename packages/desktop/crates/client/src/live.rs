@@ -447,8 +447,9 @@ impl Live {
                 ] {
                     self.start(at, list, tasks);
                 }
+                // Published with the lists that are read now: by itself it is a state that has none of them.
                 self.stir(at.to_string());
-                true
+                false
             }
             Event::SessionUpdated(e) => {
                 let session = &e.data.session;
