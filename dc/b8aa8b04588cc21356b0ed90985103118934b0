@@ -1,0 +1,33 @@
+packages/state/src/handoff.ts
+  s_d8be06920bcf10::t_9d80b52fce5180 67
+packages/state/src/session-archive.ts
+  s_d8be06920bcf10::t_5ad70019757ab7 15
+  s_d8be06920bcf10::t_e284c42916efbe 17
+packages/state/test/session-archive.test.ts
+  s_d8be06920bcf10::t_45c5171776b593 17-23
+packages/state/test/handoff.test.ts
+  s_d8be06920bcf10::t_987203d4fd02bb 35-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "dcb8aa8b04588cc21356b0ed90985103118934b0",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_45c5171776b593": 7,
+    "t_5ad70019757ab7": 7,
+    "t_987203d4fd02bb": 7,
+    "t_9d80b52fce5180": 7,
+    "t_e284c42916efbe": 7
+  }
+}
