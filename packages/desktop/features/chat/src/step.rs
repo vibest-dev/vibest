@@ -86,8 +86,8 @@ fn questions(input: &Value) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode) or in a line `A1: Here`
-/// (Antigravity). The answers to several questions stand after each other.
+/// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode, Grok Build) or in a line
+/// `A1: Here` (Antigravity). The answers to several questions stand after each other.
 fn answer_of(part: &Value) -> Option<String> {
     let output = part["output"].as_str()?;
     let questions = part["input"]["questions"].as_array()?;

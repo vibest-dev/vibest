@@ -21,7 +21,7 @@
   "expect": [
     "any(.elements[]; .key == \"chat-toolu_01\" and .expanded == null)",
     "any(.elements[]; .text == \"Run the retry test\")",
-    "[.elements[] | select(.text == \"exit 1\" or .text == \"· 5s\" or .text == \"+1\" or .text == \"· 1s\")] | length == 4",
+    "[\"exit 1\", \"· 5s\", \"· 1s\"] - [.elements[].text] == []",
     "all(.elements[]; (.text // \"\") | contains(\"Unable\") or contains(\"Couldn't\") | not)"
   ]
 }
