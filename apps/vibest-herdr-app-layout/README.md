@@ -20,7 +20,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
 
-The Dock icon shows the number beside Attention.
+The number beside Attention is its open items plus the agents that wait for you; the Dock icon shows it too.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
