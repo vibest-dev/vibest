@@ -1,0 +1,96 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/index.ts
+  s_6b59cd520cc9f6::t_e7190c7f744248 1
+  s_6b59cd520cc9f6::t_8860bb130f2487 148-152
+  s_6b59cd520cc9f6::t_f739cf248de63d 177,179-180
+  s_6b59cd520cc9f6::t_f6a54cd403fc36 158-159
+  s_6b59cd520cc9f6::t_48284ccb881928 209
+  s_6b59cd520cc9f6::t_e48f0434743f61 75-76
+  s_6b59cd520cc9f6::t_7351451493146b 24
+  s_6b59cd520cc9f6::t_2578c6072e2306 80,83-84
+  s_6b59cd520cc9f6::t_c4c7e940abf763 172
+  s_6b59cd520cc9f6::t_dd28818640268d 213
+  s_6b59cd520cc9f6::t_e974f4f788a343 208,210-212,214-217
+  s_6b59cd520cc9f6::t_810e41feb57873 178
+  s_6b59cd520cc9f6::t_3e343e9470bbbb 85
+apps/vibest-herdr-app-layout/src/shared/diff-view.ts
+  s_6b59cd520cc9f6::t_f3acc3aed598bc 8
+  s_6b59cd520cc9f6::t_2c082d8a116c6c 37-46
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/pull-view.ts
+  s_6b59cd520cc9f6::t_1011b1d072b73d 152-155
+  s_6b59cd520cc9f6::t_1d8722e28c72fa 183
+  s_6b59cd520cc9f6::t_b45e8d54b41a10 241
+  s_6b59cd520cc9f6::t_de17f0e8b9c7c7 43
+  s_6b59cd520cc9f6::t_c61fbc0008c265 30-33
+  s_6b59cd520cc9f6::t_8e68f92d203da0 242
+  s_6b59cd520cc9f6::t_3b91732f8e4310 1
+  s_6b59cd520cc9f6::t_07cb62d911ec1a 327
+  s_6b59cd520cc9f6::t_fc5577730ffd86 10
+  s_6b59cd520cc9f6::t_48e0c40d8225e6 34
+  s_6b59cd520cc9f6::t_bfbbf05d287bd2 184-187
+  s_6b59cd520cc9f6::t_a1cdee32b4763e 240,243-252
+packages/state/src/changes.ts
+  s_6b59cd520cc9f6::t_0fbd6b4180d8ea 15
+  s_6b59cd520cc9f6::t_65dc1f9c9c4dbb 227-235
+apps/vibest-herdr-app-layout/README.md
+  s_6b59cd520cc9f6::t_d6b12e152b1747 29-32
+packages/state/test/changes.test.ts
+  s_6b59cd520cc9f6::t_5a0ae05d09de61 13
+  s_6b59cd520cc9f6::t_c62a2550bab26d 188-210
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/github.ts
+  s_6b59cd520cc9f6::t_6bf5fc0c69299e 35-36,43-44
+  s_6b59cd520cc9f6::t_85d987ce800b13 45,62-65
+  s_6b59cd520cc9f6::t_b19d0c2ff29ea7 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a6795b1d9f65652970fb65a9f5c7a183cfd80da3",
+  "prompts": {},
+  "sessions": {
+    "s_6b59cd520cc9f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f28ae15-ec24-4bce-91d8-c87f0731f668",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07cb62d911ec1a": 1,
+    "t_0fbd6b4180d8ea": 1,
+    "t_1011b1d072b73d": 1,
+    "t_1d8722e28c72fa": 1,
+    "t_228b2990a280b5": 1,
+    "t_2578c6072e2306": 1,
+    "t_2c082d8a116c6c": 1,
+    "t_3b91732f8e4310": 1,
+    "t_48284ccb881928": 1,
+    "t_48e0c40d8225e6": 1,
+    "t_5a0ae05d09de61": 1,
+    "t_65dc1f9c9c4dbb": 1,
+    "t_6bf5fc0c69299e": 1,
+    "t_7351451493146b": 1,
+    "t_810e41feb57873": 1,
+    "t_85d987ce800b13": 1,
+    "t_8860bb130f2487": 1,
+    "t_8e68f92d203da0": 1,
+    "t_a1cdee32b4763e": 1,
+    "t_b45e8d54b41a10": 1,
+    "t_bfbbf05d287bd2": 1,
+    "t_c4c7e940abf763": 1,
+    "t_c61fbc0008c265": 1,
+    "t_c62a2550bab26d": 1,
+    "t_d6b12e152b1747": 1,
+    "t_dd28818640268d": 1,
+    "t_de17f0e8b9c7c7": 1,
+    "t_e48f0434743f61": 1,
+    "t_e7190c7f744248": 1,
+    "t_e974f4f788a343": 1,
+    "t_f3acc3aed598bc": 1,
+    "t_f6a54cd403fc36": 1,
+    "t_f739cf248de63d": 1,
+    "t_fc5577730ffd86": 1,
+    "t_fd97e20e489e16": 1
+  }
+}
