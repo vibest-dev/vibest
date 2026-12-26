@@ -1,0 +1,28 @@
+packages/desktop/features/panes/scripts/archive-asks.json
+  s_1aa9e05fec3162::t_9c7d8b74759376 33
+packages/desktop/features/panes/scripts/archive-waiting.json
+  s_1aa9e05fec3162::t_59ef09b42fee4b 46
+packages/desktop/features/panes/scripts/archive.json
+  s_1aa9e05fec3162::t_dec3981d9e9b32 15-16,40,44,81-85,105,121-122,124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d6f968990ad97febbdd9f2fec0efe60486d7899f",
+  "prompts": {},
+  "sessions": {
+    "s_1aa9e05fec3162": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "14e49362-0280-4595-82db-8025417e22dc",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_59ef09b42fee4b": 1,
+    "t_9c7d8b74759376": 1,
+    "t_dec3981d9e9b32": 1
+  }
+}
