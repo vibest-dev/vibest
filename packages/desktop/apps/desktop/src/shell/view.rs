@@ -64,12 +64,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(sliding("sidebar", is_open, wide + GAP, sidebar))
         .child(page);
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
-    el().w_full()
+    let shell = el()
+        .w_full()
         .h_full()
         .fill(p.chrome)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .child(page)
+        .child(page);
+    vibest_ui::split::fallback(app, shell, window, &p)
 }
 
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.

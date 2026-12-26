@@ -3,20 +3,33 @@ use vibest_state::project_tabs::{ProjectTabs, TabEntry, out_of_sight, session_ta
 
 use crate::input::{arg, text};
 
+fn single(tabs: &ProjectTabs) -> Value {
+    let mut projects = serde_json::Map::new();
+    for (key, list) in &tabs.by_project {
+        assert!(!list.layout.tree.is_split());
+        let row = list.layout.focused();
+        projects.insert(
+            key.clone(),
+            json!({"entries": row.tabs, "activeKey": row.current().map(TabEntry::key), "mru": list.mru}),
+        );
+    }
+    json!({"byProject":projects})
+}
+
 pub fn answer(call: &str, input: &Value) -> Value {
     let mut tabs = ProjectTabs::parse(&input["state"].to_string());
     match call {
         "activateProjectTab" => {
             tabs.activate("shop", arg(input, "tab"), arg(input, "max"));
-            json!(tabs)
+            single(&tabs)
         }
         "closeProjectTab" => {
             let selected = tabs.close("shop", text(input, "tab"));
-            json!({ "next": tabs, "focus": selected })
+            json!({ "next": single(&tabs), "focus": selected })
         }
         "pruneProjectTabs" => {
             tabs.prune(&serde_json::from_value(input.clone()).unwrap());
-            json!(tabs)
+            single(&tabs)
         }
         "previousProjectTab" => json!(tabs.previous("shop")),
         "lastActiveProjectTab" => json!(tabs.last_active("shop")),
@@ -31,7 +44,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             };
             json!(tabs.project_of(&environment_id, &session_id))
         }
-        "parseProjectTabs" => json!(ProjectTabs::parse(text(input, "stored"))),
+        "parseProjectTabs" => single(&ProjectTabs::parse(text(input, "stored"))),
         _ => panic!("unknown call {call}"),
     }
 }

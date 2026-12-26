@@ -23,13 +23,16 @@ const WORDS_TOP: f32 = 24.0;
 
 /// Where what is dragged now goes when it is dropped.
 #[derive(Clone, PartialEq)]
-pub(crate) struct Over {
-    /// The key of what takes it.
-    on: String,
-    side: Option<Side>,
-    /// What the drop does.
-    words: &'static str,
-    size: (f32, f32),
+pub(crate) enum Over {
+    Refused(f32, f32),
+    Offered {
+        /// The key of what takes it.
+        on: String,
+        side: Option<Side>,
+        /// What the drop does.
+        words: &'static str,
+        size: (f32, f32),
+    },
 }
 
 pub(crate) static OVER: Slot<Option<Over>> = Slot::new();
@@ -58,27 +61,24 @@ pub fn takes<T: Any + Send + Sync>(
 ) -> El {
     let offers = Rc::new(offers);
     let (offered, on) = (offers.clone(), key.to_string());
-    let over = app[&OVER].as_ref().filter(|over| over.on == key);
-    let shade = over.map(|over| shade(over.side, over.words, over.size, p));
+    let shade = match &app[&OVER] {
+        Some(Over::Offered { on, side, words, size }) if on == key => Some(shade(*side, words, *size, p)),
+        _ => None,
+    };
     target
         .key(key)
         .children(shade)
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let over = hover.point().zip(hover.downcast_ref::<T>()).and_then(|(at, moved)| {
                 let side = Side::at((at.x, at.y), (at.w, at.h));
-                Some(Over {
+                Some(Over::Offered {
                     on: on.clone(),
                     side,
                     words: offered(app, moved, side)?,
                     size: (at.w, at.h),
                 })
             });
-            if app[&OVER] != over {
-                app[&OVER] = over;
-            } else if hover.phase() == PayloadHoverPhase::Over {
-                // Never for a leave or an enter: both come in one event, and the other may have changed what is seen.
-                tx.live_only();
-            }
+            feedback(app, hover, over, tx);
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
             let side = Side::at((at.x, at.y), (at.w, at.h));
@@ -88,18 +88,51 @@ pub fn takes<T: Any + Send + Sync>(
         })
 }
 
-/// Covers what a drop gets of the element it is over: the half on that side, or all of it.
-pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32), p: &Palette) -> El {
-    let area = side.map_or(Area::TAB, |side| Area::TAB.half(side));
-    let (x, y, wide, tall) = place(area, (width + GAP, height + GAP));
-    let label = text(words).font(META_MEDIUM).color(p.solid_foreground);
-    let label = row()
+/// A drag that no child takes still gets an answer, including over gaps and the sidebar.
+pub fn fallback(app: &App, window: El, width: f32, p: &Palette) -> El {
+    let hint = match &app[&OVER] {
+        Some(Over::Refused(x, y)) => {
+            let left = (x - 56.).clamp(0., (width - 120.).max(0.));
+            let top = if *y < 40. { y + 36. } else { y - 40. };
+            Some(badge("Can't drop here", p).key("cannot-drop").absolute(left, top))
+        }
+        _ => None,
+    };
+    window
+        .children(hint)
+        .on_payload_hover(|app: &mut App, hover, tx| feedback(app, hover, None, tx))
+        .on_payload_drop(|_: &mut App, _, _, _| {})
+}
+
+fn feedback(app: &mut App, hover: &PayloadHover, offered: Option<Over>, tx: &mut Tx) {
+    let over = offered.or_else(|| hover.point().map(|at| Over::Refused(at.window_x, at.window_y)));
+    if app[&OVER] != over {
+        let refused = matches!(over, Some(Over::Refused(..)));
+        if refused != matches!(app[&OVER], Some(Over::Refused(..))) {
+            tx.set_cursor(refused.then_some(Cursor::NotAllowed));
+        }
+        app[&OVER] = over;
+    } else if hover.phase() == PayloadHoverPhase::Over {
+        // Never for a leave or an enter: both come in one event, and the other may have changed what is seen.
+        tx.live_only();
+    }
+}
+
+fn badge(words: &str, p: &Palette) -> El {
+    row()
         .h(ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .center_y()
         .radius(RADIUS_SMALL)
         .fill(p.solid)
-        .child(label);
+        .child(text(words).font(META_MEDIUM).color(p.solid_foreground))
+}
+
+/// Covers what a drop gets of the element it is over: the half on that side, or all of it.
+pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32), p: &Palette) -> El {
+    let area = side.map_or(Area::TAB, |side| Area::TAB.half(side));
+    let (x, y, wide, tall) = place(area, (width + GAP, height + GAP));
+    let label = badge(words, p);
     col()
         .key("drop")
         .label(words)
