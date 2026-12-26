@@ -1,7 +1,7 @@
-import type { Chat } from "@vibest/schema/chat"
 import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
+import type { SessionModel } from "@vibest/schema/session-model"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Duration, Effect, Layer, Option, Predicate, Queue, Random, Scope, Stream } from "effect"
@@ -26,7 +26,7 @@ export const HAND_WAIT = Duration.seconds(10)
 export type Waited =
   | "ready"
   | { readonly interrupt: number }
-  | { readonly controls: ReadonlyArray<Chat.Order> }
+  | { readonly switchModel: SessionModel.Switch }
   | undefined
 
 interface Subscriber {
@@ -41,9 +41,8 @@ interface Interrupting {
 }
 
 interface Handing {
-  readonly sessionId: string
   readonly process: number
-  readonly order: Chat.Order
+  readonly switchModel: SessionModel.Switch
   readonly taken: Deferred.Deferred<void>
 }
 
@@ -79,7 +78,7 @@ export interface Interface {
   readonly render: (session: SessionRow, batch: Batch, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
-  readonly hand: (sessionId: string, process: number, order: Chat.Order) => Effect.Effect<boolean>
+  readonly hand: (sessionId: string, process: number, switchModel: SessionModel.Switch) => Effect.Effect<boolean>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
@@ -103,7 +102,7 @@ export const layer = Layer.effect(
 
     const waiting = new Map<string, Set<Subscriber>>()
     const interrupting = new Map<string, Interrupting>()
-    const handing = new Set<Handing>()
+    const handing = new Map<string, Handing>()
 
     const wake = (id: string | undefined) =>
       Effect.sync(() => {
@@ -111,33 +110,30 @@ export const layer = Layer.effect(
           Queue.offerUnsafe(subscriber.wakes, WAKE)
       })
 
-    const working = (sessionId: string) =>
-      Effect.map(sessionStore.openExecution(sessionId), (execution) => execution !== undefined)
+    const hand = Effect.fn("Inbox.hand")(function* (
+      sessionId: string,
+      process: number,
+      switchModel: SessionModel.Switch,
+    ) {
+      const taken = yield* Deferred.make<void>()
+      handing.set(sessionId, { process, switchModel, taken })
+      yield* wake(sessionId)
 
-    const hand = Effect.fn("Inbox.hand")(function* (sessionId: string, process: number, order: Chat.Order) {
-      const entry: Handing = { sessionId, process, order, taken: yield* Deferred.make<void>() }
-      const taken = Deferred.await(entry.taken).pipe(Effect.timeoutOption(HAND_WAIT), Effect.map(Option.isSome))
-
-      return yield* Effect.gen(function* () {
-        handing.add(entry)
-        yield* wake(sessionId)
-
-        while (!(yield* taken)) if (order.control.type !== "command" || !(yield* working(sessionId))) return false
-
-        return true
-      }).pipe(Effect.ensuring(Effect.sync(() => handing.delete(entry))))
+      return yield* Deferred.await(taken).pipe(
+        Effect.timeoutOption(HAND_WAIT),
+        Effect.map(Option.isSome),
+        Effect.ensuring(Effect.sync(() => handing.delete(sessionId))),
+      )
     })
 
     const handed = (sessionId: string, process: number | undefined) =>
-      Effect.gen(function* () {
-        const mine = [...handing].filter((entry) => entry.sessionId === sessionId && entry.process === process)
+      Effect.suspend(() => {
+        const entry = handing.get(sessionId)
 
-        if (mine.length === 0) return []
-        const busy = yield* working(sessionId)
-        const due = mine.filter((entry) => (entry.order.control.type !== "command" || !busy) && handing.delete(entry))
-        yield* Effect.forEach(due, ({ taken }) => Deferred.succeed(taken, undefined), { discard: true })
+        if (entry === undefined || entry.process !== process) return Effect.succeed(undefined)
+        handing.delete(sessionId)
 
-        return due.map(({ order }) => order)
+        return Effect.as(Deferred.succeed(entry.taken, undefined), entry.switchModel)
       })
 
     const tell = (subscriber: Subscriber, entry: Interrupting) => {
@@ -173,7 +169,9 @@ export const layer = Layer.effect(
       ],
       (event) => wake(event.data.sessionId),
     )
-    yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
+    yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged], (event) =>
+      wake(event.data.sessionId),
+    )
 
     const signals = (sessionId: string, process: number | undefined) =>
       Stream.unwrap(
@@ -210,8 +208,8 @@ export const layer = Layer.effect(
         Stream.mapEffect((signal): Effect.Effect<InboxSignal> =>
           signal.type === "interrupt"
             ? Effect.succeed(signal)
-            : Effect.map(handed(sessionId, process), (controls) =>
-                controls.length === 0 ? signal : { type: "wake", controls },
+            : Effect.map(handed(sessionId, process), (switchModel) =>
+                switchModel === undefined ? signal : { type: "wake", switchModel },
               ),
         ),
       )
@@ -249,11 +247,13 @@ export const layer = Layer.effect(
       const batch = yield* drain.work(`take inbox of ${sessionId}`, taking)
 
       if (batch === undefined) return undefined
+      const command = batch.rows[0]?.command
 
       return {
         messageIds: batch.rows.map((r) => r.id),
         content: yield* render(session, batch, arrival),
         detail: detailOf(batch.rows),
+        ...(command !== undefined && { command }),
       } satisfies Taken
     })
 
@@ -302,9 +302,9 @@ export const layer = Layer.effect(
         Stream.mapEffect((signal) =>
           Effect.gen(function* (): Effect.fn.Return<Waited> {
             if (signal.type === "interrupt") return { interrupt: signal.executionId }
-            const controls = yield* handed(sessionId, process)
+            const switchModel = yield* handed(sessionId, process)
 
-            if (controls.length > 0) return { controls }
+            if (switchModel !== undefined) return { switchModel }
 
             return (yield* takeableEither(sessionId, process)) ? "ready" : undefined
           }),

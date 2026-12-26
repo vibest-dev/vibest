@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
+import { databaseWithBusAndSql, session, testIdentity } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { pathsLayer } from "@vibest/core/fakes/files"
 import { inertSecret } from "@vibest/core/fakes/secret"
@@ -8,6 +8,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Secret } from "@vibest/core/secret/secret"
 import { Attachments } from "@vibest/core/session/attachments"
+import { HarnessStates } from "@vibest/core/session/harness-state"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
@@ -16,8 +17,11 @@ import { Effect, Fiber, Layer } from "effect"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
+const HELPER = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+
 const layer = Sends.layer.pipe(
   Layer.provideMerge(SessionLocks.layer.pipe(Layer.provide(Drain.layer))),
+  Layer.provideMerge(HarnessStates.layer),
   Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
   Layer.provide(
     Layer.mergeAll(
@@ -45,5 +49,83 @@ it.effect("a message that is being handed to the agent cannot be cancelled", () 
     )
 
     assert.strictEqual((yield* Effect.flip(Fiber.join(taking)))._tag, "InboxItemNotWaiting")
+  }).pipe(Effect.provide(layer)),
+)
+
+const REVIEW = { name: "review", description: "Review the change", terminal: false }
+
+const QUIT = { name: "quit", description: "", terminal: true }
+
+it.effect("a command of the person waits like a message, is taken alone, and only between turns", () =>
+  Effect.gen(function* () {
+    const inbox = yield* InboxStore.Service
+    const sends = yield* Sends.Service
+    const store = yield* SessionStore.Service
+    yield* store.insertSession(session(S), yield* projectOf("r"))
+
+    const command = (name: string) => sends.command(S, { name, text: "the plan" })
+    assert.strictEqual((yield* Effect.flip(command("review")))._tag, "CommandNotFound", "nothing is reported yet")
+    yield* (yield* HarnessStates.Service).merge(S, 1, { commands: [REVIEW, QUIT] })
+    assert.strictEqual((yield* Effect.flip(command("quit")))._tag, "CommandNeedsTerminal")
+
+    yield* sends.send(S, "First this")
+    yield* command("review")
+    yield* sends.send(S, "/nothing we know")
+    yield* sends.send(S, "/review", { type: "plugin", plugin: "reminder" })
+    assert.deepStrictEqual(
+      (yield* sends.waiting(S)).map(({ payload }) => payload.text),
+      ["First this", "/review the plan", "/nothing we know", "/review"],
+    )
+
+    const taken = Effect.gen(function* () {
+      const rows = (yield* inbox.takeInbox(S, undefined))!.rows
+      const ids = rows.map(({ id }) => id)
+      const execution = yield* store.acceptClaim(S, ids)
+      const [next] = yield* sends.waiting(S)
+
+      if (next !== undefined) yield* sends.update(S, next.id, "steer")
+      const steered = yield* inbox.takeInbox(S, undefined, "turn")
+      yield* store.closeExecution(S, execution!, "completed")
+
+      return [rows.map(({ text }) => text), rows[0]?.command, steered?.rows.map(({ text }) => text)]
+    })
+
+    assert.deepStrictEqual(yield* taken, [["First this"], undefined, undefined], "a command does not go into a turn")
+    assert.deepStrictEqual(yield* taken, [
+      ["/review the plan"],
+      { name: "review", text: "the plan" },
+      ["/nothing we know"],
+    ])
+    assert.deepStrictEqual(yield* taken, [["/review"], undefined, undefined])
+  }).pipe(Effect.provide(layer)),
+)
+
+it.effect("Send now changes the message where it waits, and an agent learns that its message was taken back", () =>
+  Effect.gen(function* () {
+    const inbox = yield* InboxStore.Service
+    const sends = yield* Sends.Service
+    const store = yield* SessionStore.Service
+    const project = yield* projectOf("r")
+    yield* store.insertSession(session(S, { name: "Build" }), project)
+    yield* store.insertSession(session(HELPER), project)
+    yield* sends.send(S, "First this")
+    yield* sends.send(S, "Then push", { type: "session", sessionId: HELPER, environmentId: testIdentity.id })
+    const [, push] = yield* sends.waiting(S)
+
+    yield* sends.update(S, push!.id, "steer")
+    assert.deepStrictEqual(
+      (yield* sends.waiting(S)).map(({ id, delivery }) => [id, delivery]),
+      [
+        [push!.id - 1, "queue"],
+        [push!.id, "steer"],
+      ],
+    )
+
+    yield* sends.cancel(S, push!.id)
+    assert.strictEqual((yield* Effect.flip(sends.update(S, push!.id, "queue")))._tag, "InboxItemNotWaiting")
+    assert.lengthOf(yield* sends.waiting(S), 1)
+    const [notice] = yield* inbox.pendingInbox(HELPER)
+    assert.include(notice?.text, "was not delivered: the user took it back")
+    assert.include(notice?.text, "Then push")
   }).pipe(Effect.provide(layer)),
 )

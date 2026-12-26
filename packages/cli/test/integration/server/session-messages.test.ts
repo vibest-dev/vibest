@@ -38,9 +38,9 @@ test(
 
     const item = (row: { readonly id: number; readonly enqueuedAt: number }) => ({
       id: row.id,
-      type: "user",
-      delivery: "queue",
-      sender: { type: "user" },
+      type: "user" as const,
+      delivery: "queue" as const,
+      sender: { type: "user" as const },
       time: { created: row.enqueuedAt },
     })
 

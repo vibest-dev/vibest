@@ -16,21 +16,32 @@ const piState = findMessage(
   }),
 )
 
+const PiModel = Schema.Struct({
+  provider: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+  contextWindow: Schema.Number,
+  maxTokens: Schema.Number,
+  reasoning: Schema.optional(Schema.Boolean),
+  thinkingLevelMap: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+})
+
+const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+const ONLY_WHEN_MAPPED = new Set(["xhigh", "max"])
+
+const effortsOf = ({ reasoning, thinkingLevelMap: mapped }: (typeof PiModel)["Type"]) =>
+  reasoning
+    ? LEVELS.filter(
+        (level) => mapped?.[level] !== null && (mapped?.[level] !== undefined || !ONLY_WHEN_MAPPED.has(level)),
+      )
+    : []
+
 const piList = findMessage(
   Schema.Struct({
     id: Schema.Literal("vibest-models"),
     type: Schema.Literal("response"),
-    data: Schema.Struct({
-      models: Schema.Array(
-        Schema.Struct({
-          provider: Schema.String,
-          id: Schema.String,
-          name: Schema.String,
-          contextWindow: Schema.Number,
-          maxTokens: Schema.Number,
-        }),
-      ),
-    }),
+    data: Schema.Struct({ models: Schema.Array(PiModel) }),
   }),
 )
 
@@ -48,6 +59,7 @@ export const piModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.Ra
       name: m.name,
       description: `${m.contextWindow} context, ${m.maxTokens} max output tokens`,
       default: m.provider === current?.provider && m.id === current.id,
+      ...(m.reasoning !== undefined && { efforts: effortsOf(m) }),
     })),
     current && { provider: current.provider, model: current.id },
   )
@@ -85,5 +97,5 @@ export const pi: Harness.HarnessDefinition = {
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
   request: piRequest,
-  changes: "session",
+  switchModel: "session",
 }

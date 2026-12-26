@@ -8,173 +8,174 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import type { Chat } from "@vibest/schema/chat"
+import type { HarnessState } from "@vibest/schema/harness-state"
+import type { SessionModel } from "@vibest/schema/session-model"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
-const FACTS: Chat.Facts = {
-  model: { provider: null, model: "fake-model" },
-  effort: "high",
-  efforts: ["low", "high"],
-  context: { tokens: 4200, window: 200_000 },
-  commands: [{ name: "review", description: "Review the change" }],
-  terminalCommands: ["quit"],
-}
+const FAKE = { providerId: null, id: "fake-model", variant: "high" }
 
-const LOW = { type: "effort", effort: "low" } as const
+const USAGE = { window: { measured: 4200, limit: 200_000 } }
 
-const REVIEW = { type: "command", name: "review", args: "the plan" } as const
+const REVIEW = { name: "review", description: "Review the change", terminal: false }
+
+const QUIT = { name: "quit", description: "", terminal: true }
 
 const chatting = Effect.gen(function* () {
   const repo = yield* makeRepository
-  const { id } = yield* runWorking(repo)
+  const { id, inboxStore } = yield* runWorking(repo)
   const sessionStore = yield* SessionStore.Service
   const inbox = yield* Inbox.Service
   const api = yield* client
-  const user = (yield* asCli(api, repo))["server.session"]
+  const caller = yield* asCli(api, repo)
+  const user = caller["server.session"]
   const params = { sessionId: id }
   const process = (yield* sessionStore.currentProcessId(id))!
 
-  const report = (payload: Chat.Report, from = process) =>
+  const report = (payload: HarnessState.Report, from = process) =>
     withHeaders(
-      api["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
+      api["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload }),
       sessionHeaders({ sessionId: id, process: String(from) }),
     )
 
-  const endTurn = Effect.gen(function* () {
-    const execution = (yield* sessionStore.openExecution(id))!
-    yield* sessionStore.closeExecution(id, execution, "completed", {})
-  })
+  const model = Effect.map(user["session.get"]({ params }), (session) => [
+    session.provider,
+    session.model,
+    session.variant,
+  ])
+
+  const usage = Effect.map(user["experimental.session.contextUsage"]({ params }), ({ data }) => data)
+
+  const commands = Effect.map(
+    caller["server.command"]["experimental.command.list"]({ query: params }),
+    ({ data }) => data,
+  )
+
+  const switchModel = (id: string, variant?: string) =>
+    user["experimental.session.switchModel"]({
+      params,
+      payload: { model: { providerId: null, id, ...(variant !== undefined && { variant }) } },
+    })
+
+  const switching = (...choice: Parameters<typeof switchModel>) =>
+    Effect.gen(function* () {
+      const answer = yield* Effect.forkChild(Effect.flip(switchModel(...choice)))
+      const { switchModel: asked } = (yield* inbox.wait(id, process))!
+
+      return { answer: Effect.map(Fiber.join(answer), String), asked: asked! }
+    })
+
+  const refusal = <E extends { readonly message: string }>(answer: Effect.Effect<void, E>) =>
+    Effect.map(Effect.flip(answer), ({ message }) => message)
 
   return {
     api,
-    repo,
     id,
     inbox,
+    inboxStore,
     process,
+    params,
+    user,
     report,
-    endTurn,
-    read: user["experimental.session.chat"]({ params }),
-    change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
+    model,
+    usage,
+    commands,
+    switchModel,
+    switching,
+    refusal,
   }
 })
 
-const options = { harnesses: [{ ...PI, changes: "session" as const }, ...HARNESSES.filter(({ id }) => id !== "pi")] }
+const options = {
+  harnesses: [{ ...PI, switchModel: "session" as const }, ...HARNESSES.filter(({ id }) => id !== "pi")],
+}
 
 test(
-  "the person sees what the harness runs with, changes it, and learns what became of the change",
+  "the person sees the model, the context and the commands the harness reports, until its process ends",
   Effect.gen(function* () {
-    const { api, id, inbox, process, report, read, change } = yield* chatting
+    const { api, id, params, report, model, usage, commands, process } = yield* chatting
+    assert.deepStrictEqual([yield* usage, yield* commands], [null, []], "the harness has reported nothing")
 
-    assert.deepInclude(yield* read, { context: null, commands: [], changes: null, controls: [] })
-    assert.strictEqual(
-      failureTag(yield* Effect.exit(change(LOW))),
-      "ControlNotOffered",
-      "the harness has reported nothing",
-    )
+    yield* report({ model: FAKE, usage: USAGE, commands: [REVIEW, QUIT] })
+    yield* report({ model: { ...FAKE, variant: "low" } })
+    assert.deepStrictEqual(yield* model, [null, "fake-model", "low"])
+    assert.deepStrictEqual([yield* usage, yield* commands], [USAGE, [REVIEW, QUIT]], "what did not change stays")
 
-    yield* report(FACTS)
-    assert.deepStrictEqual(yield* read, { ...FACTS, efforts: ["low", "high"], changes: "session", controls: [] })
-
-    for (const refused of [
-      { type: "effort", effort: "max" },
-      { type: "model", provider: null, model: "not-listed" },
-      { type: "command", name: "quit", args: "" },
-    ] as const)
-      assert.strictEqual(failureTag(yield* Effect.exit(change(refused))), "ControlNotOffered")
-
-    const effort = yield* change(LOW)
-    const model = yield* change({ type: "model", provider: null, model: "fake-strong" })
-    assert.deepStrictEqual([effort.status, model.status], ["waiting", "waiting"])
-    assert.deepStrictEqual(yield* inbox.wait(id, process), {
-      controls: [effort, model].map((asked) => ({ controlId: asked.controlId, control: asked.control })),
-    })
-
-    yield* report({ ...FACTS, effort: "low" })
-    yield* report({ outcome: { controlId: effort.controlId, status: "done", text: null } })
-    yield* report({ outcome: { controlId: model.controlId, status: "failed", text: "No key" } })
-    assert.deepInclude(yield* read, {
-      model: FACTS.model,
-      effort: "low",
-      controls: [
-        { ...effort, status: "done" },
-        { ...model, status: "failed", text: "No key" },
-      ],
-    })
+    yield* report({ model: { providerId: null, id: "fake-strong-1", variant: null } })
+    assert.deepStrictEqual(yield* model, [null, "fake-strong", null], "under the name of the list of models")
 
     const agent = (yield* asSession(api, id))["server.session"]
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.chat"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.contextUsage"]({ params }))),
       "Forbidden",
     )
-  }),
-  options,
-)
-
-test(
-  "a change belongs to the process it was asked of: no other session and no later start gets it, and it ends with it",
-  Effect.gen(function* () {
-    const { repo, id, inbox, process, report, read, change } = yield* chatting
-    const other = yield* runWorking(repo)
-    yield* report(FACTS)
-    const low = yield* change(LOW)
-
-    const nothingFor = (session: typeof id, from: number) =>
-      Effect.gen(function* () {
-        const held = yield* Effect.forkChild(inbox.wait(session, from))
-        yield* TestClock.adjust("1 second")
-        assert.isUndefined(held.pollUnsafe())
-        yield* Fiber.interrupt(held)
-      })
-
-    yield* nothingFor(other.id, process)
-    assert.deepInclude(yield* read, { controls: [low] })
 
     const next = yield* nextProcess(id)
-    const controls = [{ ...low, status: "failed" as const, text: "The agent stopped before it was done" }]
-    yield* until(read, (chat) => chat.controls.some(({ status }) => status === "failed"))
-    assert.deepInclude(yield* read, { changes: null, controls })
-    yield* nothingFor(id, next)
-
-    yield* report({ ...FACTS, effort: "low" }, process)
-    assert.deepInclude(yield* read, { changes: null, controls }, "the ended process says nothing about this one")
-    yield* report(FACTS, next)
-    assert.deepInclude(yield* read, { changes: "session", controls })
+    yield* until(commands, (list) => list.length === 0)
+    yield* report({ usage: USAGE }, process)
+    assert.isNull(yield* usage, "the ended process says nothing about this one")
+    yield* report({ usage: USAGE }, next)
+    assert.deepStrictEqual(yield* usage, USAGE)
   }),
   options,
 )
 
 test(
-  "a command waits until the turn has ended, and a change that nobody takes has failed",
+  "a switch of the model answers once the harness has made it, or with the reason it gives",
   Effect.gen(function* () {
-    const { id, inbox, process, report, endTurn, read, change } = yield* chatting
-    yield* report(FACTS)
-    const review = yield* change(REVIEW)
+    const { inbox, id, process, report, model, switchModel, switching, refusal } = yield* chatting
+    assert.match(yield* refusal(switchModel("fake-strong")), /has not said yet which model/)
+    yield* report({ model: FAKE })
+    yield* switchModel("fake-model", "high")
 
-    const held = yield* Effect.forkChild(inbox.wait(id, process))
-    yield* TestClock.adjust("20 seconds")
-    assert.isUndefined(held.pollUnsafe())
-    assert.deepInclude(yield* read, { controls: [review] })
-    yield* endTurn
-    assert.deepStrictEqual(yield* Fiber.join(held), { controls: [{ controlId: review.controlId, control: REVIEW }] })
+    const made = yield* Effect.forkChild(switchModel("fake-strong", "max"))
+    const taken = (yield* inbox.wait(id, process))!.switchModel!
+    assert.deepInclude(taken, { model: { providerId: null, id: "fake-strong" }, variant: "max" })
+    assert.isUndefined(made.pollUnsafe())
+    const strong: SessionModel.InUse = { providerId: null, id: "fake-strong", variant: "max" }
+    yield* report({ model: strong, switched: { switchId: taken.switchId, failure: null } })
+    yield* Fiber.join(made)
+    assert.deepStrictEqual(yield* model, [null, "fake-strong", "max"])
 
-    const low = yield* change(LOW)
-    yield* TestClock.adjust("11 seconds")
+    const refused = yield* switching("fake-strong", "low")
+    assert.deepInclude(refused.asked, { model: null, variant: "low" }, "the model in use stays")
+    yield* report({ switched: { switchId: refused.asked.switchId, failure: "Not now" } })
+    assert.match(yield* refused.answer, /ModelNotSwitched.*Not now/s)
 
-    const { controls } = yield* until(read, (chat) => chat.controls.some(({ status }) => status === "failed"))
-    assert.deepStrictEqual(controls, [review, { ...low, status: "failed", text: "The agent did not take it" }])
+    const silent = yield* switching("fake-model")
+    yield* TestClock.adjust("31 seconds")
+    assert.match(yield* silent.answer, /The agent did not answer/)
+
+    const stopped = yield* switching("fake-model")
+    yield* nextProcess(id)
+    assert.match(yield* stopped.answer, /The agent stopped before it was done/)
   }),
   options,
 )
 
 test(
-  "the efforts of a harness that does not report them are those of the model in use, and none when it is not listed",
+  "a command is accepted when the harness lists it for the chat, and Send now moves a message into the turn",
   Effect.gen(function* () {
-    const { report, read } = yield* chatting
-    yield* report({ ...FACTS, efforts: null, model: { provider: null, model: "fake-strong-1" } })
-    assert.deepInclude(yield* read, { efforts: ["low", "max"], model: { provider: null, model: "fake-strong" } })
-    yield* report({ ...FACTS, efforts: null, model: { provider: null, model: "custom" } })
-    assert.deepInclude(yield* read, { efforts: [], model: { provider: null, model: "custom" } })
+    const { id, inboxStore, params, user, report } = yield* chatting
+    yield* report({ commands: [REVIEW, QUIT] })
+
+    const command = (name: string) =>
+      user["experimental.session.command"]({ params, payload: { name, text: "the plan" } })
+
+    assert.strictEqual(failureTag(yield* Effect.exit(command("nope"))), "CommandNotFound")
+    assert.strictEqual(failureTag(yield* Effect.exit(command("quit"))), "CommandNeedsTerminal")
+    yield* command("review")
+    const items = Effect.map(user["experimental.session.inbox.list"]({ params }), ({ data }) => data)
+    const review = (yield* items).at(-1)!
+    assert.deepInclude(review, { payload: { text: "/review the plan", files: [] }, delivery: "queue" })
+
+    yield* user["session.send"]({ headers: {}, params, payload: { text: "Look here first" } })
+    const inboxId = (yield* items).at(-1)!.id
+    yield* user["experimental.session.inbox.update"]({ params: { ...params, inboxId }, payload: { delivery: "steer" } })
+    assert.deepStrictEqual(
+      (yield* inboxStore.takeInbox(id, undefined, "turn"))?.rows.map(({ text }) => text),
+      ["Look here first"],
+    )
   }),
   options,
 )

@@ -51,7 +51,9 @@ const idleGrok = Effect.gen(function* () {
       return (yield* inboxStore.handedIn(id, session!.lastExecution!.id)).map(({ text, status }) => [text, status])
     }),
     waiting: Effect.map(inboxStore.undeliveredTo(id), (rows) => rows.map(({ text }) => text)),
-    recallable: Effect.map(inboxStore.recallable(id), (rows) => rows.map(({ text }) => text)),
+    cancellable: Effect.flatMap(inboxStore.undeliveredTo(id), (rows) =>
+      Effect.filter(rows, (row) => Effect.map(inboxStore.undelivered(id, row.id), (found) => found !== undefined)),
+    ),
   }
 })
 
@@ -164,7 +166,7 @@ describe.concurrent("a message typed into a harness", () => {
       yield* grok.ends("did NEXT")
       assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, ["GONE"])
-      assert.deepStrictEqual(yield* grok.recallable, [])
+      assert.deepStrictEqual(yield* grok.cancellable, [])
     }),
     { hooked: ["grok"] },
   )

@@ -33,7 +33,7 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
 export const pulled = {
-  harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const, request: piRequest }, CLAUDE, AGY],
+  harnesses: [{ ...PI, delivery: "pull" as const, switchModel: "session" as const, request: piRequest }, CLAUDE, AGY],
   models: ["glm-5.4-air", "locked", "broken"],
 }
 

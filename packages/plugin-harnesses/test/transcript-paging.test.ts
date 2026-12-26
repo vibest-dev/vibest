@@ -157,7 +157,7 @@ describe("Claude transcript paging", () => {
 
         reads.length = 0
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
-        assert.deepStrictEqual(quiet, { ...after, messages: [], turns: [], ends: new Set() })
+        assert.deepStrictEqual(quiet, { ...after, messages: [], turns: [], ends: new Set<string>() })
         assert.deepStrictEqual(reads, [], "nothing new: the record is not read")
       }).pipe(Effect.provide(transcript)),
   )
@@ -452,7 +452,6 @@ describe("agy started without a task", () => {
               handoff: false,
               failed: null,
               enqueuedAt: 0,
-              recallable: false,
             },
           ]),
         ),

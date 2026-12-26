@@ -11,6 +11,7 @@ import { InboxStore } from "../src/inbox/store.ts"
 import { ProjectStore } from "../src/project/store.ts"
 import { Projectors } from "../src/reactor.ts"
 import { RemoteStore } from "../src/remote/store.ts"
+import { HarnessStates } from "../src/session/harness-state.ts"
 import { SessionLive } from "../src/session/live.ts"
 import { SessionStore } from "../src/session/store.ts"
 import { harnessesLayer } from "./harnesses.ts"
@@ -28,6 +29,7 @@ export const testIdentityLayer = Layer.succeed(Identity.Service, testIdentity)
 const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
     Layer.provideMerge(Database.layer),
+    Layer.provide(HarnessStates.layer),
     Layer.provide(Projectors.layer),
     Layer.provide(harnessesLayer()),
     Layer.provide(Config.testLayer()),
