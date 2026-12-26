@@ -119,24 +119,23 @@ pub struct Places {
 impl Places {
     pub fn new(room: f32, tabs: &[Tab]) -> Self {
         let whole: Vec<f32> = tabs.iter().map(|tab| tab.whole(room)).collect();
-        Self::fit(room, &whole)
+        Self::fit(room, &whole, tabs.iter().position(|tab| tab.is_on))
     }
 
     /// Each tab is as wide as it is whole. Where the row has no room for that the widest ones are cut first, down to the
-    /// least width of a tab, and then the row scrolls.
-    fn fit(room: f32, whole: &[f32]) -> Self {
+    /// least width of a tab, and then the row scrolls. The chosen one, `on`, is whole again in a row that scrolls.
+    fn fit(room: f32, whole: &[f32], on: Option<usize>) -> Self {
         let cut = |most: f32| whole.iter().map(move |width| width.min(most));
         let fits = |most: &f32| cut(*most).map(|width| width + GAP).sum::<f32>() - GAP <= room;
         let narrower = |most: &f32| (*most > TAB_MIN_WIDTH).then_some(most - 1.0);
-        let most = match room < NAMED {
-            true => TAB_HEIGHT,
-            false => successors(Some(TAB_MAX_WIDTH), narrower)
-                .find(fits)
-                .unwrap_or(TAB_MIN_WIDTH)
-                .min(room),
+        let (most, chosen) = match successors(Some(TAB_MAX_WIDTH), narrower).find(fits) {
+            _ if room < NAMED => (TAB_HEIGHT, TAB_HEIGHT),
+            Some(most) => (most, most),
+            None => (TAB_MIN_WIDTH.min(room), TAB_MAX_WIDTH.min(room)),
         };
+        let width = |(at, whole): (usize, &f32)| whole.min(if on == Some(at) { chosen } else { most });
         Self {
-            widths: cut(most).collect(),
+            widths: whole.iter().enumerate().map(width).collect(),
             room,
         }
     }
@@ -440,7 +439,8 @@ mod tests {
 
     #[test]
     fn a_tab_is_as_wide_as_it_is_whole_until_the_row_is_full() {
-        let widths = |room, whole: &[f32]| Places::fit(room, whole).widths;
+        let chosen = |room, whole: &[f32], on| Places::fit(room, whole, on).widths;
+        let widths = |room, whole: &[f32]| chosen(room, whole, None);
         assert_eq!(widths(424.0, &[86.0, 94.0, 65.0]), [86.0, 94.0, 65.0]);
         assert_eq!(widths(f32::INFINITY, &[86.0, 420.0]), [86.0, TAB_MAX_WIDTH]);
         // The widest one gives way, then the two widest.
@@ -451,14 +451,19 @@ mod tests {
             widths(300.0, &[190.0, 65.0, 180.0]),
             [TAB_MIN_WIDTH, 65.0, TAB_MIN_WIDTH]
         );
+        assert_eq!(
+            chosen(300.0, &[190.0, 65.0, 180.0], Some(2)),
+            [TAB_MIN_WIDTH, 65.0, 180.0]
+        );
         assert_eq!(widths(100.0, &[190.0, 65.0]), [100.0, 65.0]);
+        assert_eq!(chosen(150.0, &[190.0, 240.0], Some(1)), [TAB_MIN_WIDTH, 150.0]);
         assert_eq!(widths(40.0, &[190.0, 65.0]), [TAB_HEIGHT, TAB_HEIGHT]);
     }
 
     /// A row of these tabs with so much room that begins with the tab at a place.
     fn scrolled(whole: &[f32], room: f32, first: usize) -> Unseen {
         Unseen {
-            places: Places::fit(room, whole),
+            places: Places::fit(room, whole, None),
             first,
             ..Unseen::default()
         }
