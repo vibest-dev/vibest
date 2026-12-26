@@ -160,42 +160,35 @@ export const make = Effect.gen(function* () {
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
 
-      return yield* Effect.forEach(
-        rows,
-        (row) =>
-          sessionStore.sessionDirectory(row.id).pipe(
-            Effect.map((stored): SessionSchema.Info => {
-              const directory = stored ?? ""
-              const inUse = harnessStates.of(row.id).model
+      return rows.map((row): SessionSchema.Info => {
+        const brief = briefs.get(row.id)
+        const inUse = harnessStates.of(row.id).model
 
-              return {
-                sessionId: row.id,
-                environmentId: self.id,
-                projectId: row.projectId,
-                parentSessionId: row.parentSessionId,
-                ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
-                title: row.title,
-                agent: row.agent,
-                harness: row.choice.harness,
-                provider: inUse === undefined ? row.choice.provider : inUse.providerId,
-                model: inUse?.id ?? row.choice.model,
-                variant: inUse?.variant ?? null,
-                runtime: row.choice.runtime,
-                ...(row.process?.routing && { routing: row.process.routing }),
-                directory,
-                terminal: terminalOf(row),
-                to: edges.get(row.id) ?? [],
-                task: taskOf(briefs.get(row.id)?.task ?? null),
-                execution: executionOf(row),
-                state: stateOf(row, waiting.has(row.id)),
-                needs: needsOf(row, statusNow(row)),
-                createdAt: row.createdAt,
-                activeAt: row.lastActiveAt,
-              }
-            }),
-          ),
-        { concurrency: LIST_CONCURRENCY },
-      )
+        return {
+          sessionId: row.id,
+          environmentId: self.id,
+          projectId: row.projectId,
+          parentSessionId: row.parentSessionId,
+          ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
+          title: row.title,
+          agent: row.agent,
+          harness: row.choice.harness,
+          provider: inUse === undefined ? row.choice.provider : inUse.providerId,
+          model: inUse?.id ?? row.choice.model,
+          variant: inUse?.variant ?? null,
+          runtime: row.choice.runtime,
+          ...(row.process?.routing && { routing: row.process.routing }),
+          directory: brief?.directory ?? "",
+          terminal: terminalOf(row),
+          to: edges.get(row.id) ?? [],
+          task: taskOf(brief?.task ?? null),
+          execution: executionOf(row),
+          state: stateOf(row, waiting.has(row.id)),
+          needs: needsOf(row, statusNow(row)),
+          createdAt: row.createdAt,
+          activeAt: row.lastActiveAt,
+        }
+      })
     })
 
   const get = Effect.fn("Session.get")(function* (id: SessionSchema.Id) {

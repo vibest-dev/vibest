@@ -575,11 +575,11 @@ describe("Db", () => {
         "ses_00000000000000000000000000",
       ])
 
-      assert.deepStrictEqual(briefs.get("ses_aaaaaaaaaaaa0000000000000A"), { task: "from parent" })
-      assert.deepStrictEqual(briefs.get("ses_dddddddddddd0000000000000D"), { task: "do it" })
-      assert.deepStrictEqual(briefs.get("ses_eeeeeeeeeeee0000000000000E"), { task: null })
-      assert.deepStrictEqual(briefs.get("ses_ffffffffffff0000000000000F"), { task: null })
-      assert.deepStrictEqual(briefs.get("ses_1111111111110000000000001A"), { task: null })
+      assert.deepStrictEqual(briefs.get("ses_aaaaaaaaaaaa0000000000000A"), { directory: "/w", task: "from parent" })
+      assert.deepStrictEqual(briefs.get("ses_dddddddddddd0000000000000D"), { directory: "/w", task: "do it" })
+      assert.deepStrictEqual(briefs.get("ses_eeeeeeeeeeee0000000000000E"), { directory: "", task: null })
+      assert.deepStrictEqual(briefs.get("ses_ffffffffffff0000000000000F"), { directory: "", task: null })
+      assert.deepStrictEqual(briefs.get("ses_1111111111110000000000001A"), { directory: "", task: null })
       assert.isUndefined(briefs.get("ses_00000000000000000000000000"))
       assert.strictEqual((yield* db.session.sessionBriefs([])).size, 0)
     }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
