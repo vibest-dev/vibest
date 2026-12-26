@@ -9,7 +9,6 @@ import {
   PANEL_LABELS,
   PANEL_TAB_GAP as GAP,
   type PanelTab,
-  panelTabControls,
   panelTabSize,
   panelTabStrip,
   PINNED_TAB,
@@ -60,8 +59,6 @@ import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
 
-const CLOSE_SLOT = 16
-
 const edgeFade = (t: Theme, side: "left" | "right") => {
   const rect = PathBuilder.fill()
     .add_polygon([
@@ -92,7 +89,7 @@ const tabBody = (t: Theme, size: ReturnType<typeof panelTabSize>, selected: bool
     .w(width)
     .flex_none()
     .pl(compact ? 2 : 6)
-    .pr(compact ? 2 : (HIT_BOX - CLOSE_SLOT) / 2)
+    .pr(2)
     .gap(3)
     .items_center()
     .text_size(BODY)
@@ -212,7 +209,7 @@ export default class PanelTabs extends View {
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
     const size = panelTabSize(this.stripWidth)
-    const controls = panelTabControls(badge, hovered && this.dragged === null)
+    const showsClose = hovered && this.dragged === null
     const tooltip = builtIn ? label : item.path + (preview ? " · Double-click to keep" : "")
 
     return tabBody(t, size, on)
@@ -249,12 +246,21 @@ export default class PanelTabs extends View {
               : fileBadge(t, item.path, true),
       )
       .child(
-        div()
+        h_flex()
           .flex_1()
           .min_w(0)
-          .truncate()
-          .when(preview, (el) => el.italic())
-          .child(title),
+          .gap(3)
+          .items_center()
+          .child(
+            div()
+              .min_w(0)
+              .truncate()
+              .when(preview, (el) => el.italic())
+              .child(title),
+          )
+          .when(badge > 0, (el) =>
+            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
+          ),
       )
       .when(preview && !size.compact, (el) =>
         el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")),
@@ -262,22 +268,15 @@ export default class PanelTabs extends View {
       .when(closable && !size.compact, (el) =>
         el.child(
           h_flex()
-            .min_w(CLOSE_SLOT)
+            .w(HIT_BOX)
             .h(HIT_BOX)
-            .relative()
             .flex_none()
-            .items_center()
-            .when(controls.close, (slot) =>
+            .when(showsClose, (slot) =>
               slot.child(
                 iconButton(t, `${id}-x`, "x", controlName(builtIn ? "Close tab" : "Close file", name), () =>
                   closePanelItem(item),
-                )
-                  .absolute()
-                  .left((CLOSE_SLOT - HIT_BOX) / 2),
+                ),
               ),
-            )
-            .when(controls.badge > 0, (slot) =>
-              slot.child(readable("badge", String(controls.badge)).flex_none().text_size(META).text_color(t.dim)),
             ),
         ),
       )
