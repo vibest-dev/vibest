@@ -1,0 +1,71 @@
+appId: dev.vibest.mobile
+---
+# Nobody touches the phone: what the same person does at the computer must show by itself.
+- runFlow: common/open.yaml
+- repeat:
+    times: 15
+    commands:
+      - evalScript: ${http.get('http://127.0.0.1:8931/do?act=wait&session=' + CHAT.split('/').pop())}
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=Take%20one%20step')}
+- extendedWaitUntil:
+    visible: "One step is done.*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-news-step
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=Ask%20me%20and%20wait')}
+- extendedWaitUntil:
+    visible: "Where should the delivery day show.*|.*is waiting in its terminal.*|This program has no way.*"
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-news-asks
+- runFlow:
+    when:
+      visible: "At the checkout.*"
+    commands:
+      - evalScript: ${http.get('http://127.0.0.1:8931/do?act=answer&session=' + CHAT.split('/').pop())}
+      - extendedWaitUntil:
+          notVisible: "Pick one.*|In the cart.*"
+          timeout: 8000
+      - takeScreenshot: ${WHO}-news-answered
+      - extendedWaitUntil:
+          visible: "Thank you, I go on.*"
+          timeout: 40000
+# These two ask in their terminal only.
+- runFlow:
+    when:
+      visible: ".*is waiting in its terminal.*"
+    commands:
+      - evalScript: ${http.get('http://127.0.0.1:8931/do?act=stop&session=' + CHAT.split('/').pop())}
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=pair&session=' + CHAT.split('/').pop() + '&text=Count%20the%20plants%7CWrite%20a%20long%20answer')}
+- extendedWaitUntil:
+    visible: ".*that is all of them.*"
+    timeout: 40000
+# Antigravity and Grok Build show their text only when it is whole.
+- runFlow:
+    when:
+      true: ${WHO != 'grok' && WHO != 'agy'}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*asks for plant [0-9]+ .*"
+          timeout: 8000
+- takeScreenshot: ${WHO}-news-next-turn
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=say&session=' + CHAT.split('/').pop() + '&text=This%20one%20goes%20back')}
+- extendedWaitUntil:
+    visible: "Waiting"
+    timeout: 10000
+- assertVisible: ".*This one goes back.*"
+- takeScreenshot: ${WHO}-news-waits
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=takeBack&session=' + CHAT.split('/').pop())}
+- extendedWaitUntil:
+    notVisible: ".*This one goes back.*"
+    timeout: 8000
+- takeScreenshot: ${WHO}-news-taken-back
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=stop&session=' + CHAT.split('/').pop())}
+- extendedWaitUntil:
+    visible: "Stopped.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-news-stopped

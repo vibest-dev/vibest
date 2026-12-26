@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Agents
+    timeout: 60000
+- openLink: ${CHAT}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 60000
+- waitForAnimationToEnd

@@ -1,0 +1,47 @@
+appId: dev.vibest.mobile
+---
+# A main agent with a list and one helper: the helper works, then it asks.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Do it with a helper
+- extendedWaitUntil:
+    visible:
+      id: progress
+    timeout: 60000
+- takeScreenshot: ${WHO}-helper-list
+- extendedWaitUntil:
+    visible: ".*1 working.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${WHO}-helper-works
+- tapOn:
+    id: progress
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${WHO}-helper-works-details
+- runFlow: common/open.yaml
+- extendedWaitUntil:
+    visible: ".*1 needs you.*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${WHO}-helper-asks
+- tapOn:
+    id: progress
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${WHO}-helper-asks-details
+- tapOn: ".*Ask the warehouse.*"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${WHO}-helper-question
+- runFlow: common/open.yaml
+- extendedWaitUntil:
+    visible: ".*The notes are written.*"
+    timeout: 240000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${WHO}-helper-done

@@ -1,0 +1,35 @@
+appId: dev.vibest.mobile
+---
+# A text from the phone, and what the phone does with it when it is pressed (phone.sh puts it there, Android only).
+- runFlow: common/open.yaml
+- tapOn:
+    id: add-files
+- waitForAnimationToEnd
+- tapOn: Choose files
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${WHO}-file-choose
+- runFlow:
+    when:
+      notVisible: "delivery.md"
+    commands:
+      - tapOn: "Show roots"
+      - waitForAnimationToEnd
+      - tapOn: "Downloads"
+      - waitForAnimationToEnd
+- tapOn: "delivery.md"
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-file-chosen
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: What is in the picture
+- extendedWaitUntil:
+    visible: ".*picture came with your message.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-file-sent
+- tapOn: "File delivery.md"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${WHO}-file-pressed
