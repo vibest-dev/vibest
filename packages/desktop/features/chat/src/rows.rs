@@ -382,13 +382,10 @@ mod tests {
         let failed = rows(failed);
         assert_eq!(
             keys(&failed),
-            ["a/0", "turn-0/end", "turn-1/failed", "turn-1/end", "b/0", "turn-2/end"]
+            ["a/0", "turn-0/end", "turn-1/failed", "turn-1/end", "b/0"]
         );
         assert_eq!(failed[2].line, Line::Failed(1, "Nothing to compact".into()));
-        assert_eq!(
-            keys(&rows(end(1000, "completed"))),
-            ["a/0", "turn-0/end", "b/0", "turn-2/end"]
-        );
+        assert_eq!(keys(&rows(end(1000, "completed"))), ["a/0", "turn-0/end", "b/0"]);
     }
 
     #[test]
