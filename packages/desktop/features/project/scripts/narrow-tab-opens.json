@@ -8,6 +8,7 @@
   "expect": [
     "any(.elements[]; .key == \"tab-agents\" and .rect[2] < 72 and .itemSelected)",
     "all(.elements[]; .key != \"tab-agents-close\")",
-    "any(.elements[]; .key == \"page-Agents\")"
+    "any(.elements[]; .key == \"page-Agents\")",
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 6 | fabs) < 0.1)"
   ]
 }
