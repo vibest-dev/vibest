@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ListPane } from "../src/list-pane.tsx"
 import { StartScreen } from "../src/screens/start.tsx"
 import { WideProvider } from "../src/wide.ts"
-import { path } from "./expo-router.tsx"
+import { path, tabs } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
 import { frame } from "./native.tsx"
 
@@ -39,6 +39,7 @@ describe("the list beside a page", () => {
     cleanup()
     Object.assign(frame, PHONE)
     path.now = "/"
+    tabs.index = 0
 
     for (const app of mounted.splice(0)) await app.done()
   })
@@ -80,6 +81,14 @@ describe("the list beside a page", () => {
     await user.type(screen.getByLabelText("Search projects"), "website")
     expect(screen.queryByTestId("agent-Ship 1.4")).toBeNull()
     expect(screen.getByTestId("project-website")).toBeTruthy()
+  })
+
+  it("keeps the list that is open on turning, in both directions", async () => {
+    tabs.index = 2
+    open().show(PANE)
+    expect((await screen.findByRole("tab", { name: "Projects" })).getAttribute("aria-selected")).toBe("true")
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Automation" }))
+    expect(tabs.routes[tabs.index]?.name).toBe("automation")
   })
 
   it("counts what waits, and hides", async () => {

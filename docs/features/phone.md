@@ -5,15 +5,19 @@ when it counts as working. How it is built and tried is in its [README](../../ap
 
 ## On a tablet
 
-From 720 points wide and 600 high the list stays at the left and the opened page stands at its right. The four lists,
-Agents, Attention, Projects and Automation, are chosen under it; the projects there show their agents, and the computers
-stand above the agents. The row of the open page is marked. Choosing another one replaces the page at the right; a page
-opened from a page lies over it, with a way back. While nothing is open, the right side says how many agents need the
-person and how many work. A button hides the list and brings it back. The words of a conversation keep a readable width
-in the middle.
+The list stays at the left and the opened page stands at its right when 640 points are left for the page, so from 941
+points wide, and 600 high: tablets sideways, a large iPad also upright. The four lists, Agents, Attention, Projects and
+Automation, are chosen under it; the projects there show their agents, and the computers stand above the agents. The row
+of the open page is marked. Choosing another one replaces the page at the right; a page opened from a page lies over it,
+with a way back. While nothing is open, the right side says how many agents need the person and how many work. A button
+hides the list and brings it back.
 
-A tablet turns, a phone stays upright. Turning, a split screen and Slide Over change between this form and the one of a
-phone; the open page, its place and words that were not sent stay.
+A narrower tablet has one column, as a phone: the page lies over the list, with a way back. Lists use the whole width.
+In both forms the words of a conversation, its field, a question and an automation are at most 720 points wide, in the
+middle.
+
+A tablet turns, a phone stays upright. Turning, a split screen and Slide Over change between the two forms; the open
+list, the open page, its place and words that were not sent stay.
 
 ## Agents, the first page
 

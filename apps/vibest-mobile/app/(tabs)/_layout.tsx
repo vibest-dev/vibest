@@ -1,5 +1,6 @@
-import { Redirect } from "expo-router"
+import { Navigator, Redirect } from "expo-router"
 import { NativeTabs } from "expo-router/native-tabs"
+import { TabRouter } from "expo-router/react-navigation"
 
 import { useComputers } from "../../src/computers.ts"
 import { waitingIn } from "../../src/home.ts"
@@ -48,11 +49,19 @@ function Tabs() {
   )
 }
 
+function TabsAsListsAtTheLeft() {
+  return (
+    <Navigator router={TabRouter}>
+      <StartScreen />
+    </Navigator>
+  )
+}
+
 export default function TabsLayout() {
   const { list } = useComputers()
   const wide = useWide() !== null
 
   if (list.length === 0) return <Redirect href={CONNECT} />
 
-  return wide ? <StartScreen /> : <Tabs />
+  return wide ? <TabsAsListsAtTheLeft /> : <Tabs />
 }

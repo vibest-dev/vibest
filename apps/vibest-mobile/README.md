@@ -30,7 +30,7 @@ Colours, type, spacing and motion are in `src/theme.ts` and the palettes next to
 
 ## Tablets
 
-`src/layout.ts` says from which size on the list stands beside the page; the thresholds are those of T3 Code. `app/_layout.tsx` keeps one stack in both forms, so the open page survives the change: the wide form only adds `src/list-pane.tsx` at the left of it, and `app/(tabs)/_layout.tsx` then shows `src/screens/start.tsx` in place of the tabs. A row learns from `src/list-place.ts` whether it stands in the pane.
+`src/layout.ts` says from which size on the list stands beside the page: 640 points must be left for the page. `app/_layout.tsx` keeps one stack in both forms, so the open page survives the change: the wide form only adds `src/list-pane.tsx` at the left of it, and `app/(tabs)/_layout.tsx` then shows `src/screens/start.tsx` in place of the tabs. A plain `Navigator` around it holds the state of the tabs, so the pane and the tabs have the same list open (`src/list-tab.ts`). A row learns from `src/list-place.ts` whether it stands in the pane.
 
 React Native on Android leaves a plain `View` without a background out of the native tree; one that gets its background later loses its round corners. `collapsable: false` keeps it there, as for the mark of the chosen list in `src/list-pane.tsx`.
 

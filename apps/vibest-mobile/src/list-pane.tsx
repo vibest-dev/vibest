@@ -6,6 +6,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area
 import { waitingIn } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
 import { ListPlaceContext } from "./list-place.ts"
+import { useListTab } from "./list-tab.ts"
 import { IOS } from "./platform.ts"
 import { newAgentHref, SETTINGS } from "./routes.ts"
 import { AttentionScreen } from "./screens/attention.tsx"
@@ -18,10 +19,10 @@ import { useHome } from "./use-home.ts"
 import { useWide } from "./wide.ts"
 
 const TABS = [
-  { label: "Agents", icon: ICONS.chats, search: "Search agents", List: HomeScreen },
-  { label: "Attention", icon: ICONS.attention, search: null, List: AttentionScreen },
-  { label: "Projects", icon: ICONS.projects, search: "Search projects", List: ProjectsScreen },
-  { label: "Automation", icon: ICONS.automation, search: null, List: AutomationList },
+  { route: "(home)", label: "Agents", icon: ICONS.chats, search: "Search agents", List: HomeScreen },
+  { route: "attention", label: "Attention", icon: ICONS.attention, search: null, List: AttentionScreen },
+  { route: "projects", label: "Projects", icon: ICONS.projects, search: "Search projects", List: ProjectsScreen },
+  { route: "automation", label: "Automation", icon: ICONS.automation, search: null, List: AutomationList },
 ] as const
 
 type Tab = (typeof TABS)[number]
@@ -91,7 +92,7 @@ export function ListPane() {
   const besideWindowButtons = useSafeAreaInsets({ cornerAdaptation: "horizontal" })
   const { home } = useHome()
   const chosen = useChosen()
-  const [tab, setTab] = useState<Tab>(TABS[0])
+  const { open: route, show } = useListTab()
   const [query, setQuery] = useState("")
 
   const place = useMemo(() => {
@@ -107,6 +108,7 @@ export function ListPane() {
 
   if (wide === null) return null
 
+  const tab = TABS.find((each) => each.route === route) ?? TABS[0]
   const { List } = tab
 
   return (
@@ -156,7 +158,7 @@ export function ListPane() {
             count={each.label === "Attention" ? waitingIn(home) : 0}
             key={each.label}
             onPress={() => {
-              setTab(each)
+              show(each.route)
               setQuery("")
             }}
             selected={each === tab}
