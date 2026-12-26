@@ -292,7 +292,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .build(over);
 }
 
-pub const STORY: Story = ("handoff", |app| {
+pub const STORIES: &[Story] = &[("handoff", |app| {
     stories::show(app, |_, cx, _| {
         let k = cx.kit();
         col().w(400.0).padding(16.0).gap(INLINE_GAP).children([
@@ -301,4 +301,4 @@ pub const STORY: Story = ("handoff", |app| {
             program("agy", Some("Not installed"), |_| {}, &k),
         ])
     })
-});
+})];

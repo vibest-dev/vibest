@@ -4,7 +4,7 @@
 use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{Page, PanelMode, STORE};
+use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Side, SplitLayout};
@@ -18,22 +18,6 @@ use crate::split::TERMINAL_INSET;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
-
-pub fn example(app: &mut App, sides: &[Side]) {
-    let store = &mut app[&STORE];
-    store.open(Page::Project("h/cards".into()));
-    store.set_panel_mode(PanelMode::Hidden);
-    let tabs = store.tabs("h/cards").to_vec();
-    let Some((first, rest)) = tabs.split_first() else {
-        return;
-    };
-    store.switch_chat(&first.key(), true);
-    for (tab, &side) in rest.iter().zip(sides) {
-        if let Some(to) = store.beside(side) {
-            store.seat(&tab.key(), &to);
-        }
-    }
-}
 
 pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")

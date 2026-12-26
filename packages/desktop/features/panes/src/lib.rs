@@ -18,28 +18,18 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl, Se
 use vibest_client::store::{AskKey, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
-use vibest_ui::stories::Story;
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
-pub use handoff::open as handoff;
+pub use handoff::{STORIES, open as handoff};
 use peek::Looked;
 pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
-
-pub const STORIES: &[Story] = &[
-    handoff::STORY,
-    ("two-terminal-panels", |app| projects::example(app, &[Side::Right])),
-    ("three-terminal-panels", |app| {
-        projects::example(app, &[Side::Right, Side::Down])
-    }),
-];
 
 /// The control "Terminal | Chat".
 const SWITCH_HEIGHT: f32 = 20.0;
