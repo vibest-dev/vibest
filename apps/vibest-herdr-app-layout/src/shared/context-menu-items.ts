@@ -15,6 +15,7 @@ export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
+  | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
@@ -166,6 +167,48 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     : [...top, { kind: "separator" }, archiveItem]
 }
 
+export interface AgentRowInput extends SessionRef {
+  readonly running: boolean
+  readonly terminal: { readonly address: string; readonly pinned: boolean } | null
+}
+
+export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] => {
+  const { environmentId, sessionId, running, terminal } = input
+  const items: ContextMenuItem[] = []
+
+  if (terminal !== null) {
+    items.push({
+      kind: "action",
+      id: "ses-pin",
+      label: terminal.pinned ? "Unpin" : "Pin",
+      action: { kind: "pin-terminal", terminal: terminal.address, pinned: !terminal.pinned },
+    })
+  }
+
+  items.push({
+    kind: "action",
+    id: "ses-copy-id",
+    label: "Copy session ID",
+    icon: "files",
+    action: { kind: "copy-text", text: sessionId },
+  })
+
+  if (running) {
+    items.push(
+      { kind: "separator" },
+      {
+        kind: "action",
+        id: "ses-stop",
+        label: "Stop session",
+        icon: "square",
+        action: { kind: "stop-session", session: { environmentId, sessionId } },
+      },
+    )
+  }
+
+  return items
+}
+
 export type TopbarContextTab =
   | {
       readonly kind: "session"
@@ -188,10 +231,11 @@ export type TopbarContextTab =
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
   readonly spaceTabCount: number
+  readonly terminal?: AgentRowInput["terminal"]
 }
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
-  const { tab, spaceTabCount } = input
+  const { tab, spaceTabCount, terminal = null } = input
 
   if (tab.kind === "start") {
     return [
@@ -237,27 +281,10 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
     return items
   }
 
-  const items: ContextMenuItem[] = [
-    {
-      kind: "action",
-      id: "ses-copy-id",
-      label: "Copy session ID",
-      icon: "files",
-      action: { kind: "copy-text", text: tab.sessionId },
-    },
-  ]
+  const { environmentId, sessionId, entry } = tab
+  const items = agentRowContextItems({ environmentId, sessionId, running: entry.running, terminal })
 
-  if (tab.entry.running || tab.closable) items.push({ kind: "separator" })
-
-  if (tab.entry.running) {
-    items.push({
-      kind: "action",
-      id: "ses-stop",
-      label: "Stop session",
-      icon: "square",
-      action: { kind: "stop-session", session: { environmentId: tab.environmentId, sessionId: tab.sessionId } },
-    })
-  }
+  if (tab.closable && !entry.running) items.push({ kind: "separator" })
 
   if (tab.closable) {
     items.push({

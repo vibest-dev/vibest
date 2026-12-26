@@ -1,0 +1,12 @@
+changelog:
+  exclude:
+    labels:
+      - internal
+      - desktop
+  categories:
+    - title: New
+      labels:
+        - enhancement
+    - title: Fixed
+      labels:
+        - "*"
