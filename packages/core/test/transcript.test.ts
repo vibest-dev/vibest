@@ -208,7 +208,10 @@ describe("Transcript", () => {
       files.set(FILE, "one\nedit /work/src/a.ts\nthree\n")
       state.conversation = "c1"
       state.harness = "fake"
-      const edit = { type: "data-vibest-edit", data: { toolCallId: "c1:4", path: "src/a.ts", added: 1, removed: 0 } }
+      const edit = {
+        type: "data-vibest-edit" as const,
+        data: { toolCallId: "c1:4", path: "src/a.ts", added: 1, removed: 0 },
+      }
 
       const listed = yield* list()
       assert.deepStrictEqual(listed.data[1]!.parts, [edit])
