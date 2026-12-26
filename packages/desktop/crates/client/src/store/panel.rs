@@ -97,7 +97,7 @@ impl Store {
 
     /// Whether this page of the panel is on screen: a page reads files, git or a machine only then.
     pub fn shows(&self, tab: PanelTab) -> bool {
-        self.panel_visible() && self.panel().visible().any(|item| *item == PanelItem::Tab(tab))
+        self.panel_visible() && self.panel().layout.visible().any(|item| *item == PanelItem::Tab(tab))
     }
 
     pub fn panel_visible(&self) -> bool {
@@ -140,7 +140,7 @@ impl Store {
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
         if as_source {
-            self.change_panel(|panel| panel.focused_mut().md_source = true);
+            self.change_panel(|panel| panel.focused_mut().options.md_source = true);
         }
     }
 

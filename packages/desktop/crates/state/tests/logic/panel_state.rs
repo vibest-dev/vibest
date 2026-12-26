@@ -10,7 +10,7 @@ fn single(panel: &PanelState) -> Value {
     let files = row.tabs.iter().filter_map(PanelItem::file).collect::<Vec<_>>();
     json!({"badges": panel.badges, "open": tabs, "files": files, "preview": panel.preview,
         "active": row.active(), "issuesView": panel.issues_view, "flipped": panel.flipped,
-        "filesTreeOpen": row.files_tree_open, "mdSource": row.md_source})
+        "filesTreeOpen": row.options.files_tree_open, "mdSource": row.options.md_source})
 }
 
 pub fn answer(call: &str, input: &Value) -> Value {

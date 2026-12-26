@@ -22,7 +22,7 @@ fn a_saved_row_opens_as_one_place_and_a_new_repository_also_has_prs() {
     .unwrap();
     let old = project_panel(&panels, "a", true);
     assert_eq!(old.focused().active(), &AGENTS);
-    assert!(old.focused().md_source && !old.focused().files_tree_open);
+    assert!(old.focused().options.md_source && !old.focused().options.files_tree_open);
     assert_eq!(old.focused().tabs.len(), 2);
     assert_eq!(project_panel(&panels, "b", true).focused().tabs.len(), 4);
 }
@@ -30,21 +30,21 @@ fn a_saved_row_opens_as_one_place_and_a_new_repository_also_has_prs() {
 #[test]
 fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     let mut panel = PanelState::default();
-    panel.move_tab(&AGENTS, FIRST, TabDrop::Edge(Side::Right));
-    panel.move_tab(&ISSUES, "1", TabDrop::Edge(Side::Down));
-    panel.drop_on(&Moved::Place("1".into()), "2", None);
-    panel.drop_on(&Moved::Place("2".into()), FIRST, Some(Side::Up));
+    panel.layout.move_tab(&AGENTS, FIRST, TabDrop::Edge(Side::Right));
+    panel.layout.move_tab(&ISSUES, "1", TabDrop::Edge(Side::Down));
+    panel.layout.drop_on(&Moved::Place("1".into()), "2", None);
+    panel.layout.drop_on(&Moved::Place("2".into()), FIRST, Some(Side::Up));
     assert_eq!(panel.focused().active(), &ISSUES);
     panel.layout.tree.toggle_zoom("1");
-    assert_eq!(panel.visible().collect::<Vec<_>>(), [&AGENTS]);
+    assert_eq!(panel.layout.visible().collect::<Vec<_>>(), [&AGENTS]);
     let mut restored: PanelState = serde_json::from_value(json!(panel)).unwrap();
     assert_eq!(restored, panel);
     restored.layout.tree.toggle_zoom("1");
-    restored.move_tab(&ISSUES, "1", TabDrop::Row(0));
+    restored.layout.move_tab(&ISSUES, "1", TabDrop::Row(0));
     assert_eq!(restored.focused().tabs, [ISSUES, AGENTS]);
     assert_eq!(restored.layout.tree.panes().len(), 2);
-    restored.move_tab(&OVERVIEW, "1", TabDrop::Row(0));
-    restored.move_tab(&ISSUES, FIRST, TabDrop::Row(0));
+    restored.layout.move_tab(&OVERVIEW, "1", TabDrop::Row(0));
+    restored.layout.move_tab(&ISSUES, FIRST, TabDrop::Row(0));
     assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES]);
     restored.close_item(&AGENTS);
     assert!(!restored.layout.tree.is_split());
@@ -56,17 +56,17 @@ fn a_preview_follows_its_tab_and_a_kept_file_stays_beside_it() {
     let files = PanelItem::Tab(PanelTab::Files);
     panel.open_item(files.clone(), true);
     panel.open_item(file("a"), false);
-    panel.move_tab(&file("a"), FIRST, TabDrop::Edge(Side::Right));
+    panel.layout.move_tab(&file("a"), FIRST, TabDrop::Edge(Side::Right));
     panel.open_item(files.clone(), true);
     panel.open_item(file("b"), false);
-    assert_eq!(panel.place_of(&file("a")), None);
-    assert_eq!(panel.place_of(&file("b")), Some("1"));
+    assert_eq!(panel.layout.place_of(&file("a")), None);
+    assert_eq!(panel.layout.place_of(&file("b")), Some("1"));
     assert_eq!(panel.layout.places[FIRST].active(), &files);
     panel.open_item(file("b"), true);
     panel.open_item(file("c"), false);
-    panel.move_tab(&file("c"), "1", TabDrop::Edge(Side::Left));
-    assert_eq!(panel.visible().filter_map(PanelItem::file).count(), 2);
+    panel.layout.move_tab(&file("c"), "1", TabDrop::Edge(Side::Left));
+    assert_eq!(panel.layout.visible().filter_map(PanelItem::file).count(), 2);
     panel.keep_only(file("b"));
-    assert_eq!(panel.visible().count(), 2);
+    assert_eq!(panel.layout.visible().count(), 2);
     assert_eq!(panel.focused().active(), &file("b"));
 }

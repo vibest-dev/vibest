@@ -191,7 +191,7 @@ fn opened(app: &mut App, id: PageId, tx: &mut Tx) {
 
 /// Gives the search the keyboard.
 pub fn search(app: &mut App, id: PageId, tx: &mut Tx) {
-    app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = true);
+    app[&STORE].change_panel(|panel| panel.focused_mut().options.files_tree_open = true);
     app[&PAGE][id].tree_alone = true;
     app[&PAGE][id].tree.searching = true;
     tx.focus_when_shown_in(id.key("files"), FIELD, tx.by_keys());

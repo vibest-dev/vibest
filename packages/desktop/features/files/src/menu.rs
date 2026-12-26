@@ -75,7 +75,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
 fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     let files = &app[&PAGE][id];
-    let is_source = app[&STORE].panel().focused().md_source;
+    let is_source = app[&STORE].panel().focused().options.md_source;
     let (is_document, is_text) = match files.page.preview().content() {
         Content::Text { document, .. } => (document.is_some(), true),
         _ => (false, false),
@@ -84,7 +84,7 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
         let label = if is_source { "Preview Markdown" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
         menu = menu.item(item.on_select(move |app: &mut App| {
-            app[&STORE].change_panel(|panel| panel.focused_mut().md_source = !is_source)
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)
         }));
     }
     if is_text && (is_source || !is_document) {

@@ -169,7 +169,13 @@ async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
     assert!(!store.close_panel_tab());
     store.set_in_panel(true);
     assert!(store.close_panel_tab());
-    assert!(store.panel().place_of(&PanelItem::Tab(PanelTab::Issues)).is_none());
+    assert!(
+        store
+            .panel()
+            .layout
+            .place_of(&PanelItem::Tab(PanelTab::Issues))
+            .is_none()
+    );
     // Another tab of the conversation takes the keyboard.
     store.open(Page::Project("h/cards".into()));
     assert!(!store.close_panel_tab());
@@ -204,7 +210,7 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     let file = store.panel().focused().active().file().unwrap().clone();
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
-    assert!(store.panel().focused().md_source);
+    assert!(store.panel().focused().options.md_source);
     assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 
@@ -265,7 +271,11 @@ async fn two_open_files_keep_their_own_views_across_projects() {
     let (a, b) = (file("/work/a.rs"), file("/work/b.rs"));
     app[&STORE].open(Page::Project(one.clone()));
     app[&STORE].open_item(a.clone(), true);
-    app[&STORE].change_panel(|panel| panel.move_tab(&a, FIRST, TabDrop::Edge(vibest_state::split_layout::Side::Right)));
+    app[&STORE].change_panel(|panel| {
+        panel
+            .layout
+            .move_tab(&a, FIRST, TabDrop::Edge(vibest_state::split_layout::Side::Right))
+    });
     app[&STORE].show_tab(PanelTab::Overview);
     app[&STORE].open_item(b.clone(), true);
     Pages::sync(&mut app, &FILES, PanelTab::Files);
@@ -290,7 +300,7 @@ async fn the_window_comes_back_as_it_was() {
     before.open(Page::Project(last.clone()));
     before.set_sidebar_width(300.);
     before.change_panel(|panel| {
-        panel.move_tab(
+        panel.layout.move_tab(
             &PanelItem::Tab(PanelTab::Agents),
             FIRST,
             TabDrop::Edge(vibest_state::split_layout::Side::Down),

@@ -22,7 +22,9 @@ pub const SPLIT_CONTENT: Story = ("split-content", |app| {
     store.open(Page::Project("h/cards".into()));
     store.set_main_share(0.36);
     store.update_panel("h/cards", |panel| {
-        panel.move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
+        panel
+            .layout
+            .move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
         panel.open_item(PanelItem::Tab(PanelTab::Agents), true);
     });
 });
@@ -103,7 +105,7 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
         &format!("panel-place-{id}"),
         p,
         move |app, moved: &Moved, side| {
-            if !app[&STORE].panel().accepts(moved, &over, side) {
+            if !app[&STORE].panel().layout.accepts(moved, &over, side) {
                 return None;
             }
             Some(match (moved, side) {
@@ -112,7 +114,7 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
                 (_, Some(_)) => "Split",
             })
         },
-        move |app, moved, side, _| change_panel(app, |panel| panel.drop_on(moved, &target, side)),
+        move |app, moved, side, _| change_panel(app, |panel| panel.layout.drop_on(moved, &target, side)),
     )
 }
 

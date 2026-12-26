@@ -277,7 +277,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         move |app, moved, gap, _| {
             if let Moved::Tab(item) = moved {
                 let at = gap.saturating_sub(usize::from(with_chat)) + pinned;
-                change_panel(app, |panel| panel.move_tab(item, &target, TabDrop::Row(at)));
+                change_panel(app, |panel| panel.layout.move_tab(item, &target, TabDrop::Row(at)));
             }
         },
     )
@@ -328,7 +328,7 @@ fn glyph(tab: PanelTab) -> &'static Icon {
 fn closed(store: &Store) -> impl Iterator<Item = PanelTab> {
     ALL_TABS
         .into_iter()
-        .filter(move |tab| store.panel().place_of(&PanelItem::Tab(*tab)).is_none() && store.offers(*tab))
+        .filter(move |tab| store.panel().layout.place_of(&PanelItem::Tab(*tab)).is_none() && store.offers(*tab))
 }
 
 fn items(store: &Store, place: &Place) -> Vec<PanelItem> {
@@ -615,7 +615,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             listed(app, of, &k).into_iter().fold(menu(of), Menu::item)
         }
         MenuOf::Tab(item, ..) => {
-            let Some(id) = panel.place_of(item) else { return };
+            let Some(id) = panel.layout.place_of(item) else { return };
             let (closed, kept) = (item.clone(), item.clone());
             let close = MenuItem::new("Close tab")
                 .icon(&icons::X)
@@ -647,7 +647,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                             .key(key)
                             .icon(glyph)
                             .on_select(move |app: &mut App| {
-                                change_panel(app, |panel| panel.move_tab(&tab, &id, TabDrop::Edge(side)));
+                                change_panel(app, |panel| panel.layout.move_tab(&tab, &id, TabDrop::Edge(side)));
                             }),
                     );
                 }

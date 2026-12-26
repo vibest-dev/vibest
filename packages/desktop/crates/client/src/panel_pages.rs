@@ -70,12 +70,12 @@ impl<T: Default + 'static> Pages<T> {
             if group != Some(&page.project) {
                 return store.group_of(&page.project).is_some();
             }
-            panel.place_of(&page.item).is_some()
+            panel.layout.place_of(&page.item).is_some()
         });
         let Some(project) = group.filter(|_| store.panel_visible()) else {
             return;
         };
-        for item in panel.visible().filter(|item| item.page() == tab) {
+        for item in panel.layout.visible().filter(|item| item.page() == tab) {
             if let Some(page) = self
                 .entries
                 .values_mut()
@@ -126,7 +126,7 @@ impl<T: Default + 'static> Pages<T> {
     pub fn place<'a>(&self, store: &'a Store, id: PageId) -> &'a Place {
         let panel = store.panel();
         let item = &self.entries[&id].item;
-        match panel.place_of(item) {
+        match panel.layout.place_of(item) {
             Some(key) => &panel.layout.places[key],
             None => panic!("page {} has no place in this project", id.0),
         }

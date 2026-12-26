@@ -124,7 +124,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         || if narrow {
             files.tree_alone
         } else {
-            app[&PAGE].place(&app[&STORE], id).files_tree_open
+            app[&PAGE].place(&app[&STORE], id).options.files_tree_open
         };
     let page = if narrow && has_tree {
         col()
@@ -206,18 +206,20 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
                 if narrow {
                     app[&PAGE][id].tree_alone = !has_tree;
                 } else {
-                    app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = !has_tree);
+                    app[&STORE].change_panel(|panel| panel.focused_mut().options.files_tree_open = !has_tree);
                 }
             })
             .build(k)
             .key("files-toggle-tree")
     });
     let is_document = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
-    let is_source = app[&PAGE].place(&app[&STORE], id).md_source;
+    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
     // Markdown as formatted text or as it is written.
     let modes = [("Preview", false), ("Source", true)].map(|(label, source)| {
         pill(label, source == is_source)
-            .on_press(move |app: &mut App| app[&STORE].change_panel(|panel| panel.focused_mut().md_source = source))
+            .on_press(move |app: &mut App| {
+                app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = source)
+            })
             .build(k)
             .key(format!("files-md-{label}"))
     });

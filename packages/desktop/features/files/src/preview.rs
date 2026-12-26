@@ -163,7 +163,7 @@ pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
 /// Whether the file is shown as code.
 fn is_code(app: &App, id: PageId) -> bool {
     match app[&PAGE][id].page.preview().content() {
-        Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).md_source,
+        Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).options.md_source,
         _ => false,
     }
 }
