@@ -47,7 +47,7 @@ describe("remote client", () => {
       `data: ${JSON.stringify({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1, environmentId, type, data })}\n\n`
 
     const fetch: typeof globalThis.fetch = async (input) =>
-      String(input).endsWith("/api/event")
+      /\/api\/event(\?sessionId=ses_000000000001TestTestTestTe)?$/.test(String(input))
         ? new Response(event("project.invented", {}) + event("server.connected", { stream: "s1" }), {
             headers: { "content-type": "text/event-stream" },
           })
@@ -61,13 +61,16 @@ describe("remote client", () => {
 
     const read = await promiseApi(runtime).messages("ses_000000000001TestTestTestTe", environmentId)
 
-    const events = await runtime.runPromise(
-      Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe.pipe(Stream.take(1)))),
-    )
+    const heard = (sessionId?: string) =>
+      runtime.runPromise(
+        Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe(sessionId).pipe(Stream.take(1)))),
+      )
+
+    const events = [...(await heard()), ...(await heard("ses_000000000001TestTestTestTe"))]
 
     await runtime.dispose()
 
     expect(read?.data[0]?.parts).toEqual([text])
-    expect(Array.from(events, (item) => item.type)).toEqual(["server.connected"])
+    expect(events.map((item) => item.type)).toEqual(["server.connected", "server.connected"])
   })
 })

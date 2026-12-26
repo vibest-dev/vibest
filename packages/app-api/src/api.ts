@@ -14,7 +14,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
-import type { Delivery, Session } from "@vibest/schema/session"
+import { type Delivery, Session } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -46,7 +46,7 @@ export class VibestClient extends Context.Service<VibestClient, Client>()("@vibe
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
-  { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
+  { readonly subscribe: (sessionId?: string) => Stream.Stream<EventStream.Item, unknown> }
 >()("@vibest/app-api/LiveEvents") {}
 
 export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()(
@@ -107,7 +107,14 @@ export const clientLayer = Layer.effect(
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
-    subscribe: knownEvents(Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} }))),
+    subscribe: (sessionId?: string) =>
+      knownEvents(
+        Stream.unwrap(
+          client["server.event"]["event.subscribe"]({
+            query: sessionId === undefined ? {} : { sessionId: Session.Id.make(sessionId) },
+          }),
+        ),
+      ),
   })),
 )
 
@@ -369,11 +376,15 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
-    follow: (each: (item: EventStream.Item) => void, signal: AbortSignal): Promise<void> =>
+    follow: (
+      each: (item: EventStream.Item) => void,
+      signal: AbortSignal,
+      session?: { readonly sessionId: string; readonly environmentId: string },
+    ): Promise<void> =>
       runtime.runPromise(
         Effect.flatMap(LiveEvents, (live) =>
-          Stream.runForEach(live.subscribe, (item) => Effect.sync(() => each(item))),
-        ),
+          Stream.runForEach(live.subscribe(session?.sessionId), (item) => Effect.sync(() => each(item))),
+        ).pipe(on(session === undefined ? {} : target(session.environmentId))),
         { signal },
       ),
   }

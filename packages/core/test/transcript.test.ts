@@ -13,7 +13,7 @@ import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
+import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -26,12 +26,10 @@ const state = {
   harness: "fake",
   configDir: undefined as string | undefined,
   own: 7,
-  execution: undefined as number | undefined,
+  looks: 0,
 }
 
-const published: Array<string> = []
-
-const decode: T.Decode = (lines) =>
+const decode = (lines: ReadonlyArray<T.Line>): ReadonlyArray<T.Read> =>
   lines.map((line) =>
     line.text.startsWith("think ")
       ? {
@@ -77,7 +75,7 @@ const definition: LoadedHarness = {
   transcript: {
     configDirEnv: "FAKE_CONFIG_DIR",
     file: (s) => Effect.succeed(`${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`),
-    version: (path) => Effect.sync(() => files.get(path)?.length),
+    version: (path) => Effect.sync(() => (state.looks++, files.get(path)?.length)),
     open: openMessages((path, key) => decode(linesFrom(files.get(path) ?? "", key, 0)), reads),
     attachment: (_file, url) => Effect.succeed(url === "/leaf.png" ? new TextEncoder().encode("hi") : undefined),
   },
@@ -90,11 +88,9 @@ const transcript = Transcript.layer.pipe(
       Layer.mock(Bus.Service, {
         sequenceOf: () => Effect.sync(() => state.own),
         storedOf: () => Effect.succeed([]),
-        publish: (({ type }: { readonly type: string }) => Effect.sync(() => published.push(type))) as never,
       }),
       Layer.mock(SessionStore.Service, {
         executionsSince: () => Effect.succeed([]),
-        openExecution: () => Effect.sync(() => state.execution),
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
           Effect.succeed(
@@ -166,6 +162,8 @@ describe("Transcript", () => {
         assert.deepStrictEqual(texts(newer), ["five", "four", "three"])
         assert.deepStrictEqual(newer.cursor, { previous: "newer:c1:25@7.30" })
 
+        assert.deepStrictEqual(yield* list({ cursor: first.cursor.previous }), newer, "a small limit is no refusal")
+        files.set(FILE, `one\nthink why\nthree\n${"more\n".repeat(50)}`)
         const tooMany = yield* Effect.flip(list({ cursor: first.cursor.previous }))
         assert.strictEqual(tooMany._tag, "InvalidCursor", "more than a page changed")
         assert.strictEqual((yield* Effect.flip(list({ cursor: "nonsense" })))._tag, "InvalidCursor")
@@ -251,38 +249,39 @@ describe("Transcript", () => {
     }).pipe(Effect.provide(transcript)),
   )
 
-  it.effect("says once that the messages changed, when a report finds it, while a turn runs and just after it", () =>
-    Effect.gen(function* () {
-      files.set(FILE, "one\n")
-      state.conversation = "c1"
-      state.harness = "fake"
-      state.execution = 1
-      published.length = 0
-      const { follow } = yield* Transcript.Service
+  it.effect(
+    "who listens to a session hears each change of its messages once; the record is not looked at otherwise",
+    () =>
+      Effect.gen(function* () {
+        files.set(FILE, "one\n")
+        state.conversation = "c1"
+        state.harness = "fake"
+        const { watch } = yield* Transcript.Service
+        const told: Array<string> = []
 
-      const heard = Effect.fnUntraced(function* (wait: "1 millis" | "3 seconds" = "3 seconds") {
-        yield* TestClock.adjust(wait)
+        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "3 seconds" = "3 seconds") {
+          yield* TestClock.adjust(wait)
 
-        return published.splice(0).length
-      })
+          return told.splice(0)
+        })
 
-      yield* follow(S)
-      assert.strictEqual(yield* heard("1 millis"), 1)
-      yield* follow(S)
-      assert.strictEqual(yield* heard(), 0, "a report without a change")
+        const listener = yield* watch(S).pipe(
+          Stream.runForEach(({ type }) => Effect.sync(() => told.push(type))),
+          Effect.forkChild,
+        )
 
-      files.set(FILE, "one\ntwo\n")
-      assert.strictEqual(yield* heard(), 1, "a change no report told")
-      state.own++
-      assert.strictEqual(yield* heard(), 1, "the end of a turn")
-      state.execution = undefined
-      files.set(FILE, "one\ntwo\nthree\n")
-      assert.strictEqual(yield* heard(), 1, "written a moment after the end")
+        assert.deepStrictEqual(yield* heard("1 millis"), ["session.message.updated"], "the stream opens")
+        assert.deepStrictEqual(yield* heard(), [], "nothing changed")
+        files.set(FILE, "one\ntwo\n")
+        assert.lengthOf(yield* heard(), 1, "the record")
+        state.own++
+        assert.lengthOf(yield* heard(), 1, "the end of a turn")
 
-      files.set(FILE, "one\ntwo\nthree\nfour\n")
-      assert.strictEqual(yield* heard(), 0, "nobody looks at a session at rest")
-      yield* follow(S)
-      assert.strictEqual(yield* heard(), 1)
-    }).pipe(Effect.ensuring(Effect.sync(() => (state.execution = undefined))), Effect.provide(transcript)),
+        yield* Fiber.interrupt(listener)
+        state.looks = 0
+        files.set(FILE, "one\ntwo\nthree\n")
+        assert.deepStrictEqual(yield* heard(), [], "nobody listens")
+        assert.strictEqual(state.looks, 0)
+      }).pipe(Effect.provide(transcript)),
   )
 })

@@ -84,7 +84,7 @@ export interface TranscriptSource {
 export interface TranscriptStretch {
   readonly from: number
   readonly ended: boolean
-  readonly waits?: boolean
+  readonly background?: ReadonlyArray<string>
   readonly messages: ReadonlyArray<Transcript.Read>
   readonly earlier: (floor: number) => Effect.Effect<TranscriptStretch>
   readonly later: Effect.Effect<TranscriptStretch>
@@ -94,7 +94,12 @@ export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
   readonly version: (file: string, conversation: string) => Effect.Effect<string | number | undefined>
-  readonly open: (file: string, conversation: string, at?: number) => Effect.Effect<TranscriptStretch>
+  readonly open: (
+    file: string,
+    conversation: string,
+    at?: number,
+    isWhole?: boolean,
+  ) => Effect.Effect<TranscriptStretch>
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 

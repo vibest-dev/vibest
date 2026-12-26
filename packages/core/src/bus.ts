@@ -94,6 +94,13 @@ export const SessionGitChanged = Event.ephemeral({
   },
 })
 
+export const SessionReported = Event.ephemeral({
+  type: "session.reported",
+  schema: {
+    sessionId: Session.Id,
+  },
+})
+
 export const ProjectChanged = Event.ephemeral({
   type: "project.changed",
   schema: {
@@ -123,6 +130,7 @@ export const EphemeralDefinitions = Event.inventory(
   DrainReleased,
   SessionChanged,
   SessionGitChanged,
+  SessionReported,
   ProjectChanged,
   HarnessChanged,
   AutomationChanged,

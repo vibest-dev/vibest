@@ -7203,7 +7203,7 @@
             }
           }
         },
-        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated on event.subscribe says so: it answers what was written since, and a message that has grown again under its id. When the harness started a new record the cursor is an InvalidCursor: list again without one. Reasoning, steps and files come without their content; experimental.session.message.get answers it.",
+        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated says so, on event.subscribe with the session's sessionId: it answers what was written since, up to 50 messages also with a smaller limit, and a message that has grown again under its id. When more came, or the harness started a new record, the cursor is an InvalidCursor: list again without one. Files, to-do lists, plans and questions come without their content, which experimental.session.message.get answers; what the agent thought, and what its other steps were given and answered, neither says.",
         "summary": "List a session's messages",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -48340,7 +48340,7 @@
               "steer",
               "queue"
             ],
-            "description": "steer sends it now: the agent gets it at its next step"
+            "description": "steer sends it now: the agent gets it at its next step, and is interrupted for it when its harness takes nothing mid-turn"
           }
         },
         "required": [

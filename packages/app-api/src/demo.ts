@@ -504,23 +504,31 @@ export const makeDemo = () => {
   )
 
   const events = Layer.succeed(LiveEvents, {
-    subscribe: Stream.unwrap(
-      Effect.map(Queue.unbounded<EventStream.Item>(), (queue) => {
-        subscribers.add(queue)
-        Queue.offerUnsafe(
-          queue,
-          decodeEvent({
-            eventId: id("evt", 1),
-            createdAt: now,
-            environmentId: DEMO_MACHINE,
-            type: "server.connected",
-            data: { stream: "demo" },
-          }),
-        )
+    subscribe: (sessionId) =>
+      Stream.unwrap(
+        Effect.map(Queue.unbounded<EventStream.Item>(), (queue) => {
+          subscribers.add(queue)
+          Queue.offerUnsafe(
+            queue,
+            decodeEvent({
+              eventId: id("evt", 1),
+              createdAt: now,
+              environmentId: DEMO_MACHINE,
+              type: "server.connected",
+              data: { stream: "demo" },
+            }),
+          )
 
-        return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(() => subscribers.delete(queue))))
-      }),
-    ),
+          return Stream.fromQueue(queue).pipe(
+            Stream.filter((item) =>
+              sessionId === undefined
+                ? item.type !== "session.message.updated"
+                : sessionId === EventStream.sessionOf(item),
+            ),
+            Stream.ensuring(Effect.sync(() => subscribers.delete(queue))),
+          )
+        }),
+      ),
   })
 
   const layer = (signedOut: SignedOut["Service"]): Layer.Layer<AppServices> =>

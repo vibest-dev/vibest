@@ -20,7 +20,6 @@ import {
   text,
   thought,
   tool,
-  messageUpdated,
   messagePage,
   turnEnded,
   unsupportedPage,
@@ -163,7 +162,7 @@ describe("Agent view", () => {
     ])
 
     await screen.findByText("Rebase onto main")
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
 
     await screen.findByText("Thanks")
     expect(messageTexts()).toEqual(["Rebase onto main", "Rebased and pushed.", "Thanks"])
@@ -176,7 +175,7 @@ describe("Agent view", () => {
 
     await screen.findByText("Rebase onto main")
     map.set(MESSAGES, messagePage([say("n1", "user", text("Fresh start"))], { previous: "x1" }))
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
 
     await screen.findByText("Fresh start")
     expect(messageTexts()).toEqual(["Fresh start"])
@@ -194,7 +193,7 @@ describe("Agent view", () => {
     const app = await open([], undefined, map)
 
     expect((await screen.findByText("running")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkrunning")
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
 
     expect((await screen.findByText("done")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkdone")
     expect(screen.queryByRole("button", { name: /bash/ })).toBeNull()
@@ -214,7 +213,7 @@ describe("Agent view", () => {
     expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "Also run the tests", delivery: "queue" })
     expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toContain("Also run the tests")
 
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
   })
@@ -237,7 +236,7 @@ describe("Agent view", () => {
     }
 
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
   })
 
@@ -263,12 +262,12 @@ describe("Agent view", () => {
     }
 
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
-    app.push(messageUpdated(2, RUNNER))
+    app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(messageReads(app)).toContain("?cursor=a1"))
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(1))
     expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toBe("Sentpush")
 
-    app.push(messageUpdated(3, RUNNER))
+    app.messagesChanged(RUNNER, 3)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
   })
 
