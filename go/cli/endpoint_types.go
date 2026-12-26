@@ -37,6 +37,7 @@ type Endpoint struct {
 	HasBody   bool
 	RequestID bool
 	Preflight bool
+	Repeat    string
 	Aliases   []string
 	Body      []string
 	Params    []Param

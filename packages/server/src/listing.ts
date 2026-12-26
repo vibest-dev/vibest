@@ -10,7 +10,7 @@ import { Project } from "@vibest/core/project"
 import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
-import { SessionStore } from "@vibest/core/session/store"
+import { type SessionSelection, SessionStore } from "@vibest/core/session/store"
 import { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ProjectId } from "@vibest/schema/id"
@@ -92,8 +92,8 @@ const make = Effect.gen(function* () {
       ids: refs.flatMap((ref) => (ref.environmentId === sessionStore.environmentId ? [ref.sessionId] : [])),
     })
 
-  const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
-    sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
+  const listed = (scope: ListScope, filter: SessionSelection = {}, page?: PageRequest) =>
+    sessions.list({ ...filterOf(scope), ...filter, ...(page !== undefined && { page }) })
 
   const watchStatus = (id: SessionSchema.Id) =>
     Effect.map(sessions.lastStatus(id), (status) =>
@@ -210,7 +210,7 @@ const make = Effect.gen(function* () {
           passed.push(change({ type: "runtime.status", data: status }))
 
           if (status.status === "online")
-            for (const info of yield* listed(ListScope.All(), false))
+            for (const info of yield* listed(ListScope.All()))
               if (info.runtime === status.runtime) sessionIds.add(info.sessionId)
         }
       }

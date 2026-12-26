@@ -89,6 +89,10 @@ const ASKS = [
   [/show me everything/i, [{ think: "A list, code and a table show it best.", say: SAMPLE }]],
   [/what is in the picture/i, [{ say: "" }]],
   [
+    /look at the plants/i,
+    [{ read: `${process.env.PROJECT}/plants.png`, words: "Look at plants.png" }, { say: "I looked at the plants." }],
+  ],
+  [
     /open a form/i,
     [
       {

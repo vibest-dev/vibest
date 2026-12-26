@@ -53,10 +53,10 @@ its end. Older parts come while one scrolls up. New text never moves what is bei
 something new and leads down. Status and harness stand in the title, and the button beside it shows the folder, the
 branch, the task, who started the agent and its helpers.
 
-A finished turn is one line with its time and its number of steps, then the answer and what changed. The line opens to
-the steps, and a step to its output or its changed lines; a long one opens in a sheet. A message from another agent
-carries its name and leads to it, and so does the line of a helper the agent started. Text shows while it is written
-([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any other
+A finished turn is one line with its time and its number of steps, or what the person chose when it asked them something
+(_3s · On the invoice_), then the answer and what changed. The line opens to the steps, and a step to its output or its
+changed lines; a long one opens in a sheet. A message from another agent carries its name and leads to it, and so does
+the line of a helper the agent started. Text shows while it is written ([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any other
 file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's folder against
 the main branch, committed or not, one file under the other, each to be folded. The details of the agent lead there too. It
 is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit, push

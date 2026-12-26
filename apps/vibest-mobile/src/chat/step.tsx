@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
 import type { DiffFile, DiffLine } from "@vibest/app-api/diff"
 import { count } from "@vibest/app-api/rows"
-import { bodyOf, failureOf, lastLines, type StepBody, tookOf, wordsOf } from "@vibest/app-api/step"
+import { answersOf, bodyOf, failureOf, lastLines, type StepBody, tookOf, wordsOf } from "@vibest/app-api/step"
 import type { Step } from "@vibest/app-api/turns"
 import type { ReactNode } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
@@ -192,13 +192,25 @@ function Body({ body, lines }: { body: StepBody; lines?: number }) {
   }
 }
 
-export const usePart = (partRef: string, version: string) => {
+const usePartQuery = () => {
   const { api } = useApp()
   const { environmentId, sessionId } = useChatPlace()
 
-  return useQuery({
-    queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
-    queryFn: () => api.part(sessionId, environmentId, partRef),
+  return (partRef: string, version: string) =>
+    queryOptions({
+      queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
+      queryFn: () => api.part(sessionId, environmentId, partRef),
+    })
+}
+
+export const usePart = (partRef: string, version: string) => useQuery(usePartQuery()(partRef, version))
+
+export const useAnswers = (asked: readonly Step[]): string => {
+  const partQuery = usePartQuery()
+
+  return useQueries({
+    queries: asked.map(({ ref, state }) => partQuery(ref, state)),
+    combine: (parts) => parts.flatMap(({ data }) => (data === undefined ? [] : answersOf(data))).join(", "),
   })
 }
 

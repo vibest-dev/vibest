@@ -9,6 +9,7 @@ import {
   type Transcript,
   unsupportedOf,
   waitingOf,
+  waitingText,
   waitsFor,
   withNewer,
   withOlder,
@@ -53,6 +54,15 @@ describe("the pages of a conversation", () => {
     expect(waitsFor({ messageId: 1, text: "Go", delivery: "steer" })).toBe("Waiting for the next step")
     expect(waitsFor({ messageId: 1, text: "Go" })).toBe("Waiting for the next step")
     expect(waitsFor({ messageId: 1, text: "Go", failed: "the agent ended" })).toBe("Not delivered: the agent ended")
+  })
+
+  it("names an agent by its title in a notice that waits, and leaves the words of a person alone", () => {
+    const text = "ses_d4f3eeb21ffezt3KNucplpjlbt (Ask the warehouse) waits for the user since 05:10"
+
+    expect(waitingText({ messageId: 1, text, sender: { type: "vibest" } })).toBe(
+      "Ask the warehouse waits for the user since 05:10",
+    )
+    expect(waitingText({ messageId: 2, text: `${text}\nWhy?` })).toBe(`${text}\nWhy?`)
   })
 
   it("puts older messages before, and lets a newer page take the place of all from its first message on", () => {

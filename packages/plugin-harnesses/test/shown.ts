@@ -1,4 +1,6 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import type { Transcript as T } from "@vibest/schema/transcript"
+import { Effect } from "effect"
 
 const resultOf = (part: T.ToolPart) => {
   switch (part.state) {
@@ -29,3 +31,29 @@ const shown = (part: T.Part) => {
 }
 
 export const conversation = (messages: ReadonlyArray<T.Message>) => messages.map((m) => [m.role, m.parts.map(shown)])
+
+export const readFrom = Effect.fnUntraced(function* (
+  reader: Harness.TranscriptReader,
+  file: string,
+  conversation: string,
+  from: number,
+) {
+  let stretch = yield* reader.open(file, conversation, from)
+
+  do stretch = yield* stretch.later
+  while (!stretch.ended)
+
+  return stretch.messages
+})
+
+export const readBack = Effect.fnUntraced(function* (reader: Harness.TranscriptReader, conversation: string) {
+  const stretches: Array<Harness.TranscriptStretch> = []
+  let stretch = yield* reader.open("", conversation)
+
+  do {
+    stretch = yield* stretch.earlier(0)
+    stretches.push(stretch)
+  } while (stretch.from > 0)
+
+  return stretches
+})

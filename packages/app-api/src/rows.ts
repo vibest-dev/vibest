@@ -11,7 +11,12 @@ export type Doing =
 export type Line =
   | { readonly type: "item"; readonly item: Item; readonly latest: boolean }
   | { readonly type: "group"; readonly title: string; readonly running: boolean }
-  | { readonly type: "worked"; readonly title: string }
+  | {
+      readonly type: "worked"
+      readonly went: string | null
+      readonly steps: string
+      readonly asked: readonly Step[]
+    }
   | { readonly type: "failed"; readonly why: string }
   | {
       readonly type: "ended"
@@ -86,14 +91,16 @@ const BROKE_OFF: Readonly<Record<Turn["outcome"], string | null>> = {
 const wentOf = ({ outcome }: Turn, took: string | null) =>
   [BROKE_OFF[outcome], took].filter((part) => part !== null).join(" after ") || null
 
-const isWork = (item: Item) => item.type === "step" && !item.own
+const isWork = (item: Item): item is Step => item.type === "step" && !item.own
+
+const hasAsked = ({ state, title }: Step) => state === "done" && /^Question( · |$)/.test(title)
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
 
 export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] => {
   const { items, endedAt, startedAt, result, outcome } = turn
   const over = endedAt !== null
-  const steps = items.filter(isWork).length
+  const steps = items.filter(isWork)
   const lastText = items.findLastIndex(({ type }) => type === "text")
   const afterWork = items.findLastIndex(isWork) + 1
   const lastWords = outcome === "done" ? lastText : items.length
@@ -107,7 +114,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
   const filesAt = items.findLastIndex((item) => item.type === "files" && !item.sent)
   const took = over && endedAt - startedAt >= WORTH_SAYING ? duration(endedAt - startedAt) : null
   const worked = workedKey(turn)
-  const folds = over && steps > 0
+  const folds = over && steps.length > 0
   const rows: Row[] = []
 
   const belongs = (item: Item, at: number) => {
@@ -137,7 +144,9 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
         inside: false,
         line: {
           type: "worked",
-          title: [wentOf(turn, took), count(steps, "step")].filter((part) => part !== null).join(" · "),
+          went: wentOf(turn, took),
+          steps: count(steps.length, "step"),
+          asked: steps.filter(hasAsked),
         },
       })
 

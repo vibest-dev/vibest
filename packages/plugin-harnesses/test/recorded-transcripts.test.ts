@@ -12,6 +12,7 @@ import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { piTranscript } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
 
@@ -105,7 +106,7 @@ describe("conversations recorded from the real programs", () => {
         }),
       )
 
-      assert.deepStrictEqual(outline(yield* reader.read("", "key", 0)), [
+      assert.deepStrictEqual(outline(yield* readFrom(reader, "", "key", 0)), [
         ["user", "<vibest> You are running inside vibest, which runs coding agents in te"],
         [
           "assistant",
@@ -168,7 +169,7 @@ describe("conversations recorded from the real programs", () => {
         FROM json_each(${recorded}, '$.session_part')`
       yield* sql`CREATE TABLE session_v2 (id TEXT, revert TEXT)`
 
-      const messages = yield* opencodeReader(opened(sql)).read("", "d51d8e929ffeHLTMxa9wY1X5S9", 0)
+      const messages = yield* readFrom(opencodeReader(opened(sql)), "", "d51d8e929ffeHLTMxa9wY1X5S9", 0)
       assert.deepStrictEqual(outline(messages), [
         ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
         [
@@ -227,7 +228,7 @@ describe("conversations recorded from the real programs", () => {
       yield* sql`CREATE TABLE cursorDiskKV AS
         SELECT value ->> 'key' AS key, unhex(value ->> 'value') AS value FROM json_each(${recorded}, '$.cursorDiskKV')`
 
-      const messages = yield* grokReader(opened(sql)).read("", "a7f5d2e9-5871-4c7d-8daf-8cc70452495b", 0)
+      const messages = yield* readFrom(grokReader(opened(sql)), "", "a7f5d2e9-5871-4c7d-8daf-8cc70452495b", 0)
       assert.deepStrictEqual(outline(messages), [
         ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
         [

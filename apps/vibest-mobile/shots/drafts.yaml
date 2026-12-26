@@ -21,6 +21,7 @@ appId: dev.vibest.mobile
 - scrollUntilVisible:
     element: Reviewer
     centerElement: true
+    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: draft-home
 - runFlow:
@@ -30,5 +31,6 @@ appId: dev.vibest.mobile
 - scrollUntilVisible:
     element: Reviewer
     centerElement: true
+    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: draft-project
