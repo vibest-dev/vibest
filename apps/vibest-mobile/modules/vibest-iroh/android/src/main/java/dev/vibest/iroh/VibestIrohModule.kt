@@ -19,16 +19,16 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.sharedobjects.SharedObject
+import expo.modules.kotlin.sharedobjects.SharedRef
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private const val CHUNK = 65536u
 
-class Line(val connection: Connection, val stream: BiStream) : SharedObject() {
+class Line(connection: Connection, val stream: BiStream) : SharedRef<Connection>(connection) {
   fun close() {
-    runCatching { connection.close(0, ByteArray(0)) }
+    runCatching { ref.close(0, ByteArray(0)) }
   }
 
   override fun sharedObjectDidRelease() = close()
@@ -98,10 +98,10 @@ class VibestIrohModule : Module() {
     Class(Line::class) {
       AsyncFunction("read") Coroutine { line: Line -> line.stream.recv().read(CHUNK) }
       AsyncFunction("write") Coroutine { line: Line, bytes: ByteArray -> line.stream.send().writeAll(bytes) }
-      AsyncFunction("closed") Coroutine { line: Line -> line.connection.closed() }
+      AsyncFunction("closed") Coroutine { line: Line -> line.ref.closed() }
       Function("close") { line: Line -> line.close() }
       Function("paths") { line: Line ->
-        line.connection.paths().map {
+        line.ref.paths().map {
           mapOf(
             "selected" to it.isSelected,
             "relay" to it.isRelay,
