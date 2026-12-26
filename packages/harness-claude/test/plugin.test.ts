@@ -117,12 +117,13 @@ describe("Claude plugin live text", () => {
     await step(h, { turnId: "s1", index: 0, agentId: "a1" })
     assert.deepStrictEqual(live(), [], "a subagent's text is not the session's")
 
+    h.state.answer = (r) => (r.url.endsWith("/live") ? { status: 200, body: { watched: true } } : { status: 204 })
     await step(h, { turnId: "t1", index: 0 })
-    assert.deepStrictEqual(live(), [{ parts: [{ type: "reasoning", text: "Look" }] }])
-    await h.fire(2000)
-    assert.deepStrictEqual(live()[1], {
+    assert.deepStrictEqual(live(), [{ parts: [] }, { parts: [{ type: "reasoning", text: "" }] }])
+    await h.fire(200)
+    assert.deepStrictEqual(live()[2], {
       parts: [
-        { type: "reasoning", text: "Look" },
+        { type: "reasoning", text: "" },
         { type: "text", text: "I see" },
       ],
     })
@@ -130,7 +131,7 @@ describe("Claude plugin live text", () => {
     h.state.answer = (r) => (r.url.endsWith("/guard") ? { status: 200, body: {} } : { status: 204 })
     await h.preTool({ tool: "Bash", tool_use_id: "t1", command: "ls" })
     await settle()
-    assert.deepStrictEqual(live().slice(2), [{ parts: [] }])
+    assert.deepStrictEqual(live().slice(3), [{ parts: [] }])
   })
 
   it("text that cannot be reported costs neither the model's answer nor the guard", async () => {
@@ -272,6 +273,21 @@ describe("Claude plugin requests", () => {
       reply: "done",
     })
     assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
+  })
+
+  it("reports a main-loop compaction's start and end, a failed one too", async () => {
+    const h = host(WORKER)
+    await h.start()
+    const compact = (e: HookEvent, next: () => Promise<object>) => h.hooks["session.compact"]!(h.$, e, next)
+    await compact({ trigger: "auto" }, async () => ({ messages: [] }))
+    await compact({ trigger: "precompute" }, async () => ({ messages: [] }))
+    await compact({ trigger: "auto", agentId: "a1" }, async () => ({ messages: [] }))
+    await compact({ trigger: "manual" }, () => Promise.reject(new Error("stopped"))).catch(() => undefined)
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [true, false, true, false].map((running) => ({ type: "compaction", running })),
+    )
   })
 
   it("an execution end carries the plan's usage windows, and an API error with one used up is a usage limit", async () => {

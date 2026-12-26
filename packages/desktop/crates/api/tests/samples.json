@@ -272,18 +272,27 @@
       "sessionId": "ses_000000000001TestTestTestTe",
       "environmentId": "00000000-0000-4000-8000-000000000001"
     },
-    "GET /api/experimental/session/{sessionId}/transcript": {
-      "messages": [
+    "GET /api/experimental/session/{sessionId}/message": {
+      "data": [
         {
-          "id": "m1",
-          "role": "user",
+          "id": "idle:1",
+          "role": "system",
           "metadata": {
             "harness": "pi"
           },
           "parts": [
             {
-              "type": "text",
-              "text": "Hi"
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1,
+                "endedAt": 15,
+                "files": [],
+                "commands": {
+                  "total": 1,
+                  "failed": 0
+                }
+              }
             }
           ]
         },
@@ -357,13 +366,25 @@
               "text": "Done"
             }
           ]
+        },
+        {
+          "id": "m1",
+          "role": "user",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ]
         }
       ],
       "cursor": {
-        "before": "b1",
-        "after": "a1"
-      },
-      "replaced": false
+        "previous": "newer:a1",
+        "next": "older:b1"
+      }
     }
   },
   "events": [
@@ -380,7 +401,7 @@
       "eventId": "evt_000000000002TestTestTestTe",
       "createdAt": 2,
       "environmentId": "00000000-0000-4000-8000-000000000001",
-      "type": "session.transcript.changed",
+      "type": "session.message.updated",
       "data": {
         "sessionId": "ses_000000000001TestTestTestTe"
       }

@@ -1,15 +1,22 @@
-import { Chat } from "@vibest/schema/chat"
-import { Request } from "@vibest/schema/request"
+import type { EventStream } from "@vibest/schema/event-stream"
+import { Form } from "@vibest/schema/form"
+import { InboxItem } from "@vibest/schema/inbox-item"
+import { Permission } from "@vibest/schema/permission"
 import type { AgentStatus, Session } from "@vibest/schema/session"
+import { SessionModel } from "@vibest/schema/session-model"
 import { Transcript } from "@vibest/schema/transcript"
 import type { Vcs } from "@vibest/schema/vcs"
-import { Predicate, Schema, Struct } from "effect"
+import { Predicate, Schema } from "effect"
 
-import { modelsOf } from "./demo-stories.ts"
-import { type Delivered, type Part, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
+import { commandsOf, fileAt, modelsOf } from "./demo-stories.ts"
+import { type Delivered, endTurn, type Part, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
 import { diffOf } from "./diff.ts"
 
-type ChatEvent = "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
+type Wired = typeof EventStream.Item.Encoded
+
+type Untold<E> = E extends Wired ? Omit<E, "eventId" | "createdAt" | "environmentId"> : never
+
+export type DemoEvent = Untold<Wired>
 
 interface Host {
   readonly stories: readonly Story[]
@@ -18,10 +25,10 @@ interface Host {
   readonly statusOf: (sessionId: string) => AgentStatus
   readonly setStatus: (sessionId: string, status: AgentStatus) => void
   readonly setNeeds: (sessionId: string, needs: Session.Needs | null) => void
-  readonly changed: (type: ChatEvent, sessionId: string) => void
+  readonly push: (sessionId: string, event: DemoEvent) => void
 }
 
-type Answered = readonly [status: number, body: object]
+export type Answered = readonly [status: number, body: object]
 
 const PAGE = 40
 
@@ -29,7 +36,11 @@ const TAKES = 1500
 
 const WORD_TAKES = 60
 
+const SHORT = { window: { measured: 18_000, limit: 200_000 } }
+
 export const GivenFiles = Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.String }))
+
+type GivenFiles = typeof GivenFiles.Type
 
 const decodeSent = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -37,13 +48,18 @@ const decodeSent = Schema.decodeUnknownSync(
       text: Schema.optionalKey(Schema.String),
       files: Schema.optionalKey(GivenFiles),
       delivery: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
+      requestId: Schema.optionalKey(Schema.String),
     }),
   ),
 )
 
-const decodeControl = Schema.decodeUnknownSync(Schema.fromJsonString(Chat.Control))
+const decodeUpdate = Schema.decodeUnknownSync(Schema.fromJsonString(InboxItem.UpdateInput))
 
-const decodeAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Request.Answer))
+const decodeSwitch = Schema.decodeUnknownSync(Schema.fromJsonString(SessionModel.SwitchInput))
+
+const decodeDecision = Schema.decodeUnknownSync(Schema.fromJsonString(Permission.Reply))
+
+const decodeFilled = Schema.decodeUnknownSync(Schema.fromJsonString(Form.Reply))
 
 const ACK = ({ info: { sessionId, environmentId } }: Story): Answered => [200, { sessionId, environmentId }]
 
@@ -51,20 +67,14 @@ const NOTHING: Answered = [204, {}]
 
 const REFUSED: Answered = [409, {}]
 
-const answerText = ({ asked }: Request.Info, answer: Request.Answer) => {
-  if (answer.type === "choices") return answer.choices.map((labels) => labels.join(", ")).join("; ")
-
-  const label = asked.type === "question" ? undefined : asked.options.find((o) => o.optionId === answer.optionId)?.label
-
-  return answer.text ?? label ?? ""
-}
-
-export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, changed }: Host) => {
-  const chats = new Map<string, Chat.Info>()
-  const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
-  const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
-  const contents = new Map<string, typeof GivenFiles.Type>()
+export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, push }: Host) => {
+  const contents = new Map<number, GivenFiles>()
   const answers = new Map<string, number>()
+
+  const writing = new Map(
+    stories.flatMap(({ info, writing: text }) => (text === "" ? [] : [[info.sessionId, { ordinal: 1, text }]])),
+  )
+
   let count = 100
 
   const nextId = () => {
@@ -75,19 +85,37 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
   const later = (task: () => void) => setTimeout(task, TAKES)
 
-  const write = (sessionId: string, parts: Transcript.Live["parts"]) => {
-    written.set(sessionId, parts)
+  const changed = (sessionId: string) => push(sessionId, { type: "session.message.updated", data: { sessionId } })
 
-    for (const read of readers.get(sessionId) ?? []) read({ parts })
+  const written = (sessionId: string): readonly DemoEvent[] => {
+    const { ordinal, text } = writing.get(sessionId) ?? { ordinal: 0, text: "" }
+
+    return text === ""
+      ? []
+      : [
+          { type: "session.text.started", data: { sessionId, ordinal } },
+          { type: "session.text.delta", data: { sessionId, ordinal, delta: text } },
+        ]
   }
 
-  const watch = (sessionId: string, read: (live: Transcript.Live) => void) => {
-    const all = readers.get(sessionId) ?? new Set()
+  const write = (sessionId: string, text: string) => {
+    const before = writing.get(sessionId)
+    const ordinal = before?.ordinal ?? nextId()
 
-    readers.set(sessionId, all.add(read))
-    read({ parts: written.get(sessionId) ?? [] })
+    if (before === undefined) push(sessionId, { type: "session.text.started", data: { sessionId, ordinal } })
+    push(sessionId, {
+      type: "session.text.delta",
+      data: { sessionId, ordinal, delta: text.slice(before?.text.length ?? 0) },
+    })
+    writing.set(sessionId, { ordinal, text })
+  }
 
-    return () => all.delete(read)
+  const stopWriting = (sessionId: string) => {
+    const now = writing.get(sessionId)
+
+    if (now === undefined) return
+    writing.delete(sessionId)
+    push(sessionId, { type: "session.text.ended", data: { sessionId, ordinal: now.ordinal } })
   }
 
   const writeOut = (story: Story, text: string, goesOn: () => boolean, done: () => void, words = 1) => {
@@ -96,7 +124,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     if (!goesOn()) return
 
     if (words > all.length) return done()
-    write(story.info.sessionId, [{ type: "text", text: all.slice(0, words).join(" ") }])
+    write(story.info.sessionId, all.slice(0, words).join(" "))
     setTimeout(() => writeOut(story, text, goesOn, done, words + 1), WORD_TAKES)
   }
 
@@ -111,40 +139,35 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       : part
   }
 
-  const settle = (story: Story, outcome: "completed" | "interrupted") => {
-    const turn = story.turns.at(-1)
+  const asksNothing = ({ permissions, forms, info: { sessionId } }: Story) => {
+    for (const { id } of permissions.splice(0))
+      push(sessionId, { type: "permission.replied", data: { sessionId, requestId: id } })
 
-    if (turn === undefined || turn.endedAt !== null) return
-    turn.endedAt = Date.now()
-    turn.outcome = outcome
-    story.requests.length = 0
-
-    if (outcome === "interrupted") return
-
-    for (const [n, message] of story.messages.entries())
-      story.messages[n] = { ...message, parts: message.parts.map(ended) }
+    for (const { id } of forms.splice(0)) push(sessionId, { type: "form.cancelled", data: { sessionId, formId: id } })
   }
 
   const end = (story: Story, outcome: "completed" | "interrupted", needs: Session.Needs | null) => {
-    const { sessionId } = story.info
+    const { info, messages, turn, waiting } = story
+    const { sessionId } = info
+    const endedAt = Date.now()
 
-    settle(story, outcome)
+    if (outcome === "completed")
+      for (const [n, message] of messages.entries()) messages[n] = { ...message, parts: message.parts.map(ended) }
 
-    const { executionId } = story.turns.at(-1)!
-
-    story.info.execution = {
-      executionId,
+    if (turn.runs) endTurn(story, endedAt, { outcome })
+    info.execution = {
+      executionId: turn.executionId,
       outcome,
       summary: outcome === "completed" ? "Done" : "Stopped",
-      endedAt: Date.now(),
+      endedAt,
     }
-    write(sessionId, [])
+    stopWriting(sessionId)
+    asksNothing(story)
     setStatus(sessionId, "idle")
     setNeeds(sessionId, needs)
-    changed("session.request.changed", sessionId)
-    changed("session.transcript.changed", sessionId)
+    changed(sessionId)
 
-    if (story.waiting.some(({ failed }) => failed === undefined)) later(() => takeWaiting(story))
+    if (waiting.some(({ failed }) => failed === undefined)) later(() => takeWaiting(story))
   }
 
   const begin = (story: Story, said: readonly Delivered[]) => {
@@ -154,29 +177,27 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     tellTurn(story, { startedAt: Date.now(), said, runs: true }, [])
     setNeeds(sessionId, null)
     setStatus(sessionId, "working")
-    changed("session.transcript.changed", sessionId)
+    changed(sessionId)
     finishLater(story, prompt)
   }
 
   const add = (story: Story, block: ReturnType<Storyteller["say"]>) => {
-    const turn = story.turns.at(-1)!
+    const { info, messages, turn } = story
 
-    story.messages.push({
-      id: `${story.info.sessionId}-${story.messages.length + 1}`,
+    messages.push({
+      id: `${info.sessionId}-${messages.length + 1}`,
       role: "assistant",
-      metadata: { harness: story.info.harness, time: Date.now(), executionId: turn.executionId },
-      parts: [...block(turn.allocatedAt).parts],
+      metadata: { harness: info.harness, time: Date.now(), executionId: turn.executionId },
+      parts: [...block(turn.startedAt).parts],
     })
   }
 
   const finish = (story: Story, prompt: string, goesOn: () => boolean) => {
-    const turn = story.turns.at(-1)
     const answer = `Done: ${prompt}`
 
-    if (turn === undefined || !goesOn()) return
+    if (!goesOn()) return
     add(story, tell.run("pnpm check"))
-    turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
-    changed("session.transcript.changed", story.info.sessionId)
+    changed(story.info.sessionId)
     writeOut(story, answer, goesOn, () => {
       add(story, tell.say(answer))
       end(story, "completed", "look")
@@ -188,7 +209,22 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const answer = nextId()
 
     answers.set(sessionId, answer)
-    later(() => finish(story, prompt, () => answers.get(sessionId) === answer && story.turns.at(-1)?.endedAt === null))
+    later(() => finish(story, prompt, () => answers.get(sessionId) === answer && story.turn.runs))
+  }
+
+  const deliveredOf = (item: Story["waiting"][number]): Delivered => {
+    const { id, payload, sender } = item
+
+    const files = (contents.get(id) ?? []).flatMap(({ name, content }) =>
+      tell.file(name, Transcript.mediaTypeOf(name), `data:${Transcript.mediaTypeOf(name)};base64,${content}`),
+    )
+
+    return {
+      messageId: id,
+      text: payload.text,
+      ...(sender.type !== "user" && { sender }),
+      ...(files.length > 0 && { files }),
+    }
   }
 
   const takeWaiting = (story: Story) => {
@@ -196,140 +232,217 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
 
     if (busy(story) || next.length === 0) return
     story.waiting.length = 0
-    begin(
-      story,
-      next.map((message) => Struct.omit(message, ["delivery"])),
-    )
+    begin(story, next.map(deliveredOf))
   }
 
-  const messageOf = (sessionId: string, text: string, files: typeof GivenFiles.Type = []): Delivered => {
-    const messageId = nextId()
+  const itemOf = (text: string, files: GivenFiles = []): Story["waiting"][number] => {
+    const id = nextId()
 
-    contents.set(`${sessionId}/${messageId}`, files)
+    contents.set(id, files)
 
     return {
-      messageId,
-      text,
-      ...(files.length > 0 && {
-        files: files.flatMap(({ name, content }) =>
-          tell.file(name, Transcript.mediaTypeOf(name), `data:${Transcript.mediaTypeOf(name)};base64,${content}`),
-        ),
-      }),
+      id,
+      type: "user",
+      payload: {
+        text,
+        files: files.map(({ name, content }) => ({
+          name,
+          mediaType: Transcript.mediaTypeOf(name),
+          size: Transcript.bytesIn(content),
+        })),
+      },
+      delivery: "queue",
+      sender: { type: "user" },
+      time: { created: Date.now() },
     }
   }
 
-  const deliver = (sessionId: string, text: string, files?: typeof GivenFiles.Type) => {
+  const deliver = (sessionId: string, text: string, files?: GivenFiles) => {
     const story = stories.find(({ info }) => info.sessionId === sessionId)
 
-    if (story !== undefined) begin(story, [messageOf(sessionId, text, files)])
+    if (story !== undefined) begin(story, [deliveredOf(itemOf(text, files))])
+  }
+
+  const giveNow = (story: Story, item: Story["waiting"][number]) => {
+    const { info, messages, turn } = story
+
+    messages.push({
+      id: `${info.sessionId}-${messages.length + 1}`,
+      role: "user",
+      metadata: {
+        harness: info.harness,
+        time: Date.now(),
+        executionId: turn.executionId,
+        delivered: [deliveredOf(item)],
+      },
+      parts: [{ type: "text", text: item.payload.text }],
+    })
+    changed(info.sessionId)
+    finishLater(story, item.payload.text)
+  }
+
+  const compact = (story: Story) => {
+    const { sessionId } = story.info
+
+    story.usage = SHORT
+    add(story, tell.note("The conversation was shortened"))
+    push(sessionId, { type: "session.usage.updated", data: { sessionId, usage: SHORT } })
+    changed(sessionId)
   }
 
   const send = (story: Story, body: string): Answered => {
-    const { text = "", files, delivery = "queue" } = decodeSent(body)
-    const { sessionId } = story.info
-    const message = messageOf(sessionId, text, files)
+    const { text = "", files, delivery = "queue", requestId } = decodeSent(body)
+    const { sessionId, environmentId } = story.info
 
-    if (!busy(story)) begin(story, [message])
-    else if (delivery === "steer") {
-      const { executionId } = story.turns.at(-1)!
+    if (text === "/compact") {
+      compact(story)
 
-      story.messages.push({
-        id: `${sessionId}-${story.messages.length + 1}`,
-        role: "user",
-        metadata: { harness: story.info.harness, time: Date.now(), executionId, delivered: [message] },
-        parts: [{ type: "text", text }],
-      })
-      changed("session.transcript.changed", sessionId)
-      finishLater(story, text)
-    } else {
-      story.waiting.push({ ...message, delivery })
-      changed("session.transcript.changed", sessionId)
+      return ACK(story)
+    }
+
+    const item = itemOf(text, files)
+
+    push(sessionId, {
+      type: "session.inbox.enqueued",
+      durable: { aggregateId: sessionId, seq: item.id, version: 4 },
+      data: {
+        sessionId,
+        messageId: item.id,
+        sender: { type: "user" },
+        sourceEnvironmentId: environmentId,
+        text,
+        delivery,
+        ...(requestId !== undefined && { requestId }),
+      },
+    })
+
+    if (!busy(story)) begin(story, [deliveredOf(item)])
+    else if (delivery === "steer") giveNow(story, item)
+    else {
+      story.waiting.push(item)
+      changed(sessionId)
       finishLater(story, "the work before your message")
     }
 
     return ACK(story)
   }
 
-  const takeBack = (story: Story, messageId: number): Answered => {
-    const at = story.waiting.findIndex((each) => each.messageId === messageId && each.delivery !== undefined)
+  const takeOut = ({ waiting }: Story, inboxId: number) => {
+    const at = waiting.findIndex(({ id }) => id === inboxId)
 
-    if (at === -1) return REFUSED
-    const [message] = story.waiting.splice(at, 1)
-
-    changed("session.transcript.changed", story.info.sessionId)
-
-    return [200, { text: message?.text ?? "", files: contents.get(`${story.info.sessionId}/${messageId}`) ?? [] }]
+    return at === -1 ? undefined : waiting.splice(at, 1)[0]
   }
 
-  const reply = (story: Story, requestId: string, body: string): Answered => {
-    const at = story.requests.findIndex((each) => each.requestId === requestId)
-    const [request] = at === -1 ? [] : story.requests.splice(at, 1)
+  const sendNow = (story: Story, inboxId: number, body: string): Answered => {
+    const item = takeOut(story, inboxId)
 
-    if (request === undefined) return REFUSED
-    const answer = decodeAnswer(body)
+    if (item === undefined) return REFUSED
 
-    const stops =
-      answer.type === "option" &&
-      answer.text === undefined &&
-      request.asked.type !== "question" &&
-      request.asked.options.some(({ optionId, effect }) => optionId === answer.optionId && effect === "deny")
-
-    if (request.asked.type === "question" && answer.type === "choices")
-      add(story, tell.ask(request.asked.questions, answer.choices))
-
-    if (request.asked.type === "plan" && !stops) add(story, tell.plan(request.asked.plan))
-
-    if (stops) end(story, "interrupted", null)
-    else if (story.requests.length === 0) {
-      setNeeds(story.info.sessionId, null)
-      setStatus(story.info.sessionId, "working")
-      finishLater(story, answerText(request, answer))
-    }
-
-    changed("session.request.changed", story.info.sessionId)
+    if (decodeUpdate(body).delivery === "steer") giveNow(story, item)
+    else story.waiting.push(item)
 
     return NOTHING
   }
 
-  const control = (story: Story, body: string): Answered => {
-    const { sessionId } = story.info
-    const given = decodeControl(body)
-    const chat = chats.get(sessionId) ?? story.chat
+  const takeBack = (story: Story, inboxId: number): Answered => {
+    const item = takeOut(story, inboxId)
 
-    const asked: Chat.Asked = { controlId: `control-${nextId()}`, control: given, status: "done", text: null }
+    if (item === undefined) return REFUSED
+    const given = contents.get(inboxId) ?? []
+    const files = item.payload.files.map((file, n) => ({ ...file, content: given[n]?.content ?? "" }))
 
-    chats.set(sessionId, {
-      ...chat,
-      controls: [asked],
-      ...(given.type === "model" && { model: given }),
-      ...(given.type === "effort" && { effort: given.effort }),
-      ...(given.type === "command" && chat.context !== null && { context: { ...chat.context, tokens: 18_000 } }),
-    })
-    changed("session.chat.changed", sessionId)
+    changed(story.info.sessionId)
 
-    return [200, asked]
+    return [200, { data: { ...item, payload: { ...item.payload, files } } }]
   }
 
-  const pageOf = ({ messages, turns, waiting }: Story, query: URLSearchParams): Answered => {
-    const [before, after] = [query.get("before"), query.get("after")]
-    const last = turns.at(-1)
-    const runs = last !== undefined && last.endedAt === null
-    const settled = runs ? messages.findIndex((m) => m.metadata.executionId === last.executionId) : messages.length
-    const to = before === null ? messages.length : Number(before)
-    const from = after === null ? Math.max(0, to - PAGE) : Number(after)
-    const shown = messages.slice(from, to)
-    const executions = new Set(shown.map(({ metadata }) => metadata.executionId))
+  const goOn = (story: Story, words: string) => {
+    const { sessionId } = story.info
+
+    if (story.permissions.length + story.forms.length > 0) return
+    setNeeds(sessionId, null)
+    setStatus(sessionId, "working")
+    finishLater(story, words)
+  }
+
+  const decide = (story: Story, requestId: string, body: string): Answered => {
+    const { permissions, info } = story
+    const at = permissions.findIndex(({ id }) => id === requestId)
+
+    if (at === -1) return [404, {}]
+    const { decision, message } = decodeDecision(body)
+
+    permissions.splice(at, 1)
+    push(info.sessionId, {
+      type: "permission.replied",
+      data: { sessionId: info.sessionId, requestId, reply: decision },
+    })
+
+    if (decision === "reject" && message === undefined) end(story, "interrupted", null)
+    else goOn(story, message ?? "Yes")
+
+    return NOTHING
+  }
+
+  const fillIn = (story: Story, formId: string, body: string): Answered => {
+    const { forms, info } = story
+    const at = forms.findIndex(({ id }) => id === formId)
+    const [form] = at === -1 ? [] : forms.splice(at, 1)
+
+    if (form === undefined) return [404, {}]
+    const { answer } = decodeFilled(body)
+    const saidTo = (key: string) => [answer[key] ?? []].flat().join(", ")
+
+    push(info.sessionId, { type: "form.replied", data: { sessionId: info.sessionId, formId, answer } })
+
+    if (form.metadata.kind === "question") {
+      const said = form.fields.map(({ key, description = key }) => [description, saidTo(key)] as const)
+
+      add(story, tell.ask(said))
+      goOn(story, said.map(([, words]) => words).join("; "))
+    } else if (saidTo("choice") !== "deny") {
+      add(story, tell.plan(form.description ?? ""))
+      goOn(story, "the plan")
+    } else if (answer["message"] === undefined) end(story, "interrupted", null)
+    else goOn(story, saidTo("message"))
+
+    return NOTHING
+  }
+
+  const switchModel = ({ info }: Story, body: string): Answered => {
+    const { model } = decodeSwitch(body)
+    const { sessionId } = info
+    const inUse = { providerId: model.providerId, id: model.id, variant: model.variant ?? info.variant ?? null }
+
+    Object.assign(info, { provider: inUse.providerId, model: inUse.id, variant: inUse.variant })
+    push(sessionId, { type: "session.model.selected", data: { sessionId, model: inUse } })
+
+    return NOTHING
+  }
+
+  const pageOf = ({ messages, turn }: Story, cursor: string | null): Answered => {
+    const runsFrom = messages.findIndex(({ metadata }) => metadata.executionId === turn.executionId)
+    const [way, at = String(messages.length)] = cursor?.split(":") ?? []
+    const from = way === "newer" ? Number(at) : Math.max(0, Number(at) - PAGE)
+    const to = way === "newer" ? messages.length : Number(at)
 
     return [
       200,
       {
-        messages: shown,
-        turns: turns.filter(({ executionId }) => executions.has(executionId)),
-        ...(before === null && { waiting }),
-        cursor: { before: after === null && from > 0 ? String(from) : null, after: String(settled) },
-        replaced: false,
+        data: messages.slice(from, to).reverse(),
+        cursor: {
+          ...(way !== "older" && { previous: `newer:${turn.runs ? runsFrom : messages.length}` }),
+          ...(way !== "newer" && from > 0 && { next: `older:${from}` }),
+        },
       },
     ]
+  }
+
+  const messageOf = ({ messages }: Story, messageId: string, ref: string | null): Answered => {
+    const message = messages.find(({ id }) => id === messageId)
+    const part = full.get(ref ?? "")
+
+    return message === undefined ? [404, {}] : [200, { data: { ...message, parts: part === undefined ? [] : [part] } }]
   }
 
   const changesOf = ({ messages }: Story): readonly Vcs.FileDiff[] => {
@@ -349,15 +462,26 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     return [...files.values()]
   }
 
+  const page = (data: readonly unknown[]): Answered => [200, { data, cursor: {} }]
+
   const route = (method: string, path: string, query: URLSearchParams, body: string): Answered | null => {
-    if (path === "/api/vcs/diff") {
-      const asked = stories.find(({ info }) => info.sessionId === query.get("location[session]"))
+    const located = stories.find(({ info }) => info.sessionId === query.get("location[session]"))
 
-      if (asked === undefined) return [404, {}]
-      const { sessionId, directory } = asked.info
+    if (path === "/api/fs/read") {
+      const file = located && fileAt(query.get("path") ?? "")
 
-      return [200, { location: { type: "session", sessionId, directory }, data: changesOf(asked), cursor: {} }]
+      return file ? [200, file] : [404, {}]
     }
+
+    if (path === "/api/vcs/diff") {
+      if (located === undefined) return [404, {}]
+      const { sessionId, directory } = located.info
+
+      return [200, { location: { type: "session", sessionId, directory }, data: changesOf(located), cursor: {} }]
+    }
+
+    if (path === "/api/experimental/command")
+      return page(commandsOf(stories.find(({ info }) => info.sessionId === query.get("sessionId"))?.info.harness ?? ""))
 
     const [, sessionId = "", action = "", key = ""] =
       /^\/api\/(?:experimental\/)?session\/([^/]+)\/([^/]+)(?:\/([^/]+))?/.exec(path) ?? []
@@ -367,26 +491,32 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     if (story === undefined) {
       const [, harness] = /^\/api\/harness\/([^/]+)\/model$/.exec(path) ?? []
 
-      return harness === undefined ? null : [200, { data: modelsOf(harness), cursor: {} }]
+      return harness === undefined ? null : page(modelsOf(harness))
     }
 
     switch (`${method} ${action}`) {
-      case "GET transcript": {
-        const part = query.get("part")
-
-        return part === null ? pageOf(story, query) : [200, { part: full.get(part) ?? {} }]
-      }
-
-      case "GET request":
-        return [200, { data: story.requests, cursor: {} }]
-      case "POST request":
-        return reply(story, key, body)
-      case "GET chat":
-        return [200, chats.get(sessionId) ?? story.chat]
-      case "POST chat":
-        return control(story, body)
-      case "DELETE message":
+      case "GET message":
+        return key === ""
+          ? pageOf(story, query.get("cursor"))
+          : messageOf(story, decodeURIComponent(key), query.get("part"))
+      case "GET inbox":
+        return page(story.waiting)
+      case "PATCH inbox":
+        return sendNow(story, Number(key), body)
+      case "DELETE inbox":
         return takeBack(story, Number(key))
+      case "GET permission":
+        return page(story.permissions)
+      case "POST permission":
+        return decide(story, key, body)
+      case "GET form":
+        return page(story.forms)
+      case "POST form":
+        return fillIn(story, key, body)
+      case "POST model":
+        return switchModel(story, body)
+      case "GET context":
+        return [200, { data: story.usage }]
       case "GET read":
         return [200, { text: story.screen }]
       case "POST send":
@@ -400,5 +530,5 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     }
   }
 
-  return { deliver, route, watch }
+  return { deliver, route, written }
 }

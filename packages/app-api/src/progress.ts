@@ -3,7 +3,7 @@ import { agentInbox, inboxRank } from "@vibest/state/project-status"
 import { shownStatus, type VibestSession } from "@vibest/state/vibest-model"
 
 import { count } from "./rows.ts"
-import type { Step, Turn } from "./turns.ts"
+import type { Place, Step, Turn } from "./turns.ts"
 
 export const helpersOf = (sessions: readonly VibestSession[], agent: VibestSession): readonly VibestSession[] =>
   agentTree(sessions, agent.session)
@@ -34,7 +34,7 @@ export const helpersAtWork = (helpers: readonly VibestSession[]): HelpersAtWork 
 }
 
 export interface OpenTodo {
-  readonly ref: string
+  readonly place: Place
   readonly words: string
   readonly done: string
 }
@@ -51,7 +51,7 @@ export const openTodo = (turns: readonly Turn[]): OpenTodo | null => {
   const asked = later.filter((item) => item.type === "message" && item.from.type === "person").length
   const [, words, done] = /^To-dos · (.+) · (\d+ of \d+)$/.exec(step.title) ?? []
 
-  return asked > 1 || words === undefined || done === undefined ? null : { ref: step.ref, words, done }
+  return asked > 1 || words === undefined || done === undefined ? null : { place: step.place, words, done }
 }
 
 export interface TodoLine {

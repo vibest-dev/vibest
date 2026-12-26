@@ -9,6 +9,8 @@ the clients for the person's answer, and the module runs the same command for a 
   report failures. Claude subagent loops (`agentId` set) do not report execution ends.
 - The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
+- `session.compact` reports a main-loop compaction's start and end as `{ type: "compaction", running }` to
+  `/api/hook/claude/prompt`: a message waiting for it to end is not late.
 - A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
   background helper has ended. The plugin reports it as `{ type: "started" }` and its end with `own: true`, so vibestd
   records its reply and sends nobody a message.
@@ -109,8 +111,9 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
-chunk on unchanged and reports the text the main loop writes. It is added in `session.start`, not in `register`: a name
-Claude does not know in `register` refuses the whole module, and the guard with it. There it costs only the live text.
+chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
+`session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
+it. There it costs only the live text.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

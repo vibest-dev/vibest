@@ -17,7 +17,7 @@ import {
 import { type Problem, problemOf } from "./connection-problem.ts"
 import type { Live } from "./context.ts"
 import { listeners } from "./listeners.ts"
-import { CONNECTING, LiveStore, RETRY_MS } from "./live.ts"
+import { CONNECTING, hearOf, LiveStore, RETRY_MS } from "./live.ts"
 import type { Computer } from "./pairing.ts"
 
 const SLOWEST_RETRY_MS = 30_000
@@ -176,10 +176,15 @@ export class Fleet implements Live {
   readonly changes = listeners()
   readonly events = listeners<[EventStream.Item]>()
   readonly subscribe = this.changes.on
-  readonly hear = this.events.on
+  readonly hear = hearOf(this)
+  readonly abort = new AbortController()
   readonly answeredAt: Map<string, number>
 
-  constructor(links: readonly FleetLink[], seen: LastSeen = {}, retryMs = RETRY_MS) {
+  constructor(
+    links: readonly FleetLink[],
+    seen: LastSeen = {},
+    readonly retryMs = RETRY_MS,
+  ) {
     this.members = links.map((link) => join(link, seen[link.computer.id], retryMs))
     this.answeredAt = new Map(Object.entries(seen).map(([id, { at }]) => [id, at]))
     this.state = mergedState(this.seen())
@@ -188,7 +193,7 @@ export class Fleet implements Live {
 
     for (const member of this.members) {
       member.live.subscribe(() => this.changed(member))
-      member.live.hear((item) => this.heard(member, item))
+      member.live.events.on((item) => this.heard(member, item))
     }
   }
 
@@ -237,6 +242,8 @@ export class Fleet implements Live {
   }
 
   async stop(): Promise<void> {
+    this.abort.abort()
+
     for (const { live } of this.members) live.stop()
 
     await Promise.all([this.runtime, ...this.members.map((member) => member.runtime)].map((each) => each.dispose()))
@@ -273,9 +280,10 @@ export class Fleet implements Live {
     return Layer.merge(
       readyClientLayer.pipe(Layer.provideMerge(Layer.succeed(ReadyHttp, routed))),
       Layer.succeed(LiveEvents, {
-        subscribe: Stream.never,
-        writing: (sessionId) =>
-          Stream.unwrap(Effect.map(services, (each) => Context.get(each, LiveEvents).writing(sessionId))),
+        subscribe: (session) =>
+          session === undefined
+            ? Stream.never
+            : Stream.unwrap(Effect.map(services, (each) => Context.get(each, LiveEvents).subscribe(session))),
       }),
     )
   }

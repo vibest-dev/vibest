@@ -1,14 +1,19 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
-import type { Chat } from "@vibest/schema/chat"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { Command } from "@vibest/schema/command"
+import type { InboxItem } from "@vibest/schema/inbox-item"
 import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MIB } from "@vibest/schema/session"
-import { Transcript } from "@vibest/schema/transcript"
-import { useCallback, useEffect, useState } from "react"
+import type { SessionModel } from "@vibest/schema/session-model"
+import type { VibestHarness, VibestSession } from "@vibest/state/vibest-model"
+import { Predicate } from "effect"
+import { useCallback, useRef, useState } from "react"
 
-import type { ModelsRequest, SessionRequest } from "./api.ts"
-import { useApp } from "./context.ts"
+import type { Model, ModelsRequest } from "./api.ts"
+import { useApp, useLive } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
-import { type Attachment, type Draft, EMPTY, joined, type Kept, type StoredWords, useDraft } from "./draft.ts"
-import { chatKey, modelsKey } from "./queries.ts"
+import { type Attachment, type Draft, EMPTY, joined, type StoredWords, useDraft } from "./draft.ts"
+import { commandsKey, modelsKey, sessionKey, usedKey } from "./queries.ts"
+
+export type ModelChoice = SessionModel.SwitchInput["model"]
 
 export interface Setting {
   readonly label: string
@@ -16,106 +21,57 @@ export interface Setting {
   readonly options: ReadonlyArray<{
     readonly label: string
     readonly current: boolean
-    readonly control: Chat.Control
+    readonly model: ModelChoice
   }>
 }
 
-export const modelSetting = (model: Chat.Info["model"], models: readonly HarnessModel[]): Setting => {
-  const runs = ({ modelId, provider }: HarnessModel) =>
-    modelId === model?.model && (provider === undefined || provider === model.provider)
+const runs =
+  (model: Model | null) =>
+  ({ modelId, provider }: HarnessModel): boolean =>
+    modelId === model?.id && (provider === undefined || provider === model.providerId)
 
-  return {
-    label: "Model",
-    value: models.find(runs)?.name ?? model?.model ?? null,
-    options: models.map((each) => ({
-      label: [each.provider, each.name].filter(Boolean).join(" / "),
-      current: runs(each),
-      control: { type: "model", provider: each.provider ?? null, model: each.modelId },
-    })),
-  }
-}
+export const modelSetting = (model: Model | null, models: readonly HarnessModel[]): Setting => ({
+  label: "Model",
+  value: models.find(runs(model))?.name ?? model?.id ?? null,
+  options: models.map((each) => ({
+    label: [each.provider, each.name].filter(Boolean).join(" / "),
+    current: runs(model)(each),
+    model: { providerId: each.provider ?? null, id: each.modelId },
+  })),
+})
 
 export const settingsOf = (
-  { model, effort, efforts, changes }: Chat.Info,
+  model: ModelChoice | null,
   models: readonly HarnessModel[],
+  switches: VibestHarness["switchModel"] | null,
 ): readonly Setting[] => {
-  const settings: Setting[] = []
+  if (model === null) return []
+  const { providerId, id, variant = null } = model
+  const { variants = [] } = models.find(runs(model)) ?? {}
+  const efforts = switches === null ? [] : variants
 
-  if (model !== null) settings.push(modelSetting(model, models))
-
-  if (efforts.length > 0)
-    settings.push({
-      label: "Effort",
-      value: effort,
-      options: (changes === null ? [] : efforts).map((each) => ({
-        label: each,
-        current: each === effort,
-        control: { type: "effort", effort: each },
-      })),
-    })
-
-  return settings
-}
-
-type Entered =
-  | { readonly type: "message" }
-  | { readonly type: "control"; readonly control: Chat.Control }
-  | { readonly type: "refused"; readonly reason: string }
-
-type Commands = Pick<Chat.Info, "commands" | "terminalCommands">
-
-export const enteredOf = ({ text, files }: Draft, { commands, terminalCommands }: Commands): Entered => {
-  const [, name = "", args = ""] = /^\/(\S+)\s*([^]*)$/.exec(text) ?? []
-
-  if (commands.some((each) => each.name === name))
-    return files.length === 0
-      ? { type: "control", control: { type: "command", name, args } }
-      : { type: "refused", reason: `/${name} takes no files. Remove them first.` }
-
-  return terminalCommands.includes(name)
-    ? { type: "refused", reason: `/${name} works only in the agent's terminal.` }
-    : { type: "message" }
-}
-
-const askedFor = (control: Chat.Control, models: readonly HarnessModel[]) => {
-  switch (control.type) {
-    case "model":
-      return `Model ${models.find(({ modelId }) => modelId === control.model)?.name ?? control.model}`
-    case "effort":
-      return `Effort ${control.effort}`
-    case "command":
-      return `/${control.name} ${control.args}`.trim()
+  const effort = {
+    label: "Effort",
+    value: variant,
+    options: efforts.map((each) => ({
+      label: each.id,
+      current: each.id === variant,
+      model: { providerId, id, variant: each.id },
+    })),
   }
+
+  return [
+    modelSetting(model, switches === null ? [] : models),
+    ...(variant === null && efforts.length === 0 ? [] : [effort]),
+  ]
 }
 
-export const saidOf = ({ control, status, text }: Chat.Asked, models: readonly HarnessModel[]) => {
-  const asked = askedFor(control, models)
+export const refusalOf = (text: string, commands: readonly Command.Info[]): string | null => {
+  const [, name = ""] = /^\/(\S+)/.exec(text) ?? []
 
-  if (status === "waiting") return `${asked}: waiting for the agent`
-
-  if (status === "failed") return `${asked} failed${text === null ? "" : `: ${text}`}`
-
-  return text === null ? null : `${asked}: ${text}`
-}
-
-export const settled = (now: Kept, controls: readonly Chat.Asked[]): Kept => {
-  const all = now.typed.map((each) => {
-    const status = controls.find(({ controlId }) => controlId === each.controlId)?.status
-
-    return { each, status: status ?? (each.waited ? "lost" : "unknown") }
-  })
-
-  if (all.every(({ each, status }) => status === "unknown" || (status === "waiting" && each.waited))) return now
-  const back = all.flatMap(({ each, status }) => (status === "failed" || status === "lost" ? [each.text] : []))
-
-  return {
-    ...joined({ text: back.join("\n\n"), files: [] }, now),
-    typed: all.flatMap(({ each, status }) => {
-      if (status === "waiting") return [{ ...each, waited: true }]
-
-      return status === "unknown" ? [each] : []
-    }),
-  }
+  return commands.some((each) => each.terminal && each.name === name)
+    ? `/${name} works only in the agent's terminal.`
+    : null
 }
 
 export interface Fill {
@@ -124,25 +80,14 @@ export interface Fill {
   readonly window: number
 }
 
-export const fillOf = (context: Chat.Info["context"]): Fill | null =>
-  context === null || context.tokens === null || context.window === 0
+export const fillOf = (usage: SessionModel.ContextUsage | null): Fill | null =>
+  usage === null || usage.window.limit === 0
     ? null
     : {
-        percent: Math.min(100, Math.round((context.tokens / context.window) * 100)),
-        tokens: context.tokens,
-        window: context.window,
+        percent: Math.min(100, Math.round((usage.window.measured / usage.window.limit) * 100)),
+        tokens: usage.window.measured,
+        window: usage.window.limit,
       }
-
-export const UNREPORTED: Chat.Info = {
-  model: null,
-  effort: null,
-  efforts: [],
-  context: null,
-  commands: [],
-  terminalCommands: [],
-  changes: null,
-  controls: [],
-}
 
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
 
@@ -168,108 +113,139 @@ export const useModels = ({ harness, provider, environmentId }: ModelsRequest, e
   return { models, missing: isLoadingError ? ("failed" as const) : isLoading ? ("loading" as const) : null }
 }
 
-export const useChat = ({
-  sessionId,
-  environmentId,
-  harness,
-  provider,
-  conversation,
-  stored,
-}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: StoredWords }) => {
+const inUse = ({ provider, model, variant = null }: VibestSession["session"]): ModelChoice | null =>
+  model === null ? null : { providerId: provider, id: model, variant }
+
+const draftOf = ({ payload: { text, files } }: InboxItem.Cancelled): Draft => ({
+  text,
+  files: files.map(({ name, mediaType, content }) => ({ name, mediaType, content, url: null })),
+})
+
+const sameAs = (a: Draft, b: Draft): boolean =>
+  a.text === b.text && a.files.length === b.files.length && a.files.every((file, n) => file === b.files[n])
+
+const newRequest = () => `app-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+const byPerson = ({ sender, failed }: InboxItem.Info): boolean => sender.type === "user" && failed === undefined
+
+export const useChat = (session: VibestSession["session"], conversation: Conversation, stored: StoredWords) => {
   const { api } = useApp()
+  const client = useQueryClient()
+  const { sessionId, environmentId, harness } = session
+  const place = { sessionId, environmentId }
   const [draft, setDraft] = useDraft(sessionId, stored)
   const [problem, setProblem] = useState<string | null>(null)
-  const [read, setRead] = useState<readonly string[]>([])
+  const failed = useRef<{ readonly said: Draft; readonly requestId: string } | null>(null)
 
-  const { data } = useQuery({
-    queryKey: chatKey(environmentId, sessionId),
-    queryFn: () => api.chat({ sessionId, environmentId }),
+  const switches = useLive(
+    ({ harnesses }) =>
+      harnesses.find((list) => list.environmentId === environmentId)?.harnesses.find(({ id }) => id === harness)
+        ?.switchModel ?? null,
+  )
+
+  const { data: usage = null } = useQuery({
+    queryKey: usedKey(environmentId, sessionId),
+    queryFn: () => api.contextUsage(place),
   })
 
-  const chat = data ?? UNREPORTED
+  const { data: commands = [] } = useQuery({
+    queryKey: commandsKey(environmentId, sessionId),
+    queryFn: () => api.commands(place),
+  })
 
-  const { models, missing } = useModels({ harness, provider, environmentId }, chat.changes !== null)
+  const { models, missing } = useModels({ harness, provider: null, environmentId }, switches !== null)
 
-  const putBack = (given: Draft) => setDraft((now) => ({ ...now, ...joined(given, now) }))
+  const putBack = (given: Draft) => setDraft((now) => joined(given, now))
 
   const send = useMutation({
-    mutationFn: ({ text, files, delivery }: Draft & { readonly delivery: Delivery }) =>
+    mutationFn: ({ text, files, requestId }: Draft & { readonly requestId: string }) =>
       api.sendToSession({
-        sessionId,
-        environmentId,
+        ...place,
         text,
         files: files.map(({ name, content }) => ({ name, content })),
-        delivery,
+        delivery: "queue" satisfies Delivery,
+        requestId,
       }),
-    onMutate: ({ text, files }) =>
-      conversation.sending(text, {
-        files: files.map(({ name, mediaType, url }) => ({ ref: null, name, mediaType, url })),
+    onMutate: ({ text, files, requestId }) =>
+      conversation.sending({
+        text,
+        files: files.map(({ name, mediaType, url }) => ({ place: null, name, mediaType, url })),
         rests: !conversation.busy,
+        requestId,
       }),
     onSuccess: (_, __, id) => conversation.sent(id),
-    onError: (_error, message, id) => {
-      if (id !== undefined) conversation.unsent(id)
-      putBack(message)
+    onError: (_error, { requestId, ...said }, id) => {
+      if (id !== undefined && !conversation.unsent(id)) return conversation.sent(id)
+      failed.current = { said, requestId }
+      putBack(said)
       setProblem("Couldn't send. Your text is still here.")
     },
   })
 
   const { mutate } = send
 
-  const say = useCallback(
-    (text: string) => {
+  const give = useCallback(
+    (said: Draft) => {
+      const again = failed.current !== null && sameAs(failed.current.said, said) ? failed.current.requestId : null
+
       setProblem(null)
-      mutate({ text, files: [], delivery: "queue" })
+      failed.current = null
+      mutate({ ...said, requestId: again ?? newRequest() })
     },
     [mutate],
   )
 
-  const take = useMutation({
-    mutationFn: async ({ messageId }: { readonly messageId: number; readonly now: boolean }) => {
-      const { text, files } = await api.takeBack({ sessionId, environmentId, messageId })
+  const say = useCallback((text: string) => give({ text, files: [] }), [give])
 
-      return {
-        text,
-        files: files.map((file) => ({ ...file, mediaType: Transcript.mediaTypeOf(file.name), url: null })),
-      }
+  const take = useMutation({
+    mutationFn: (inboxId: number) => api.takeBack({ ...place, inboxId }),
+    onSuccess: (taken) =>
+      taken === null ? setProblem("The agent has this message already.") : putBack(draftOf(taken)),
+    onError: () => setProblem("Couldn't take the message back. Try again."),
+    onSettled: conversation.readNewer,
+  })
+
+  const steer = useMutation({
+    mutationFn: (inboxId: number) => api.steer({ ...place, inboxId }),
+    onError: () => setProblem("Couldn't send the message now. Try again."),
+    onSettled: conversation.readNewer,
+  })
+
+  const takeAll = async () => {
+    const waiting = (await api.inbox(place)).filter(byPerson)
+    const taken = await Promise.all(waiting.map(({ id }) => api.takeBack({ ...place, inboxId: id })))
+
+    putBack(taken.flatMap((item) => (item === null ? [] : [draftOf(item)])).reduce(joined, EMPTY))
+  }
+
+  const stop = useMutation({
+    mutationFn: async () => {
+      await takeAll().catch(() => setProblem("Couldn't take back what waits."))
+      await api.interrupt(place)
     },
-    onSuccess: (taken, { now }) => {
-      if (now) send.mutate({ ...taken, delivery: "steer" })
-      else putBack(taken)
-    },
-    onError: () => setProblem("Couldn't take the message back. The agent may have it already."),
+    onError: () => setProblem("Couldn't stop the agent. Try again."),
     onSettled: conversation.readNewer,
   })
 
   const change = useMutation({
-    mutationFn: ({ control }: { readonly control: Chat.Control; readonly text: string }) =>
-      api.control({ sessionId, environmentId, control }),
-    onSuccess: ({ controlId }, { text }) =>
-      setDraft((now) => ({ ...now, typed: [...now.typed, { controlId, text, waited: false }] })),
-    onError: (_error, asked) => {
-      putBack({ text: asked.text, files: [] })
-      setProblem(asked.text === "" ? "Couldn't change this. Try again." : "Couldn't run the command. It is still here.")
-    },
+    mutationFn: (model: ModelChoice) => api.switchModel({ ...place, model }),
+    onMutate: () => setProblem(null),
+    onSuccess: () => client.invalidateQueries({ queryKey: sessionKey(environmentId, sessionId) }),
+    onError: (error) =>
+      setProblem(
+        Predicate.isTagged(error, "ModelNotSwitched")
+          ? `Couldn't change this: ${error.message}`
+          : "Couldn't change this. Try again.",
+      ),
   })
 
-  useEffect(() => {
-    if (data !== undefined) setDraft((now) => settled(now, data.controls))
-  }, [data, draft.typed, setDraft])
-
-  const clear = () => {
-    setProblem(null)
-    setRead(chat.controls.flatMap(({ controlId, status }) => (status === "waiting" ? [] : [controlId])))
-  }
-
-  const said = chat.controls.flatMap((asked) => (read.includes(asked.controlId) ? [] : [saidOf(asked, models)]))
-
   return {
-    settings: settingsOf(chat, models),
+    settings: settingsOf(change.isPending ? change.variables : inUse(session), models, switches),
     missing,
-    becomesDefault: chat.changes === "default",
-    fill: fillOf(chat.context),
-    commands: chat.commands,
-    said: [problem, ...said].filter((line) => line !== null),
+    becomesDefault: switches === "default",
+    fill: fillOf(usage),
+    commands: commands.filter(({ terminal }) => !terminal),
+    problem,
     draft,
     changing: change.isPending,
     write: (text: string) => {
@@ -287,23 +263,17 @@ export const useChat = ({
     detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
     tell: setProblem,
     say,
-    reuse: (text: string) => putBack({ text, files: [] }),
-    change: (control: Chat.Control) => {
-      clear()
-      change.mutate({ control, text: "" })
-    },
-    edit: (messageId: number) => take.mutate({ messageId, now: false }),
-    sendNow: (messageId: number) => take.mutate({ messageId, now: true }),
+    change: (model: ModelChoice) => change.mutate(model),
+    edit: (inboxId: number) => take.mutate(inboxId),
+    sendNow: (inboxId: number) => steer.mutate(inboxId),
+    stop: () => stop.mutate(),
     submit: () => {
-      const message = { text: draft.text.trim(), files: draft.files }
-      const entered = enteredOf(message, chat)
+      const said = { text: draft.text.trim(), files: draft.files }
+      const refused = refusalOf(said.text, commands)
 
-      if (entered.type === "refused") return setProblem(entered.reason)
-      clear()
-      setDraft((now) => ({ ...now, ...EMPTY }))
-
-      if (entered.type === "message") send.mutate({ ...message, delivery: "queue" })
-      else change.mutate({ control: entered.control, text: message.text })
+      if (refused !== null) return setProblem(refused)
+      setDraft(() => EMPTY)
+      give(said)
     },
   }
 }

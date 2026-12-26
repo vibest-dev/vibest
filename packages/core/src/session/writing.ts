@@ -1,8 +1,10 @@
+import type { EventStream } from "@vibest/schema/event-stream"
+import type { Hook } from "@vibest/schema/hook"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Queue, Schedule, Stream } from "effect"
+import { Context, Effect, Layer, Queue, Schedule, Stream, SubscriptionRef } from "effect"
 
 import { Bus } from "../bus.ts"
 import * as Reactor from "../reactor.ts"
@@ -10,67 +12,126 @@ import { Transcript } from "./transcript.ts"
 
 export * as SessionWriting from "./writing.ts"
 
+export type Change = Extract<
+  EventStream.Change,
+  { readonly type: `session.text.${string}` | `session.reasoning.${string}` }
+>
+
 export interface Interface {
-  readonly write: (id: Session.Id, live: T.Live) => Effect.Effect<{ readonly watched: boolean }>
-  readonly watch: (id: Session.Id) => Stream.Stream<T.Live>
+  readonly write: (id: Session.Id, live: Hook.LiveInput) => Effect.Effect<{ readonly watched: boolean }>
+  readonly watch: (id: Session.Id) => Stream.Stream<Change>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SessionWriting") {}
 
-interface Watcher {
-  readonly sessionId: Session.Id
-  readonly queue: Queue.Queue<T.Live>
-  after: string | undefined
+interface Writing extends Hook.LiveInput {
+  readonly before: number
+  cursor?: string
 }
 
-const NOTHING: T.Live = { parts: [] }
+interface Watcher {
+  readonly sessionId: Session.Id
+  readonly queue: Queue.Queue<Writing>
+}
+
+interface Block {
+  readonly type: Hook.LiveInput["parts"][number]["type"]
+  readonly text: string
+  readonly ordinal: number
+}
 
 const RECORD_POLL = Schedule.spaced("100 millis")
 
 const RECORD_WAIT = "2 seconds"
 
-const lastText = (messages: T.Page["messages"]) =>
-  messages
+const lastText = (newestFirst: ReadonlyArray<T.Message>) =>
+  newestFirst
+    .toReversed()
     .filter((message) => message.role === "assistant")
     .flatMap((message) => message.parts)
     .findLast((part) => part.type === "text")?.text
 
+const blocksOf = ({ before, parts }: Writing): ReadonlyArray<Block> =>
+  parts.flatMap((part, i) =>
+    part.type === "reasoning" && i < parts.length - 1 ? [] : [{ ...part, ordinal: before + i }],
+  )
+
+const goesOn = (block: Block, now: Block) =>
+  block.ordinal === now.ordinal && block.type === now.type && now.text.startsWith(block.text)
+
+const changesOf = (
+  sessionId: Session.Id,
+  shown: ReadonlyArray<Block>,
+  now: ReadonlyArray<Block>,
+): ReadonlyArray<Change> => [
+  ...shown.flatMap((block): ReadonlyArray<Change> =>
+    now.some((next) => goesOn(block, next))
+      ? []
+      : [{ type: `session.${block.type}.ended`, data: { sessionId, ordinal: block.ordinal } }],
+  ),
+  ...now.flatMap((block): ReadonlyArray<Change> => {
+    const { type, ordinal, text } = block
+    const seen = shown.find((before) => goesOn(before, block))
+    const delta = text.slice(seen?.text.length ?? 0)
+
+    return [
+      ...(seen === undefined ? [{ type: `session.${type}.started`, data: { sessionId, ordinal } } as const] : []),
+      ...(type === "text" && delta !== ""
+        ? [{ type: "session.text.delta", data: { sessionId, ordinal, delta } } as const]
+        : []),
+    ]
+  }),
+]
+
 const make = Effect.gen(function* () {
   const transcript = yield* Transcript.Service
   const reactor = yield* Reactor.make
-  const writing = new Map<string, T.Live>()
-  const watchers = new Set<Watcher>()
+  const writing = new Map<string, Writing>()
+  const watchers = yield* SubscriptionRef.make<ReadonlyArray<Watcher>>([])
 
-  const watching = (id: Session.Id) => [...watchers].filter((watcher) => watcher.sessionId === id)
+  const watching = (id: Session.Id) => SubscriptionRef.getUnsafe(watchers).filter((watcher) => watcher.sessionId === id)
 
-  const show = (id: Session.Id, live: T.Live) => {
-    for (const { queue } of watching(id)) Queue.offerUnsafe(queue, live)
+  const watched = (id: Session.Id) =>
+    SubscriptionRef.changes(watchers).pipe(
+      Stream.filter(() => watching(id).length > 0),
+      Stream.runHead,
+    )
+
+  const show = (id: Session.Id, now: Writing) => {
+    writing.set(id, now)
+
+    for (const { queue } of watching(id)) Queue.offerUnsafe(queue, now)
   }
 
-  const recorded = (watcher: Watcher, text: string) =>
-    Effect.suspend(() => transcript.page(watcher.sessionId, { after: watcher.after, limit: 50 })).pipe(
-      Effect.map(({ messages, cursor }) => {
-        if (cursor.after === null) return true
-        watcher.after = cursor.after
+  const recorded = (id: Session.Id, last: Writing, text: string) => {
+    let { cursor } = last
 
-        return lastText(messages)?.trim().startsWith(text.trim()) === true
+    return Effect.suspend(() => transcript.list(id, { limit: 50, cursor })).pipe(
+      Effect.catchTag("InvalidCursor", () => transcript.list(id, { limit: 50 })),
+      Effect.map(({ data, cursor: { previous } }) => {
+        if (previous === undefined) return true
+        cursor = previous
+        const isRecorded = lastText(data)?.trim().startsWith(text.trim()) === true
+
+        if (isRecorded) last.cursor = cursor
+
+        return isRecorded
       }),
       Effect.orElseSucceed(() => true),
       Effect.repeat({ until: (done) => done, schedule: RECORD_POLL }),
       Effect.timeoutOption(RECORD_WAIT),
     )
+  }
 
   const done = Effect.fnUntraced(function* (id: Session.Id) {
     const last = writing.get(id)
-    const text = last?.parts.findLast((part) => part.type === "text")?.text
 
-    const [watcher] = watching(id)
+    if (last === undefined) return
+    const text = last.parts.findLast((part) => part.type === "text")?.text
 
-    if (text !== undefined && watcher !== undefined) yield* recorded(watcher, text)
+    if (text !== undefined && watching(id).length > 0) yield* recorded(id, last, text)
 
-    if (last === undefined || writing.get(id) !== last) return
-    writing.delete(id)
-    show(id, NOTHING)
+    if (writing.get(id) === last) show(id, { ...last, before: last.before + last.parts.length, parts: [] })
   })
 
   yield* reactor.on(
@@ -80,32 +141,51 @@ const make = Effect.gen(function* () {
       SessionEvent.ExecutionInterrupted,
       SessionEvent.ExecutionUnresolved,
     ],
-    (event) => done(Session.Id.make(event.data.sessionId)),
+    (event) => {
+      const id = Session.Id.make(event.data.sessionId)
+
+      return Effect.andThen(
+        done(id),
+        Effect.sync(() => {
+          if (writing.get(id)?.parts.length === 0) writing.delete(id)
+        }),
+      )
+    },
   )
 
   return Service.of({
-    write: Effect.fn("SessionWriting.write")(function* (id, live) {
-      if (live.parts.length === 0) yield* done(id)
-      else {
-        writing.set(id, live)
-        show(id, live)
-      }
+    write: Effect.fn("SessionWriting.write")(function* (id, { parts }) {
+      if (parts.length > 0 && watching(id).length > 0) show(id, { before: 0, ...writing.get(id), parts })
+      else yield* done(id)
+
+      if (parts.length === 0) yield* watched(id)
 
       return { watched: watching(id).length > 0 }
     }),
-    watch: (id) =>
+    watch: (sessionId) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const queue = yield* Queue.sliding<T.Live>(1)
-          const watcher: Watcher = { sessionId: id, queue, after: undefined }
+          const queue = yield* Queue.sliding<Writing>(1)
+          const watcher: Watcher = { sessionId, queue }
           yield* Effect.acquireRelease(
-            Effect.sync(() => watchers.add(watcher)),
-            () => Effect.sync(() => watchers.delete(watcher)),
+            SubscriptionRef.update(watchers, (all) => [...all, watcher]),
+            () => SubscriptionRef.update(watchers, (all) => all.filter((each) => each !== watcher)),
           )
-          Queue.offerUnsafe(queue, writing.get(id) ?? NOTHING)
+          const now = writing.get(sessionId)
+
+          if (now !== undefined) Queue.offerUnsafe(queue, now)
 
           return Stream.fromQueue(queue)
         }),
+      ).pipe(
+        Stream.mapAccum(
+          (): ReadonlyArray<Block> => [],
+          (shown, state) => {
+            const blocks = blocksOf(state)
+
+            return [blocks, changesOf(sessionId, shown, blocks)]
+          },
+        ),
       ),
   })
 })

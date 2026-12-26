@@ -6,11 +6,11 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
 
-import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
-import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { agyReader } from "../src/agy-transcript.ts"
+import { claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { TITLE_KEYS, transcriptBuilder } from "../src/transcript.ts"
-import { conversation, readFrom } from "./shown.ts"
+import { agyMessages, claudeMessages, conversation, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
@@ -35,7 +35,7 @@ const assignableToAny: UIMessage = {} as T.Message
 describe("transcript decoders", () => {
   it("Claude: the active branch after a rewind, a tool and its result as one part, an edit with the lines it changed (Claude's own patch, else a line diff), compaction and unknown lines as notices", async () => {
     const lines = fixture("claude-transcript.jsonl")
-    const messages = claudeTranscript(lines)
+    const messages = claudeMessages(lines)
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Fix the failing test"]],
@@ -79,7 +79,7 @@ describe("transcript decoders", () => {
   })
 
   it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {
-    const { messages } = agyTranscript(fixture("agy-transcript.jsonl"))
+    const messages = agyMessages(fixture("agy-transcript.jsonl"))
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Fix the failing test"]],
@@ -124,7 +124,7 @@ describe("transcript decoders", () => {
     const task =
       'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
 
-    const { messages } = agyTranscript([
+    const messages = agyMessages([
       record(0, "PLANNER_RESPONSE", call("edit_file", { Path: "a.ts", Edits: [{ Target: "a", Replacement: "b\nc" }] })),
       record(1, "GENERIC", { status: "DONE", content: `${times}Made 1 replacement` }),
       record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
@@ -227,7 +227,10 @@ describe("transcript decoders", () => {
           .map((step) => `${JSON.stringify(step)}\n`)
           .join("")
 
-      const files = new Map([[`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"' })]])
+      const files = new Map([
+        [`${logs}/transcript.jsonl`, wrote({ Path: '"a.json"', Content: '"{\\"port\\":1}"', Overwrite: "false" })],
+      ])
+
       const reader = agyReader(textFiles((path) => files.get(path)))
 
       const written = Effect.gen(function* () {
@@ -241,7 +244,7 @@ describe("transcript decoders", () => {
       ]
 
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, shown })
-      files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}' }))
+      files.set(`${logs}/transcript_full.jsonl`, wrote({ Path: "a.json", Content: '{"port":1}', Overwrite: false }))
       assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, shown })
     }),
   )
@@ -289,6 +292,78 @@ describe("transcript decoders", () => {
     assert.isDefined(assignableToAny)
   })
 
+  it("a new file, a rewritten one and an edit in one turn have the lines the record knows; a rewritten file whose old text it does not hold has none", () => {
+    const lines = (records: ReadonlyArray<Schema.JsonObject>) =>
+      records.map((value, n) => ({
+        ref: `k:${n}`,
+        text: JSON.stringify({ uuid: `r${n}`, parentUuid: n === 0 ? null : `r${n - 1}`, ...value }),
+      }))
+
+    const linked = (records: ReadonlyArray<Schema.JsonObject>) =>
+      lines(records.map((value, n) => ({ id: `r${n}`, parentId: n === 0 ? null : `r${n - 1}`, ...value })))
+
+    const editsOf = (messages: ReadonlyArray<T.Message>) =>
+      messages
+        .flatMap(({ parts }) => parts)
+        .flatMap((part) => (part.type === "data-vibest-edit" ? [`${part.data.path} ${countsOf(part.data)}`] : []))
+
+    const claude = (id: string, name: string, input: Schema.JsonObject, toolUseResult: Schema.Json) => [
+      { type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } },
+      { type: "user", toolUseResult, message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } },
+    ]
+
+    const replaced = [{ lines: [" a", "-b", "-c", "+B", "+C", " d"] }]
+
+    assert.deepStrictEqual(
+      editsOf(
+        claudeMessages(
+          lines([
+            ...claude("t1", "Write", { file_path: "new", content: "a\nb\n" }, { type: "create", structuredPatch: [] }),
+            ...claude("t2", "Write", { file_path: "old" }, { type: "update", structuredPatch: replaced }),
+            ...claude("t3", "Write", { file_path: "unknown", content: "a\n" }, "ok"),
+            ...claude("t4", "Edit", { file_path: "edited", old_string: "a", new_string: "b" }, "ok"),
+          ]),
+        ),
+      ),
+      ["new +2-0", "old +2-2", "unknown ", "edited +1-1"],
+    )
+
+    const pi = (id: string, name: string, args: Schema.JsonObject, details?: Schema.Json) => [
+      { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } },
+      { type: "message", message: { role: "toolResult", toolCallId: id, content: "ok", ...(details && { details }) } },
+    ]
+
+    assert.deepStrictEqual(
+      editsOf(
+        piMessages(
+          linked([
+            ...pi("t1", "write", { path: "new", content: "a\nb\n" }),
+            ...pi("t2", "write", { path: "old", content: "a\nB\nC\nd\n" }),
+            ...pi("t3", "edit", { path: "edited" }, { patch: "@@ -1 +1 @@\n-a\n+b\n" }),
+          ]),
+        ),
+      ),
+      ["new ", "old ", "edited +1-1"],
+    )
+
+    const agy = (name: string, args: Schema.JsonObject) => [
+      { type: "PLANNER_RESPONSE", tool_calls: [{ name, args }] },
+      { type: "GENERIC", status: "DONE", content: "Created file." },
+    ]
+
+    const messages = agyMessages(
+      lines([
+        ...agy("write_file", { Path: "new", Content: "a\nb\n", Overwrite: false }),
+        ...agy("write_file", { Path: "old", Content: "a\nB\nC\nd\n", Overwrite: true }),
+        ...agy("edit_file", { Path: "edited", Target: "a", Replacement: "b" }),
+      ]),
+      true,
+      true,
+    )
+
+    assert.deepStrictEqual(editsOf(messages), ["new +2-0", "old ", "edited +1-1"])
+  })
+
   it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {
     const record = (i: number, value: Schema.Json) => ({ ref: `k:${i}`, text: JSON.stringify(value) })
     const ack = { sessionId: "ses_1", environmentId: null }
@@ -310,13 +385,13 @@ describe("transcript decoders", () => {
       }),
     ]
 
-    const claude = claudeTranscript([
+    const claude = claudeMessages([
       ...bash(0, "vibest run --title 'Review it' -- explain vibest run --help", JSON.stringify(ack)),
       ...bash(1, "vibest run --help", "Start a session on a task"),
       ...bash(2, 'vibest run --title "Refused" -- x', JSON.stringify(ack), true),
     ])
 
-    const { messages: agy } = agyTranscript([
+    const agy = agyMessages([
       record(0, {
         type: "PLANNER_RESPONSE",
         status: "DONE",
@@ -362,7 +437,7 @@ describe("transcript decoders", () => {
     const failed = (second: number, id: string, content: string) =>
       record(second, "user", [{ type: "tool_result", tool_use_id: id, content, is_error: true }])
 
-    const messages = claudeTranscript([
+    const messages = claudeMessages([
       record(1, "user", "<bash-input>git status</bash-input>"),
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
       record(3, "user", "<command-name>/review</command-name>\n<command-args>12</command-args>"),
@@ -395,7 +470,7 @@ describe("transcript decoders", () => {
   })
 
   it("Claude: a real conversation shows its steps, the messages vibest brought in, work that ended behind it, a command the person ran and a turn they stopped", async () => {
-    const messages = claudeTranscript(fixture("claude-session.jsonl")).map((m) => ({
+    const messages = claudeMessages(fixture("claude-session.jsonl")).map((m) => ({
       ...m,
       parts: m.parts.map(T.summary),
     }))
@@ -477,7 +552,7 @@ describe("transcript decoders", () => {
       text: JSON.stringify({ uuid, parentUuid, type, message: { id: uuid, content } }),
     })
 
-    const messages = claudeTranscript([
+    const messages = claudeMessages([
       record("0", null, "user", [
         { type: "text", text: "Is this our logo?" },
         attached("image", "image/png", "aGk="),
@@ -543,7 +618,7 @@ describe("transcript decoders", () => {
       attachment: { type: "queued_command", prompt, commandMode },
     })
 
-    const messages = claudeTranscript([
+    const messages = claudeMessages([
       record("p", null, { type: "user", message: { content: "Read both" } }),
       record("a", "p", call("a")),
       record("b", "a", call("b")),
@@ -572,7 +647,7 @@ describe("transcript decoders", () => {
       text: JSON.stringify({ uuid, parentUuid, ...value }),
     })
 
-    const messages = claudeTranscript([
+    const messages = claudeMessages([
       record("p", null, {
         type: "user",
         message: { content: "The vibest plugin sent a message:\nMessage from Coordinator\n\nThis is how …" },

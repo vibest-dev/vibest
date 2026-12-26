@@ -20,7 +20,7 @@ import {
   type WatchedState,
 } from "./vibest-model.ts"
 
-export type Item = typeof EventStream.Item.Encoded
+export type Item = typeof EventStream.Item.Encoded | EventStream.Item
 
 export type MachineKinds = Readonly<Record<string, EnvironmentKind>>
 

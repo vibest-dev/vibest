@@ -200,7 +200,7 @@ function KeptStep({ step, line }: { step: Step; line: StepLine }) {
 
     if (!isOpen) {
       setLoading(true)
-      await load(step.ref, step.state)
+      await load(step.place, step.state)
       setLoading(false)
     }
 

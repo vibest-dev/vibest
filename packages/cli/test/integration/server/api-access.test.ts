@@ -169,33 +169,79 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["fs.read", c["server.fs"]["fs.read"]({ query: { path: "notes.md" } })],
         [
-          "experimental.session.transcript",
-          c["server.session"]["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
-        ],
-        ["experimental.session.live", c["server.session"]["experimental.session.live"]({ params: { sessionId: id } })],
-        [
-          "experimental.session.requestList",
-          c["server.session"]["experimental.session.requestList"]({ params: { sessionId: id } }),
+          "experimental.session.message.list",
+          c["server.session"]["experimental.session.message.list"]({ params: { sessionId: id }, query: {} }),
         ],
         [
-          "experimental.session.requestReply",
-          c["server.session"]["experimental.session.requestReply"]({
+          "experimental.session.message.get",
+          c["server.session"]["experimental.session.message.get"]({
+            params: { sessionId: id, messageId: "m1" },
+            query: {},
+          }),
+        ],
+        [
+          "experimental.session.inbox.list",
+          c["server.session"]["experimental.session.inbox.list"]({ params: { sessionId: id } }),
+        ],
+        [
+          "experimental.session.inbox.update",
+          c["server.session"]["experimental.session.inbox.update"]({
+            params: { sessionId: id, inboxId: 1 },
+            payload: { delivery: "steer" },
+          }),
+        ],
+        [
+          "experimental.session.inbox.cancel",
+          c["server.session"]["experimental.session.inbox.cancel"]({ params: { sessionId: id, inboxId: 1 } }),
+        ],
+        [
+          "experimental.session.permission.list",
+          c["server.session"]["experimental.session.permission.list"]({ params: { sessionId: id } }),
+        ],
+        [
+          "experimental.session.permission.reply",
+          c["server.session"]["experimental.session.permission.reply"]({
             params: { sessionId: id, requestId: "req_1" },
-            payload: { type: "option", optionId: "allow" },
+            payload: { decision: "once" },
           }),
         ],
         [
-          "experimental.session.takeBack",
-          c["server.session"]["experimental.session.takeBack"]({ params: { sessionId: id, messageId: 1 } }),
+          "experimental.session.form.list",
+          c["server.session"]["experimental.session.form.list"]({ params: { sessionId: id } }),
         ],
-        ["experimental.session.chat", c["server.session"]["experimental.session.chat"]({ params: { sessionId: id } })],
         [
-          "experimental.session.control",
-          c["server.session"]["experimental.session.control"]({
+          "experimental.session.form.reply",
+          c["server.session"]["experimental.session.form.reply"]({
+            params: { sessionId: id, formId: "req_1" },
+            payload: { answer: { q0: "Yes" } },
+          }),
+        ],
+        [
+          "experimental.session.form.cancel",
+          c["server.session"]["experimental.session.form.cancel"]({
+            params: { sessionId: id, formId: "req_1" },
+            query: {},
+          }),
+        ],
+        [
+          "experimental.session.switchModel",
+          c["server.session"]["experimental.session.switchModel"]({
             params: { sessionId: id },
-            payload: { type: "effort", effort: "low" },
+            payload: { model: { providerId: null, id: "opus" } },
           }),
         ],
+        [
+          "experimental.session.command",
+          c["server.session"]["experimental.session.command"]({
+            params: { sessionId: id },
+            payload: { name: "compact", text: "" },
+          }),
+        ],
+        [
+          "experimental.session.contextUsage",
+          c["server.session"]["experimental.session.contextUsage"]({ params: { sessionId: id } }),
+        ],
+        ["experimental.command.list", c["server.command"]["experimental.command.list"]({ query: { sessionId: id } })],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
         ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
         ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],
@@ -219,14 +265,14 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: [id] } }),
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
+        ["hook.state", c["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload: { usage: null } })],
         [
-          "hook.chat",
-          c["server.hook"]["hook.chat"]({
+          "hook.live",
+          c["server.hook"]["hook.live"]({
             params: { harness: "pi" },
-            payload: { model: null, effort: null, efforts: [], context: null, commands: [], terminalCommands: [] },
+            payload: { parts: [{ type: "text", text: "x" }] },
           }),
         ],
-        ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [
           "remote.hello",

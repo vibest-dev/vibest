@@ -4,8 +4,9 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
-import type { Said } from "../inbox/sql.ts"
+import { type Said, withoutItemId } from "../inbox/sql.ts"
 import { splitAttachments, unwrapped, withAttachments } from "./replies.ts"
+import { handoffOf } from "./system-prompt.ts"
 
 export * as Attachments from "./attachments.ts"
 
@@ -51,6 +52,16 @@ export const withFiles =
             Effect.map((paths) => withAttachments(text, paths)),
             Effect.orDie,
           )
+
+export const saidIn = (
+  { shown }: Pick<Interface, "shown">,
+  session: Owner,
+  row: Pick<InboxRow, "id" | "sender" | "text"> & { readonly handoff: boolean },
+) =>
+  Effect.map(shown(session, row.handoff ? { ...row, text: handoffOf(row.text) } : row), ({ text, files }) => ({
+    text: withoutItemId(text),
+    files,
+  }))
 
 const UNNAMED = new Set(["", ".", ".."])
 

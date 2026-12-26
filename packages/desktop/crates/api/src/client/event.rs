@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use http_body_util::BodyExt;
 use hyper::Method;
 
-use super::{Client, Error, Target, knows};
+use super::{Client, Error, Target, encode, knows};
 use crate::EVENT_KINDS;
 use crate::sse::{Frame, SseReader};
 use crate::transport::Body;
@@ -16,9 +16,17 @@ const FAILURE_EVENT: &str = "effect/http-api/stream/failure";
 impl Client {
     /// `GET /api/event`: every event of this vibestd and the environments it reaches.
     pub async fn event_subscribe(&self) -> Result<Events, Error> {
-        let body = self
-            .send(Method::GET, "/api/event".into(), &Target::default(), None)
-            .await?;
+        self.events("/api/event".into()).await
+    }
+
+    /// Only the events of one session, and with them the text its agent is writing.
+    pub async fn event_subscribe_session(&self, session_id: &str) -> Result<Events, Error> {
+        self.events(format!("/api/event?sessionId={}", encode(session_id)))
+            .await
+    }
+
+    async fn events(&self, path: String) -> Result<Events, Error> {
+        let body = self.send(Method::GET, path, &Target::default(), None).await?;
         Ok(Events {
             body,
             reader: SseReader::default(),

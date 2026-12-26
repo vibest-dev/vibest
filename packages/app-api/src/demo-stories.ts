@@ -1,9 +1,8 @@
-import type { Chat } from "@vibest/schema/chat"
+import type { Command } from "@vibest/schema/command"
 import type { AgentStatus, HarnessModel } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 
-import { UNREPORTED } from "./chat.ts"
-import { CART_PICTURE, CHECKS_PICTURE } from "./demo-pictures.ts"
+import { bytesOf, CART_PICTURE, CHART_PICTURE, CHECKS_PICTURE, PHONE_PICTURE } from "./demo-pictures.ts"
 import {
   type Delivered,
   demoId,
@@ -32,6 +31,7 @@ export const STORIES = {
   markdown: id(30),
   helper: id(31),
   writing: id(32),
+  pictures: id(33),
 }
 
 const MODELS = new Map<string, readonly HarnessModel[]>([
@@ -74,26 +74,45 @@ const OTHER_MODELS: readonly HarnessModel[] = [
   { modelId: "gpt-6.3", name: "GPT-6.3", default: false, provider: "openai" },
 ]
 
-export const modelsOf = (harness: string): readonly HarnessModel[] => MODELS.get(harness) ?? OTHER_MODELS
+const tellsNothing = (harness: string) => harness === "grok" || harness === "agy"
 
-export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
-  if (harness === "grok" || harness === "agy") return UNREPORTED
-  const first = modelsOf(harness).find((each) => each.default)
+const EFFORTS = ["low", "medium", "high"].map((effort) => ({ id: effort }))
 
-  return {
-    model: first === undefined ? null : { provider: first.provider ?? null, model: first.modelId },
-    effort: "high",
-    efforts: harness === "claude" ? ["low", "medium", "high", "max"] : ["low", "medium", "high"],
-    context: { tokens, window: 200_000 },
-    commands: [
-      { name: "compact", description: "Shorten the conversation to free its context" },
-      { name: "review", description: "Review the changes of this branch" },
-      { name: "init", description: "Write down how this project works" },
-    ],
-    terminalCommands: ["login", "config", "quit"],
-    changes: harness === "claude" ? "default" : "session",
-    controls: [],
-  }
+export const modelsOf = (harness: string): readonly HarnessModel[] => {
+  const models = MODELS.get(harness) ?? OTHER_MODELS
+  const variants = harness === "claude" ? [...EFFORTS, { id: "max" }] : EFFORTS
+
+  return tellsNothing(harness) ? models : models.map((model) => ({ ...model, variants }))
+}
+
+export const usualModel = (harness: string): Partial<SessionInfo> => {
+  const usual = tellsNothing(harness) ? undefined : modelsOf(harness).find((each) => each.default)
+
+  return usual === undefined ? {} : { provider: usual.provider ?? null, model: usual.modelId, variant: "high" }
+}
+
+const command = (name: string, description: string, terminal = false): Command.Info => ({ name, description, terminal })
+
+const COMMANDS = [
+  command("compact", "Shorten the conversation to free its context"),
+  command("review", "Review the changes of this branch"),
+  command("init", "Write down how this project works"),
+  command("login", "Sign in to another account", true),
+  command("config", "Change the settings", true),
+  command("quit", "Leave the program", true),
+]
+
+export const commandsOf = (harness: string): readonly Command.Info[] => (tellsNothing(harness) ? [] : COMMANDS)
+
+const FILES = new Map([
+  ["artifacts/cart.png", CART_PICTURE],
+  ["artifacts/time.png", CHART_PICTURE],
+])
+
+export const fileAt = (path: string): Uint8Array | undefined => {
+  const picture = FILES.get(path)
+
+  return picture === undefined ? undefined : bytesOf(picture)
 }
 
 const RETRY_PATCH = `--- a/src/retry.ts
@@ -248,26 +267,57 @@ export const onPayment = async (event: PaymentEvent) => {
 
 The prices are from [the list of the provider](https://example.com/prices), read today.`
 
+const CHECKOUT = `The checkout holds on all phones. On the smallest one the total was cut off, and that is repaired.
+
+![The cart on the smallest phone](artifacts/cart.png)
+
+It is faster too: the time to pay for each round, in seconds.
+
+![Time to pay](/work/shop/artifacts/time.png)
+
+The old picture of the shop is still on the web: ![before](https://example.com/before.png)`
+
+const option = (label: string, description?: string) => ({
+  value: label,
+  label,
+  ...(description !== undefined && { description }),
+})
+
 const said = (messageId: number, text: string, others: Partial<Delivered> = {}): Delivered => ({
   messageId,
   text,
   ...others,
 })
 
+const waits = (
+  inboxId: number,
+  text: string,
+  others: Partial<Story["waiting"][number]> = {},
+): Story["waiting"][number] => ({
+  id: inboxId,
+  type: "user",
+  payload: { text, files: [] },
+  delivery: "queue",
+  sender: { type: "user" },
+  time: { created: Date.now() },
+  ...others,
+})
+
 export const storyOf = (
   info: Mutable<SessionInfo>,
   status: AgentStatus,
-  others: Partial<Pick<Story, "waiting" | "requests" | "screen" | "writing" | "chat">> = {},
+  others: Partial<Pick<Story, "waiting" | "permissions" | "forms" | "screen" | "writing" | "usage">> = {},
 ): Story => ({
-  info,
+  info: { ...info, ...(info.model === null && usualModel(info.harness)) },
   status,
   messages: [],
-  turns: [],
+  turn: { executionId: 0, startedAt: 0, runs: false },
   waiting: [],
-  requests: [],
+  permissions: [],
+  forms: [],
   screen: "",
-  writing: [],
-  chat: chatOf(info.harness),
+  writing: "",
+  usage: tellsNothing(info.harness) ? null : { window: { measured: 42_000, limit: 200_000 } },
   ...others,
 })
 
@@ -284,13 +334,14 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   })
 
   const retry = storyOf(demoSession(STORIES.retry, place, "Fix the retry test", { activeAt: ago(1) }), "working", {
-    chat: chatOf("claude", 164_000),
+    usage: { window: { measured: 164_000, limit: 200_000 } },
     waiting: [
-      said(11, "Then open a pull request for both.", { delivery: "queue" }),
-      said(12, "The release notes are ready for your part.", {
+      waits(11, "Then open a pull request for both."),
+      waits(12, "The release notes are ready for your part.", {
+        delivery: "steer",
         sender: actor(STORIES.markdown, "Compare the payment providers"),
       }),
-      said(13, "Also raise the version.", { failed: "the agent ended its turn before it took the message" }),
+      waits(13, "Also raise the version.", { failed: "the agent ended its turn before it took the message" }),
     ],
   })
 
@@ -372,43 +423,23 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     }),
     "blocked",
     {
-      requests: [
+      permissions: [
         {
-          requestId: "publish",
-          asked: {
-            type: "permission",
-            toolName: "Bash",
-            kind: "command",
-            title: "Publish version 2.4.0 to the registry",
-            detail: 'pnpm publish --filter "@acme/retry" --access public --tag latest',
-            facts: ["Runs outside the sandbox"],
-            options: [
-              { optionId: "allow", label: "Yes", effect: "allow" },
-              {
-                optionId: "allow_always",
-                label: "Yes, and don't ask again for pnpm publish in /work/shop",
-                effect: "allow_always",
-              },
-              { optionId: "deny", label: "No", effect: "deny" },
-            ],
-          },
+          id: "per_1",
+          action: "command",
+          title: "Publish version 2.4.0 to the registry",
+          detail: 'pnpm publish --filter "@acme/retry" --access public --tag latest',
+          facts: ["Runs outside the sandbox"],
+          always: "Yes, and don't ask again for pnpm publish in /work/shop",
         },
         {
-          requestId: "edit",
+          id: "per_2",
           subagent: "reviewer",
-          asked: {
-            type: "permission",
-            toolName: "Edit",
-            kind: "edit",
-            title: "src/retry.ts",
-            detail: RETRY_PATCH,
-            facts: [],
-            options: [
-              { optionId: "allow", label: "Yes", effect: "allow" },
-              { optionId: "allow_edits", label: "Yes, and accept edits", effect: "allow_always" },
-              { optionId: "deny", label: "No", effect: "deny" },
-            ],
-          },
+          action: "edit",
+          title: "src/retry.ts",
+          detail: RETRY_PATCH,
+          facts: [],
+          always: "Yes, and accept edits",
         },
       ],
     },
@@ -432,34 +463,38 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     }),
     "blocked",
     {
-      requests: [
+      forms: [
         {
-          requestId: "storage",
-          asked: {
-            type: "question",
-            questions: [
-              {
-                question: "Where should the pictures of the products live?",
-                header: "Storage",
-                multiple: false,
-                options: [
-                  { label: "On our server", description: "No new account. The disk fills up in about a year." },
-                  { label: "In an object store", description: "About 4 € a month, and copies in two places." },
-                  { label: "In the database", description: "One backup for everything, but slower pages." },
-                ],
-              },
-              {
-                question: "Which sizes should I make of every picture?",
-                header: "Sizes",
-                multiple: true,
-                options: [
-                  { label: "Small, for lists" },
-                  { label: "Medium, for the product page" },
-                  { label: "Large, to zoom in" },
-                ],
-              },
-            ],
-          },
+          id: "frm_1",
+          title: "Questions",
+          metadata: { kind: "question" },
+          facts: [],
+          fields: [
+            {
+              key: "q0",
+              type: "string",
+              title: "Storage",
+              description: "Where should the pictures of the products live?",
+              custom: true,
+              options: [
+                option("On our server", "No new account. The disk fills up in about a year."),
+                option("In an object store", "About 4 € a month, and copies in two places."),
+                option("In the database", "One backup for everything, but slower pages."),
+              ],
+            },
+            {
+              key: "q1",
+              type: "multiselect",
+              title: "Sizes",
+              description: "Which sizes should I make of every picture?",
+              custom: true,
+              options: [
+                option("Small, for lists"),
+                option("Medium, for the product page"),
+                option("Large, to zoom in"),
+              ],
+            },
+          ],
         },
       ],
     },
@@ -479,19 +514,27 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     demoSession(STORIES.plan, place, "Plan the import", { needs: "answer", activeAt: ago(8) }),
     "blocked",
     {
-      requests: [
+      forms: [
         {
-          requestId: "plan",
-          asked: {
-            type: "plan",
-            plan: PLAN,
-            facts: ["Also asks to allow Bash: run the import"],
-            options: [
-              { optionId: "allow_auto", label: "Yes, and go on in Auto", effect: "allow_always" },
-              { optionId: "allow", label: "Yes, and ask before edits", effect: "allow" },
-              { optionId: "deny", label: "No, keep planning", effect: "deny" },
-            ],
-          },
+          id: "frm_2",
+          title: "Plan",
+          description: PLAN,
+          metadata: { kind: "plan" },
+          facts: ["Also asks to allow Bash: run the import"],
+          fields: [
+            {
+              key: "choice",
+              type: "string",
+              required: true,
+              default: "allow",
+              options: [
+                { value: "allow_auto", label: "Yes, and go on in Auto" },
+                { value: "allow", label: "Yes, and ask before edits" },
+                { value: "deny", label: "No, keep planning" },
+              ],
+            },
+            { key: "message", type: "string", when: [{ key: "choice", op: "eq", value: "deny" }] },
+          ],
         },
       ],
     },
@@ -575,7 +618,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   }
 
   const empty = storyOf(demoSession(STORIES.empty, place, "New agent", { activeAt: ago(30) }), "idle", {
-    chat: chatOf("claude", 0),
+    usage: null,
   })
 
   const unsupported = storyOf(
@@ -643,7 +686,7 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
   const writing = storyOf(
     demoSession(STORIES.writing, place, "Explain the slow page", { harness: "pi", activeAt: ago(0) }),
     "working",
-    { writing: [{ type: "text", text: SLOW_PAGE }] },
+    { writing: SLOW_PAGE },
   )
 
   tellTurn(writing, { startedAt: now - 23_000, said: [said(1, "Why is the page of a product so slow?")], runs: true }, [
@@ -653,5 +696,49 @@ export const tellStories = (tell: Storyteller, place: Place, now: number): reado
     tell.read("src/products/page.ts"),
   ])
 
-  return [writing, retry, permission, questions, plan, terminal, failed, markdown, long, empty, unsupported, helper]
+  const pictures = storyOf(
+    demoSession(STORIES.pictures, place, "Check the checkout on every phone", { activeAt: ago(24) }),
+    "idle",
+  )
+
+  const looksAt = (path: string, picture: string) => tell.read(path, tell.file(path, "image/png", picture))
+
+  tellTurn(pictures, { startedAt: ago(40), said: [said(1, "How does the checkout look on a phone?")] }, [
+    tell.run("pnpm shop:start", 6),
+    looksAt("cart.png", CART_PICTURE),
+    looksAt("small-phone.png", PHONE_PICTURE),
+    tell.run("pnpm bench checkout", 9),
+    looksAt("time.png", CHART_PICTURE),
+    tell.say("Good on most phones. On the smallest one the total is cut off."),
+  ])
+  tellTurn(
+    pictures,
+    { startedAt: ago(31), said: [said(2, "Repair that, then look at all ten phones, light and dark.")] },
+    [
+      tell.edit("src/checkout/page.ts", RETRY_PATCH.replaceAll("src/retry.ts", "src/checkout/page.ts")),
+      ...["light", "dark"].flatMap((theme) =>
+        Array.from({ length: 10 }, (_, n) =>
+          looksAt(`phone-${n + 1}-${theme}.png`, [PHONE_PICTURE, CART_PICTURE, CHART_PICTURE][n % 3]!),
+        ),
+      ),
+      tell.run("pnpm check", 12),
+      tell.say(CHECKOUT),
+    ],
+  )
+
+  return [
+    writing,
+    retry,
+    permission,
+    questions,
+    plan,
+    terminal,
+    failed,
+    markdown,
+    pictures,
+    long,
+    empty,
+    unsupported,
+    helper,
+  ]
 }

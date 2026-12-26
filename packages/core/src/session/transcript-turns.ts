@@ -1,3 +1,4 @@
+import type { ExecutionOutcome } from "@vibest/schema/event"
 import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
@@ -5,11 +6,18 @@ import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { detailOf } from "./replies.ts"
 import { ROOT_FIRST_INPUT, withTask } from "./system-prompt.ts"
 
-type Execution = Omit<T.Turn, "files" | "commands">
+interface Execution {
+  readonly executionId: number
+  readonly allocatedAt: number
+  readonly endedAt: number | null
+  readonly outcome: ExecutionOutcome | null
+  readonly failure: string | null
+}
 
 type Messages = ReadonlyArray<T.Read>
 
 export type Row = InboxRow & {
+  readonly enqueuedAt: number
   readonly shown: string
   readonly files: ReadonlyArray<typeof T.FilePart.Type>
 }
@@ -51,8 +59,13 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
   })
 }
 
-export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
-  const files = new Map<string, T.Turn["files"][number]>()
+const withLines = (sum: T.FileCounts, { added, removed }: T.FileCounts): T.FileCounts =>
+  sum.added === undefined || sum.removed === undefined || added === undefined || removed === undefined
+    ? { path: sum.path }
+    : { path: sum.path, added: sum.added + added, removed: sum.removed + removed }
+
+const factsOf = (messages: Messages, execution: Execution): Pick<T.Idle, "files" | "commands"> => {
+  const files = new Map<string, T.FileCounts>()
   const commands = { total: 0, failed: 0 }
 
   const parts = messages.flatMap((message) =>
@@ -61,9 +74,8 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
 
   for (const part of parts) {
     if (part.type === "data-vibest-edit") {
-      const { path, added, removed } = part.data
-      const before = files.get(path) ?? { added: 0, removed: 0 }
-      files.set(path, { path, added: added + before.added, removed: removed + before.removed })
+      const { path } = part.data
+      files.set(path, withLines(files.get(path) ?? { path, added: 0, removed: 0 }, part.data))
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
@@ -75,10 +87,44 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
     }
   }
 
-  return { ...execution, files: [...files.values()], commands }
+  return { files: [...files.values()], commands }
 }
 
-const messageOf = (row: Row): T.InboxMessage => ({
+export const withIdles = (
+  shown: ReadonlyArray<T.Message>,
+  messages: Messages,
+  executions: ReadonlyArray<Execution>,
+): ReadonlyArray<T.Message> => {
+  const lastOf = new Map(messages.map(({ id, metadata }) => [metadata.executionId, id]))
+
+  return shown.flatMap((message) => {
+    const { harness, executionId } = message.metadata
+    const execution = executions.find((each) => each.executionId === executionId)
+
+    if (execution === undefined || execution.outcome === null || lastOf.get(executionId) !== message.id)
+      return [message]
+    const { outcome, failure, allocatedAt, endedAt } = execution
+
+    const data: T.Idle = {
+      outcome,
+      ...(failure !== null && { error: { message: failure } }),
+      allocatedAt,
+      endedAt,
+      ...factsOf(messages, execution),
+    }
+
+    const idle: T.Message = {
+      id: `idle:${execution.executionId}`,
+      role: "system",
+      metadata: { harness, executionId: execution.executionId, ...(endedAt !== null && { time: endedAt }) },
+      parts: [{ type: "data-vibest-idle", data }],
+    }
+
+    return [message, idle]
+  })
+}
+
+const messageOf = (row: Row): T.Delivered => ({
   messageId: row.id,
   text: row.shown,
   ...(row.sender.type !== "user" && { sender: row.sender }),
@@ -98,7 +144,7 @@ const byText =
   (message, rows) => {
     let rest = paragraphs(shownIn(message))
 
-    return rows.filter((row) => {
+    const said = rows.toReversed().filter((row) => {
       const form = paragraphs(formOf(row))
       const place = rest.indexOf(form)
 
@@ -107,7 +153,11 @@ const byText =
 
       return true
     })
+
+    return said.toReversed()
   }
+
+const byId: Recognise = ({ messageIds = [] }, rows) => rows.filter(({ id }) => messageIds.includes(id))
 
 const RECOGNISED: ReadonlyArray<Recognise> = [
   byText(
@@ -126,42 +176,30 @@ export const deliveredIn = (
   const found = new Map<string, ReadonlyArray<Row>>()
   const placed = new Set<Row>()
 
-  for (const recognise of RECOGNISED)
+  const place = (recognise: Recognise, handedTo: (executionId: number) => ReadonlyArray<Row>) => {
     for (const message of messages) {
-      const { executionId } = message.metadata
+      const { executionId, time = Infinity } = message.metadata
 
       if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
-      const steers = handed.get(executionId - 1)?.filter(({ delivery }) => delivery === "steer") ?? []
-      const rows = [...steers, ...(handed.get(executionId) ?? [])].filter((row) => !placed.has(row))
-      const taken = recognise(message, rows)
+
+      const waiting = handedTo(executionId).filter((row) => !placed.has(row) && row.enqueuedAt <= time + ROUNDED_UP)
+
+      const taken = recognise(message, waiting)
 
       if (taken.length === 0) continue
       found.set(message.id, taken)
       taken.forEach((row) => placed.add(row))
     }
+  }
+
+  const handedIn = (executionId: number) => handed.get(executionId) ?? []
+
+  place(byId, (executionId) => [...handedIn(executionId - 1), ...handedIn(executionId)])
+  RECOGNISED.forEach((recognise) => place(recognise, handedIn))
 
   return messages.map(({ id, role, metadata, parts }) => {
     const delivered = found.get(id)?.map(messageOf)
 
     return { id, role, metadata: delivered === undefined ? metadata : { ...metadata, delivered }, parts }
   })
-}
-
-export const waitingIn = (
-  undelivered: ReadonlyArray<Row & { readonly failed: string | null; readonly recallable: boolean }>,
-  messages: ReadonlyArray<T.Message>,
-): ReadonlyArray<T.InboxMessage> => {
-  const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
-
-  return undelivered.flatMap((row) =>
-    shown.has(row.id) || row.text === ROOT_FIRST_INPUT
-      ? []
-      : [
-          {
-            ...messageOf(row),
-            ...(row.recallable && { delivery: row.delivery }),
-            ...(row.failed && { failed: row.failed }),
-          },
-        ],
-  )
 }

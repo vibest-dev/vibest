@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
-import { Option, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 
 const decodeDialog = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -9,7 +9,7 @@ const decodeDialog = Schema.decodeUnknownOption(
   }),
 )
 
-export const piRequest: NonNullable<Harness.HarnessDefinition["request"]> = (event) => {
+export const piRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const dialog = Option.getOrUndefined(decodeDialog(event))
 
   if (dialog === undefined) return undefined
@@ -18,19 +18,23 @@ export const piRequest: NonNullable<Harness.HarnessDefinition["request"]> = (eve
   return {
     call: title,
     asks: {
-      asked: {
-        type: "question",
-        questions: [
+      type: "form",
+      form: {
+        title: "Questions",
+        metadata: { kind: "question" },
+        facts: [],
+        fields: [
           {
-            question: message || title,
-            ...(message && { header: title }),
-            options: options.map((label) => ({ label })),
-            multiple: false,
-            ...(options.length > 0 && { ownWords: false }),
+            key: "q0",
+            type: "string",
+            ...(message && { title }),
+            description: message || title,
+            ...(options.length > 0 && { options: options.map((label) => ({ value: label, label })) }),
           },
         ],
       },
-      answer: (answer) => ({ chosen: (answer.type === "choices" ? answer.choices[0]?.[0] : undefined) ?? null }),
+      answer: ({ q0 }) => ({ chosen: Predicate.isString(q0) ? q0 : null }),
+      cancelled: () => ({ chosen: null }),
     },
   }
 }

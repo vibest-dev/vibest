@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { Chat } from "@vibest/schema/chat"
 
-import { factsOf, obey } from "../src/chat.ts"
+import { factsOf, runCommand, switchModel } from "../src/chat.ts"
 import type { Message, ModelRef } from "../src/opencode.ts"
 
 const answer = (id: string, input: number): Message => ({
@@ -51,45 +50,69 @@ const host = (messages: ReadonlyArray<Message>, session: { variant?: string; rev
 
 describe("the chat of OpenCode", () => {
   it("reports its commands and its skills, and an effort only when the model has it", async () => {
-    const facts = await factsOf(host([answer("a", 90)]).ctx, "ses_1")
-    assert.deepStrictEqual(facts.commands, [
-      { name: "compact", description: "Compact the conversation" },
-      { name: "init", description: "Write the rules" },
-      { name: "release", description: "Release it" },
-    ])
-    assert.include(facts.terminalCommands, "models")
-    assert.deepStrictEqual([facts.effort, facts.efforts], ["high", ["low", "high"]])
-    assert.isNull((await factsOf(host([], { variant: "default" }).ctx, "ses_1")).effort)
+    const { commands = [], model, variants } = await factsOf(host([answer("a", 90)]).ctx, { session: "ses_1" })
+    assert.deepStrictEqual(
+      commands.filter(({ terminal }) => !terminal),
+      [
+        { name: "compact", description: "Compact the conversation", terminal: false },
+        { name: "init", description: "Write the rules", terminal: false },
+        { name: "release", description: "Release it", terminal: false },
+      ],
+    )
+    assert.deepInclude(commands, { name: "models", description: "", terminal: true })
+    assert.deepStrictEqual(model, { providerId: "zai", id: "glm-5.4", variant: "high" })
+    assert.deepStrictEqual(variants, [{ providerId: "zai", id: "glm-5.4", variants: ["low", "high"] }])
+    assert.isNull((await factsOf(host([], { variant: "default" }).ctx, { session: "ses_1" })).model?.variant)
+  })
+
+  it("reports the model of the home screen after /new, and no context", async () => {
+    const { model, usage } = await factsOf(host([answer("a", 90)]).ctx, { model: { providerID: "zai", id: "glm-5.4" } })
+    assert.deepStrictEqual([model, usage], [{ providerId: "zai", id: "glm-5.4", variant: null }, null])
   })
 
   it("counts the context as OpenCode's own clients do: after the last compaction and before a revert", async () => {
     const tokens = async (messages: ReadonlyArray<Message>, reverted?: string) =>
-      (await factsOf(host(messages, reverted === undefined ? {} : { reverted }).ctx, "ses_1")).context?.tokens
+      (await factsOf(host(messages, reverted === undefined ? {} : { reverted }).ctx, { session: "ses_1" })).usage
+        ?.window.measured
 
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)]), 200)
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)], "b"), 100)
-    assert.isNull(await tokens([answer("a", 90), compaction]))
+    assert.isUndefined(await tokens([answer("a", 90), compaction]))
     assert.strictEqual(await tokens([answer("a", 90), compaction, answer("b", 40)]), 50)
   })
 
-  it("does what the person asks for with OpenCode's own calls, after the running work", async () => {
+  it("runs a command with OpenCode's own calls, after the running work", async () => {
     const { ctx, did } = host([])
-    const command = (name: string, args: string): Chat.Control => ({ type: "command", name, args })
 
-    for (const control of [
-      { type: "effort", effort: "low" } as const,
-      command("compact", ""),
-      command("init", "now"),
-      command("release", "today"),
-    ])
-      await obey(ctx, "ses_1", control)
+    for (const [name, text] of [
+      ["compact", ""],
+      ["init", "now"],
+      ["release", "today"],
+    ] as const)
+      await runCommand(ctx, "ses_1", { name, text })
 
     assert.deepStrictEqual(did, [
-      ["model", { sessionID: "ses_1", model: { providerID: "zai", id: "glm-5.4", variant: "low" } }],
       ["compact", { sessionID: "ses_1", delivery: "queue" }],
       ["command", { sessionID: "ses_1", name: "init", text: "now", delivery: "queue" }],
       ["prompt", { sessionID: "ses_1", text: "@release today", skills: [{ id: "release" }], delivery: "queue" }],
     ])
-    assert.match(String(await obey(ctx, "ses_1", command("compact", "the plan")).catch((e) => e)), /no text after/)
+    const refused = await runCommand(ctx, "ses_1", { name: "compact", text: "the plan" }).catch(String)
+    assert.match(String(refused), /no text after/)
+  })
+
+  it("switches only to a model and an effort that OpenCode lists", async () => {
+    const { ctx, did } = host([])
+
+    const to = (model: { readonly providerId: string; readonly id: string } | null, variant: string | null) =>
+      switchModel(ctx, "ses_1", { model, variant }).then(() => "done", String)
+
+    assert.strictEqual(await to(null, "low"), "done")
+    assert.strictEqual(await to({ providerId: "zai", id: "glm-5.4" }, null), "done")
+    assert.match(await to({ providerId: "zai", id: "nope" }, null), /no model nope/)
+    assert.match(await to(null, "max"), /glm-5.4 has no effort max/)
+    assert.deepStrictEqual(did, [
+      ["model", { sessionID: "ses_1", model: { providerID: "zai", id: "glm-5.4", variant: "low" } }],
+      ["model", { sessionID: "ses_1", model: { providerID: "zai", id: "glm-5.4" } }],
+    ])
   })
 })

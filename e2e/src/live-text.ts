@@ -1,5 +1,6 @@
 import path from "node:path"
 
+import type { EventStream } from "@vibest/schema/event-stream"
 import type { Transcript } from "@vibest/schema/transcript"
 
 import { binary, expect, until, type World } from "./world.ts"
@@ -19,7 +20,7 @@ export const followingText = async (
 ) => {
   const written = path.join(w.root, "written")
 
-  const following = Bun.spawn([binary, "api", "experimental.session.live", "--session-id", sessionId], {
+  const following = Bun.spawn([binary, "api", "event.subscribe", "--session-id", sessionId], {
     cwd: at.cwd,
     env: w.env(at.env),
     stdin: "ignore",
@@ -29,8 +30,33 @@ export const followingText = async (
 
   const lines = async () => (await Bun.file(written).text()).split("\n").slice(0, -1)
 
-  const states = async () =>
-    (await lines()).map((line) => (JSON.parse(line) as Transcript.Live).parts.map((part) => part.text).join())
+  const states = async () => {
+    const open = new Map<number, string>()
+
+    return (await lines()).flatMap((line) => {
+      const event = JSON.parse(line) as EventStream.Item
+
+      switch (event.type) {
+        case "session.text.started":
+          open.set(event.data.ordinal, "")
+          break
+        case "session.text.delta":
+          open.set(event.data.ordinal, `${open.get(event.data.ordinal)}${event.data.delta}`)
+          break
+        case "session.reasoning.started":
+          open.set(event.data.ordinal, "()")
+          break
+        case "session.text.ended":
+        case "session.reasoning.ended":
+          open.delete(event.data.ordinal)
+          break
+        default:
+          return []
+      }
+
+      return [[...open.values()].join()]
+    })
+  }
 
   const only = (text: string) =>
     until(`live: ${text || "nothing"}`, async () => ((await states()).at(-1) ?? "") === text, 60_000)
@@ -41,16 +67,18 @@ export const followingText = async (
       recorded: async (...texts) => {
         await only("")
 
-        const read = ["api", "experimental.session.transcript", "--session-id", sessionId]
-        const { messages } = await w.json<typeof Transcript.Page.Encoded>(read, at)
+        const read = ["api", "experimental.session.message.list", "--session-id", sessionId]
+        const { data } = await w.json<typeof Transcript.MessagePage.Encoded>(read, at)
 
-        const said = messages.flatMap(({ role, parts }) =>
-          role === "assistant" ? parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
-        )
+        const said = [...data]
+          .reverse()
+          .flatMap(({ role, parts }) =>
+            role === "assistant" ? parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
+          )
 
         expect(
           said.filter((text) => texts.includes(text)).join() === texts.join(),
-          `the transcript says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
+          `the conversation says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
         )
       },
       grew: async (...wanted) => {

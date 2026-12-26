@@ -17,7 +17,7 @@ import { usePart } from "./part.ts"
 const FEW = 8
 
 function Todos({ todo }: { todo: OpenTodo }) {
-  const { data } = usePart(todo.ref, "done")
+  const { data } = usePart(todo.place, "done")
   const lines = data === undefined ? [{ state: "current" as const, text: todo.words }] : todoLines(outputOf(data))
 
   return (

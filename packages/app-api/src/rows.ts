@@ -1,7 +1,6 @@
-import type { Request } from "@vibest/schema/request"
 import type { AgentStatus } from "@vibest/schema/session"
 
-import { type Item, looks, type Step, type Turn, type TurnResult } from "./turns.ts"
+import { type Attached, isPicture, type Item, looks, type Step, type Turn, type TurnResult } from "./turns.ts"
 
 export type Doing =
   | { readonly type: "works"; readonly since: number | null }
@@ -17,6 +16,7 @@ export type Line =
       readonly steps: string
       readonly asked: readonly Step[]
     }
+  | { readonly type: "pictures"; readonly fold: string; readonly files: readonly Attached[] }
   | { readonly type: "failed"; readonly why: string }
   | {
       readonly type: "ended"
@@ -95,6 +95,14 @@ const isWork = (item: Item): item is Step => item.type === "step" && !item.own
 
 const hasAsked = ({ state, title }: Step) => state === "done" && /^Question( · |$)/.test(title)
 
+const picturesUnder = (fold: string, items: readonly Item[]): readonly Row[] => {
+  const files = items.flatMap((item) =>
+    item.type === "step" || item.type === "files" ? item.files.filter(isPicture) : [],
+  )
+
+  return files.length === 0 ? [] : [{ key: `${fold}/pictures`, inside: false, line: { type: "pictures", fold, files } }]
+}
+
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
 
 export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] => {
@@ -150,6 +158,8 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
         },
       })
 
+    if (at === firstFolded && !open.has(worked)) rows.push(...picturesUnder(worked, items.filter(belongs)))
+
     if (folds && belongs(item, at) && !open.has(worked)) {
       at += 1
       continue
@@ -171,6 +181,8 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
           running: looked.some(({ state }) => state === "running"),
         },
       })
+
+      if (!open.has(group)) rows.push(...picturesUnder(group, together))
     }
 
     if (end === at || open.has(group))
@@ -206,11 +218,11 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
 export const doingOf = (
   status: AgentStatus,
   turns: readonly Turn[],
-  requests: readonly Request.Info[] | undefined,
+  asks: readonly unknown[] | undefined,
 ): Doing | null => {
   if (status === "working") return { type: "works", since: turns.at(-1)?.startedAt ?? null }
 
-  if (status !== "blocked" || requests === undefined) return null
+  if (status !== "blocked" || asks === undefined) return null
 
-  return { type: requests.length > 0 ? "asks" : "terminal" }
+  return { type: asks.length > 0 ? "asks" : "terminal" }
 }

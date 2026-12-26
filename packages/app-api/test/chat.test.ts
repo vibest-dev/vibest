@@ -1,61 +1,42 @@
 import { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
-import { enteredOf, fillOf, saidOf, settingsOf, settled, tooLarge } from "../src/chat.ts"
-import { chatOf, modelsOf } from "../src/demo-stories.ts"
+import { decisionsOn, offersIn, questionsOf } from "../src/asks.ts"
+import { fillOf, refusalOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { commandsOf, modelsOf } from "../src/demo-stories.ts"
 import { joined } from "../src/draft.ts"
+import { pictureIn } from "../src/pictures.ts"
 
-const offered = { commands: [{ name: "review", description: "" }], terminalCommands: ["login"] }
 const files = [{ name: "a.png", mediaType: "image/png", url: null, content: new Uint8Array(4) }]
 
 describe("the field of the chat", () => {
-  it("tells a command of the chat from one of the terminal and from a message", () => {
-    const entered = (text: string) => enteredOf({ text, files: [] }, offered)
+  it("refuses a command of the terminal, and no other text", () => {
+    const refused = (text: string) => refusalOf(text, commandsOf("claude"))
 
-    expect(entered("/review the\ntests")).toEqual({
-      type: "control",
-      control: { type: "command", name: "review", args: "the\ntests" },
-    })
-    expect(entered("/login")).toEqual({ type: "refused", reason: "/login works only in the agent's terminal." })
-    expect(entered("/usr/bin/env is missing")).toEqual({ type: "message" })
-    expect(enteredOf({ text: "/review", files }, offered).type).toBe("refused")
-    expect(enteredOf({ text: "Look", files }, offered).type).toBe("message")
-  })
-
-  it("says what became of a change", () => {
-    const control = { type: "model", provider: null, model: "opus" } as const
-    const models = [{ modelId: "opus", name: "Opus", default: false }]
-
-    const said = (status: "waiting" | "done" | "failed", text: string | null) =>
-      saidOf({ controlId: "ctl_1", control, status, text }, models)
-
-    expect(said("waiting", null)).toBe("Model Opus: waiting for the agent")
-    expect(said("failed", "Not signed in")).toBe("Model Opus failed: Not signed in")
-    expect(said("done", null)).toBeNull()
-    expect(said("done", "Set model to Opus")).toBe("Model Opus: Set model to Opus")
-  })
-
-  it("puts a command back that failed or that vibestd forgot while it waited", () => {
-    const control = { type: "command", name: "review", args: "" } as const
-    const asked = (status: "waiting" | "done" | "failed") => [{ controlId: "ctl_1", control, status, text: null }]
-    const typed = (waited: boolean) => [{ controlId: "ctl_1", text: "/review", waited }]
-    const kept = (waited: boolean) => ({ text: "Then", files: [], typed: typed(waited) })
-    const back = { text: "/review\n\nThen", files: [], typed: [] }
-
-    expect(settled(kept(false), [])).toEqual(kept(false))
-    expect(settled(kept(false), asked("waiting"))).toEqual(kept(true))
-    expect(settled(kept(true), asked("done"))).toEqual({ text: "Then", files: [], typed: [] })
-    expect(settled(kept(false), asked("failed"))).toEqual(back)
-    expect(settled(kept(true), [])).toEqual(back)
-  })
-
-  it("says no effort when none is chosen", () => {
-    const settings = settingsOf({ ...chatOf("opencode"), effort: null }, modelsOf("opencode"))
-
-    expect(settings.map(({ label, value }) => [label, value])).toEqual([
-      ["Model", "GLM 5.4"],
-      ["Effort", null],
+    expect(refused("/login")).toBe("/login works only in the agent's terminal.")
+    expect([refused("/review the\ntests"), refused("/usr/bin/env is missing"), refused("login")]).toEqual([
+      null,
+      null,
+      null,
     ])
+  })
+
+  it("offers the models with the effort of the one in use, and only says them where they cannot change", () => {
+    const model = { providerId: "zai", id: "glm-5.4", variant: null }
+
+    const offered = (switches: "session" | null) =>
+      settingsOf(model, modelsOf("opencode"), switches).map(({ label, value, options }) => [
+        label,
+        value,
+        options.length,
+      ])
+
+    expect(offered("session")).toEqual([
+      ["Model", "GLM 5.4", 11],
+      ["Effort", null, 3],
+    ])
+    expect(offered(null)).toEqual([["Model", "glm-5.4", 0]])
+    expect(settingsOf(null, modelsOf("grok"), null)).toEqual([])
   })
 
   it("puts a message that comes back before what was typed since", () => {
@@ -67,9 +48,71 @@ describe("the field of the chat", () => {
   })
 
   it("knows how full the context is, and which files are too large", () => {
-    expect(fillOf({ tokens: 50_000, window: 200_000 })?.percent).toBe(25)
-    expect(fillOf({ tokens: null, window: 200_000 })).toBeNull()
+    expect(fillOf({ window: { measured: 50_000, limit: 200_000 } })?.percent).toBe(25)
+    expect(fillOf(null)).toBeNull()
     expect(tooLarge(files)).toBeNull()
     expect(tooLarge([{ ...files[0]!, content: new Uint8Array(26 * 1024 * 1024) }])).toContain("25 MB")
+  })
+})
+
+describe("what an agent asks", () => {
+  it("offers yes, always where the harness has it, and no with the person's own words", () => {
+    const permission = { id: "p", action: "command", title: "", detail: "ls", facts: [], always: null }
+    const labels = (always: string | null) => decisionsOn({ ...permission, always }).map(({ label }) => label)
+    const [, no] = decisionsOn(permission)
+
+    expect(labels(null)).toEqual(["Yes", "No"])
+    expect(labels("Yes, and accept edits")).toEqual(["Yes", "Yes, and accept edits", "No"])
+    expect(no?.answer("Not here")).toEqual({
+      type: "permission",
+      reply: { decision: "reject", message: "Not here" },
+    })
+  })
+
+  it("takes the words for a plan where its form has a field for them", () => {
+    const form = {
+      id: "f",
+      title: "Plan",
+      metadata: { kind: "plan" },
+      facts: [],
+      fields: [
+        {
+          key: "choice",
+          type: "string" as const,
+          default: "allow",
+          options: [
+            { value: "allow", label: "Yes" },
+            { value: "deny", label: "No, keep planning" },
+          ],
+        },
+        { key: "message", type: "string" as const, when: [{ key: "choice", op: "eq" as const, value: "deny" }] },
+      ],
+    }
+
+    const offers = offersIn(form)
+
+    expect(questionsOf(form).map(({ key }) => key)).toEqual(["choice"])
+    expect(offers.map(({ narrowest, takesWords }) => [narrowest, takesWords])).toEqual([
+      [true, false],
+      [false, true],
+    ])
+    expect(offers[1]?.answer("Smaller steps")).toEqual({
+      type: "form",
+      reply: { answer: { choice: "deny", message: "Smaller steps" } },
+    })
+  })
+})
+
+describe("a picture named in an answer", () => {
+  it("is one of the agent's folder, by any path that leads there", () => {
+    const inShop = (address: string) => pictureIn("/work/shop", address)
+
+    expect(inShop("artifacts/cart.png")).toBe("artifacts/cart.png")
+    expect(inShop("./artifacts/../a%20b.JPG")).toBe("a b.JPG")
+    expect(inShop("/work/shop/time.svg")).toBe("time.svg")
+    expect(inShop("file:///work/shop/time.webp")).toBe("time.webp")
+
+    for (const other of ["../other/a.png", "/work/shopping/a.png", "https://example.com/a.png", "notes.md"])
+      expect(inShop(other)).toBeNull()
   })
 })

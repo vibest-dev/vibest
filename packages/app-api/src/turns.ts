@@ -1,3 +1,4 @@
+import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 
 export type ShownActor =
@@ -19,8 +20,13 @@ export interface Said {
   readonly taken: boolean
 }
 
+export interface Place {
+  readonly messageId: string
+  readonly part: string
+}
+
 export interface Attached {
-  readonly ref: string | null
+  readonly place: Place | null
   readonly mediaType: string
   readonly name: string
   readonly url: string | null
@@ -39,7 +45,7 @@ export type StepState = "running" | "done" | "failed" | "stopped"
 export interface Step {
   readonly type: "step"
   readonly id: string
-  readonly ref: string
+  readonly place: Place
   readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
@@ -86,36 +92,35 @@ type Draft = { -readonly [K in Exclude<keyof Turn, "items">]: Turn[K] } & { read
 
 const NOTHING_CHANGED: TurnResult = { files: 0, added: 0, removed: 0, commands: 0, failed: 0 }
 
-const outcomeOf = (outcome: Schema.Turn["outcome"]): Outcome => {
-  if (outcome === null || outcome === "completed") return "done"
+const outcomeOf = (outcome: Schema.Idle["outcome"]): Outcome => {
+  if (outcome === "completed") return "done"
 
   return outcome === "interrupted" ? "stopped" : "failed"
 }
 
-const known = (turn: Schema.Turn): Draft => ({
-  id: `turn-${turn.executionId}`,
-  startedAt: turn.allocatedAt,
-  endedAt: turn.endedAt,
-  outcome: outcomeOf(turn.outcome),
-  failure: turn.failure,
-  result: {
-    files: turn.files.length,
-    added: turn.files.reduce((sum, file) => sum + file.added, 0),
-    removed: turn.files.reduce((sum, file) => sum + file.removed, 0),
-    commands: turn.commands.total,
-    failed: turn.commands.failed,
-  },
-  items: [],
-})
-
-const unknown = ({ id, metadata: { time = 0 } }: Schema.Message): Draft => ({
-  id,
+const begun = ({ id, metadata: { executionId, time = 0 } }: Schema.Message, goesOn: boolean): Draft => ({
+  id: executionId === undefined ? id : `turn-${executionId}`,
   startedAt: time,
-  endedAt: time,
+  endedAt: goesOn ? null : time,
   outcome: "done",
   failure: null,
   result: NOTHING_CHANGED,
   items: [],
+})
+
+const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
+  ...begun(first, false),
+  startedAt: idle.allocatedAt,
+  endedAt: idle.endedAt ?? idle.allocatedAt,
+  outcome: outcomeOf(idle.outcome),
+  failure: idle.error?.message ?? null,
+  result: {
+    files: idle.files.length,
+    added: idle.files.reduce((sum, { added = 0 }) => sum + added, 0),
+    removed: idle.files.reduce((sum, { removed = 0 }) => sum + removed, 0),
+    commands: idle.commands.total,
+    failed: idle.commands.failed,
+  },
 })
 
 export const noticeLine = (text: string): string => {
@@ -124,7 +129,7 @@ export const noticeLine = (text: string): string => {
   return first.replace(/ses_\w+ \((.+?)\)(?: \([a-z]+\))?(?=[ :])/g, "$1")
 }
 
-export const shownActor = (sender: Schema.InboxMessage["sender"]): ShownActor => {
+export const shownActor = (sender: InboxItem.Info["sender"] | undefined): ShownActor => {
   if (sender === undefined) return { type: "person" }
 
   switch (sender.type) {
@@ -157,13 +162,13 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
   }
 }
 
-const stepOf = (part: Schema.ToolPart, ended: boolean, own: boolean): Step => {
+const stepOf = (part: Schema.ToolPart, messageId: string, ended: boolean, own: boolean): Step => {
   const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
     type: "step",
     id: part.toolCallId,
-    ref,
+    place: { messageId, part: ref },
     size,
     state: stateOf(part.state, ended),
     kind,
@@ -202,20 +207,19 @@ const textOf = (parts: readonly Schema.Part[]) =>
 
 export const isPicture = ({ mediaType }: Pick<Attached, "mediaType">): boolean => mediaType.startsWith("image/")
 
-export const attachedOf = ({
-  mediaType,
-  filename,
-  providerMetadata,
-}: Extract<Schema.Part, { readonly type: "file" }>): Attached => ({
-  ref: providerMetadata.vibest.ref,
-  mediaType,
-  name: filename ?? (mediaType.startsWith("image/") ? "Image" : "File"),
-  url: null,
-})
+const attachedTo =
+  (messageId: string) =>
+  ({ mediaType, filename, providerMetadata }: Extract<Schema.Part, { readonly type: "file" }>): Attached => ({
+    place: { messageId, part: providerMetadata.vibest.ref },
+    mediaType,
+    name: filename ?? (mediaType.startsWith("image/") ? "Image" : "File"),
+    url: null,
+  })
 
 const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
   const { delivered, time } = message.metadata
   const mine = message.role === "user"
+  const attached = attachedTo(message.id)
   const sentAt = time ?? null
   const own = mine && delivered === undefined ? textOf(message.parts) : ""
 
@@ -234,7 +238,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         id: `${id}/files`,
         mine: from.type === "person",
         sent: true,
-        files: files.map(attachedOf),
+        files: files.map(attached),
       })
   }
 
@@ -252,11 +256,11 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         break
 
       case "dynamic-tool":
-        items.push(stepOf(part, endedAt !== null, mine))
+        items.push(stepOf(part, message.id, endedAt !== null, mine))
 
         break
       case "file":
-        addFile(items, id, mine, attachedOf(part))
+        addFile(items, id, mine, attached(part))
 
         break
       case "data-vibest-notice":
@@ -264,7 +268,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
 
         break
       case "data-vibest-edit": {
-        const { toolCallId, added, removed } = part.data
+        const { toolCallId, added = 0, removed = 0 } = part.data
 
         changeStep(items, toolCallId, (step) => ({ added: step.added + added, removed: step.removed + removed }))
 
@@ -320,12 +324,16 @@ const partsOf = (turn: Turn): readonly Turn[] => {
   )
 }
 
-export const turnsOf = (
-  messages: readonly Schema.Message[],
-  facts: readonly Schema.Turn[],
-  works: boolean,
-): readonly Turn[] => {
-  const byExecution = new Map(facts.map((turn) => [turn.executionId, turn]))
+const idlesIn = (messages: readonly Schema.Message[]) =>
+  new Map(
+    messages.flatMap(({ metadata: { executionId }, parts }) =>
+      parts.flatMap((part) => (part.type === "data-vibest-idle" ? [[executionId, part.data] as const] : [])),
+    ),
+  )
+
+export const turnsOf = (messages: readonly Schema.Message[], works: boolean): readonly Turn[] => {
+  const idles = idlesIn(messages)
+  const newest = messages.at(-1)?.metadata.executionId
   const turns: Draft[] = []
   let current: number | undefined
 
@@ -333,12 +341,13 @@ export const turnsOf = (
     const { executionId, time = 0 } = message.metadata
     const last = turns.at(-1)
     const goesOn = executionId === current && (executionId !== undefined || message.role === "assistant")
-    const fact = executionId === undefined ? undefined : byExecution.get(executionId)
-    const turn = last !== undefined && goesOn ? last : fact === undefined ? unknown(message) : known(fact)
+    const idle = idles.get(executionId)
+    const first = () => begun(message, executionId !== undefined && executionId === newest)
+    const turn = last !== undefined && goesOn ? last : idle === undefined ? first() : known(message, idle)
 
     if (turn !== last) turns.push(turn)
 
-    if (executionId === undefined && turn.endedAt !== null) turn.endedAt = Math.max(turn.endedAt, time)
+    if (turn.endedAt !== null && !idle?.endedAt) turn.endedAt = Math.max(turn.endedAt, time)
     addMessage(turn, message)
     current = executionId
   }
@@ -347,7 +356,7 @@ export const turnsOf = (
 
   const last = turns.at(-1)
 
-  if (last === undefined || !works || (current !== undefined && byExecution.has(current))) return turns.flatMap(partsOf)
+  if (last === undefined || !works || newest !== undefined) return turns.flatMap(partsOf)
 
   return [
     ...turns.slice(0, -1).flatMap(partsOf),

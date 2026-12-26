@@ -52,7 +52,7 @@ function Drawn({ content }: { content: StepContent }) {
 
 export function Content({ step }: { step: Step }) {
   const theme = useTheme()
-  const { data, isPending, refetch } = usePart(step.ref, step.state)
+  const { data, isPending, refetch } = usePart(step.place, step.state)
 
   if (isPending) return <Spinner style={styles.wait} />
   const content = data === undefined ? null : contentOf(data)

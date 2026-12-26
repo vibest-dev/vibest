@@ -68,7 +68,7 @@ describe("a step", () => {
       tool("other", "done", null, "notes: read page"),
     ]
 
-    const [turn] = turnsOf([{ id: "m", role: "assistant", metadata: { harness: "pi" }, parts }], [], false)
+    const [turn] = turnsOf([{ id: "m", role: "assistant", metadata: { harness: "pi" }, parts }], false)
 
     expect(parts.slice(0, 3).map(contentOf)).toEqual([
       {
@@ -88,7 +88,6 @@ describe("a step", () => {
   it("names a file and where it is", () => {
     const [turn] = turnsOf(
       [{ id: "m", role: "assistant", metadata: { harness: "pi" }, parts: [tool("read", "")] }],
-      [],
       false,
     )
 

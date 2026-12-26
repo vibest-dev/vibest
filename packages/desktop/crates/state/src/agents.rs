@@ -76,8 +76,7 @@ pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, p
     }
 }
 
-/// What the agent in a pane does, for its conversation. An attention item it has opened changes nothing there: it rests
-/// or works on, and waits only for what it asks in its terminal.
+/// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it.
 pub fn agent_status(groups: &[ProjectGroup], pane: &str) -> Option<AgentStatus> {
     agent_in(groups, pane).map(live_status)
 }

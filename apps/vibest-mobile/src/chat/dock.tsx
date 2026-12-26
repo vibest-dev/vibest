@@ -9,9 +9,9 @@ import { Icon, ICONS } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, StaleBanner, Txt } from "../ui.tsx"
+import { AskedCard } from "./asked.tsx"
 import { Composer } from "./composer.tsx"
 import { Progress } from "./progress.tsx"
-import { AskedCard } from "./request.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
 import { Waiting } from "./waiting.tsx"
 
@@ -32,10 +32,10 @@ function Says({ children }: { children: string }) {
   )
 }
 
-export const useAsked = ({ requests }: Conversation, typed: boolean) => {
+export const useAsked = ({ asks: [ask] = [] }: Conversation, typed: boolean) => {
   const [away, setAway] = useState<ReadonlySet<string>>(new Set())
   const [seen, setSeen] = useState<string>()
-  const asks = requests?.[0]?.requestId
+  const asks = ask?.id
 
   if (asks !== undefined && asks !== seen) {
     setSeen(asks)
@@ -77,11 +77,11 @@ export function Dock({
 }) {
   const theme = useTheme()
   const { session } = agent
-  const { doing, requests = [], waiting } = conversation
-  const [request] = requests
-  const asks = request?.requestId
+  const { doing, asks: all = [], waiting } = conversation
+  const [ask] = all
+  const asks = ask?.id
   const known = useRef<string | null>(undefined)
-  const read = conversation.requests !== undefined
+  const read = conversation.asks !== undefined
 
   useEffect(() => {
     if (!read) return
@@ -105,22 +105,22 @@ export function Dock({
   return (
     <View style={styles.dock}>
       {children}
-      {[conversation.problem, ...chat.said].map((line) => (line === null ? null : <Says key={line}>{line}</Says>))}
+      {[conversation.problem, chat.problem].map((line) => (line === null ? null : <Says key={line}>{line}</Says>))}
       {connected ? null : (
         <View style={[styles.stale, { backgroundColor: theme.raised }]}>
           <StaleBanner environmentId={session.environmentId} />
         </View>
       )}
-      {request !== undefined || agent.status === "blocked" ? null : (
+      {ask !== undefined || agent.status === "blocked" ? null : (
         <Progress agent={agent} onPress={onDetails} todo={conversation.todo} />
       )}
-      {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
-      {conversation.requestsUnread && agent.status === "blocked" ? (
+      {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} />}
+      {conversation.asksUnread && agent.status === "blocked" ? (
         <View style={[styles.says, { backgroundColor: theme.raised }]}>
           <Txt kind="subhead" style={styles.words}>
             Couldn't load the agent's question
           </Txt>
-          <Button disabled={!connected} kind="secondary" onPress={conversation.readRequests} small>
+          <Button disabled={!connected} kind="secondary" onPress={conversation.readAsks} small>
             Try again
           </Button>
         </View>
@@ -132,16 +132,16 @@ export function Dock({
           sessionId={session.sessionId}
         />
       ) : null}
-      {request === undefined ? null : (
+      {ask === undefined ? null : (
         <AskedCard
+          ask={ask}
           busy={conversation.replying || !connected}
           directory={session.directory}
-          key={request.requestId}
-          many={requests.length}
-          onAnswer={(answer) => conversation.reply(request.requestId, answer)}
+          key={ask.id}
+          many={all.length}
+          onAnswer={(answer) => conversation.reply(ask.id, answer)}
           onToggle={toggle}
           open={open}
-          request={request}
         />
       )}
       {open ? null : (

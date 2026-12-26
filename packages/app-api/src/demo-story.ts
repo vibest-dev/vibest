@@ -1,6 +1,8 @@
-import type { Chat } from "@vibest/schema/chat"
-import type { Request } from "@vibest/schema/request"
+import type { Form } from "@vibest/schema/form"
+import type { InboxItem } from "@vibest/schema/inbox-item"
+import type { Permission } from "@vibest/schema/permission"
 import type { AgentStatus, Session } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import { Transcript } from "@vibest/schema/transcript"
 
 import { diffOf } from "./diff.ts"
@@ -13,20 +15,19 @@ export type Message = typeof Transcript.Message.Encoded
 
 export type Part = Transcript.Part
 
-export type Fact = typeof Transcript.Turn.Encoded
-
-export type Delivered = typeof Transcript.InboxMessage.Encoded
+export type Delivered = typeof Transcript.Delivered.Encoded
 
 export interface Story {
   readonly info: Mutable<SessionInfo>
   readonly status: AgentStatus
   readonly messages: Message[]
-  readonly turns: Array<Mutable<Fact>>
-  readonly waiting: Delivered[]
-  readonly requests: Request.Info[]
+  readonly turn: { executionId: number; startedAt: number; runs: boolean }
+  readonly waiting: Array<Mutable<typeof InboxItem.Info.Encoded>>
+  readonly permissions: Permission.Info[]
+  readonly forms: Form.Info[]
   readonly screen: string
-  readonly writing: Transcript.Live["parts"]
-  readonly chat: Chat.Info
+  readonly writing: string
+  usage: SessionModel.ContextUsage | null
 }
 
 interface Told {
@@ -36,11 +37,14 @@ interface Told {
 
 type Block = (at: number) => Told
 
-interface TurnFacts {
+interface TurnEnd {
+  readonly outcome?: Transcript.Idle["outcome"]
+  readonly failure?: string
+}
+
+interface TurnFacts extends TurnEnd {
   readonly startedAt: number
   readonly said: readonly Delivered[]
-  readonly outcome?: Fact["outcome"]
-  readonly failure?: string
   readonly runs?: boolean
 }
 
@@ -94,9 +98,9 @@ export const storyteller = (full: Map<string, Part>) => {
   }
 
   const remember = (part: Part): Part => {
-    const ref = Transcript.refOf(part)
+    if (part.type === "file" || part.type === "reasoning") full.set(part.providerMetadata.vibest.ref, part)
 
-    if (ref !== undefined) full.set(ref, part)
+    if (part.type === "dynamic-tool") full.set(part.callProviderMetadata.vibest.ref, part)
 
     return Transcript.summary(part)
   }
@@ -164,11 +168,11 @@ export const storyteller = (full: Map<string, Part>) => {
     search: (pattern: string) => step("Grep", "search", pattern),
     look: (query: string) => step("WebSearch", "web", query, { takes: 3 }),
     use: (toolName: string, title: string, output = "") => step(toolName, "other", title, { output, takes: 1 }),
-    ask: (questions: readonly Request.Question[], chosen: ReadonlyArray<readonly string[]>) => {
-      const answers = questions.map(({ question }, n) => `"${question}"="${chosen[n]?.join(", ")}"`).join(", ")
+    ask: (answered: ReadonlyArray<readonly [question: string, answer: string]>) => {
+      const answers = answered.map(([question, answer]) => `"${question}"="${answer}"`).join(", ")
 
       return step("question", "other", "Question", {
-        input: { questions: questions.map(({ question }) => ({ question })) },
+        input: { questions: answered.map(([question]) => ({ question })) },
         output: `User has answered your questions: ${answers}. You can now continue.`,
       })
     },
@@ -190,12 +194,12 @@ export const storyteller = (full: Map<string, Part>) => {
 
 export type Storyteller = ReturnType<typeof storyteller>
 
-const filesOf = (parts: readonly Part[]): Fact["files"] => {
-  const files = new Map<string, Fact["files"][number]>()
+const filesOf = (parts: readonly Part[]): Transcript.Idle["files"] => {
+  const files = new Map<string, Transcript.FileCounts>()
 
   for (const part of parts) {
     if (part.type !== "data-vibest-edit") continue
-    const { path, added, removed } = part.data
+    const { path, added = 0, removed = 0 } = part.data
     const known = files.get(path)
 
     files.set(path, { path, added: added + (known?.added ?? 0), removed: removed + (known?.removed ?? 0) })
@@ -204,7 +208,7 @@ const filesOf = (parts: readonly Part[]): Fact["files"] => {
   return [...files.values()]
 }
 
-const commandsOf = (parts: readonly Part[]): Fact["commands"] => {
+const commandsOf = (parts: readonly Part[]): Transcript.Idle["commands"] => {
   const commands = parts.filter(
     (part) => part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command",
   )
@@ -215,14 +219,44 @@ const commandsOf = (parts: readonly Part[]): Fact["commands"] => {
   }
 }
 
+export const endTurn = (
+  { messages, turn, info: { harness } }: Pick<Story, "info" | "messages" | "turn">,
+  endedAt: number,
+  { outcome = "completed", failure }: TurnEnd = {},
+) => {
+  const { executionId, startedAt } = turn
+
+  const parts = messages.flatMap((message) => (message.metadata.executionId === executionId ? message.parts : []))
+
+  const idle = {
+    outcome,
+    ...(failure !== undefined && { error: { message: failure } }),
+    allocatedAt: startedAt,
+    endedAt,
+    files: filesOf(parts),
+    commands: commandsOf(parts),
+  }
+
+  turn.runs = false
+  messages.push({
+    id: `idle:${executionId}`,
+    role: "system",
+    metadata: { harness, time: endedAt, executionId },
+    parts: [{ type: "data-vibest-idle", data: idle }],
+  })
+}
+
 export const tellTurn = (
-  { info, messages, turns }: Pick<Story, "info" | "messages" | "turns">,
-  { startedAt, said, outcome = "completed", failure, runs = false }: TurnFacts,
+  story: Pick<Story, "info" | "messages" | "turn">,
+  { startedAt, said, runs = false, ...ends }: TurnFacts,
   blocks: readonly Block[],
 ) => {
-  const executionId = turns.length + 1
+  const { info, messages, turn } = story
+  const executionId = turn.executionId + 1
   const { harness } = info
   let time = startedAt
+
+  Object.assign(turn, { executionId, startedAt, runs })
 
   const add = (role: Message["role"], parts: readonly Part[], delivered?: readonly Delivered[]) =>
     messages.push({
@@ -234,22 +268,12 @@ export const tellTurn = (
 
   if (said.length > 0) add("user", [{ type: "text", text: said.map(({ text }) => text).join("\n\n") }], said)
 
-  const told = blocks.flatMap((block) => {
+  for (const block of blocks) {
     const { parts, takes } = block(time)
 
     add("assistant", parts)
     time += takes
+  }
 
-    return parts
-  })
-
-  turns.push({
-    executionId,
-    allocatedAt: startedAt,
-    endedAt: runs ? null : time,
-    outcome: runs ? null : outcome,
-    failure: failure ?? null,
-    files: filesOf(told),
-    commands: commandsOf(told),
-  })
+  if (!runs) endTurn(story, time, ends)
 }

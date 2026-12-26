@@ -9,7 +9,7 @@ import { Cause, type Duration, Effect, Layer, ManagedRuntime, Predicate, Queue, 
 import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { App, createAppRouter, toasts } from "../src/app.tsx"
-import { recorded } from "./fixtures.ts"
+import { messageUpdated, recorded } from "./fixtures.ts"
 
 configure({ asyncUtilTimeout: 5_000 })
 
@@ -35,6 +35,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   const calls: Call[] = []
   const hanging = { now: 0, most: 0, ended: 0 }
   const connections: Queue.Queue<EventStream.Item, Cause.Done | Error>[] = []
+  const conversations = new Map<string, Queue.Queue<EventStream.Item, Cause.Done | Error>>()
   const status = { code: 200 }
 
   const http = HttpClient.make((request) =>
@@ -68,6 +69,8 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
         answers.get(`${route}@${environment}`) ??
         answers.get(route)
 
+      if (answer instanceof Response) return Effect.succeed(HttpClientResponse.fromWeb(request, answer.clone()))
+
       if (answer === NO_CONTENT)
         return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })))
 
@@ -84,14 +87,15 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   )
 
   const events = Layer.succeed(LiveEvents, {
-    subscribe: Stream.unwrap(
-      Effect.map(Queue.unbounded<EventStream.Item, Cause.Done | Error>(), (queue) => {
-        connections.push(queue)
+    subscribe: (session) =>
+      Stream.unwrap(
+        Effect.map(Queue.unbounded<EventStream.Item, Cause.Done | Error>(), (queue) => {
+          if (session === undefined) connections.push(queue)
+          else conversations.set(session.sessionId, queue)
 
-        return Stream.fromQueue(queue)
-      }),
-    ),
-    writing: () => Stream.never,
+          return Stream.fromQueue(queue)
+        }),
+      ),
   })
 
   const client = clientLayer.pipe(
@@ -111,7 +115,8 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   const live = new LiveStore(api, 10)
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
 
-  live.hear(invalidateFor(queryClient))
+  live.events.on(invalidateFor(queryClient))
+
   void live.start()
 
   const view = render(<App queryClient={queryClient} router={router} services={{ api, live, notify: toasts }} />)
@@ -127,6 +132,8 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
     live,
     connections,
     push: (item: EventStream.Item) => runtime.runSync(Queue.offer(latest()!, item)),
+    messagesChanged: (sessionId: string, n: number) =>
+      runtime.runSync(Queue.offer(conversations.get(sessionId)!, messageUpdated(n, sessionId))),
     drop: () => runtime.runSync(Queue.fail(latest()!, new Error("EventDeliveryFailed"))),
     done: async () => {
       view.unmount()

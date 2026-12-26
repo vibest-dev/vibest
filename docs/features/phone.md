@@ -70,26 +70,30 @@ something new and leads down. Status and harness stand in the title, and the but
 branch, the task, who started the agent and its helpers.
 
 A finished turn is one line with its time and its number of steps, or what the person chose when it asked them something
-(_3s · On the invoice_), then the answer and what changed. The line opens to the steps, each on one line: what it did, how
-many lines it changed, how long it took and whether it failed. Of the steps only a list of to-dos, a plan and a question
-open: to the whole list, the text and the person's answers. A picture the agent looked at stands under its step. A message
-from another agent carries its name and leads to it, and so does the line of a helper the agent started. Text shows while
-it is written ([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be
-zoomed, any other file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the
-agent's folder against the main branch, committed or not, one file under the other, each to be folded. The details of the
-agent lead there too. It is for reading only. While Git has work of the last turn that is not committed or pushed,
-_Commit, push and open a pull request_ stands under that turn and sends the agent these words.
+(_3s · On the invoice_), then the answer and what changed. The line opens to the steps, each on one line: what it did,
+how many lines it changed, how long it took and whether it failed. Of the steps only a list of to-dos, a plan and a
+question open: to the whole list, the text and the person's answers. The pictures of folded steps stand in one row under
+their line: as many as fit, and the number of the rest in the last place (_+12_), which opens the line. Once it is open,
+each picture stands under its step. A picture of the agent's folder that an answer names stands in the answer; one of
+the web is a link to it. A tap shows any of them large. A message from another agent carries its name and leads to it,
+and so does the line of a helper the agent started. Text shows while it is written
+([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any
+other file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's
+folder against the main branch, committed or not, one file under the other, each to be folded. The details of the agent
+lead there too. It is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit,
+push and open a pull request_ stands under that turn and sends the agent these words.
 
-A permission, a question or a plan stands over the message field. The buttons are the harness's own choices, and the
-field is then the answer in the person's own words; where only the choices are an answer there is no field. Several
-questions come one after the other. The card folds to one line to read or write past it. A question that only the
-agent's terminal can take is said as such, with the last lines of the terminal, which are read only.
+A permission, a question or a plan stands over the message field. A permission is allowed once, always where the harness
+offers that, or refused; the field is then the answer in the person's own words, and where only the choices are an
+answer there is no field. Several questions come one after the other. The card folds to one line to read or write past
+it. A question that only the agent's terminal can take is said as such, with the last lines of the terminal, which are
+read only.
 
 The field takes text, photos and files, and `/` lists the commands of the harness. Text that was not sent is there again
-after the app was closed. One button sends, and stops the agent
-while the field is empty. A message for an agent that works waits above the field: it can be taken back to change it, or
-sent now into the running turn. Below the text stand the model with its effort, which open a sheet to change them, and a
-ring that shows how full the context is, with the number from 70 %.
+after the app was closed. One button sends, and stops the agent while the field is empty; what waited then comes back
+into the field. A message for an agent that works waits above the field: it can be taken back to change it, or sent now
+into the running turn. One that could not be sent is in the field again. Below the text stand the model with its effort,
+which open a sheet to change them, and a ring that shows how full the context is, with the number from 70 %.
 
 While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
 helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the

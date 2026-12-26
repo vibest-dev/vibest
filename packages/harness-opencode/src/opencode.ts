@@ -74,8 +74,12 @@ export interface ExecutionEvent {
 
 export type WritingEvent =
   | {
-      readonly type: "session.text.delta" | "session.reasoning.delta"
+      readonly type: "session.text.delta"
       readonly data: { readonly sessionID: string; readonly ordinal: number; readonly delta: string }
+    }
+  | {
+      readonly type: "session.reasoning.started"
+      readonly data: { readonly sessionID: string; readonly ordinal: number }
     }
   | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
 
@@ -151,6 +155,11 @@ export interface Context {
         readonly sessionID: string
         readonly formID: string
         readonly answer: FormAnswer
+      }) => Promise<void>
+      readonly cancel: (input: {
+        readonly sessionID: string
+        readonly formID: string
+        readonly message?: string
       }) => Promise<void>
     }
     readonly command: (input: {

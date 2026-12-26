@@ -184,8 +184,15 @@ export interface HarnessStandIn {
   readonly path?: string
 }
 
-export const harnessLayer = (options: HarnessStandIn = {}) =>
-  Layer.succeed(Harness.Service, {
+export const harnessLayer = (options: HarnessStandIn = {}) => {
+  const listed = (id: string, provider: string | null) =>
+    normalizeModels(id, provider, [
+      { model: "fake-model", default: true },
+      { model: "fake-strong", default: false, resolved: "fake-strong-1", efforts: ["low", "max"] },
+      ...(options.models ?? []).map((model) => ({ model, default: false })),
+    ])
+
+  return Layer.succeed(Harness.Service, {
     available: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
     lookUp: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
     path: Effect.succeed(options.path ?? "/usr/bin:/bin"),
@@ -204,19 +211,13 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     version: (id) => Effect.succeed(options.versions?.[id]),
     upgrade: () => Effect.succeed(undefined),
     seen: () => Effect.void,
+    setVariants: () => Effect.void,
+    known: (id) => Effect.succeed(listed(id, null)),
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)
           ? { models: [], failure: new ListingFailed({ reason: "no_list", message: "Not logged in" }), listedAt: 0 }
-          : {
-              models: normalizeModels(id, provider, [
-                { model: "fake-model", default: true },
-                { model: "fake-strong", default: false, resolved: "fake-strong-1", efforts: ["low", "max"] },
-                ...(options.models ?? []).map((model) => ({ model, default: false })),
-              ]),
-              failure: null,
-              listedAt: 0,
-            },
+          : { models: listed(id, provider), failure: null, listedAt: 0 },
       ),
     listing: (id) =>
       Effect.succeed(
@@ -225,5 +226,6 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
           : { type: "listed", listedAt: 0 },
       ),
   })
+}
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))

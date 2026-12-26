@@ -32,7 +32,6 @@ import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
-import { useToast } from "../toast.tsx"
 import { Button, EmptyState, IconButton, Loading, press, Screen, Txt, useAfter } from "../ui.tsx"
 import { useWide } from "../wide.ts"
 
@@ -84,9 +83,7 @@ const useStatusSaid = (agent: VibestSession) => {
 }
 
 function Conversation({ agent, detail }: { agent: VibestSession; detail: SessionDetail | undefined }) {
-  const { api } = useApp()
   const theme = useTheme()
-  const toast = useToast()
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
@@ -96,7 +93,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
   const [page, setPage] = useState<number>()
   const { session } = agent
-  const { sessionId, environmentId } = session
+  const { sessionId, environmentId, directory } = session
   const connected = !useDisconnected(environmentId)
   const list = useRef<ConversationListRef>(null)
   const dockHeight = useSharedValue(FIRST_HEIGHT)
@@ -118,14 +115,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
 
-  const chat = useChat({
-    sessionId,
-    environmentId,
-    harness: session.harness,
-    provider: session.provider,
-    conversation,
-    stored: DRAFTS,
-  })
+  const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
 
   const { say } = chat
   const asked = useAsked(conversation, chat.draft.text !== "")
@@ -152,17 +142,15 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   }, [agent, navigation])
 
   const place = useMemo(
-    () => ({ environmentId, sessionId, open, toggle, show: setShown, say: connected ? say : null }),
-    [connected, environmentId, open, say, sessionId, toggle],
+    () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
+    [connected, directory, environmentId, open, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])
 
   const stop = () => {
     press()
-    void api
-      .interrupt({ sessionId, environmentId })
-      .catch(() => toast({ text: "Couldn't stop the agent. Try again.", failed: true }))
+    chat.stop()
   }
 
   const header = (

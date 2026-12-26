@@ -1,32 +1,36 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { InvalidCursor } from "@vibest/schema/page"
-import type { InboxRow } from "@vibest/schema/session"
+import { ProcessEvent } from "@vibest/schema/process-event"
+import { type InboxRow, Session } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FileSystem, Layer } from "effect"
+import { Config, Context, Effect, FileSystem, Layer, Schedule, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 
+import { Bus } from "../bus.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
-import { withoutItemId } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { Attachments } from "./attachments.ts"
+import { Attachments, saidIn } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
-import { handoffOf } from "./system-prompt.ts"
-import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, withIdles } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
-export interface PageQuery {
-  readonly before?: string | undefined
-  readonly after?: string | undefined
+export type Changed = Extract<EventStream.Change, { readonly type: "session.message.updated" }>
+
+export interface ListQuery {
   readonly limit: number
+  readonly cursor?: string | undefined
 }
 
 export interface Interface {
-  readonly page: (sessionId: string, query: PageQuery) => Effect.Effect<T.Page, InvalidCursor>
-  readonly part: (sessionId: string, ref: string) => Effect.Effect<T.PartContent, T.PartNotFound>
+  readonly list: (sessionId: string, query: ListQuery) => Effect.Effect<T.MessagePage, InvalidCursor>
+  readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
+  readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
@@ -39,9 +43,15 @@ const parseRef = (ref: string) => {
   return match === null ? undefined : { key: match[1]!, offset: Number(match[2]) }
 }
 
-const FILE_OF_CALL = /\.file\d+$/
-
 const offsetOf = (ref: string) => parseRef(ref)?.offset ?? 0
+
+const CURSOR = /^(older|newer):(.+):(\d+)(?:@(.+))?$/
+
+const parseCursor = (cursor: string) => {
+  const match = CURSOR.exec(cursor)
+
+  return match === null ? undefined : { way: match[1]!, key: match[2]!, offset: Number(match[3]), mark: match[4] }
+}
 
 const relativeTo = (directory: string) => {
   const local = (path: string) => (path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : path)
@@ -58,46 +68,61 @@ const relativeTo = (directory: string) => {
   }
 }
 
-const SENT_FILE = /^file:(\d+)\/(.+)$/
-
-const sentFile = (messageId: number, name: string, size: number, url = ""): typeof T.FilePart.Type => ({
+const sentFile = (messageId: number, name: string, size: number): typeof T.FilePart.Type => ({
   type: "file",
   mediaType: T.mediaTypeOf(name),
   filename: name,
-  url,
+  url: "",
   providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
 })
 
+const dataUrl = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Base64.encode(bytes)}`
+
+const unsupported = (harness: string, why: string): T.MessagePage => ({
+  data: [{ id: "unsupported", role: "assistant", metadata: { harness }, parts: [T.notice("unsupported", why)] }],
+  cursor: {},
+})
+
+const CHANGES_MESSAGES = [
+  SessionEvent.ExecutionAllocated,
+  SessionEvent.ExecutionCompleted,
+  SessionEvent.ExecutionFailed,
+  SessionEvent.ExecutionInterrupted,
+  SessionEvent.ExecutionUnresolved,
+  SessionEvent.InboxDelivered,
+]
+
 const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
 
-const unsupported = (harness: string, why: string, replaced: boolean): T.Page => ({
-  messages: [
-    {
-      id: "unsupported",
-      role: "assistant",
-      metadata: { harness },
-      parts: [T.notice("unsupported", why)],
-    },
-  ],
-  cursor: { before: null, after: null },
-  replaced,
-})
+const LOOK = Schedule.spaced("500 millis")
+
+const MOST_NEWER = 50
 
 type Messages = ReadonlyArray<T.Read>
 
-type Session = Parameters<Attachments.Interface["shown"]>[0]
+type Owner = Parameters<Attachments.Interface["shown"]>[0]
 
-const lastTurnStart = (messages: ReadonlyArray<T.Message>) => {
-  const last = messages.at(-1)
-  const executionId = last?.metadata.executionId
+const turnStart = (messages: Messages, message: T.Read | undefined) => {
+  const executionId = message?.metadata.executionId
 
-  return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
+  return executionId === undefined ? message : messages.find((m) => m.metadata.executionId === executionId)
+}
+
+const isRunning = (message: T.Message, background: ReadonlyArray<string> = []) =>
+  message.parts.some(
+    (part) => part.type === "dynamic-tool" && background.includes(part.callProviderMetadata.vibest.ref),
+  )
+
+const isOpen = (part: T.Part) => part.type === "dynamic-tool" && part.state === "input-available"
+
+const refOf = (part: T.Part) => {
+  if (part.type === "dynamic-tool") return part.callProviderMetadata.vibest.ref
+
+  return part.type === "file" ? part.providerMetadata.vibest.ref : undefined
 }
 
 const turnsOf = (messages: ReadonlyArray<T.Message>) =>
   messages.flatMap(({ metadata }) => (metadata.executionId === undefined ? [] : [metadata.executionId]))
-
-const answered = (part: T.Part) => part.type !== "dynamic-tool" || part.state !== "input-available"
 
 const summarized = (message: T.Message): T.Message => ({ ...message, parts: message.parts.map(T.summary) })
 
@@ -105,6 +130,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
+    const bus = yield* Bus.Service
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
@@ -136,7 +162,8 @@ export const layer = Layer.effect(
       const path = configured ?? (yield* written(at))
 
       if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
-      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const processes = yield* bus.storedOf(sessionId, [ProcessEvent.Started, ProcessEvent.Updated])
+      const since = processes.find(({ data }) => data.harnessSessionId === key)?.created ?? 0
       const turns = yield* sessionStore.executionsSince(sessionId, since)
 
       const missing = turns.some(({ endedAt }) => endedAt !== null)
@@ -145,23 +172,22 @@ export const layer = Layer.effect(
     })
 
     const shownTo = <R extends InboxRow & { readonly handoff: boolean }>(
-      session: Session | undefined,
+      session: Owner | undefined,
       rows: ReadonlyArray<R>,
     ) =>
       session === undefined
         ? Effect.succeed([])
         : Effect.forEach(rows, (row) =>
-            Effect.map(
-              attachments.shown(session, row.handoff ? { ...row, text: handoffOf(row.text) } : row),
-              ({ text, files }) => ({
-                ...row,
-                shown: withoutItemId(text),
-                files: files.map(({ name, size }) => sentFile(row.id, name, size)),
-              }),
-            ),
+            Effect.map(saidIn(attachments, session, row), ({ text, files }) => ({
+              ...row,
+              shown: text,
+              files: files.map(({ name, size }) => sentFile(row.id, name, size)),
+            })),
           )
 
-    type File = NonNullable<Effect.Success<ReturnType<typeof source>>["file"]>
+    type Source = Effect.Success<ReturnType<typeof source>>
+
+    type File = NonNullable<Source["file"]>
 
     const readIn = (file: File, { messages }: PluginHarness.TranscriptStretch): Messages =>
       messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) }))
@@ -173,180 +199,233 @@ export const layer = Layer.effect(
       return { executions, placed: inTurns(messages, executions) }
     })
 
-    const pageIn = Effect.fnUntraced(function* (
+    const upTo = Effect.fnUntraced(function* (
       sessionId: string,
       file: File,
       reader: PluginHarness.TranscriptReader,
-      { before, after, limit }: { before?: number; after?: number; limit: number },
+      limit: number,
+      before = Infinity,
     ) {
-      const opened = yield* reader.open(file.path, file.key, before)
-      let stretch = before === undefined ? opened : yield* opened.later
-      let isRefresh = after !== undefined && after < stretch.from
+      const isNewest = before === Infinity
+      const opened = yield* reader.open(file.path, file.key, isNewest ? undefined : before)
+      let stretch = isNewest ? opened : yield* opened.later
       let goes: "earlier" | "later" = "earlier"
 
       while (true) {
-        stretch = yield* goes === "earlier" ? stretch.earlier((isRefresh && after) || 0) : stretch.later
-        const read = readIn(file, stretch)
-
-        if (isRefresh && stretch.from === after) {
-          if (read[0] !== undefined && offsetOf(read[0].id) === after && read.length <= limit)
-            return { ...(yield* inTheirTurns(sessionId, read)), start: 0, end: read.length, replaced: false }
-
-          isRefresh = false
-        }
-
-        const begun = read.findIndex(({ role }) => role === "user")
-        const messages = stretch.from === 0 ? read : begun === -1 ? [] : read.slice(begun)
-        const end = before === undefined ? messages.length : messages.filter((m) => offsetOf(m.id) < before).length
-        const start = Math.max(0, end - limit)
+        stretch = yield* goes === "earlier" ? stretch.earlier(0) : stretch.later
         goes = "earlier"
+        const { from, ended, background = [] } = stretch
+        const read = readIn(file, stretch)
+        const begun = from === 0 ? 0 : read.findIndex(({ role }) => role === "user")
+        const end = read.filter(({ id }) => offsetOf(id) < before).length
+        const start = Math.max(begun, end - limit)
 
-        if (stretch.from > 0 && start === 0) continue
-        const { executions, placed } = yield* inTheirTurns(sessionId, messages)
-
+        if (from > 0 && (begun === -1 || start === begun)) continue
+        const { executions, placed } = yield* inTheirTurns(sessionId, read)
         const known = turnsOf(placed)
         const shown = turnsOf(placed.slice(start, end))
 
-        if (stretch.from > 0 && known[0]! >= shown[0]! - 1) continue
+        if (from > 0 && known[0]! >= shown[0]!) continue
         goes = "later"
+        const isLast = end === placed.length || (shown.length > 0 && known.at(-1) === shown.at(-1))
 
-        if (!stretch.ended && (stretch.waits || (shown.length > 0 && known.at(-1) === shown.at(-1)))) continue
+        if (!ended && (isLast || background.some((ref) => offsetOf(ref) < before))) continue
 
-        return { executions, placed, start, end, replaced: true }
+        return { executions, placed: placed.slice(begun), start: start - begun, end: end - begun, background }
       }
     })
 
-    const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
-      if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.size === 0) return undefined
+    const since = Effect.fnUntraced(function* (
+      sessionId: string,
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      limit: number,
+      offset: number,
+    ) {
+      let stretch = yield* reader.open(file.path, file.key)
 
-      if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
-      const bytes = yield* reader.attachment(file, part.url)
+      while (stretch.from > offset && stretch.messages.length <= limit) stretch = yield* stretch.earlier(offset)
+      const { background = [] } = stretch
+      const read = readIn(file, stretch)
 
-      return bytes && { ...part, url: `data:${part.mediaType};base64,${Base64.encode(bytes)}` }
+      if (read[0] === undefined || offsetOf(read[0].id) !== offset) return undefined
+
+      return { ...(yield* inTheirTurns(sessionId, read)), start: 0, end: read.length, background }
     })
 
-    const pageOf = Effect.fnUntraced(function* (
+    const withDelivered = Effect.fnUntraced(function* (
+      session: Owner | undefined,
       sessionId: string,
-      session: Session | undefined,
-      { executions, placed, start, end }: Omit<Effect.Success<ReturnType<typeof pageIn>>, "replaced">,
+      messages: Messages,
     ) {
-      const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
-      const turns = executions.filter(({ executionId }) => shown.has(executionId))
+      const turns = new Set(
+        messages.flatMap(({ role, messageIds, metadata: { executionId } }) => {
+          if (role !== "user" || executionId === undefined) return []
 
-      const handedTo = new Set(turns.flatMap(({ executionId }) => [executionId - 1, executionId]))
+          return messageIds === undefined ? [executionId] : [executionId - 1, executionId]
+        }),
+      )
 
-      const handed = yield* Effect.forEach(handedTo, (executionId) =>
+      const handed = yield* Effect.forEach(turns, (executionId) =>
         inboxStore.handedIn(sessionId, executionId).pipe(
           Effect.flatMap((rows) => shownTo(session, rows)),
           Effect.map((rows) => [executionId, rows] as const),
         ),
       )
 
-      const messages = deliveredIn(placed, new Map(handed))
+      return deliveredIn(messages, new Map(handed))
+    })
 
-      return {
-        messages,
-        shown: messages
-          .slice(start, end)
-          .filter((message) => !isRootFirstInput(message))
-          .map(summarized),
-        turns: turns.map((turn) => turnOf(placed, turn)),
+    const readFrom = Effect.fnUntraced(function* (
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      offset: number,
+      isRead: (message: T.Read) => boolean,
+    ) {
+      const opened = yield* reader.open(file.path, file.key, offset, true)
+      let stretch = yield* opened.later
+
+      while (!stretch.ended) {
+        const { messages, background } = stretch
+        const [message, next] = messages
+
+        if (message !== undefined && (isRead(message) || (next !== undefined && !isRunning(message, background)))) break
+        stretch = yield* stretch.later
       }
+
+      return readIn(file, stretch)
+    })
+
+    const contentOf =
+      (file: File, { attachment }: PluginHarness.TranscriptReader) =>
+      (part: T.Part): Effect.Effect<T.Part> =>
+        part.type !== "file" || part.url.startsWith("data:") || attachment === undefined
+          ? Effect.succeed(part)
+          : Effect.map(attachment(file.path, part.url), (bytes) => ({
+              ...part,
+              url: bytes === undefined ? "" : dataUrl(part.mediaType, bytes),
+            }))
+
+    const contentSent = (session: Owner, messageId: number) => (part: typeof T.FilePart.Type) =>
+      attachments.read(session, messageId, part.filename ?? "").pipe(
+        Effect.map(({ content }) => ({ ...part, url: dataUrl(part.mediaType, content) })),
+        Effect.orElseSucceed(() => part),
+      )
+
+    const marksOf = Effect.fnUntraced(function* (sessionId: string, { reader, file }: Pick<Source, "reader" | "file">) {
+      const own = yield* bus.sequenceOf(sessionId, CHANGES_MESSAGES)
+
+      return { own, version: file && (yield* reader!.version(file.path, file.key)) }
+    })
+
+    const lookAt = Effect.fnUntraced(function* (sessionId: string) {
+      const found = yield* source(sessionId)
+      const { own, version } = yield* marksOf(sessionId, found)
+
+      return [found.file?.key, own, version].join()
     })
 
     return Service.of({
-      page: Effect.fn("Transcript.page")(function* (sessionId, query) {
-        const given = query.before ?? query.after
-        const cursor = given === undefined ? undefined : parseRef(given)
-
-        if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
+      list: Effect.fn("Transcript.list")(function* (sessionId, { limit, cursor }) {
+        const given = cursor === undefined ? undefined : parseCursor(cursor)
+        const invalid = new InvalidCursor({ cursor: cursor ?? "" })
         const { harness, session, reader, file, missing } = yield* source(sessionId)
 
-        if (reader === undefined || missing) {
-          const undelivered = yield* inboxStore.undeliveredTo(sessionId)
-          const waiting = undelivered.filter(({ status }) => status !== "delivered")
+        if (cursor !== undefined && (given === undefined || given.key !== file?.key)) return yield* invalid
 
-          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
+        if (reader === undefined) return unsupported(harness, `Vibest cannot read ${harness} transcripts yet`)
 
-          return {
-            ...unsupported(harness, why, query.after !== undefined),
-            waiting: waitingIn(yield* shownTo(session, waiting), []),
-          }
-        }
+        if (file === undefined) return missing ? unsupported(harness, NOT_FOUND) : { data: [], cursor: {} }
+        const { own, version } = yield* marksOf(sessionId, { reader, file })
+        const mark = version === undefined ? undefined : `${own}.${version}`
 
-        const { limit } = query
-        const from = cursor?.key === file?.key ? cursor?.offset : undefined
-        const older = from !== undefined && query.before !== undefined
-        const nothing = { executions: [], placed: [], start: 0, end: 0, replaced: true }
+        if (mark !== undefined && given?.mark === mark) return { data: [], cursor: { previous: cursor } }
+        const isNewer = given?.way === "newer"
+        const most = isNewer ? Math.max(limit, MOST_NEWER) : limit
 
-        const read = (range: Parameters<typeof pageIn>[3]) =>
-          file === undefined ? Effect.succeed(nothing) : pageIn(sessionId, file, reader, range)
+        const read = yield* isNewer
+          ? since(sessionId, file, reader, most, given.offset)
+          : upTo(sessionId, file, reader, most, given?.offset)
 
-        const page = yield* read(
-          older ? { before: from, limit } : { ...(from !== undefined && { after: from }), limit },
-        )
+        if (read === undefined) return yield* invalid
+        const { executions, placed, start, end, background } = read
+        const messages = yield* withDelivered(session, sessionId, placed.slice(start, end))
+        const items = withIdles(messages, placed, executions).filter((item) => !isRootFirstInput(item))
+        const room = items.findIndex(({ role }, n) => role !== "system" && items.length - n <= Math.max(most, 2))
+        const cut = Math.max(0, room)
 
-        const { messages, shown, turns } = yield* pageOf(sessionId, session, page)
-        const newest = older ? yield* read({ limit: 1 }) : page
+        if (isNewer && cut > 0) return yield* invalid
+        const shown = items.slice(cut).map(summarized)
+        const isShown = (message: T.Message) => shown.some(({ id }) => id === message.id)
+
+        const running = placed.find((message) => isShown(message) && isRunning(message, background))
+        const last = given?.way === "older" ? undefined : turnStart(placed, running ?? placed.at(-1))
+        const oldest = !isNewer && start + cut > 0 ? shown[0] : undefined
+        const placeOf = ({ id }: T.Message) => T.refAt(file.key, offsetOf(id))
 
         return {
-          messages: shown,
-          turns,
-          ...(!older && {
-            waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),
-          }),
+          data: shown.toReversed(),
           cursor: {
-            before: (page.start > 0 && page.placed[page.start]?.id) || null,
-            after: lastTurnStart(newest.placed)?.id ?? null,
+            ...(last && { previous: `newer:${placeOf(last)}${mark === undefined ? "" : `@${mark}`}` }),
+            ...(oldest && { next: `older:${placeOf(oldest)}` }),
           },
-          replaced: page.replaced && cursor !== undefined && !older,
         }
       }),
-      part: Effect.fn("Transcript.part")(function* (sessionId, ref) {
-        const at = parseRef(ref)
+      get: Effect.fn("Transcript.get")(function* (sessionId, messageId, ref) {
+        const notFound = new T.MessageNotFound({ sessionId, messageId })
+        const at = parseRef(messageId)
         const { session, reader, file } = yield* source(sessionId)
-        const sent = SENT_FILE.exec(ref)
 
-        if (session !== undefined && sent !== null) {
-          const messageId = Number(sent[1])
+        if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
+          return yield* notFound
+        const place = ref === undefined ? undefined : parseRef(ref)
+        const recorded = place?.key === file.key ? place.offset : undefined
+        const isAsked = (part: T.Part) => refOf(part) === ref
+        const hasBegun = ({ role }: T.Read) => recorded !== undefined && role === "assistant"
+        const read = yield* readFrom(file, reader, at.offset, hasBegun)
 
-          const { name, content } = yield* attachments
-            .read(session, messageId, sent[2]!)
-            .pipe(Effect.mapError(() => new T.PartNotFound({ part: ref })))
+        if (read[0]?.id !== messageId) return yield* notFound
+        const { placed } = yield* inTheirTurns(sessionId, read.slice(0, 2))
+        const { id, role, metadata } = placed[0]!
+        const content = contentOf(file, reader)
 
-          const url = `data:${T.mediaTypeOf(name)};base64,${Base64.encode(content)}`
+        if (recorded !== undefined) {
+          const holds = ({ parts }: T.Read) => parts.some((part) => isAsked(part) && !isOpen(part))
+          const [holder] = holds(placed[0]!) ? placed : yield* readFrom(file, reader, recorded, holds)
+          const part = holder?.parts.find(isAsked)
 
-          return { part: sentFile(messageId, name, content.length, url) }
+          if (part === undefined) return yield* notFound
+
+          return { id, role, metadata, parts: [yield* content(part)] }
         }
 
-        if (at === undefined || reader === undefined || file === undefined || at.key !== file.key)
-          return yield* new T.PartNotFound({ part: ref })
+        const message = (yield* withDelivered(session, sessionId, placed.slice(0, 1)))[0]!
+        const sent = message.metadata.delivered ?? []
 
-        const call = ref.replace(FILE_OF_CALL, "")
-        let stretch = yield* reader.open(file.path, file.key, at.offset)
+        if (ref !== undefined) {
+          const holder = sent.find(({ files = [] }) => files.some(isAsked))
+          const part = holder?.files?.find(isAsked)
 
-        while (true) {
-          stretch = yield* stretch.later
-          const messages = readIn(file, stretch)
-          const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === call))
-          const parts = messages[holder]?.parts ?? []
-          const made = parts.find((p) => T.refOf(p) === call)
+          if (holder === undefined || part === undefined) return yield* notFound
 
-          if (
-            made !== undefined &&
-            !stretch.ended &&
-            !answered(made) &&
-            (stretch.waits || holder === messages.length - 1)
-          )
-            continue
-
-          const found = parts.find((p) => T.refOf(p) === ref)
-
-          const part = found && (yield* whole(found, reader, file.path))
-
-          return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
+          return { id, role, metadata, parts: [yield* contentSent(session, holder.messageId)(part)] }
         }
+
+        const parts = yield* Effect.forEach(message.parts, content)
+
+        const delivered = yield* Effect.forEach(sent, (each) =>
+          Effect.map(Effect.forEach(each.files ?? [], contentSent(session, each.messageId)), (files) =>
+            files.length === 0 ? each : { ...each, files },
+          ),
+        )
+
+        return { ...message, metadata: sent.length === 0 ? metadata : { ...metadata, delivered }, parts }
       }),
+      watch: (sessionId) =>
+        Stream.fromEffectSchedule(lookAt(sessionId), LOOK).pipe(
+          Stream.changes,
+          Stream.map((): Changed => ({ type: Session.Event.MessageUpdated.type, data: { sessionId } })),
+        ),
     })
   }),
 )
@@ -354,5 +433,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Harness.node, Attachments.node, PlatformNode.fileSystem],
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    InboxStore.node,
+    Harnesses.node,
+    Harness.node,
+    Attachments.node,
+    PlatformNode.fileSystem,
+  ],
 })

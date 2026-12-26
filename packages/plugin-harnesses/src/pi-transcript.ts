@@ -3,8 +3,8 @@ import { Detail, formatDelivery } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce } from "./transcript-file.ts"
+import { countsIn } from "./patch.ts"
+import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -16,6 +16,7 @@ const Block = Schema.Struct({
   arguments: Schema.optional(Schema.Json),
   data: Schema.optional(Schema.String),
   mimeType: Schema.optional(Schema.String),
+  size: Schema.optional(Schema.Int),
 })
 
 type Block = typeof Block.Type
@@ -30,7 +31,12 @@ const Message = Schema.Struct({
   stopReason: Schema.optional(Schema.String),
   errorMessage: Schema.optional(Schema.String),
   toolCallId: Schema.optional(Schema.String),
-  details: Schema.optional(Schema.Json),
+  details: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ patch: Schema.optionalKey(Schema.Json), todos: Schema.optionalKey(Schema.Json) }),
+      Schema.Json,
+    ]),
+  ),
   isError: Schema.optional(Schema.Boolean),
   command: Schema.optional(Schema.String),
   output: Schema.optional(Schema.String),
@@ -55,9 +61,33 @@ type Entry = typeof Entry.Type
 
 const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry))
 
-const entryIn = readOnce((text) => ({ entry: Option.getOrUndefined(decodeEntry(text)) }))
+const blocksOf = (content: Content | undefined): ReadonlyArray<Block> =>
+  Predicate.isString(content) ? [{ type: "text", text: content }] : (content ?? [])
 
-const decodeDelivery = Schema.decodeUnknownOption(Schema.Struct({ detail: Schema.Array(Detail) }))
+const lightened = (message: Message): Message => {
+  const isResult = message.role === "toolResult"
+
+  const content = blocksOf(message.content).map((block) => ({
+    ...block,
+    ...(block.thinking && { thinking: "…" }),
+    ...(block.data !== undefined && { data: "", size: T.bytesIn(block.data) }),
+    ...(isResult && block.text !== undefined && { text: edgesOf(block.text) }),
+  }))
+
+  return { ...message, content, output: message.output && edgesOf(message.output) }
+}
+
+export const piLine = ({ ref, text }: T.Line, isWhole: boolean) => {
+  const entry = Option.getOrUndefined(decodeEntry(text))
+
+  if (isWhole || entry?.message === undefined) return { ref, entry }
+
+  return { ref, entry: { ...entry, message: lightened(entry.message) } }
+}
+
+const decodeDelivery = Schema.decodeUnknownOption(
+  Schema.Struct({ ids: Schema.optional(Schema.Array(Schema.Int)), detail: Schema.Array(Detail) }),
+)
 
 const KINDS = {
   bash: "command",
@@ -69,35 +99,31 @@ const KINDS = {
   ls: "search",
 } as const
 
-const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
+const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
   const path = T.field(input, ["path"])
   const patch = T.field(detail, ["patch"])
 
   if (path === undefined) return []
 
-  if (toolName === "write") return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
+  if (toolName === "write") return [{ path }]
 
   return toolName === "edit" && patch !== undefined ? [{ path, ...countsIn(patch) }] : []
 }
 
 const EXIT_CODE = /Command exited with code (\d+)$/
 
-const attachedOf = ({ type, data, mimeType }: Block): T.Attached | undefined =>
+const attachedOf = ({ type, data, mimeType, size }: Block): T.Attached | undefined =>
   type === "image" && data !== undefined && mimeType !== undefined
-    ? { mediaType: mimeType, url: `data:${mimeType};base64,${data}` }
+    ? { mediaType: mimeType, url: `data:${mimeType};base64,${data}`, size }
     : undefined
-
-const blocksOf = (content: Content | undefined): ReadonlyArray<Block> =>
-  Predicate.isString(content) ? [{ type: "text", text: content }] : (content ?? [])
 
 const textOf = (content: Content | undefined) =>
   blocksOf(content)
     .flatMap((block) => block.text ?? [])
     .join("\n")
 
-export const piTranscript: Decode = (lines, shown) => {
+export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, shown?: string) => {
   const transcript = transcriptBuilder({ harness: "pi", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: piEdits })
-  const entries = lines.map((line) => ({ ref: line.ref, entry: entryIn(line).entry }))
 
   const active = activeBranch(
     entries.flatMap(({ entry }) =>
@@ -177,7 +203,7 @@ export const piTranscript: Decode = (lines, shown) => {
 
     if (delivery === undefined) return user(ref, timestamp, content)
     user(ref, timestamp, formatDelivery(delivery.detail))
-    transcript.given(textOf(content))
+    transcript.given(textOf(content), delivery.ids)
   }
 
   for (const { ref, entry } of entries) {
@@ -213,5 +239,6 @@ export const piReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
       Effect.orElseSucceed(() => undefined),
     )
   },
-  open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: piTranscript(lines, shown) }))),
+  version: sizeOf(fs),
+  open: openLines(fs, piLine, (entries, shown) => Effect.sync(() => ({ messages: piTranscript(entries, shown) }))),
 })

@@ -1,6 +1,6 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { sessionLabel, SessionId } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import type { Request } from "@vibest/schema/request"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { Text } from "@vibest/schema/text"
@@ -55,15 +55,17 @@ const quoted = (what: string, text: string) => {
   return line === "" ? what : `${what} "${Text.cut(line, ASKED_MAX)}"`
 }
 
-const askedLine = (asked: Request.Asked, redact: (text: string) => string) => {
-  switch (asked.type) {
-    case "permission":
-      return quoted(asked.toolName, redact(asked.kind === "command" ? asked.detail : asked.title))
-    case "question":
-      return quoted("question", redact(asked.questions[0]?.question ?? ""))
-    case "plan":
-      return "a yes to its plan"
+const askedLine = (asks: Harness.HarnessAsks, redact: (text: string) => string) => {
+  if (asks.type === "permission") {
+    const { action, detail } = asks.permission
+
+    return quoted(asks.toolName, redact(action === "command" ? detail : asks.subject))
   }
+
+  if (asks.form.metadata.kind === "plan") return "a yes to its plan"
+  const [first] = asks.form.fields
+
+  return quoted("question", redact(first?.description ?? first?.title ?? asks.form.title))
 }
 
 export const make = Effect.gen(function* () {
@@ -116,7 +118,7 @@ export const make = Effect.gen(function* () {
         session,
         request === undefined
           ? `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}`
-          : `${sessionLabel(session)} waits for the user since ${since}: ${askedLine(request.asked, secrets.redact)}. Only the user can answer, in its pane or in the app.`,
+          : `${sessionLabel(session)} waits for the user since ${since}: ${askedLine(request, secrets.redact)}. Only the user can answer, in its pane or in the app.`,
       )
     })
 
@@ -336,6 +338,7 @@ export const make = Effect.gen(function* () {
 
   const claimExpiry = (id: SessionId): Effect.Effect<unknown, unknown> =>
     Effect.gen(function* () {
+      if (yield* sessionLive.isCompacting(id)) return
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
@@ -348,6 +351,9 @@ export const make = Effect.gen(function* () {
     })
 
   const armClaim = (id: SessionId) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
+
+  const compaction = (id: SessionId, running: boolean) =>
+    sessionLive.setCompacting(id, running).pipe(Effect.andThen(running ? Effect.void : armClaim(id)))
 
   const armClaims = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
@@ -432,7 +438,7 @@ export const make = Effect.gen(function* () {
     scope,
   )
 
-  return { check: checkLocked, reconciles: Effect.sync(() => reconciles) }
+  return { check: checkLocked, compaction, reconciles: Effect.sync(() => reconciles) }
 })
 
 export type Interface = Effect.Success<typeof make>

@@ -43,7 +43,7 @@ const todoOf = (...titles: string[]) => {
       [tell.use("TodoWrite", title, "")],
     )
 
-  const todo = openTodo(turnsOf(recorded(story.messages), story.turns, false))
+  const todo = openTodo(turnsOf(recorded(story.messages), false))
 
   return todo === null ? null : [todo.words, todo.done]
 }

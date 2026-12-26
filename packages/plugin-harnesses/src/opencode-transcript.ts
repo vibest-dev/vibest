@@ -4,7 +4,7 @@ import { Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { openCodeSession } from "./opencode.ts"
-import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
+import { countsIn, countsOf, replacing } from "./patch.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -44,7 +44,11 @@ type Block = typeof Block.Type
 const Data = Schema.Struct({
   text: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
-  metadata: Schema.optional(Schema.Struct({ vibest: Schema.optional(Schema.Json) })),
+  metadata: Schema.optional(
+    Schema.Struct({
+      vibest: Schema.optional(Schema.Struct({ ids: Schema.optional(Schema.Array(Schema.Int)) })),
+    }),
+  ),
   files: Schema.optional(Schema.Array(Stored)),
   time: Schema.optional(Time),
   name: Schema.optional(Schema.String),
@@ -93,7 +97,9 @@ const decodeChanges = Schema.decodeUnknownOption(
   }),
 )
 
-const opencodeEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
+const CREATED = "Created file"
+
+const opencodeEdits = ({ toolName, input, detail, output }: Step): ReadonlyArray<T.FileCounts> => {
   const changes = Option.getOrUndefined(decodeChanges(detail))
 
   if (changes !== undefined) return changes.files.map(({ file, patch }) => ({ path: file, ...countsIn(patch) }))
@@ -102,7 +108,11 @@ const opencodeEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCou
 
   if (toolName !== "write" || path === undefined) return []
 
-  return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
+  return [
+    output?.().startsWith(CREATED)
+      ? { path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }
+      : { path },
+  ]
 }
 
 const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
@@ -227,7 +237,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   const synthetic = (ref: string, time: number, { text = "", description, metadata }: Data) => {
     if (metadata?.vibest !== undefined) {
       transcript.user(ref, time, [{ type: "text", text: description ?? text }])
-      transcript.given(text)
+      transcript.given(text, metadata.vibest.ids)
     } else if (description !== undefined) transcript.reported(ref, time, description)
   }
 
@@ -269,6 +279,8 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
           { type: "text", text: data.text ?? "" },
           ...(data.files ?? []).flatMap(attachedOf).map((file, n) => T.file(`${ref}.${n}`, file)),
         ])
+
+        if (data.metadata?.vibest !== undefined) transcript.given(data.text ?? "", data.metadata.vibest.ids)
         break
       case "synthetic":
         synthetic(ref, time, data)
@@ -291,6 +303,15 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   return transcript.messages
 })
 
+const version = Effect.fnUntraced(function* (conversation: string) {
+  const sql = yield* SqlClient.SqlClient
+
+  const [row] = yield* sql<{ readonly seq: number }>`
+    SELECT seq FROM event_sequence WHERE aggregate_id = ${openCodeSession(conversation)}`
+
+  return row?.seq
+})
+
 const blobData = Effect.fnUntraced(function* (hash: string) {
   const sql = yield* SqlClient.SqlClient
   const [blob] = yield* sql<{ readonly data: Uint8Array }>`SELECT data FROM blob WHERE hash = ${hash}`
@@ -301,6 +322,7 @@ const blobData = Effect.fnUntraced(function* (hash: string) {
 export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
+  version: SqliteFile.versionIn(sqlite, version),
   open: SqliteFile.openStore(sqlite, { harness: "opencode", count: 64, before, after, read }),
   attachment: (file, url) =>
     blobData(url.slice(MEDIA.length)).pipe(

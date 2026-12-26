@@ -29,6 +29,7 @@ import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
+import { CommandHandler } from "./handlers/command.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
 import { DeviceHandler } from "./handlers/device.ts"
@@ -42,6 +43,7 @@ import { InboxHandler } from "./handlers/inbox.ts"
 import { IntegrationHandler } from "./handlers/integration.ts"
 import { IssueHandler } from "./handlers/issue.ts"
 import { McpHandler } from "./handlers/mcp.ts"
+import { PersonSession } from "./handlers/person-session.ts"
 import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
 import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
@@ -82,6 +84,7 @@ export const handlersCore = Layer.mergeAll(
   PluginHandler,
   McpHandler,
   CodeModeHandler,
+  CommandHandler,
   AutomationHandler,
   WorkflowHandler,
   IntegrationHandler,
@@ -99,7 +102,9 @@ export const handlersCore = Layer.mergeAll(
   VcsHandler,
   WebHandler,
   DeviceHandler,
-).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
+).pipe(
+  Layer.provide(PersonSession.layer.pipe(Layer.provideMerge(routingLayer), Layer.provideMerge(CallerChecks.layer))),
+)
 
 export const handlers = handlersCore.pipe(
   Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),

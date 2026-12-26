@@ -2,11 +2,14 @@ import { assert } from "@effect/vitest"
 import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { noticeEnvelope } from "@vibest/core/session/replies"
+import { ROOT_FIRST_INPUT, withTask } from "@vibest/core/session/system-prompt"
+import { Attention } from "@vibest/schema/attention"
 import { SEND_FILES_LIMIT } from "@vibest/schema/session"
 import { Effect } from "effect"
 
 test(
-  "the person sees what waits for a session and takes their own message back with its files, also one that failed before a later one arrived, not with those a text quotes",
+  "the person sees what waits for a session and cancels their own message, which answers it with its files, also one that failed before a later one arrived, not with those a text quotes",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id, inboxStore } = yield* runWorking(repo)
@@ -32,53 +35,57 @@ test(
     const quote = (yield* inboxStore.pendingInbox(id))[2]!
 
     const waiting = Effect.map(
-      user["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
-      (page) =>
-        "messages" in page
-          ? page.waiting?.map(({ files = [], ...message }) => ({
-              ...message,
-              files: files.map(({ filename, providerMetadata: { vibest } }) => [filename, vibest.ref, vibest.size]),
-            }))
-          : undefined,
+      user["experimental.session.inbox.list"]({ params: { sessionId: id } }),
+      ({ data }) => data,
     )
 
-    assert.deepStrictEqual((yield* waiting)?.slice(-3), [
+    const item = (row: { readonly id: number; readonly enqueuedAt: number }) => ({
+      id: row.id,
+      type: "user" as const,
+      delivery: "queue" as const,
+      sender: { type: "user" as const },
+      time: { created: row.enqueuedAt },
+    })
+
+    assert.deepStrictEqual((yield* waiting).slice(-3), [
       {
-        messageId: mine!.id,
-        text: "What is wrong here?",
-        files: [
-          ["shot.png", `file:${mine!.id}/shot.png`, 3],
-          ["Shot-2.PNG", `file:${mine!.id}/Shot-2.PNG`, 2],
-        ],
-        delivery: "queue",
+        ...item(mine!),
+        payload: {
+          text: "What is wrong here?",
+          files: [
+            { name: "shot.png", mediaType: "image/png", size: 3 },
+            { name: "Shot-2.PNG", mediaType: "image/png", size: 2 },
+          ],
+        },
       },
       {
-        messageId: plugins!.id,
+        ...item(plugins!),
         sender: { type: "plugin", plugin: "reminder" },
-        text: "The build finished",
-        files: [],
+        payload: { text: "The build finished", files: [] },
       },
-      { messageId: quote.id, text: mine!.text, files: [], delivery: "queue" },
+      { ...item(quote), payload: { text: mine!.text, files: [] } },
     ])
 
-    const remove = (messageId: number) =>
-      user["experimental.session.takeBack"]({ params: { sessionId: id, messageId } })
+    const remove = (inboxId: number) =>
+      user["experimental.session.inbox.cancel"]({ params: { sessionId: id, inboxId } })
 
-    assert.deepStrictEqual(yield* remove(quote.id), { text: mine!.text, files: [] })
+    assert.deepStrictEqual((yield* remove(quote.id)).data.payload, { text: mine!.text, files: [] })
     yield* inboxStore.setInboxStatus(id, [mine!.id], "failed", "pending", undefined, "the terminal closed")
     const later = (yield* inboxStore.sendOnce(id, "The tests passed", { type: "plugin", plugin: "reminder" }))!.row!
     yield* inboxStore.setInboxStatus(id, [later.id], "delivered", "pending")
-    const failed = (yield* waiting)?.find(({ messageId }) => messageId === mine!.id)
+    const failed = (yield* waiting).find((each) => each.id === mine!.id)
     assert.deepInclude(failed, { delivery: "queue", failed: "the terminal closed" })
-    assert.deepStrictEqual(yield* remove(mine!.id), {
+    assert.deepStrictEqual((yield* remove(mine!.id)).data.payload, {
       text: "What is wrong here?",
-      files: [picture, { ...other, name: "Shot-2.PNG" }],
+      files: [
+        { ...picture, mediaType: "image/png", size: 3 },
+        { ...other, name: "Shot-2.PNG", mediaType: "image/png", size: 2 },
+      ],
     })
-    assert.isTrue((yield* waiting)?.some(({ messageId }) => messageId === plugins!.id))
-    assert.isFalse((yield* waiting)?.some(({ messageId }) => [mine!.id, quote.id].includes(messageId)))
-
-    for (const messageId of [mine!.id, plugins!.id])
-      assert.strictEqual(failureTag(yield* Effect.exit(remove(messageId))), "MessageNotWaiting")
+    const left = (yield* waiting).map((each) => each.id)
+    assert.include(left, plugins!.id)
+    assert.notIncludeMembers(left, [mine!.id, quote.id])
+    assert.strictEqual(failureTag(yield* Effect.exit(remove(mine!.id))), "InboxItemNotWaiting")
 
     const tooLarge = yield* Effect.exit(
       user["session.send"]({
@@ -98,6 +105,39 @@ test(
         ),
       ),
       "Forbidden",
+    )
+  }),
+)
+
+test(
+  "what waits reads as the person knows it: an answer without the id of its attention item, a handoff without the agent's instructions, and never the line an agent without a task gets first",
+  Effect.gen(function* () {
+    const repo = yield* makeRepository
+    const { id, inboxStore, sessionStore } = yield* runWorking(repo)
+    const user = (yield* asCli(yield* client, repo))["server.session"]
+    const summary = "Which wait should the shop use?"
+    const item = { attentionId: Attention.ID.make("att_2ad8a2c4f001AAAAAAAAAAAAAA"), summary }
+
+    yield* inboxStore.sendOnce(id, "25 s", { type: "user" }, undefined, undefined, item)
+    yield* inboxStore.sendOnce(id, ROOT_FIRST_INPUT)
+    const note = (yield* inboxStore.sendOnce(id, "A note", { type: "plugin", plugin: "reminder" }))!.row!
+    yield* inboxStore.setInboxStatus(id, [note.id], "failed", "pending", undefined, "the terminal closed")
+    const input = withTask("You are general.", noticeEnvelope("This session was handed over to you."))
+    yield* sessionStore.switchCarrier(
+      id,
+      { harness: "pi", runtime: "herdr", actor: { type: "user" } },
+      input,
+      "handed off",
+    )
+
+    const { data } = yield* user["experimental.session.inbox.list"]({ params: { sessionId: id } })
+    assert.deepStrictEqual(
+      data.slice(-3).map(({ sender, payload, failed }) => [sender.type, payload.text, failed]),
+      [
+        ["user", `Re: "${summary}"\n25 s`, undefined],
+        ["plugin", "A note", "the terminal closed"],
+        ["vibest", "This session was handed over to you.", undefined],
+      ],
     )
   }),
 )

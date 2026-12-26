@@ -1,12 +1,10 @@
 import type { Environment } from "@vibest/schema/environment"
 import type { ExecutionOutcome } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
-import { ProcessEvent } from "@vibest/schema/process-event"
 import { AmbiguousSession, Session, SessionNotFound, RequestConflict } from "@vibest/schema/session"
 import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import type { Bus } from "../bus.ts"
 import { decodeRoutingJson, type RunBefore, sameEnvironment, SessionRow } from "../database/rows.ts"
 import { handoffNotice } from "../inbox/sql.ts"
 import { caseFoldedWorktrees } from "../paths.ts"
@@ -64,7 +62,7 @@ const Identity = Schema.Struct({
 
 const decodeIdentity = Schema.decodeSync(Schema.UndefinedOr(Identity))
 
-export const sessionReads = (sql: SqlClient.SqlClient, bus: Bus.Interface, local: Environment.Id) => ({
+export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) => ({
   resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
     Effect.gen(function* () {
       if (!SessionPrefix.test(input))
@@ -340,13 +338,6 @@ export const sessionReads = (sql: SqlClient.SqlClient, bus: Bus.Interface, local
         WHERE a.id = ${id}`.pipe(
       Effect.map(([row]) => decodeIdentity(row)),
       Effect.orDie,
-    ),
-  ),
-
-  conversationSince: Effect.fn("SessionStore.conversationSince")((id: string, conversation: string) =>
-    Effect.map(
-      bus.storedOf(id, [ProcessEvent.Started, ProcessEvent.Updated]),
-      (events) => events.find(({ data }) => data.harnessSessionId === conversation)?.created ?? 0,
     ),
   ),
 })

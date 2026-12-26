@@ -11,6 +11,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
+import { HarnessStates } from "@vibest/core/session/harness-state"
 import { needsOf } from "@vibest/core/session/infos"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
@@ -28,6 +29,7 @@ const memory = () =>
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
     Layer.provide(Config.testLayer()),
+    Layer.provide(HarnessStates.layer),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
     Layer.provide(harnessesLayer()),

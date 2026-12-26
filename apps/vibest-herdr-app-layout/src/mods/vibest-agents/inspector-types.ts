@@ -1,4 +1,5 @@
 import type { IssueFilter } from "@vibest/state/issues"
+import type { PanelAgent } from "@vibest/state/panel-data"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { Context, FocusHandle, KeyEvent } from "gpui-kit"
@@ -9,6 +10,7 @@ import type { Library } from "./library.ts"
 
 export interface InspectorUi {
   readonly tab: InspectorTab
+  readonly agents: readonly PanelAgent[]
   readonly library: Library
   readonly work: WorkContextState
   readonly attention: readonly VibestAttention[]

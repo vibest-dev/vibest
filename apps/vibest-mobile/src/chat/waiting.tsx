@@ -1,5 +1,4 @@
-import { waitingText, waitsFor } from "@vibest/app-api/transcript"
-import type { Transcript } from "@vibest/schema/transcript"
+import { type Waiting as WaitingItem, waitingText, waitsFor } from "@vibest/app-api/messages"
 import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
@@ -16,22 +15,21 @@ const PART = 0.3
 const UNDELIVERED = "Edit the message that was not delivered"
 
 export interface WaitingActions {
-  readonly onEdit: (messageId: number) => void
-  readonly onNow: (messageId: number) => void
-  readonly onReuse: (text: string) => void
+  readonly onEdit: (inboxId: number) => void
+  readonly onNow: (inboxId: number) => void
 }
 
-function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { message: Transcript.InboxMessage }) {
+function WaitingMessage({ message, onEdit, onNow }: WaitingActions & { message: WaitingItem }) {
   const theme = useTheme()
   const large = useWindowDimensions().fontScale > LARGE_TYPE
-  const { messageId, text, files = [], delivery, failed, sender } = message
-  const names = files.map(({ filename = "File" }) => filename).join(", ")
+  const { id, text, files, delivery, failed, sender } = message
+  const own = id > 0 && sender.type === "user"
 
   return (
     <View style={[styles.message, large ? null : styles.across]}>
       <View style={large ? null : styles.words}>
         <Txt kind="subhead" numberOfLines={2}>
-          {[waitingText(message), names].filter(Boolean).join(" · ")}
+          {[waitingText(message), text === "" ? "" : files.join(", ")].filter(Boolean).join(" · ")}
         </Txt>
         <View style={styles.state}>
           <Icon
@@ -48,33 +46,28 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
           </Txt>
         </View>
       </View>
-      {delivery === undefined ? null : (
+      {own ? (
         <View style={styles.actions}>
           <Button
             kind="plain"
             label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
-            onPress={() => onEdit(messageId)}
+            onPress={() => onEdit(id)}
             small
           >
             Edit
           </Button>
-          {delivery === "queue" ? (
-            <Button kind="secondary" label="Send the waiting message now" onPress={() => onNow(messageId)} small>
+          {delivery === "queue" && failed === undefined ? (
+            <Button kind="secondary" label="Send the waiting message now" onPress={() => onNow(id)} small>
               Send now
             </Button>
           ) : null}
         </View>
-      )}
-      {failed === undefined || sender !== undefined || delivery !== undefined ? null : (
-        <Button kind="secondary" label={UNDELIVERED} onPress={() => onReuse(text)} small>
-          Edit
-        </Button>
-      )}
+      ) : null}
     </View>
   )
 }
 
-export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly Transcript.InboxMessage[] }) {
+export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
   const theme = useTheme()
   const { height } = useWindowDimensions()
   const [all, setAll] = useState(false)
@@ -91,7 +84,7 @@ export function Waiting({ messages, ...actions }: WaitingActions & { messages: r
           </Button>
         )}
         {(all ? messages : messages.slice(-FEW)).map((message, n) => (
-          <View key={message.messageId}>
+          <View key={message.id}>
             {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
             <WaitingMessage message={message} {...actions} />
           </View>

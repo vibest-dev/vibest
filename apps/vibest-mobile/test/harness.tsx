@@ -40,7 +40,7 @@ export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen
     lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
   }
 
-  fleet.hear(invalidateFor(queryClient))
+  fleet.events.on(invalidateFor(queryClient))
   pushed.length = 0
   fleet.start()
 

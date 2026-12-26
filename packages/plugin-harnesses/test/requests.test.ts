@@ -1,12 +1,22 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { Schema } from "effect"
+import { textFiles } from "@vibest/core/fakes/files"
+import type { Harness } from "@vibest/plugin/builtin"
+import type { Form } from "@vibest/schema/form"
+import type { Permission } from "@vibest/schema/permission"
+import { Effect, type Schema } from "effect"
 
-import { claudeRequest } from "../src/claude-request.ts"
+import { claudeRequest, claudeRequests } from "../src/claude-request.ts"
 import { opencodeRequest } from "../src/opencode-request.ts"
 import { piRequest } from "../src/pi-request.ts"
 
+const formOf = (request: Harness.HarnessRequest | undefined) =>
+  request?.asks?.type === "form" ? request.asks : assert.fail("no form")
+
+const permissionOf = (request: Harness.HarnessRequest | undefined) =>
+  request?.asks?.type === "permission" ? request.asks : assert.fail("no permission")
+
 const claudeAsks = (tool_name: string, tool_input: Schema.JsonObject, more: Schema.JsonObject = {}) =>
-  claudeRequest({ hook_event_name: "PermissionRequest", tool_name, tool_input, ...more })?.asks
+  claudeRequest({ hook_event_name: "PermissionRequest", tool_name, tool_input, ...more })
 
 const decided = (decision: Schema.JsonObject) => ({
   hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
@@ -23,54 +33,105 @@ describe("Claude's requests", () => {
       },
     ]
 
-    const asks = claudeAsks(
-      "Bash",
-      { command: "npm test", description: "Run the tests" },
-      { permission_suggestions: suggestions },
+    const { toolName, permission, answer } = permissionOf(
+      claudeAsks(
+        "Bash",
+        { command: "npm test", description: "Run the tests" },
+        { permission_suggestions: suggestions },
+      ),
     )
 
-    assert.deepStrictEqual(asks?.asked, {
-      type: "permission",
-      toolName: "Bash",
-      kind: "command",
+    assert.strictEqual(toolName, "Bash")
+    assert.deepStrictEqual(permission, {
+      action: "command",
       title: "Run the tests",
       detail: "npm test",
       facts: [],
-      options: [
-        { optionId: "allow", label: "Yes", effect: "allow" },
-        {
-          optionId: "allow_always",
-          label: "Yes, and allow Bash(npm test) in this folder",
-          effect: "allow_always",
-        },
-        { optionId: "deny", label: "No", effect: "deny" },
-      ],
+      always: "Yes, and allow Bash(npm test) in this folder",
     })
 
-    const answer = (optionId: string, text?: string) =>
-      asks?.answer({ type: "option", optionId, ...(text !== undefined && { text }) })
+    const given = (decision: Permission.Decision, message?: string) => answer({ decision, message })
 
-    assert.deepStrictEqual(answer("allow"), decided({ behavior: "allow" }))
-    assert.deepStrictEqual(answer("allow_always"), decided({ behavior: "allow", updatedPermissions: suggestions }))
-    assert.deepStrictEqual(answer("deny"), decided({ behavior: "deny", interrupt: true }))
-    assert.deepStrictEqual(answer("deny", "Use bun"), decided({ behavior: "deny", message: "Use bun" }))
+    assert.deepStrictEqual(given("once"), decided({ behavior: "allow" }))
+    assert.deepStrictEqual(given("always"), decided({ behavior: "allow", updatedPermissions: suggestions }))
+    assert.deepStrictEqual(given("reject"), decided({ behavior: "deny", interrupt: true }))
+    assert.deepStrictEqual(given("reject", "Use bun"), decided({ behavior: "deny", message: "Use bun" }))
+  })
+
+  it("a tool without a kind of its own is named as Claude names it, and its title names it before what it is about", () => {
+    const { permission } = permissionOf(claudeAsks("mcp__db__drop", { table: "users" }))
+    assert.strictEqual(permission.action, "mcp__db__drop")
+    assert.strictEqual(permission.title, "db: drop")
+    assert.isNull(permission.always)
+
+    const search = permissionOf(claudeAsks("mcp__github__search_issues", { query: "live text" }))
+    assert.strictEqual(search.permission.title, "github: search issues · live text")
+    assert.strictEqual(search.subject, "live text", "a notice names the tool itself")
   })
 
   it("an edit to allow shows its patch", () => {
-    const asked = claudeAsks("Edit", { file_path: "/work/a.ts", old_string: "one", new_string: "two" })?.asked
+    const { permission } = permissionOf(
+      claudeAsks("Edit", { file_path: "/work/a.ts", old_string: "one", new_string: "two" }),
+    )
 
-    assert.deepInclude(asked, {
-      kind: "edit",
+    assert.deepInclude(permission, {
+      action: "edit",
       title: "/work/a.ts",
       detail: "--- /work/a.ts\n+++ /work/a.ts\n@@ -1,1 +1,1 @@\n-one\n+two",
     })
   })
 
+  it.effect(
+    "a file to write is compared with the one on the disk; the text alone is shown when that one cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const disk = new Map([
+          ["/work/old.txt", "one\ntwo\nthree\n"],
+          ["/work/picture.png", "\0PNG"],
+          ["/work/large.txt", "x".repeat(2 * 1024 * 1024)],
+          ["/work/long.txt", "x\n".repeat(3000)],
+        ])
+
+        const ask = claudeRequests({
+          ...textFiles((file) => disk.get(file)),
+          readFileString: (file) => Effect.sync(() => disk.get(file) ?? ""),
+        })
+
+        const written = (file_path: string, content: string, more: Schema.JsonObject = {}) =>
+          Effect.map(
+            ask({
+              hook_event_name: "PermissionRequest",
+              tool_name: "Write",
+              tool_input: { file_path, content, ...more },
+            }),
+            (request) => permissionOf(request).permission.detail,
+          )
+
+        assert.strictEqual(
+          yield* written("/work/old.txt", "one\n2\nthree\n"),
+          "--- /work/old.txt\n+++ /work/old.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three",
+        )
+        assert.strictEqual(
+          yield* written("/work/old.txt", ""),
+          "--- /work/old.txt\n+++ /work/old.txt\n@@ -1,3 +0,0 @@\n-one\n-two\n-three",
+        )
+        assert.strictEqual(
+          yield* written("/work/new.txt", "one\ntwo\n"),
+          "--- /work/new.txt\n+++ /work/new.txt\n@@ -0,0 +1,2 @@\n+one\n+two",
+        )
+
+        for (const name of ["/work/picture.png", "/work/large.txt", "old.txt"])
+          assert.strictEqual(yield* written(name, "one\n"), "one\n", name)
+        assert.strictEqual(yield* written("/work/long.txt", "y\n".repeat(3000)), "y\n".repeat(3000))
+        assert.include(yield* written("/work/old.txt", "one\n", { mode: "append" }), '"mode": "append"')
+      }),
+  )
+
   it("a card says what else a yes allows, and shows the whole input when the short form cannot say it", () => {
     const shown = (toolName: string, input: Schema.JsonObject) => {
-      const asked = claudeAsks(toolName, input)?.asked
+      const { detail, facts } = permissionOf(claudeAsks(toolName, input)).permission
 
-      return asked?.type === "permission" ? { detail: asked.detail, facts: asked.facts } : undefined
+      return { detail, facts }
     }
 
     const edit = { file_path: "/work/a.ts", old_string: "one", new_string: "two" }
@@ -79,8 +140,8 @@ describe("Claude's requests", () => {
       detail: "npm test",
       facts: ["Runs outside the sandbox"],
     })
-    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: true })?.facts, ["Replaces every match in the file"])
-    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: false })?.facts, [])
+    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: true }).facts, ["Replaces every match in the file"])
+    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: false }).facts, [])
 
     assert.deepStrictEqual(shown("Write", { file_path: "/work/a.json", content: "{\n}\n" }), {
       detail: "{\n}\n",
@@ -95,13 +156,14 @@ describe("Claude's requests", () => {
       assert.deepStrictEqual(shown(toolName, input), { detail: JSON.stringify(input, null, 2), facts: [] })
 
     const plan = (more: Schema.JsonObject) => {
-      const asked = claudeAsks("ExitPlanMode", { plan: "## Steps", planFilePath: "/plans/a.md", ...more })?.asked
+      const input = { plan: "## Steps", planFilePath: "/plans/a.md", ...more }
+      const { description, facts } = formOf(claudeAsks("ExitPlanMode", input)).form
 
-      return asked?.type === "plan" ? { plan: asked.plan, facts: asked.facts } : undefined
+      return { description, facts }
     }
 
-    assert.include(plan({ also_allows: "Bash" })?.plan, '"also_allows": "Bash"')
-    assert.include(plan({ allowedPrompts: [{ tool: "Bash", prefix: "npm" }] })?.plan, '"prefix": "npm"')
+    assert.include(plan({ also_allows: "Bash" }).description, '"also_allows": "Bash"')
+    assert.include(plan({ allowedPrompts: [{ tool: "Bash", prefix: "npm" }] }).description, '"prefix": "npm"')
     assert.deepStrictEqual(
       plan({
         allowedPrompts: [
@@ -110,13 +172,13 @@ describe("Claude's requests", () => {
         ],
       }),
       {
-        plan: "## Steps",
+        description: "## Steps",
         facts: ["Also asks to allow Bash: run any test command", "Also asks to allow Bash: install packages"],
       },
     )
   })
 
-  it("a question and a plan are answered with the call's own input", () => {
+  it("a question is a form with a field for each, answered with the call's own input, or declined", () => {
     const input = {
       questions: [
         {
@@ -125,47 +187,78 @@ describe("Claude's requests", () => {
           options: [{ label: "React", description: "Components" }, { label: "Vue" }],
           multiSelect: true,
         },
+        { question: "Which name?", options: [{ label: "App" }] },
       ],
     }
 
-    const question = claudeAsks("AskUserQuestion", input)
-    assert.deepStrictEqual(question?.asked, {
-      type: "question",
-      questions: [
+    const { form, answer, cancelled } = formOf(claudeAsks("AskUserQuestion", input))
+    assert.deepStrictEqual(form, {
+      title: "Questions",
+      metadata: { kind: "question" },
+      facts: [],
+      fields: [
         {
-          question: "Which framework?",
-          header: "Framework",
-          options: [{ label: "React", description: "Components" }, { label: "Vue" }],
-          multiple: true,
+          key: "q0",
+          type: "multiselect",
+          title: "Framework",
+          description: "Which framework?",
+          options: [
+            { value: "React", label: "React", description: "Components" },
+            { value: "Vue", label: "Vue" },
+          ],
+          custom: true,
+        },
+        {
+          key: "q1",
+          type: "string",
+          description: "Which name?",
+          options: [{ value: "App", label: "App" }],
+          custom: true,
         },
       ],
     })
     assert.deepStrictEqual(
-      question?.answer({ type: "choices", choices: [["React", "Vue"]] }),
-      decided({ behavior: "allow", updatedInput: { ...input, answers: { "Which framework?": "React, Vue" } } }),
+      answer({ q0: ["React", "Vue"], q1: "Shop" }),
+      decided({
+        behavior: "allow",
+        updatedInput: { ...input, answers: { "Which framework?": "React, Vue", "Which name?": "Shop" } },
+      }),
     )
+    assert.deepStrictEqual(cancelled("Ask later"), decided({ behavior: "deny", message: "Ask later" }))
+    assert.deepStrictEqual(cancelled(undefined), decided({ behavior: "deny", interrupt: true }))
   })
 
   it("a plan has three yeses, each with the mode Claude goes on in, and a no with the person's words", () => {
-    const plan = claudeAsks("ExitPlanMode", { plan: "## Steps" })
-    assert.deepInclude(plan?.asked, {
-      type: "plan",
-      plan: "## Steps",
-      options: [
-        { optionId: "allow_auto", label: "Yes, and go on in Auto", effect: "allow_always" },
-        { optionId: "allow_edits", label: "Yes, and accept edits", effect: "allow_always" },
-        { optionId: "allow", label: "Yes, and ask before each edit", effect: "allow" },
-        { optionId: "deny", label: "No", effect: "deny" },
+    const { form, answer, cancelled } = formOf(claudeAsks("ExitPlanMode", { plan: "## Steps" }))
+    assert.deepStrictEqual(form, {
+      title: "Plan",
+      description: "## Steps",
+      metadata: { kind: "plan" },
+      facts: [],
+      fields: [
+        {
+          key: "choice",
+          type: "string",
+          required: true,
+          default: "allow",
+          options: [
+            { value: "allow_auto", label: "Yes, and go on in Auto" },
+            { value: "allow_edits", label: "Yes, and accept edits" },
+            { value: "allow", label: "Yes, and ask before each edit" },
+            { value: "deny", label: "No" },
+          ],
+        },
+        { key: "message", type: "string", when: [{ key: "choice", op: "eq", value: "deny" }] },
       ],
     })
 
-    for (const [optionId, mode] of [
+    for (const [choice, mode] of [
       ["allow_auto", "auto"],
       ["allow_edits", "acceptEdits"],
       ["allow", "default"],
     ] as const)
       assert.deepStrictEqual(
-        plan?.answer({ type: "option", optionId }),
+        answer({ choice }),
         decided({
           behavior: "allow",
           updatedInput: { plan: "## Steps" },
@@ -173,17 +266,18 @@ describe("Claude's requests", () => {
         }),
       )
 
-    assert.deepStrictEqual(
-      plan?.answer({ type: "option", optionId: "deny", text: "Shorter" }),
-      decided({ behavior: "deny", message: "Shorter" }),
-    )
+    const shorter = decided({ behavior: "deny", message: "Shorter" })
+    assert.deepStrictEqual(answer({ choice: "deny", message: "Shorter" }), shorter)
+    assert.deepStrictEqual(cancelled("Shorter"), shorter)
   })
 
   it("a request of one of Claude's own agents says which one asks", () => {
-    const asks = claudeAsks("Bash", { command: "ls" }, { type: "asked", agent_id: "a1", agent_type: "Explore" })
-    assert.strictEqual(asks?.subagent, "Explore")
-    assert.strictEqual(asks?.asked.type, "permission")
-    assert.deepStrictEqual(asks?.answer({ type: "option", optionId: "deny" }), decided({ behavior: "deny" }))
+    const { permission, answer } = permissionOf(
+      claudeAsks("Bash", { command: "ls" }, { type: "asked", agent_id: "a1", agent_type: "Explore" }),
+    )
+
+    assert.strictEqual(permission.subagent, "Explore")
+    assert.deepStrictEqual(answer({ decision: "reject" }), decided({ behavior: "deny" }))
   })
 
   it("the command hook never waits for one of Claude's own agents, since Claude shows no dialog until it ends", () => {
@@ -217,81 +311,70 @@ describe("Claude's requests", () => {
 })
 
 describe("OpenCode's requests", () => {
-  it("a form with several questions is answered by its fields' values; one that takes only its options says so", () => {
-    const asks = opencodeRequest({
-      id: "frm_1",
-      title: "Questions",
-      fields: [
-        {
-          key: "q0",
-          type: "string",
-          title: "Color",
-          description: "Which color?",
-          options: [{ value: "red", label: "Red", description: "Warm" }],
-          custom: true,
-        },
-        { key: "q1", type: "multiselect", title: "Size", options: [{ value: "s", label: "Small" }] },
-        { key: "q2", type: "string" },
-      ],
-    })?.asks
+  it("a form keeps its fields, and OpenCode gets the answer to them or that it was declined", () => {
+    const fields = [
+      {
+        key: "q0",
+        type: "string",
+        title: "Color",
+        description: "Which color?",
+        options: [{ value: "red", label: "Red", description: "Warm" }],
+        custom: true,
+      },
+      { key: "q1", type: "multiselect", title: "Size", options: [{ value: "s", label: "Small" }] },
+      { key: "q2", type: "string", when: [{ key: "q0", op: "eq", value: "red" }] },
+    ] as const satisfies ReadonlyArray<Form.Field>
 
-    assert.deepStrictEqual(asks?.asked, {
-      type: "question",
-      questions: [
-        {
-          question: "Which color?",
-          header: "Color",
-          options: [{ label: "Red", description: "Warm" }],
-          multiple: false,
-        },
-        { question: "Size", header: "Size", options: [{ label: "Small" }], multiple: true, ownWords: false },
-        { question: "Questions", header: "Questions", options: [], multiple: false },
-      ],
-    })
-    assert.deepStrictEqual(asks?.answer({ type: "choices", choices: [["Red"], ["Small"], ["a word"]] }), {
-      q0: "red",
-      q1: ["s"],
-      q2: "a word",
-    })
-    assert.deepStrictEqual(asks?.answer({ type: "choices", choices: [["Teal"], [], []] }), { q0: "Teal" })
+    const request = opencodeRequest({ id: "frm_1", title: "Questions", fields })
+    const { form, answer, cancelled } = formOf(request)
+    assert.strictEqual(request?.call, "frm_1")
+    assert.deepStrictEqual(form, { title: "Questions", metadata: { kind: "question" }, facts: [], fields })
+    assert.deepStrictEqual(answer({ q0: "Teal", q1: ["s"] }), { answer: { q0: "Teal", q1: ["s"] } })
+    assert.deepStrictEqual(cancelled("Ask later"), { cancelled: { message: "Ask later" } })
+    assert.deepStrictEqual(cancelled(undefined), { cancelled: {} })
   })
 
-  it("a subagent's form names it; a page to open or a field that depends on another stays in the terminal", () => {
-    const form = (field: Schema.JsonObject) =>
+  it("a subagent's form names it; a page to open stays in the terminal", () => {
+    const asked = (field: Schema.JsonObject) =>
       opencodeRequest({ id: "frm_1", title: "Web Search", subagent: "explore", fields: [field] })
 
-    assert.strictEqual(form({ key: "a", type: "string" })?.asks?.subagent, "explore")
-    assert.isUndefined(form({ key: "a", type: "external", url: "https://example.com" }))
-    assert.isUndefined(form({ key: "a", type: "string", when: [{ key: "b", op: "eq", value: "x" }] }))
+    assert.strictEqual(formOf(asked({ key: "a", type: "string" })).form.metadata.subagent, "explore")
+    assert.isUndefined(asked({ key: "a", type: "external", url: "https://example.com" }))
   })
 })
 
 describe("Pi's requests", () => {
-  it("a choice, a yes or no and an input of an extension", () => {
-    const asked = (dialog: Schema.JsonObject) => {
-      const request = piRequest(dialog)?.asks?.asked
+  it("a choice, a yes or no and an input of an extension, answered or dismissed", () => {
+    const fieldOf = (dialog: Schema.JsonObject) => formOf(piRequest(dialog)).form.fields[0]
 
-      return request?.type === "question" ? request.questions : undefined
-    }
+    assert.deepStrictEqual(fieldOf({ title: "Which color?", options: ["Red", "Blue"] }), {
+      key: "q0",
+      type: "string",
+      description: "Which color?",
+      options: [
+        { value: "Red", label: "Red" },
+        { value: "Blue", label: "Blue" },
+      ],
+    })
+    assert.deepStrictEqual(fieldOf({ title: "Delete?", message: "The file goes.", options: ["Yes", "No"] }), {
+      key: "q0",
+      type: "string",
+      title: "Delete?",
+      description: "The file goes.",
+      options: [
+        { value: "Yes", label: "Yes" },
+        { value: "No", label: "No" },
+      ],
+    })
+    assert.deepStrictEqual(fieldOf({ title: "Which name?", options: [] }), {
+      key: "q0",
+      type: "string",
+      description: "Which name?",
+    })
 
-    assert.deepStrictEqual(asked({ title: "Which color?", options: ["Red", "Blue"] }), [
-      { question: "Which color?", options: [{ label: "Red" }, { label: "Blue" }], multiple: false, ownWords: false },
-    ])
-    assert.deepStrictEqual(asked({ title: "Delete?", message: "The file goes.", options: ["Yes", "No"] }), [
-      {
-        question: "The file goes.",
-        header: "Delete?",
-        options: [{ label: "Yes" }, { label: "No" }],
-        multiple: false,
-        ownWords: false,
-      },
-    ])
-    assert.deepStrictEqual(asked({ title: "Which name?", options: [] }), [
-      { question: "Which name?", options: [], multiple: false },
-    ])
-
-    const answer = piRequest({ title: "Which name?", options: [] })?.asks?.answer
-    assert.deepStrictEqual(answer?.({ type: "choices", choices: [["Ada"]] }), { chosen: "Ada" })
-    assert.deepStrictEqual(answer?.({ type: "choices", choices: [[]] }), { chosen: null })
+    const { answer, cancelled } = formOf(piRequest({ title: "Which name?", options: [] }))
+    assert.deepStrictEqual(answer({ q0: "Ada" }), { chosen: "Ada" })
+    assert.deepStrictEqual(answer({}), { chosen: null })
+    assert.deepStrictEqual(cancelled(undefined), { chosen: null })
   })
 })

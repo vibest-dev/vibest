@@ -5,6 +5,7 @@ import { AgentGroup, type AgentEndpoint } from "./groups/agent.ts"
 import { AttentionGroup, type AttentionEndpoint } from "./groups/attention.ts"
 import { AutomationGroup, type AutomationEndpoint } from "./groups/automation.ts"
 import { CodeModeGroup, type CodeModeEndpoint } from "./groups/codemode.ts"
+import { CommandGroup, type CommandEndpoint } from "./groups/command.ts"
 import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts"
 import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
 import { DeviceGroup, type DeviceEndpoint } from "./groups/device.ts"
@@ -45,6 +46,7 @@ const api = HttpApi.make("server")
   .add(PluginGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(McpGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(CodeModeGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(CommandGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(WorkflowGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IntegrationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -82,6 +84,7 @@ export type DefinedEndpoint =
   | AttentionEndpoint
   | AutomationEndpoint
   | CodeModeEndpoint
+  | CommandEndpoint
   | CredentialEndpoint
   | DebugEndpoint
   | DeviceEndpoint

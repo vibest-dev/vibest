@@ -2,8 +2,8 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { countsOf, type FileCounts, type Hunk, replacing } from "./patch.ts"
-import { openLines, readOnce } from "./transcript-file.ts"
+import { countsOf, type Hunk, replacing } from "./patch.ts"
+import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
@@ -25,7 +25,15 @@ const Step = Schema.Struct({
 
 const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
 
-const stepIn = readOnce((text) => ({ step: Option.getOrUndefined(decodeStep(text)) }))
+const RESULTS = new Set(["GENERIC", "SYSTEM_MESSAGE"])
+
+export const agyLine = ({ ref, text }: T.Line, isWhole: boolean) => {
+  const step = Option.getOrUndefined(decodeStep(text))
+
+  if (isWhole || step === undefined || !RESULTS.has(step.type)) return { ref, step }
+
+  return { ref, step: { ...step, content: edgesOf(step.content ?? "") } }
+}
 
 const KINDS = {
   run_command: "command",
@@ -88,8 +96,14 @@ const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => 
   return undefined
 }
 
-const agyEdits = (step: Done): ReadonlyArray<FileCounts> => {
+const WRITES = new Set(["write_file", "write_to_file"])
+
+const isNew = (input: Schema.Json) => Predicate.isObject(input) && "Overwrite" in input && input.Overwrite === false
+
+const agyEdits = (step: Done): ReadonlyArray<T.FileCounts> => {
   const path = T.pathIn(step.input)
+
+  if (path !== undefined && WRITES.has(step.toolName) && !isNew(step.input)) return [{ path }]
   const hunks = hunksIn(step)
 
   return path === undefined || hunks === undefined ? [] : [{ path, ...countsOf(hunks) }]
@@ -117,16 +131,16 @@ const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
 const FINISHED =
   /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
-const SECOND = 1000
+const endOfSecond = (at = "") => Date.parse(at) + 999
 
-export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
+export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, isFull = false) => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
   const background = new Map<number, string>()
   let latest: number | undefined
 
-  const timeOf = ({ type, created_at }: typeof Step.Type) => {
-    const time = Date.parse(created_at ?? "") + (type === "USER_INPUT" ? SECOND - 1 : 0)
+  const timeOf = ({ created_at }: typeof Step.Type) => {
+    const time = endOfSecond(created_at)
 
     if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time)
 
@@ -134,8 +148,7 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
   }
 
   for (const line of lines) {
-    if (line.text.trim() === "") continue
-    const { step } = stepIn(line)
+    const { step } = line
 
     if (step === undefined) {
       transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
@@ -193,7 +206,7 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
 
         if (toolCallId === undefined) break
         background.delete(Number(task))
-        transcript.resolve(toolCallId, { at: ended, output: () => content, exitCode: Number(exit ?? 0) })
+        transcript.resolve(toolCallId, { at: endOfSecond(ended), output: () => content, exitCode: Number(exit ?? 0) })
         break
       }
 
@@ -233,12 +246,12 @@ export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =
       Effect.map((isFull) => `${logs}/${isFull ? FULL : "transcript.jsonl"}`),
     )
   },
-  open: (file, conversation, at) =>
-    openLines(fs, (lines) => {
+  version: sizeOf(fs),
+  open: (file, ...at) =>
+    openLines(fs, agyLine, (lines) => {
       const { messages, background } = agyTranscript(lines, file.endsWith(FULL))
-      const waits = background.some((id) => Number.parseInt(id.slice(conversation.length + 1), 10) <= (at ?? 0))
 
-      return Effect.map(Effect.forEach(messages, withPictures(fs)), (shown) => ({ messages: shown, waits }))
-    })(file, conversation, at),
+      return Effect.map(Effect.forEach(messages, withPictures(fs)), (shown) => ({ messages: shown, background }))
+    })(file, ...at),
   attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
 })

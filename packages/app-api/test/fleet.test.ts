@@ -42,7 +42,7 @@ describe("fleet", () => {
     const fleet = await open()
     const heard: EventStream.Item[] = []
 
-    fleet.hear((item) => heard.push(item))
+    fleet.events.on((item) => heard.push(item))
 
     const [ask] = await fleet.api.attention(DEMO_SERVER)
 

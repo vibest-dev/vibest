@@ -17,7 +17,7 @@ const root = document.getElementById("app")
 
 applyStoredTheme()
 
-live.hear(invalidateFor(queryClient))
+live.events.on(invalidateFor(queryClient))
 
 void live.start()
 

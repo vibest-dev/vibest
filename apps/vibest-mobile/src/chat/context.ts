@@ -14,6 +14,7 @@ export interface Shown {
 export interface ChatPlace {
   readonly environmentId: string
   readonly sessionId: string
+  readonly directory: string
   readonly open: ReadonlySet<Row["key"]>
   readonly toggle: (key: Row["key"]) => void
   readonly show: (shown: Shown) => void
@@ -31,6 +32,8 @@ export const useChatPlace = (): ChatPlace => {
 
   return place
 }
+
+export const useDirectory = (): string | undefined => useContext(PlaceContext)?.directory
 
 export const useOpenAgent = () => {
   const router = useRouter()

@@ -1,3 +1,4 @@
+import { pictureIn } from "@vibest/app-api/pictures"
 import MarkdownIt from "markdown-it"
 import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
 import { type ColorValue, Linking, PixelRatio, StyleSheet, Text, type TextStyle, View } from "react-native"
@@ -6,9 +7,15 @@ import { Icon, ICONS } from "../icon.tsx"
 import { space, type Theme, type, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { CodeBlock } from "./code.tsx"
+import { useDirectory } from "./context.ts"
+import { NamedPicture } from "./picture.tsx"
 import { Sideways } from "./sideways.tsx"
 
-const parser = new MarkdownIt({ html: false, linkify: true }).disable("image")
+const parser = new MarkdownIt({ html: false, linkify: true })
+
+const isValid = parser.validateLink
+
+parser.validateLink = (address) => address.startsWith("file://") || isValid(address)
 
 type Token = ReturnType<typeof parser.parse>[number]
 
@@ -38,8 +45,16 @@ const treeOf = (tokens: readonly Token[]): readonly Node[] => {
   return root
 }
 
+const WEB = /^(?:https?:|mailto:)/i
+
 const openLink = (href: string) => {
-  if (/^(?:https?:|mailto:)/i.test(href)) void Linking.openURL(href).catch(() => undefined)
+  if (WEB.test(href)) void Linking.openURL(href).catch(() => undefined)
+}
+
+const pictureOf = ({ token }: Node) => {
+  const address = String(token.attrGet("src") ?? "")
+
+  return { address, name: token.content || address.slice(address.lastIndexOf("/") + 1) }
 }
 
 const inlineOf = (nodes: readonly Node[], theme: Theme): ReactNode =>
@@ -85,10 +100,57 @@ const inlineOf = (nodes: readonly Node[], theme: Theme): ReactNode =>
         )
       }
 
+      case "image": {
+        const { address, name } = pictureOf(nodes[n]!)
+
+        return WEB.test(address) ? (
+          <Text accessibilityRole="link" key={n} onPress={() => openLink(address)} style={styles.link}>
+            {name}
+          </Text>
+        ) : (
+          name
+        )
+      }
+
       default:
         return token.nesting === 1 ? <Fragment key={n}>{inlineOf(children, theme)}</Fragment> : text
     }
   })
+
+type Piece =
+  | { readonly type: "words"; readonly nodes: Node[] }
+  | { readonly type: "picture"; readonly path: string; readonly name: string }
+
+const piecesOf = (nodes: readonly Node[], directory: string | undefined): readonly Piece[] => {
+  const pieces: Piece[] = []
+
+  for (const node of nodes) {
+    const last = pieces.at(-1)
+    const { address, name } = pictureOf(node)
+    const path = node.token.type === "image" && directory !== undefined ? pictureIn(directory, address) : null
+
+    if (path !== null) pieces.push({ type: "picture", path, name })
+    else if (last?.type === "words") last.nodes.push(node)
+    else if (node.token.type !== "softbreak") pieces.push({ type: "words", nodes: [node] })
+  }
+
+  return pieces
+}
+
+function Paragraph({ nodes, color }: { nodes: readonly Node[]; color: ColorValue }) {
+  const theme = useTheme()
+  const directory = useDirectory()
+
+  return piecesOf(nodes, directory).map((piece, n) =>
+    piece.type === "picture" ? (
+      <NamedPicture key={n} name={piece.name} path={piece.path} />
+    ) : (
+      <Txt color={color} key={n} selectable>
+        {inlineOf(piece.nodes, theme)}
+      </Txt>
+    ),
+  )
+}
 
 const HEADINGS = new Map<string, "title3" | "headline">([
   ["h1", "title3"],
@@ -228,11 +290,7 @@ function Block({ node, color }: { node: Node; color: ColorValue }) {
 
   switch (token.type) {
     case "paragraph_open":
-      return (
-        <Txt color={color} selectable>
-          {inlineOf(children[0]?.children ?? [], theme)}
-        </Txt>
-      )
+      return <Paragraph color={color} nodes={children[0]?.children ?? []} />
     case "heading_open":
       return (
         <Txt

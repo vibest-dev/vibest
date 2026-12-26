@@ -10,7 +10,7 @@ import {
   withInventory,
 } from "@vibest/state/watch-state"
 
-import type { Api } from "./api.ts"
+import type { Api, Heard } from "./api.ts"
 import type { Failure, Problem } from "./connection-problem.ts"
 import { listeners } from "./listeners.ts"
 
@@ -34,12 +34,35 @@ const failureOf = async (stream: Promise<void>): Promise<Failure> => {
   }
 }
 
+interface Hearing {
+  readonly api: Api
+  readonly retryMs: number
+  readonly abort: AbortController
+}
+
+export const hearOf =
+  (live: Hearing) =>
+  (session: Heard, hearer: (item: EventStream.Item) => void): (() => void) => {
+    const heard = new AbortController()
+
+    const listen = async () => {
+      while (!heard.signal.aborted && !live.abort.signal.aborted) {
+        await live.api.follow(hearer, heard.signal, session).catch(nothing)
+        await wait(live.retryMs)
+      }
+    }
+
+    void listen()
+
+    return () => heard.abort()
+  }
+
 export class LiveStore {
   state: WatchedState = emptyState(CONNECTING)
   readonly changes = listeners()
   readonly events = listeners<[EventStream.Item]>()
   readonly subscribe = this.changes.on
-  readonly hear = this.events.on
+  readonly hear = hearOf(this)
   readonly abort = new AbortController()
   order = new ListOrder()
   pending: EventStream.Item[] | null = null

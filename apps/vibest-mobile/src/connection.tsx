@@ -35,7 +35,7 @@ const openFleet = (computers: readonly Computer[], queryClient: QueryClient): Fl
   const known = new Set<unknown>(fleet.getSnapshot().environments.map(({ environmentId }) => environmentId))
 
   queryClient.removeQueries({ predicate: ({ queryKey }) => !known.has(queryKey[1]) })
-  fleet.hear(invalidateFor(queryClient))
+  fleet.events.on(invalidateFor(queryClient))
 
   return fleet
 }

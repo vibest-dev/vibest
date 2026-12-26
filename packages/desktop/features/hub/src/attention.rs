@@ -21,9 +21,7 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
-use vibest_state::model::{
-    AgentStatus, HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time, shown_status,
-};
+use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, pill, status_pill};
@@ -501,9 +499,9 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             k,
         ));
     let more = more.map(|more| written(format!("attention-asked-{id}"), &more, &reading_look(k)));
-    let words = match shown_status(session) {
-        AgentStatus::Blocked => "Answer in the session.",
-        _ => "Go on in the session.",
+    let words = match focus::is_asking(session) {
+        true => "Answer in the session.",
+        false => "Go on in the session.",
     };
     let words = text(words).font(BODY).color(p.muted).wrap().w_full();
     let words = words.px(CONTROL_INSET_X).py(CONTROL_INSET_X);

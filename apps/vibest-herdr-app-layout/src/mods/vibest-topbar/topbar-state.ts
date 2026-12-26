@@ -10,6 +10,7 @@ import {
   environmentDown,
   environmentPlace,
   type SessionRef,
+  shownStatus,
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
@@ -108,7 +109,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         sessionId: entry.sessionId,
         title: live?.session.title || entry.title || entry.sessionId,
         harness: live ? harnessVisual(live.session.harness, []) : null,
-        status: live?.status ?? "idle",
+        status: live ? shownStatus(live) : "idle",
         active,
         closable: isClosableEntry(entry),
         down,

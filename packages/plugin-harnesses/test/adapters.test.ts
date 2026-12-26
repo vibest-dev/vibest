@@ -575,7 +575,15 @@ describe("harness output", () => {
       data: {
         models: [
           { provider: "xai", id: "grok-4.3", name: "Grok 4.3", contextWindow: 1000000, maxTokens: 30000, cost: {} },
-          { provider: "zai", id: "glm-5.3", name: "GLM 5.3", contextWindow: 272000, maxTokens: 16384 },
+          {
+            provider: "zai",
+            id: "glm-5.3",
+            name: "GLM 5.3",
+            contextWindow: 272000,
+            maxTokens: 16384,
+            reasoning: true,
+            thinkingLevelMap: { minimal: null, xhigh: "max" },
+          },
         ],
       },
     })
@@ -602,6 +610,7 @@ describe("harness output", () => {
         name: "GLM 5.3",
         description: "272000 context, 16384 max output tokens",
         default: true,
+        efforts: ["off", "low", "medium", "high", "xhigh"],
       },
     ])
     assert.isUndefined(piModels([piList]))
@@ -619,6 +628,31 @@ describe("harness output", () => {
     assert.deepStrictEqual(grokModels(grokList), [
       { model: "grok-4.7-build-fast", default: true },
       { model: "grok-4.7-build", default: false },
+    ])
+
+    const marked = [
+      "You are logged in with cursor.com.",
+      "",
+      "Default model: default",
+      "",
+      "Available models:",
+      "  * default (default)",
+      "  - grok-4.7",
+      "  - grok-4.6",
+      "  - composer-2.5",
+      "  - claude-opus-5-6",
+    ]
+
+    assert.deepStrictEqual(grokModels(marked), [
+      { model: "default", default: true },
+      { model: "grok-4.7", default: false },
+      { model: "grok-4.6", default: false },
+      { model: "composer-2.5", default: false },
+      { model: "claude-opus-5-6", default: false },
+    ])
+
+    assert.deepStrictEqual(grokModels(["Available models:", "  * grok-4.7 (default)"]), [
+      { model: "grok-4.7", default: true },
     ])
     assert.isUndefined(grokModels(["Error: Not signed in"]))
   })

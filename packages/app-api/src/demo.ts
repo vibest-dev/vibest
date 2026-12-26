@@ -1,14 +1,13 @@
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
-import { type AgentStatus, type HarnessInfo, NoRuntime, type Session } from "@vibest/schema/session"
-import type { Transcript } from "@vibest/schema/transcript"
+import { type AgentStatus, NoRuntime, type Session } from "@vibest/schema/session"
 import { applyLists, emptyState } from "@vibest/state/watch-state"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
-import { type AppServices, clientLayer, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
-import { demoChat, GivenFiles } from "./demo-chat.ts"
+import { type AppServices, clientLayer, type Heard, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
+import { type Answered, demoChat, type DemoEvent, GivenFiles } from "./demo-chat.ts"
 import {
   DEMO,
   DEMO_ASLEEP,
@@ -17,7 +16,6 @@ import {
   DEMO_MACHINE,
   DEMO_PLACES,
   DEMO_ROLES,
-  type DemoAsk,
   demoAsks,
   demoAskUi,
   demoAutomations,
@@ -27,7 +25,7 @@ import {
   demoProjects,
   SHOP,
 } from "./demo-data.ts"
-import { chatOf, storyOf, tellStories } from "./demo-stories.ts"
+import { storyOf, tellStories } from "./demo-stories.ts"
 import { demoId, demoSession, type Part, type Story, storyteller } from "./demo-story.ts"
 import { demoWork } from "./demo-work.ts"
 import type { FleetLink, LastSeen } from "./fleet.ts"
@@ -58,15 +56,13 @@ type Body = typeof Body.Type
 
 const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 
-type DemoEvent =
-  | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
-  | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
-  | { readonly type: "attention.updated"; readonly data: { readonly attention: DemoAsk } }
-  | { readonly type: "harness.updated"; readonly data: { readonly harness: typeof HarnessInfo.Encoded } }
-  | {
-      readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
-      readonly data: { readonly sessionId: string }
-    }
+const WRITES = /^session\.(text|reasoning)\./
+
+const reaches = (item: EventStream.Item, session: Heard | undefined): boolean =>
+  session === undefined
+    ? !WRITES.test(item.type)
+    : EventStream.sessionOf(item) === session.sessionId &&
+      (session.everything === true || item.type === "session.message.updated")
 
 const NO_RUNTIME = Schema.encodeSync(NoRuntime)(new NoRuntime({ message: "no terminal runtime was chosen" }))
 
@@ -94,15 +90,24 @@ export const makeDemo = () => {
   const infosOn = (environmentId: string) =>
     stories.flatMap(({ info }) => (info.environmentId === environmentId ? [{ ...info }] : []))
 
-  const subscribers = new Map<Queue.Queue<EventStream.Item>, string>()
+  const subscribers = new Map<
+    Queue.Queue<EventStream.Item>,
+    { readonly computerId: string; readonly session: Heard | undefined }
+  >()
+
   let eventCount = 1
 
-  const push = (environmentId: string, event: DemoEvent) => {
+  const itemOf = (environmentId: string, event: DemoEvent) => {
     eventCount += 1
 
-    const item = decodeEvent({ eventId: demoId("evt", eventCount), createdAt: Date.now(), environmentId, ...event })
+    return decodeEvent({ eventId: demoId("evt", eventCount), createdAt: Date.now(), environmentId, ...event })
+  }
 
-    for (const [queue, listening] of subscribers) if (listening === environmentId) Queue.offerUnsafe(queue, item)
+  const push = (environmentId: string, event: DemoEvent) => {
+    const item = itemOf(environmentId, event)
+
+    for (const [queue, { computerId, session }] of subscribers)
+      if (computerId === environmentId && reaches(item, session)) Queue.offerUnsafe(queue, item)
   }
 
   const machineOf = (sessionId: string): string => infoOf(sessionId)?.environmentId ?? DEMO_MACHINE
@@ -145,10 +150,10 @@ export const makeDemo = () => {
     statusOf: (sessionId) => statuses.get(sessionId) ?? "idle",
     setStatus,
     setNeeds,
-    changed: (type, sessionId) => push(machineOf(sessionId), { type, data: { sessionId } }),
+    push: (sessionId, event) => push(machineOf(sessionId), event),
   })
 
-  const launch = (projectId: string | undefined, body: Body): readonly [number, object] => {
+  const launch = (projectId: string | undefined, body: Body): Answered => {
     const place = DEMO_PLACES.find((each) => each.projectId === projectId)
 
     if (place === undefined) return [404, { message: "no such project" }]
@@ -158,16 +163,19 @@ export const makeDemo = () => {
     const sessionId = demoId("ses", 100 + stories.length)
     const prompt = body.prompt ?? ""
 
-    const started = demoSession(sessionId, place, body.title ?? firstWords(prompt), {
-      harness: body.harness ?? "claude",
-      agent: body.agent ?? "general",
-    })
+    const story = storyOf(
+      demoSession(sessionId, place, body.title ?? firstWords(prompt), {
+        harness: body.harness ?? "claude",
+        agent: body.agent ?? "general",
+        ...(body.model !== undefined && { provider: body.provider ?? null, model: body.model }),
+      }),
+      "idle",
+      { usage: null },
+    )
 
-    const usual = chatOf(started.harness, 0)
+    const started = story.info
 
-    const model = body.model === undefined ? usual.model : { provider: body.provider ?? null, model: body.model }
-
-    stories.push(storyOf(started, "idle", { chat: { ...usual, model } }))
+    stories.push(story)
     statuses.set(sessionId, "idle")
     push(place.environmentId, { type: "session.updated", data: { session: { ...started } } })
 
@@ -194,7 +202,7 @@ export const makeDemo = () => {
     environmentId: string,
     projectId: string | undefined,
     body: Body,
-  ): readonly [number, object] => {
+  ): Answered => {
     const [, , resource, key, action] = path.split("/")
 
     switch (`${method} ${resource}${key === undefined ? "" : "/:id"}${action === undefined ? "" : `/${action}`}`) {
@@ -298,7 +306,7 @@ export const makeDemo = () => {
     }
   }
 
-  const uiOf = (path: string): readonly [number, object] | null => {
+  const uiOf = (path: string): Answered | null => {
     const [, attentionId] = /^\/api\/experimental\/attention\/([^/]+)\/ui$/.exec(path) ?? []
 
     return attentionId === undefined ? null : [200, { type: "a2ui", messages: demoAskUi(attentionId) }]
@@ -319,29 +327,26 @@ export const makeDemo = () => {
             chat.route(request.method, url.pathname, query, body) ??
             route(request.method, url.pathname, environmentId, request.headers[PROJECT_HEADER], decodeBody(body)))
 
-        return HttpClientResponse.fromWeb(
-          request,
-          status === 204
-            ? new Response(null, { status })
-            : new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } }),
-        )
+        if (status === 204) return HttpClientResponse.fromWeb(request, new Response(null, { status }))
+
+        const [content, type] =
+          json instanceof Uint8Array
+            ? [new Uint8Array(json), "application/octet-stream"]
+            : [JSON.stringify(json), "application/json"]
+
+        return HttpClientResponse.fromWeb(request, new Response(content, { status, headers: { "content-type": type } }))
       }),
     )
 
-  const eventsOf = (computerId: string) =>
+  const eventsOf = (computerId: string, session: Heard | undefined) =>
     Stream.unwrap(
       Effect.map(Queue.unbounded<EventStream.Item>(), (queue) => {
-        subscribers.set(queue, computerId)
-        Queue.offerUnsafe(
-          queue,
-          decodeEvent({
-            eventId: demoId("evt", 1),
-            createdAt: now,
-            environmentId: computerId,
-            type: "server.connected",
-            data: { stream: "demo" },
-          }),
-        )
+        const written = session?.everything ? chat.written(session.sessionId) : []
+
+        subscribers.set(queue, { computerId, session })
+
+        for (const event of [{ type: "server.connected" as const, data: { stream: "demo" } }, ...written])
+          Queue.offerUnsafe(queue, itemOf(computerId, event))
 
         return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(() => subscribers.delete(queue))))
       }),
@@ -359,15 +364,8 @@ export const makeDemo = () => {
           ]),
         ),
         Layer.succeed(LiveEvents, {
-          subscribe: DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("timed out")) : eventsOf(computerId),
-          writing: (sessionId) =>
-            Stream.unwrap(
-              Effect.map(Queue.unbounded<Transcript.Live>(), (queue) => {
-                const stop = chat.watch(sessionId, (live) => Queue.offerUnsafe(queue, live))
-
-                return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(stop)))
-              }),
-            ),
+          subscribe: (session) =>
+            DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("timed out")) : eventsOf(computerId, session),
         }),
       )
 

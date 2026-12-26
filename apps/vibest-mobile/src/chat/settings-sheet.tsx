@@ -31,13 +31,13 @@ export function Choices({
     folded ? option.current : wanted.every((word) => option.label.toLowerCase().includes(word)),
   )
 
-  const choose = ({ current, control }: Setting["options"][number]) => {
+  const choose = ({ current, model }: Setting["options"][number]) => {
     tap()
     Keyboard.dismiss()
     setQuery("")
     setAll(false)
 
-    if (!current) onChoose(control)
+    if (!current) onChoose(model)
   }
 
   return (

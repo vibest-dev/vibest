@@ -1,7 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import type { Request } from "@vibest/schema/request"
+import type { Permission } from "@vibest/schema/permission"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, type Schema } from "effect"
@@ -15,7 +15,7 @@ import { inboxRows } from "./delivery.ts"
 
 type Reply =
   | string
-  | ReadonlyArray<string>
+  | { thinking: ReadonlyArray<string>; text: ReadonlyArray<string> }
   | ReadableStream<Uint8Array>
   | { tool: string; input: Schema.JsonObject }
   | { error: string }
@@ -35,20 +35,30 @@ const fakeModel = () => {
         { status: 401 },
       )
     const call = Predicate.hasProperty(reply, "tool") ? reply : undefined
-    const texts: ReadonlyArray<string> = Predicate.isString(reply) ? [reply] : Array.isArray(reply) ? reply : []
+    const thinking = Predicate.hasProperty(reply, "thinking") ? reply.thinking : []
+    const texts = Predicate.isString(reply) ? [reply] : Predicate.hasProperty(reply, "text") ? reply.text : []
 
     const streamed = (frames: ReadonlyArray<string>) =>
       new Response(texts.length > 1 ? paced(frames) : frames.join(""), { headers: sseHeaders })
 
-    const block =
+    const blocks: ReadonlyArray<{ block: object; deltas: ReadonlyArray<object> }> =
       call === undefined
-        ? { type: "text", text: "" }
-        : { type: "tool_use", id: "toolu_status_" + ++sequence, name: call.tool, input: {} }
-
-    const deltas =
-      call === undefined
-        ? texts.map((text) => ({ type: "text_delta", text }))
-        : [{ type: "input_json_delta", partial_json: JSON.stringify(call.input) }]
+        ? [
+            {
+              block: { type: "thinking", thinking: "", signature: "" },
+              deltas: [
+                ...thinking.map((thought) => ({ type: "thinking_delta", thinking: thought })),
+                { type: "signature_delta", signature: "c2lnbmVk" },
+              ],
+            },
+            { block: { type: "text", text: "" }, deltas: texts.map((text) => ({ type: "text_delta", text })) },
+          ].slice(thinking.length === 0 ? 1 : 0)
+        : [
+            {
+              block: { type: "tool_use", id: "toolu_status_" + ++sequence, name: call.tool, input: {} },
+              deltas: [{ type: "input_json_delta", partial_json: JSON.stringify(call.input) }],
+            },
+          ]
 
     if (openAI) {
       const chunk = (delta: Schema.JsonObject, finish: string | null = null) =>
@@ -63,9 +73,12 @@ const fakeModel = () => {
         }) +
         "\n\n"
 
-      const deltas =
+      const deltas: ReadonlyArray<Schema.JsonObject> =
         call === undefined
-          ? texts.map((content) => ({ role: "assistant", content }))
+          ? [
+              ...thinking.map((thought) => ({ role: "assistant", reasoning_content: thought })),
+              ...texts.map((content) => ({ role: "assistant", content })),
+            ]
           : [
               {
                 role: "assistant",
@@ -98,9 +111,11 @@ const fakeModel = () => {
 
     const events = [
       ["message_start", { message }],
-      ["content_block_start", { index: 0, content_block: block }],
-      ...deltas.map((delta) => ["content_block_delta", { index: 0, delta }] as const),
-      ["content_block_stop", { index: 0 }],
+      ...blocks.flatMap(({ block, deltas }, index) => [
+        ["content_block_start", { index, content_block: block }] as const,
+        ...deltas.map((delta) => ["content_block_delta", { index, delta }] as const),
+        ["content_block_stop", { index }] as const,
+      ]),
       [
         "message_delta",
         {
@@ -494,15 +509,15 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S96",
     title:
-      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list",
+      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list; the request to write a file again shows which lines change",
     run: (w, evidence) =>
       statusCore(w, evidence, "S96", "claude", async ({ env, model, hc, terminal, worker }) => {
         const claude = await worker("claude")
 
         const open = async () =>
           (
-            await w.json<{ data: ReadonlyArray<Request.Info> }>(
-              ["api", "experimental.session.requestList", "--session-id", claude],
+            await w.json<{ data: ReadonlyArray<Permission.Info> }>(
+              ["api", "experimental.session.permission.list", "--session-id", claude],
               { env },
             )
           ).data
@@ -512,31 +527,29 @@ const checks: ReadonlyArray<Check> = [
         const asks = async (name: string) => {
           const made = path.join(w.root, name)
           await model.next({ tool: "Bash", input: { command: `touch ${made}`, description: name } })
-          await until(
-            `${name} listed`,
-            async () => (await open()).some(({ asked }) => asked.type === "permission" && asked.detail.includes(made)),
-            60_000,
-          )
+          await until(`${name} listed`, async () => (await open()).some(({ detail }) => detail.includes(made)), 60_000)
           await until(`${name} asked in the terminal`, questionShown, 30_000)
 
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
         }
 
+        const allow = (request: Permission.Info) =>
+          w.ok(
+            [
+              "api",
+              "experimental.session.permission.reply",
+              "--session-id",
+              claude,
+              "--request-id",
+              request.id,
+              "--decision",
+              "once",
+            ],
+            { env },
+          )
+
         const inChat = await asks("answered-in-chat")
-        const [request] = await open()
-        await w.ok(
-          [
-            "api",
-            "experimental.session.requestReply",
-            "--session-id",
-            claude,
-            "--request-id",
-            request!.requestId,
-            "--data",
-            JSON.stringify({ type: "option", optionId: "allow" }),
-          ],
-          { env },
-        )
+        await allow((await open())[0]!)
         await inChat.ran()
 
         const inTerminal = await asks("answered-in-terminal")
@@ -553,13 +566,29 @@ const checks: ReadonlyArray<Check> = [
         )
         await inTerminal.ran()
         await until("no request left", async () => (await open()).length === 0, 30_000)
+
+        const { session } = await w.json<{ session: { directory: string } }>(
+          ["api", "session.get", "--session-id", claude],
+          { env },
+        )
+
+        const kept = path.join(session.directory, "kept.txt")
+        await fs.writeFile(kept, "one\ntwo\nthree\n")
+        await model.next({ tool: "Read", input: { file_path: kept } })
+        await model.next({ tool: "Write", input: { file_path: kept, content: "one\n2\nthree\n" } })
+        await until("the write listed", async () => (await open()).length === 1, 60_000)
+        const [write] = await open()
+        await w.writeEvidence(path.join(evidence, "S96-write.json"), JSON.stringify(write, null, 2))
+        expect(write!.detail.endsWith("\n one\n-two\n+2\n three"), "the request shows the line that changes")
+        await allow(write!)
+        await until("kept.txt written", async () => (await fs.readFile(kept, "utf8")) === "one\n2\nthree\n", 30_000)
         await model.next("done")
       }),
   },
   {
     id: "S97",
     title:
-      "a client that follows a real Claude (fake model) sees the answer grow while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
+      "a client that follows a real Claude (fake model) sees that it thinks, the answer grow while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
     run: (w, evidence) =>
       statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
         const folder = path.join(w.root, "home/.claude")
@@ -574,20 +603,21 @@ const checks: ReadonlyArray<Check> = [
           async (live) => {
             await Bun.sleep(2_000)
             await model.next({ tool: "Bash", input: { command: "VIBEST_SESSION_ID=other vibest ls" } })
-            await model.next(["LIVE", "-AN", "SWER"])
+            await model.next({ thinking: ["Look", " first"], text: ["LIVE", "-AN", "SWER"] })
             await live.only("LIVE-ANSWER")
             await live.only("")
-            await live.grew("LIVE", "LIVE-AN", "LIVE-ANSWER", "")
-            const read = ["api", "experimental.session.transcript", "--session-id", claude]
-            const page = await w.json<typeof Transcript.Page.Encoded>(read, { env })
-            const parts = page.messages.flatMap((message) => message.parts)
+            await live.grew("()", "LIVE", "LIVE-AN", "LIVE-ANSWER", "")
+            const read = ["api", "experimental.session.message.list", "--session-id", claude]
+            const page = await w.json<typeof Transcript.MessagePage.Encoded>(read, { env })
+            const parts = page.data.flatMap((message) => message.parts)
             expect(
               parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
               `the transcript has the answer; Claude wrote to ${await fs.readdir(path.join(folder, "projects"))}`,
             )
-            const step = parts.find((part) => part.type === "dynamic-tool")
-            const opened = await w.ok([...read, "--part", step?.callProviderMetadata.vibest.ref ?? ""], { env })
-            expect(opened.includes("own VIBEST_SESSION_ID"), "the guard refused the command")
+            expect(
+              model.requests.some((request) => request.includes("own VIBEST_SESSION_ID")),
+              "the guard refused the command",
+            )
           },
         )
       }),
@@ -625,10 +655,10 @@ const checks: ReadonlyArray<Check> = [
           await until("the model asked again", () => model.waiting.length > 0, 30_000)
           await live.recorded("WRITTEN-one")
 
-          await model.next(["WRITTEN", "-t", "wo"])
+          await model.next({ thinking: ["Look", " first"], text: ["WRITTEN", "-t", "wo"] })
           await live.only("WRITTEN-two")
           await live.recorded("WRITTEN-one", "WRITTEN-two")
-          await live.grew("WRITTEN-one", "", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
+          await live.grew("WRITTEN-one", "", "()", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
           await until("the turn ended", () => executions() !== "open", 30_000)
           expect(executions() === "completed", `the executions: ${executions()}`)
         })

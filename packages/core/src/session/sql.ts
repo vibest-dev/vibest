@@ -28,7 +28,7 @@ import {
   type ProcessStart,
   type SessionBrief,
 } from "../database/rows.ts"
-import { settleExecution } from "../inbox/sql.ts"
+import { claimedIds, settleExecution } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
 import { type ExecutionRow, type Input, transition } from "./transition.ts"
@@ -459,6 +459,12 @@ export const sessionSql = (
       Effect.map((rows) => rows.length > 0),
     )
 
+  const returnTaken = (id: string, at?: number) =>
+    Effect.gen(function* () {
+      for (const messageId of yield* claimedIds(sql, id))
+        yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId: id, messageId }, timed(at))
+    })
+
   const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, actor?: Actor) =>
     Effect.gen(function* () {
       const current = yield* currentProcess(id)
@@ -474,6 +480,7 @@ export const sessionSql = (
           yield* releaseExecution(id, execution, "not_started", at)
       }
 
+      yield* returnTaken(id, at)
       yield* publish(
         ProcessEvent.Ended,
         { sessionId: id, processId: current.id, reason, ...(actor !== undefined && { actor }) },
@@ -543,8 +550,10 @@ export const sessionSql = (
         return live.id
       }
 
-      if (live !== undefined)
+      if (live !== undefined) {
+        yield* returnTaken(id, at)
         yield* publish(ProcessEvent.Ended, { sessionId: id, processId: live.id, reason: "superseded" }, options)
+      }
 
       const processId = yield* nextProcessId(id)
 
@@ -844,6 +853,7 @@ export const sessionSql = (
     applyTransition,
     accept,
     isRoot,
+    returnTaken,
     endProcess,
     placeProcess,
     startProcess,

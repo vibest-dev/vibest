@@ -1,3 +1,4 @@
+import { SessionActor } from "@vibest/schema/event"
 import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
@@ -23,31 +24,29 @@ const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "out
 
 const text = (value: string): Transcript.Part => ({ type: "text", text: value })
 
+const picture = (ref: string): Transcript.Part => Transcript.file(ref, { mediaType: "image/png", url: "", size: 9 })
+
 const message = (
   id: string,
-  role: "user" | "assistant",
+  role: Transcript.Message["role"],
   parts: Transcript.Part[],
   metadata: Partial<Transcript.Metadata> = {},
 ): Transcript.Message => ({ id, role, metadata: { harness: "claude", time: 5, ...metadata }, parts })
 
-const fact = (endedAt: number | null, more: Partial<Transcript.Turn> = {}): Transcript.Turn => ({
-  executionId: 1,
-  allocatedAt: 0,
-  endedAt,
-  outcome: endedAt === null ? null : "completed",
-  failure: null,
-  files: [],
-  commands: { total: 0, failed: 0 },
-  ...more,
-})
+const ended = (endedAt: number, more: Partial<Transcript.Idle> = {}): Transcript.Message => {
+  const facts = { files: [], commands: { total: 0, failed: 0 }, ...more }
+  const data: Transcript.Idle = { outcome: "completed", allocatedAt: 0, endedAt, ...facts }
 
-const turn = (parts: readonly Transcript.Part[], turnFact: Transcript.Turn) =>
+  return message("idle:1", "system", [{ type: "data-vibest-idle", data }], { executionId: 1 })
+}
+
+const turn = (parts: readonly Transcript.Part[], ...end: readonly Transcript.Message[]) =>
   turnsOf(
     [
       message("m", "user", [text("Go")], { executionId: 1 }),
       message("a", "assistant", [...parts, text("Done.")], { executionId: 1 }),
+      ...end,
     ],
-    [turnFact],
     false,
   )[0]!
 
@@ -55,7 +54,12 @@ const keys = (rows: readonly Row[]) => rows.map(({ key }) => key)
 
 const NONE = new Set<string>()
 
-const decodeInbox = Schema.decodeUnknownSync(Transcript.InboxMessage)
+const decodeActor = Schema.decodeUnknownSync(SessionActor)
+
+const picturesIn = (rows: readonly Row[]) =>
+  rows.flatMap(({ key, line }) =>
+    line.type === "pictures" ? [[key, line.files.map(({ place }) => place?.part).join("")]] : [],
+  )
 
 describe("the lines of a turn", () => {
   it("folds what the agent did before its answer into one line that opens", () => {
@@ -63,7 +67,7 @@ describe("the lines of a turn", () => {
 
     const over = turn(
       [tool("s1", "command", "cargo test", "output-error"), text("Now the fix."), tool("s2", "edit", "a.rs"), edit],
-      fact(20_000, { files: [{ path: "a.rs", added: 3, removed: 1 }], commands: { total: 1, failed: 1 } }),
+      ended(20_000, { files: [{ path: "a.rs", added: 3, removed: 1 }], commands: { total: 1, failed: 1 } }),
     )
 
     const folded = turnRows(over, NONE)
@@ -92,22 +96,19 @@ describe("the lines of a turn", () => {
       tool("s5", "other", "Questions of the day"),
     ]
 
-    expect(turnRows(turn(asked, fact(20_000)), NONE)[1]!.line).toMatchObject({
+    expect(turnRows(turn(asked, ended(20_000)), NONE)[1]!.line).toMatchObject({
       steps: "5 steps",
-      asked: [{ ref: "s2" }, { ref: "s3" }],
+      asked: [{ id: "s2" }, { id: "s3" }],
     })
   })
 
   it("makes one line of steps that only look, and keeps a failed one for itself", () => {
-    const goesOn = turn(
-      [
-        tool("s1", "read", "a.rs"),
-        tool("s2", "search", "Pane", "input-available"),
-        tool("s3", "read", "b.rs", "output-error"),
-        tool("s4", "read", "c.rs"),
-      ],
-      fact(null),
-    )
+    const goesOn = turn([
+      tool("s1", "read", "a.rs"),
+      tool("s2", "search", "Pane", "input-available"),
+      tool("s3", "read", "b.rs", "output-error"),
+      tool("s4", "read", "c.rs"),
+    ])
 
     const rows = turnRows(goesOn, NONE)
 
@@ -132,8 +133,7 @@ describe("the lines of a turn", () => {
     ]
 
     const [stopped] = turnsOf(
-      [message("a", "assistant", parts, { executionId: 1 })],
-      [fact(8000, { outcome: "interrupted" })],
+      [message("a", "assistant", parts, { executionId: 1 }), ended(8000, { outcome: "interrupted" })],
       false,
     )
 
@@ -159,7 +159,7 @@ describe("the lines of a turn", () => {
     ]
 
     const rowsOf = (many: number, endedAt: number) =>
-      turnsOf(messages.slice(0, many), [fact(endedAt)], false).flatMap((each) => turnRows(each, NONE))
+      turnsOf([...messages.slice(0, many), ended(endedAt)], false).flatMap((each) => turnRows(each, NONE))
 
     const all = rowsOf(4, 60_000)
 
@@ -173,23 +173,23 @@ describe("the lines of a turn", () => {
   })
 
   it("keeps an answer in sight when the agent adds a word to it after a command in its background ended", () => {
-    const rows = turnRows(turn([tool("s1", "command", "ls"), text("I can see it.")], fact(20_000)), NONE)
+    const rows = turnRows(turn([tool("s1", "command", "ls"), text("I can see it.")], ended(20_000)), NONE)
 
     expect(keys(rows)).toEqual(["m", "turn-1/worked", "a/1", "a/2", "turn-1/end"])
     expect(rows.at(-1)!.line).toMatchObject({ type: "ended", answer: "I can see it.\n\nDone." })
   })
 
   it("says no time for less than a second", () => {
-    expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toMatchObject({
+    expect(turnRows(turn([tool("s1", "command", "ls")], ended(900)), NONE)[1]!.line).toMatchObject({
       type: "worked",
       went: null,
       steps: "1 step",
     })
-    expect(turnRows(turn([], fact(900)), NONE).at(-1)!.line).toMatchObject({ type: "ended", took: null })
+    expect(turnRows(turn([], ended(900)), NONE).at(-1)!.line).toMatchObject({ type: "ended", took: null })
   })
 
   it("says why a turn failed and after how long", () => {
-    const rows = turnRows(turn([], fact(65_000, { outcome: "failed", failure: "Limit reached" })), NONE)
+    const rows = turnRows(turn([], ended(65_000, { outcome: "failed", error: { message: "Limit reached" } })), NONE)
 
     expect(rows.map(({ line }) => line)).toMatchObject([
       { type: "item" },
@@ -198,21 +198,44 @@ describe("the lines of a turn", () => {
       { type: "ended", took: "Failed after 1m 5s" },
     ])
   })
+
+  it("shows the pictures of folded steps in one row under the fold, and each under its step once it is open", () => {
+    const steps = [
+      tool("s1", "read", "a.png"),
+      picture("a"),
+      tool("s2", "read", "b.png"),
+      picture("b"),
+      tool("s3", "command", "shoot"),
+      picture("c"),
+      tool("s4", "command", "shoot"),
+      picture("d"),
+    ]
+
+    const rowsWith = (...open: readonly string[]) => turnRows(turn(steps, ended(20_000)), new Set(open))
+
+    expect(picturesIn(rowsWith())).toEqual([["turn-1/worked/pictures", "abc"]])
+    expect(picturesIn(rowsWith("turn-1/worked"))).toEqual([["s1/group/pictures", "ab"]])
+    expect(picturesIn(rowsWith("turn-1/worked", "s1/group"))).toEqual([])
+    expect(keys(rowsWith())).toContain("a/7")
+  })
 })
 
 describe("the turns of a conversation", () => {
   it("shows whole messages with who sent them in place of the text of the harness", () => {
-    const delivered = [
-      { messageId: 7, text: "Fix it." },
-      {
-        messageId: 8,
-        text: "Also the docs.",
-        sender: { type: "session", environmentId: DEMO_MACHINE, sessionId: DEMO.reviewer, title: "Reviewer" },
-      },
-      { messageId: 9, text: "The run ended", sender: { type: "plugin", plugin: "automation" } },
-    ].map((each) => decodeInbox(each))
+    const reviewer = decodeActor({
+      type: "session",
+      environmentId: DEMO_MACHINE,
+      sessionId: DEMO.reviewer,
+      title: "Reviewer",
+    })
 
-    const [first] = turnsOf([message("m", "user", [text("<wrapped>")], { delivered })], [], false)
+    const delivered: Transcript.Delivered[] = [
+      { messageId: 7, text: "Fix it." },
+      { messageId: 8, text: "Also the docs.", sender: reviewer },
+      { messageId: 9, text: "The run ended", sender: { type: "plugin", plugin: "automation" } },
+    ]
+
+    const [first] = turnsOf([message("m", "user", [text("<wrapped>")], { delivered })], false)
 
     expect(first!.items).toMatchObject([
       { id: "message-7", from: { type: "person" }, text: "Fix it." },
@@ -224,62 +247,46 @@ describe("the turns of a conversation", () => {
   it("goes on with a turn vibest does not know while the agent works, and calls a step by its tool", () => {
     const messages = [message("a", "user", [text("One")]), message("b", "assistant", [tool("s", "other", "", "input")])]
 
-    const stateOf = (works: boolean) => turnsOf(messages, [], works)[0]!.items[1]
+    const stateOf = (works: boolean) => turnsOf(messages, works)[0]!.items[1]
 
     expect(stateOf(true)).toMatchObject({ state: "running", title: "mcp__github__create_issue" })
     expect(stateOf(false)).toMatchObject({ state: "stopped" })
   })
 
   it("puts files that follow each other together, and names an agent a step started", () => {
-    const file = (ref: string): Transcript.Part => ({
-      type: "file",
-      mediaType: "image/png",
-      url: "",
-      providerMetadata: { vibest: { ref, size: 9 } },
-    })
-
     const [first] = turnsOf(
       [
-        message("m", "user", [text("Look"), file("f1"), file("f2")]),
+        message("m", "user", [text("Look"), picture("f1"), picture("f2")]),
         message("n", "assistant", [
           tool("s", "command", "vibest run"),
           { type: "data-vibest-session", data: { sessionId: "s2", environmentId: null, title: "Check the retry" } },
         ]),
       ],
-      [],
       false,
     )
 
     expect(first!.items).toMatchObject([
       { type: "message" },
-      { type: "files", mine: true, files: [{ ref: "f1" }, { ref: "f2" }] },
+      { type: "files", mine: true, files: [{ place: { messageId: "m", part: "f1" } }, { place: { part: "f2" } }] },
       { type: "step", kind: "agent", title: "Check the retry", agent: { sessionId: "s2" } },
     ])
   })
 
   it("keeps a picture with the step that read it", () => {
-    const picture: Transcript.Part = {
-      type: "file",
-      mediaType: "image/png",
-      url: "",
-      providerMetadata: { vibest: { ref: "f1", size: 9 } },
-    }
+    const [first] = turnsOf([message("n", "assistant", [tool("s", "read", "logo.png"), picture("f1")])], false)
 
-    const [first] = turnsOf([message("n", "assistant", [tool("s", "read", "logo.png"), picture])], [], false)
-
-    expect(first!.items).toMatchObject([{ type: "step", kind: "read", files: [{ ref: "f1" }] }])
+    expect(first!.items).toMatchObject([{ type: "step", kind: "read", files: [{ place: { part: "f1" } }] }])
   })
 })
 
 describe("what the agent does now", () => {
   it("works, asks here, or waits in its terminal once it is known that it asks nothing here", () => {
-    const turns = turnsOf([message("m", "user", [text("Go")], { time: 9 })], [], true)
-    const asked = { requestId: "r", asked: { type: "question" as const, questions: [] } }
+    const turns = turnsOf([message("m", "user", [text("Go")], { time: 9 })], true)
 
     expect(doingOf("working", turns, undefined)).toEqual({ type: "works", since: 9 })
     expect(doingOf("blocked", turns, undefined)).toBeNull()
     expect(doingOf("blocked", turns, [])).toEqual({ type: "terminal" })
-    expect(doingOf("blocked", turns, [asked])).toEqual({ type: "asks" })
+    expect(doingOf("blocked", turns, ["asked"])).toEqual({ type: "asks" })
     expect(doingOf("idle", turns, [])).toBeNull()
   })
 

@@ -1,8 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
-import { type Attached, isPicture } from "@vibest/app-api/turns"
-import { Image } from "expo-image"
-import { useState } from "react"
+import { type Attached, isPicture, type Place } from "@vibest/app-api/turns"
 import { Pressable, StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
@@ -12,74 +10,18 @@ import { useToast } from "../toast.tsx"
 import { tap, Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { openFile } from "./open-file.ts"
-import { PictureViewer } from "./picture-viewer.tsx"
+import { Picture } from "./picture.tsx"
 import { Spinner } from "./spinner.tsx"
 
-const useContentUrl = ({ ref, url }: Attached) => {
-  const { api } = useApp()
-  const { environmentId, sessionId } = useChatPlace()
-
-  const read = useQuery({
-    queryKey: ["transcript-part", environmentId, sessionId, ref, "file"],
-    queryFn: () => api.part(sessionId, environmentId, ref ?? ""),
-    enabled: ref !== null && url === null,
-  })
-
-  return { url: url ?? (read.data?.type === "file" ? read.data.url : null), failed: read.isError }
-}
-
-const TALLEST = 260
-
-const WIDEST = 220
-
-const sizeOf = (width: number, height: number) => {
-  const scale = Math.min(WIDEST / width, TALLEST / height)
-
-  return { width: Math.round(width * scale), height: Math.round(height * scale) }
-}
-
-function Picture({ file }: { file: Attached }) {
-  const theme = useTheme()
-  const { url, failed } = useContentUrl(file)
-  const [size, setSize] = useState({ width: WIDEST, height: 150 })
-  const [open, setOpen] = useState(false)
-
-  if (failed) return <FileChip file={file} />
-
-  return (
-    <>
-      <Pressable
-        accessibilityLabel={`Image ${file.name}`}
-        accessibilityRole="imagebutton"
-        disabled={url === null}
-        onPress={() => setOpen(true)}
-        style={[styles.picture, size, { backgroundColor: theme.fill }]}
-      >
-        {url === null ? (
-          <Spinner />
-        ) : (
-          <Image
-            contentFit="cover"
-            onLoad={({ source }) => setSize(sizeOf(source.width, source.height))}
-            source={{ uri: url }}
-            style={size}
-          />
-        )}
-      </Pressable>
-      {url === null || !open ? null : <PictureViewer name={file.name} onClose={() => setOpen(false)} url={url} />}
-    </>
-  )
-}
-
-function FileChip({ file: { name, ref } }: { file: Attached }) {
+function FileChip({ file: { name, place } }: { file: Attached }) {
   const theme = useTheme()
   const toast = useToast()
   const { api } = useApp()
   const { environmentId, sessionId } = useChatPlace()
 
   const open = useMutation({
-    mutationFn: async (part: string) => {
-      const read = await api.part(sessionId, environmentId, part)
+    mutationFn: async (at: Place) => {
+      const read = await api.part({ sessionId, environmentId, ...at })
 
       if (read.type === "file") await openFile(name, read.url)
     },
@@ -92,11 +34,11 @@ function FileChip({ file: { name, ref } }: { file: Attached }) {
       accessibilityRole="button"
       accessibilityState={{ busy: open.isPending }}
       android_ripple={{ color: theme.pressed }}
-      disabled={ref === null || open.isPending}
+      disabled={place === null || open.isPending}
       onPress={() => {
         tap()
 
-        if (ref !== null) open.mutate(ref)
+        if (place !== null) open.mutate(place)
       }}
       style={({ pressed }) => [styles.file, { backgroundColor: pressed && IOS ? theme.pressed : theme.fill }]}
     >
@@ -111,9 +53,11 @@ function FileChip({ file: { name, ref } }: { file: Attached }) {
 export function FilesRow({ files, mine }: { files: readonly Attached[]; mine: boolean }) {
   return (
     <View style={[styles.files, mine ? styles.mine : null]}>
-      {files.map((file, n) =>
-        isPicture(file) ? <Picture file={file} key={file.ref ?? n} /> : <FileChip file={file} key={file.ref ?? n} />,
-      )}
+      {files.map((file, n) => {
+        const chip = <FileChip file={file} key={n} />
+
+        return isPicture(file) ? <Picture file={file} instead={chip} key={n} /> : chip
+      })}
     </View>
   )
 }
@@ -121,7 +65,6 @@ export function FilesRow({ files, mine }: { files: readonly Attached[]; mine: bo
 const styles = StyleSheet.create({
   files: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.sm, paddingBottom: space.sm },
   mine: { justifyContent: "flex-end" },
-  picture: { borderRadius: 16, borderCurve: "continuous", overflow: "hidden", justifyContent: "center" },
   file: {
     flexDirection: "row",
     alignItems: "center",

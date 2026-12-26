@@ -99,7 +99,14 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
-    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode")) return slowReply("GROWN", "-u", "p")
+    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode"))
+      return slowReply(
+        { reasoning_content: "Look" },
+        { reasoning_content: " first" },
+        { content: "GROWN" },
+        { content: "-u" },
+        { content: "p" },
+      )
 
     const written = /ocwrite(\w+)/.exec(task)?.[1]
 
@@ -596,7 +603,7 @@ const written: Check = {
   id: "S97-opencode",
   covers: ["S97"],
   title:
-    "OpenCode on herdr-core with vibest's plugin: a client sees the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
+    "OpenCode on herdr-core with vibest's plugin: a client sees that OpenCode thinks, then the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
   run: async (w, evidence) => {
     const o = await openCodeWorld(w, "hc", "ocwritten")
     const at = { cwd: o.repo, env: o.cliEnv }
@@ -621,7 +628,7 @@ const written: Check = {
         await o.send(id, "oc-grow")
         await live.only("GROWN-up")
         await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
-        await live.grew("WRITTEN-one", "WRITTEN-two", "", "GROWN", "GROWN-u", "GROWN-up", "")
+        await live.grew("WRITTEN-one", "WRITTEN-two", "", "()", "GROWN", "GROWN-u", "GROWN-up", "")
 
         await terminal.pressKeys(id, ["ctrl+x", "n"])
         await Bun.sleep(2_000)
@@ -680,6 +687,12 @@ const questions: Check = {
         const one = await told("Which color?")
         expect(one.includes('"Which color?"="Blue"'), `the answer in the terminal: ${one}`)
 
+        await o.send(id, "oc-ask one")
+        await asked.shown("Which color?")
+        await asked.decline("Take any color")
+        const declined = await told("Which color?")
+        expect(declined.includes("Take any color"), `the declined question: ${declined}`)
+
         const consent = "Allow OpenCode to search the web for up-to-date information?"
         await o.send(id, "oc-search first")
         await asked.shown(consent)
@@ -688,9 +701,11 @@ const questions: Check = {
 
         await o.send(id, "oc-child")
         await asked.shown(consent)
-        const [request] = await asked.open()
-        const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
-        expect(strict && request?.subagent === "general", `the consent asked by a subagent: ${JSON.stringify(request)}`)
+        const [form] = await asked.open()
+        expect(
+          form?.fields[0]?.custom !== true && form?.metadata.subagent === "general",
+          `the consent asked by a subagent: ${JSON.stringify(form)}`,
+        )
         await asked.answer(["Disable web search"])
         await until(
           "the parent hears of its subagent",

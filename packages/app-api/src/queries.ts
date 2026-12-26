@@ -22,11 +22,16 @@ export const issuesKey = (environmentId: string, projectId: string) => ["issues"
 export const modelsKey = (environmentId: string, harness: string, provider: string | null) =>
   ["models", environmentId, harness, provider] as const
 
-export const chatKey = (environmentId: string, sessionId: string) => ["chat", environmentId, sessionId] as const
+export const usedKey = (environmentId: string, sessionId: string) => ["used", environmentId, sessionId] as const
+
+export const commandsKey = (environmentId: string, sessionId: string) => ["commands", environmentId, sessionId] as const
 
 export const changesKey = (environmentId: string, sessionId: string) => ["changes", environmentId, sessionId] as const
 
-export const requestsKey = (environmentId: string, sessionId: string) => ["requests", environmentId, sessionId] as const
+export const permissionsKey = (environmentId: string, sessionId: string) =>
+  ["permissions", environmentId, sessionId] as const
+
+export const formsKey = (environmentId: string, sessionId: string) => ["forms", environmentId, sessionId] as const
 
 const withAttention = (list: readonly VibestAttention[], next: VibestAttention): readonly VibestAttention[] => {
   const others = list.filter((each) => each.attentionId !== next.attentionId)
@@ -57,8 +62,10 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
         void client.invalidateQueries({ queryKey: endedKey(item.environmentId) })
-        void client.invalidateQueries({ queryKey: ["requests", item.environmentId] })
-        void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["permissions", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["forms", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["used", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["commands", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["models", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
         void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
@@ -111,15 +118,29 @@ export const invalidateFor =
         return
       case "harness.updated":
         void client.invalidateQueries({ queryKey: ["models", item.environmentId, item.data.harness.harnessId] })
-        void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
 
         return
-      case "session.request.changed":
-        void client.invalidateQueries({ queryKey: requestsKey(item.environmentId, item.data.sessionId) })
+      case "permission.asked":
+      case "permission.replied":
+        void client.invalidateQueries({ queryKey: permissionsKey(item.environmentId, item.data.sessionId) })
 
         return
-      case "session.chat.changed":
-        void client.invalidateQueries({ queryKey: chatKey(item.environmentId, item.data.sessionId) })
+      case "form.created":
+      case "form.replied":
+      case "form.cancelled":
+        void client.invalidateQueries({ queryKey: formsKey(item.environmentId, item.data.sessionId) })
+
+        return
+      case "session.model.selected":
+        void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.sessionId) })
+
+        return
+      case "session.usage.updated":
+        client.setQueryData(usedKey(item.environmentId, item.data.sessionId), item.data.usage)
+
+        return
+      case "command.updated":
+        void client.invalidateQueries({ queryKey: commandsKey(item.environmentId, item.data.sessionId) })
 
         return
       default:

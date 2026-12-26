@@ -1,8 +1,10 @@
-import type { Chat } from "@vibest/schema/chat"
+import type { Facts } from "@vibest/schema/harness-state"
+import type { Taken } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 
-import type { Context, Message } from "./opencode.ts"
+import type { Context, Message, Shown } from "./opencode.ts"
 
-const COMPACT = { name: "compact", description: "Compact the conversation" }
+const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
 const TERMINAL_COMMANDS = [
   "agents",
@@ -61,7 +63,9 @@ type ChatContext = Pick<Context, "location" | "command" | "skill"> & {
   readonly session: Pick<Context["session"], "get" | "context" | "switchModel" | "command" | "compact" | "prompt">
 }
 
-export const compacts = (control: Chat.Control) => control.type === "command" && control.name === COMPACT.name
+type Command = NonNullable<Taken["command"]>
+
+export const compacts = ({ name }: Command) => name === COMPACT.name
 
 const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined) => {
   const end = reverted === undefined ? messages.length : messages.findIndex(({ id }) => id === reverted)
@@ -77,72 +81,96 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   return input + output + reasoning + cache.read + cache.write
 }
 
-export const factsOf = async (ctx: ChatContext, sessionID: string): Promise<Chat.Facts> => {
+export interface Conversation {
+  readonly session: string
+  readonly messages: ReadonlyArray<Message>
+}
+
+const opened = async (ctx: ChatContext, { session, model }: Shown, read: Conversation | undefined) => {
+  if (session === undefined) return { model, messages: [] }
+
+  const [{ model: used, revert }, messages] = await Promise.all([
+    ctx.session.get({ sessionID: session }),
+    read?.session === session ? read.messages : ctx.session.context({ sessionID: session }),
+  ])
+
+  return { model: used, reverted: revert?.messageID, messages }
+}
+
+export const factsOf = async (ctx: ChatContext, shown: Shown, read?: Conversation): Promise<Facts> => {
   const location = { directory: ctx.location.directory }
 
-  const [{ model, revert }, models, commands, skills, messages] = await Promise.all([
-    ctx.session.get({ sessionID }),
+  const [{ model, reverted, messages }, models, commands, skills] = await Promise.all([
+    opened(ctx, shown, read),
     ctx.model.list({ location }),
     ctx.command.list({ location }),
     ctx.skill.list({ location }),
-    ctx.session.context({ sessionID }),
   ])
 
   const info = models.data.find((each) => each.id === model?.id && each.providerID === model.providerID)
-  const efforts = (info?.variants ?? []).map(({ id }) => id)
+  const variant = info?.variants.find(({ id }) => id === model?.variant)?.id ?? null
+  const measured = tokensOf(messages, reverted)
 
   return {
-    model: model === undefined ? null : { provider: model.providerID, model: model.id },
-    effort: efforts.find((each) => each === model?.variant) ?? null,
-    efforts,
-    context: info === undefined ? null : { tokens: tokensOf(messages, revert?.messageID), window: info.limit.context },
+    ...(model !== undefined && { model: { providerId: model.providerID, id: model.id, variant } }),
+    usage: info === undefined || measured === null ? null : { window: { measured, limit: info.limit.context } },
+    variants: models.data.map(({ providerID, id, variants }) => ({
+      providerId: providerID,
+      id,
+      variants: variants.map((each) => each.id),
+    })),
     commands: [
       COMPACT,
-      ...commands.data.map(({ name, description }) => ({ name, description: description ?? "" })),
+      ...commands.data.map(({ name, description }) => ({ name, description: description ?? "", terminal: false })),
       ...skills.data
         .filter(({ id }) => !commands.data.some(({ name }) => name === id))
-        .map(({ id, description }) => ({ name: id, description: description ?? "" })),
+        .map(({ id, description }) => ({ name: id, description: description ?? "", terminal: false })),
+      ...TERMINAL_COMMANDS.map((name) => ({ name, description: "", terminal: true })),
     ],
-    terminalCommands: TERMINAL_COMMANDS,
   }
 }
 
-export const obey = async (ctx: ChatContext, sessionID: string, control: Chat.Control): Promise<void> => {
-  switch (control.type) {
-    case "model":
-      return ctx.session.switchModel({
-        sessionID,
-        model: { providerID: control.provider ?? "", id: control.model },
-      })
-    case "effort": {
-      const { model } = await ctx.session.get({ sessionID })
+export const switchModel = async (
+  ctx: ChatContext,
+  sessionID: string,
+  { model, variant }: Pick<SessionModel.Switch, "model" | "variant">,
+): Promise<void> => {
+  const [{ model: used }, { data }] = await Promise.all([
+    ctx.session.get({ sessionID }),
+    ctx.model.list({ location: { directory: ctx.location.directory } }),
+  ])
 
-      if (model === undefined) throw new Error("OpenCode has no model in use")
+  const wanted = model === null ? used : { providerID: model.providerId, id: model.id }
+  const info = data.find(({ providerID, id }) => id === wanted?.id && providerID === wanted.providerID)
 
-      return ctx.session.switchModel({ sessionID, model: { ...model, variant: control.effort } })
-    }
+  if (info === undefined) throw new Error(`OpenCode has no model ${wanted?.id ?? "in use"}`)
 
-    case "command": {
-      const { name, args: text } = control
+  if (variant !== null && !info.variants.some(({ id }) => id === variant))
+    throw new Error(`${info.id} has no effort ${variant}`)
 
-      if (compacts(control)) {
-        if (text !== "") throw new Error("OpenCode takes no text after /compact")
-        await ctx.session.compact({ sessionID, delivery: "queue" })
+  return ctx.session.switchModel({
+    sessionID,
+    model: { providerID: info.providerID, id: info.id, ...(variant !== null && { variant }) },
+  })
+}
 
-        return
-      }
+export const runCommand = async (ctx: ChatContext, sessionID: string, { name, text }: Command): Promise<void> => {
+  if (name === COMPACT.name) {
+    if (text !== "") throw new Error("OpenCode takes no text after /compact")
+    await ctx.session.compact({ sessionID, delivery: "queue" })
 
-      const { data } = await ctx.command.list({ location: { directory: ctx.location.directory } })
-
-      if (data.some((command) => command.name === name))
-        return ctx.session.command({ sessionID, name, text, delivery: "queue" })
-
-      return ctx.session.prompt({
-        sessionID,
-        text: `@${name} ${text}`.trim(),
-        skills: [{ id: name }],
-        delivery: "queue",
-      })
-    }
+    return
   }
+
+  const { data } = await ctx.command.list({ location: { directory: ctx.location.directory } })
+
+  if (data.some((command) => command.name === name))
+    return ctx.session.command({ sessionID, name, text, delivery: "queue" })
+
+  return ctx.session.prompt({
+    sessionID,
+    text: `@${name} ${text}`.trim(),
+    skills: [{ id: name }],
+    delivery: "queue",
+  })
 }

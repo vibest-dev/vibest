@@ -31,7 +31,7 @@ export const promptOf = (adapter: HarnessDefinition, raw: string) => {
 export const requestOf = (adapter: HarnessDefinition, raw: string) => {
   const event = jsonObject(raw)
 
-  return event && adapter.request?.(event)
+  return (event && adapter.request?.(event)) ?? Effect.undefined
 }
 
 export const isUsageLimitError = (error: string | undefined) => {

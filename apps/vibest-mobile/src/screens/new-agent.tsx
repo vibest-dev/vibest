@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { Model } from "@vibest/app-api/api"
 import { modelSetting, tooLarge, useModels } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
 import { issueKey } from "@vibest/app-api/queries"
 import { isPicture } from "@vibest/app-api/turns"
-import type { Chat } from "@vibest/schema/chat"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
 import type { VibestIssue } from "@vibest/state/project-focus"
@@ -102,7 +102,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const [picked, setPicked] = useState<Place | null>(given)
   const [harnessId, setHarnessId] = useState(preferences.harness)
   const [roleId, setRoleId] = useState(GENERAL)
-  const [chosen, setChosen] = useState<{ of: string; model: Chat.Info["model"] } | null>(null)
+  const [chosen, setChosen] = useState<{ of: string; model: Model } | null>(null)
   const [task, setTask] = useState(issue === undefined ? "" : `Work on I-${issue.number}: ${issue.title}\n`)
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
@@ -142,10 +142,10 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const ofRole =
     role?.model === undefined || role.harness !== harness?.id
       ? null
-      : { provider: role.provider ?? null, model: role.model }
+      : { providerId: role.provider ?? null, id: role.model }
 
   const setting = modelSetting(
-    model ?? ofRole ?? (usual === undefined ? null : { provider: usual.provider ?? null, model: usual.modelId }),
+    model ?? ofRole ?? (usual === undefined ? null : { providerId: usual.provider ?? null, id: usual.modelId }),
     models,
   )
 
@@ -386,8 +386,8 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
           title={harness === null ? "" : harnessName(harness.id)}
         >
           <Choices
-            onChoose={(control) => {
-              if (control.type === "model") setChosen({ of: program, model: control })
+            onChoose={(to) => {
+              setChosen({ of: program, model: to })
               close()
             }}
             setting={setting}

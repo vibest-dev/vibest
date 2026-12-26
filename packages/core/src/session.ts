@@ -139,6 +139,7 @@ export interface Interface {
     newTurn?: boolean,
   ) => Effect.Effect<number | undefined>
   readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>, draft?: boolean) => Effect.Effect<void>
+  readonly compaction: (id: SessionSchema.Id, running: boolean) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -200,6 +201,7 @@ export const make = Effect.gen(function* () {
     statuses,
     list,
     check: reconcile.check,
+    compaction: reconcile.compaction,
     refused,
     userPrompt,
     inMemory: Effect.gen(function* () {

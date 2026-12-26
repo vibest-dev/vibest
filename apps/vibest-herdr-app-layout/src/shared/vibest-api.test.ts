@@ -38,6 +38,19 @@ it("edits only the chosen issue field as the person in the displayed project and
   }
 })
 
+it("routes what the panes do to a session on its owner", () => {
+  const params = { sessionId: "ses_1" }
+
+  for (const kind of ["permission", "form"] as const)
+    expect(target(`experimental.session.${kind}.list`, { params })).toBe(`/api/experimental/session/ses_1/${kind}`)
+
+  for (const id of ["session.send", "session.handoff", "session.archive"] as const) {
+    expect(target(id, { params })).toBe(`/api/session/ses_1/${id.slice("session.".length)}`)
+  }
+
+  expect(target("harness.models", { params: { harness: "pi" } })).toBe("/api/harness/pi/model")
+})
+
 it("routes a root launch by project and environment and keeps the owner out of its payload", () => {
   const payload = { harness: "pi", runtime: "hc", focus: false, harnessSession: "new" } as const
   expect(requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })).toEqual({

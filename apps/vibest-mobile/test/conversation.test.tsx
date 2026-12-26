@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoHarnesses } from "@vibest/app-api/demo-data"
-import { chatOf, modelsOf } from "@vibest/app-api/demo-stories"
+import { modelsOf } from "@vibest/app-api/demo-stories"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -26,6 +26,11 @@ const open = (sessionId: string, own?: Partial<Api>) => {
 const button = (name: string | RegExp) => screen.findByRole("button", { name })
 
 const SOON = { timeout: 5000 }
+
+const ANSWERED = {
+  type: "permission.replied",
+  data: { sessionId: DEMO.chats.permission, requestId: "per_0" },
+} as const
 
 afterEach(async () => {
   cleanup()
@@ -58,10 +63,10 @@ describe("the conversation of an agent", () => {
     let away = false
 
     const app = mount({
-      transcript: async (...asked) => {
+      messages: async (...asked) => {
         if (away) throw new Error("The computer cannot be reached")
 
-        return app.api.transcript(...asked)
+        return app.api.messages(...asked)
       },
     })
 
@@ -218,15 +223,15 @@ describe("the conversation of an agent", () => {
     let asks = false
 
     const app = open(DEMO.chats.permission, {
-      requests: (session) => (asks ? app.api.requests(session) : Promise.resolve([])),
-      replyTo: async (answer) => void answers.push(answer),
+      permissions: (session) => (asks ? app.api.permissions(session) : Promise.resolve([])),
+      replyToPermission: async (answer) => void answers.push(answer),
     })
 
     const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Publish the package")
 
     await user.type(field, "Also check the docs")
     asks = true
-    app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
+    app.push(DEMO_MACHINE, ANSWERED)
 
     await button(/^Run this command\?/)
     expect(screen.queryByLabelText("Or tell the agent what to do instead")).toBeNull()
@@ -254,17 +259,17 @@ describe("the conversation of an agent", () => {
     let answers = when === "the first time" ? "nothing can be read" : "it asks nothing"
 
     const app = open(DEMO.chats.permission, {
-      requests: (session) => {
+      permissions: (session) => {
         if (answers === "it asks nothing") return Promise.resolve([])
 
-        return answers === "all" ? app.api.requests(session) : Promise.reject(new Error("offline"))
+        return answers === "all" ? app.api.permissions(session) : Promise.reject(new Error("offline"))
       },
     })
 
     if (answers === "it asks nothing") {
       await screen.findByText(/is waiting in its terminal/)
       answers = "nothing can be read"
-      app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
+      app.push(DEMO_MACHINE, ANSWERED)
     }
 
     await screen.findByRole("button", { name: "Try again" }, SOON)
@@ -289,32 +294,48 @@ describe("the conversation of an agent", () => {
     await user.clear(field)
   })
 
-  it("puts a command that failed into the field also when the person left while it waited", async () => {
+  it("puts back what could not be sent, and sends it again as the same message", async () => {
     const user = userEvent.setup()
-    const control = { type: "command", name: "review", args: "" } as const
-    let status: "waiting" | "failed" = "waiting"
+    const requests: unknown[] = []
 
-    const own: Partial<Api> = {
-      control: () => Promise.resolve({ controlId: "ctl_1", control, status: "waiting", text: null }),
-      chat: () =>
-        Promise.resolve({ ...chatOf("opencode"), controls: [{ controlId: "ctl_1", control, status, text: null }] }),
-    }
+    const app = open(DEMO.chats.markdown, {
+      sendToSession: async (message) => {
+        requests.push(message.requestId)
 
-    open(DEMO.chats.markdown, own)
-    await user.type(await screen.findByLabelText(/^Message /), "/review")
+        return requests.length === 1 ? Promise.reject(new Error("offline")) : app.api.sendToSession(message)
+      },
+    })
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(/^Message /)
+
+    await user.type(field, "Ask for the test account")
     await user.click(await button("Send"))
-    await screen.findByText(/^\/review: waiting/)
-    cleanup()
-    status = "failed"
-    open(DEMO.chats.markdown, own)
-    await waitFor(() => expect(DRAFTS.read(DEMO.chats.markdown)).toBe("/review"))
-    await user.clear(await screen.findByLabelText(/^Message /))
+    expect(await screen.findByText("Couldn't send. Your text is still here.")).toBeTruthy()
+    expect(field.value).toBe("Ask for the test account")
+    await user.click(await button("Send"))
+    expect(await screen.findByText("Done: Ask for the test account", undefined, SOON)).toBeTruthy()
+    expect(requests).toEqual([requests[0], requests[0]])
+    expect(screen.getAllByText("Ask for the test account")).toHaveLength(1)
+  })
+
+  it("gives the agent a command, and says that one of the terminal does not work here", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.permission, { permissions: () => Promise.resolve([]) })
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Publish the package")
+
+    await user.type(field, "/login")
+    await user.click(await button("Send"))
+    expect(await screen.findByText("/login works only in the agent's terminal.")).toBeTruthy()
+    expect(field.value).toBe("/login")
+    await user.clear(field)
   })
 
   it("keeps what was written when an answer did not arrive", async () => {
     const user = userEvent.setup()
 
-    open(DEMO.chats.permission, { replyTo: () => Promise.reject(new Error("offline")) })
+    open(DEMO.chats.permission, { replyToPermission: () => Promise.reject(new Error("offline")) })
     await screen.findByText("Run this command?")
 
     const field = screen.getByLabelText<HTMLTextAreaElement>("Or tell the agent what to do instead")
@@ -411,19 +432,31 @@ describe("the conversation of an agent", () => {
     }
   })
 
-  it("follows the text again when its line broke", async () => {
-    const lines = ["The page asks", "The page asks the database"]
+  it("shows the pictures of the steps in one row, and the whole course of the work behind the last place", async () => {
+    const user = userEvent.setup()
 
-    open(DEMO.chats.writing, {
-      followWriting: async (_, each) => {
-        const text = lines.shift()
+    open(DEMO.chats.pictures)
 
-        if (text !== undefined) each({ parts: [{ type: "text", text }] })
-      },
-    })
+    const more = await button("Show all 20 pictures")
 
-    expect(await screen.findByText("The page asks")).toBeTruthy()
-    expect(await screen.findByText("The page asks the database", undefined, SOON)).toBeTruthy()
+    expect(screen.getAllByLabelText(/^Image phone-\d+-light\.png$/).length).toBeGreaterThan(1)
+    expect(screen.queryByLabelText("Image phone-10-dark.png")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Show all 3 pictures" })).toBeNull()
+    expect(screen.getByLabelText("Image time.png")).toBeTruthy()
+    await user.click(more)
+    expect(await screen.findByLabelText(/^Edited src\/checkout\/page\.ts/)).toBeTruthy()
+  })
+
+  it("shows a picture of the agent's folder that an answer names, and leads to one of the web", async () => {
+    open(DEMO.chats.pictures)
+
+    const picture = await screen.findByLabelText("Image The cart on the smallest phone")
+
+    expect(screen.getByLabelText("Image Time to pay")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "before" })).toBeTruthy()
+    await waitFor(() => expect(picture.getAttribute("aria-disabled")).not.toBe("true"))
+    await userEvent.setup().click(picture)
+    expect(await screen.findByLabelText("The cart on the smallest phone")).toBeTruthy()
   })
 
   it("asks the agent to commit, push and open a pull request once its turn changed files", async () => {

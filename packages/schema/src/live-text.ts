@@ -1,46 +1,59 @@
-import type { Transcript } from "./transcript.ts"
+import type { Hook } from "./hook.ts"
 
-type Part = Transcript.Live["parts"][number]
+type Part = Hook.LiveInput["parts"][number]
 
 export const WATCHED_MS = 200
 
-export const UNWATCHED_MS = 2000
+export const RETRY_MS = 2000
+
+const NONE: ReadonlyArray<Part> = []
 
 export const liveText = (
-  send: (live: Transcript.Live) => Promise<{ readonly watched: boolean }>,
+  send: (live: Hook.LiveInput) => Promise<{ readonly watched: boolean }>,
   after: (ms: number, wake: () => void) => void,
 ) => {
-  let parts: ReadonlyArray<Part> = []
-  let sent = parts
+  let parts = NONE
+  let sent = NONE
   let block = ""
+  let watched = false
   let sending = false
   let resting = false
 
   const report = async () => {
-    if (sending || parts === sent || (resting && parts.length > 0)) return
+    if (sending || parts === sent || (resting && parts !== NONE)) return
+    const waited = !watched
     sending = true
-    sent = parts
-    const { watched } = await send({ parts }).catch(() => ({ watched: false }))
+    sent = waited ? NONE : parts
+    watched = await send({ parts: sent }).then(
+      (answer) => answer.watched,
+      () => false,
+    )
     sending = false
-    resting = true
-    after(watched ? WATCHED_MS : UNWATCHED_MS, () => {
-      resting = false
-      next()
-    })
+
+    if (!watched) sent = NONE
+
+    if (!waited || !watched) {
+      resting = true
+      after(watched ? WATCHED_MS : RETRY_MS, () => {
+        resting = false
+        next()
+      })
+    }
+
     next()
   }
 
   const next = () => void report().catch(() => undefined)
 
   const write = (now: ReadonlyArray<Part>) => {
-    if (now.length === 0 && parts.length === 0) return
-    parts = now
+    if (now.length === parts.length && now.every((part, i) => part.text === parts[i]?.text)) return
+    parts = now.length === 0 ? NONE : now
     next()
   }
 
   return {
     write,
-    add: (type: Part["type"], index: number, text: string) => {
+    add: (type: Part["type"], index: number, text = "") => {
       const last = parts.at(-1)
       const same = block === `${type}:${index}`
       block = `${type}:${index}`
@@ -50,6 +63,6 @@ export const liveText = (
           : [...parts, { type, text }],
       )
     },
-    clear: () => write([]),
+    clear: () => write(NONE),
   }
 }

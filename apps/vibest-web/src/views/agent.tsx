@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { unsupportedOf, useTranscript } from "@vibest/app-api/transcript"
+import { type Message as Said, type Part, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -48,6 +49,7 @@ import {
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
+  PaperclipIcon,
   SparkleIcon,
   SquareIcon,
   WrenchIcon,
@@ -277,8 +279,6 @@ function AgentSummary({ card, member }: AgentProps) {
   )
 }
 
-type Part = Schema.Part
-
 interface Where {
   readonly sessionId: string
   readonly environmentId: string
@@ -396,6 +396,23 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+    case "delivered": {
+      const { text, sender, files = [] } = part.data
+
+      return (
+        <>
+          {text === "" ? null : (
+            <Message from={sender === undefined ? "me" : "agent"} meta={sender && senderHead(sender)}>
+              {text}
+            </Message>
+          )}
+          {files.map((file, i) => (
+            <PartView key={i} part={file} role={role} />
+          ))}
+        </>
+      )
+    }
+
     case "reasoning":
       return (
         <ChatLine data-kind="reasoning">
@@ -431,12 +448,16 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
           <Text mono size="xs" truncate>
             {part.data.path}
           </Text>
-          <Text size="xs" tone="success">
-            +{part.data.added}
-          </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
+          {part.data.added === undefined ? null : (
+            <>
+              <Text size="xs" tone="success">
+                +{part.data.added}
+              </Text>
+              <Text size="xs" tone="destructive">
+                −{part.data.removed}
+              </Text>
+            </>
+          )}
         </ChatLine>
       )
     case "data-vibest-notice":
@@ -448,23 +469,25 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
           </Text>
         </ChatLine>
       )
+    case "file":
+      return (
+        <ChatLine data-kind="file">
+          <Glyph icon={PaperclipIcon} />
+          <Text mono size="xs" truncate>
+            {part.filename ?? part.mediaType}
+          </Text>
+        </ChatLine>
+      )
   }
 }
 
-function MessageView({
-  message,
-  where,
-  delegation,
-}: {
-  message: Schema.Message
-  where: Where
-  delegation: Delegation
-}) {
+function MessageView({ message, where, delegation }: { message: Said; where: Where; delegation: Delegation }) {
+  const { role } = message
+
+  if (role === "system") return null
   const groups: Part[][] = []
-  const edits = new Set(message.parts.flatMap((p) => (p.type === "data-vibest-edit" ? [p.data.toolCallId] : [])))
 
   for (const part of message.parts) {
-    if (part.type === "dynamic-tool" && edits.has(part.toolCallId)) continue
     const last = groups.at(-1)
 
     if (part.type === "data-vibest-session" || last === undefined || last[0]!.type === "data-vibest-session")
@@ -478,14 +501,21 @@ function MessageView({
     return first.type === "data-vibest-session" ? (
       <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
-      <ChatTurn key={g} role={message.role}>
+      <ChatTurn key={g} role={role}>
         {parts.map((part, i) => (
-          <PartView key={i} part={part} role={message.role} />
+          <PartView key={i} part={part} role={role} />
         ))}
       </ChatTurn>
     )
   })
 }
+
+const noReader = (loaded: Loaded | null) =>
+  loaded !== null &&
+  loaded.before === null &&
+  loaded.after === null &&
+  loaded.messages.length === 1 &&
+  loaded.messages[0]?.id === "unsupported"
 
 function useConversation(
   where: Where,
@@ -496,25 +526,22 @@ function useConversation(
 ) {
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
-  const chat = useTranscript(where.sessionId, where.environmentId)
-  const { transcript, failed: unread, loadOlder } = chat
+  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
-  const unsupported = transcript !== null && unsupportedOf(transcript) !== null
+  const unsupported = noReader(transcript)
 
   const send = useMutation({
     mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
     onMutate: (message) => {
+      if (!unsupported) echo(message)
       setText("")
-
-      return chat.sending(message, { rests: true })
     },
-    onSuccess: (_, __, id) => chat.sent(id),
-    onError: (error, message, id) => {
-      if (id !== undefined) chat.unsent(id)
+    onError: (error, message) => {
+      unecho(message)
       setText(message)
       failed("Couldn't send the message")(error)
     },
@@ -547,9 +574,11 @@ function useConversation(
     m.parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data] : [])),
   )
 
+  const counted = edited.some((e) => e.added === undefined) ? [] : edited
+
   const edits = {
-    added: edited.reduce((n, e) => n + e.added, 0),
-    removed: edited.reduce((n, e) => n + e.removed, 0),
+    added: counted.reduce((n, e) => n + (e.added ?? 0), 0),
+    removed: counted.reduce((n, e) => n + (e.removed ?? 0), 0),
     partial: transcript !== null && transcript.before !== null,
   }
 
@@ -577,16 +606,16 @@ function useConversation(
           unread ? null : (
             <Text tone="muted">Loading…</Text>
           )
-        ) : transcript.messages.length + transcript.sent.length === 0 ? (
+        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
           <Text tone="muted">No messages yet.</Text>
         ) : null}
         {transcript?.messages.map((message) => (
           <MessageView delegation={delegation} key={message.id} message={message} where={where} />
         ))}
-        {transcript?.sent.map((message) => (
-          <ChatTurn key={message.id} role="user">
+        {transcript?.echoes.map((message, i) => (
+          <ChatTurn key={i} role="user">
             <Message from="me" meta="Sent">
-              {message.text}
+              {message}
             </Message>
           </ChatTurn>
         ))}

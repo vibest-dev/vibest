@@ -19,6 +19,17 @@ export interface Store {
   readonly read: (conversation: string, from: number, to: number) => Stored<ReadonlyArray<T.Read> | undefined>
 }
 
+export const versionIn =
+  (
+    sqlite: Interface,
+    version: (conversation: string) => Stored<string | number | undefined>,
+  ): Harness.TranscriptReader["version"] =>
+  (file, conversation) =>
+    version(conversation).pipe(
+      Effect.provide(sqlite(file)),
+      Effect.orElseSucceed(() => undefined),
+    )
+
 export const END = Number.MAX_SAFE_INTEGER
 
 const unreadable = (harness: string, conversation: string): Harness.TranscriptStretch => {
@@ -37,7 +48,7 @@ const unreadable = (harness: string, conversation: string): Harness.TranscriptSt
 
 export const openStore =
   (sqlite: Interface, store: Store): Harness.TranscriptReader["open"] =>
-  (file, conversation, at = END) => {
+  (file, conversation, at = END, isWhole = false) => {
     const stretchOf = (
       from: number,
       to: number,
@@ -66,11 +77,11 @@ export const openStore =
         ),
       ).pipe(
         Effect.provide(sqlite(file)),
-        Effect.catchCause((cause) =>
-          Effect.as(Effect.logDebug(`a ${store.harness} conversation could not be read`, cause), undefined),
+        Effect.catch((error) =>
+          Effect.as(Effect.logDebug(`a ${store.harness} conversation could not be read`, error), undefined),
         ),
         Effect.map((stretch) => stretch ?? unreadable(store.harness, conversation)),
       )
 
-    return Effect.succeed(stretchOf(at, at, store.count, []))
+    return Effect.succeed(stretchOf(at, at, isWhole ? 1 : store.count, []))
   }

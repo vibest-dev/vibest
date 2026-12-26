@@ -39,6 +39,7 @@ var EndpointExperimentalAgentRestart = Endpoint{ID: "experimental.agent.restart"
 var EndpointExperimentalAttentionUi = Endpoint{ID: "experimental.attention.ui", Method: "GET", Path: "/api/experimental/attention/{attentionId}/ui", SSE: false, JSON: true}
 var EndpointExperimentalCodemodeDeclarations = Endpoint{ID: "experimental.codemode.declarations", Method: "GET", Path: "/api/experimental/codemode/declarations", SSE: false, JSON: true}
 var EndpointExperimentalCodemodeExecute = Endpoint{ID: "experimental.codemode.execute", Method: "POST", Path: "/api/experimental/codemode/execute", SSE: false, JSON: true}
+var EndpointExperimentalCommandList = Endpoint{ID: "experimental.command.list", Method: "GET", Path: "/api/experimental/command", SSE: false, JSON: true}
 var EndpointExperimentalDeviceList = Endpoint{ID: "experimental.device.list", Method: "GET", Path: "/api/experimental/device", SSE: false, JSON: true}
 var EndpointExperimentalDeviceAdd = Endpoint{ID: "experimental.device.add", Method: "POST", Path: "/api/experimental/device", SSE: false, JSON: true}
 var EndpointExperimentalDeviceSignIn = Endpoint{ID: "experimental.device.signIn", Method: "POST", Path: "/api/experimental/device/sign-in", SSE: false, JSON: true}
@@ -53,14 +54,20 @@ var EndpointExperimentalMcpSkills = Endpoint{ID: "experimental.mcp.skills", Meth
 var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.doctor", Method: "POST", Path: "/api/experimental/runtime/doctor", SSE: false, JSON: true}
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
-var EndpointExperimentalSessionChat = Endpoint{ID: "experimental.session.chat", Method: "GET", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
-var EndpointExperimentalSessionControl = Endpoint{ID: "experimental.session.control", Method: "POST", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
+var EndpointExperimentalSessionCommand = Endpoint{ID: "experimental.session.command", Method: "POST", Path: "/api/experimental/session/{sessionId}/command", SSE: false, JSON: false}
+var EndpointExperimentalSessionContextUsage = Endpoint{ID: "experimental.session.contextUsage", Method: "GET", Path: "/api/experimental/session/{sessionId}/context/usage", SSE: false, JSON: true}
+var EndpointExperimentalSessionFormList = Endpoint{ID: "experimental.session.form.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/form", SSE: false, JSON: true}
+var EndpointExperimentalSessionFormCancel = Endpoint{ID: "experimental.session.form.cancel", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/form/{formId}", SSE: false, JSON: false}
+var EndpointExperimentalSessionFormReply = Endpoint{ID: "experimental.session.form.reply", Method: "POST", Path: "/api/experimental/session/{sessionId}/form/{formId}/reply", SSE: false, JSON: false}
+var EndpointExperimentalSessionInboxList = Endpoint{ID: "experimental.session.inbox.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/inbox", SSE: false, JSON: true}
+var EndpointExperimentalSessionInboxUpdate = Endpoint{ID: "experimental.session.inbox.update", Method: "PATCH", Path: "/api/experimental/session/{sessionId}/inbox/{inboxId}", SSE: false, JSON: false}
+var EndpointExperimentalSessionInboxCancel = Endpoint{ID: "experimental.session.inbox.cancel", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/inbox/{inboxId}", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
-var EndpointExperimentalSessionTakeBack = Endpoint{ID: "experimental.session.takeBack", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/message/{messageId}", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.requestList", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
-var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
-var EndpointExperimentalSessionLive = Endpoint{ID: "experimental.session.live", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript/live", SSE: true, JSON: false}
+var EndpointExperimentalSessionMessageList = Endpoint{ID: "experimental.session.message.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/message", SSE: false, JSON: true}
+var EndpointExperimentalSessionMessageGet = Endpoint{ID: "experimental.session.message.get", Method: "GET", Path: "/api/experimental/session/{sessionId}/message/{messageId}", SSE: false, JSON: true}
+var EndpointExperimentalSessionSwitchModel = Endpoint{ID: "experimental.session.switchModel", Method: "POST", Path: "/api/experimental/session/{sessionId}/model", SSE: false, JSON: false}
+var EndpointExperimentalSessionPermissionList = Endpoint{ID: "experimental.session.permission.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/permission", SSE: false, JSON: true}
+var EndpointExperimentalSessionPermissionReply = Endpoint{ID: "experimental.session.permission.reply", Method: "POST", Path: "/api/experimental/session/{sessionId}/permission/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", Method: "POST", Path: "/api/experimental/workflow", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
@@ -71,13 +78,13 @@ var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read"
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
-var EndpointHookChat = Endpoint{ID: "hook.chat", Method: "POST", Path: "/api/hook/{harness}/chat", SSE: false, JSON: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookLive = Endpoint{ID: "hook.live", Method: "POST", Path: "/api/hook/{harness}/live", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
 var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
+var EndpointHookState = Endpoint{ID: "hook.state", Method: "POST", Path: "/api/hook/{harness}/state", SSE: false, JSON: false}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -178,6 +185,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalAttentionUi,
 	EndpointExperimentalCodemodeDeclarations,
 	EndpointExperimentalCodemodeExecute,
+	EndpointExperimentalCommandList,
 	EndpointExperimentalDeviceList,
 	EndpointExperimentalDeviceAdd,
 	EndpointExperimentalDeviceSignIn,
@@ -192,14 +200,20 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalRuntimeDoctor,
 	EndpointExperimentalServerConcurrency,
 	EndpointExperimentalServerRequests,
-	EndpointExperimentalSessionChat,
-	EndpointExperimentalSessionControl,
+	EndpointExperimentalSessionCommand,
+	EndpointExperimentalSessionContextUsage,
+	EndpointExperimentalSessionFormList,
+	EndpointExperimentalSessionFormCancel,
+	EndpointExperimentalSessionFormReply,
+	EndpointExperimentalSessionInboxList,
+	EndpointExperimentalSessionInboxUpdate,
+	EndpointExperimentalSessionInboxCancel,
 	EndpointExperimentalSessionLog,
-	EndpointExperimentalSessionTakeBack,
-	EndpointExperimentalSessionRequestList,
-	EndpointExperimentalSessionRequestReply,
-	EndpointExperimentalSessionTranscript,
-	EndpointExperimentalSessionLive,
+	EndpointExperimentalSessionMessageList,
+	EndpointExperimentalSessionMessageGet,
+	EndpointExperimentalSessionSwitchModel,
+	EndpointExperimentalSessionPermissionList,
+	EndpointExperimentalSessionPermissionReply,
 	EndpointExperimentalUsageList,
 	EndpointExperimentalWorkflowRun,
 	EndpointExperimentalWorkflowSubmit,
@@ -210,13 +224,13 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
-	EndpointHookChat,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookLive,
 	EndpointHookPrompt,
 	EndpointHookReady,
 	EndpointHookRequest,
+	EndpointHookState,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -314,6 +328,7 @@ var RouteExperimentalAgentOutdated = Route[ExperimentalAgentOutdatedResponse]{En
 var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{EndpointExperimentalAttentionUi}
 var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
 var RouteExperimentalCodemodeExecute = Route[ExperimentalCodemodeExecuteResponse]{EndpointExperimentalCodemodeExecute}
+var RouteExperimentalCommandList = Route[ExperimentalCommandListResponse]{EndpointExperimentalCommandList}
 var RouteExperimentalDeviceList = Route[ExperimentalDeviceListResponse]{EndpointExperimentalDeviceList}
 var RouteExperimentalDeviceAdd = Route[ExperimentalDeviceAddResponse]{EndpointExperimentalDeviceAdd}
 var RouteExperimentalDeviceSignIn = Route[ExperimentalDeviceSignInResponse]{EndpointExperimentalDeviceSignIn}
@@ -326,12 +341,14 @@ var RouteExperimentalMcpSkills = Route[ExperimentalMcpSkillsResponse]{EndpointEx
 var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{EndpointExperimentalRuntimeDoctor}
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
-var RouteExperimentalSessionChat = Route[ExperimentalSessionChatResponse]{EndpointExperimentalSessionChat}
-var RouteExperimentalSessionControl = Route[ExperimentalSessionControlResponse]{EndpointExperimentalSessionControl}
+var RouteExperimentalSessionContextUsage = Route[ExperimentalSessionContextUsageResponse]{EndpointExperimentalSessionContextUsage}
+var RouteExperimentalSessionFormList = Route[ExperimentalSessionFormListResponse]{EndpointExperimentalSessionFormList}
+var RouteExperimentalSessionInboxList = Route[ExperimentalSessionInboxListResponse]{EndpointExperimentalSessionInboxList}
+var RouteExperimentalSessionInboxCancel = Route[ExperimentalSessionInboxCancelResponse]{EndpointExperimentalSessionInboxCancel}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
-var RouteExperimentalSessionTakeBack = Route[ExperimentalSessionTakeBackResponse]{EndpointExperimentalSessionTakeBack}
-var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
-var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
+var RouteExperimentalSessionMessageList = Route[ExperimentalSessionMessageListResponse]{EndpointExperimentalSessionMessageList}
+var RouteExperimentalSessionMessageGet = Route[ExperimentalSessionMessageGetResponse]{EndpointExperimentalSessionMessageGet}
+var RouteExperimentalSessionPermissionList = Route[ExperimentalSessionPermissionListResponse]{EndpointExperimentalSessionPermissionList}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
 var RouteExperimentalWorkflowRun = Route[ExperimentalWorkflowRunResponse]{EndpointExperimentalWorkflowRun}
 var RouteExperimentalWorkflowGet = Route[ExperimentalWorkflowGetResponse]{EndpointExperimentalWorkflowGet}
@@ -459,6 +476,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalCodemodeDeclarations.Decode(data)
 	case "experimental.codemode.execute":
 		return true, RouteExperimentalCodemodeExecute.Decode(data)
+	case "experimental.command.list":
+		return true, RouteExperimentalCommandList.Decode(data)
 	case "experimental.device.list":
 		return true, RouteExperimentalDeviceList.Decode(data)
 	case "experimental.device.add":
@@ -483,18 +502,22 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerConcurrency.Decode(data)
 	case "experimental.server.requests":
 		return true, RouteExperimentalServerRequests.Decode(data)
-	case "experimental.session.chat":
-		return true, RouteExperimentalSessionChat.Decode(data)
-	case "experimental.session.control":
-		return true, RouteExperimentalSessionControl.Decode(data)
+	case "experimental.session.contextUsage":
+		return true, RouteExperimentalSessionContextUsage.Decode(data)
+	case "experimental.session.form.list":
+		return true, RouteExperimentalSessionFormList.Decode(data)
+	case "experimental.session.inbox.list":
+		return true, RouteExperimentalSessionInboxList.Decode(data)
+	case "experimental.session.inbox.cancel":
+		return true, RouteExperimentalSessionInboxCancel.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
-	case "experimental.session.takeBack":
-		return true, RouteExperimentalSessionTakeBack.Decode(data)
-	case "experimental.session.requestList":
-		return true, RouteExperimentalSessionRequestList.Decode(data)
-	case "experimental.session.transcript":
-		return true, RouteExperimentalSessionTranscript.Decode(data)
+	case "experimental.session.message.list":
+		return true, RouteExperimentalSessionMessageList.Decode(data)
+	case "experimental.session.message.get":
+		return true, RouteExperimentalSessionMessageGet.Decode(data)
+	case "experimental.session.permission.list":
+		return true, RouteExperimentalSessionPermissionList.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
 	case "experimental.workflow.run":
@@ -1526,6 +1549,32 @@ func (v *CodeModeToolCallStatus) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type CommandNeedsTerminalEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	Command   string         `json:"command"`
+}
+
+func (v CommandNeedsTerminalEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type CommandNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	Command   string         `json:"command"`
+}
+
+func (v CommandNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type ConnectionCredentialInfoMethod string
 
 const ConnectionCredentialInfoMethodKey ConnectionCredentialInfoMethod = "key"
@@ -1644,18 +1693,6 @@ type ConnectionStatus struct {
 }
 
 func (v ConnectionStatus) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type ControlNotOfferedEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   *string        `json:"message,omitzero"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	SessionId string         `json:"sessionId"`
-}
-
-func (v ControlNotOfferedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -2517,6 +2554,8 @@ func (v ForbiddenEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type FormAnswer = map[string]FormValue
+
 type FormBooleanField struct {
 	Key         string     `json:"key"`
 	Title       *string    `json:"title,omitzero"`
@@ -2792,6 +2831,52 @@ func (v FormStringField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type FormValueString2 string
+
+const FormValueString2Infinity FormValueString2 = "Infinity"
+const FormValueString2Infinity2 FormValueString2 = "-Infinity"
+const FormValueString2NaN FormValueString2 = "NaN"
+
+func (v FormValueString2) union() union {
+	return union{variants: []string{"Infinity", "-Infinity", "NaN"}}
+}
+
+func (v *FormValueString2) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type FormValue struct {
+	String   *string
+	Number   *Float
+	String2  *FormValueString2
+	Bool     *bool
+	Variant5 *[]string
+}
+
+func (v FormValue) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.String != nil:
+		return json.Marshal(v.String)
+	case v.Number != nil:
+		return json.Marshal(v.Number)
+	case v.String2 != nil:
+		return json.Marshal(v.String2)
+	case v.Bool != nil:
+		return json.Marshal(v.Bool)
+	case v.Variant5 != nil:
+		return json.Marshal(v.Variant5)
+	}
+	return nil, emptyEnum("FormValue")
+}
+
+func (v FormValue) union() union {
+	return union{}
+}
+
+func (v *FormValue) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
 type FormWhenOp string
 
 const FormWhenOpEq FormWhenOp = "eq"
@@ -2855,6 +2940,19 @@ type FormWhen struct {
 }
 
 func (v FormWhen) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type FormNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	FormId    string         `json:"formId"`
+}
+
+func (v FormNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -3316,13 +3414,14 @@ func (v HandoffRefusedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type HarnessInfo struct {
-	HarnessId  string              `json:"harnessId"`
-	Binary     string              `json:"binary"`
-	Version    *string             `json:"version,omitzero"`
-	MinVersion *string             `json:"minVersion,omitzero"`
-	Status     HarnessStatus       `json:"status"`
-	Listing    HarnessListing      `json:"listing"`
-	Upgrade    *HarnessUpgradePlan `json:"upgrade,omitzero"`
+	HarnessId   string              `json:"harnessId"`
+	Binary      string              `json:"binary"`
+	Version     *string             `json:"version,omitzero"`
+	MinVersion  *string             `json:"minVersion,omitzero"`
+	Status      HarnessStatus       `json:"status"`
+	Listing     HarnessListing      `json:"listing"`
+	Upgrade     *HarnessUpgradePlan `json:"upgrade,omitzero"`
+	SwitchModel *HarnessSwitchModel `json:"switchModel,omitzero"`
 }
 
 func (v HarnessInfo) MarshalJSON() ([]byte, error) {
@@ -3395,10 +3494,11 @@ func (v *HarnessListingReason) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessModel struct {
-	ModelId  string  `json:"modelId"`
-	Name     string  `json:"name"`
-	Default  bool    `json:"default"`
-	Provider *string `json:"provider,omitzero"`
+	ModelId  string           `json:"modelId"`
+	Name     string           `json:"name"`
+	Default  bool             `json:"default"`
+	Provider *string          `json:"provider,omitzero"`
+	Variants []HarnessVariant `json:"variants,omitzero"`
 }
 
 func (v HarnessModel) MarshalJSON() ([]byte, error) {
@@ -3477,6 +3577,19 @@ func (v *HarnessStatus) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type HarnessSwitchModel string
+
+const HarnessSwitchModelSession HarnessSwitchModel = "session"
+const HarnessSwitchModelDefault HarnessSwitchModel = "default"
+
+func (v HarnessSwitchModel) union() union {
+	return union{variants: []string{"session", "default"}}
+}
+
+func (v *HarnessSwitchModel) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
 type HarnessUpgradeMethod string
 
 const HarnessUpgradeMethodMise HarnessUpgradeMethod = "mise"
@@ -3545,6 +3658,14 @@ func (v HarnessUpgradePlan) union() union {
 
 func (v *HarnessUpgradePlan) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
+}
+
+type HarnessVariant struct {
+	Id string `json:"id"`
+}
+
+func (v HarnessVariant) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
 }
 
 type HarnessInstallInput struct {
@@ -3668,6 +3789,36 @@ func (v HookLive) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookLiveInputPartsItemType string
+
+const HookLiveInputPartsItemTypeText HookLiveInputPartsItemType = "text"
+const HookLiveInputPartsItemTypeReasoning HookLiveInputPartsItemType = "reasoning"
+
+func (v HookLiveInputPartsItemType) union() union {
+	return union{variants: []string{"text", "reasoning"}}
+}
+
+func (v *HookLiveInputPartsItemType) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type HookLiveInputPartsItem struct {
+	Type HookLiveInputPartsItemType `json:"type"`
+	Text string                     `json:"text"`
+}
+
+func (v HookLiveInputPartsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookLiveInput struct {
+	Parts []HookLiveInputPartsItem `json:"parts"`
+}
+
+func (v HookLiveInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type HookReady struct {
 	ProcessId   *Float `json:"processId,omitzero"`
 	ExecutionId *Float `json:"executionId,omitzero"`
@@ -3686,8 +3837,39 @@ func (v HookReadyInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookStateVariantsItem struct {
+	ProviderId string   `json:"providerId"`
+	Id         string   `json:"id"`
+	Variants   []string `json:"variants"`
+}
+
+func (v HookStateVariantsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookStateSwitched struct {
+	SwitchId string  `json:"switchId"`
+	Failure  *string `json:"failure" vibest:"nullable"`
+}
+
+func (v HookStateSwitched) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookState struct {
+	Model    *SessionModel           `json:"model,omitzero"`
+	Usage    *SessionContextUsage    `json:"usage,omitzero"`
+	Commands []SessionCommand        `json:"commands,omitzero"`
+	Variants []HookStateVariantsItem `json:"variants,omitzero"`
+	Switched *HookStateSwitched      `json:"switched,omitzero"`
+}
+
+func (v HookState) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxSignalWake struct {
-	Controls []SessionChatOrder `json:"controls,omitzero"`
+	SwitchModel json.RawMessage `json:"switchModel,omitzero"`
 }
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
@@ -3726,6 +3908,38 @@ func (v *InboxSignal) UnmarshalJSON(data []byte) error {
 }
 
 type InboxSignalEncoded = string
+
+type InboxItemNotWaitingEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	InboxId   int64          `json:"inboxId"`
+}
+
+func (v InboxItemNotWaitingEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModelModel struct {
+	ProviderId *string `json:"providerId" vibest:"nullable"`
+	Id         string  `json:"id"`
+}
+
+func (v InboxSwitchModelModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModel struct {
+	SwitchId string                 `json:"switchId"`
+	Model    *InboxSwitchModelModel `json:"model" vibest:"nullable"`
+	Variant  *string                `json:"variant" vibest:"nullable"`
+}
+
+func (v InboxSwitchModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
 
 type IntegrationAttemptEncodedMode string
 
@@ -4137,6 +4351,19 @@ type InvalidDeviceCodeEncoded struct {
 }
 
 func (v InvalidDeviceCodeEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InvalidFormAnswerEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	FormId    string         `json:"formId"`
+}
+
+func (v InvalidFormAnswerEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5000,16 +5227,16 @@ func (v McpToolPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type MessageNotWaitingEncoded struct {
+type MessageNotFoundEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   *string        `json:"message,omitzero"`
 	Action    *string        `json:"action,omitzero"`
 	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
 	SessionId string         `json:"sessionId"`
-	MessageId int64          `json:"messageId"`
+	MessageId string         `json:"messageId"`
 }
 
-func (v MessageNotWaitingEncoded) MarshalJSON() ([]byte, error) {
+func (v MessageNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5033,6 +5260,18 @@ type ModelNotFoundEncoded struct {
 }
 
 func (v ModelNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ModelNotSwitchedEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+}
+
+func (v ModelNotSwitchedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5165,6 +5404,19 @@ type PageCursor struct {
 }
 
 func (v PageCursor) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type PermissionNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+	RequestId string         `json:"requestId"`
+}
+
+func (v PermissionNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5567,19 +5819,6 @@ func (v RequestCountPage) MarshalJSON() ([]byte, error) {
 
 type RequestId = string
 
-type RequestNotOpenEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   *string        `json:"message,omitzero"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	SessionId string         `json:"sessionId"`
-	RequestId string         `json:"requestId"`
-}
-
-func (v RequestNotOpenEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type RuntimeCheckChecksItem struct {
 	Ok      bool    `json:"ok"`
 	Subject *string `json:"subject,omitzero"`
@@ -5952,63 +6191,6 @@ func (v SessionArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionAskedPermission struct {
-	ToolName string                 `json:"toolName"`
-	Kind     SessionStepKind        `json:"kind"`
-	Title    string                 `json:"title"`
-	Detail   string                 `json:"detail"`
-	Facts    []string               `json:"facts"`
-	Options  []SessionRequestOption `json:"options"`
-}
-
-func (v SessionAskedPermission) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionAskedQuestion struct {
-	Questions []SessionRequestQuestion `json:"questions"`
-}
-
-func (v SessionAskedQuestion) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionAskedPlan struct {
-	Plan    string                 `json:"plan"`
-	Facts   []string               `json:"facts"`
-	Options []SessionRequestOption `json:"options"`
-}
-
-func (v SessionAskedPlan) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionAsked struct {
-	Permission *SessionAskedPermission
-	Question   *SessionAskedQuestion
-	Plan       *SessionAskedPlan
-}
-
-func (v SessionAsked) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Permission != nil:
-		return marshalTagged("type", "permission", v.Permission)
-	case v.Question != nil:
-		return marshalTagged("type", "question", v.Question)
-	case v.Plan != nil:
-		return marshalTagged("type", "plan", v.Plan)
-	}
-	return nil, emptyEnum("SessionAsked")
-}
-
-func (v SessionAsked) union() union {
-	return union{tag: "type", variants: []string{"permission", "question", "plan"}}
-}
-
-func (v *SessionAsked) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
 type SessionBusyEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -6021,212 +6203,200 @@ func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatChanges string
-
-const SessionChatChangesSession SessionChatChanges = "session"
-const SessionChatChangesDefault SessionChatChanges = "default"
-
-func (v SessionChatChanges) union() union {
-	return union{variants: []string{"session", "default"}}
-}
-
-func (v *SessionChatChanges) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChat struct {
-	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort           *string              `json:"effort" vibest:"nullable"`
-	Efforts          []string             `json:"efforts"`
-	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands         []SessionChatCommand `json:"commands"`
-	TerminalCommands []string             `json:"terminalCommands"`
-	Changes          *SessionChatChanges  `json:"changes" vibest:"nullable"`
-	Controls         []SessionChatAsked   `json:"controls"`
-}
-
-func (v SessionChat) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatAskedStatus string
-
-const SessionChatAskedStatusWaiting SessionChatAskedStatus = "waiting"
-const SessionChatAskedStatusDone SessionChatAskedStatus = "done"
-const SessionChatAskedStatusFailed SessionChatAskedStatus = "failed"
-
-func (v SessionChatAskedStatus) union() union {
-	return union{variants: []string{"waiting", "done", "failed"}}
-}
-
-func (v *SessionChatAskedStatus) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatAsked struct {
-	ControlId string                 `json:"controlId"`
-	Control   SessionChatControl     `json:"control"`
-	Status    SessionChatAskedStatus `json:"status"`
-	Text      *string                `json:"text" vibest:"nullable"`
-}
-
-func (v SessionChatAsked) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatCommand struct {
+type SessionCommand struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	Terminal    bool   `json:"terminal"`
 }
 
-func (v SessionChatCommand) MarshalJSON() ([]byte, error) {
+func (v SessionCommand) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatContext struct {
-	Tokens *int64 `json:"tokens" vibest:"nullable"`
-	Window int64  `json:"window"`
+type SessionCommandInputFilesItem struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
 }
 
-func (v SessionChatContext) MarshalJSON() ([]byte, error) {
+func (v SessionCommandInputFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatControlModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
+type SessionCommandInputDelivery string
+
+const SessionCommandInputDeliverySteer SessionCommandInputDelivery = "steer"
+const SessionCommandInputDeliveryQueue SessionCommandInputDelivery = "queue"
+
+func (v SessionCommandInputDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
 }
 
-func (v SessionChatControlModel) MarshalJSON() ([]byte, error) {
+func (v *SessionCommandInputDelivery) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionCommandInput struct {
+	Name     string                         `json:"name"`
+	Text     string                         `json:"text"`
+	Files    []SessionCommandInputFilesItem `json:"files,omitzero"`
+	Delivery *SessionCommandInputDelivery   `json:"delivery,omitzero"`
+}
+
+func (v SessionCommandInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatControlEffort struct {
-	Effort string `json:"effort"`
+type SessionCommandPage struct {
+	Data   []SessionCommand `json:"data"`
+	Cursor PageCursor       `json:"cursor"`
 }
 
-func (v SessionChatControlEffort) MarshalJSON() ([]byte, error) {
+func (v SessionCommandPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatControlCommand struct {
-	Name string `json:"name"`
-	Args string `json:"args"`
+type SessionContextUsageWindow struct {
+	Measured int64 `json:"measured"`
+	Limit    int64 `json:"limit"`
 }
 
-func (v SessionChatControlCommand) MarshalJSON() ([]byte, error) {
+func (v SessionContextUsageWindow) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatControl struct {
-	Model   *SessionChatControlModel
-	Effort  *SessionChatControlEffort
-	Command *SessionChatControlCommand
+type SessionContextUsage struct {
+	Window SessionContextUsageWindow `json:"window"`
 }
 
-func (v SessionChatControl) MarshalJSON() ([]byte, error) {
+func (v SessionContextUsage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionContextUsageAnswer struct {
+	Data *SessionContextUsage `json:"data" vibest:"nullable"`
+}
+
+func (v SessionContextUsageAnswer) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSenderSession struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	SessionId     string        `json:"sessionId"`
+	Agent         *string       `json:"agent,omitzero"`
+	Title         *string       `json:"title,omitzero"`
+}
+
+func (v SessionDeliveredMessageSenderSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSenderPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v SessionDeliveredMessageSenderPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSenderVibest struct{}
+
+func (v SessionDeliveredMessageSenderVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSenderUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v SessionDeliveredMessageSenderUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSenderUnresolved struct {
+	SessionId       string  `json:"sessionId"`
+	EnvironmentName *string `json:"environmentName,omitzero"`
+	Agent           *string `json:"agent,omitzero"`
+	Title           *string `json:"title,omitzero"`
+}
+
+func (v SessionDeliveredMessageSenderUnresolved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionDeliveredMessageSender struct {
+	Session    *SessionDeliveredMessageSenderSession
+	Plugin     *SessionDeliveredMessageSenderPlugin
+	Vibest     *SessionDeliveredMessageSenderVibest
+	User       *SessionDeliveredMessageSenderUser
+	Unresolved *SessionDeliveredMessageSenderUnresolved
+}
+
+func (v SessionDeliveredMessageSender) MarshalJSON() ([]byte, error) {
 	switch {
-	case v.Model != nil:
-		return marshalTagged("type", "model", v.Model)
-	case v.Effort != nil:
-		return marshalTagged("type", "effort", v.Effort)
-	case v.Command != nil:
-		return marshalTagged("type", "command", v.Command)
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	case v.Unresolved != nil:
+		return marshalTagged("type", "unresolved", v.Unresolved)
 	}
-	return nil, emptyEnum("SessionChatControl")
+	return nil, emptyEnum("SessionDeliveredMessageSender")
 }
 
-func (v SessionChatControl) union() union {
-	return union{tag: "type", variants: []string{"model", "effort", "command"}}
+func (v SessionDeliveredMessageSender) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
 }
 
-func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
+func (v *SessionDeliveredMessageSender) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
-type SessionChatEnded struct {
-	Outcome SessionChatOutcome `json:"outcome"`
+type SessionDeliveredMessageFilesItemProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
 }
 
-func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
+func (v SessionDeliveredMessageFilesItemProviderMetadataVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatFacts struct {
-	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort           *string              `json:"effort" vibest:"nullable"`
-	Efforts          []string             `json:"efforts" vibest:"nullable"`
-	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands         []SessionChatCommand `json:"commands"`
-	TerminalCommands []string             `json:"terminalCommands"`
+type SessionDeliveredMessageFilesItemProviderMetadata struct {
+	Vibest SessionDeliveredMessageFilesItemProviderMetadataVibest `json:"vibest"`
 }
 
-func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
+func (v SessionDeliveredMessageFilesItemProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
+type SessionDeliveredMessageFilesItem struct {
+	Type             string                                           `json:"type"`
+	MediaType        string                                           `json:"mediaType"`
+	Filename         *string                                          `json:"filename,omitzero"`
+	Url              string                                           `json:"url"`
+	ProviderMetadata SessionDeliveredMessageFilesItemProviderMetadata `json:"providerMetadata"`
 }
 
-func (v SessionChatModel) MarshalJSON() ([]byte, error) {
+func (v SessionDeliveredMessageFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionChatOrder struct {
-	ControlId string             `json:"controlId"`
-	Control   SessionChatControl `json:"control"`
+type SessionDeliveredMessage struct {
+	MessageId int64                              `json:"messageId"`
+	Text      string                             `json:"text"`
+	Sender    *SessionDeliveredMessageSender     `json:"sender,omitzero"`
+	Files     []SessionDeliveredMessageFilesItem `json:"files,omitzero"`
 }
 
-func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
+func (v SessionDeliveredMessage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-type SessionChatOutcomeStatus string
-
-const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
-const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
-
-func (v SessionChatOutcomeStatus) union() union {
-	return union{variants: []string{"done", "failed"}}
-}
-
-func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatOutcome struct {
-	ControlId string                   `json:"controlId"`
-	Status    SessionChatOutcomeStatus `json:"status"`
-	Text      *string                  `json:"text" vibest:"nullable"`
-}
-
-func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatReport struct {
-	SessionChatFacts *SessionChatFacts
-	SessionChatEnded *SessionChatEnded
-}
-
-func (v SessionChatReport) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.SessionChatFacts != nil:
-		return json.Marshal(v.SessionChatFacts)
-	case v.SessionChatEnded != nil:
-		return json.Marshal(v.SessionChatEnded)
-	}
-	return nil, emptyEnum("SessionChatReport")
-}
-
-func (v SessionChatReport) union() union {
-	return union{}
-}
-
-func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
 }
 
 type SessionEdge struct {
@@ -6270,6 +6440,122 @@ type SessionExecution struct {
 }
 
 func (v SessionExecution) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionFormMetadata struct {
+	Kind     string  `json:"kind"`
+	Subagent *string `json:"subagent,omitzero"`
+}
+
+func (v SessionFormMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionForm struct {
+	Id          string              `json:"id"`
+	Title       string              `json:"title"`
+	Description *string             `json:"description,omitzero"`
+	Metadata    SessionFormMetadata `json:"metadata"`
+	Facts       []string            `json:"facts"`
+	Fields      []SessionFormField  `json:"fields"`
+}
+
+func (v SessionForm) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionFormFieldStringFormat string
+
+const SessionFormFieldStringFormatEmail SessionFormFieldStringFormat = "email"
+const SessionFormFieldStringFormatUri SessionFormFieldStringFormat = "uri"
+const SessionFormFieldStringFormatDate SessionFormFieldStringFormat = "date"
+const SessionFormFieldStringFormatDateTime SessionFormFieldStringFormat = "date-time"
+
+func (v SessionFormFieldStringFormat) union() union {
+	return union{variants: []string{"email", "uri", "date", "date-time"}}
+}
+
+func (v *SessionFormFieldStringFormat) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionFormFieldString struct {
+	Key         string                        `json:"key"`
+	Title       *string                       `json:"title,omitzero"`
+	Description *string                       `json:"description,omitzero"`
+	Required    *bool                         `json:"required,omitzero"`
+	Hidden      *bool                         `json:"hidden,omitzero"`
+	When        []FormWhen                    `json:"when,omitzero"`
+	Format      *SessionFormFieldStringFormat `json:"format,omitzero"`
+	MinLength   *int64                        `json:"minLength,omitzero"`
+	MaxLength   *int64                        `json:"maxLength,omitzero"`
+	Pattern     *string                       `json:"pattern,omitzero"`
+	Placeholder *string                       `json:"placeholder,omitzero"`
+	Default     *string                       `json:"default,omitzero"`
+	Options     []FormOption                  `json:"options,omitzero"`
+	Custom      *bool                         `json:"custom,omitzero"`
+}
+
+func (v SessionFormFieldString) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionFormFieldMultiselect struct {
+	Key         string       `json:"key"`
+	Title       *string      `json:"title,omitzero"`
+	Description *string      `json:"description,omitzero"`
+	Required    *bool        `json:"required,omitzero"`
+	Hidden      *bool        `json:"hidden,omitzero"`
+	When        []FormWhen   `json:"when,omitzero"`
+	Options     []FormOption `json:"options"`
+	MinItems    *int64       `json:"minItems,omitzero"`
+	MaxItems    *int64       `json:"maxItems,omitzero"`
+	Custom      *bool        `json:"custom,omitzero"`
+	Default     []string     `json:"default,omitzero"`
+}
+
+func (v SessionFormFieldMultiselect) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionFormField struct {
+	String      *SessionFormFieldString
+	Multiselect *SessionFormFieldMultiselect
+}
+
+func (v SessionFormField) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.String != nil:
+		return marshalTagged("type", "string", v.String)
+	case v.Multiselect != nil:
+		return marshalTagged("type", "multiselect", v.Multiselect)
+	}
+	return nil, emptyEnum("SessionFormField")
+}
+
+func (v SessionFormField) union() union {
+	return union{tag: "type", variants: []string{"string", "multiselect"}}
+}
+
+func (v *SessionFormField) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionFormPage struct {
+	Data   []SessionForm `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v SessionFormPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionFormReply struct {
+	Answer json.RawMessage `json:"answer"`
+}
+
+func (v SessionFormReply) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6325,58 +6611,364 @@ func (v SessionHandoffInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionInboxMessageFilesItemProviderMetadataVibest struct {
-	Ref  string `json:"ref"`
-	Size int64  `json:"size"`
+type SessionIdleOutcome string
+
+const SessionIdleOutcomeCompleted SessionIdleOutcome = "completed"
+const SessionIdleOutcomeFailed SessionIdleOutcome = "failed"
+const SessionIdleOutcomeInterrupted SessionIdleOutcome = "interrupted"
+const SessionIdleOutcomeLost SessionIdleOutcome = "lost"
+const SessionIdleOutcomeNotStarted SessionIdleOutcome = "not_started"
+
+func (v SessionIdleOutcome) union() union {
+	return union{variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v SessionInboxMessageFilesItemProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionInboxMessageFilesItemProviderMetadata struct {
-	Vibest SessionInboxMessageFilesItemProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionInboxMessageFilesItemProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionInboxMessageFilesItem struct {
-	Type             string                                       `json:"type"`
-	MediaType        string                                       `json:"mediaType"`
-	Filename         *string                                      `json:"filename,omitzero"`
-	Url              string                                       `json:"url"`
-	ProviderMetadata SessionInboxMessageFilesItemProviderMetadata `json:"providerMetadata"`
-}
-
-func (v SessionInboxMessageFilesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionInboxMessageDelivery string
-
-const SessionInboxMessageDeliverySteer SessionInboxMessageDelivery = "steer"
-const SessionInboxMessageDeliveryQueue SessionInboxMessageDelivery = "queue"
-
-func (v SessionInboxMessageDelivery) union() union {
-	return union{variants: []string{"steer", "queue"}}
-}
-
-func (v *SessionInboxMessageDelivery) UnmarshalJSON(data []byte) error {
+func (v *SessionIdleOutcome) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
-type SessionInboxMessage struct {
-	MessageId int64                          `json:"messageId"`
-	Text      string                         `json:"text"`
-	Sender    *SessionTranscriptActor        `json:"sender,omitzero"`
-	Files     []SessionInboxMessageFilesItem `json:"files,omitzero"`
-	Delivery  *SessionInboxMessageDelivery   `json:"delivery,omitzero"`
-	Failed    *string                        `json:"failed,omitzero"`
+type SessionIdleError struct {
+	Message string `json:"message"`
 }
 
-func (v SessionInboxMessage) MarshalJSON() ([]byte, error) {
+func (v SessionIdleError) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionIdleFilesItem struct {
+	Path    string `json:"path"`
+	Added   *int64 `json:"added,omitzero"`
+	Removed *int64 `json:"removed,omitzero"`
+}
+
+func (v SessionIdleFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionIdleCommands struct {
+	Total  int64 `json:"total"`
+	Failed int64 `json:"failed"`
+}
+
+func (v SessionIdleCommands) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionIdle struct {
+	Outcome     SessionIdleOutcome     `json:"outcome"`
+	Error       *SessionIdleError      `json:"error,omitzero"`
+	AllocatedAt int64                  `json:"allocatedAt"`
+	EndedAt     *int64                 `json:"endedAt" vibest:"nullable"`
+	Files       []SessionIdleFilesItem `json:"files"`
+	Commands    SessionIdleCommands    `json:"commands"`
+}
+
+func (v SessionIdle) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxCancelledAnswer struct {
+	Data SessionInboxItemCancelled `json:"data"`
+}
+
+func (v SessionInboxCancelledAnswer) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemPayloadFilesItem struct {
+	Name      string `json:"name"`
+	MediaType string `json:"mediaType"`
+	Size      int64  `json:"size"`
+}
+
+func (v SessionInboxItemPayloadFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemPayload struct {
+	Text  string                             `json:"text"`
+	Files []SessionInboxItemPayloadFilesItem `json:"files"`
+}
+
+func (v SessionInboxItemPayload) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemDelivery string
+
+const SessionInboxItemDeliverySteer SessionInboxItemDelivery = "steer"
+const SessionInboxItemDeliveryQueue SessionInboxItemDelivery = "queue"
+
+func (v SessionInboxItemDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
+}
+
+func (v *SessionInboxItemDelivery) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionInboxItemSenderSession struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	SessionId     string        `json:"sessionId"`
+	Agent         *string       `json:"agent,omitzero"`
+	Title         *string       `json:"title,omitzero"`
+}
+
+func (v SessionInboxItemSenderSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemSenderPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v SessionInboxItemSenderPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemSenderVibest struct{}
+
+func (v SessionInboxItemSenderVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemSenderUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v SessionInboxItemSenderUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemSenderUnresolved struct {
+	SessionId       string  `json:"sessionId"`
+	EnvironmentName *string `json:"environmentName,omitzero"`
+	Agent           *string `json:"agent,omitzero"`
+	Title           *string `json:"title,omitzero"`
+}
+
+func (v SessionInboxItemSenderUnresolved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemSender struct {
+	Session    *SessionInboxItemSenderSession
+	Plugin     *SessionInboxItemSenderPlugin
+	Vibest     *SessionInboxItemSenderVibest
+	User       *SessionInboxItemSenderUser
+	Unresolved *SessionInboxItemSenderUnresolved
+}
+
+func (v SessionInboxItemSender) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	case v.Unresolved != nil:
+		return marshalTagged("type", "unresolved", v.Unresolved)
+	}
+	return nil, emptyEnum("SessionInboxItemSender")
+}
+
+func (v SessionInboxItemSender) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
+}
+
+func (v *SessionInboxItemSender) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionInboxItemTime struct {
+	Created int64 `json:"created"`
+}
+
+func (v SessionInboxItemTime) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItem struct {
+	Id       int64                    `json:"id"`
+	Type     string                   `json:"type"`
+	Payload  SessionInboxItemPayload  `json:"payload"`
+	Delivery SessionInboxItemDelivery `json:"delivery"`
+	Sender   SessionInboxItemSender   `json:"sender"`
+	Failed   *string                  `json:"failed,omitzero"`
+	Time     SessionInboxItemTime     `json:"time"`
+}
+
+func (v SessionInboxItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledPayloadFilesItem struct {
+	Name      string `json:"name"`
+	MediaType string `json:"mediaType"`
+	Size      int64  `json:"size"`
+	Content   string `json:"content"`
+}
+
+func (v SessionInboxItemCancelledPayloadFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledPayload struct {
+	Text  string                                      `json:"text"`
+	Files []SessionInboxItemCancelledPayloadFilesItem `json:"files"`
+}
+
+func (v SessionInboxItemCancelledPayload) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledDelivery string
+
+const SessionInboxItemCancelledDeliverySteer SessionInboxItemCancelledDelivery = "steer"
+const SessionInboxItemCancelledDeliveryQueue SessionInboxItemCancelledDelivery = "queue"
+
+func (v SessionInboxItemCancelledDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
+}
+
+func (v *SessionInboxItemCancelledDelivery) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionInboxItemCancelledSenderSession struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	SessionId     string        `json:"sessionId"`
+	Agent         *string       `json:"agent,omitzero"`
+	Title         *string       `json:"title,omitzero"`
+}
+
+func (v SessionInboxItemCancelledSenderSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledSenderPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v SessionInboxItemCancelledSenderPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledSenderVibest struct{}
+
+func (v SessionInboxItemCancelledSenderVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledSenderUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v SessionInboxItemCancelledSenderUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledSenderUnresolved struct {
+	SessionId       string  `json:"sessionId"`
+	EnvironmentName *string `json:"environmentName,omitzero"`
+	Agent           *string `json:"agent,omitzero"`
+	Title           *string `json:"title,omitzero"`
+}
+
+func (v SessionInboxItemCancelledSenderUnresolved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelledSender struct {
+	Session    *SessionInboxItemCancelledSenderSession
+	Plugin     *SessionInboxItemCancelledSenderPlugin
+	Vibest     *SessionInboxItemCancelledSenderVibest
+	User       *SessionInboxItemCancelledSenderUser
+	Unresolved *SessionInboxItemCancelledSenderUnresolved
+}
+
+func (v SessionInboxItemCancelledSender) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	case v.Unresolved != nil:
+		return marshalTagged("type", "unresolved", v.Unresolved)
+	}
+	return nil, emptyEnum("SessionInboxItemCancelledSender")
+}
+
+func (v SessionInboxItemCancelledSender) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
+}
+
+func (v *SessionInboxItemCancelledSender) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionInboxItemCancelledTime struct {
+	Created int64 `json:"created"`
+}
+
+func (v SessionInboxItemCancelledTime) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxItemCancelled struct {
+	Id       int64                             `json:"id"`
+	Type     string                            `json:"type"`
+	Payload  SessionInboxItemCancelledPayload  `json:"payload"`
+	Delivery SessionInboxItemCancelledDelivery `json:"delivery"`
+	Sender   SessionInboxItemCancelledSender   `json:"sender"`
+	Failed   *string                           `json:"failed,omitzero"`
+	Time     SessionInboxItemCancelledTime     `json:"time"`
+}
+
+func (v SessionInboxItemCancelled) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxPage struct {
+	Data   []SessionInboxItem `json:"data"`
+	Cursor PageCursor         `json:"cursor"`
+}
+
+func (v SessionInboxPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionInboxUpdateInputDelivery string
+
+const SessionInboxUpdateInputDeliverySteer SessionInboxUpdateInputDelivery = "steer"
+const SessionInboxUpdateInputDeliveryQueue SessionInboxUpdateInputDelivery = "queue"
+
+func (v SessionInboxUpdateInputDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
+}
+
+func (v *SessionInboxUpdateInputDelivery) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionInboxUpdateInput struct {
+	Delivery SessionInboxUpdateInputDelivery `json:"delivery"`
+}
+
+func (v SessionInboxUpdateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6450,6 +7042,7 @@ type SessionInfo struct {
 	Harness         string               `json:"harness"`
 	Provider        *string              `json:"provider" vibest:"nullable"`
 	Model           *string              `json:"model" vibest:"nullable"`
+	Variant         *string              `json:"variant,omitzero"`
 	Runtime         string               `json:"runtime"`
 	Routing         *SessionInfoRouting  `json:"routing,omitzero"`
 	Directory       string               `json:"directory"`
@@ -6546,6 +7139,351 @@ func (v SessionLog) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type SessionMessageAnswer struct {
+	Data VibestUIMessage `json:"data"`
+}
+
+func (v SessionMessageAnswer) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessageCursor struct {
+	Previous *string `json:"previous,omitzero"`
+	Next     *string `json:"next,omitzero"`
+}
+
+func (v SessionMessageCursor) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePage struct {
+	Data   []VibestUIMessage    `json:"data"`
+	Cursor SessionMessageCursor `json:"cursor"`
+}
+
+func (v SessionMessagePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+func (v SessionMessagePartType) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType2ProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
+}
+
+func (v SessionMessagePartType2ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType2ProviderMetadata struct {
+	Vibest SessionMessagePartType2ProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType2ProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType2 struct {
+	Type             string                                  `json:"type"`
+	Text             string                                  `json:"text"`
+	ProviderMetadata SessionMessagePartType2ProviderMetadata `json:"providerMetadata"`
+}
+
+func (v SessionMessagePartType2) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType3CallProviderMetadataVibest struct {
+	Ref       string           `json:"ref"`
+	Size      int64            `json:"size"`
+	Title     string           `json:"title"`
+	Kind      *SessionStepKind `json:"kind,omitzero"`
+	StartedAt *int64           `json:"startedAt,omitzero"`
+	EndedAt   *int64           `json:"endedAt,omitzero"`
+	ExitCode  *int64           `json:"exitCode,omitzero"`
+}
+
+func (v SessionMessagePartType3CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType3CallProviderMetadata struct {
+	Vibest SessionMessagePartType3CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType3CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType3 struct {
+	Type                 string                                      `json:"type"`
+	ToolName             string                                      `json:"toolName"`
+	ToolCallId           string                                      `json:"toolCallId"`
+	Input                json.RawMessage                             `json:"input"`
+	CallProviderMetadata SessionMessagePartType3CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                      `json:"state"`
+}
+
+func (v SessionMessagePartType3) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType4CallProviderMetadataVibest struct {
+	Ref       string           `json:"ref"`
+	Size      int64            `json:"size"`
+	Title     string           `json:"title"`
+	Kind      *SessionStepKind `json:"kind,omitzero"`
+	StartedAt *int64           `json:"startedAt,omitzero"`
+	EndedAt   *int64           `json:"endedAt,omitzero"`
+	ExitCode  *int64           `json:"exitCode,omitzero"`
+}
+
+func (v SessionMessagePartType4CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType4CallProviderMetadata struct {
+	Vibest SessionMessagePartType4CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType4CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType4 struct {
+	Type                 string                                      `json:"type"`
+	ToolName             string                                      `json:"toolName"`
+	ToolCallId           string                                      `json:"toolCallId"`
+	Input                json.RawMessage                             `json:"input"`
+	CallProviderMetadata SessionMessagePartType4CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                      `json:"state"`
+	Output               json.RawMessage                             `json:"output"`
+}
+
+func (v SessionMessagePartType4) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType5CallProviderMetadataVibest struct {
+	Ref       string           `json:"ref"`
+	Size      int64            `json:"size"`
+	Title     string           `json:"title"`
+	Kind      *SessionStepKind `json:"kind,omitzero"`
+	StartedAt *int64           `json:"startedAt,omitzero"`
+	EndedAt   *int64           `json:"endedAt,omitzero"`
+	ExitCode  *int64           `json:"exitCode,omitzero"`
+}
+
+func (v SessionMessagePartType5CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType5CallProviderMetadata struct {
+	Vibest SessionMessagePartType5CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType5CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType5 struct {
+	Type                 string                                      `json:"type"`
+	ToolName             string                                      `json:"toolName"`
+	ToolCallId           string                                      `json:"toolCallId"`
+	Input                json.RawMessage                             `json:"input"`
+	CallProviderMetadata SessionMessagePartType5CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                      `json:"state"`
+	ErrorText            string                                      `json:"errorText"`
+}
+
+func (v SessionMessagePartType5) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType6Data struct {
+	ToolCallId *string `json:"toolCallId,omitzero"`
+	Path       string  `json:"path"`
+	Added      *int64  `json:"added,omitzero"`
+	Removed    *int64  `json:"removed,omitzero"`
+}
+
+func (v SessionMessagePartType6Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType6 struct {
+	Type string                      `json:"type"`
+	Data SessionMessagePartType6Data `json:"data"`
+}
+
+func (v SessionMessagePartType6) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType7Data struct {
+	SessionId     string  `json:"sessionId"`
+	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
+	Title         *string `json:"title" vibest:"nullable"`
+}
+
+func (v SessionMessagePartType7Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType7 struct {
+	Type string                      `json:"type"`
+	Data SessionMessagePartType7Data `json:"data"`
+}
+
+func (v SessionMessagePartType7) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType8DataKind string
+
+const SessionMessagePartType8DataKindCompacted SessionMessagePartType8DataKind = "compacted"
+const SessionMessagePartType8DataKindCleared SessionMessagePartType8DataKind = "cleared"
+const SessionMessagePartType8DataKindUnsupported SessionMessagePartType8DataKind = "unsupported"
+
+func (v SessionMessagePartType8DataKind) union() union {
+	return union{variants: []string{"compacted", "cleared", "unsupported"}}
+}
+
+func (v *SessionMessagePartType8DataKind) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionMessagePartType8Data struct {
+	Kind SessionMessagePartType8DataKind `json:"kind"`
+	Text string                          `json:"text"`
+}
+
+func (v SessionMessagePartType8Data) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType8 struct {
+	Type string                      `json:"type"`
+	Data SessionMessagePartType8Data `json:"data"`
+}
+
+func (v SessionMessagePartType8) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType9ProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
+}
+
+func (v SessionMessagePartType9ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType9ProviderMetadata struct {
+	Vibest SessionMessagePartType9ProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType9ProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType9 struct {
+	Type             string                                  `json:"type"`
+	MediaType        string                                  `json:"mediaType"`
+	Filename         *string                                 `json:"filename,omitzero"`
+	Url              string                                  `json:"url"`
+	ProviderMetadata SessionMessagePartType9ProviderMetadata `json:"providerMetadata"`
+}
+
+func (v SessionMessagePartType9) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType10 struct {
+	Type string      `json:"type"`
+	Data SessionIdle `json:"data"`
+}
+
+func (v SessionMessagePartType10) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePart struct {
+	Type   *SessionMessagePartType
+	Type2  *SessionMessagePartType2
+	Type3  *SessionMessagePartType3
+	Type4  *SessionMessagePartType4
+	Type5  *SessionMessagePartType5
+	Type6  *SessionMessagePartType6
+	Type7  *SessionMessagePartType7
+	Type8  *SessionMessagePartType8
+	Type9  *SessionMessagePartType9
+	Type10 *SessionMessagePartType10
+}
+
+func (v SessionMessagePart) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Type != nil:
+		return json.Marshal(v.Type)
+	case v.Type2 != nil:
+		return json.Marshal(v.Type2)
+	case v.Type3 != nil:
+		return json.Marshal(v.Type3)
+	case v.Type4 != nil:
+		return json.Marshal(v.Type4)
+	case v.Type5 != nil:
+		return json.Marshal(v.Type5)
+	case v.Type6 != nil:
+		return json.Marshal(v.Type6)
+	case v.Type7 != nil:
+		return json.Marshal(v.Type7)
+	case v.Type8 != nil:
+		return json.Marshal(v.Type8)
+	case v.Type9 != nil:
+		return json.Marshal(v.Type9)
+	case v.Type10 != nil:
+		return json.Marshal(v.Type10)
+	}
+	return nil, emptyEnum("SessionMessagePart")
+}
+
+func (v SessionMessagePart) union() union {
+	return union{}
+}
+
+func (v *SessionMessagePart) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionModel struct {
+	ProviderId *string `json:"providerId" vibest:"nullable"`
+	Id         string  `json:"id"`
+	Variant    *string `json:"variant" vibest:"nullable"`
+}
+
+func (v SessionModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionModelChoice struct {
+	ProviderId *string `json:"providerId" vibest:"nullable"`
+	Id         string  `json:"id"`
+	Variant    *string `json:"variant,omitzero"`
+}
+
+func (v SessionModelChoice) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type SessionNeeds string
 
 const SessionNeedsAnswer SessionNeeds = "answer"
@@ -6581,37 +7519,49 @@ func (v SessionPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionPermissionRequest struct {
-	Type     string                 `json:"type"`
-	ToolName string                 `json:"toolName"`
-	Kind     SessionStepKind        `json:"kind"`
-	Title    string                 `json:"title"`
-	Detail   string                 `json:"detail"`
-	Facts    []string               `json:"facts"`
-	Options  []SessionRequestOption `json:"options"`
+type SessionPermission struct {
+	Id       string   `json:"id"`
+	Action   string   `json:"action"`
+	Title    string   `json:"title"`
+	Detail   string   `json:"detail"`
+	Facts    []string `json:"facts"`
+	Always   *string  `json:"always" vibest:"nullable"`
+	Subagent *string  `json:"subagent,omitzero"`
 }
 
-func (v SessionPermissionRequest) MarshalJSON() ([]byte, error) {
+func (v SessionPermission) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionPlanRequest struct {
-	Type    string                 `json:"type"`
-	Plan    string                 `json:"plan"`
-	Facts   []string               `json:"facts"`
-	Options []SessionRequestOption `json:"options"`
+type SessionPermissionDecision string
+
+const SessionPermissionDecisionOnce SessionPermissionDecision = "once"
+const SessionPermissionDecisionAlways SessionPermissionDecision = "always"
+const SessionPermissionDecisionReject SessionPermissionDecision = "reject"
+
+func (v SessionPermissionDecision) union() union {
+	return union{variants: []string{"once", "always", "reject"}}
 }
 
-func (v SessionPlanRequest) MarshalJSON() ([]byte, error) {
+func (v *SessionPermissionDecision) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type SessionPermissionPage struct {
+	Data   []SessionPermission `json:"data"`
+	Cursor PageCursor          `json:"cursor"`
+}
+
+func (v SessionPermissionPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionQuestionRequest struct {
-	Type      string                   `json:"type"`
-	Questions []SessionRequestQuestion `json:"questions"`
+type SessionPermissionReply struct {
+	Decision SessionPermissionDecision `json:"decision"`
+	Message  *string                   `json:"message,omitzero"`
 }
 
-func (v SessionQuestionRequest) MarshalJSON() ([]byte, error) {
+func (v SessionPermissionReply) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6711,110 +7661,6 @@ type SessionReply struct {
 }
 
 func (v SessionReply) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequest struct {
-	RequestId string       `json:"requestId"`
-	Subagent  *string      `json:"subagent,omitzero"`
-	Asked     SessionAsked `json:"asked"`
-}
-
-func (v SessionRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequestAnswerOption struct {
-	OptionId string  `json:"optionId"`
-	Text     *string `json:"text,omitzero"`
-}
-
-func (v SessionRequestAnswerOption) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequestAnswerChoices struct {
-	Choices [][]string `json:"choices"`
-}
-
-func (v SessionRequestAnswerChoices) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequestAnswer struct {
-	Option  *SessionRequestAnswerOption
-	Choices *SessionRequestAnswerChoices
-}
-
-func (v SessionRequestAnswer) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Option != nil:
-		return marshalTagged("type", "option", v.Option)
-	case v.Choices != nil:
-		return marshalTagged("type", "choices", v.Choices)
-	}
-	return nil, emptyEnum("SessionRequestAnswer")
-}
-
-func (v SessionRequestAnswer) union() union {
-	return union{tag: "type", variants: []string{"option", "choices"}}
-}
-
-func (v *SessionRequestAnswer) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionRequestOptionEffect string
-
-const SessionRequestOptionEffectAllow SessionRequestOptionEffect = "allow"
-const SessionRequestOptionEffectAllowAlways SessionRequestOptionEffect = "allow_always"
-const SessionRequestOptionEffectDeny SessionRequestOptionEffect = "deny"
-
-func (v SessionRequestOptionEffect) union() union {
-	return union{variants: []string{"allow", "allow_always", "deny"}}
-}
-
-func (v *SessionRequestOptionEffect) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionRequestOption struct {
-	OptionId string                     `json:"optionId"`
-	Label    string                     `json:"label"`
-	Effect   SessionRequestOptionEffect `json:"effect"`
-}
-
-func (v SessionRequestOption) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequestQuestionOptionsItem struct {
-	Label       string  `json:"label"`
-	Description *string `json:"description,omitzero"`
-}
-
-func (v SessionRequestQuestionOptionsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequestQuestion struct {
-	Question string                              `json:"question"`
-	Header   *string                             `json:"header,omitzero"`
-	Options  []SessionRequestQuestionOptionsItem `json:"options"`
-	Multiple bool                                `json:"multiple"`
-	OwnWords *bool                               `json:"ownWords,omitzero"`
-}
-
-func (v SessionRequestQuestion) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionRequests struct {
-	Data   []SessionRequest `json:"data"`
-	Cursor PageCursor       `json:"cursor"`
-}
-
-func (v SessionRequests) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6994,520 +7840,11 @@ func (v *SessionStepKind) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
-type SessionTakenBackFilesItem struct {
-	Name    string `json:"name"`
-	Content string `json:"content"`
+type SessionSwitchModelInput struct {
+	Model SessionModelChoice `json:"model"`
 }
 
-func (v SessionTakenBackFilesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTakenBack struct {
-	Text  string                      `json:"text"`
-	Files []SessionTakenBackFilesItem `json:"files"`
-}
-
-func (v SessionTakenBack) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptCursor struct {
-	Before *string `json:"before" vibest:"nullable"`
-	After  *string `json:"after" vibest:"nullable"`
-}
-
-func (v SessionTranscriptCursor) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscript struct {
-	Messages []VibestUIMessage       `json:"messages"`
-	Turns    []SessionTranscriptTurn `json:"turns,omitzero"`
-	Waiting  []SessionInboxMessage   `json:"waiting,omitzero"`
-	Cursor   SessionTranscriptCursor `json:"cursor"`
-	Replaced bool                    `json:"replaced"`
-}
-
-func (v SessionTranscript) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActorSession struct {
-	EnvironmentID EnvironmentID `json:"environmentId"`
-	SessionId     string        `json:"sessionId"`
-	Agent         *string       `json:"agent,omitzero"`
-	Title         *string       `json:"title,omitzero"`
-}
-
-func (v SessionTranscriptActorSession) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActorPlugin struct {
-	Plugin string `json:"plugin"`
-}
-
-func (v SessionTranscriptActorPlugin) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActorVibest struct{}
-
-func (v SessionTranscriptActorVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActorUser struct {
-	Harness          *string `json:"harness,omitzero"`
-	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
-	App              *string `json:"app,omitzero"`
-	AppSessionId     *string `json:"appSessionId,omitzero"`
-}
-
-func (v SessionTranscriptActorUser) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActorUnresolved struct {
-	SessionId       string  `json:"sessionId"`
-	EnvironmentName *string `json:"environmentName,omitzero"`
-	Agent           *string `json:"agent,omitzero"`
-	Title           *string `json:"title,omitzero"`
-}
-
-func (v SessionTranscriptActorUnresolved) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptActor struct {
-	Session    *SessionTranscriptActorSession
-	Plugin     *SessionTranscriptActorPlugin
-	Vibest     *SessionTranscriptActorVibest
-	User       *SessionTranscriptActorUser
-	Unresolved *SessionTranscriptActorUnresolved
-}
-
-func (v SessionTranscriptActor) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Session != nil:
-		return marshalTagged("type", "session", v.Session)
-	case v.Plugin != nil:
-		return marshalTagged("type", "plugin", v.Plugin)
-	case v.Vibest != nil:
-		return marshalTagged("type", "vibest", v.Vibest)
-	case v.User != nil:
-		return marshalTagged("type", "user", v.User)
-	case v.Unresolved != nil:
-		return marshalTagged("type", "unresolved", v.Unresolved)
-	}
-	return nil, emptyEnum("SessionTranscriptActor")
-}
-
-func (v SessionTranscriptActor) union() union {
-	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
-}
-
-func (v *SessionTranscriptActor) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptAnswer struct {
-	SessionTranscript            *SessionTranscript
-	SessionTranscriptPartContent *SessionTranscriptPartContent
-}
-
-func (v SessionTranscriptAnswer) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.SessionTranscript != nil:
-		return json.Marshal(v.SessionTranscript)
-	case v.SessionTranscriptPartContent != nil:
-		return json.Marshal(v.SessionTranscriptPartContent)
-	}
-	return nil, emptyEnum("SessionTranscriptAnswer")
-}
-
-func (v SessionTranscriptAnswer) union() union {
-	return union{}
-}
-
-func (v *SessionTranscriptAnswer) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptLivePartsItemType string
-
-const SessionTranscriptLivePartsItemTypeText SessionTranscriptLivePartsItemType = "text"
-const SessionTranscriptLivePartsItemTypeReasoning SessionTranscriptLivePartsItemType = "reasoning"
-
-func (v SessionTranscriptLivePartsItemType) union() union {
-	return union{variants: []string{"text", "reasoning"}}
-}
-
-func (v *SessionTranscriptLivePartsItemType) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptLivePartsItem struct {
-	Type SessionTranscriptLivePartsItemType `json:"type"`
-	Text string                             `json:"text"`
-}
-
-func (v SessionTranscriptLivePartsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptLive struct {
-	Parts []SessionTranscriptLivePartsItem `json:"parts"`
-}
-
-func (v SessionTranscriptLive) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptLiveEncoded = string
-
-type SessionTranscriptPartType struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-func (v SessionTranscriptPartType) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType2ProviderMetadataVibest struct {
-	Ref  string `json:"ref"`
-	Size int64  `json:"size"`
-}
-
-func (v SessionTranscriptPartType2ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType2ProviderMetadata struct {
-	Vibest SessionTranscriptPartType2ProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionTranscriptPartType2ProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType2 struct {
-	Type             string                                     `json:"type"`
-	Text             string                                     `json:"text"`
-	ProviderMetadata SessionTranscriptPartType2ProviderMetadata `json:"providerMetadata"`
-}
-
-func (v SessionTranscriptPartType2) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType3CallProviderMetadataVibest struct {
-	Ref       string           `json:"ref"`
-	Size      int64            `json:"size"`
-	Title     string           `json:"title"`
-	Kind      *SessionStepKind `json:"kind,omitzero"`
-	StartedAt *int64           `json:"startedAt,omitzero"`
-	EndedAt   *int64           `json:"endedAt,omitzero"`
-	ExitCode  *int64           `json:"exitCode,omitzero"`
-}
-
-func (v SessionTranscriptPartType3CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType3CallProviderMetadata struct {
-	Vibest SessionTranscriptPartType3CallProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionTranscriptPartType3CallProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType3 struct {
-	Type                 string                                         `json:"type"`
-	ToolName             string                                         `json:"toolName"`
-	ToolCallId           string                                         `json:"toolCallId"`
-	Input                json.RawMessage                                `json:"input"`
-	CallProviderMetadata SessionTranscriptPartType3CallProviderMetadata `json:"callProviderMetadata"`
-	State                string                                         `json:"state"`
-}
-
-func (v SessionTranscriptPartType3) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType4CallProviderMetadataVibest struct {
-	Ref       string           `json:"ref"`
-	Size      int64            `json:"size"`
-	Title     string           `json:"title"`
-	Kind      *SessionStepKind `json:"kind,omitzero"`
-	StartedAt *int64           `json:"startedAt,omitzero"`
-	EndedAt   *int64           `json:"endedAt,omitzero"`
-	ExitCode  *int64           `json:"exitCode,omitzero"`
-}
-
-func (v SessionTranscriptPartType4CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType4CallProviderMetadata struct {
-	Vibest SessionTranscriptPartType4CallProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionTranscriptPartType4CallProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType4 struct {
-	Type                 string                                         `json:"type"`
-	ToolName             string                                         `json:"toolName"`
-	ToolCallId           string                                         `json:"toolCallId"`
-	Input                json.RawMessage                                `json:"input"`
-	CallProviderMetadata SessionTranscriptPartType4CallProviderMetadata `json:"callProviderMetadata"`
-	State                string                                         `json:"state"`
-	Output               json.RawMessage                                `json:"output"`
-}
-
-func (v SessionTranscriptPartType4) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType5CallProviderMetadataVibest struct {
-	Ref       string           `json:"ref"`
-	Size      int64            `json:"size"`
-	Title     string           `json:"title"`
-	Kind      *SessionStepKind `json:"kind,omitzero"`
-	StartedAt *int64           `json:"startedAt,omitzero"`
-	EndedAt   *int64           `json:"endedAt,omitzero"`
-	ExitCode  *int64           `json:"exitCode,omitzero"`
-}
-
-func (v SessionTranscriptPartType5CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType5CallProviderMetadata struct {
-	Vibest SessionTranscriptPartType5CallProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionTranscriptPartType5CallProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType5 struct {
-	Type                 string                                         `json:"type"`
-	ToolName             string                                         `json:"toolName"`
-	ToolCallId           string                                         `json:"toolCallId"`
-	Input                json.RawMessage                                `json:"input"`
-	CallProviderMetadata SessionTranscriptPartType5CallProviderMetadata `json:"callProviderMetadata"`
-	State                string                                         `json:"state"`
-	ErrorText            string                                         `json:"errorText"`
-}
-
-func (v SessionTranscriptPartType5) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType6Data struct {
-	ToolCallId *string `json:"toolCallId,omitzero"`
-	Path       string  `json:"path"`
-	Added      int64   `json:"added"`
-	Removed    int64   `json:"removed"`
-}
-
-func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType6 struct {
-	Type string                         `json:"type"`
-	Data SessionTranscriptPartType6Data `json:"data"`
-}
-
-func (v SessionTranscriptPartType6) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType7Data struct {
-	SessionId     string  `json:"sessionId"`
-	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
-	Title         *string `json:"title" vibest:"nullable"`
-}
-
-func (v SessionTranscriptPartType7Data) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType7 struct {
-	Type string                         `json:"type"`
-	Data SessionTranscriptPartType7Data `json:"data"`
-}
-
-func (v SessionTranscriptPartType7) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType8DataKind string
-
-const SessionTranscriptPartType8DataKindCompacted SessionTranscriptPartType8DataKind = "compacted"
-const SessionTranscriptPartType8DataKindCleared SessionTranscriptPartType8DataKind = "cleared"
-const SessionTranscriptPartType8DataKindUnsupported SessionTranscriptPartType8DataKind = "unsupported"
-
-func (v SessionTranscriptPartType8DataKind) union() union {
-	return union{variants: []string{"compacted", "cleared", "unsupported"}}
-}
-
-func (v *SessionTranscriptPartType8DataKind) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptPartType8Data struct {
-	Kind SessionTranscriptPartType8DataKind `json:"kind"`
-	Text string                             `json:"text"`
-}
-
-func (v SessionTranscriptPartType8Data) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType8 struct {
-	Type string                         `json:"type"`
-	Data SessionTranscriptPartType8Data `json:"data"`
-}
-
-func (v SessionTranscriptPartType8) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType9ProviderMetadataVibest struct {
-	Ref  string `json:"ref"`
-	Size int64  `json:"size"`
-}
-
-func (v SessionTranscriptPartType9ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType9ProviderMetadata struct {
-	Vibest SessionTranscriptPartType9ProviderMetadataVibest `json:"vibest"`
-}
-
-func (v SessionTranscriptPartType9ProviderMetadata) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPartType9 struct {
-	Type             string                                     `json:"type"`
-	MediaType        string                                     `json:"mediaType"`
-	Filename         *string                                    `json:"filename,omitzero"`
-	Url              string                                     `json:"url"`
-	ProviderMetadata SessionTranscriptPartType9ProviderMetadata `json:"providerMetadata"`
-}
-
-func (v SessionTranscriptPartType9) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptPart struct {
-	Type  *SessionTranscriptPartType
-	Type2 *SessionTranscriptPartType2
-	Type3 *SessionTranscriptPartType3
-	Type4 *SessionTranscriptPartType4
-	Type5 *SessionTranscriptPartType5
-	Type6 *SessionTranscriptPartType6
-	Type7 *SessionTranscriptPartType7
-	Type8 *SessionTranscriptPartType8
-	Type9 *SessionTranscriptPartType9
-}
-
-func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Type != nil:
-		return json.Marshal(v.Type)
-	case v.Type2 != nil:
-		return json.Marshal(v.Type2)
-	case v.Type3 != nil:
-		return json.Marshal(v.Type3)
-	case v.Type4 != nil:
-		return json.Marshal(v.Type4)
-	case v.Type5 != nil:
-		return json.Marshal(v.Type5)
-	case v.Type6 != nil:
-		return json.Marshal(v.Type6)
-	case v.Type7 != nil:
-		return json.Marshal(v.Type7)
-	case v.Type8 != nil:
-		return json.Marshal(v.Type8)
-	case v.Type9 != nil:
-		return json.Marshal(v.Type9)
-	}
-	return nil, emptyEnum("SessionTranscriptPart")
-}
-
-func (v SessionTranscriptPart) union() union {
-	return union{}
-}
-
-func (v *SessionTranscriptPart) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptPartContent struct {
-	Part SessionTranscriptPart `json:"part"`
-}
-
-func (v SessionTranscriptPartContent) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptTurnOutcome string
-
-const SessionTranscriptTurnOutcomeCompleted SessionTranscriptTurnOutcome = "completed"
-const SessionTranscriptTurnOutcomeFailed SessionTranscriptTurnOutcome = "failed"
-const SessionTranscriptTurnOutcomeInterrupted SessionTranscriptTurnOutcome = "interrupted"
-const SessionTranscriptTurnOutcomeLost SessionTranscriptTurnOutcome = "lost"
-const SessionTranscriptTurnOutcomeNotStarted SessionTranscriptTurnOutcome = "not_started"
-
-func (v SessionTranscriptTurnOutcome) union() union {
-	return union{variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
-}
-
-func (v *SessionTranscriptTurnOutcome) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionTranscriptTurnFilesItem struct {
-	Path    string `json:"path"`
-	Added   int64  `json:"added"`
-	Removed int64  `json:"removed"`
-}
-
-func (v SessionTranscriptTurnFilesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptTurnCommands struct {
-	Total  int64 `json:"total"`
-	Failed int64 `json:"failed"`
-}
-
-func (v SessionTranscriptTurnCommands) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionTranscriptTurn struct {
-	ExecutionId int64                            `json:"executionId"`
-	AllocatedAt int64                            `json:"allocatedAt"`
-	EndedAt     *int64                           `json:"endedAt" vibest:"nullable"`
-	Outcome     *SessionTranscriptTurnOutcome    `json:"outcome" vibest:"nullable"`
-	Failure     *string                          `json:"failure" vibest:"nullable"`
-	Files       []SessionTranscriptTurnFilesItem `json:"files"`
-	Commands    SessionTranscriptTurnCommands    `json:"commands"`
-}
-
-func (v SessionTranscriptTurn) MarshalJSON() ([]byte, error) {
+func (v SessionSwitchModelInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -7582,18 +7919,6 @@ type TailscaleUnavailableEncoded struct {
 }
 
 func (v TailscaleUnavailableEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type TranscriptPartNotFoundEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Part     string         `json:"part"`
-}
-
-func (v TranscriptPartNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -7818,9 +8143,10 @@ type VibestUIMessageRole string
 
 const VibestUIMessageRoleUser VibestUIMessageRole = "user"
 const VibestUIMessageRoleAssistant VibestUIMessageRole = "assistant"
+const VibestUIMessageRoleSystem VibestUIMessageRole = "system"
 
 func (v VibestUIMessageRole) union() union {
-	return union{variants: []string{"user", "assistant"}}
+	return union{variants: []string{"user", "assistant", "system"}}
 }
 
 func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
@@ -7828,10 +8154,10 @@ func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
 }
 
 type VibestUIMessageMetadata struct {
-	Harness     string                `json:"harness"`
-	Time        *Float                `json:"time,omitzero"`
-	ExecutionId *int64                `json:"executionId,omitzero"`
-	Delivered   []SessionInboxMessage `json:"delivered,omitzero"`
+	Harness     string                    `json:"harness"`
+	Time        *Float                    `json:"time,omitzero"`
+	ExecutionId *int64                    `json:"executionId,omitzero"`
+	Delivered   []SessionDeliveredMessage `json:"delivered,omitzero"`
 }
 
 func (v VibestUIMessageMetadata) MarshalJSON() ([]byte, error) {
@@ -7842,7 +8168,7 @@ type VibestUIMessage struct {
 	Id       string                  `json:"id"`
 	Role     VibestUIMessageRole     `json:"role"`
 	Metadata VibestUIMessageMetadata `json:"metadata"`
-	Parts    []SessionTranscriptPart `json:"parts"`
+	Parts    []SessionMessagePart    `json:"parts"`
 }
 
 func (v VibestUIMessage) MarshalJSON() ([]byte, error) {
@@ -8131,109 +8457,9 @@ type EnvironmentUpgradeRequest = EnvironmentUpgradeInput
 
 type EnvironmentUpgradeResponse = EnvironmentInfo
 
-type EventSubscribeQueryTypesString string
-
-const EventSubscribeQueryTypesStringServerConnected EventSubscribeQueryTypesString = "server.connected"
-const EventSubscribeQueryTypesStringProjectUpdated EventSubscribeQueryTypesString = "project.updated"
-const EventSubscribeQueryTypesStringProjectRemoved EventSubscribeQueryTypesString = "project.removed"
-const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesString = "session.updated"
-const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
-const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
-const EventSubscribeQueryTypesStringSessionTranscriptChanged EventSubscribeQueryTypesString = "session.transcript.changed"
-const EventSubscribeQueryTypesStringSessionRequestChanged EventSubscribeQueryTypesString = "session.request.changed"
-const EventSubscribeQueryTypesStringSessionChatChanged EventSubscribeQueryTypesString = "session.chat.changed"
-const EventSubscribeQueryTypesStringEnvironmentUpdated EventSubscribeQueryTypesString = "environment.updated"
-const EventSubscribeQueryTypesStringRuntimeStatus EventSubscribeQueryTypesString = "runtime.status"
-const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
-const EventSubscribeQueryTypesStringIssueUpdated EventSubscribeQueryTypesString = "issue.updated"
-const EventSubscribeQueryTypesStringAttentionUpdated EventSubscribeQueryTypesString = "attention.updated"
-const EventSubscribeQueryTypesStringAutomationUpdated EventSubscribeQueryTypesString = "automation.updated"
-const EventSubscribeQueryTypesStringAutomationRemoved EventSubscribeQueryTypesString = "automation.removed"
-const EventSubscribeQueryTypesStringProjectCreated EventSubscribeQueryTypesString = "project.created"
-const EventSubscribeQueryTypesStringProjectMoved EventSubscribeQueryTypesString = "project.moved"
-const EventSubscribeQueryTypesStringProjectRepositoriesChanged EventSubscribeQueryTypesString = "project.repositories.changed"
-const EventSubscribeQueryTypesStringProjectArchived EventSubscribeQueryTypesString = "project.archived"
-const EventSubscribeQueryTypesStringProjectUnarchived EventSubscribeQueryTypesString = "project.unarchived"
-const EventSubscribeQueryTypesStringSessionCreated EventSubscribeQueryTypesString = "session.created"
-const EventSubscribeQueryTypesStringSessionHandoffDone EventSubscribeQueryTypesString = "session.handoff.done"
-const EventSubscribeQueryTypesStringSessionRenamed EventSubscribeQueryTypesString = "session.renamed"
-const EventSubscribeQueryTypesStringSessionDirectoryChanged EventSubscribeQueryTypesString = "session.directory.changed"
-const EventSubscribeQueryTypesStringSessionArchived EventSubscribeQueryTypesString = "session.archived"
-const EventSubscribeQueryTypesStringSessionLinked EventSubscribeQueryTypesString = "session.linked"
-const EventSubscribeQueryTypesStringSessionUnlinked EventSubscribeQueryTypesString = "session.unlinked"
-const EventSubscribeQueryTypesStringSessionExecutionStarted EventSubscribeQueryTypesString = "session.execution.started"
-const EventSubscribeQueryTypesStringSessionExecutionCompleted EventSubscribeQueryTypesString = "session.execution.completed"
-const EventSubscribeQueryTypesStringSessionExecutionFailed EventSubscribeQueryTypesString = "session.execution.failed"
-const EventSubscribeQueryTypesStringSessionExecutionInterrupted EventSubscribeQueryTypesString = "session.execution.interrupted"
-const EventSubscribeQueryTypesStringSessionExecutionUnresolved EventSubscribeQueryTypesString = "session.execution.unresolved"
-const EventSubscribeQueryTypesStringSessionInboxEnqueued EventSubscribeQueryTypesString = "session.inbox.enqueued"
-const EventSubscribeQueryTypesStringSessionInboxDelivered EventSubscribeQueryTypesString = "session.inbox.delivered"
-const EventSubscribeQueryTypesStringSessionInboxFailed EventSubscribeQueryTypesString = "session.inbox.failed"
-const EventSubscribeQueryTypesStringSessionInboxDropped EventSubscribeQueryTypesString = "session.inbox.dropped"
-const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesString = "environment.added"
-const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
-
-func (v EventSubscribeQueryTypesString) union() union {
-	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
-}
-
-func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type EventSubscribeQueryTypesVariant2Item string
-
-const EventSubscribeQueryTypesVariant2ItemServerConnected EventSubscribeQueryTypesVariant2Item = "server.connected"
-const EventSubscribeQueryTypesVariant2ItemProjectUpdated EventSubscribeQueryTypesVariant2Item = "project.updated"
-const EventSubscribeQueryTypesVariant2ItemProjectRemoved EventSubscribeQueryTypesVariant2Item = "project.removed"
-const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryTypesVariant2Item = "session.updated"
-const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
-const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
-const EventSubscribeQueryTypesVariant2ItemSessionTranscriptChanged EventSubscribeQueryTypesVariant2Item = "session.transcript.changed"
-const EventSubscribeQueryTypesVariant2ItemSessionRequestChanged EventSubscribeQueryTypesVariant2Item = "session.request.changed"
-const EventSubscribeQueryTypesVariant2ItemSessionChatChanged EventSubscribeQueryTypesVariant2Item = "session.chat.changed"
-const EventSubscribeQueryTypesVariant2ItemEnvironmentUpdated EventSubscribeQueryTypesVariant2Item = "environment.updated"
-const EventSubscribeQueryTypesVariant2ItemRuntimeStatus EventSubscribeQueryTypesVariant2Item = "runtime.status"
-const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
-const EventSubscribeQueryTypesVariant2ItemIssueUpdated EventSubscribeQueryTypesVariant2Item = "issue.updated"
-const EventSubscribeQueryTypesVariant2ItemAttentionUpdated EventSubscribeQueryTypesVariant2Item = "attention.updated"
-const EventSubscribeQueryTypesVariant2ItemAutomationUpdated EventSubscribeQueryTypesVariant2Item = "automation.updated"
-const EventSubscribeQueryTypesVariant2ItemAutomationRemoved EventSubscribeQueryTypesVariant2Item = "automation.removed"
-const EventSubscribeQueryTypesVariant2ItemProjectCreated EventSubscribeQueryTypesVariant2Item = "project.created"
-const EventSubscribeQueryTypesVariant2ItemProjectMoved EventSubscribeQueryTypesVariant2Item = "project.moved"
-const EventSubscribeQueryTypesVariant2ItemProjectRepositoriesChanged EventSubscribeQueryTypesVariant2Item = "project.repositories.changed"
-const EventSubscribeQueryTypesVariant2ItemProjectArchived EventSubscribeQueryTypesVariant2Item = "project.archived"
-const EventSubscribeQueryTypesVariant2ItemProjectUnarchived EventSubscribeQueryTypesVariant2Item = "project.unarchived"
-const EventSubscribeQueryTypesVariant2ItemSessionCreated EventSubscribeQueryTypesVariant2Item = "session.created"
-const EventSubscribeQueryTypesVariant2ItemSessionHandoffDone EventSubscribeQueryTypesVariant2Item = "session.handoff.done"
-const EventSubscribeQueryTypesVariant2ItemSessionRenamed EventSubscribeQueryTypesVariant2Item = "session.renamed"
-const EventSubscribeQueryTypesVariant2ItemSessionDirectoryChanged EventSubscribeQueryTypesVariant2Item = "session.directory.changed"
-const EventSubscribeQueryTypesVariant2ItemSessionArchived EventSubscribeQueryTypesVariant2Item = "session.archived"
-const EventSubscribeQueryTypesVariant2ItemSessionLinked EventSubscribeQueryTypesVariant2Item = "session.linked"
-const EventSubscribeQueryTypesVariant2ItemSessionUnlinked EventSubscribeQueryTypesVariant2Item = "session.unlinked"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionStarted EventSubscribeQueryTypesVariant2Item = "session.execution.started"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionCompleted EventSubscribeQueryTypesVariant2Item = "session.execution.completed"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionFailed EventSubscribeQueryTypesVariant2Item = "session.execution.failed"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionInterrupted EventSubscribeQueryTypesVariant2Item = "session.execution.interrupted"
-const EventSubscribeQueryTypesVariant2ItemSessionExecutionUnresolved EventSubscribeQueryTypesVariant2Item = "session.execution.unresolved"
-const EventSubscribeQueryTypesVariant2ItemSessionInboxEnqueued EventSubscribeQueryTypesVariant2Item = "session.inbox.enqueued"
-const EventSubscribeQueryTypesVariant2ItemSessionInboxDelivered EventSubscribeQueryTypesVariant2Item = "session.inbox.delivered"
-const EventSubscribeQueryTypesVariant2ItemSessionInboxFailed EventSubscribeQueryTypesVariant2Item = "session.inbox.failed"
-const EventSubscribeQueryTypesVariant2ItemSessionInboxDropped EventSubscribeQueryTypesVariant2Item = "session.inbox.dropped"
-const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTypesVariant2Item = "environment.added"
-const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
-
-func (v EventSubscribeQueryTypesVariant2Item) union() union {
-	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
-}
-
-func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
 type EventSubscribeQueryTypes struct {
-	String   *EventSubscribeQueryTypesString
-	Variant2 *[]EventSubscribeQueryTypesVariant2Item
+	String   *string
+	Variant2 *[]string
 }
 
 func (v EventSubscribeQueryTypes) MarshalJSON() ([]byte, error) {
@@ -8255,7 +8481,8 @@ func (v *EventSubscribeQueryTypes) UnmarshalJSON(data []byte) error {
 }
 
 type EventSubscribeQuery struct {
-	Types *EventSubscribeQueryTypes `json:"types,omitzero"`
+	Types     *EventSubscribeQueryTypes `json:"types,omitzero"`
+	SessionId *string                   `json:"sessionId,omitzero"`
 }
 
 func (v EventSubscribeQuery) MarshalJSON() ([]byte, error) {
@@ -8311,27 +8538,130 @@ func (v EventSubscribeEventSessionStatusData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type EventSubscribeEventSessionTranscriptChangedData struct {
+type EventSubscribeEventSessionMessageUpdatedData struct {
 	SessionId string `json:"sessionId"`
 }
 
-func (v EventSubscribeEventSessionTranscriptChangedData) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionMessageUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type EventSubscribeEventSessionRequestChangedData struct {
+type EventSubscribeEventSessionTextStartedData struct {
 	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
 }
 
-func (v EventSubscribeEventSessionRequestChangedData) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionTextStartedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type EventSubscribeEventSessionChatChangedData struct {
+type EventSubscribeEventSessionTextDeltaData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+	Delta     string `json:"delta"`
+}
+
+func (v EventSubscribeEventSessionTextDeltaData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextEndedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionTextEndedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningStartedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionReasoningStartedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningEndedData struct {
+	SessionId string `json:"sessionId"`
+	Ordinal   int64  `json:"ordinal"`
+}
+
+func (v EventSubscribeEventSessionReasoningEndedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionModelSelectedData struct {
+	SessionId string       `json:"sessionId"`
+	Model     SessionModel `json:"model"`
+}
+
+func (v EventSubscribeEventSessionModelSelectedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionUsageUpdatedData struct {
+	SessionId string               `json:"sessionId"`
+	Usage     *SessionContextUsage `json:"usage" vibest:"nullable"`
+}
+
+func (v EventSubscribeEventSessionUsageUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventPermissionAskedData struct {
+	SessionId  string            `json:"sessionId"`
+	Permission SessionPermission `json:"permission"`
+}
+
+func (v EventSubscribeEventPermissionAskedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventPermissionRepliedData struct {
+	SessionId string          `json:"sessionId"`
+	RequestId string          `json:"requestId"`
+	Reply     json.RawMessage `json:"reply,omitzero"`
+}
+
+func (v EventSubscribeEventPermissionRepliedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormCreatedData struct {
+	SessionId string      `json:"sessionId"`
+	Form      SessionForm `json:"form"`
+}
+
+func (v EventSubscribeEventFormCreatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormRepliedData struct {
+	SessionId string          `json:"sessionId"`
+	FormId    string          `json:"formId"`
+	Answer    json.RawMessage `json:"answer,omitzero"`
+}
+
+func (v EventSubscribeEventFormRepliedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormCancelledData struct {
+	SessionId string `json:"sessionId"`
+	FormId    string `json:"formId"`
+}
+
+func (v EventSubscribeEventFormCancelledData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventCommandUpdatedData struct {
 	SessionId string `json:"sessionId"`
 }
 
-func (v EventSubscribeEventSessionChatChangedData) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventCommandUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -9244,6 +9574,39 @@ func (v EventSubscribeEventSessionInboxEnqueuedData) MarshalJSON() ([]byte, erro
 	return marshalStruct(v)
 }
 
+type EventSubscribeEventSessionInboxDeliveryChangedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionInboxDeliveryChangedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionInboxDeliveryChangedDataDelivery string
+
+const EventSubscribeEventSessionInboxDeliveryChangedDataDeliverySteer EventSubscribeEventSessionInboxDeliveryChangedDataDelivery = "steer"
+const EventSubscribeEventSessionInboxDeliveryChangedDataDeliveryQueue EventSubscribeEventSessionInboxDeliveryChangedDataDelivery = "queue"
+
+func (v EventSubscribeEventSessionInboxDeliveryChangedDataDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
+}
+
+func (v *EventSubscribeEventSessionInboxDeliveryChangedDataDelivery) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type EventSubscribeEventSessionInboxDeliveryChangedData struct {
+	SessionId string                                                     `json:"sessionId"`
+	MessageId int64                                                      `json:"messageId"`
+	Delivery  EventSubscribeEventSessionInboxDeliveryChangedDataDelivery `json:"delivery"`
+}
+
+func (v EventSubscribeEventSessionInboxDeliveryChangedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EventSubscribeEventSessionInboxDeliveredDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -9407,36 +9770,157 @@ func (v EventSubscribeEventSessionStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type EventSubscribeEventSessionTranscriptChanged struct {
-	EventId       string                                          `json:"eventId"`
-	CreatedAt     int64                                           `json:"createdAt"`
-	EnvironmentID EnvironmentID                                   `json:"environmentId"`
-	Data          EventSubscribeEventSessionTranscriptChangedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionTranscriptChanged) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type EventSubscribeEventSessionRequestChanged struct {
+type EventSubscribeEventSessionMessageUpdated struct {
 	EventId       string                                       `json:"eventId"`
 	CreatedAt     int64                                        `json:"createdAt"`
 	EnvironmentID EnvironmentID                                `json:"environmentId"`
-	Data          EventSubscribeEventSessionRequestChangedData `json:"data"`
+	Data          EventSubscribeEventSessionMessageUpdatedData `json:"data"`
 }
 
-func (v EventSubscribeEventSessionRequestChanged) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionMessageUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type EventSubscribeEventSessionChatChanged struct {
+type EventSubscribeEventSessionTextStarted struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
 	EnvironmentID EnvironmentID                             `json:"environmentId"`
-	Data          EventSubscribeEventSessionChatChangedData `json:"data"`
+	Data          EventSubscribeEventSessionTextStartedData `json:"data"`
 }
 
-func (v EventSubscribeEventSessionChatChanged) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventSessionTextStarted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextDelta struct {
+	EventId       string                                  `json:"eventId"`
+	CreatedAt     int64                                   `json:"createdAt"`
+	EnvironmentID EnvironmentID                           `json:"environmentId"`
+	Data          EventSubscribeEventSessionTextDeltaData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTextDelta) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionTextEnded struct {
+	EventId       string                                  `json:"eventId"`
+	CreatedAt     int64                                   `json:"createdAt"`
+	EnvironmentID EnvironmentID                           `json:"environmentId"`
+	Data          EventSubscribeEventSessionTextEndedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionTextEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningStarted struct {
+	EventId       string                                         `json:"eventId"`
+	CreatedAt     int64                                          `json:"createdAt"`
+	EnvironmentID EnvironmentID                                  `json:"environmentId"`
+	Data          EventSubscribeEventSessionReasoningStartedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionReasoningStarted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionReasoningEnded struct {
+	EventId       string                                       `json:"eventId"`
+	CreatedAt     int64                                        `json:"createdAt"`
+	EnvironmentID EnvironmentID                                `json:"environmentId"`
+	Data          EventSubscribeEventSessionReasoningEndedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionReasoningEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionModelSelected struct {
+	EventId       string                                      `json:"eventId"`
+	CreatedAt     int64                                       `json:"createdAt"`
+	EnvironmentID EnvironmentID                               `json:"environmentId"`
+	Data          EventSubscribeEventSessionModelSelectedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionModelSelected) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventSessionUsageUpdated struct {
+	EventId       string                                     `json:"eventId"`
+	CreatedAt     int64                                      `json:"createdAt"`
+	EnvironmentID EnvironmentID                              `json:"environmentId"`
+	Data          EventSubscribeEventSessionUsageUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionUsageUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventPermissionAsked struct {
+	EventId       string                                 `json:"eventId"`
+	CreatedAt     int64                                  `json:"createdAt"`
+	EnvironmentID EnvironmentID                          `json:"environmentId"`
+	Data          EventSubscribeEventPermissionAskedData `json:"data"`
+}
+
+func (v EventSubscribeEventPermissionAsked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventPermissionReplied struct {
+	EventId       string                                   `json:"eventId"`
+	CreatedAt     int64                                    `json:"createdAt"`
+	EnvironmentID EnvironmentID                            `json:"environmentId"`
+	Data          EventSubscribeEventPermissionRepliedData `json:"data"`
+}
+
+func (v EventSubscribeEventPermissionReplied) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormCreated struct {
+	EventId       string                             `json:"eventId"`
+	CreatedAt     int64                              `json:"createdAt"`
+	EnvironmentID EnvironmentID                      `json:"environmentId"`
+	Data          EventSubscribeEventFormCreatedData `json:"data"`
+}
+
+func (v EventSubscribeEventFormCreated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormReplied struct {
+	EventId       string                             `json:"eventId"`
+	CreatedAt     int64                              `json:"createdAt"`
+	EnvironmentID EnvironmentID                      `json:"environmentId"`
+	Data          EventSubscribeEventFormRepliedData `json:"data"`
+}
+
+func (v EventSubscribeEventFormReplied) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventFormCancelled struct {
+	EventId       string                               `json:"eventId"`
+	CreatedAt     int64                                `json:"createdAt"`
+	EnvironmentID EnvironmentID                        `json:"environmentId"`
+	Data          EventSubscribeEventFormCancelledData `json:"data"`
+}
+
+func (v EventSubscribeEventFormCancelled) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type EventSubscribeEventCommandUpdated struct {
+	EventId       string                                `json:"eventId"`
+	CreatedAt     int64                                 `json:"createdAt"`
+	EnvironmentID EnvironmentID                         `json:"environmentId"`
+	Data          EventSubscribeEventCommandUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventCommandUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -9733,6 +10217,18 @@ func (v EventSubscribeEventSessionInboxEnqueued) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type EventSubscribeEventSessionInboxDeliveryChanged struct {
+	EventId       string                                                `json:"eventId"`
+	CreatedAt     int64                                                 `json:"createdAt"`
+	EnvironmentID EnvironmentID                                         `json:"environmentId"`
+	Durable       EventSubscribeEventSessionInboxDeliveryChangedDurable `json:"durable"`
+	Data          EventSubscribeEventSessionInboxDeliveryChangedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionInboxDeliveryChanged) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type EventSubscribeEventSessionInboxDelivered struct {
 	EventId       string                                          `json:"eventId"`
 	CreatedAt     int64                                           `json:"createdAt"`
@@ -9800,9 +10296,20 @@ type EventSubscribeEvent struct {
 	SessionUpdated              *EventSubscribeEventSessionUpdated
 	SessionRemoved              *EventSubscribeEventSessionRemoved
 	SessionStatus               *EventSubscribeEventSessionStatus
-	SessionTranscriptChanged    *EventSubscribeEventSessionTranscriptChanged
-	SessionRequestChanged       *EventSubscribeEventSessionRequestChanged
-	SessionChatChanged          *EventSubscribeEventSessionChatChanged
+	SessionMessageUpdated       *EventSubscribeEventSessionMessageUpdated
+	SessionTextStarted          *EventSubscribeEventSessionTextStarted
+	SessionTextDelta            *EventSubscribeEventSessionTextDelta
+	SessionTextEnded            *EventSubscribeEventSessionTextEnded
+	SessionReasoningStarted     *EventSubscribeEventSessionReasoningStarted
+	SessionReasoningEnded       *EventSubscribeEventSessionReasoningEnded
+	SessionModelSelected        *EventSubscribeEventSessionModelSelected
+	SessionUsageUpdated         *EventSubscribeEventSessionUsageUpdated
+	PermissionAsked             *EventSubscribeEventPermissionAsked
+	PermissionReplied           *EventSubscribeEventPermissionReplied
+	FormCreated                 *EventSubscribeEventFormCreated
+	FormReplied                 *EventSubscribeEventFormReplied
+	FormCancelled               *EventSubscribeEventFormCancelled
+	CommandUpdated              *EventSubscribeEventCommandUpdated
 	EnvironmentUpdated          *EventSubscribeEventEnvironmentUpdated
 	RuntimeStatus               *EventSubscribeEventRuntimeStatus
 	HarnessUpdated              *EventSubscribeEventHarnessUpdated
@@ -9828,6 +10335,7 @@ type EventSubscribeEvent struct {
 	SessionExecutionInterrupted *EventSubscribeEventSessionExecutionInterrupted
 	SessionExecutionUnresolved  *EventSubscribeEventSessionExecutionUnresolved
 	SessionInboxEnqueued        *EventSubscribeEventSessionInboxEnqueued
+	SessionInboxDeliveryChanged *EventSubscribeEventSessionInboxDeliveryChanged
 	SessionInboxDelivered       *EventSubscribeEventSessionInboxDelivered
 	SessionInboxFailed          *EventSubscribeEventSessionInboxFailed
 	SessionInboxDropped         *EventSubscribeEventSessionInboxDropped
@@ -9849,12 +10357,34 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.removed", v.SessionRemoved)
 	case v.SessionStatus != nil:
 		return marshalTagged("type", "session.status", v.SessionStatus)
-	case v.SessionTranscriptChanged != nil:
-		return marshalTagged("type", "session.transcript.changed", v.SessionTranscriptChanged)
-	case v.SessionRequestChanged != nil:
-		return marshalTagged("type", "session.request.changed", v.SessionRequestChanged)
-	case v.SessionChatChanged != nil:
-		return marshalTagged("type", "session.chat.changed", v.SessionChatChanged)
+	case v.SessionMessageUpdated != nil:
+		return marshalTagged("type", "session.message.updated", v.SessionMessageUpdated)
+	case v.SessionTextStarted != nil:
+		return marshalTagged("type", "session.text.started", v.SessionTextStarted)
+	case v.SessionTextDelta != nil:
+		return marshalTagged("type", "session.text.delta", v.SessionTextDelta)
+	case v.SessionTextEnded != nil:
+		return marshalTagged("type", "session.text.ended", v.SessionTextEnded)
+	case v.SessionReasoningStarted != nil:
+		return marshalTagged("type", "session.reasoning.started", v.SessionReasoningStarted)
+	case v.SessionReasoningEnded != nil:
+		return marshalTagged("type", "session.reasoning.ended", v.SessionReasoningEnded)
+	case v.SessionModelSelected != nil:
+		return marshalTagged("type", "session.model.selected", v.SessionModelSelected)
+	case v.SessionUsageUpdated != nil:
+		return marshalTagged("type", "session.usage.updated", v.SessionUsageUpdated)
+	case v.PermissionAsked != nil:
+		return marshalTagged("type", "permission.asked", v.PermissionAsked)
+	case v.PermissionReplied != nil:
+		return marshalTagged("type", "permission.replied", v.PermissionReplied)
+	case v.FormCreated != nil:
+		return marshalTagged("type", "form.created", v.FormCreated)
+	case v.FormReplied != nil:
+		return marshalTagged("type", "form.replied", v.FormReplied)
+	case v.FormCancelled != nil:
+		return marshalTagged("type", "form.cancelled", v.FormCancelled)
+	case v.CommandUpdated != nil:
+		return marshalTagged("type", "command.updated", v.CommandUpdated)
 	case v.EnvironmentUpdated != nil:
 		return marshalTagged("type", "environment.updated", v.EnvironmentUpdated)
 	case v.RuntimeStatus != nil:
@@ -9905,6 +10435,8 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.execution.unresolved", v.SessionExecutionUnresolved)
 	case v.SessionInboxEnqueued != nil:
 		return marshalTagged("type", "session.inbox.enqueued", v.SessionInboxEnqueued)
+	case v.SessionInboxDeliveryChanged != nil:
+		return marshalTagged("type", "session.inbox.delivery.changed", v.SessionInboxDeliveryChanged)
 	case v.SessionInboxDelivered != nil:
 		return marshalTagged("type", "session.inbox.delivered", v.SessionInboxDelivered)
 	case v.SessionInboxFailed != nil:
@@ -9920,7 +10452,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) union() union {
-	return union{tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return union{tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.message.updated", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.model.selected", "session.usage.updated", "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "command.updated", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivery.changed", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -9967,6 +10499,16 @@ type ExperimentalCodemodeDeclarationsResponse = CodeModeDeclarationsResult
 type ExperimentalCodemodeExecuteRequest = CodeModeExecuteBody
 
 type ExperimentalCodemodeExecuteResponse = CodeModeExecutionResult
+
+type ExperimentalCommandListQuery struct {
+	SessionId string `json:"sessionId"`
+}
+
+func (v ExperimentalCommandListQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ExperimentalCommandListResponse = SessionCommandPage
 
 type ExperimentalDeviceListResponse = DevicePage
 
@@ -10039,11 +10581,27 @@ type ExperimentalServerConcurrencyResponse = ServerConcurrency
 
 type ExperimentalServerRequestsResponse = RequestCountPage
 
-type ExperimentalSessionChatResponse = SessionChat
+type ExperimentalSessionCommandRequest = SessionCommandInput
 
-type ExperimentalSessionControlRequest = SessionChatControl
+type ExperimentalSessionContextUsageResponse = SessionContextUsageAnswer
 
-type ExperimentalSessionControlResponse = SessionChatAsked
+type ExperimentalSessionFormListResponse = SessionFormPage
+
+type ExperimentalSessionFormCancelQuery struct {
+	Message *string `json:"message,omitzero"`
+}
+
+func (v ExperimentalSessionFormCancelQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ExperimentalSessionFormReplyRequest = SessionFormReply
+
+type ExperimentalSessionInboxListResponse = SessionInboxPage
+
+type ExperimentalSessionInboxUpdateRequest = SessionInboxUpdateInput
+
+type ExperimentalSessionInboxCancelResponse = SessionInboxCancelledAnswer
 
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
@@ -10056,24 +10614,32 @@ func (v ExperimentalSessionLogQuery) MarshalJSON() ([]byte, error) {
 
 type ExperimentalSessionLogResponse = SessionLog
 
-type ExperimentalSessionTakeBackResponse = SessionTakenBack
-
-type ExperimentalSessionRequestListResponse = SessionRequests
-
-type ExperimentalSessionRequestReplyRequest = SessionRequestAnswer
-
-type ExperimentalSessionTranscriptQuery struct {
-	Before *string `json:"before,omitzero"`
-	After  *string `json:"after,omitzero"`
-	Part   *string `json:"part,omitzero"`
+type ExperimentalSessionMessageListQuery struct {
 	Limit  *string `json:"limit,omitzero"`
+	Cursor *string `json:"cursor,omitzero"`
 }
 
-func (v ExperimentalSessionTranscriptQuery) MarshalJSON() ([]byte, error) {
+func (v ExperimentalSessionMessageListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
+type ExperimentalSessionMessageListResponse = SessionMessagePage
+
+type ExperimentalSessionMessageGetQuery struct {
+	Part *string `json:"part,omitzero"`
+}
+
+func (v ExperimentalSessionMessageGetQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ExperimentalSessionMessageGetResponse = SessionMessageAnswer
+
+type ExperimentalSessionSwitchModelRequest = SessionSwitchModelInput
+
+type ExperimentalSessionPermissionListResponse = SessionPermissionPage
+
+type ExperimentalSessionPermissionReplyRequest = SessionPermissionReply
 
 type ExperimentalUsageListResponse = UsagePage
 
@@ -10141,11 +10707,9 @@ func (v HarnessModelsQuery) MarshalJSON() ([]byte, error) {
 
 type HarnessModelsResponse = HarnessModelPage
 
-type HookChatRequest = SessionChatReport
-
 type HookGuardResponse = json.RawMessage
 
-type HookLiveRequest = SessionTranscriptLive
+type HookLiveRequest = HookLiveInput
 
 type HookLiveResponse = HookLive
 
@@ -10162,6 +10726,8 @@ type HookReadyRequest = HookReadyInput
 type HookReadyResponse = HookReady
 
 type HookRequestResponse = json.RawMessage
+
+type HookStateRequest = HookState
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`
@@ -10260,10 +10826,20 @@ func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type InboxTakeResponseCommand struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+func (v InboxTakeResponseCommand) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxTakeResponse struct {
 	MessageIds []Float                       `json:"messageIds"`
 	Content    string                        `json:"content"`
 	Detail     []InboxTakeResponseDetailItem `json:"detail"`
+	Command    *InboxTakeResponseCommand     `json:"command,omitzero"`
 }
 
 func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
@@ -10271,9 +10847,9 @@ func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
 }
 
 type InboxWaitResponse struct {
-	Ready                bool               `json:"ready"`
-	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
-	Controls             []SessionChatOrder `json:"controls,omitzero"`
+	Ready                bool              `json:"ready"`
+	InterruptExecutionId *Float            `json:"interruptExecutionId,omitzero"`
+	SwitchModel          *InboxSwitchModel `json:"switchModel,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

@@ -225,19 +225,24 @@ export const demoOn = <T extends { readonly projectId: string }>(items: readonly
     DEMO_PLACES.some((place) => place.environmentId === environmentId && place.projectId === each.projectId),
   )
 
-const harness = (harnessId: string, status: (typeof HarnessInfo.Encoded)["status"]): typeof HarnessInfo.Encoded => ({
+const harness = (
+  harnessId: string,
+  status: (typeof HarnessInfo.Encoded)["status"],
+  switchModel: (typeof HarnessInfo.Encoded)["switchModel"] = null,
+): typeof HarnessInfo.Encoded => ({
   harnessId,
   binary: harnessId,
   status,
   listing: { type: "pending" },
+  switchModel,
 })
 
 const AVAILABLE = { type: "available" } as const
 
 export const demoHarnesses = (environmentId: string): readonly (typeof HarnessInfo.Encoded)[] => [
-  harness("claude", AVAILABLE),
-  harness("opencode", AVAILABLE),
-  harness("pi", AVAILABLE),
+  harness("claude", AVAILABLE, "default"),
+  harness("opencode", AVAILABLE, "session"),
+  harness("pi", AVAILABLE, "session"),
   harness("grok", AVAILABLE),
   harness("agy", environmentId === DEMO_SERVER ? AVAILABLE : { type: "missing", message: "agy is not installed" }),
 ]

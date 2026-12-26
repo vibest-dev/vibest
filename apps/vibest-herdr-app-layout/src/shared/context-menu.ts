@@ -1,12 +1,21 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
 import { PANEL_LABELS } from "@vibest/state/panel-tabs"
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
-import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
+import { archiveNote, archivePrompt, archiveRefusedPrompt, hasOwnWorktree } from "@vibest/state/session-archive"
+import {
+  runningAgents,
+  runningInHc,
+  sameSession,
+  type SessionRef,
+  type VibestSession,
+} from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
-import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
+import { exec, notify, openOverlay, run, setShared, shared, spaces, terminals, window } from "herdr"
 
 import {
+  agentRowContextItems,
+  type AgentRowInput,
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
@@ -31,13 +40,22 @@ import {
   showPanelTab,
 } from "./panel-tabs.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
-import { closeCurrentProjectTab, closeStartTab, openProjectNewMenu, requestNewAgent, showTabs } from "./session-ui.ts"
-import { stopSession } from "./vibest-source.ts"
+import {
+  closeCurrentProjectTab,
+  closeStartTab,
+  newTop,
+  openHandoff,
+  openProjectNewMenu,
+  requestNewAgent,
+  showTabs,
+} from "./session-ui.ts"
+import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
 const STOP_PENDING_KEY = SIGNAL.stopPending
+const ARCHIVE_PENDING_KEY = SIGNAL.archivePending
 const MENU_WIDTH = 210
 
 const openContextMenu = (items: readonly ContextMenuItem[], subject: string): void => {
@@ -61,8 +79,26 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   openContextMenu(projectContextItems({ group, closableCount, isMac }), projectName(group))
 }
 
+const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] => {
+  const found = terminals().find((t) => t.labels?.["vibest.session"] === sessionId)
+
+  return found ? { address: found.address, pinned: found.pinned } : null
+}
+
+export const openAgentRowMenu = (session: VibestSession): void => {
+  const { environmentId, sessionId, title } = session.session
+  const terminal = sessionTerminal(sessionId)
+
+  openContextMenu(
+    agentRowContextItems({ environmentId, sessionId, running: runningInHc(session), terminal }),
+    title || sessionId,
+  )
+}
+
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {
-  openContextMenu(topbarTabContextItems({ tab, spaceTabCount }), title)
+  const terminal = tab.kind === "session" ? sessionTerminal(tab.sessionId) : null
+
+  openContextMenu(topbarTabContextItems({ tab, spaceTabCount, terminal }), title)
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -104,6 +140,9 @@ const queueContextAction = (action: ContextMenuAction): void => {
 
 export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
+    case "handoff-session":
+      return openHandoff(action.session)
+
     case "open-space":
       showTabs()
       run("space.new", { folder: action.directory, machine: action.machine })
@@ -111,8 +150,10 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "open-new-menu":
+    case "start-task":
     case "start-agent":
     case "stop-session":
+    case "archive-session":
     case "copy-text":
     case "open-finder":
     case "close-start-tab":
@@ -129,6 +170,11 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
     case "park-terminal":
       run("terminal.park", { terminal: action.terminal })
+
+      return
+
+    case "pin-terminal":
+      run("terminal.pin", { terminal: action.terminal, pinned: action.pinned })
 
       return
 
@@ -207,6 +253,79 @@ const stopSessions = (refs: readonly SessionRef[], cx: AsyncContext): void => {
   })
 }
 
+interface PendingArchive extends SessionRef {
+  readonly name: string
+  readonly ownWorktree: boolean
+  readonly yes: boolean
+}
+
+const confirmArchiveWith = (pending: PendingArchive, props: { title: string; detail: string }): void => {
+  setShared(ARCHIVE_PENDING_KEY, JSON.stringify(pending))
+  openOverlay({
+    mod: "confirm",
+    kind: "dialog",
+    width: 420,
+    height: 240,
+    props: { ...props, command: { name: "vibest-sidebar.confirm-session-archive" } },
+  })
+}
+
+const askArchive = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[], ref: SessionRef): void => {
+  const session = sessions.find((s) => sameSession(s.session, ref))
+
+  if (!session) return
+
+  const member = groups
+    .flatMap((g) => g.members)
+    .find((m) => m.environmentId === ref.environmentId && m.project.project.projectId === session.session.projectId)
+
+  const repositories = hasRepositories(member ?? null)
+  const ownWorktree = hasOwnWorktree(session, member?.project.project.directory, repositories)
+  const helpers = agentTree(sessions, ref).map((row) => row.session)
+
+  confirmArchiveWith(
+    {
+      environmentId: ref.environmentId,
+      sessionId: ref.sessionId,
+      name: session.session.title || "this session",
+      ownWorktree,
+      yes: false,
+    },
+    archivePrompt(session, ownWorktree, repositories, helpers),
+  )
+}
+
+export const confirmSessionArchive = (cx: AsyncContext): void => {
+  const raw = shared(ARCHIVE_PENDING_KEY)
+
+  setShared(ARCHIVE_PENDING_KEY, null)
+
+  if (!raw) return
+
+  const pending: PendingArchive = JSON.parse(String(raw))
+  const { name, ownWorktree, yes } = pending
+
+  cx.spawn(async () => {
+    try {
+      const answer = await archiveSession(pending, yes ? { yes } : {})
+
+      if (answer === null) return
+
+      const note = archiveNote(answer, ownWorktree)
+
+      notify({ title: `Archived ${name}`, body: note.detail, level: note.warning ? "warning" : "info" })
+    } catch (error) {
+      if (!yes && error instanceof VibestdError && error.tag === "SessionArchiveRefused") {
+        confirmArchiveWith({ ...pending, yes: true }, archiveRefusedPrompt(name, error.message))
+
+        return
+      }
+
+      notify({ title: `Couldn't archive ${name}`, level: "error" })
+    }
+  })
+}
+
 const copyToClipboard = async (text: string): Promise<void> => {
   if (window()?.platform === "macos") {
     await exec("sh", ["-c", 'printf %s "$1" | pbcopy', "copy", text])
@@ -252,6 +371,14 @@ export const processContextAction = (
       return
     }
 
+    case "start-task": {
+      const group = groups.find((g) => g.key === action.projectKey)
+
+      if (group) newTop(group, true, action.environmentId ?? undefined)
+
+      return
+    }
+
     case "start-agent":
       requestNewAgent(cx, action.projectKey, action.place, action.harness)
 
@@ -289,6 +416,9 @@ export const processContextAction = (
 
       return
     }
+
+    case "archive-session":
+      return askArchive(groups, sessions, action.session)
 
     case "copy-text": {
       const text = action.text

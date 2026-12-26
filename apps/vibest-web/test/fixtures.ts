@@ -177,12 +177,12 @@ export const connected = (n: number, environmentId = LOCAL) =>
     data: { stream: `s${n}` },
   })
 
-export const transcriptChanged = (n: number, sessionId: string) =>
+export const messageUpdated = (n: number, sessionId: string) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
     createdAt: n,
     environmentId: LOCAL,
-    type: "session.transcript.changed",
+    type: "session.message.updated",
     data: { sessionId },
   })
 
@@ -234,17 +234,10 @@ export const notice = (value: string): Part => ({
   data: { kind: "compacted", text: value },
 })
 
-export const transcriptPage = (
+export const messagePage = (
   messages: readonly Message[],
-  cursor: { before?: string; after?: string },
-  replaced = false,
-  waiting: readonly string[] = [],
-): typeof Transcript.Page.Encoded => ({
-  messages,
-  waiting: waiting.map((waits, n) => ({ messageId: n + 1, text: waits })),
-  cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
-  replaced,
-})
+  cursor: { next?: string; previous?: string },
+): typeof Transcript.MessagePage.Encoded => ({ data: [...messages].reverse(), cursor })
 
 export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
   decode({
@@ -300,18 +293,18 @@ export const sessionUpdated = (n: number, next: (typeof sessions)[number]) =>
     data: { session: next },
   })
 
-export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded => ({
-  messages: [
-    {
-      id: "unsupported",
-      role: "assistant",
-      metadata: { harness },
-      parts: [Transcript.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
-    },
-  ],
-  cursor: { before: null, after: null },
-  replaced: false,
-})
+export const unsupportedPage = (harness: string) =>
+  messagePage(
+    [
+      {
+        id: "unsupported",
+        role: "assistant",
+        metadata: { harness },
+        parts: [Transcript.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      },
+    ],
+    {},
+  )
 
 export const turnEnded = (n: number, sessionId: string, reply: string) =>
   decode({

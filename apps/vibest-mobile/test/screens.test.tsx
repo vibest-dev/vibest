@@ -366,7 +366,7 @@ describe("phone app", () => {
     await screen.findByText("Grok 4.7")
     await user.click(await button("Start agent"))
     await waitFor(() => expect(launches).toHaveLength(2))
-    expect(launches.map(({ harness, model }) => [harness, model?.model])).toEqual([
+    expect(launches.map(({ harness, model }) => [harness, model?.id])).toEqual([
       ["claude", "claude-haiku-5-5"],
       ["grok", undefined],
     ])

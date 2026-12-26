@@ -155,6 +155,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     check: () => Effect.void,
     userPrompt: () => Effect.succeed(undefined),
     refused: () => Effect.void,
+    compaction: () => Effect.void,
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: () => Effect.succeed([]),
     restart: () => Effect.void,

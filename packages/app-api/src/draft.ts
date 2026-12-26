@@ -3,23 +3,13 @@ import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { listeners } from "./listeners.ts"
 import type { Attached } from "./turns.ts"
 
-export interface Attachment extends Omit<Attached, "ref"> {
+export interface Attachment extends Omit<Attached, "place"> {
   readonly content: Uint8Array
 }
 
 export interface Draft {
   readonly text: string
   readonly files: readonly Attachment[]
-}
-
-export interface Typed {
-  readonly controlId: string
-  readonly text: string
-  readonly waited: boolean
-}
-
-export interface Kept extends Draft {
-  readonly typed: readonly Typed[]
 }
 
 export interface StoredWords {
@@ -34,12 +24,12 @@ export const joined = (first: Draft, then: Draft): Draft => ({
   files: [...first.files, ...then.files],
 })
 
-const drafts = new Map<string, Kept>()
+const drafts = new Map<string, Draft>()
 
 const changes = listeners()
 
-const keptOf = (sessionId: string, stored: StoredWords): Kept => {
-  const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [], typed: [] }
+const keptOf = (sessionId: string, stored: StoredWords): Draft => {
+  const known = drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [] }
 
   drafts.set(sessionId, known)
 
@@ -61,7 +51,7 @@ export const useDraft = (sessionId: string, stored: StoredWords) => {
   const read = useCallback(() => keptOf(sessionId, stored), [sessionId, stored])
 
   const change = useCallback(
-    (update: (now: Kept) => Kept) => {
+    (update: (now: Draft) => Draft) => {
       const before = read()
       const next = update(before)
 

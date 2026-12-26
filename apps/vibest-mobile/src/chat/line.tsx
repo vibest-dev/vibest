@@ -17,6 +17,7 @@ import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
 import { useAnswers } from "./part.ts"
+import { PicturesRow } from "./picture.tsx"
 import { Spinner } from "./spinner.tsx"
 import { Fold, StepRow, Still } from "./step.tsx"
 
@@ -191,6 +192,8 @@ function LineView({ row }: { row: Row }) {
       return <GroupLine row={row} running={line.running} title={line.title} />
     case "worked":
       return <Worked line={line} row={row} />
+    case "pictures":
+      return <PicturesRow files={line.files} fold={line.fold} />
     case "failed":
       return <Failed why={line.why} />
     case "ended":

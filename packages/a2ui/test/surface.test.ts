@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest"
 
 import { compile } from "../src/compile.ts"
-import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "../src/surface.ts"
+import {
+  chosen,
+  copyData,
+  type Drawn,
+  hasForm,
+  type Json,
+  layout,
+  setAt,
+  splitAnswer,
+  surfaceOf,
+} from "../src/surface.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -78,6 +88,34 @@ describe("attention ui", () => {
     expect(row).toMatchObject({ kind: "row", align: "end", justify: "spaceBetween" })
     expect(go).toMatchObject({ kind: "button", label: "Go", primary: true, blocked: "Write a note first" })
     expect(wait).toMatchObject({ kind: "button", label: "Wait", primary: false, blocked: null, reply: "Wait." })
+  })
+
+  it("keeps the final answer field and buttons in view, primary last, leaving captions with the text", () => {
+    const { body, dock } = splitAnswer(
+      drawn(
+        EVERY_COMPONENT.replace('justify="spaceBetween")', 'justify="spaceBetween"), Text("After", variant="caption")'),
+      ),
+    )
+
+    expect(childrenOf(body.kind === "card" ? body.child : body).map((part) => part.kind)).toEqual([
+      "text",
+      "text",
+      "choice",
+      "check",
+      "text",
+    ])
+    expect(dock).toMatchObject({
+      children: [
+        { kind: "field", label: "Note" },
+        { kind: "row", children: [{ label: "Wait" }, { label: "Go", blocked: "Write a note first" }] },
+      ],
+    })
+  })
+
+  it("leaves an earlier button with the text when no buttons end the form", () => {
+    const tree = drawn('root = Column([Button(Text("Go"), action=Event("reply", userMessage="Go")), Text("After")])')
+
+    expect(splitAnswer(tree)).toEqual({ body: tree, dock: null })
   })
 
   it("fills a reply from what the person picked and typed, and unblocks it once its checks pass", () => {
