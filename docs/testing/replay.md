@@ -31,6 +31,7 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
   model and writes `replay/recordings/<id>.json`, replacing what was there. Scan the new file for hosts, users, keys and
   addresses before committing it. `pnpm replay` never records: a missing recording fails.
 - **CI.** The `replay` job, started with ci.yml by hand (workflow_dispatch, never on a pull request or a push), runs each check on its own Linux runner on e2e-build's binary; S1-fanout replays 20 times.
+  A failed replay makes the whole run read `failure` even when every end-to-end job passed: read the jobs, not the conclusion of the run.
   S62-pipeline was recorded on macOS (Claude Code's prompt names the platform) and runs only locally while macOS
   runners are not assigned.
 - **Evidence.** `replay/evidence/<run>/`, as E2E's.
