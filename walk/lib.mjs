@@ -102,12 +102,12 @@ export const terminal = (name, cwd, width = 120, height = 36) => {
 
 export const sessions = (cwd, flags = "") => json("vibest ls " + flags, { cwd })?.data ?? []
 export const brief = (s) => [s.sessionId, s.title, s.harness, s.state, s.execution?.outcome ?? "in a turn"].join(" · ")
-export const heard = () => { try { return fs.readFileSync(process.env.MODEL_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l)) } catch { return [] } }
+export const heard = () => { try { return fs.readFileSync(process.env.MODEL_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((h) => h.said) } catch { return [] } }
 export const reply = (id, cwd) => { const r = json("vibest result " + id, { cwd }); return typeof r?.reply === "string" ? r.reply : r?.reply?.text ?? JSON.stringify(r) }
 
 // The number of a program in the list vibest prints.
 const choose = (program) => (seen) => [seen.match(new RegExp("(\\d+)\\. " + program + "\\b"))?.[1] ?? "1", "Enter"]
-const READY = { claude: /Claude Code[\s\S]*❯/, pi: /\(local\) local/, grok: /\bLocal\b/, opencode: /\bLocal\b/, agy: /\? for shortcuts/i }
+export const READY = { claude: /Claude Code[\s\S]*❯/, pi: /\(local\) local/, grok: /\bLocal\b/, opencode: /\bLocal\b/, agy: /\? for shortcuts/i }
 
 // "vibest" typed in a new project, through every question, to the open program.
 export const firstStart = async (window, program, line = "vibest") => {
@@ -116,7 +116,7 @@ export const firstStart = async (window, program, line = "vibest") => {
     [/herdr-core[\s\S]*\[Y\/n\]/, "Enter"],
     [/Which coding agent should vibest open/, choose(program)],
     [/Agent for this session/, "Enter"],
-    [/trust (this|the files|the authors)|Do you trust|Is this a project you/i, "Enter"],
+    [/No, exit\s+Yes, I trust this folder/, "Down", "Enter"],
   ], READY[program])
   await sleep(2500)
   window.shot(program + "-open")
@@ -155,9 +155,11 @@ export const offer = (where = "releases") => fs.writeFileSync(HOME + "/.local/sh
 export const byTitle = (cwd, title) => sessions(cwd).find((s) => s.title === title)
 export const mainOf = (cwd) => sessions(cwd).find((s) => s.parentSessionId === null)
 export const settled = (id, cwd, ms = 90000) => until("the turn of " + id.slice(0, 10) + " ended", () => { const s = sessions(cwd, "--stopped").find((s) => s.sessionId === id); return s?.execution?.outcome ? s : undefined }, ms)
-// The main agent starts a helper when the person asks for one.
+// The main agent starts a helper when the person asks for one, in its terminal or (by its id) with vibest send.
 export const helper = async (window, cwd, program, title, task) => {
-  await window.type("Start a helper on " + program + " called " + title + " and tell it: " + task)
+  const wish = "Start a helper on " + program + " called " + title + " and tell it: " + task
+  if (typeof window === "string") cmd("vibest send " + window + " -- '" + wish + "'", { cwd })
+  else await window.type(wish)
   const found = await until("the helper " + title + " on " + program, () => byTitle(cwd, title))
   if (found) await settled(found.sessionId, cwd)
   return found

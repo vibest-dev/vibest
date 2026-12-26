@@ -17,7 +17,7 @@ const SCRIPTS = [
     run(helper(WORKS, "Cart", "Count the orders of last year by hand.") + " && " + helper(RESTS, "Payment", "Choose a bank for the shop."), "Start two helpers"),
     { say: "Two helpers are at work: Cart and Payment." },
   ] },
-  { on: /Count the orders of last year/, steps: [process.env.HOLD ? { hold: true } : run("sleep 1500", "Count the orders"), { say: "All orders are counted." }] },
+  { on: /Count the orders of last year/, steps: [process.env.HOLD ? { hold: true, say: "All orders are counted." } : run("sleep 1500", "Count the orders"), { say: "All orders are counted." }] },
   { on: /Choose a bank for the shop/, steps: [run("vibest attention open 'Which bank should the shop use?'", "Ask the person"), { say: "I asked you which bank to use." }] },
   { on: /Count the returns too/, steps: [{ say: "The returns are on my list now." }] },
   { on: /Look for new orders/, steps: [{ say: "No new orders." }] },
@@ -167,7 +167,7 @@ const openai = async (res, body) => {
   const line = (delta, reason = null, more = {}) => res.write("data: " + JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: reason }], ...more }) + "\n\n")
   res.writeHead(200, { "content-type": "text/event-stream" })
   line({ role: "assistant", content: "" })
-  while (answer.hold && !res.destroyed) { line({ content: "" }); await sleep(5000) }
+  while (answer.hold && !res.destroyed && !fs.existsSync("/tmp/walk-release")) { line({ content: "" }); await sleep(1000) }
   if (res.destroyed) return
   if (answer.think) line({ reasoning_content: answer.think })
   for (const part of words(answer.say ?? "")) { line({ content: part }); await sleep(10) }
@@ -193,7 +193,7 @@ const anthropic = async (res, body) => {
   const line = (type, data) => res.write("event: " + type + "\ndata: " + JSON.stringify({ type, ...data }) + "\n\n")
   res.writeHead(200, { "content-type": "text/event-stream" })
   line("message_start", { message: { ...message, content: [], stop_reason: null } })
-  while (answer.hold && !res.destroyed) { line("ping", {}); await sleep(5000) }
+  while (answer.hold && !res.destroyed && !fs.existsSync("/tmp/walk-release")) { line("ping", {}); await sleep(1000) }
   if (res.destroyed) return
   for (const [index, block] of content.entries()) {
     line("content_block_start", { index, content_block: block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} } })

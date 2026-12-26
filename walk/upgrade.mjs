@@ -1,5 +1,6 @@
 // Acts 1, 2 and 8: a day's work on 0.0.7, "vibest upgrade" in a terminal, and everything goes on.
-import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, offer, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
+import fs from "node:fs"
+import { byTitle, brief, check, cmd, end, firstStart, heard, HOME, install, json, mainOf, offer, READY, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 const MAIN = process.env.MAIN ?? "claude"
@@ -52,6 +53,7 @@ check("it is 0.0.8", cmd("vibest --version").out.trim() === "vibest v0.0.8")
 cmd("vibest status | head -c 700")
 
 title("act 2: everything goes on")
+if (process.env.HOLD) { check("Grok Build was not interrupted", sessions(shop).find((s) => s.sessionId === cart)?.execution?.outcome === null); fs.writeFileSync("/tmp/walk-release", "") }
 await until("Cart goes on and gets the waiting message", () => { const r = heard().filter((h) => h.notes > 0); return r.length > 0 && /returns are on my list/.test(reply(cart, shop)) }, 120000)
 await sleep(5000)
 const asked = heard().filter((h) => h.notes > 0)
@@ -72,6 +74,13 @@ cmd("vibest automation ls", { cwd: shop })
 cmd("vibest automation remove " + clock.automationId, { cwd: shop })
 await settled(main, shop)
 one.shot("main-later")
+if (/finished: killed/.test(one.screen())) {
+  say("the person goes back to the main agent with vibest --continue")
+  await one.type("clear; vibest --continue")
+  await one.through([[/Move it to this terminal/, "Enter"], [/No, exit\s+Yes, I trust this folder/, "Down", "Enter"]], READY[MAIN], 60000)
+  await sleep(2500)
+  one.shot("main-continued")
+}
 await one.type("Say hello from the kitchen.")
 await one.wait("the main agent answers in its terminal", /Hello from the kitchen/, 60000)
 one.shot("main-answers")

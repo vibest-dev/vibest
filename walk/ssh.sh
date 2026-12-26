@@ -9,8 +9,8 @@ S=/tmp/walk-ssh; mkdir -p "$S"
 ssh-keygen -q -t ed25519 -N '' -f "$S/key"
 if [ "$(uname -s)" = Darwin ]; then
   P=$(id -un) PH=$HOME LOGIN="zsh -lic" RC=$HOME/.zshrc
-  sudo chsh -s /bin/zsh "$P"; rm -f "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.zshenv"; rm -rf "$HOME/.nvm" "$HOME/.vibest"
-  touch "$RC"
+  sudo chsh -s /bin/zsh "$P"; mkdir -p "$S/before"; for f in .zshrc .zprofile .zshenv .nvm .vibest; do [ -e "$HOME/$f" ] && mv "$HOME/$f" "$S/before/"; done
+  touch "$RC"; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$HOME/.zshenv"
   sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist
 else
   P=pat PH=/home/pat LOGIN="bash -lic" RC=/home/pat/.bashrc
@@ -18,7 +18,7 @@ else
   echo 'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"' | sudo tee /etc/environment > /dev/null
   sudo useradd -m -k /dev/null -s /bin/bash pat; sudo chmod 755 /home/pat
   printf 'if [ -n "$BASH_VERSION" ]; then . "$HOME/.bashrc"; fi\nif [ -d "$HOME/.local/bin" ]; then PATH="$HOME/.local/bin:$PATH"; fi\n' | sudo -u pat tee /home/pat/.profile > /dev/null
-  printf '# If not running interactively, do nothing\ncase $- in *i*) ;; *) return;; esac\n' | sudo -u pat tee /home/pat/.bashrc > /dev/null
+  printf 'export PATH="$HOME/.local/bin:$PATH"\n# If not running interactively, do nothing\ncase $- in *i*) ;; *) return;; esac\n' | sudo -u pat tee /home/pat/.bashrc > /dev/null
   sudo loginctl enable-linger pat # someone is signed in at the computer
   sudo systemctl start ssh
   sudo mkdir -p /opt/walk-node; for n in node npm npx; do for d in /usr/local/bin /usr/bin; do [ -e "$d/$n" ] && sudo mv "$d/$n" "/opt/walk-node/$n"; done; done
@@ -44,9 +44,8 @@ far 'echo "PATH=$PATH"; command -v node pi vibest || echo "no node, pi or vibest
 title "0.0.7, in a terminal of this computer"
 here 'curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh'
 here 'curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=0.1.22 sh | tail -2; ~/.local/bin/hc server start | tail -1'
-if [ "$(uname -s)" = Darwin ]; then echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$PH/.zprofile"; fi
 here 'cd ~/shop && vibest --harness pi --runtime hc --detach -- "Say hello from the kitchen."'
-said() { local n; for n in $(seq 40); do raw "cd ~/shop && ~/.local/bin/vibest api experimental.session.transcript --session-id $1 2>/dev/null || true" | grep -q "$2" && return 0; sleep 1.5; done; return 1; }
+said() { local n; for n in $(seq 40); do raw "cd ~/shop && ~/.local/bin/vibest result $1 2>/dev/null || true" | grep -q "$2" && return 0; sleep 1.5; done; return 1; }
 first() { raw "cd ~/shop && ~/.local/bin/vibest ls" | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d[int(sys.argv[1])]["sessionId"])' "$1"; }
 A=$(first 0); said "$A" "Hello from the kitchen"; check "Pi answers on 0.0.7" $?
 VB='~/.local/bin/vibest'
@@ -55,7 +54,8 @@ for r in json.load(sys.stdin)["data"]: print("  ", r["harnessId"], json.dumps(r[
 looks() { for n in 1 2 3 4 5 6 7 8; do raw "$VB harness ls" > "$S/rows"; grep -q '"pending"' "$S/rows" || break; sleep 1; done; echo '$ vibest harness ls'; rows < "$S/rows" || cat "$S/rows"; far "$VB harness models pi | head -c 400"; }
 looks
 
-title "0.0.7, its service started again over ssh (the fault of before)"
+title "0.0.7, its service started again over ssh, pi beside vibest (the fault of before)"
+here 'ln -s "$(command -v pi)" ~/.local/bin/pi; ls -l ~/.local/bin | cut -c1-160'
 far "$VB server restart --yes"
 looks; far "cd ~/shop && $VB --harness pi --runtime hc --detach -- 'Say hello from the cellar.'"
 B=$(raw "cd ~/shop && $VB ls" | python3 -I -c 'import json,sys; print(max(json.load(sys.stdin)["data"], key=lambda s: s["createdAt"])["sessionId"])')
@@ -76,8 +76,12 @@ far "cd ~/shop && $VB --harness pi --runtime hc --detach -- 'Say hello from the 
 sleep 3
 C=$(raw "cd ~/shop && $VB ls" | python3 -I -c 'import json,sys; print(max(json.load(sys.stdin)["data"], key=lambda s: s["createdAt"])["sessionId"])')
 said "$C" "Hello from the pond"; check "a new agent opens and answers" $?
+title "act 3: the same with pi only in the folder of nvm"
+far 'mv ~/.local/bin/pi ~/pi-link; command -v pi || echo "no pi here"'
 far "$VB server restart --yes"; looks
-raw "$VB harness models pi" | grep -q '"local"'; check "also after a restart over ssh" $?
+raw "$VB harness models pi" | grep -q '"local"'; check "Pi is found there too" $?
+far "cd ~/shop && $VB send $A -- 'Say hello from the roof.'"
+said "$A" "Hello from the roof"; check "and the agent answers" $?
 sudo cp "$PH/.vibest/vibestd.log" "$WALK_OUT/vibestd-ssh.log" 2> /dev/null && sudo chown "$(id -un)" "$WALK_OUT/vibestd-ssh.log"
 if [ "$(uname -s)" = Linux ]; then for n in node npm npx; do [ -e "/opt/walk-node/$n" ] && sudo mv "/opt/walk-node/$n" "/usr/local/bin/$n"; done; fi
 title "end, $FAIL wrong"
