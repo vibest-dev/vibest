@@ -23,6 +23,9 @@ if [ "$1" = phone ]; then
   xcrun simctl bootstatus "$DEVICE" -b
   xcrun simctl spawn "$DEVICE" defaults write com.apple.launchservices.schemeapproval 'com.apple.CoreSimulator.CoreSimulatorBridge-->vibest' dev.vibest.mobile
   mkdir app && ditto -x -k files/vibest-simulator.zip app
+  export EMPTY=$(cd "$HOME/shop" && vibest api session.launch --harness pi --runtime hc | jq -r --arg environment "$(jq -r '.data[0].environmentId' "$OUT/sessions.json")" '"vibest://agent/\($environment)/\(.projectId)/\(.sessionId)"')
+  echo "without a task: $EMPTY"
+  sleep 10
   bash trial/phone.sh iphone app/*.app
   exit
 fi
