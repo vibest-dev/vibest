@@ -28,8 +28,6 @@ type Content = typeof Content.Type
 const Message = Schema.Struct({
   role: Schema.String,
   content: Schema.optional(Content),
-  stopReason: Schema.optional(Schema.String),
-  errorMessage: Schema.optional(Schema.String),
   toolCallId: Schema.optional(Schema.String),
   details: Schema.optional(
     Schema.Union([
@@ -166,9 +164,6 @@ export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, 
 
       transcript.add(ref, at, T.notice("unsupported", `a Pi ${block.type} block`))
     })
-
-    if (message.errorMessage && message.stopReason !== "aborted")
-      transcript.add(ref, at, { type: "text", text: message.errorMessage })
   }
 
   const said = (ref: string, at: string | undefined, message: Message) => {

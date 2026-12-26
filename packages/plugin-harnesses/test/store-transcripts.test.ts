@@ -48,7 +48,7 @@ const linearRoot = (header: Schema.JsonObject) => {
 
 describe("conversations read from a harness's database", () => {
   it.effect(
-    "OpenCode: messages with their parts, a tool's result, a patch as the files it changed, a command the person ran, a compaction, only what came since a place, and nothing the person took back",
+    "OpenCode: messages with their parts, a tool's result, a patch as the files it changed, a command the person ran, a compaction, only what came since a place, and neither what the person took back nor an error of the provider",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -75,7 +75,10 @@ describe("conversations read from a harness's database", () => {
           ],
         })
         yield* message(2, "user", { text: "Another conversation" }, "ses_c2")
-        yield* message(3, "assistant", { content: [] })
+        yield* message(3, "assistant", {
+          content: [],
+          error: { type: "provider.rate-limit", message: "You reached the limit of your plan." },
+        })
         yield* part(3, 1, "tool", {
           id: "t1",
           name: "shell",
