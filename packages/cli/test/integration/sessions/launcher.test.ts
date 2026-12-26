@@ -363,6 +363,45 @@ describe.concurrent("Launcher project near-terminal", () => {
   )
 
   test(
+    "SessionLaunch.launch names a new session after the first words of its task and keeps the name of a reopened one",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const entry = yield* SessionLaunch.Service
+      const fake = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+        projectId,
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "continue",
+        harness: "pi",
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      }
+
+      yield* entry.launch({
+        ...launchInput,
+        harnessSession: "new",
+        prompt: "Read the project and tell me what is missing\nStart with the tests",
+      })
+
+      const started = (yield* sessionStore.lastOpenedRoot(projectId))!
+      assert.strictEqual(started.title, "Read the project and tell me what is")
+      assert.strictEqual((yield* fake.callsTo("open")).at(-1)?.label, started.title)
+      yield* sessionStore.endProcess(started.id, "exited")
+
+      yield* entry.launch({ ...launchInput, prompt: "Go on" })
+      const reopened = (yield* sessionStore.lastOpenedRoot(projectId))!
+      assert.deepStrictEqual([reopened.id, reopened.title], [started.id, started.title])
+    }),
+  )
+
+  test(
     "a root session that changes its harness takes its task, messages and replies along, and only the news back",
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
