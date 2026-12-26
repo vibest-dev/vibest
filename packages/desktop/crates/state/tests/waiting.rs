@@ -154,15 +154,15 @@ fn an_agent_says_what_it_asks() {
         ("web", "use the web"),
         ("agent", "start a helper"),
     ] {
-        let asked = read(session, permission(kind, "Tool", "", ""), None);
-        assert_eq!(asked.line, format!("Agent 1 wants to {wants}"));
+        let read = read(session, permission(kind, "Tool", "", ""), None);
+        assert_eq!(read.line, format!("Agent 1 wants to {wants}"));
     }
     let mut outside = permission("command", "Bash", "", "ls");
     outside["facts"] = json!(["Runs outside the sandbox"]);
-    let asked = read(session, outside, Some("Explore"));
-    assert_eq!(asked.line, "A helper of Agent 1 (Explore) wants to run a command");
-    assert_eq!(asked.facts, ["Runs outside the sandbox"]);
-    assert!(asked.names_agent);
+    let helped = read(session, outside, Some("Explore"));
+    assert_eq!(helped.line, "A helper of Agent 1 (Explore) wants to run a command");
+    assert_eq!(helped.facts, ["Runs outside the sandbox"]);
+    assert!(helped.names_agent);
 
     assert_eq!(asked(session, None).line, "Waits for your answer");
     session.session.needs = Some(serde_json::from_value(json!("look")).unwrap());
