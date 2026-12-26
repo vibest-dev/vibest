@@ -1,0 +1,30 @@
+packages/codemode/src/workflow.ts
+  s_4e5a1fd5782d95::t_fdb5ffa2035345 25,32
+  s_4e5a1fd5782d95::t_2760aca2a97dae 31,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "0869ea13252a5c86934979563f3eba1029df1cf3",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2760aca2a97dae": 2,
+    "t_5f1cd4159795d2": 2,
+    "t_5fd659f83dbb1d": 2,
+    "t_6f9c9ce0243797": 2,
+    "t_8cadfb4808fffc": 2,
+    "t_96bb6e01395b71": 2,
+    "t_fd640d396a90ba": 2,
+    "t_fdb5ffa2035345": 2
+  }
+}
