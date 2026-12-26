@@ -4,7 +4,8 @@ appId: dev.vibest.mobile
 - runFlow:
     file: common/say.yaml
     env:
-      TEXT: Wait a while
+      # Antigravity leaves a command after ten seconds and is done with it.
+      TEXT: "${WHO == 'agy' ? 'Write a long answer' : 'Wait a while'}"
 - extendedWaitUntil:
     visible: Working
     timeout: 30000
