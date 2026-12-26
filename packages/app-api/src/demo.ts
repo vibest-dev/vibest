@@ -1,7 +1,7 @@
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
-import { type AgentStatus, NoRuntime, type Session } from "@vibest/schema/session"
+import { type AgentStatus, type HarnessInfo, NoRuntime, type Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import { applyLists, emptyState } from "@vibest/state/watch-state"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
@@ -62,6 +62,7 @@ type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
   | { readonly type: "attention.updated"; readonly data: { readonly attention: DemoAsk } }
+  | { readonly type: "harness.updated"; readonly data: { readonly harness: typeof HarnessInfo.Encoded } }
   | {
       readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
       readonly data: { readonly sessionId: string }

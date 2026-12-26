@@ -2,7 +2,8 @@ import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
-import { chatOf } from "@vibest/app-api/demo-stories"
+import { demoHarnesses } from "@vibest/app-api/demo-data"
+import { chatOf, modelsOf } from "@vibest/app-api/demo-stories"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -425,6 +426,28 @@ describe("the conversation of an agent", () => {
     expect(await button("GPT-6.3 · high")).toBeTruthy()
     expect(await button("Show all 11 models")).toBeTruthy()
     expect(screen.getByLabelText<HTMLInputElement>("Search models").value).toBe("")
+  })
+
+  it("says that the models could not be read, and lists them as soon as the program answers", async () => {
+    const user = userEvent.setup()
+    let answers = false
+
+    const app = open(DEMO.chats.markdown, {
+      models: () => (answers ? Promise.resolve(modelsOf("opencode")) : Promise.reject(new Error("no answer in 15 s"))),
+    })
+
+    await user.click(await button(/ · high$/))
+    expect(
+      await screen.findByText("Couldn't load the models of OpenCode. Trying again soon.", undefined, SOON),
+    ).toBeTruthy()
+    answers = true
+
+    app.push(DEMO_MACHINE, {
+      type: "harness.updated",
+      data: { harness: demoHarnesses(DEMO_MACHINE).find(({ harnessId }) => harnessId === "opencode")! },
+    })
+    expect(await button("Show all 11 models")).toBeTruthy()
+    expect(screen.queryByText(/^Couldn't load the models/)).toBeNull()
   })
 
   it("stops an agent that works", async () => {

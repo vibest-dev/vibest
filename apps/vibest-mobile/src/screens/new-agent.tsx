@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { modelSetting, tooLarge } from "@vibest/app-api/chat"
+import { modelSetting, tooLarge, useModels } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
@@ -17,7 +17,7 @@ import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
-import { Choices } from "../chat/settings-sheet.tsx"
+import { Choices, modelsFailed } from "../chat/settings-sheet.tsx"
 import { isConnecting } from "../computer-state.ts"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
@@ -131,15 +131,14 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
   const harness = chosenHarness(view.harnesses, harnessId)
 
-  const models = useQuery({
-    queryKey: ["models", environmentId, harness?.id, null],
-    queryFn: () => api.models({ harness: harness?.id ?? "", provider: null, environmentId }),
-    enabled: harness !== null && online,
-  })
+  const { models, missing } = useModels(
+    { harness: harness?.id ?? "", provider: null, environmentId },
+    harness !== null && online,
+  )
 
   const program = `${environmentId}:${harness?.id}`
   const model = chosen?.of === program ? chosen.model : null
-  const usual = models.data?.find((each) => each.default)
+  const usual = models.find((each) => each.default)
 
   const ofRole =
     role?.model === undefined || role.harness !== harness?.id
@@ -148,7 +147,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   const setting = modelSetting(
     model ?? ofRole ?? (usual === undefined ? null : { provider: usual.provider ?? null, model: usual.modelId }),
-    models.data ?? [],
+    models,
   )
 
   const prompt = task.trim()
@@ -291,7 +290,9 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             )}
           </Section>
           {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
-          <Section>
+          <Section
+            footer={harness !== null && missing === "failed" ? modelsFailed(harnessName(harness.id)) : undefined}
+          >
             <ListRow
               chevron
               detail={role?.agentId ?? "None"}

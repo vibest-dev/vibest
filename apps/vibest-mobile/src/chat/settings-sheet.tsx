@@ -71,6 +71,18 @@ export function Choices({
   )
 }
 
+export const modelsFailed = (name: string) => `Couldn't load the models of ${name}. Trying again soon.`
+
+const noteOf = ({ missing, becomesDefault, settings }: AgentChat, name: string): string | null => {
+  if (missing === "loading") return `Loading the models of ${name}…`
+
+  if (missing === "failed") return modelsFailed(name)
+
+  if (settings.every(({ options }) => options.length === 0)) return `Change these in the terminal of ${name}.`
+
+  return becomesDefault ? `Also applies to new ${name} agents.` : null
+}
+
 export function SettingsSheet({
   chat,
   harness,
@@ -83,9 +95,9 @@ export function SettingsSheet({
   onClose: () => void
 }) {
   const theme = useTheme()
-  const { settings, fill, becomesDefault } = chat
+  const { settings, fill } = chat
   const name = harnessName(harness)
-  const fixed = settings.every(({ options }) => options.length === 0)
+  const note = noteOf(chat, name)
 
   return (
     <Sheet onClose={onClose} open={open} tall="whole" title={name}>
@@ -100,11 +112,11 @@ export function SettingsSheet({
           />
         </Section>
       )}
-      {becomesDefault || fixed ? (
+      {note === null ? null : (
         <Txt color={theme.mutedForeground} kind="footnote">
-          {fixed ? `Change these in the terminal of ${name}.` : `Also applies to new ${name} agents.`}
+          {note}
         </Txt>
-      ) : null}
+      )}
     </Sheet>
   )
 }

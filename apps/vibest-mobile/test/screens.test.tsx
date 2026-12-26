@@ -369,6 +369,19 @@ describe("phone app", () => {
     ])
   })
 
+  it("says that the models could not be read, and starts without one", async () => {
+    const app = open({ models: async () => Promise.reject(new Error("no answer in 15 s")) })
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Read the last change")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Claude Code"))
+    await screen.findByText("Couldn't load the models of Claude Code. Trying again soon.", undefined, { timeout: 3000 })
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(app.pushed).toHaveLength(1))
+  })
+
   it("keeps an agent with unsent words on the first page, a helper too, and shows the words in its row", async () => {
     const app = open()
     const user = userEvent.setup()
