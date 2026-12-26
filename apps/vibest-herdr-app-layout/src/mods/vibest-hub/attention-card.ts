@@ -116,7 +116,7 @@ export const drawnUi = (
   shown: Extract<ShownUi, { state: "drawn" }>,
   tree: Drawn,
   ui: Answering,
-): { body: Element; dock: Element | null } => {
+) => {
   const at = (id: string): string => `att-${item.attentionId}-${id}`
   const small = (text: string): Box => div().text_size(META).text_color(t.muted).child(text)
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))

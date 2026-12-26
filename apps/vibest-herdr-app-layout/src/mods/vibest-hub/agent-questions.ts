@@ -15,11 +15,13 @@ import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shar
 import { REQUESTS_CHANGED } from "../../shared/vibest-feed.ts"
 import { sessionRequests } from "../../shared/vibest-source.ts"
 
-type Request = Awaited<ReturnType<typeof sessionRequests>>[number]
+interface QuestionRead {
+  request?: Awaited<ReturnType<typeof sessionRequests>>[number]
+}
 
 export class AgentQuestions {
   revision = ""
-  requests = new Map<string, { request?: Request }>()
+  requests = new Map<string, QuestionRead>()
 
   rows(state: VibestState, attention: readonly VibestAttention[], cx: AsyncContext) {
     const revision = String(shared(REQUESTS_CHANGED) ?? "")
@@ -33,7 +35,7 @@ export class AgentQuestions {
       const known = this.requests.get(key)
 
       if (known || checking() || !window()?.visible || state.note) return known?.request?.asked
-      const pending: { request?: Request } = {}
+      const pending: QuestionRead = {}
       this.requests.set(key, pending)
       cx.spawn(async (task) => {
         const requests = await sessionRequests(agent.session).catch(() => [])

@@ -563,7 +563,12 @@ const buttonsOf = (node: Drawn): AnswerButton[] => {
   return groups.every((group) => group.length > 0) ? groups.flat() : []
 }
 
-export const splitAnswer = (tree: Drawn): { body: Drawn; dock: Drawn | null } => {
+interface AnswerParts {
+  readonly body: Drawn
+  readonly dock: Drawn | null
+}
+
+export const splitAnswer = (tree: Drawn): AnswerParts => {
   if (tree.kind === "card") {
     const { body, dock } = splitAnswer(tree.child)
 
