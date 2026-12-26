@@ -4,7 +4,7 @@
 set -uo pipefail
 [ "${WALK_THROWAWAY:-}" = yes ] && [ "$(uname -sm)" = "Darwin arm64" ] || { echo "only on a Mac that is thrown away"; exit 1; }
 cd "$(dirname "$0")/.." || exit 1
-ROOT=$PWD OUT=/private/tmp/walk-cloud OLD=/Users/Shared/walk-old SRC=/private/tmp/pack-src PACKED=8e567affd9724ca96124d122e203a2080dd1b280
+ROOT=$PWD OUT=/private/tmp/walk-cloud OLD=/Users/Shared/walk-old SRC=/private/tmp/pack-src PACKED=$(sed -n 's/^  PACKED: //p' .github/workflows/walk.yml)
 mkdir -p "$OUT"
 tools() { export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$(dirname "$(mise which go)"):$(dirname "$(mise which pnpm)"):$PATH"; }
 programs() { ( cd "$1" && shasum -a 256 bin/vibest libexec/vibestd ); }
@@ -53,6 +53,7 @@ act)
     upgrade-pi) A=upgrade MAIN=pi HELPERS="grok agy" HOLD=1 ;;
     clean-claude) A=clean ;;
     clean-grok) A=clean FIRST=grok ;;
+    clean-agy) A=clean FIRST=agy ;;
     chat | behaviour | rollback | ssh) ;;
     *) echo "no act $N"; exit 2 ;;
   esac

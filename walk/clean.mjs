@@ -1,6 +1,7 @@
 // Acts 6 and 8: a new computer: install the packed 0.0.8 in an empty home, first start in a Git project, first answer.
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
-import { brief, check, cmd, end, firstStart, HOME, install, mainOf, READY, say, sessions, settled, sleep, terminal, title } from "./lib.mjs"
+import { brief, check, cmd, end, firstStart, HOME, install, mainOf, READY, say, sessions, settled, setUpAgy, sleep, terminal, title } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 const FIRST = process.env.FIRST ?? "claude"
@@ -9,6 +10,9 @@ title("act 6: install " + VERSION)
 check("nothing of vibest is here", !fs.existsSync(HOME + "/.vibest") && !fs.existsSync(HOME + "/.local/bin/vibest") && !fs.existsSync(HOME + "/.local/bin/hc"))
 install(VERSION)
 check("it is " + VERSION, cmd("vibest --version").out.trim() === "vibest v" + VERSION)
+// The programs of the agents that sit in a terminal.
+const inTerminals = () => execFileSync("ps", ["-axo", "pid=,tty=,args="], { encoding: "utf8" }).split("\n").map((l) => l.trim().split(/\s+/)).filter(([pid, tty, program]) => pid && !tty.startsWith("?") && program.split("/").at(-1) === FIRST)
+if (FIRST === "agy") await setUpAgy(shop)
 title("act 6: vibest, for the first time")
 const one = terminal("first", shop)
 await firstStart(one, FIRST)
@@ -16,7 +20,12 @@ await one.type("Say hello from the kitchen.")
 await one.wait("the first answer", /Hello from the kitchen/)
 one.shot("first-answer")
 await settled(mainOf(shop).sessionId, shop)
+await one.type("The Boston fern costs 12 euro. Remember it.")
+await one.wait("it remembers", /Noted: the Boston fern/)
+await settled(mainOf(shop).sessionId, shop)
 say(brief(mainOf(shop)))
+const old = inTerminals()
+say("the program that runs:", old.map((p) => p.join(" ")).join("; "))
 title("the terminal is closed; vibest --continue in a new one goes back to the agent")
 one.close()
 await sleep(3000)
@@ -38,8 +47,10 @@ if (!here) {
 }
 if (here) {
   await back.type("What did we talk about?")
-  await sleep(6000)
+  await back.wait("the conversation goes on there", /We talked about this: the Boston fern costs 12 euro/, 20000)
   back.shot("continued-knows")
+  const now = inTerminals()
+  check("the old program is gone, one runs", old.length > 0 && now.length === 1 && !old.some(([pid]) => now[0][0] === pid), "before: " + old.map((p) => p.join(" ")).join("; ") + "\n      now: " + now.map((p) => p.join(" ")).join("; "))
   await back.type("Say hello from the garden.")
   await back.wait("the agent answers in the new terminal", /Hello from the garden/, 20000)
   back.shot("continued-answers")
@@ -51,6 +62,12 @@ const two = terminal("second", shop)
 await two.type("vibest")
 await two.through([[/Agent for this session/, "Enter"]], { claude: /Claude Code[\s\S]*❯/ }[FIRST] ?? /local/i, 60000)
 two.shot("second-start")
+if (FIRST === "grok") {
+  title("the models of Grok Build, as it lists them and as vibest does")
+  const names = [...(cmd("grok models").out.split("Available models:")[1] ?? "").matchAll(/^\s*[*-]\s+(\S+)/gm)].map((m) => m[1])
+  const listed = cmd("vibest harness models grok", { cwd: shop }).out
+  check("vibest lists each of them: " + names.join(", "), names.length > 1 && names.every((n) => listed.includes('"' + n + '"')), listed)
+}
 title("act 8: vibest doctor on the new computer")
 cmd("vibest doctor", { cwd: shop })
 cmd("vibest doctor --verbose", { cwd: shop })

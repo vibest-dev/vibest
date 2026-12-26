@@ -22,7 +22,6 @@ jobs:
       matrix:
         include:
           - { target: linux-x64, runner: ubuntu-latest }
-          - { target: darwin-x64, runner: macos-26-intel }
     steps: &pack
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -63,14 +62,15 @@ jobs:
           name: pack-${{ matrix.target }}
           path: ~/pack/
           if-no-files-found: error
-  # Apple silicon stands apart: GitHub often has none free, and nothing else waits for it.
-  pack-arm64:
+  # Intel joins when the commit says "on Intel". Apple silicon is walked with cloud.sh on a cloud Mac.
+  pack-intel:
+    if: contains(github.event.head_commit.message, 'on Intel')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       matrix:
         include:
-          - { target: darwin-arm64, runner: macos-26 }
+          - { target: darwin-x64, runner: macos-26-intel }
     steps: *pack
   linux:
     needs: pack
@@ -81,14 +81,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The other acts played through on this commit of main in run 51917685834.
-          - { act: chat, SIZES: "1100" }
+          - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
+          - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
+          - { act: ssh }
+          - { act: chat }
+          - { act: behaviour }
+          - { act: clean, name: clean-claude, FIRST: claude }
           - { act: clean, name: clean-grok, FIRST: grok }
+          - { act: clean, name: clean-agy, FIRST: agy }
           - { act: clean, name: clean-grok-0.0.7, FIRST: grok, VERSION: "0.0.7" }
+          - { act: clean, name: clean-agy-0.0.7, FIRST: agy, VERSION: "0.0.7" }
+          - { act: rollback }
     env:
       VERSION: ${{ matrix.VERSION }}
+      MAIN: ${{ matrix.MAIN }}
+      HELPERS: ${{ matrix.HELPERS || 'pi opencode' }}
+      HOLD: ${{ matrix.HOLD }}
       FIRST: ${{ matrix.FIRST }}
-      SIZES: ${{ matrix.SIZES }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -104,61 +113,35 @@ jobs:
           name: walk-linux-${{ matrix.name || matrix.act }}
           path: walk-out/
           if-no-files-found: ignore
-  mac:
-    needs: pack
-    name: ${{ matrix.mac.target }} · ${{ matrix.act.name || matrix.act.act }}
-    runs-on: ${{ matrix.mac.runner }}
+  intel:
+    needs: pack-intel
+    name: darwin-x64 · ${{ matrix.name || matrix.act }}
+    runs-on: macos-26-intel
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      # One Intel and one Apple silicon: at most two Macs at a time.
+      # One here and one in the cloud: at most two Macs at a time.
       max-parallel: 1
       matrix:
-        act: &acts
-          - { act: chat, SIZES: "1100" }
-          - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
-          - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
-          - { act: ssh }
-          - { act: behaviour }
-          - { act: clean, name: clean-claude, FIRST: claude }
+        include:
+          - { act: upgrade, name: upgrade-claude, MAIN: claude }
           - { act: clean, name: clean-grok, FIRST: grok }
-          - { act: rollback }
-        mac:
-          - { target: darwin-x64, runner: macos-26-intel, LIMIT: "6" }
-    env: &env
-      MAIN: ${{ matrix.act.MAIN }}
-      HELPERS: ${{ matrix.act.HELPERS || 'pi opencode' }}
-      HOLD: ${{ matrix.act.HOLD }}
-      FIRST: ${{ matrix.act.FIRST || 'claude' }}
-      SIZES: ${{ matrix.act.SIZES || '1100' }}
-      LIMIT: ${{ matrix.mac.LIMIT }}
-    steps: &walk
+          - { act: behaviour }
+    env:
+      MAIN: ${{ matrix.MAIN }}
+      FIRST: ${{ matrix.FIRST }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: pack-${{ matrix.mac.target }}
+          name: pack-darwin-x64
           path: pack
-      - run: bash walk/run.sh ${{ matrix.act.act }}
+      - run: bash walk/run.sh ${{ matrix.act }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk-${{ matrix.mac.target }}-${{ matrix.act.name || matrix.act.act }}
+          name: walk-darwin-x64-${{ matrix.name || matrix.act }}
           path: walk-out/
           if-no-files-found: ignore
-  mac-arm64:
-    needs: pack-arm64
-    name: ${{ matrix.mac.target }} · ${{ matrix.act.name || matrix.act.act }}
-    runs-on: ${{ matrix.mac.runner }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        act: *acts
-        mac:
-          # This runner has 7 GB, so 0.0.7 is stopped earlier there.
-          - { target: darwin-arm64, runner: macos-26, LIMIT: "4" }
-    env: *env
-    steps: *walk

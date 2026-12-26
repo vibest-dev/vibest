@@ -20,13 +20,12 @@ export WALK_RUN=/tmp/run-sam
 sudo mkdir -p "$WALK_HOME" && sudo chown "$USER" "$WALK_HOME" && mkdir -p -m 700 "$WALK_RUN"
 H=$WALK_HOME
 if [ "$(uname -s)" = Darwin ]; then
-  # Homebrew builds both from source on an Intel Mac, which takes 34 minutes: tmux has builds of its own, aha is one file of C.
+  # Homebrew builds tmux from source on an Intel Mac, which takes half an hour; tmux has finished builds of its own.
   B=/tmp/walk-tools; mkdir -p "$B"
   case "$(uname -m)" in arm64) M=arm64 SUM=548ea629c0439c44d8fdae413af509aa26e1ede9fc579fd9bdd731ef7d918aa9 ;; *) M=x86_64 SUM=d672f75b75151c27554ba0bd2ed18077db3d4117546381ec38ae5e669b2a2aba ;; esac
-  ( cd "$B" && curl -fsSL --retry 3 -o tmux.tar.gz "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-$M.tar.gz" && echo "$SUM  tmux.tar.gz" | shasum -a 256 -c - && tar -xzf tmux.tar.gz
-    curl -fsSL --retry 3 -o aha.c https://raw.githubusercontent.com/theZiz/aha/0.5.1/aha.c && cc -O1 -w -o aha aha.c )
+  ( cd "$B" && curl -fsSL --retry 3 -o tmux.tar.gz "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-$M.tar.gz" && echo "$SUM  tmux.tar.gz" | shasum -a 256 -c - && tar -xzf tmux.tar.gz )
   export PATH="$B:$PATH"
-else sudo apt-get install -y -qq tmux aha lsof fonts-dejavu-core > /dev/null 2>&1; fi
+else sudo apt-get install -y -qq tmux lsof fonts-dejavu-core > /dev/null 2>&1; fi
 export TMUX_BIN=$(command -v tmux)
 NODE=$(dirname "$(node -p 'require("fs").realpathSync(process.execPath)')")
 
@@ -50,7 +49,7 @@ echo '{"defaultProvider":"local","defaultModel":"local","quietStartup":true}' > 
 echo '{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"http://127.0.0.1:8931/v1","apiKey":"none"},"models":{"local":{"name":"Local"}}}},"model":"local/local"}' > "$H/.config/opencode/opencode.json"
 echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8931","ANTHROPIC_API_KEY":"sk-ant-e2e-fake-0123456789abcdefghijklmnop"},"disableAutoMode":"disable","permissions":{"allow":["Bash","Read","Edit","Write"],"defaultMode":"default","disableAutoMode":"disable"}}' > "$H/.claude/settings.json"
 echo '{"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["6789abcdefghijklmnop"],"rejected":[]}}' > "$H/.claude.json"
-printf '[models]\ndefault = "local"\n[model.local]\nmodel = "local"\nname = "Local"\nbase_url = "http://127.0.0.1:8931/v1"\napi_key = "none"\napi_backend = "chat_completions"\n' > "$H/.grok/config.toml"
+printf '[models]\ndefault = "local"\n[model.local]\nmodel = "local"\nname = "Local"\nbase_url = "http://127.0.0.1:8931/v1"\napi_key = "none"\napi_backend = "chat_completions"\n[model.spare]\nmodel = "spare"\nname = "Spare"\nbase_url = "http://127.0.0.1:8931/v1"\napi_key = "none"\napi_backend = "chat_completions"\n' > "$H/.grok/config.toml"
 echo '{"modelProvider":"gemini"}' > "$H/.gemini/antigravity-cli/settings.json"
 printf '[user]\n\tname = Sam Fern\n\temail = sam@fernway.example\n[init]\n\tdefaultBranch = main\n' > "$H/.gitconfig"
 
