@@ -48,6 +48,8 @@ When vibestd is killed or stopped right after a session's terminal is placed, it
 the agent works on it once, as one execution, and that execution ends. A stop, as a system shutdown sends, leaves the
 harness running in its terminal as a kill does; the next vibestd finds it there. It sends nothing when it completed; when the harness
 reported its start or end while vibestd was down, the execution ends unfinished and the session's creator gets one notice.
+agy's first message is typed a few seconds after its start ([H11](harnesses.md#h11-agy-runs-on-herdr-core)); when vibestd
+stops before that, the execution ends as not started and the creator gets one notice.
 
 ## S30. Archive cut off
 

@@ -4,7 +4,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { type FileChange, hunksOf, replacing } from "./patch.ts"
-import { readFile } from "./transcript-file.ts"
+import { type Decode, openLines, readOnce } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -55,6 +55,8 @@ type Entry = typeof Entry.Type
 
 const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry))
 
+const entryIn = readOnce((text) => ({ entry: Option.getOrUndefined(decodeEntry(text)) }))
+
 const decodeDelivery = Schema.decodeUnknownOption(Schema.Struct({ detail: Schema.Array(Detail) }))
 
 const KINDS = {
@@ -93,14 +95,15 @@ const textOf = (content: Content | undefined) =>
     .flatMap((block) => block.text ?? [])
     .join("\n")
 
-export const piTranscript: T.Decode = (lines) => {
+export const piTranscript: Decode = (lines, shown) => {
   const transcript = transcriptBuilder({ harness: "pi", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: piEdits })
-  const entries = lines.map((line) => ({ ref: line.ref, entry: Option.getOrUndefined(decodeEntry(line.text)) }))
+  const entries = lines.map((line) => ({ ref: line.ref, entry: entryIn(line).entry }))
 
   const active = activeBranch(
     entries.flatMap(({ entry }) =>
       entry === undefined ? [] : [{ id: entry.id, parent: entry.parentId ?? undefined }],
     ),
+    entries.find(({ ref }) => ref === shown)?.entry?.id,
   )
 
   const user = (ref: string, at: string | undefined, content: Content) =>
@@ -209,5 +212,5 @@ export const piReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
       Effect.orElseSucceed(() => undefined),
     )
   },
-  read: readFile(fs, piTranscript),
+  open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: piTranscript(lines, shown) }))),
 })

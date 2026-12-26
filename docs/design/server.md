@@ -34,6 +34,7 @@ replacement ends in about two minutes whatever the other side does, not counting
 Every start of vibestd (`vibest server start`, the auto-start of a CLI, the new vibestd of a replacement)
 starts `libexec/vibestd` with no arguments in the background with `/` as its working directory (`StartServer` in `go/api`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
 vibestd (and `vibest server --foreground`) starts with the environment of the shell that started it minus the variables `go/harnessdetect` reads to detect a harness or its host (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `CONDUCTOR_SESSION_ID` and the like), so nothing it starts (an MCP server, a runtime server, a harness pane) believes it runs inside the session of the harness whose terminal started vibestd.
+Before it builds any service, vibestd itself runs `$SHELL -lic env` (`packages/core/src/login-shell.ts`), puts the `PATH` it prints before the one it inherited and sets the result as its own, so every program it looks for or starts sees it. It is done in vibestd and not in the CLI because every start passes there, also one by an older CLI during an upgrade. It takes only `PATH`: the rest of the environment stays the starting shell's. The start waits for that shell, so it is slower by what the person's rc files take. A shell that has not ended after 8 seconds is killed with `SIGKILL` (an interactive shell ignores `SIGTERM`); vibestd then keeps the inherited `PATH` and logs a warning.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to
@@ -57,6 +58,16 @@ new one reads it, so every later version keeps accepting `--restart-agents-after
 A caller
 older than vibestd is told by vibestd to run `vibest server restart --agents` in a new terminal
 ([protocol-versioning rule 3](../../.agents/rules/protocol-versioning.md)).
+
+### The macOS login session
+
+On macOS a process belongs to the login it came from, and a child stays there: a vibestd started in a terminal on the
+desktop is in the desktop login (`launchctl managername` prints `Aqua`), one started over ssh is not (`Background`), and so
+is the one an upgrade over ssh starts. A harness that keeps its sign-in in the login keychain can then look signed out to
+vibestd while it works in the desktop's terminal. `vibest server restart` in a terminal on the desktop starts vibestd in the
+desktop login. `vibest upgrade` does not do it by itself: `launchctl asuser` needs root, and a launchd job in `gui/<uid>`
+would make launchd vibestd's parent, which changes how a start is awaited and rolled back, how vibestd gets its
+environment and when it ends.
 
 ## Log file
 
