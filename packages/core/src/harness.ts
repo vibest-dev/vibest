@@ -478,12 +478,10 @@ export const make = Effect.gen(function* () {
     }),
     listing: Effect.fn("Harness.listing")(function* (id) {
       const definition = harnesses.find(id)
-
-      if (definition === undefined) return { type: "pending" } as const
-      const stamp = yield* stampOf(definition.binary)
       const known = latest.get(id)
 
-      if (known === undefined) return { type: "pending" } as const
+      if (definition === undefined || known === undefined) return { type: "pending" } as const
+      const stamp = yield* stampOf(definition.binary)
 
       if (known.stamp !== stamp) {
         const key = modelCacheKey(id, null)
@@ -529,12 +527,13 @@ export const layer = Layer.effect(Service, make)
 
 const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   definition: HarnessDefinition,
+  onPath: boolean,
   installed: string | undefined,
 ) {
   const harness = yield* Service
   const { id, binary } = definition
 
-  if (!(yield* harness.available(id))) {
+  if (!onPath) {
     const missing: HarnessStatus = { type: "missing", message: `${binary} is not on PATH` }
 
     return missing
@@ -575,8 +574,8 @@ const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   return status
 })
 
-const statusOf = (definition: HarnessDefinition, installed: string | undefined) =>
-  Effect.tap(currentStatus(definition, installed), (status) =>
+const statusOf = (definition: HarnessDefinition, onPath: boolean, installed: string | undefined) =>
+  Effect.tap(currentStatus(definition, onPath, installed), (status) =>
     Effect.flatMap(Service, (harness) => harness.seen(definition.id, status)),
   )
 
@@ -588,9 +587,9 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 
   if (providerError) return yield* new HarnessUnavailable({ harness: id, message: providerError })
   const harness = yield* Service
-  yield* harness.lookUp(id)
-  const installed = yield* harness.version(id)
-  const status = yield* statusOf(definition, installed)
+  const onPath = yield* harness.lookUp(id)
+  const installed = onPath ? yield* harness.version(id) : undefined
+  const status = yield* statusOf(definition, onPath, installed)
 
   if (status.type !== "available")
     return yield* new HarnessUnavailable({ harness: id, message: status.message, status })
@@ -598,15 +597,16 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 
 const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition) {
   const harness = yield* Service
-  const installed = yield* harness.version(definition.id)
-  const upgrade = yield* harness.upgrade(definition.id)
+  const onPath = yield* harness.available(definition.id)
+  const installed = onPath ? yield* harness.version(definition.id) : undefined
+  const upgrade = onPath ? yield* harness.upgrade(definition.id) : undefined
 
   const info: HarnessInfo = {
     harnessId: definition.id,
     binary: definition.binary,
     ...(installed !== undefined && { version: installed }),
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
-    status: yield* statusOf(definition, installed),
+    status: yield* statusOf(definition, onPath, installed),
     listing: yield* harness.listing(definition.id),
     ...(upgrade !== undefined && { upgrade }),
   }
