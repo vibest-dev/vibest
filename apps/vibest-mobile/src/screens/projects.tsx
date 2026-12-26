@@ -1,13 +1,13 @@
 import { useGroups } from "@vibest/app-api/project-data"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
+import type { InboxGroup } from "@vibest/state/project-status"
 import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { type Home, needYou } from "../home.ts"
+import { type Home, inboxOfAgent, needYou } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -39,7 +39,7 @@ const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => 
     ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
   )
 
-  const count = quiet.filter((each) => agentInbox(each) === inbox).length
+  const count = quiet.filter((each) => inboxOfAgent(each) === inbox).length
 
   return inbox === "needs-you" ? count + asks.length : count
 }

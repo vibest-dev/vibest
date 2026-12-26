@@ -94,11 +94,20 @@ describe("phone app", () => {
 
     app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
     await screen.findByText("Ship 1.4")
-    inOrder(["Ship 1.4", "Reviewer"])
+    await screen.findByText("Flaky test hunt")
+    inOrder(["Spec writer", "Flaky test hunt", "Ship 1.4", "Reviewer"])
     inOrder(["Ship 1.4", "Live state"])
 
     await user.click(await button("Issues"))
     expect(await screen.findByText("I-2")).toBeTruthy()
+  })
+
+  it("counts an agent that waits for an answer, also when it asks nothing under Attention", async () => {
+    open({ attention: async () => [] }).show(<ProjectsScreen />)
+
+    const row = await button("vibest")
+
+    await waitFor(() => expect(row.textContent).toContain("2 need you"))
   })
 
   it("shows agents that were stopped under Earlier and finds them by name; a message wakes one", async () => {

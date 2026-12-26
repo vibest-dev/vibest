@@ -1,16 +1,17 @@
 import { useLive } from "@vibest/app-api/context"
 import { agentTree, type ProjectGroup } from "@vibest/state/project-groups"
-import { agentInbox, inboxRank } from "@vibest/state/project-status"
+import { inboxRank } from "@vibest/state/project-status"
 import { environmentPlace, sessionKey, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 import { type ReactNode, useMemo } from "react"
 
 import { AgentRow } from "./agent-row.tsx"
+import { inboxOfAgent } from "./home.ts"
 import { useNow } from "./now.ts"
 import { MARK_ROW_INSET, Section, useSome } from "./ui.tsx"
 import { useLineText } from "./use-home.ts"
 
 const byUrgency = (a: VibestSession, b: VibestSession): number =>
-  inboxRank(agentInbox(a)) - inboxRank(agentInbox(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
+  inboxRank(inboxOfAgent(a)) - inboxRank(inboxOfAgent(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
 const treeOf = ({ sessions, tops }: ProjectGroup) => {
   const sorted = [...sessions].sort(byUrgency)

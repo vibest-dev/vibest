@@ -71,8 +71,10 @@ export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${
 export const recent = (a: AgentLine, b: AgentLine): number =>
   (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
 
+export const inboxOfAgent = (agent: VibestSession): InboxGroup => (isAsking(agent) ? "needs-you" : agentInbox(agent))
+
 export const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
-  const inbox = isAsking(session) ? "needs-you" : agentInbox(session)
+  const inbox = inboxOfAgent(session)
 
   return inbox === "idle" && helpers > 0 ? "working" : inbox
 }
@@ -104,7 +106,7 @@ export const homeOf = (
   const helpers = new Map<string, number>()
 
   for (const each of state.sessions) {
-    if (agentInbox(each) !== "working") continue
+    if (inboxOfAgent(each) !== "working") continue
 
     for (let parent = parentOf(each); parent !== undefined; parent = parentOf(parent)) {
       const key = sessionKey(parent.session)
