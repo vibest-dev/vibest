@@ -1,3 +1,4 @@
+import type { Line } from "@vibest/app-api/rows"
 import type { Attached } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { type ReactNode, useState } from "react"
@@ -113,7 +114,7 @@ function SmallPicture({ file, width }: { file: Attached; width: number }) {
   )
 }
 
-export function PicturesRow({ files, fold }: { files: readonly Attached[]; fold: string }) {
+export function PicturesRow({ files, folds }: Pick<Extract<Line, { readonly type: "pictures" }>, "files" | "folds">) {
   const theme = useTheme()
   const { toggle } = useChatPlace()
   const window = useWindowDimensions()
@@ -135,7 +136,7 @@ export function PicturesRow({ files, fold }: { files: readonly Attached[]; fold:
           android_ripple={{ color: theme.pressed }}
           onPress={() => {
             tap()
-            toggle(fold)
+            toggle(folds[0]!, ...folds.slice(1))
           }}
           style={({ pressed }) => [
             styles.picture,

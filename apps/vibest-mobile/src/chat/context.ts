@@ -1,4 +1,5 @@
 import { useApp, useLive } from "@vibest/app-api/context"
+import type { Conversation } from "@vibest/app-api/conversation"
 import type { Row } from "@vibest/app-api/rows"
 import { useRouter } from "expo-router"
 import { createContext, type ReactNode, useContext } from "react"
@@ -16,7 +17,7 @@ export interface ChatPlace {
   readonly sessionId: string
   readonly directory: string
   readonly open: ReadonlySet<Row["key"]>
-  readonly toggle: (key: Row["key"]) => void
+  readonly toggle: Conversation["toggle"]
   readonly show: (shown: Shown) => void
   readonly say: ((text: string) => void) | null
 }

@@ -193,7 +193,7 @@ function LineView({ row }: { row: Row }) {
     case "worked":
       return <Worked line={line} row={row} />
     case "pictures":
-      return <PicturesRow files={line.files} fold={line.fold} />
+      return <PicturesRow files={line.files} folds={line.folds} />
     case "failed":
       return <Failed why={line.why} />
     case "ended":

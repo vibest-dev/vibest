@@ -445,6 +445,7 @@ describe("the conversation of an agent", () => {
     expect(screen.getByLabelText("Image time.png")).toBeTruthy()
     await user.click(more)
     expect(await screen.findByLabelText(/^Edited src\/checkout\/page\.ts/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Show all \d+ pictures$/ })).toBeNull()
   })
 
   it("shows a picture of the agent's folder that an answer names, and leads to one of the web", async () => {
