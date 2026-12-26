@@ -46,10 +46,11 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .effort
         .as_deref()
         .map(|effort| text(effort).font(BODY).color(p.muted));
-    // Where both have no room, the effort goes out of sight before the model is cut.
+    // Where both have no room, the effort goes out of sight before the model is cut. It stays beside the arrow.
     let says = row()
         .h(BODY.line_height)
         .flex_wrap()
+        .justify_end()
         .gap(INLINE_GAP_TIGHT)
         .clip_y()
         .shrink()
