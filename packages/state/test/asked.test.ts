@@ -4,6 +4,15 @@ import { LOCAL, sessionOf } from "../fakes/vibest-mock.ts"
 import { asked, waiting } from "../src/asked.ts"
 import { emptyState } from "../src/watch-state.ts"
 
+const planned = (description: string, facts: readonly string[] = []) => ({
+  id: "r1",
+  title: "Plan",
+  description,
+  metadata: { kind: "plan" },
+  facts,
+  fields: [],
+})
+
 const agent = sessionOf({ status: "blocked", directory: "/repo" })
 
 it("orders items and terminal questions together and only reads agents with questions", () => {
@@ -31,7 +40,7 @@ it("orders items and terminal questions together and only reads agents with ques
     (key) => {
       reads.push(key)
 
-      return { type: "plan", plan: "# Fix", facts: [], options: [] }
+      return planned("# Fix")
     },
   )
 
@@ -40,58 +49,51 @@ it("orders items and terminal questions together and only reads agents with ques
 })
 
 it("shows the questions in order, with their choices", () => {
+  const choices = (...labels: string[]) => labels.map((label) => ({ value: label, label }))
+
   expect(
     asked(agent, {
-      type: "question",
-      questions: [
-        { question: "Where?", multiple: false, options: [{ label: "Here" }, { label: "Home" }] },
-        { question: "When?", multiple: false, options: [{ label: "Now" }] },
+      id: "r1",
+      title: "Questions",
+      metadata: { kind: "question" },
+      facts: [],
+      fields: [
+        { key: "q0", type: "string", description: "Where?", options: choices("Here", "Home") },
+        { key: "q1", type: "multiselect", description: "When?", options: choices("Now") },
       ],
     }),
-  ).toEqual({ line: "Where?", more: "- Here\n- Home\n\nWhen?\n\n- Now" })
+  ).toEqual({ line: "Where?", facts: [], more: "- Here\n- Home\n\nWhen?\n\n- Now" })
 })
 
+const permission = { id: "r1", action: "edit", title: "README.md", detail: "", facts: [], always: null }
+
 it("shows the path from the session folder and keeps the entire edit in a code block", () => {
-  expect(
-    asked(agent, {
-      type: "permission",
-      toolName: "Edit",
-      kind: "edit",
-      title: "/repo/README.md",
-      detail: "+```\n",
-      facts: [],
-      options: [],
-    }),
-  ).toEqual({ line: "README.md", facts: [], more: "````diff\n+```\n````" })
+  expect(asked(agent, { ...permission, title: "/repo/README.md", detail: "+```\n" })).toEqual({
+    line: "README.md",
+    facts: [],
+    more: "````diff\n+```\n````",
+  })
+})
+
+it("names a tool that is not one of the known kinds before what it is about", () => {
+  expect(asked(agent, { ...permission, action: "mcp__github__create_issue", title: "Fix it" }).line).toBe(
+    "github: create issue · Fix it",
+  )
 })
 
 it("shows everything a permission or plan would allow, even without a body", () => {
   const facts = ["Replaces the whole file if it exists", "Also changes the mode"]
-
-  const write = asked(agent, {
-    type: "permission",
-    kind: "edit",
-    title: "README.md",
-    toolName: "Write",
-    detail: "new",
-    facts,
-    options: [],
+  expect(asked(agent, { ...permission, detail: "new", facts }).facts).toEqual(facts)
+  expect(asked(agent, planned("", ["Also asks to allow Bash: run tests"]))).toEqual({
+    line: "Plan",
+    facts: ["Also asks to allow Bash: run tests"],
+    more: null,
   })
-
-  const plan = asked(agent, { type: "plan", plan: "", facts: ["Also asks to allow Bash: run tests"], options: [] })
-
-  expect(write.facts).toEqual(facts)
-  expect(plan.facts).toEqual(["Also asks to allow Bash: run tests"])
 })
 
 it("shows a plan by its first heading, or the fallback when a harness gives no question", () => {
   const plan = "# Add a toolbar\n\nSteps"
-
-  expect(asked(agent, { type: "plan", plan, facts: [], options: [] })).toEqual({
-    line: "Plan: Add a toolbar",
-    more: plan,
-    facts: [],
-  })
+  expect(asked(agent, planned(plan))).toEqual({ line: "Plan: Add a toolbar", more: plan, facts: [] })
   expect(asked(agent)).toEqual({ line: "Waits for your answer", more: null })
   expect(asked(sessionOf({ status: "error" }))).toEqual({ line: "Stopped with an error", more: null })
 })

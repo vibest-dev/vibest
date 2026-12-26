@@ -38,6 +38,14 @@ export const REPLIES = "vibest.environment.replies"
 
 export const REQUESTS_CHANGED = "vibest.environment.requests-changed"
 
+const REQUEST_EVENTS = new Set<string>([
+  "permission.asked",
+  "permission.replied",
+  "form.created",
+  "form.replied",
+  "form.cancelled",
+])
+
 export const CONNECTING = "Connecting…"
 
 export interface Server {
@@ -224,7 +232,7 @@ export class VibestFeed {
           if (frame.error) return this.set({ ...state, note: RECONNECTING })
 
           for (const item of frame.result ?? []) {
-            if (item.type === "session.request.changed") this.host.write(REQUESTS_CHANGED, item.eventId)
+            if (REQUEST_EVENTS.has(item.type)) this.host.write(REQUESTS_CHANGED, item.eventId)
             const { apply, read } = order.arrive(item)
 
             state = apply.reduce((next, event) => applyEvent(next, event, now), state)

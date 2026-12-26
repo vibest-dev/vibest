@@ -52,7 +52,7 @@ export const followingText = async (
 ) => {
   const written = path.join(w.root, "written")
 
-  const following = Bun.spawn([binary, "api", "experimental.session.live", "--session-id", sessionId], {
+  const following = Bun.spawn([binary, "api", "event.subscribe", "--session-id", sessionId], {
     cwd: at.cwd,
     env: w.env(at.env),
     stdin: "ignore",
