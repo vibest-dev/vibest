@@ -73,6 +73,8 @@ async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
     let list = format!("GET {CHAT}/request");
     let mut asks = fixture();
     asks["answers"][&list] = json!({ "data": [request], "cursor": {} });
+    let step = asks["answers"][format!("GET {CHAT}/transcript")]["messages"][1]["parts"][2].clone();
+    asks["answers"][format!("GET {CHAT}/transcript?part=c41%3A2210")] = json!({ "part": step });
     let (vibestd, mut store, woken, pane) = store_over(&asks).await;
     until(&woken, || {
         store.poll();

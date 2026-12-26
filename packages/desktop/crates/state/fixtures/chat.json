@@ -309,54 +309,6 @@
       },
       "replaced": false
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A1040": {
-      "part": {
-        "type": "dynamic-tool",
-        "toolName": "Bash",
-        "toolCallId": "toolu_01",
-        "input": {
-          "command": "pnpm test retry",
-          "description": "Run the retry test"
-        },
-        "state": "output-error",
-        "errorText": "FAIL  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)",
-        "callProviderMetadata": {
-          "vibest": {
-            "ref": "c41:1040",
-            "size": 912,
-            "title": "Run the retry test",
-            "kind": "command",
-            "startedAt": 1799999872000,
-            "endedAt": 1799999877000,
-            "exitCode": 1
-          }
-        }
-      }
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A2210": {
-      "part": {
-        "type": "dynamic-tool",
-        "toolName": "Edit",
-        "toolCallId": "toolu_02",
-        "input": {
-          "file_path": "/home/me/shop/src/retry.ts",
-          "old_string": "  await wait(2)",
-          "new_string": "  await wait(2000)"
-        },
-        "state": "output-available",
-        "output": "--- src/retry.ts\n+++ src/retry.ts\n@@ -8,1 +8,1 @@\n-  await wait(2)\n+  await wait(2000)",
-        "callProviderMetadata": {
-          "vibest": {
-            "ref": "c41:2210",
-            "size": 154,
-            "title": "src/retry.ts",
-            "kind": "edit",
-            "startedAt": 1799999883000,
-            "endedAt": 1799999884000
-          }
-        }
-      }
-    },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": "data: {\"parts\":[]}\n\n",
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
       "data": [],

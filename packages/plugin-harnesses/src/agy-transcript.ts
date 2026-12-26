@@ -2,8 +2,8 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, type Hunk, replacing } from "./patch.ts"
-import { openLines, readOnce } from "./transcript-file.ts"
+import { countsOf, type FileCounts, type Hunk, replacing } from "./patch.ts"
+import { openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
@@ -88,11 +88,11 @@ const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => 
   return undefined
 }
 
-const agyEdits = (step: Done): ReadonlyArray<FileChange> => {
+const agyEdits = (step: Done): ReadonlyArray<FileCounts> => {
   const path = T.pathIn(step.input)
   const hunks = hunksIn(step)
 
-  return path === undefined || hunks === undefined ? [] : [{ path, hunks }]
+  return path === undefined || hunks === undefined ? [] : [{ path, ...countsOf(hunks) }]
 }
 
 const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
@@ -112,12 +112,10 @@ const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
   return command === undefined ? input : { command, ...input }
 }
 
-const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?(?:Command exited with code \d+\.\s+Command output:\n)?/
-
-const outputOf = (content = "") => content.replace(HEADER, "").replaceAll("\r\n", "\n")
+const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
 
 const FINISHED =
-  /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.\s+)?(?:Command output:\n)?([\s\S]*?)\s*Log: /
+  /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
 const SECOND = 1000
 
@@ -156,7 +154,7 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
       }
 
       case "PLANNER_RESPONSE":
-        if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`, step.thinking))
+        if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`))
 
         if (step.content) transcript.add(line.ref, at, { type: "text", text: step.content })
         ;(step.tool_calls ?? []).forEach((call, n) => {
@@ -177,28 +175,25 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
 
         if (step.status === "RUNNING") background.set(step.step_index ?? -1, toolCallId)
         else
-          transcript.resolve(
-            toolCallId,
-            step.status === "ERROR" || step.status === "CANCELED"
-              ? { error: step.error ?? outputOf(step.content) }
-              : { output: outputOf(step.content) },
-            {
-              at,
-              exitCode: step.exit_code,
-              files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
-            },
-          )
+          transcript.resolve(toolCallId, {
+            at,
+            failed: step.status === "ERROR" || step.status === "CANCELED",
+            output: () => (step.content ?? "").replace(HEADER, ""),
+            exitCode: step.exit_code,
+            files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
+          })
 
         break
       }
 
       case "SYSTEM_MESSAGE": {
-        const [, ended, task, exit, output = ""] = FINISHED.exec(step.content ?? "") ?? []
+        const { content = "" } = step
+        const [, ended, task, exit] = FINISHED.exec(content) ?? []
         const toolCallId = background.get(Number(task))
 
         if (toolCallId === undefined) break
         background.delete(Number(task))
-        transcript.resolve(toolCallId, { output: outputOf(output) }, { at: ended, exitCode: Number(exit ?? 0) })
+        transcript.resolve(toolCallId, { at: ended, output: () => content, exitCode: Number(exit ?? 0) })
         break
       }
 
@@ -238,6 +233,7 @@ export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =
       Effect.map((isFull) => `${logs}/${isFull ? FULL : "transcript.jsonl"}`),
     )
   },
+  version: sizeOf(fs),
   open: (file, conversation, at) =>
     openLines(fs, (lines) => {
       const { messages, background } = agyTranscript(lines, file.endsWith(FULL))

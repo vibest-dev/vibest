@@ -23,3 +23,9 @@ appId: dev.vibest.mobile
           timeout: 60000
       - waitForAnimationToEnd
       - takeScreenshot: ${WHO}-question-answered
+      - tapOn: "Question.*"
+      - extendedWaitUntil:
+          visible: "Where should the delivery day show.*"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-question-opened

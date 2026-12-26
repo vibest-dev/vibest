@@ -13,9 +13,13 @@ cp -R "$here/walk" "$flows"
 cp "$here/../apps/vibest-mobile/assets/icon.png" "$flows/plant.png"
 read -ra who <<< "${WHO:-claude pi opencode grok agy}"
 
+# Counts what the app and vibestd send each other.
+node "$here/count.mjs" 8932 "$port" "$OUT/line.jsonl" > "$OUT/line.txt" 2>&1 &
+line=$!
+
 if [ "$system" = android ]; then
   adb install -r "$app"
-  adb reverse "tcp:$port" "tcp:$port"
+  adb reverse tcp:8932 tcp:8932
   device=$(adb get-serialno)
   # The first start on a machine that is still busy takes longer than Android waits ("Vibest isn't responding").
   adb shell am start -W -n dev.vibest.mobile/.MainActivity
@@ -28,13 +32,13 @@ fi
 
 acts_of() {
   case $1 in
-    claude) echo read look everything stop queue steer photo model commands edit permission question newphoto ;;
-    pi) echo read look everything stop queue steer photo model commands edit question form new newphoto ;;
+    claude) echo read look work thought everything news stop queue steer photo model commands edit permission question newphoto plan ;;
+    pi) echo read look work thought everything news stop queue steer photo model commands edit question form new newphoto ;;
     # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
-    opencode) echo read look everything stop queue steer photo model commands edit question ;;
+    opencode) echo read look work thought everything news stop queue steer photo model commands edit question ;;
     # These two tell vibest neither their models nor their commands: the chat has no list of either.
-    agy) echo read look everything stop queue steer photo edit question ;;
-    grok) echo read look everything stop queue steer photo helper question ;;
+    agy) echo read look work thought everything news stop queue steer photo edit question ;;
+    grok) echo read look work thought everything news stop queue steer photo helper question ;;
   esac
 }
 names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo OpenCode ;; grok) echo "Grok Build" ;; agy) echo Antigravity ;; esac; }
@@ -65,7 +69,7 @@ order+=(pages)
     vibest ls | jq -r '.data[].sessionId' | while read -r id; do vibest read "$id" | tail -30; done
   done ) > "$OUT/terminals.txt" 2>&1 &
 watch=$!
-trap 'kill "$watch"' EXIT
+trap 'kill "$watch" "$line"' EXIT
 
 failed=0
 walk() { maestro --device "$device" test --test-output-dir "$OUT/maestro" "$1" || failed=1; }

@@ -47,18 +47,24 @@ const make = Effect.gen(function* () {
     for (const { queue } of watching(id)) Queue.offerUnsafe(queue, live)
   }
 
-  const recorded = (watcher: Watcher, text: string) =>
-    Effect.suspend(() => transcript.page(watcher.sessionId, { after: watcher.after, limit: 50 })).pipe(
+  const recorded = (watcher: Watcher, text: string) => {
+    let { after } = watcher
+
+    return Effect.suspend(() => transcript.page(watcher.sessionId, { after, limit: 50 })).pipe(
       Effect.map(({ messages, cursor }) => {
         if (cursor.after === null) return true
-        watcher.after = cursor.after
+        after = cursor.after
+        const isRecorded = lastText(messages)?.trim().startsWith(text.trim()) === true
 
-        return lastText(messages)?.trim().startsWith(text.trim()) === true
+        if (isRecorded) watcher.after = after
+
+        return isRecorded
       }),
       Effect.orElseSucceed(() => true),
       Effect.repeat({ until: (done) => done, schedule: RECORD_POLL }),
       Effect.timeoutOption(RECORD_WAIT),
     )
+  }
 
   const done = Effect.fnUntraced(function* (id: Session.Id) {
     const last = writing.get(id)

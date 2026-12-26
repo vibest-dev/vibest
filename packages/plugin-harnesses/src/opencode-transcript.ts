@@ -4,7 +4,7 @@ import { Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { openCodeSession } from "./opencode.ts"
-import { type FileChange, hunksOf, replacing } from "./patch.ts"
+import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -28,7 +28,6 @@ const State = Schema.Struct({
   input: Schema.optional(Schema.Json),
   content: Schema.optional(Schema.Array(Output)),
   metadata: Schema.optional(Schema.Json),
-  error: Schema.optional(Failure),
 })
 
 const Block = Schema.Struct({
@@ -90,27 +89,20 @@ const KINDS = {
 
 const decodeChanges = Schema.decodeUnknownOption(
   Schema.Struct({
-    files: Schema.Array(
-      Schema.Struct({ file: Schema.String, patch: Schema.String, status: Schema.optional(Schema.String) }),
-    ),
+    files: Schema.Array(Schema.Struct({ file: Schema.String, patch: Schema.String })),
   }),
 )
 
-const opencodeEdits = ({ toolName, input, detail, output = "" }: Step): ReadonlyArray<FileChange> => {
+const opencodeEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
   const changes = Option.getOrUndefined(decodeChanges(detail))
 
-  if (changes !== undefined)
-    return changes.files.map(({ file, patch, status }) => ({
-      path: file,
-      hunks: hunksOf(patch),
-      created: status === "added",
-    }))
+  if (changes !== undefined) return changes.files.map(({ file, patch }) => ({ path: file, ...countsIn(patch) }))
 
   const path = T.field(input, ["path"])
 
   if (toolName !== "write" || path === undefined) return []
 
-  return [{ path, hunks: [replacing("", T.field(input, ["content"]) ?? "")], created: output.startsWith("Created ") }]
+  return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
 }
 
 const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
@@ -121,7 +113,7 @@ const inputOf = (input: Schema.Json): Schema.Json => {
 
   if (path === undefined) return input
 
-  return more.length === 0 ? { path, patchText } : { description: `${more.length + 1} files`, patchText }
+  return more.length === 0 ? { path } : { description: `${more.length + 1} files` }
 }
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
@@ -208,15 +200,12 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     if (block.type === "text")
       return block.text ? transcript.add(ref, time, { type: "text", text: block.text }) : undefined
 
-    if (block.type === "reasoning")
-      return block.text ? transcript.add(ref, time, T.reasoning(part, block.text)) : undefined
+    if (block.type === "reasoning") return block.text ? transcript.add(ref, time, T.reasoning(part)) : undefined
 
     if (block.type !== "tool" || block.name === undefined || block.state === undefined)
       return transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${block.type} block`))
 
     const { id: toolCallId = part, name: toolName, state } = block
-    const end = { at: block.time?.completed, detail: state.metadata }
-
     transcript.call(ref, block.time?.created ?? time, {
       ref: part,
       toolCallId,
@@ -224,35 +213,33 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       input: inputOf(state.input ?? {}),
     })
 
-    if (state.status === "completed")
-      transcript.resolve(
-        toolCallId,
-        { output: outputOf(state) },
-        {
-          ...end,
-          exitCode: Option.getOrUndefined(decodeExit(state.metadata))?.exit,
-          files: (state.content ?? []).flatMap(attachedOf),
-        },
-      )
-
-    if (state.status === "error") transcript.resolve(toolCallId, { error: state.error?.message ?? "" }, end)
+    if (state.status === "completed" || state.status === "error")
+      transcript.resolve(toolCallId, {
+        at: block.time?.completed,
+        failed: state.status === "error",
+        output: () => outputOf(state),
+        detail: state.metadata,
+        exitCode: Option.getOrUndefined(decodeExit(state.metadata))?.exit,
+        files: (state.content ?? []).flatMap(attachedOf),
+      })
   }
 
   const synthetic = (ref: string, time: number, { text = "", description, metadata }: Data) => {
     if (metadata?.vibest !== undefined) {
       transcript.user(ref, time, [{ type: "text", text: description ?? text }])
       transcript.given(text)
-    } else if (description !== undefined) transcript.reported(ref, time, description, text)
+    } else if (description !== undefined) transcript.reported(ref, time, description)
   }
 
   const shell = (ref: string, time: number, data: Data) => {
-    const output = data.output?.output ?? ""
     const exitCode = data.exit ?? undefined
     transcript.ran(ref, time, "shell", data.command ?? "")
 
     if (data.status !== "running")
-      transcript.resolve(ref, exitCode === undefined ? { error: output } : { output }, {
+      transcript.resolve(ref, {
         at: data.time?.completed,
+        failed: exitCode === undefined,
+        output: () => data.output?.output ?? "",
         exitCode,
       })
   }
@@ -304,6 +291,15 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   return transcript.messages
 })
 
+const version = Effect.fnUntraced(function* (conversation: string) {
+  const sql = yield* SqlClient.SqlClient
+
+  const [row] = yield* sql<{ readonly seq: number }>`
+    SELECT seq FROM event_sequence WHERE aggregate_id = ${openCodeSession(conversation)}`
+
+  return row?.seq
+})
+
 const blobData = Effect.fnUntraced(function* (hash: string) {
   const sql = yield* SqlClient.SqlClient
   const [blob] = yield* sql<{ readonly data: Uint8Array }>`SELECT data FROM blob WHERE hash = ${hash}`
@@ -314,6 +310,7 @@ const blobData = Effect.fnUntraced(function* (hash: string) {
 export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
+  version: SqliteFile.versionIn(sqlite, version),
   open: SqliteFile.openStore(sqlite, { harness: "opencode", count: 64, before, after, read }),
   attachment: (file, url) =>
     blobData(url.slice(MEDIA.length)).pipe(

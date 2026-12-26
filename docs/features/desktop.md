@@ -48,7 +48,7 @@ and in a list. A tab shows its agent's status, its name and the machine it is on
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
 is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
-while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists and tabs.
 
@@ -87,10 +87,11 @@ The line then says when the agent goes on, and "Don't go on" removes the automat
 "Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
 every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
-click opens the steps, and a step opens to its output or its changed lines. Where the agent asked you something, the line
-says what you chose instead, "2m · On the invoice", for the programs that write it down. An answer and its code can be
-copied. The last pictures of a turn stay with the answer, those the agent only looked at are in their steps, and a click
-shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
+click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
+one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
+invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
+with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
 show says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal
 goes on working.
 

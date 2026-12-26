@@ -77,18 +77,13 @@ impl Drawing<'_> {
         self.page.open.contains(key)
     }
 
-    pub fn line(&self, line: &Row) -> El {
+    /// A line of the page; whether it is the last one of an agent that works.
+    pub fn line(&self, line: &Row, is_last: bool) -> El {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
-            Line::Item(item, is_last) => self.item(key, item, *is_last),
+            Line::Item(item) => self.item(key, item, is_last),
             Line::Writes(text) => self.words(key, text, true),
-            Line::Thinks(words) => {
-                let detail = || {
-                    let words = markdown(self.app, self.pane, key, words, p.muted, true, self.k);
-                    self.below(words)
-                };
-                self.thought(key, true, !words.trim().is_empty(), detail)
-            }
+            Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
             Line::Failed(id, why) => {
@@ -130,10 +125,7 @@ impl Drawing<'_> {
                 Sender::System(name) => self.system_message(key, message, name),
             },
             Item::Text { id, text } => self.words(key, text, false).hover_group_shared(self.over(id)),
-            Item::Reasoning { part, .. } => {
-                let detail = || self.shown(part.as_deref().unwrap_or_default());
-                self.thought(key, is_last, part.is_some(), detail)
-            }
+            Item::Reasoning { .. } => self.thought(key, is_last),
             Item::Files { files, .. } => col().w_full().py(INLINE_GAP).children(self.files(files)),
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
@@ -157,18 +149,17 @@ impl Drawing<'_> {
     }
 
     /// That the agent thought, or still does.
-    fn thought(&self, key: &str, is_running: bool, opens: bool, detail: impl FnOnce() -> El) -> El {
+    fn thought(&self, key: &str, is_running: bool) -> El {
         let words = if is_running { "Thinking…" } else { "Thought" };
-        let strip = Strip {
+        self.strip(Strip {
             key,
             glyph: &icons::LIGHTBULB,
             is_running,
             name: words.into(),
             words: text(words).font(BODY).color(self.p.muted),
             end: None,
-            opens,
-        };
-        self.opening(strip, detail)
+            opens: false,
+        })
     }
 
     /// The line that others fold into.

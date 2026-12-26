@@ -1,4 +1,5 @@
-import { Session } from "@vibest/schema"
+import { type Generate, Session } from "@vibest/schema"
+import { DecisionRequest } from "@vibest/schema/provider"
 import {
   Cause,
   Context as Services,
@@ -36,11 +37,20 @@ type Isolate = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
 const isSessionRefused = (cause: unknown): cause is SessionRefused => Predicate.isTagged(cause, "SessionRefused")
 const isToolRefused = (cause: unknown): cause is ToolRefused => Predicate.isTagged(cause, "ToolRefused")
 
-const isSessionSendFailed = (cause: unknown): cause is SessionSendFailed =>
-  Predicate.isTagged(cause, "SessionSendFailed")
+type CallFailure = SessionSendFailed | SessionStopFailed | Generate.DecisionError
 
-const isSessionStopFailed = (cause: unknown): cause is SessionStopFailed =>
-  Predicate.isTagged(cause, "SessionStopFailed")
+const CALL_FAILURES: ReadonlyArray<CallFailure["_tag"]> = [
+  "SessionSendFailed",
+  "SessionStopFailed",
+  "InvalidRequest",
+  "ModelNotFound",
+  "ModelUnsupported",
+  "ProviderRequestFailed",
+  "ServiceUnavailable",
+]
+
+const isCallFailure = (cause: unknown): cause is CallFailure =>
+  CALL_FAILURES.some((tag) => Predicate.isTagged(cause, tag))
 
 const refuseSession = (cause: unknown) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause))
 
@@ -129,6 +139,8 @@ const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Session.Id,
 
 const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Session.Id }))
 
+const decisionCall = Schema.decodeSync(DecisionRequest)
+
 const info = Schema.decodeUnknownSync(Session.Info)
 
 const subscribeStream = (subscribe: BuiltinContext["event"]["subscribe"]): Context["event"]["subscribe"] => {
@@ -202,7 +214,16 @@ const contextOf = (host: BuiltinContext, isolate: Isolate): Context => ({
           )
         : unsupported("tool", name),
   },
-  experimental: { session: { status: (sessionId) => host.session.status(sessionId) } },
+  experimental: {
+    generate: {
+      decisions: (request) =>
+        Effect.flatMap(
+          checked("experimental.generate.decisions", () => decisionCall(request)),
+          (call) => host.generate.decisions(call),
+        ),
+    },
+    session: { status: (sessionId) => host.session.status(sessionId) },
+  },
 })
 
 const promiseContextOf = (context: Context, pluginId: string) =>
@@ -214,8 +235,7 @@ const promiseContextOf = (context: Context, pluginId: string) =>
       Promise.resolve()
         .then(work)
         .catch((cause: unknown) => {
-          if (isSessionSendFailed(cause) || isSessionStopFailed(cause))
-            return Promise.reject(Object.assign(cause, { operation, pluginId }))
+          if (isCallFailure(cause)) return Promise.reject(Object.assign(cause, { operation, pluginId }))
           const error = cause instanceof Error ? cause : new Error(String(cause))
 
           return Promise.reject(Object.assign(new Error(error.message, { cause: error }), { operation, pluginId }))
@@ -290,7 +310,13 @@ const promiseContextOf = (context: Context, pluginId: string) =>
         hook: (name, callback) =>
           register(context.tool.hook(name, (event) => attempt(() => callback(event)).pipe(Effect.catch(refuseTool)))),
       },
-      experimental: { session: { status: (sessionId) => run(context.experimental.session.status(sessionId)) } },
+      experimental: {
+        generate: {
+          decisions: (request) =>
+            call("experimental.generate.decisions", () => run(context.experimental.generate.decisions(request))),
+        },
+        session: { status: (sessionId) => run(context.experimental.session.status(sessionId)) },
+      },
     }
 
     return { promiseContext: Object.freeze(promiseContext), closeIterators }

@@ -1,0 +1,33 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=planMode&session=' + CHAT.split('/').pop())}
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Plan the change
+- extendedWaitUntil:
+    visible: ".*Ask for all stock at once.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-plan-asks
+- evalScript: ${http.get('http://127.0.0.1:8931/do?act=answer&session=' + CHAT.split('/').pop())}
+- extendedWaitUntil:
+    visible: "The plan is agreed.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-plan-agreed
+- tapOn:
+    text: "(.* · )?[0-9]+ steps?"
+    below: ".*Plan the change.*"
+    optional: true
+- waitForAnimationToEnd
+- tapOn: "Plan( · .*)?"
+- extendedWaitUntil:
+    visible: ".*Keep the session of the payment.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-plan-opened

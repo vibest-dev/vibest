@@ -1,6 +1,6 @@
 appId: dev.vibest.mobile
 ---
-# A conversation longer than a page (trial/long.sh): up to its first answer, a step there, then a message from up there.
+# A conversation longer than a page (trial/long.sh): up to its first answer, its steps, then a message from up there.
 - runFlow: common/open.yaml
 - assertVisible: ".*Plant number 30.*"
 - takeScreenshot: ${WHO}-older-end
@@ -12,11 +12,7 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-older-first
 - tapOn: ".* · [0-9]+ steps?"
 - waitForAnimationToEnd
-- tapOn: ".*README.*"
-- extendedWaitUntil:
-    visible: ".*a cart and a checkout.*"
-    timeout: 20000
-- waitForAnimationToEnd
+- assertVisible: ".*(README|cat ).*"
 - takeScreenshot: ${WHO}-older-step
 - runFlow:
     file: common/say.yaml

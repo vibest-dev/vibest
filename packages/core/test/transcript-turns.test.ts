@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { databaseWithSql, session } from "@vibest/core/fakes/db"
+import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
@@ -33,6 +33,7 @@ const pi: LoadedHarness = {
   ...unread,
   transcript: {
     file: () => Effect.succeed("/record"),
+    version: () => Effect.sync(() => record.length),
     open: openMessages((_file, key) => record.map((message, n) => ({ ...message, id: T.refAt(key, n) }))),
   },
 }
@@ -50,7 +51,7 @@ const attachments = Attachments.layer.pipe(
 
 const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
-    Layer.provideMerge(databaseWithSql(memorySqlOnly)),
+    Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
     Layer.provide([
       FileSystem.layerNoop({ exists: () => Effect.sync(() => disk.hasRecord) }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
@@ -64,11 +65,8 @@ const layer = layerWith(pi)
 
 const text = (value: string): T.Part => ({ type: "text", text: value })
 
-const command = (toolCallId: string, result: T.Result): T.Part =>
-  T.toolResult(
-    T.toolCall({ ref: toolCallId, toolCallId, toolName: "bash", kind: "command", title: "", input: {} }),
-    result,
-  )
+const command = (toolCallId: string, failed = false): T.Part =>
+  T.toolResult(T.toolCall({ ref: toolCallId, toolCallId, toolName: "bash", kind: "command", title: "" }), { failed })
 
 const edit = (toolCallId: string, added: number, removed: number): T.Part => ({
   type: "data-vibest-edit",
@@ -113,7 +111,7 @@ const delivered = (page: T.Page) =>
 
 describe("Transcript turns", () => {
   it.effect(
-    "a page says which turn each message belongs to and what each turn did; after answers the whole last turn again",
+    "a page says which turn each message belongs to and what each turn did; after answers the whole last turn again, also when it only ended",
     () =>
       Effect.gen(function* () {
         const { store, inbox, transcript, execution: first, send, deliver } = yield* start
@@ -122,7 +120,7 @@ describe("Transcript turns", () => {
         yield* deliver([task.id, steer.id])
 
         say("user", 100_500, text("You are general.\n\n# Task\n\nFix the test"))
-        say("assistant", 101_000, command("t1", { error: "1 failed" }), edit("t2", 1, 1), command("t3", { output: "" }))
+        say("assistant", 101_000, command("t1", true), edit("t2", 1, 1), command("t3"))
         say("user", 150_000, text(`Steer: arrived while you worked.\n\n${steer.text}`))
         say("assistant", 151_000, edit("t4", 2, 0), text("Done."))
         yield* TestClock.setTime(200_000)
@@ -173,15 +171,25 @@ describe("Transcript turns", () => {
           },
         ])
 
-        const newer = yield* transcript.page(S, { after: page.cursor.after!, limit: 50 })
-        assert.isFalse(newer.replaced)
-        assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
-        assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
+        const look = Effect.suspend(() => transcript.page(S, { after: page.cursor.after!, limit: 50 }))
 
-        say("assistant", 302_000, command("t5", { error: "Command aborted" }))
+        assert.deepStrictEqual(yield* look, {
+          messages: [],
+          turns: [],
+          waiting: [],
+          cursor: { before: null, after: page.cursor.after },
+          replaced: false,
+        })
+
         yield* TestClock.setTime(310_000)
         yield* store.closeExecution(S, second, "interrupted")
-        say("user", 305_000, text("!git status"), command("t6", { output: "clean" }))
+        const newer = yield* look
+        assert.isFalse(newer.replaced)
+        assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
+        assert.deepStrictEqual(newer.turns, [{ ...page.turns![1]!, endedAt: 310_000, outcome: "interrupted" }])
+
+        say("assistant", 302_000, command("t5", true))
+        say("user", 305_000, text("!git status"), command("t6"))
         const stopped = yield* transcript.page(S, { limit: 50 })
         assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
         assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
@@ -249,7 +257,7 @@ describe("Transcript turns", () => {
       const older = yield* transcript.page(S, { before: whole.messages[30]!.id, limit: 10 })
       assert.deepStrictEqual(older.messages, whole.messages.slice(20, 30))
       assert.deepStrictEqual(older.turns, whole.turns?.slice(0, 1))
-      assert.strictEqual(older.cursor.after, whole.cursor.after)
+      assert.strictEqual(older.cursor.after, whole.messages[40]!.id)
     }).pipe(Effect.provide(layer)),
   )
 
@@ -257,7 +265,7 @@ describe("Transcript turns", () => {
     Effect.gen(function* () {
       const { store, transcript, execution: first } = yield* start
       say("user", 100_500, text("One"))
-      say("assistant", 195_000, command("t1", { output: "" }))
+      say("assistant", 195_000, command("t1"))
       yield* TestClock.setTime(200_000)
       yield* store.closeExecution(S, first, "completed")
       const { execution: second } = yield* store.startExecution(S, 200_010)
@@ -397,9 +405,17 @@ describe("Transcript turns", () => {
         const { store, inbox, transcript, execution, send, deliver } = yield* start
         const task = (yield* inbox.untakenTask(S))!
 
-        const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
-          page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
-        )
+        let after: string | undefined
+
+        const waiting = Effect.gen(function* () {
+          const page = yield* transcript.page(S, { limit: 50 })
+          const look = yield* transcript.page(S, { after, limit: 50 })
+          after = look.cursor.after ?? undefined
+          const again = yield* transcript.page(S, { after, limit: 50 })
+          assert.deepStrictEqual([look.waiting, again.waiting], [page.waiting, page.waiting])
+
+          return page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed])
+        })
 
         assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
 

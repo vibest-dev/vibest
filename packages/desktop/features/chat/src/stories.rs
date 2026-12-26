@@ -216,11 +216,12 @@ fn answered(app: &mut App) {
     play(app, &chat(messages, json!([turn])), AgentStatus::Idle, &[], json!({}));
 }
 
-/// What a turn did, with a command, an edit and a question open.
+/// What a turn did, with a question and a list of to-dos open.
 fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
-    let question = step("a6", "other", "Question", (350, 0));
+    let question = step("a6", "other", "Question", (350, 4));
+    let todos = step("a7", "other", "To-dos · Cover a wait of zero · 2 of 3", (345, 0));
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
         message(
@@ -237,26 +238,23 @@ fn steps(app: &mut App) {
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
                 question,
+                todos,
                 says("Fixed."),
             ])
         ),
     ]);
     let whole = |mut step: Value, input: Value, output: &str| {
-        let is_failed = step["state"] == "output-error";
-        step["input"] = input;
-        step[if is_failed { "errorText" } else { "output" }] = json!(output);
+        (step["input"], step["output"]) = (input, json!(output));
         step
     };
-    let log = "Exit code 1\n\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
-    let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
     let asked = json!({ "question": "How long should it wait?", "options": ["Two seconds", "Five seconds"] });
+    let list = "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request";
     let parts = json!({
-        "a2": whole(test.clone(), json!({ "command": "pnpm test retry" }), log),
-        "a5": whole(edit.clone(), json!({}), patch),
         "a6": whole(question.clone(), json!({ "questions": [asked] }), ""),
+        "a7": whole(todos.clone(), json!({}), list),
     });
     let turns = json!([turn(1, 400, Some(340), json!("completed"))]);
-    let open = ["turn-1/worked", "a2", "a5", "a6"];
+    let open = ["turn-1/worked", "a6", "a7"];
     play(app, &chat(messages, turns), AgentStatus::Idle, &open, parts);
 }
 
@@ -337,7 +335,7 @@ fn files(app: &mut App) {
     play(app, &chat(messages, turns), AgentStatus::Idle, &[], json!({}));
 }
 
-/// The agent writes: what it thinks is open, and its words end in the middle of a block of code. Before that the person
+/// The agent thinks and writes: its words end in the middle of a block of code. Before that the person
 /// ran a command themselves.
 fn writes(app: &mut App) {
     let status = step("s1", "command", "git status", (90, 0));
@@ -357,19 +355,13 @@ fn writes(app: &mut App) {
             false,
             "The wait is in **seconds**, not in milliseconds:\n\n```ts\nawait wait(2",
         ),
+        writing(3, true, "Is it the only one?"),
     ];
     let turns = json!([
         turn(1, 90, Some(90), json!("completed")),
         turn(2, 20, None, Value::Null)
     ]);
-    play_live(
-        app,
-        &chat(messages, turns),
-        &live,
-        AgentStatus::Working,
-        &["live-1"],
-        json!({}),
-    );
+    play_live(app, &chat(messages, turns), &live, AgentStatus::Working, &[], json!({}));
 }
 
 /// Messages too long to stand in the conversation as they are.
@@ -402,7 +394,13 @@ fn messages(app: &mut App) {
 fn path(app: &mut App) {
     let path =
         "/Users/me/shop/src/warehouse/delivery/confirmation/saturday/groups/ExpectedSaturdayDeliveryGroup.test.tsx";
-    let test = step("a1", "command", "pnpm test", (60, 5));
+    let read = step(
+        "a0",
+        "read",
+        "src/warehouse/delivery/confirmation/retry.test.ts",
+        (64, 2),
+    );
+    let test = step("a1", "command", &format!("pnpm test {path}"), (60, 5));
     let ask = format!("Why does this one fail?\n{path}");
     let messages = json!([
         given(1, 1, 90, &ask, person()),
@@ -411,20 +409,16 @@ fn path(app: &mut App) {
             "assistant",
             1,
             60,
-            json!([test, says("It waits for a day that is over.")])
+            json!([read, test, says("It waits for a day that is over.")])
         ),
     ]);
-    let mut whole = test.clone();
-    whole["input"] = json!({ "command": format!("pnpm test {path}") });
-    whole["output"] = json!("1 failed");
     let turns = json!([turn(1, 90, Some(50), json!("completed"))]);
-    let open = ["turn-1/worked", "a1"];
     play(
         app,
         &chat(messages, turns),
         AgentStatus::Idle,
-        &open,
-        json!({ "a1": whole }),
+        &["turn-1/worked"],
+        json!({}),
     );
 }
 

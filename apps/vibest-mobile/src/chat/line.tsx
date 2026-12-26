@@ -16,33 +16,17 @@ import { Elapsed } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
+import { useAnswers } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
-import { Fold, PartBody, StepRow, useAnswers } from "./step.tsx"
+import { Fold, StepRow, Still } from "./step.tsx"
 
-function Thought({ item, latest }: { item: Extract<Item, { readonly type: "thought" }>; latest: boolean }) {
-  const theme = useTheme()
-  const { open, toggle } = useChatPlace()
+function Thought({ latest }: { latest: boolean }) {
   const title = latest ? "Thinking…" : "Thought"
 
-  if (item.ref === null)
-    return (
-      <View style={styles.quiet}>
-        <Icon color={theme.mutedForeground} name={ICONS.thought} size={16} />
-        <Txt color={theme.mutedForeground} kind="subhead">
-          {title}
-        </Txt>
-      </View>
-    )
-
-  const opened = open.has(item.id)
-
   return (
-    <View>
-      <Fold icon={ICONS.thought} label={title} onPress={() => toggle(item.id)} open={opened}>
-        {title}
-      </Fold>
-      {opened ? <PartBody partRef={item.ref} title="Thought" version="thought" /> : null}
-    </View>
+    <Still icon={ICONS.thought} label={title}>
+      {title}
+    </Still>
   )
 }
 
@@ -75,7 +59,7 @@ function ItemView({ item, latest, inside }: { item: Item; latest: boolean; insid
         </View>
       )
     case "thought":
-      return <Thought item={item} latest={latest} />
+      return <Thought latest={latest} />
     case "note":
       return <Note text={item.text} />
   }
@@ -230,7 +214,6 @@ const styles = StyleSheet.create({
   row: { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center", paddingHorizontal: space.lg },
   strong: { fontWeight: "600" },
   text: { paddingVertical: space.sm },
-  quiet: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.lg },
   noteText: { flexShrink: 1, textAlign: "center" },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, minWidth: space.lg },

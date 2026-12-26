@@ -62,16 +62,18 @@ jobs:
           path: app/vibest.apk
           retention-days: 3
   walk:
-    name: Walk (${{ matrix.who }})
+    name: Walk (${{ matrix.who }} ${{ matrix.acts }})
     needs: [cli, app]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         who: ["claude", "pi", "opencode", "grok", "agy"]
+        acts: ["", "older"]
     env:
       WHO: ${{ matrix.who }}
+      ACTS: ${{ matrix.acts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -105,7 +107,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk-${{ matrix.who }}
+          name: walk-${{ matrix.who }}${{ matrix.acts && '-older' }}
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 14

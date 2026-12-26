@@ -1,0 +1,31 @@
+appId: dev.vibest.mobile
+---
+# "Thinking…" while it thinks, "Thought" afterwards, and the words of the thought nowhere.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Think it over
+- extendedWaitUntil:
+    visible: "Thinking…"
+    timeout: 15000
+    optional: true
+- takeScreenshot: ${WHO}-thinking
+- assertNotVisible: ".*greenhouse.*"
+- extendedWaitUntil:
+    visible: "I thought it over.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible: "Thinking…"
+- tapOn:
+    text: "(.* · )?1 step"
+    below: ".*Think it over.*"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Thought"
+    index: 0
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-thought
+- assertNotVisible: ".*greenhouse.*"

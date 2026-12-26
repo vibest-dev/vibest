@@ -1,7 +1,7 @@
 import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, Schema } from "effect"
 
-import { diffOf, type DiffFile } from "./diff.ts"
+import { todoLines, type TodoLine } from "./progress.ts"
 import { duration, WORTH_SAYING } from "./rows.ts"
 import type { Step } from "./turns.ts"
 
@@ -46,45 +46,31 @@ export const tookOf = ({ startedAt, endedAt, state }: Step, now: number): string
 
 export const failureOf = ({ exitCode }: Step): string => (exitCode === null ? "failed" : `exit ${exitCode}`)
 
-export type StepBody =
-  | { readonly type: "words"; readonly text: string }
-  | {
-      readonly type: "output"
-      readonly command: string | null
-      readonly text: string
-      readonly earlier: number
-    }
-  | { readonly type: "diff"; readonly files: readonly DiffFile[] }
+export const outputOf = (part: Transcript.Part): string =>
+  part.type === "dynamic-tool" && part.state === "output-available" && Predicate.isString(part.output)
+    ? part.output
+    : ""
 
-const OUTPUT_LINES = 200
+const KEPT = /^(To-dos|Plan|Question)(?: · |$)/
 
-export const lastLines = (text: string, lines: number) => {
-  const all = text.trimEnd().split("\n")
-  const earlier = Math.max(0, all.length - lines)
+export const opens = ({ kind, title, size, state }: Step): boolean =>
+  size > 0 && kind === "other" && state !== "running" && KEPT.test(title)
 
-  return { text: all.slice(earlier).join("\n"), earlier }
+export interface Answered {
+  readonly question: string
+  readonly answer: string
 }
 
-const jsonText = (value: Schema.Json): string => {
-  if (value === null) return ""
+export type StepContent =
+  | { readonly type: "todos"; readonly todos: readonly TodoLine[] }
+  | { readonly type: "plan"; readonly text: string }
+  | { readonly type: "answers"; readonly answers: readonly Answered[] }
 
-  return Predicate.isString(value) ? value : JSON.stringify(value, null, 2)
-}
-
-const isCommand = Schema.is(Schema.Struct({ command: Schema.String }))
-
-const said = (part: Transcript.ToolPart) => {
-  switch (part.state) {
-    case "input-available":
-      return ""
-    case "output-available":
-      return jsonText(part.output)
-    case "output-error":
-      return part.errorText.replace(new RegExp(`^Exit code ${part.callProviderMetadata.vibest.exitCode}\\n*`), "")
-  }
-}
+const hasPlan = Schema.is(Schema.Struct({ plan: Schema.String }))
 
 const isQuestions = Schema.is(Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }))
+
+const QUOTED = /"([^"]+)"="([^"]*)"/g
 
 const NO_ANSWER = new Set(["", "Unanswered", "User Skipped"])
 
@@ -97,28 +83,33 @@ const answerTo = (output: string, question: string, number: number): string => {
   return (given ?? "").trim().replace(/\s+/g, " ")
 }
 
-export const answersOf = (part: Transcript.Part): readonly string[] => {
-  if (part.type !== "dynamic-tool" || !isQuestions(part.input)) return []
-  const output = said(part)
+const answeredIn = (part: Transcript.ToolPart): readonly Answered[] => {
+  const output = outputOf(part)
 
-  return part.input.questions
-    .map(({ question }, n) => answerTo(output, question, n + 1))
-    .filter((answer) => !NO_ANSWER.has(answer))
+  const answered = isQuestions(part.input)
+    ? part.input.questions.map(({ question }, n) => ({ question, answer: answerTo(output, question, n + 1) }))
+    : [...output.matchAll(QUOTED)].map(([, question = "", answer = ""]) => ({ question, answer }))
+
+  return answered.map((each) => (NO_ANSWER.has(each.answer) ? { ...each, answer: "" } : each))
 }
 
-export const bodyOf = (part: Transcript.Part): StepBody | null => {
-  if (part.type === "reasoning") return { type: "words", text: part.text }
-
+export const contentOf = (part: Transcript.Part): StepContent | null => {
   if (part.type !== "dynamic-tool") return null
-  const output = said(part)
-  const files = part.callProviderMetadata.vibest.kind === "edit" ? diffOf(output) : []
 
-  if (files.length > 0) return { type: "diff", files }
-  const command = isCommand(part.input) ? part.input.command : null
-
-  return {
-    type: "output",
-    command,
-    ...lastLines(output === "" && command === null ? jsonText(part.input) : output, OUTPUT_LINES),
+  switch (KEPT.exec(part.callProviderMetadata.vibest.title)?.[1]) {
+    case "To-dos":
+      return { type: "todos", todos: todoLines(outputOf(part)) }
+    case "Plan":
+      return { type: "plan", text: hasPlan(part.input) ? part.input.plan : outputOf(part) }
+    case "Question":
+      return { type: "answers", answers: answeredIn(part) }
+    default:
+      return null
   }
+}
+
+export const answersOf = (part: Transcript.Part): readonly string[] => {
+  const content = contentOf(part)
+
+  return content?.type === "answers" ? content.answers.flatMap(({ answer }) => (answer === "" ? [] : [answer])) : []
 }

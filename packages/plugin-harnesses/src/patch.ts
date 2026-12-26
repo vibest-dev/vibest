@@ -1,19 +1,20 @@
-import { Schema } from "effect"
-
-export const Hunk = Schema.Struct({
-  oldStart: Schema.Int,
-  oldLines: Schema.Int,
-  newStart: Schema.Int,
-  newLines: Schema.Int,
-  lines: Schema.Array(Schema.String),
-})
-
-export type Hunk = typeof Hunk.Type
+export interface Hunk {
+  readonly oldStart: number
+  readonly oldLines: number
+  readonly newStart: number
+  readonly newLines: number
+  readonly lines: ReadonlyArray<string>
+}
 
 export interface FileChange {
   readonly path: string
   readonly hunks: ReadonlyArray<Hunk>
-  readonly created?: boolean
+}
+
+export interface FileCounts {
+  readonly path: string
+  readonly added: number
+  readonly removed: number
 }
 
 const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
@@ -54,31 +55,9 @@ export const replacing = (before: string, after: string): Hunk => {
   }
 }
 
-const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
-
-export const hunksOf = (patch: string): ReadonlyArray<Hunk> => {
-  const hunks: Array<Hunk & { readonly lines: Array<string> }> = []
-
-  for (const line of patch.replace(/\n$/, "").split("\n")) {
-    const head = HUNK.exec(line)
-
-    if (head === null) hunks.at(-1)?.lines.push(line)
-    else
-      hunks.push({
-        oldStart: Number(head[1]),
-        oldLines: Number(head[2] ?? 1),
-        newStart: Number(head[3]),
-        newLines: Number(head[4] ?? 1),
-        lines: [],
-      })
-  }
-
-  return hunks
-}
-
-export const patchOf = ({ path, hunks, created }: FileChange) =>
+export const patchOf = ({ path, hunks }: FileChange) =>
   [
-    `--- ${created === true ? "/dev/null" : path}`,
+    `--- ${path}`,
     `+++ ${path}`,
     ...hunks.flatMap((hunk) => [
       `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
@@ -86,11 +65,17 @@ export const patchOf = ({ path, hunks, created }: FileChange) =>
     ]),
   ].join("\n")
 
-export const countsOf = ({ hunks }: FileChange) => {
+export const countsOf = (hunks: ReadonlyArray<Pick<Hunk, "lines">>) => {
   const lines = hunks.flatMap((hunk) => hunk.lines)
 
   return {
     added: lines.filter((line) => line.startsWith("+")).length,
     removed: lines.filter((line) => line.startsWith("-")).length,
   }
+}
+
+export const countsIn = (patch: string) => {
+  const [, ...hunks] = patch.split(/^@@/m)
+
+  return countsOf(hunks.map((hunk) => ({ lines: hunk.split("\n").slice(1) })))
 }

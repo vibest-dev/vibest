@@ -128,7 +128,7 @@ describe("Delegated runs", () => {
         .getAttribute("href"),
     ).toContain(FINISHER)
     expect(document.querySelectorAll("[data-slot=task-pill]")).toHaveLength(1)
-    expect(document.querySelectorAll("[data-slot=chat-fold]")).toHaveLength(3)
+    expect(document.querySelectorAll("[data-kind=step]")).toHaveLength(3)
   })
 
   it("agy: a run_command that ran vibest run pairs with its helper and shows the helper's real state", async () => {
