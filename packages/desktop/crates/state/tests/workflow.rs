@@ -44,7 +44,7 @@ fn says_how_a_run_and_its_steps_went() {
 #[test]
 fn an_output_reads_as_names_and_values() {
     let output = json!({ "pr": 1734, "bugs": [{ "line": 571 }] });
-    assert_eq!(summary(&output), "pr: 1734 · bugs: 1");
+    assert_eq!(summary(&output), "bugs: 1 · pr: 1734");
     let row = |depth, name: &str, value: &str| Row {
         depth,
         name: name.into(),
@@ -52,9 +52,9 @@ fn an_output_reads_as_names_and_values() {
     };
     assert_eq!(
         records(&output),
-        [[row(0, "pr", "1734"), row(0, "bugs", "1"), row(1, "line", "571")]]
+        [[row(0, "bugs", "1"), row(1, "line", "571"), row(0, "pr", "1734")]]
     );
-    assert_eq!(summary(&json!({ "pr": 1, "bugs": [] })), "pr: 1 · bugs: none");
+    assert_eq!(summary(&json!({ "pr": 1, "bugs": [] })), "bugs: none · pr: 1");
 }
 
 #[test]
