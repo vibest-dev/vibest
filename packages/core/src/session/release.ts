@@ -44,14 +44,15 @@ export const stopAgent = (
         Effect.gen(function* () {
           if ((yield* detached).result === "moved") return { result: "moved" as const }
 
-          return yield* h.close(terminal).pipe(
-            Effect.as({ result: "stopped" as const }),
-            Effect.catchTag("RuntimeError", (error) =>
-              error.code === "not_found"
-                ? Effect.succeed({ result: "stopped" as const })
-                : Effect.as(input.reattach, unsupported(`closing its terminal failed: ${error.message}`)),
-            ),
+          const failed = yield* h.close(terminal).pipe(
+            Effect.as(undefined),
+            Effect.catchTag("RuntimeError", (error) => Effect.succeed(error.code === "not_found" ? undefined : error)),
           )
+
+          if (failed === undefined) return { result: "stopped" as const }
+          yield* input.reattach
+
+          return unsupported(`closing its terminal failed: ${failed.message}`)
         }),
       )
 
