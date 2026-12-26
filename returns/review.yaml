@@ -11,6 +11,10 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd
 - takeScreenshot: phone-lead
 - tapOn:
+    point: "42%,22%"
+- waitForAnimationToEnd
+- takeScreenshot: phone-step
+- tapOn:
     text: ".*policy.txt.*"
     index: 0
     optional: true

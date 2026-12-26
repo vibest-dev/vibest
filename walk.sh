@@ -3,7 +3,7 @@ set -euo pipefail
 [ "$CI" = true ]
 export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.cargo/bin:$PATH"
 root=$PWD
-export OUT=$PWD/walk-out WHO=pi
+export OUT=$PWD/walk-out WHO=pi GIT_PAGER=cat
 mkdir -p "$OUT"
 if [ -n "${1:-}" ]; then
   . "$HOME/.agents-env"

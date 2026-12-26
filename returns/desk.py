@@ -46,7 +46,7 @@ def act(event,period=.52):
     inspect('input','--compact',json.dumps([event]))
     sent=clock()
     shot()
-    for label in ('tab-session:', 'tab-terminal:', 'project-', 'change-Unstaged-', 'pull-https:', 'Enter'):
+    for label in ('tab-session:', 'tab-terminal:', 'project-', 'change-Unstaged-', 'panel-add-item3', 'comments-send', 'filter-counter.txt', 'comment-keep'):
         if event.get('key',event.get('name','')).startswith(label):
             dest = out/'first'
             dest.mkdir(exist_ok=True)
@@ -78,17 +78,17 @@ def panel(index):
         else: note('not in menu',label)
 def comment(line, text):
     rect=next(el['rect'] for el in tree()[0]['elements'] if el.get('key') == 'diff-lines')
-    x,y=int(rect[0])+13,int(rect[1])+10+20*line
+    x,y=int(rect[0])+85,int(rect[1])+10+20*line
     act({'type':'move','x':x,'y':y})
     save('hover'+str(line))
     act({'type':'click','x':x,'y':y})
     save('pressed'+str(line))
     fields=[k for k in tree()[2] if 'comment' in k]
     note('comment controls',fields)
-    if not fields: return False
+    if 'comment-words' not in fields: return False
+    tap('comment-words')
     act({'type':'type','text':text}); save('typed'+str(line))
-    if not (by_name('add comment') or by_name('save comment') or by_name('add note')):
-        act({'type':'key','name':'Enter'})
+    tap('comment-keep')
     save('added'+str(line))
     return True
 
@@ -98,14 +98,11 @@ def tour():
         tap(k); tap(k.replace('tab-','pane-chat-'))
     save('lead')
     panel(3); save('changes')
-    if not tap('change-Unstaged-policy.txt',1.2): return
-    save('policy')
-    if not first('diff-lines'):
-        tap('change-Unstaged-policy.txt',1); save('policy-again')
+    if not first('diff-lines'): tap('change-Unstaged-policy.txt',1)
     if first('diff-lines'):
         if tap('changes-toggle-list'): save('wide')
-        if comment(4,'Update the counter notice too.'):
-            comment(5,'Keep refunds on the card.')
+        if comment(5,'Keep refunds on the card.'):
+            comment(4,'Update the counter notice too.')
     panel(2); save('files')
     if tap('files-search'):
         act({'type':'type','text':'14 days'},.9); save('words')
@@ -114,8 +111,10 @@ def tour():
         if by_name('counter.txt'): save('counter')
     if not tap('tab-changes'): panel(3)
     save('review')
-    if by_name('send comment') or by_name('send 2') or by_name('send review'):
-        watch(3); save('sent')
+    if tap('comments'): save('all-notes')
+    if tap('comments-send'):
+        watch(4); save('sent')
+        if tap('comments'): save('check')
 
 args=['--realtime','--scale','1'] if sys.platform=='linux' else []
 p=sp.Popen([str(exe),*args,'--inspect-socket',sock,'--size','1340x830','--theme','light'],stdout=open(out/'stdout.txt','w'),stderr=open(out/'stderr.txt','w'))
