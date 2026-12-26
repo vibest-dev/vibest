@@ -33,7 +33,7 @@ const NAMES_IN_A_THEME_FILE = new Map([
   ["terminal_cursor", "cursor"],
 ])
 
-const NOT_IN_A_THEME_FILE = ["ring", "destructive", "destructive_foreground"]
+const NOT_IN_A_THEME_FILE = ["pane_border", "ring", "destructive", "destructive_foreground"]
 const ANSI = /^terminal_(?:bright_)?(?:black|red|green|yellow|blue|magenta|cyan|white)$/
 
 export const frontMatter = (design: string) => {

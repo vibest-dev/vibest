@@ -29,14 +29,13 @@ const LIGHTS_GAP: f32 = 9.0;
 pub fn pane(k: &Kit, contents: El) -> El {
     let p = k.ext::<Palette>();
     let shadow = shadow_pane();
-    let outline = if k.dark { p.border } else { shadow.color };
     // Clip only the contents: the outline and shadow fall outside the face.
     col()
         .h_full()
         .min_w(0.0)
         .fill(p.background)
         .radius(RADIUS_LG)
-        .outline(BORDER_PANE, 0., outline)
+        .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)
         .child(contents.w_full().h_full().min_w(0.).clip_rounded(RADIUS_LG))
 }

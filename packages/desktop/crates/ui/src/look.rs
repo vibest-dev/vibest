@@ -263,7 +263,7 @@ fn colors(k: &mut Kit, p: &Palette) {
     let dark = k.dark;
     let c = &mut k.c;
     (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, p.sidebar, p.background, p.background);
-    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.input);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.ring);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);
     (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) =
@@ -339,7 +339,7 @@ mod tests {
         let kit = kit(&DARK, 1.0);
         let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
         let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
-        for stroke in [check, radio] {
+        for stroke in [check, radio, kit.c.layer_04] {
             assert!(contrast(stroke, DARK.selected, DARK.selected.a, DARK.background) >= 3.0);
         }
     }

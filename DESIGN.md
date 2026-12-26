@@ -17,6 +17,7 @@ colors:
     accent: "#0000000a" # follows
     selected: "#0000000f" # differs from accent: what is chosen must not look like what is under the pointer
     border: "#00000014" # follows
+    pane_border: "#00000018" # ours
     input: "#0000001a" # follows
     ring: "#8f8f8f" # differs: an empty checkbox needs 3:1 on a pane
     foreground: "#262626" # follows
@@ -71,6 +72,7 @@ colors:
     accent: "#ffffff0a" # follows
     selected: "#ffffff14" # differs from accent: what is chosen must not look like what is under the pointer
     border: "#ffffff0f" # follows
+    pane_border: "#ffffff24" # ours
     input: "#ffffff14" # follows
     ring: "#737373" # follows
     foreground: "#f5f5f5" # follows
@@ -298,6 +300,7 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 | `accent`                        | a row, tab or button under the pointer; the track of a segmented control             |
 | `selected`                      | what is chosen or pressed, and nothing else                                          |
 | `border`                        | the line of a card, a float, and between two parts of a page                         |
+| `pane_border`                   | the outline of a pane, stronger than a line inside one: ground and pane are close    |
 | `input`                         | the line of a field and of an outlined button                                        |
 | `ring`                          | keyboard focus; the line of an empty checkbox; the track of a switch that is off     |
 | `foreground`                    | names, text to read                                                                  |
@@ -317,8 +320,8 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 
 A person's theme file for the desktop client has names of its own, which stay: `chrome` is `sidebar`, `surface` is `card`,
 `hover` is `accent`, `muted` is `muted_foreground`, `accent` is `link`, `solid` is `primary`. They are translated where the file
-is loaded. `ring`, `destructive` and `destructive_foreground` are not in it: they are Vibest's under every theme. A theme whose
-`selected` equals its `background` is read as if it did not name `selected`.
+is loaded. `pane_border`, `ring`, `destructive` and `destructive_foreground` are not in it: they are Vibest's under every
+theme. A theme whose `selected` equals its `background` is read as if it did not name `selected`.
 
 ## Typography
 
@@ -348,7 +351,8 @@ The steps of `spacing`, and nothing between them.
   field, `float` under a float. Nothing has only a shadow.
 - Floats are opaque. A dialog dims the window by `scrim`, without blur.
 - An outlined button and a field also have a hair at an edge: `accent` at the bottom in light, `border` at the top in dark.
-- Panes keep their own thin outline and wide soft shadow. No coloured line beside a pane.
+- Panes keep their own thin outline (`pane_border`) and wide soft shadow, whatever coss ui does. No coloured line beside a
+  pane.
 
 ## Shapes
 
