@@ -12,6 +12,7 @@ mod playing;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use vibest_api::types::Event;
 use vibest_client::exec::Exec;
 use vibest_client::fake::{FakeVibestd, page};
 use vibest_client::store::{Page, Store};
@@ -54,10 +55,9 @@ fn changes(fixture: &Value) -> [Value; 2] {
     };
     let message = json!({ "sessionId": CREATOR, "messageId": 1, "sender": { "type": "vibest" }, "text": "Done.",
         "delivery": "queue", "sourceEnvironmentId": HERE });
-    [
-        event("2", "session.updated", json!({ "session": session })),
-        event("3", "session.inbox.enqueued", message),
-    ]
+    let mut enqueued = event("3", "session.inbox.enqueued", message);
+    enqueued["durable"] = json!({ "aggregateId": CREATOR, "seq": 1, "version": 1 });
+    [event("2", "session.updated", json!({ "session": session })), enqueued]
 }
 
 /// Ticks for a while, as the window does when it is woken.
@@ -98,6 +98,8 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
     };
     let item = PanelItem::File(file);
     let [agent, message] = changes(&fixture);
+    // One that the client cannot read would end the stream without a word.
+    serde_json::from_value::<Event>(message.clone()).unwrap();
     let mut workflows = Workflows::default();
     // The Overview lists the run and reads no detail of it, whatever is said.
     settle(&mut store, &mut workflows).await;
