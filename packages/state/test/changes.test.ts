@@ -5,6 +5,7 @@ import {
   branchOptions,
   diffRows,
   fileGroups,
+  filesToCommit,
   hunkLines,
   keptSelection,
   newFileLines,
@@ -130,6 +131,12 @@ describe("file groups", () => {
     expect(fileGroups([], files("a"), null).map((g) => g.kind)).toEqual(["unstaged"])
     expect(fileGroups([], [], null)).toEqual([])
     expect(fileGroups([], [], { count: 1, base: "main", files: files("a") })[0]!.title).toBe("1 commit ahead of main")
+  })
+
+  it("commits what is staged, or everything when nothing is", () => {
+    expect(filesToCommit(groups)).toEqual({ count: 1, staged: true })
+    expect(filesToCommit(fileGroups([], files("a", "b"), null))).toEqual({ count: 2, staged: false })
+    expect(filesToCommit(fileGroups([], [], { count: 1, base: "main", files: files("a") }))).toBe(null)
   })
 
   it("keeps the selected file across a refresh by path, in its group when it is still there", () => {

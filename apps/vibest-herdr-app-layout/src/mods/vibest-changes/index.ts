@@ -4,6 +4,7 @@ import {
   diffRows,
   type FileGroup,
   fileGroups,
+  filesToCommit,
   type GroupKind,
   hunkLines,
   keptSelection,
@@ -18,20 +19,24 @@ import {
 } from "@vibest/state/changes"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
+import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
+import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
 import { git, READ, readChanged } from "../../shared/git-read.ts"
+import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
+import { commitRefusal } from "./commit.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
 const REFRESH_MS = 10_000
 const TICK_MS = 1000
 const WATCH_MS = 2000
+const MESSAGE_ROWS = 8
 
 interface Watched {
   readonly path: string
@@ -67,10 +72,21 @@ export default class Changes extends View {
   at = 0
   touched = false
   watched: Watched | null = null
+  message: TextareaState
+  committing = false
+  refused: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
     this.feed = new SharedVibestState()
+    this.message = TextareaState.new({ placeholder: "Commit message", rows: 1 })
+    this.message.set_auto_grow(1, MESSAGE_ROWS)
+    this.message.on("change", (_e, changed) => changed.notify())
+    this.message.on("submit", (e, submitted) => {
+      if (!e.shift) this.commit(submitted)
+    })
+    this.message.on("focus", () => setPanelFocus(CHILD, true))
+    this.message.on("blur", () => setPanelFocus(CHILD, false))
 
     if (checking()) return
 
@@ -81,6 +97,8 @@ export default class Changes extends View {
 
   close(): void {
     this.unwatch()
+    this.message.release()
+    setPanelFocus(CHILD, false)
   }
 
   due(): boolean {
@@ -108,6 +126,7 @@ export default class Changes extends View {
     this.setLines([])
     this.loading = false
     this.error = null
+    this.refused = null
     this.at = 0
   }
 
@@ -306,6 +325,33 @@ export default class Changes extends View {
     cx.notify()
   }
 
+  commit(cx: Context): void {
+    const { shown, groups } = this
+    const files = filesToCommit(groups)
+    const message = this.message.value()
+
+    if (shown === null || files === null || this.committing || message.trim() === "") return
+
+    const conflicted = groups.some((group) => group.files.some((file) => file.status === "U"))
+
+    this.committing = true
+    this.refused = null
+    this.cx.spawn(async (task) => {
+      const refused = await commitRefusal(exec, shown, !files.staged && !conflicted, message.trim()).catch(String)
+
+      this.committing = false
+      this.at = 0
+
+      if (refused === null) {
+        if (this.message.value() === message) this.message.set_value("")
+        notify({ title: "Committed", level: "success" })
+      } else if (this.shown?.path === shown.path) this.refused = refused
+
+      task.notify()
+    })
+    cx.notify()
+  }
+
   render(): Element {
     if (!checking()) {
       this.follow(worktreePlace(this.feed.state))
@@ -330,6 +376,11 @@ export default class Changes extends View {
       diff: this.diff,
       folded: this.folded,
       listShown: readPanel().changesListHidden !== true,
+      toCommit: filesToCommit(this.groups),
+      message: this.message,
+      committing: this.committing,
+      refused: this.refused,
+      commit: (cx) => this.commit(cx),
       loading: this.loading,
       error: this.error,
       pickerOpen: this.pickerOpen,

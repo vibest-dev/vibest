@@ -1,15 +1,33 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
 import type { BranchOption, Diff, FileGroup, GroupKind, Selection } from "@vibest/state/changes"
-import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, Scrollbar, v_flex } from "gpui-base"
+import {
+  Checkbox,
+  h_flex,
+  h_resizable,
+  Popover,
+  resizable_panel,
+  Scrollbar,
+  Textarea,
+  type TextareaState,
+  v_flex,
+} from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron } from "../../shared/card.ts"
+import { actionPill, chevron } from "../../shared/card.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
+import {
+  CARD_INSET_Y,
+  CLEAR,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  PANEL_INSET,
+  RADIUS,
+} from "../../shared/tokens.ts"
 
 const HEADER_H = 36
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
@@ -17,6 +35,7 @@ const FILE_ROW_H = 26
 const LIST_W = 211
 const LIST_MIN_W = 176
 const LIST_MAX_W = 420
+const REFUSED_MAX_H = 160
 const PICKER_W = 320
 const PICKER_MAX_H = 360
 
@@ -30,6 +49,11 @@ export interface ChangesUi {
   readonly open: Selection | null
   readonly diff: Diff
   readonly listShown: boolean
+  readonly toCommit: { readonly count: number; readonly staged: boolean } | null
+  readonly message: TextareaState
+  readonly committing: boolean
+  readonly refused: string | null
+  readonly commit: (cx: Context) => void
   readonly loading: boolean
   readonly error: string | null
   readonly pickerOpen: boolean
@@ -251,6 +275,70 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
     .child(diffView(t, `changes-diff-${ui.open?.group}-${ui.open?.path}`, ui.diff))
 }
 
+const commitLabel = (ui: ChangesUi): string => {
+  if (ui.committing) return "Committing…"
+
+  return ui.toCommit?.staged ? `Commit ${ui.toCommit.count} staged` : `Commit all ${ui.toCommit?.count}`
+}
+
+const commitBox = (t: Theme, ui: ChangesUi): Element =>
+  h_flex()
+    .gap(INLINE_GAP)
+    .items_center()
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .px(CONTROL_INSET_X)
+        .py(INLINE_GAP_TIGHT)
+        .rounded(RADIUS)
+        .border_1()
+        .border_color(t.border)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(
+          Textarea.new(ui.message)
+            .accessibility_label("Commit message")
+            .w_full()
+            .border_0()
+            .bg(CLEAR)
+            .text_size(BODY)
+            .text_color(t.foreground),
+        ),
+    )
+    .child(
+      actionPill(
+        t,
+        "changes-commit",
+        commitLabel(ui),
+        commitLabel(ui),
+        false,
+        ui.committing || ui.message.value().trim() === "",
+        ui.commit,
+      ),
+    )
+
+const commitRefused = (t: Theme, why: string): Element =>
+  div()
+    .id("changes-refused")
+    .max_h(REFUSED_MAX_H)
+    .overflow_y_scroll()
+    .px(CONTROL_INSET_X)
+    .text_size(META)
+    .text_color(t.ansi1)
+    .whitespace_normal()
+    .child(`Commit failed: ${why}`)
+
+const foot = (t: Theme, ui: ChangesUi): Element =>
+  v_flex()
+    .flex_none()
+    .gap(INLINE_GAP_TIGHT)
+    .px(PANEL_INSET)
+    .py(CARD_INSET_Y)
+    .border_t(1)
+    .border_color(t.border)
+    .when(ui.refused !== null, (el) => el.child(commitRefused(t, ui.refused!)))
+    .child(commitBox(t, ui))
+
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
   const hasFiles = ui.groups.length > 0
 
@@ -312,4 +400,5 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
       ),
     )
     .when(hasFiles && !ui.listShown, (el) => el.child(div().flex_1().min_h(0).size_full().child(openDiff(t, ui))))
+    .when(ui.toCommit !== null, (el) => el.child(foot(t, ui)))
 }

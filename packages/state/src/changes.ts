@@ -140,6 +140,16 @@ export const fileGroups = (
         ]),
   ].filter((group) => group.files.length > 0)
 
+export const filesToCommit = (
+  groups: readonly FileGroup[],
+): { readonly count: number; readonly staged: boolean } | null => {
+  const count = (kind: GroupKind): number => groups.find((group) => group.kind === kind)?.files.length ?? 0
+  const staged = count("staged")
+  const total = staged || count("unstaged")
+
+  return total === 0 ? null : { count: total, staged: staged > 0 }
+}
+
 export const keptSelection = (groups: readonly FileGroup[], previous: Selection | null): Selection | null => {
   const holds = (group: FileGroup): boolean => group.files.some((f) => f.path === previous?.path)
   const home = groups.find((g) => g.kind === previous?.group && holds(g)) ?? groups.find(holds)
