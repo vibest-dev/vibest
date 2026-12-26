@@ -7843,13 +7843,16 @@
             }
           },
           "409": {
-            "description": "InboxItemNotWaiting | EnvironmentIncompatible | ProtocolRejected",
+            "description": "InboxItemNotWaiting | SessionBusy | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/InboxItemNotWaitingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionBusyEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
@@ -7883,16 +7886,27 @@
             }
           },
           "503": {
-            "description": "EnvironmentUnavailable",
+            "description": "NoRuntime | RuntimeUnreachable | EnvironmentUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NoRuntimeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                    }
+                  ]
                 }
               }
             }
           }
         },
+        "description": "steer sends it now: a harness that cannot take it mid-turn is interrupted first.",
         "summary": "Change when a waiting message is delivered",
         "requestBody": {
           "content": {
@@ -29003,11 +29017,6 @@
                     "session.removed",
                     "session.status",
                     "session.message.updated",
-                    "session.text.started",
-                    "session.text.delta",
-                    "session.text.ended",
-                    "session.reasoning.started",
-                    "session.reasoning.ended",
                     "session.model.selected",
                     "session.usage.updated",
                     "permission.asked",
@@ -29016,6 +29025,11 @@
                     "form.replied",
                     "form.cancelled",
                     "command.updated",
+                    "session.text.started",
+                    "session.text.delta",
+                    "session.text.ended",
+                    "session.reasoning.started",
+                    "session.reasoning.ended",
                     "environment.updated",
                     "runtime.status",
                     "harness.updated",
@@ -29061,11 +29075,6 @@
                       "session.removed",
                       "session.status",
                       "session.message.updated",
-                      "session.text.started",
-                      "session.text.delta",
-                      "session.text.ended",
-                      "session.reasoning.started",
-                      "session.reasoning.ended",
                       "session.model.selected",
                       "session.usage.updated",
                       "permission.asked",
@@ -29074,6 +29083,11 @@
                       "form.replied",
                       "form.cancelled",
                       "command.updated",
+                      "session.text.started",
+                      "session.text.delta",
+                      "session.text.ended",
+                      "session.reasoning.started",
+                      "session.reasoning.ended",
                       "environment.updated",
                       "runtime.status",
                       "harness.updated",
@@ -29123,7 +29137,7 @@
                   "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 }
               ],
-              "description": "Only send events of this session, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has"
+              "description": "Only send events of this session, on the environment asked, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has. After session.text.ended the conversation has the text"
             },
             "required": false
           },
@@ -29564,265 +29578,6 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.text.started"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.text.delta"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  },
-                                  "delta": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal",
-                                  "delta"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.text.ended"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.reasoning.started"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "session.reasoning.ended"
-                                ]
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                  },
-                                  "ordinal": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991,
-                                    "description": "Which text or reasoning of the turn it is, counted from 0"
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "ordinal"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "environmentId",
-                              "type",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "environmentId": {
-                                "$ref": "#/components/schemas/EnvironmentId"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
                                   "session.model.selected"
                                 ]
                               },
@@ -30199,6 +29954,265 @@
                                 },
                                 "required": [
                                   "sessionId"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.text.started"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.text.delta"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  },
+                                  "delta": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal",
+                                  "delta"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.text.ended"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.reasoning.started"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "createdAt",
+                              "environmentId",
+                              "type",
+                              "data"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "environmentId": {
+                                "$ref": "#/components/schemas/EnvironmentId"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "session.reasoning.ended"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "properties": {
+                                  "sessionId": {
+                                    "type": "string",
+                                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                                  },
+                                  "ordinal": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Which text or reasoning of the turn it is, counted from 0"
+                                  }
+                                },
+                                "required": [
+                                  "sessionId",
+                                  "ordinal"
                                 ],
                                 "additionalProperties": false
                               }
@@ -33332,11 +33346,14 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | EndpointNotFound",
+            "description": "EnvironmentNotFound | SessionNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
                     },
@@ -33349,11 +33366,18 @@
             }
           },
           "409": {
-            "description": "ProtocolRejected",
+            "description": "EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -33379,11 +33403,18 @@
             }
           },
           "503": {
-            "description": "EventDeliveryFailed",
+            "description": "EventDeliveryFailed | EnvironmentUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventDeliveryFailedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventDeliveryFailedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -37686,6 +37717,155 @@
         },
         "additionalProperties": false
       },
+      "EnvironmentIncompatibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentIncompatible"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "EnvironmentNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            }
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "environmentId",
+          "known"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentUnavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "connected",
+              "needs_login",
+              "needs_upgrade",
+              "unreachable"
+            ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "EventDeliveryFailedEncoded": {
         "type": "object",
         "properties": {
@@ -37718,10 +37898,6 @@
           "reason"
         ],
         "additionalProperties": false
-      },
-      "EnvironmentId": {
-        "type": "string",
-        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
       },
       "RequestId": {
         "type": "string",
@@ -40945,42 +41121,6 @@
         ],
         "additionalProperties": false
       },
-      "EnvironmentNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "$ref": "#/components/schemas/EnvironmentId"
-          },
-          "known": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EnvironmentId"
-            }
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "environmentId",
-          "known"
-        ],
-        "additionalProperties": false
-      },
       "EnvironmentRemoved": {
         "type": "object",
         "properties": {
@@ -41044,115 +41184,6 @@
         },
         "required": [
           "restartAgents"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentIncompatibleEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentIncompatible"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "targetType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ssh",
-                  "iroh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "_tag",
-          "message"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentUnavailableEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentUnavailable"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "connecting",
-              "connected",
-              "needs_login",
-              "needs_upgrade",
-              "unreachable"
-            ]
-          },
-          "targetType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ssh",
-                  "iroh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "status"
         ],
         "additionalProperties": false
       },
@@ -48422,6 +48453,35 @@
         ],
         "additionalProperties": false
       },
+      "SessionBusyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SessionBusy"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
       "SessionInboxUpdateInput": {
         "type": "object",
         "properties": {
@@ -49895,35 +49955,6 @@
           "_tag",
           "sessionId",
           "queued"
-        ],
-        "additionalProperties": false
-      },
-      "SessionBusyEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SessionBusy"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "sessionId"
         ],
         "additionalProperties": false
       },
