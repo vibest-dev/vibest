@@ -91,7 +91,7 @@ printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
 printf 'setTimeout(() => console.log("The warehouse answered."), 150000)\n' > wait.mjs
-printf 'setTimeout(() => {\n  console.log("2 tests, 1 failed: the total of an empty cart")\n  process.exit(1)\n}, 3000)\n' > test/all.js
+printf 'setTimeout(() => {\n  console.log("2 tests, 1 failed: the total of an empty cart")\n  process.exit(1)\n}, 6000)\n' > test/all.js
 node "$here/picture.mjs" > plants.png
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A

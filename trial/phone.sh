@@ -86,4 +86,5 @@ find "$OUT/maestro" -name '*.png' | while read -r picture; do
   case $name in step-*) name="failed-$(basename "$(dirname "$(dirname "$picture")")")-$name" ;; esac
   cp "$picture" "$OUT/$system/$name"
 done
+find "$PWD" "$flows" "$OUT/maestro" -name '*-film.mp4' -exec cp {} "$OUT/$system/" \; 2> /dev/null
 exit $failed
