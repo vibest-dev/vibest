@@ -2,8 +2,8 @@
 //!
 //! The panel's Agents: those under the open conversation, each under the one that started it.
 
-use rune::{Cx, El, PointerPress, TextEdit, Tx, col, icon, row, spacer, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextInput};
+use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
 use vibest_client::model::label_of;
@@ -24,7 +24,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
 
-use crate::{CARD_PART_GAP, CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, scrolls};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, scrolls};
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
@@ -33,13 +33,7 @@ const TAG_ICON: f32 = 12.0;
 /// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
 
-#[derive(Default)]
-pub(crate) struct History {
-    pages: Earlier,
-    search: TextEdit,
-}
-
-pub(crate) static EARLIER: Slot<History> = Slot::new();
+pub(crate) static EARLIER: Slot<Earlier> = Slot::new();
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
@@ -95,8 +89,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
-    let history = &app[&EARLIER];
-    let open = history.pages.shown(&group.key) > 0;
+    let pages = &app[&EARLIER];
+    let open = pages.shown(&group.key) > 0;
     let key = group.key.clone();
     let heading = row()
         .key("agents-earlier")
@@ -112,28 +106,14 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .child(chevron(open, p))
         .child(text("Earlier").font(BODY_MEDIUM).color(p.foreground))
         .child(text(group.earlier.len().to_string()).font(META).color(p.dim))
-        .on_press(move |app: &mut App| {
-            let history = &mut app[&EARLIER];
-            history.search = TextEdit::default();
-            history.pages.toggle(key.clone());
-        });
+        .on_press(move |app: &mut App| app[&EARLIER].toggle(key.clone()));
     if !open {
         return heading;
     }
-    let field = TextInput::new(&history.search)
-        .label("Search earlier agents")
-        .placeholder("Search earlier agents")
-        .leading_icon(&icons::SEARCH)
-        .text_style(BODY)
-        .height(HEADING_HEIGHT)
-        .width(None)
-        .on_edit(|app: &mut App| &mut app[&EARLIER].search)
-        .on_change(|app: &mut App, _: &mut Tx| app[&EARLIER].pages.first())
-        .build(k);
-    let (rows, more) = history.pages.rows(group, &history.search.text);
+    let (rows, more) = pages.rows(group);
     let more = more.then(|| {
         pill("Show more", false)
-            .on_press(|app: &mut App| app[&EARLIER].pages.more())
+            .on_press(|app: &mut App| app[&EARLIER].more())
             .build(k)
             .key("agents-more")
     });
@@ -141,11 +121,6 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .w_full()
         .gap(CARD_STACK_GAP)
         .child(heading)
-        .child(field.key("agents-search"))
-        .children(
-            rows.is_empty()
-                .then(|| text("No matching agents").font(BODY).color(p.muted)),
-        )
         .children(rows.iter().map(|r| agent_card(&app[&STORE], r, group, k, p)))
         .children(more)
 }
