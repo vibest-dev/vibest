@@ -15,6 +15,7 @@ import {
 } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
   isDisconnected,
@@ -37,8 +38,16 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
+import { readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { followView, hubPage, openSessionOrStart, showProjectHome, takeHubItem } from "../../shared/session-ui.ts"
+import {
+  followView,
+  hubPage,
+  openSessionOrStart,
+  openTop,
+  showProjectHome,
+  takeHubItem,
+} from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -560,7 +569,13 @@ export default class Hub extends View {
                   .text_color(t.foreground)
                   .cursor_pointer()
                   .hover((row) => row.text_color(t.accent))
-                  .on_click(() => showAttentionIssue(group, item, { home: showProjectHome, issue: showPanelIssue }))
+                  .on_click((_, cx) =>
+                    showAttentionIssue(group, item, lastActiveProjectTab(readProjectTabs(), group.key), {
+                      conversation: (shown, top) => openTop(shown, top, cx),
+                      home: showProjectHome,
+                      issue: showPanelIssue,
+                    }),
+                  )
                   .child(issueLine!),
           ),
         ),

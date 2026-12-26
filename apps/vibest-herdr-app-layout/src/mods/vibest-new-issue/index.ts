@@ -18,8 +18,8 @@ interface NewIssueProps {
 const given = (): NewIssueProps => props() ?? {}
 
 export default class NewIssue extends View {
-  title = InputState.new({ placeholder: "Title" })
-  creating = false
+  title: InputState
+  creating: boolean
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -27,10 +27,15 @@ export default class NewIssue extends View {
     this.title = InputState.new({ placeholder: "Title" })
     this.creating = false
     this.title.on("submit", () => this.create())
+    this.title.on("change", (_, changed) => changed.notify())
     this.title.focus()
   }
 
   close(): void {
+    this.title.release()
+  }
+
+  dismiss(): void {
     const { overlay } = given()
 
     if (overlay) closeOverlay(overlay)
@@ -50,7 +55,7 @@ export default class NewIssue extends View {
       if (!issue) notify({ title: "Couldn't create the issue", level: "error" })
       else {
         setShared(SIGNAL.panelIssue, issue.issueId)
-        this.close()
+        this.dismiss()
       }
 
       task.notify()
@@ -72,8 +77,12 @@ export default class NewIssue extends View {
         h_flex()
           .justify_end()
           .gap(INLINE_GAP)
-          .child(actionPill(t, "issue-cancel", "Cancel", "Cancel", false, false, () => this.close()))
-          .child(actionPill(t, "issue-create", "Create", "Create", true, false, () => this.create())),
+          .child(actionPill(t, "issue-cancel", "Cancel", "Cancel", false, false, () => this.dismiss()))
+          .child(
+            actionPill(t, "issue-create", "Create", "Create", true, this.title.value().trim() === "", () =>
+              this.create(),
+            ),
+          ),
       )
   }
 }

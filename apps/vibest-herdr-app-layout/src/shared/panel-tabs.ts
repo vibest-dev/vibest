@@ -77,6 +77,8 @@ export const showPanelFile = (file: PanelFile, keep = false): void => showItem(f
 export const showPanelIssue = (issueId: string, key?: string): void => {
   setShared(SIGNAL.panelIssue, issueId)
   showItem("issues", false, key)
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
 export const takePanelIssue = (): string | null => {

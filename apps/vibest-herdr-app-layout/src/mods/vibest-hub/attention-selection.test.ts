@@ -42,18 +42,19 @@ it("keeps an open form answerable when its session stops, without offering a new
   expect(answerFor(group, { ...item, sessionId: null }, false).canAnswer).toBe(false)
 })
 
-it("shows the issue in its project on the item's machine, whether or not its asker runs", () => {
-  const group: ProjectGroup = { key: "p", label: "Project", members: [], sessions: [], tops: [] }
+it.each([
+  ["a running conversation", "terminal", "conversation ses_1"],
+  ["none", null, "home env_mini"],
+])("shows the issue beside what the project has on the item's machine: %s", (_, address, place) => {
+  const top = sessionOf({ environmentId: "env_mini", projectId: "prj_1", sessionId: "ses_1", address })
+  const group: ProjectGroup = { key: "p", label: "Project", members: [], sessions: [top], tops: [top] }
   const shown: string[] = []
 
-  showAttentionIssue(
-    group,
-    { ...item, environmentId: "env_mini", issueId: "iss_1" },
-    {
-      home: ({ key }, environmentId) => shown.push(`home ${key} ${environmentId}`),
-      issue: (issueId, memberKey) => shown.push(`issue ${issueId} ${memberKey}`),
-    },
-  )
+  showAttentionIssue(group, { ...item, environmentId: "env_mini", issueId: "iss_1" }, null, {
+    conversation: (_, { session }) => shown.push(`conversation ${session.sessionId}`),
+    home: (_, environmentId) => shown.push(`home ${environmentId}`),
+    issue: (issueId, memberKey) => shown.push(`issue ${issueId} ${memberKey}`),
+  })
 
-  expect(shown).toEqual(["home p env_mini", "issue iss_1 env_mini:prj_1"])
+  expect(shown).toEqual([place, "issue iss_1 env_mini:prj_1"])
 })
