@@ -109,12 +109,13 @@ question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. Its button and Escape stop the agent; what you wrote and it has not taken yet goes back into the field
-first. A message the agent has not taken yet stands over the field: it is sent now, or taken back into the field with
-its files, as is one that was not delivered. One sent now waits for the next step of the turn, so for the end of a long
-answer; Grok Build stops its answer for it. A menu in the field changes the model and the effort, and says when the
-harness keeps that for later sessions. The ring under it says how full the context is, from the first message on. What a
-harness does not say or cannot change is not there for it. Words that were not sent are there again after a restart, on
-the start page too, with the harness, the role and the model chosen there; files are not.
+first. A message of yours that the agent has not taken yet stands over the field: it is sent now, or taken back into the
+field with its files, as is one that was not delivered. At most three stand there; the others and what agents and Vibest
+sent are one quiet line, "18 messages waiting", which opens to them. One sent now waits for the next step of the turn,
+so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the model and the
+effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is, from
+the first message on. What a harness does not say or cannot change is not there for it. Words that were not sent are
+there again after a restart, on the start page too, with the harness, the role and the model chosen there; files are not.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.

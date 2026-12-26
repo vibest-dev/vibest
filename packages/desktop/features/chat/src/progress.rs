@@ -102,8 +102,8 @@ pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
     })
 }
 
-/// One half of the line. The field keeps the keyboard when it is pressed.
-fn part(key: String, glyph: &'static Icon, p: &Palette) -> El {
+/// A quiet part of a line over the field, which keeps the keyboard when it is pressed.
+pub fn part(key: String, glyph: &'static Icon, p: &Palette) -> El {
     row()
         .key(key)
         .h(ROW_HEIGHT)

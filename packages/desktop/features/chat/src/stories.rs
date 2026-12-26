@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cx, El, Image, ImageCache, col, el};
+use rune::{Cx, El, Image, ImageCache, col, el, text};
 use rune_kit::KitCx as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use vibest_api::types::SessionMessagePart;
+use vibest_api::types::{SessionInboxItem, SessionMessagePart};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -18,10 +18,12 @@ use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::EDGE;
+use vibest_ui::style::{CARD_INSET_X, EDGE, INLINE_GAP, META};
+use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
 use crate::request::put;
+use crate::waiting;
 
 const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
 /// Sessions of the fixture that the stories are played with.
@@ -371,6 +373,48 @@ fn drawing(at: usize) -> Option<Image> {
     image.wait().is_ok().then_some(image)
 }
 
+/// What waits for the agent, and how many of it are the person's: nothing, one, three, and twenty, which are open below.
+fn waits(app: &mut App) {
+    const EACH: [(i64, i64, bool); 5] = [
+        (0, 0, false),
+        (1, 1, false),
+        (3, 1, false),
+        (20, 4, false),
+        (20, 4, true),
+    ];
+    show(app, |_, cx, _| {
+        let (k, size) = (cx.kit(), cx.window_size());
+        let p = k.ext::<Palette>();
+        let each = EACH.into_iter().enumerate().map(|(at, (many, own, is_open))| {
+            let waiting = (0..many).map(|id| {
+                let (sender, words) = match (id < own, id % 3) {
+                    (true, _) => (person(), "Then open a pull request."),
+                    (_, 0) => (
+                        json!({ "type": "vibest" }),
+                        "ses_000000000016FixtureFixture (Look for other waits) (pi) has finished",
+                    ),
+                    (_, 1) => (
+                        agent(WORKS, "Look for other waits"),
+                        "There are two more, both in the checkout.",
+                    ),
+                    _ => (
+                        agent(DONE, "Check the retry on Linux and on Windows"),
+                        "It passes on both now.",
+                    ),
+                };
+                json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] }, "delivery": "queue",
+                    "sender": sender, "time": { "created": ago(60) } })
+            });
+            let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
+            let head = text(format!("{many} waiting")).font(META).color(p.dim);
+            let drawn = waiting::list(&at.to_string(), &waiting, is_open, &k, &p);
+            col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
+        });
+        let all = col().gap(CARD_INSET_X).children(each);
+        el().size(size.0, size.1).child(all.padding(CARD_INSET_X))
+    });
+}
+
 /// Turns that are folded, with one, three and twenty pictures in their steps.
 fn pictures(app: &mut App) {
     let turns = [(1, 1), (2, 3), (3, 20)];
@@ -581,6 +625,7 @@ pub const STORIES: &[Story] = &[
             el().size(size.0, size.1).child(view(app, cx, &pane(), size))
         });
     }),
+    ("chat-waits", waits),
     ("chat-writes", writes),
     ("chat-path", path),
     ("chat-long", long),

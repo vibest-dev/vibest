@@ -104,10 +104,10 @@
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
     "any(.elements[]; .text == \"Then open a pull request.\")",
     "any(.elements[]; .text == \"On Windows too.\" and .role != \"textbox\")",
-    "[.elements[] | select(.text == \"Waiting\")] | length == 1",
     "[.elements[] | select(.text == \"Waiting for the next step\")] | length == 1",
     "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Stop\")",
-    "any(.elements[]; .text == \"Check the retry · Waiting\")"
+    "any(.elements[]; .text == \"1 message waiting\")",
+    "all(.elements[]; .text != \"Waiting\" and .key != \"chat-message-11\")"
   ],
   "after": {
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": [

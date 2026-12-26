@@ -113,7 +113,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll);
 }
 
-fn page_of<'a>(app: &'a mut App, pane: &str) -> &'a mut Page {
+pub fn page_of<'a>(app: &'a mut App, pane: &str) -> &'a mut Page {
     app[&CHATS].pages.entry(pane.into()).or_default()
 }
 
