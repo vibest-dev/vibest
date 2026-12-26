@@ -13,8 +13,8 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionChat } from "@vibest/core/session/chat"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { SessionMessages } from "@vibest/core/session/messages"
 import { SessionRequests } from "@vibest/core/session/requests"
+import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -112,7 +112,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
     const requests = yield* SessionRequests.Service
-    const messages = yield* SessionMessages.Service
+    const sends = yield* Sends.Service
     const chat = yield* SessionChat.Service
 
     const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
@@ -594,7 +594,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
         personSession("experimental.session.takeBack", id, PERSONS_MESSAGES).pipe(
-          Effect.flatMap((resolved) => messages.takeBack(resolved, messageId)),
+          Effect.flatMap((resolved) => sends.takeBack(resolved, messageId)),
         ),
       )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
