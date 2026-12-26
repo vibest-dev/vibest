@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react"
 
-const HALF_A_MINUTE = 30_000
-
-export const useNow = (every = HALF_A_MINUTE, runs = true): number => {
+export const useNow = (every = 30_000, runs = true): number => {
   const [now, setNow] = useState(Date.now)
 
   useEffect(() => {

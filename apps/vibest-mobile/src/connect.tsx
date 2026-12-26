@@ -8,7 +8,7 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Coded, Field, Ghost, Muted, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Muted, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
@@ -74,16 +74,18 @@ export function Connect({
           <Button onPress={() => connect(link)} testID="connect-go">
             Connect
           </Button>
-          <Ghost onPress={() => setAnswered(link)}>Not now</Ghost>
+          <Button kind="plain" onPress={() => setAnswered(link)}>
+            Not now
+          </Button>
         </View>
       </Screen>
     )
 
   const action =
     pasted.trim() === "" ? (
-      <Ghost disabled={busy} onPress={() => void save(DEMO)}>
+      <Button disabled={busy} kind="plain" onPress={() => void save(DEMO)}>
         Try the demo
-      </Ghost>
+      </Button>
     ) : (
       <Button busy={busy} disabled={busy} onPress={() => connect(pasted)} testID="connect-go">
         Connect

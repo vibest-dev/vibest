@@ -9,6 +9,7 @@ import { ProjectGroup } from "@vibest/protocol/groups/project"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { SessionGroup } from "@vibest/protocol/groups/session"
 import { UsageGroup } from "@vibest/protocol/groups/usage"
+import { VcsGroup } from "@vibest/protocol/groups/vcs"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
@@ -21,6 +22,7 @@ import type { AgentEntry, Delivery, HarnessModel, Session } from "@vibest/schema
 import { Ref } from "@vibest/schema/session-id"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
+import type { Vcs } from "@vibest/schema/vcs"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
@@ -40,6 +42,7 @@ export const WebApi = HttpApi.make("server")
   .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EnvironmentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(VcsGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventReaderGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .middleware(SchemaErrorMiddleware)
   .add(ServerGroup)
@@ -573,6 +576,20 @@ export const promiseApi = (
           Effect.flatMap((answer) =>
             "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
           ),
+          Effect.timeout(FILE_TIMEOUT),
+          on(target(environmentId)),
+        ),
+      ),
+    changes: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Vcs.FileDiff[] | null> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.vcs"]["vcs.diff"]({ query: { "location[session]": sessionId, mode: "branch" } }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          Effect.catchTags({
+            NotInRepository: () => Effect.succeed(null),
+            LocationNotFound: () => Effect.succeed(null),
+          }),
           Effect.timeout(FILE_TIMEOUT),
           on(target(environmentId)),
         ),

@@ -3,9 +3,11 @@ import { helpersOf, type OpenTodo, todoLines, type TodoLine } from "@vibest/app-
 import { bodyOf } from "@vibest/app-api/step"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
+import { useRouter } from "expo-router"
 
 import { type IconName, ICONS } from "../icon.tsx"
 import { HarnessIcon, harnessName, toneOf } from "../marks.tsx"
+import { changesHref } from "../routes.ts"
 import { Sheet } from "../sheet.tsx"
 import { ICON_ROW_INSET, ListRow, MARK_ROW_INSET, RowIcon, Section, useSome } from "../ui.tsx"
 import { useOpenAgent } from "./context.ts"
@@ -52,6 +54,7 @@ export function AboutSheet({
   onClose: () => void
 }) {
   const openAgent = useOpenAgent()
+  const router = useRouter()
   const { session, branch } = agent
   const sessions = useLive((state) => state.sessions)
   const near = sessions.filter((each) => each.session.environmentId === session.environmentId)
@@ -92,6 +95,14 @@ export function AboutSheet({
       <Section title="Where it works">
         <ListRow subtitle={session.directory} title="Folder" />
         {branch === "" ? null : <ListRow subtitle={firstBranch(branch)} title="Branch" />}
+        <ListRow
+          chevron
+          onPress={() => {
+            onClose()
+            router.push(changesHref(session.environmentId, session.sessionId))
+          }}
+          title="Changes"
+        />
       </Section>
       {parent.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Started by">

@@ -103,7 +103,7 @@ const lineLook = (kind: DiffLine["kind"], theme: Theme) => {
 
 const textOf = ({ kind, text }: DiffLine) => (kind === "gap" ? `⋯ ${text}` : text === "" ? " " : text)
 
-function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
+export function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
   const theme = useTheme()
   const digits = String(Math.max(...lines.map(({ number }) => number ?? 0))).length
 
@@ -236,6 +236,17 @@ export function PartBody({ partRef, version, title }: { partRef: string; version
   )
 }
 
+export function LineCounts({ added, removed }: { added: number; removed: number }) {
+  const theme = useTheme()
+
+  return (
+    <Txt kind="footnote" style={styles.numbers}>
+      <Text style={{ color: theme.added.text }}>+{added}</Text>{" "}
+      <Text style={{ color: theme.removed.text }}>−{removed}</Text>
+    </Txt>
+  )
+}
+
 function StepEnd({ step }: { step: Step }) {
   const theme = useTheme()
   const now = useNow(SECOND, step.state === "running")
@@ -243,12 +254,7 @@ function StepEnd({ step }: { step: Step }) {
 
   return (
     <>
-      {step.added + step.removed === 0 ? null : (
-        <Txt kind="footnote" style={styles.numbers}>
-          <Text style={{ color: theme.added.text }}>+{step.added}</Text>{" "}
-          <Text style={{ color: theme.removed.text }}>−{step.removed}</Text>
-        </Txt>
-      )}
+      {step.added + step.removed === 0 ? null : <LineCounts added={step.added} removed={step.removed} />}
       {step.state === "failed" ? (
         <Txt color={theme.destructive} kind="footnote" style={styles.numbers}>
           {failureOf(step)}

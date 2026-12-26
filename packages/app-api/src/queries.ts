@@ -21,6 +21,8 @@ export const issuesKey = (environmentId: string, projectId: string) => ["issues"
 
 export const chatKey = (environmentId: string, sessionId: string) => ["chat", environmentId, sessionId] as const
 
+export const changesKey = (environmentId: string, sessionId: string) => ["changes", environmentId, sessionId] as const
+
 export const requestsKey = (environmentId: string, sessionId: string) => ["requests", environmentId, sessionId] as const
 
 const withAttention = (list: readonly VibestAttention[], next: VibestAttention): readonly VibestAttention[] => {

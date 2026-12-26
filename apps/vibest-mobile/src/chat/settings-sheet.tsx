@@ -63,7 +63,6 @@ export function Choices({
             setAll(true)
           }}
           title={`Show all ${options.length} ${things}`}
-          tone="idle"
         />
       ) : null}
       {many && !folded && shown.length === 0 ? <ListRow title={`No ${things} found`} /> : null}

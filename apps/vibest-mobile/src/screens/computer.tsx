@@ -1,7 +1,6 @@
 import { useLive } from "@vibest/app-api/context"
 import { useGroups } from "@vibest/app-api/project-data"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect } from "react"
+import { useRouter } from "expo-router"
 import { Alert, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
@@ -23,15 +22,12 @@ const nextOf = (noProjects: boolean, noAgents: boolean) => {
 export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const theme = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
   const now = useNow()
   const groups = useGroups()
   const { demo, list, remove, lastAnswer } = useComputers()
   const environment = useLive((state) => state.environments.find((each) => each.environmentId === environmentId))
   const idle = useLive((state) => state.sessions.every(({ session }) => session.environmentId !== environmentId))
   const paired = list.find((each) => each.id === environmentId)
-
-  useEffect(() => navigation.setOptions({ title: "" }), [navigation])
 
   if (environment === undefined) {
     return (
