@@ -89,6 +89,7 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
 
       if (next !== undefined) yield* sends.update(S, next.id, "steer")
       const steered = yield* inbox.takeInbox(S, undefined, "turn")
+      yield* store.acceptClaim(S, steered?.rows.map(({ id }) => id) ?? [])
       yield* store.closeExecution(S, execution!, "completed")
 
       return [rows.map(({ text }) => unwrapped(text)), rows[0]?.command, steered?.rows.map(({ text }) => text)]
