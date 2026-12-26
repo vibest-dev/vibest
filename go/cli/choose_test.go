@@ -189,7 +189,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	if saved(t, env.Home, "defaultVibestRuntime") != "hc" {
 		t.Fatal("default runtime not saved")
 	}
-	want := "herdr-core is installed and running. Add " + env.BinDir + " to your PATH to run hc directly."
+	want := "Installing herdr-core…\nherdr-core is installed and running. Add " + env.BinDir + " to your PATH to run hc directly."
 	if strings.Join(ui.stdout, "\n") != want || len(ui.stderr) != 0 {
 		t.Fatalf("stdout %q, stderr %q", ui.stdout, ui.stderr)
 	}

@@ -266,6 +266,7 @@ func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	if !ui.AskConfirm(prompt, true) {
 		return "", errors.New(launchFailed(noRuntimeHelp))
 	}
+	ui.WriteStdout("Installing herdr-core…")
 	script, err := fetchInstallerScript(env.ReleasesURL + "/core/install.sh")
 	if err != nil {
 		return "", err
