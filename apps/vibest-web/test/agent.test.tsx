@@ -103,7 +103,7 @@ describe("Agent view", () => {
     expect(within(header).getByRole("button", { name: "Archive" })).toBeDefined()
     expect(screen.getByText("cleanly").tagName).toBe("STRONG")
     expect(screen.getByText("Reasoning")).toBeDefined()
-    expect(screen.getByText("src/live.ts", { selector: "[data-slot=chat-fold] *" })).toBeDefined()
+    expect(screen.getByText("src/live.ts", { selector: "[data-kind=step] *" })).toBeDefined()
     expect(screen.getByText("done")).toBeDefined()
     expect(document.querySelector("[data-kind=edit]")?.textContent).toBe("src/live.ts+3−1")
     expect(screen.getByText("Context compacted")).toBeDefined()
