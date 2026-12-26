@@ -1,0 +1,33 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": -80
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect[2]) | . > 300 and . < 340",
+    "[first(.elements[] | select(.key == \"chat-now-9\") | .rect), first(.elements[] | select(.key == \"chat-back-9\") | .rect), first(.elements[] | select(.text == \"Then open a pull request.\") | .rect)] as [$now, $back, $words] | $now[1] == $back[1] and $words[1] + $words[3] <= $now[1]"
+  ]
+}

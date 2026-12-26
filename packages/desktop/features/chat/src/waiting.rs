@@ -68,7 +68,9 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
             .delivery
             .is_some()
             .then(|| button("back", "Take back", Store::take_back));
-        return whole.child(line.child(fact(waits)).children(now).children(back));
+        // Both go below the words together.
+        let buttons = back.map(|back| row().gap(INLINE_GAP).children(now).child(back));
+        return whole.child(line.child(fact(waits)).children(buttons));
     };
     let end = match from {
         Some(from) => fact(from),
