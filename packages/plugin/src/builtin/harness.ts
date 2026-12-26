@@ -92,6 +92,7 @@ export interface TranscriptStretch {
 export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly version: (file: string, conversation: string) => Effect.Effect<string | number | undefined>
   readonly open: (file: string, conversation: string, at?: number) => Effect.Effect<TranscriptStretch>
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }

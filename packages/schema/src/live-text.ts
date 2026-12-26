@@ -33,14 +33,14 @@ export const liveText = (
   const next = () => void report().catch(() => undefined)
 
   const write = (now: ReadonlyArray<Part>) => {
-    if (now.length === 0 && parts.length === 0) return
+    if (now.length === parts.length && now.every((part, i) => part.text === parts[i]?.text)) return
     parts = now
     next()
   }
 
   return {
     write,
-    add: (type: Part["type"], index: number, text: string) => {
+    add: (type: Part["type"], index: number, text = "") => {
       const last = parts.at(-1)
       const same = block === `${type}:${index}`
       block = `${type}:${index}`

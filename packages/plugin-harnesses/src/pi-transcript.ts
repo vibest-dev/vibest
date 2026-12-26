@@ -4,7 +4,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce } from "./transcript-file.ts"
+import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -213,5 +213,6 @@ export const piReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
       Effect.orElseSucceed(() => undefined),
     )
   },
+  version: sizeOf(fs),
   open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: piTranscript(lines, shown) }))),
 })

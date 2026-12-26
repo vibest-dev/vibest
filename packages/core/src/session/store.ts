@@ -49,7 +49,7 @@ import { Projectors } from "../reactor.ts"
 import { ofRemote, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
-import { carrierSql } from "./sql-carrier.ts"
+import { carrierSql, type RootHandoff } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
@@ -73,12 +73,6 @@ export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
 
 export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
-
-export type RootHandoff = {
-  readonly text: string
-  readonly resume: string | undefined
-  readonly atLaunch: boolean
-}
 
 type FirstSent = Pick<Parameters<typeof queueInbox>[2], "sender" | "request">
 
@@ -499,14 +493,8 @@ export const make = Effect.gen(function* () {
                 request: `${HANDOFF_REQUEST}${at}`,
               }
 
-              const firstInput =
-                handoff === undefined
-                  ? resume === undefined
-                    ? start.firstInput
-                    : undefined
-                  : handoff.atLaunch
-                    ? handoff.text
-                    : undefined
+              const atLaunch = handoff === undefined ? resume === undefined : handoff.atLaunch
+              const firstInput = atLaunch ? (handoff?.text ?? start.firstInput) : undefined
 
               const processStart = {
                 harness,

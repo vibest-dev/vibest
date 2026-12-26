@@ -44,6 +44,12 @@ export const readOnce = <A extends object>(read: (text: string) => A) => {
   }
 }
 
+export const sizeOf = (fs: FileSystem.FileSystem) => (file: string) =>
+  fs.stat(file).pipe(
+    Effect.map(({ size }) => Number(size)),
+    Effect.orElseSucceed(() => undefined),
+  )
+
 export type Decode = (lines: ReadonlyArray<T.Line>, shown?: string) => ReadonlyArray<T.Read>
 
 interface Lines {
@@ -116,10 +122,7 @@ export const openLines =
         later: Effect.flatMap(later(read, nextRead(read.to - opened)), (more) => stretchFrom(opened, more)),
       }))
 
-    const end = fs.stat(file).pipe(
-      Effect.map(({ size }) => Number(size)),
-      Effect.orElseSucceed(() => 0),
-    )
+    const end = Effect.map(sizeOf(fs)(file), (size = 0) => size)
 
     return Effect.flatMap(at === undefined ? end : Effect.succeed(at), (opened) =>
       stretchFrom(opened, { from: opened, to: opened, ended: at === undefined, lines: [] }),

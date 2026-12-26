@@ -41,10 +41,10 @@ export const paced = (frames: ReadonlyArray<string>) =>
     },
   })
 
-export const slowReply = (...pieces: ReadonlyArray<string>) =>
+export const slowReply = (...deltas: ReadonlyArray<{ reasoning_content: string } | { content: string }>) =>
   paced([
-    ...pieces.map((content) =>
-      chunk({ choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] }),
+    ...deltas.map((delta) =>
+      chunk({ choices: [{ index: 0, delta: { role: "assistant", ...delta }, finish_reason: null }] }),
     ),
     done("stop"),
   ])

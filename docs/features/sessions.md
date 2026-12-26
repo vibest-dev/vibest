@@ -478,6 +478,10 @@ came since, because a tool's result lands in the message that called it and a tu
 a page of new messages, or a last turn no longer on the active branch (a Claude rewind), answers the latest page with
 `replaced: true`, and the view starts over from it. A partial last line is left out until it ends. A new harness session id
 (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`.
+When nothing was written since that page and no turn began or ended, `after` answers no messages and no turns, the same
+`cursor.after` and what waits now, and does not read the record. A step that starts or ends brings the last turn again.
+`cursor.after` carries what tells this: how far the session's own events were, and the size of the file (Claude, Pi, agy),
+the number of the session's last event (OpenCode) or the id of the newest root (Grok).
 A part's `size` says how much `part=<ref>` answers for it; at 0 there is nothing to read, and `part` answers
 `TranscriptPartNotFound`. Each accepted hook report (a prompt, a tool call, a turn end) emits
 `session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
@@ -548,12 +552,13 @@ reported blocked by its terminal runtime", without what is asked.
 
 ## S97. Text while it is written
 
-`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent is writing
-and the transcript does not have yet. The first item comes at once, so a client that opens the session midway gets what
-is there. Each item holds all of it and takes the place of the last one, about five times a second. An item without parts
-says that the transcript has the text now: the client reads on and drops what it showed. A harness may write its record a
-moment after it says it is done, so vibestd reads the transcript first and sends that item once the text is there, after
-two seconds at the latest. A turn that ends in any other way, such as a closed terminal, empties it too.
+`experimental.session.live` (the user only) follows one session: a stream of the text its agent is writing and the
+transcript does not have yet. A `reasoning` part says that the agent thinks: its `text` is empty, and thinking on sends no
+new item. The first item comes at once, so a client that opens the session midway gets what is there. Each item holds all
+of it and takes the place of the last one, about five times a second. An item without parts says that the transcript has
+the text now: the client reads on and drops what it showed. A harness may write its record a moment after it says it is
+done, so vibestd reads the transcript first and sends that item once the text is there, after two seconds at the latest. A
+turn that ends in any other way, such as a closed terminal, empties it too.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
 only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds

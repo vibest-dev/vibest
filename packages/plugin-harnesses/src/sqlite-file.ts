@@ -19,6 +19,17 @@ export interface Store {
   readonly read: (conversation: string, from: number, to: number) => Stored<ReadonlyArray<T.Read> | undefined>
 }
 
+export const versionIn =
+  (
+    sqlite: Interface,
+    version: (conversation: string) => Stored<string | number | undefined>,
+  ): Harness.TranscriptReader["version"] =>
+  (file, conversation) =>
+    version(conversation).pipe(
+      Effect.provide(sqlite(file)),
+      Effect.catchCause(() => Effect.succeed(undefined)),
+    )
+
 export const END = Number.MAX_SAFE_INTEGER
 
 const unreadable = (harness: string, conversation: string): Harness.TranscriptStretch => {

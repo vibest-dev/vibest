@@ -1,11 +1,13 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidCursor } from "@vibest/schema/page"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import type { InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FileSystem, Layer } from "effect"
 import { Base64 } from "effect/encoding"
 
+import { Bus } from "../bus.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
@@ -31,7 +33,7 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
 
-const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
+const REF = /^(.+):(\d+)(?:[.@][^:]*)?$/
 
 const parseRef = (ref: string) => {
   const match = REF.exec(ref)
@@ -105,6 +107,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
+    const bus = yield* Bus.Service
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
@@ -136,7 +139,8 @@ export const layer = Layer.effect(
       const path = configured ?? (yield* written(at))
 
       if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
-      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const processes = yield* bus.storedOf(sessionId, [ProcessEvent.Started, ProcessEvent.Updated])
+      const since = processes.find(({ data }) => data.harnessSessionId === key)?.created ?? 0
       const turns = yield* sessionStore.executionsSince(sessionId, since)
 
       const missing = turns.some(({ endedAt }) => endedAt !== null)
@@ -162,6 +166,17 @@ export const layer = Layer.effect(
           )
 
     type File = NonNullable<Effect.Success<ReturnType<typeof source>>["file"]>
+
+    const versionOf = Effect.fnUntraced(function* (
+      sessionId: string,
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+    ) {
+      const told = yield* bus.sequenceOf(sessionId)
+      const written = yield* reader.version(file.path, file.key)
+
+      return written === undefined ? undefined : `${told}.${written}`
+    })
 
     const readIn = (file: File, { messages }: PluginHarness.TranscriptStretch): Messages =>
       messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) }))
@@ -261,22 +276,35 @@ export const layer = Layer.effect(
 
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
         const { harness, session, reader, file, missing } = yield* source(sessionId)
-
-        if (reader === undefined || missing) {
-          const undelivered = yield* inboxStore.undeliveredTo(sessionId)
-          const waiting = undelivered.filter(({ status }) => status !== "delivered")
-
-          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
-
-          return {
-            ...unsupported(harness, why, query.after !== undefined),
-            waiting: waitingIn(yield* shownTo(session, waiting), []),
-          }
-        }
-
         const { limit } = query
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
         const older = from !== undefined && query.before !== undefined
+
+        const version =
+          older || file === undefined || reader === undefined ? undefined : yield* versionOf(sessionId, file, reader)
+
+        const undelivered = older ? [] : yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId))
+
+        const queued = waitingIn(
+          undelivered.filter(({ status }) => status !== "delivered"),
+          [],
+        )
+
+        if (reader === undefined || missing) {
+          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
+
+          return { ...unsupported(harness, why, query.after !== undefined), waiting: queued }
+        }
+
+        if (from !== undefined && version !== undefined && query.after?.endsWith(`@${version}`))
+          return {
+            messages: [],
+            turns: [],
+            waiting: queued,
+            cursor: { before: null, after: query.after },
+            replaced: false,
+          }
+
         const nothing = { executions: [], placed: [], start: 0, end: 0, replaced: true }
 
         const read = (range: Parameters<typeof pageIn>[3]) =>
@@ -288,16 +316,17 @@ export const layer = Layer.effect(
 
         const { messages, shown, turns } = yield* pageOf(sessionId, session, page)
         const newest = older ? yield* read({ limit: 1 }) : page
+        const after = lastTurnStart(newest.placed)?.id ?? null
+        const waiting = waitingIn(undelivered, messages)
+        const isTold = version !== undefined && waiting.length === queued.length
 
         return {
           messages: shown,
           turns,
-          ...(!older && {
-            waiting: waitingIn(yield* shownTo(session, yield* inboxStore.undeliveredTo(sessionId)), messages),
-          }),
+          ...(!older && { waiting }),
           cursor: {
             before: (page.start > 0 && page.placed[page.start]?.id) || null,
-            after: lastTurnStart(newest.placed)?.id ?? null,
+            after: after !== null && isTold ? `${after}@${version}` : after,
           },
           replaced: page.replaced && cursor !== undefined && !older,
         }
@@ -354,5 +383,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Harness.node, Attachments.node, PlatformNode.fileSystem],
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    InboxStore.node,
+    Harnesses.node,
+    Harness.node,
+    Attachments.node,
+    PlatformNode.fileSystem,
+  ],
 })

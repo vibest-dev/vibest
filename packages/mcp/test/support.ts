@@ -40,6 +40,7 @@ const noopBusLayer = Layer.succeed(
     afterCommit: () => Effect.undefined,
     logPage: () => Effect.die("unused"),
     storedOf: () => Effect.die("unused"),
+    sequenceOf: () => Effect.die("unused"),
     project: () => Effect.undefined,
     rebuild: Effect.void,
   }),
