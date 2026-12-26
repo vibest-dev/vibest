@@ -1,6 +1,7 @@
 import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { AgentStatus } from "@vibest/schema/session"
+import { Text } from "@vibest/schema/text"
 
 import type { AgentRow, ProjectGroup, ProjectMember } from "./project-groups.ts"
 import { projectStatus } from "./project-status.ts"
@@ -12,6 +13,7 @@ import {
   sameSession,
   sessionKey,
   shownStatus,
+  starterOf,
   type VibestSession,
   type VibestState,
 } from "./vibest-model.ts"
@@ -64,18 +66,19 @@ export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
 export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
 
-  const cards = rows.map(({ session }): AgentCard => ({
-    session,
-    startedBy:
-      session.parent === null
-        ? null
-        : (names.get(sessionKey({ environmentId: session.session.environmentId, sessionId: session.parent })) ?? null),
-    role:
-      session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
-        ? null
-        : session.session.agent,
-    issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
-  }))
+  const cards = rows.map(({ session }): AgentCard => {
+    const starter = starterOf(session)
+
+    return {
+      session,
+      startedBy: starter ? (names.get(sessionKey(starter)) ?? null) : null,
+      role:
+        session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
+          ? null
+          : session.session.agent,
+      issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+    }
+  })
 
   const active = cards.filter((card) => isBusy(shownStatus(card.session)))
   const finished = cards.filter((card) => !active.includes(card))
@@ -114,11 +117,11 @@ export const waitingAgents = (state: VibestState, attention: readonly VibestAtte
   }
 
   return state.sessions.filter((agent) => {
-    const { session, parent } = agent
+    const { session } = agent
 
     if (listed.has(sessionKey(session)) || isDisconnected(state, session.environmentId)) return false
 
-    if ((parent !== null || session.remoteParent) && !isAsking(agent)) return false
+    if ((session.parentSessionId !== null || session.remoteParent) && !isAsking(agent)) return false
 
     if (session.needs === undefined) return waitsForYou(shownStatus(agent))
 
@@ -144,9 +147,15 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
+export const failureLine = (agent: VibestSession): string | null => {
+  const summary = failureOf(agent.session)
+
+  return shownStatus(agent) === "error" && summary ? Text.firstLine(summary.trim()) : null
+}
+
 const stuckItem = (card: AgentCard): FocusItem => {
   const { title } = card.session.session
-  const reason = shownStatus(card.session) === "error" ? failureOf(card.session.session) : null
+  const reason = failureLine(card.session)
 
   if (reason === null) return agentItem(card, `${title} is waiting for you`)
 

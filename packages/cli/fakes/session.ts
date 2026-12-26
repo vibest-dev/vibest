@@ -32,6 +32,7 @@ import { Runtimes, make as makeRuntimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
+import { HarnessStates } from "@vibest/core/session/harness-state"
 import { Infos } from "@vibest/core/session/infos"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
@@ -543,6 +544,7 @@ const heldServices = Effect.gen(function* () {
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),
     Git.node.replace(Layer.succeed(Git.Service, yield* Git.Service)),
     Harness.node.replace(Layer.succeed(Harness.Service, yield* Harness.Service)),
+    HarnessStates.node.replace(Layer.succeed(HarnessStates.Service, yield* HarnessStates.Service)),
     Harnesses.node.replace(Layer.succeed(Harnesses.Service, yield* Harnesses.Service)),
     Inbox.node.replace(Layer.succeed(Inbox.Service, yield* Inbox.Service)),
     Processes.node.replace(Layer.succeed(Processes.Service, yield* Processes.Service)),

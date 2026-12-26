@@ -18,6 +18,7 @@ import { Runtimes } from "../runtime/registry.ts"
 import { WorkflowStore } from "../workflow/store.ts"
 import { gitState } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
+import { HarnessStates } from "./harness-state.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./store.ts"
 
@@ -75,6 +76,7 @@ export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const harnesses = yield* Harnesses.Service
   const sessionLive = yield* SessionLive.Service
+  const harnessStates = yield* HarnessStates.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const issueStore = yield* IssueStore.Service
@@ -162,6 +164,7 @@ export const make = Effect.gen(function* () {
           sessionStore.sessionDirectory(row.id).pipe(
             Effect.map((stored): SessionSchema.Info => {
               const directory = stored ?? ""
+              const inUse = harnessStates.of(row.id).model
 
               return {
                 sessionId: row.id,
@@ -172,8 +175,9 @@ export const make = Effect.gen(function* () {
                 title: row.title,
                 agent: row.agent,
                 harness: row.choice.harness,
-                provider: row.choice.provider,
-                model: row.choice.model,
+                provider: inUse === undefined ? row.choice.provider : inUse.providerId,
+                model: inUse?.id ?? row.choice.model,
+                variant: inUse?.variant ?? null,
                 runtime: row.choice.runtime,
                 ...(row.process?.routing && { routing: row.process.routing }),
                 directory,
@@ -263,6 +267,7 @@ export const node = LayerNode.make({
     Bus.node,
     Harnesses.node,
     SessionLive.node,
+    HarnessStates.node,
     SessionStore.node,
     InboxStore.node,
     IssueStore.node,

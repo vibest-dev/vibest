@@ -1,6 +1,6 @@
-import type { Chat } from "@vibest/schema/chat"
 import type { Form } from "@vibest/schema/form"
 import type { Permission } from "@vibest/schema/permission"
+import type { SwitchModel } from "@vibest/schema/session"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
@@ -166,7 +166,7 @@ export interface HarnessDefinition {
   readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
-  readonly changes?: Chat.Changes
+  readonly switchModel?: SwitchModel
 }
 
 export interface HarnessEditor {

@@ -27,6 +27,19 @@ export const SwitchInput = Schema.Struct({
 
 export type SwitchInput = typeof SwitchInput.Type
 
+export const Switch = Schema.Struct({
+  switchId: Schema.String,
+  model: Schema.NullOr(Schema.Struct({ providerId: Schema.NullOr(Schema.String), id: Schema.String })).annotate({
+    description: "Null when the model in use stays",
+  }),
+  variant: Schema.NullOr(Schema.String).annotate({ description: "The effort; null leaves it to the harness" }),
+}).annotate({
+  identifier: "InboxSwitchModel",
+  description: "The person's choice of model and effort: make it, then tell hook.state that it is switched",
+})
+
+export type Switch = typeof Switch.Type
+
 export const ContextUsage = Schema.Struct({
   window: Schema.Struct({
     measured: Schema.Int.annotate({ description: "The tokens in the context after the last answer" }),
