@@ -229,6 +229,7 @@ impl Chat {
     pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {
         self.count += 1;
         let again = self.again.take().filter(|(was, _)| *was == letter);
+        let is_again = again.is_some();
         let request = again.map_or_else(|| new_request(now), |(_, request)| request);
         self.sent.push(Sent {
             id: -self.count,
@@ -237,22 +238,27 @@ impl Chat {
             letter,
             at: now,
             is_said: rests,
+            is_again,
             way: Way::Sending,
         });
         self.arrange();
         (-self.count, request)
     }
 
-    /// vibestd took the message with this number, or says why not.
-    pub fn sent(&mut self, id: i64, answer: Result<(), String>) {
-        if let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) {
-            sent.way = match answer {
-                Err(why) if sent.number.is_none() => Way::Failed(why),
-                // Where only the answer got lost, vibestd has it.
-                _ => Way::There,
-            };
-        }
+    /// vibestd took the message with this number, or says why not. True when no event may tell of it: vibestd can have it
+    /// from the first time it was sent.
+    pub fn sent(&mut self, id: i64, answer: Result<(), String>) -> bool {
+        let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) else {
+            return false;
+        };
+        sent.way = match answer {
+            Err(why) if sent.number.is_none() => Way::Failed(why),
+            // Where only the answer got lost, vibestd has it.
+            _ => Way::There,
+        };
+        let is_untold = sent.is_again && sent.number.is_none();
         self.arrange();
+        is_untold
     }
 
     /// vibestd has the message of this request, under this number. False when it was not sent from here.
@@ -632,11 +638,12 @@ mod tests {
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["sent:1"], vec![]), "vibestd has it");
 
         let (id, request) = chat.send(letter("Next"), 10, true);
-        chat.sent(id, Err("The connection was lost".into()));
+        assert!(!chat.sent(id, Err("The connection was lost".into())));
         chat.take_back(id);
         let (id, again) = chat.send(letter("Next"), 11, true);
         assert_eq!(again, request);
-        chat.sent(id, Err("The connection was lost".into()));
+        let is_untold = chat.sent(id, Err("The connection was lost".into()));
+        assert!(is_untold, "vibestd may have it from before");
         chat.take_back(id);
         let (_, other) = chat.send(letter("Next, please"), 12, true);
         assert_ne!(other, request, "these are other words");

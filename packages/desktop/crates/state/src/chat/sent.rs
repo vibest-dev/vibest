@@ -24,6 +24,8 @@ pub(super) struct Sent {
     pub(super) at: i64,
     /// The agent rested: it shows in the conversation, for nothing is before it.
     pub(super) is_said: bool,
+    /// It goes with the request of one whose answer got lost.
+    pub(super) is_again: bool,
     pub(super) way: Way,
 }
 
