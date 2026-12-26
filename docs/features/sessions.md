@@ -481,7 +481,8 @@ belongs to the turn it was read in; a command the person ran (`!git status`) bel
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. A command stands there as it was sent (`/again`), also where
+the harness writes the command's text in its place. The text part stays what the terminal shows.
 The files the person sent with a message are its `files` (S95). A steer that
 began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the

@@ -3752,6 +3752,7 @@ func (v HookReadyInput) MarshalJSON() ([]byte, error) {
 type HookStateVariantsItem struct {
 	ProviderId string   `json:"providerId"`
 	Id         string   `json:"id"`
+	Name       string   `json:"name"`
 	Variants   []string `json:"variants"`
 }
 

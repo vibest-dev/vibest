@@ -415,6 +415,23 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a command of the person is delivered in the message with its text, beside what was sent meanwhile", () =>
+    Effect.gen(function* () {
+      const { list, send, deliver } = yield* start
+      const command = yield* send("/again")
+      const steer = yield* send("/usr/bin/env is missing")
+      yield* deliver([command.id, steer.id])
+
+      say("user", 100_500, text("Take one step"))
+      say("user", 101_000, text("/usr/bin/env is missing"))
+
+      assert.deepStrictEqual(delivered(yield* list()), [
+        [[command.id, undefined, "/again"]],
+        [[steer.id, undefined, "/usr/bin/env is missing"]],
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
     Effect.gen(function* () {
       const { store, inbox, list, execution, deliver } = yield* start

@@ -156,7 +156,8 @@ run. Prompts and turn ends of grok's own subagents are not reported as the sessi
 ## H18. OpenCode (opencode)
 
 `opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `vibest harness upgrade opencode` updates it) and its models in
-`vibest harness models opencode`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
+`vibest harness models opencode`, read from `opencode models --standalone` as `<provider>/<model>`. Their names, as OpenCode's own terminal shows
+them, and their efforts come from its sessions: until one has run since vibestd started, a model is named by its id. vibest never reads or writes
 OpenCode's own config or credential files and never signs in.
 
 ## H19. An OpenCode session runs on vibest's plugin

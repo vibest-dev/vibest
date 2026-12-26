@@ -385,6 +385,24 @@ describe("transcript decoders", () => {
     ])
   })
 
+  it("Pi: a skill the person asked for shows as it was typed, without the skill's text", () => {
+    const skill =
+      '<skill name="note" location="/home/u/.pi/agent/skills/note/SKILL.md">\nReferences are relative to /home/u.\n\nWrite one line.\n</skill>'
+
+    const typed = [skill, `${skill}\n\nfor me`].map((content, n) => ({
+      ref: `k:${n}`,
+      text: JSON.stringify({ type: "message", id: `r${n}`, message: { role: "user", content } }),
+    }))
+
+    assert.deepStrictEqual(
+      typed.flatMap((line) => conversation(piMessages([line]))),
+      [
+        ["user", ["text:/skill:note"]],
+        ["user", ["text:/skill:note for me"]],
+      ],
+    )
+  })
+
   it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {
     const record = (i: number, value: Schema.Json) => ({ ref: `k:${i}`, text: JSON.stringify(value) })
     const ack = { sessionId: "ses_1", environmentId: null }

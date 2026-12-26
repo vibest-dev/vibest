@@ -47277,6 +47277,9 @@
                 "id": {
                   "type": "string"
                 },
+                "name": {
+                  "type": "string"
+                },
                 "variants": {
                   "type": "array",
                   "items": {
@@ -47287,13 +47290,14 @@
               "required": [
                 "providerId",
                 "id",
+                "name",
                 "variants"
               ],
               "additionalProperties": false
             },
             "allOf": [
               {
-                "description": "The efforts of each model, from a harness whose list of models leaves them out"
+                "description": "The name and the efforts of each model, from a harness whose list of models leaves them out"
               }
             ]
           },

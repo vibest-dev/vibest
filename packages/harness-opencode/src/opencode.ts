@@ -17,6 +17,7 @@ export interface ModelRef {
 }
 
 export interface ModelInfo extends ModelRef {
+  readonly name: string
   readonly variants: ReadonlyArray<{ readonly id: string }>
   readonly limit: { readonly context: number }
 }
