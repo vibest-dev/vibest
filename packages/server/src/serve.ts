@@ -110,17 +110,26 @@ export const run = (host: Host, replacements: Replacements) =>
     if (acquired === undefined || !acquired.held)
       return yield* Effect.log(`vibestd is already running on ${layout.socket}`)
 
-    const inUse = (yield* probe(layout.socket).pipe(Effect.repeat({ until: (up) => up, times: 2 })))
-      ? "answers Ping (an vibestd that takes no start lock, from an older vibest)"
-      : (yield* accepts(layout.socket))
-        ? "accepts connections but does not answer Ping"
-        : undefined
+    const socketPresent = yield* fs.lstat(layout.socket).pipe(
+      Effect.map(() => true),
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+      Effect.orElseSucceed(() => true),
+    )
+
+    const inUse = !socketPresent
+      ? undefined
+      : (yield* probe(layout.socket).pipe(Effect.repeat({ until: (up) => up, times: 2 })))
+        ? "answers Ping (an vibestd that takes no start lock, from an older vibest)"
+        : (yield* accepts(layout.socket))
+          ? "accepts connections but does not answer Ping"
+          : undefined
 
     if (inUse)
       return yield* new ServerSocketInUse({
         message: `something on ${layout.socket} ${inUse}; it was left running. ${stopByHand(layout.socket, undefined)}`,
       })
-    yield* fs.remove(layout.socket, { force: true })
+
+    if (socketPresent) yield* fs.remove(layout.socket, { force: true })
 
     const facts = yield* Identity.HostFacts.pipe(
       Effect.provide(LayerNode.compile(Identity.hostFactsNode, { replacements })),
