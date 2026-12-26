@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use rune::{El, TextStyle, Tx, col, row, rule, text};
+use rune::{El, Tx, col, row, rule, text};
 use rune_kit::headless::select_option_key;
 use rune_kit::{ControlSize, Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
 use vibest_client::settings::files::FILES;
@@ -15,18 +15,18 @@ use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, INPUT_HEIGHT, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, SPACING_0_5, SPACING_2,
+    SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{Group, OPEN};
 
-const TITLE: TextStyle = TEXT_SM;
-const ABOUT: TextStyle = TEXT_XS;
-const SECTION_GAP: f32 = 10.0;
-const ROW_GAP: f32 = 16.0;
-const ROW_PAD: f32 = 10.0;
-const ABOUT_GAP: f32 = 2.0;
-const RULE: f32 = 0.5;
+const SECTION_GAP: f32 = SPACING_2;
+const ROW_GAP: f32 = SPACING_4;
+const ROW_PAD: f32 = SPACING_2;
+const ABOUT_GAP: f32 = SPACING_0_5;
 const LIST_WIDTH: f32 = 200.0;
 /// With less room beside it, the control of a row stands under the words.
 const WORDS_WIDTH: f32 = 140.0;
@@ -180,28 +180,29 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     let card = col()
         .w_full()
         .px(CARD_INSET_X)
-        .radius(RADIUS_MD)
-        .border(1.0, p.border)
-        .fill(p.popover);
+        .radius(CARD_ROUNDED)
+        .border(BORDER_LINE, p.border)
+        .fill(p.card);
     let card = rows.into_iter().enumerate().fold(card, |card, (at, row)| {
         card.child(setting(app, row, k))
-            .children((at + 1 < count).then(|| rule(RULE, p.border)))
+            .children((at + 1 < count).then(|| rule(BORDER_LINE, p.border)))
     });
-    let title = text(title).font(SECTION).color(p.foreground);
+    let title = text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground);
+    let title = row().h(LIST_ROW_HEIGHT).center_y().child(title);
     col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 
 fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let about =
-        (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted_foreground).wrap());
+        (!item.about.is_empty()).then(|| text(item.about.as_str()).font(TEXT_XS).color(p.muted_foreground).wrap());
     let words = col()
         .grow(1.0)
         .flex_basis(WORDS_WIDTH)
         .shrink()
         .min_w(0.0)
         .gap(ABOUT_GAP)
-        .child(text(item.title.as_str()).font(TITLE).color(p.foreground).wrap())
+        .child(text(item.title.as_str()).font(TEXT_SM).color(p.foreground).wrap())
         .children(about);
     let reset = item.reset.clone().map(|back| {
         icon_button(&icons::REFRESH_CW, "Back to the usual", false)

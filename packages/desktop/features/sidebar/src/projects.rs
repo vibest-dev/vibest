@@ -25,19 +25,14 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{icon_button, machine_icon, status_word};
 use vibest_ui::split::{MovedProject, movable};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP, SIZE_DOT, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_1, SPACING_2, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
 
 use super::{SIDEBAR, line, name};
-
-const TILE: f32 = 22.0;
-/// The dot that marks a project by its colour, and its room.
-const DOT: f32 = 9.0;
-const DOT_ROOM: f32 = 14.0;
-const CARD_WIDTH: f32 = 280.0;
-const CARD_PAD: f32 = 6.0;
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
@@ -355,23 +350,23 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group, TILE))
+        .child(tile(app, group, SIZE_TILE))
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
     let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.dim).wrap();
     let body = col()
         .w_full()
-        .padding(CARD_PAD)
+        .padding(SPACING_2)
         .gap(INLINE_GAP)
         .child(title)
         .children(places)
-        .child(el().w_full().h(1.0).fill(p.border))
+        .child(el().w_full().h(BORDER_LINE).fill(p.border))
         .child(agents);
     HoverCard::new("project-card")
         .anchor_key(row_key(&group.key))
         .placement(Placement::Right)
-        .width(CARD_WIDTH)
+        .width(SIZE_POPOVER)
         .open(true)
         .child(body)
         .build_overlay(&k, over);
@@ -383,7 +378,7 @@ fn hex(color: &str) -> rune::Color {
 }
 
 fn dot(color: &str) -> El {
-    el().size(DOT, DOT).radius(DOT / 2.0).fill(hex(color))
+    el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0).fill(hex(color))
 }
 
 fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
@@ -402,9 +397,10 @@ fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
 /// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
 fn mark(app: &App, group: &ProjectGroup) -> El {
     match app[&FILES].settings().project_marks {
-        Marks::Letter => tile(app, group, TILE),
+        Marks::Letter => tile(app, group, SIZE_TILE),
+        // The dot stands in the place of the tile.
         Marks::Color => row()
-            .size(DOT_ROOM, DOT_ROOM)
+            .size(SIZE_TILE, SIZE_TILE)
             .center()
             .child(dot(color_of(&app[&STORE], group))),
     }
@@ -421,7 +417,8 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let on = store.group().is_some_and(|shown| shown.key == group.key);
     let shown = store.shown_projects();
     let is_shown = shown.is_some_and(|shown| shown.panes().iter().any(|(project, _)| *project == group.key));
-    let end = if hover::current(app) == Some(&group.key) {
+    let starts = hover::current(app) == Some(&group.key);
+    let end = if starts {
         let label = format!("New session in {}", group.full_name());
         let project = group.key.clone();
         let start = icon_button(&icons::PLUS, &label, false)
@@ -452,6 +449,11 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let line = match is_shown && !on {
         true => line(false, &p).fill(p.accent),
         false => line(on, &p),
+    };
+    // The button stands under the one that adds a project.
+    let line = match starts {
+        true => line.pr(SPACING_1),
+        false => line,
     };
     let row = line
         .key(row_key(&group.key))

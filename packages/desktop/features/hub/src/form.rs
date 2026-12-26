@@ -7,7 +7,9 @@
 use std::collections::HashMap;
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, TextArea, TextInput};
+use rune_kit::{
+    Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea, TextAreaMetrics, TextInput,
+};
 use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
 use vibest_api::{Error, Target};
@@ -18,8 +20,10 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::pill;
-use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, TEXT_XS, reading_look};
+use vibest_ui::parts::{pill, segmented};
+use vibest_ui::style::{
+    BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS, reading_look,
+};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, floating, resolve, sending};
@@ -28,6 +32,8 @@ use crate::{PART_GAP, written};
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
 const MAX_LINES: usize = 12;
+/// Up to four choices with no more letters than this stand in one control.
+const SHORT_WORDS: usize = 32;
 
 const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
 
@@ -151,7 +157,7 @@ pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: 
             let (form, dock) = split(filled.drawn()?);
             let dock = dock.map(|dock| ui.dock(&dock));
             let closed = ui.is_closed.then(|| {
-                let words = ui.reason(CLOSED).w_full().padding(CONTROL_INSET_X);
+                let words = ui.reason(CLOSED).w_full().padding(INPUT_PADDING);
                 floating(Some(words), vec![], false, k)
             });
             Some((ui.node(&form), dock.or(closed)))
@@ -169,6 +175,16 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .center_y()
         .child(small(&format!("Couldn't load the form: {why}"), k).shrink().min_w(0.0))
         .child(again.build(k).key(format!("att-again-{}", ask.1)))
+}
+
+/// The kit for a field of several lines, whose text starts where that of a field of one line does.
+fn writing(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.metrics.text_area = Some(TextAreaMetrics {
+        style: TEXT_SM,
+        padding: INPUT_PADDING,
+    });
+    k
 }
 
 fn small(words: &str, k: &Kit) -> El {
@@ -252,7 +268,7 @@ impl Ui<'_> {
                 .auto_grow(1, MAX_LINES)
                 .invalid(is_wrong)
                 .plain();
-            Some(area.build(self.k).key(self.name(&field.id)))
+            Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
         let buttons = buttons.iter().map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
@@ -283,7 +299,14 @@ impl Ui<'_> {
     }
 
     fn reason(&self, why: &str) -> El {
-        text(why).font(TEXT_XS).color(self.k.ext::<Palette>().blocked).wrap()
+        let p = self.k.ext::<Palette>();
+        // One that was closed elsewhere is no fault of what was written.
+        let tone = if self.is_closed {
+            p.blocked
+        } else {
+            p.destructive_foreground
+        };
+        text(why).font(TEXT_XS).color(tone).wrap()
     }
 
     /// A field with several lines.
@@ -330,12 +353,12 @@ impl Ui<'_> {
                 grown(stack, *grow).children(children)
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
-                .padding(CARD_INSET_X)
-                .radius(RADIUS_MD)
-                .border(1.0, p.border)
-                .fill(p.background)
+                .padding(SPACING_3)
+                .radius(CARD_ROUNDED)
+                .border(BORDER_LINE, p.border)
+                .fill(p.card)
                 .child(self.node(child)),
-            Drawn::Divider => el().w_full().h(1.0).fill(p.border),
+            Drawn::Divider => el().w_full().h(BORDER_LINE).fill(p.border),
             Drawn::Text {
                 id,
                 grow,
@@ -356,7 +379,7 @@ impl Ui<'_> {
                 let control = match field.long {
                     true => self.area(field).map(|area| {
                         let area = area.placeholder(placeholder).auto_grow(LINES, MAX_LINES);
-                        area.invalid(error.is_some()).build(k)
+                        area.invalid(error.is_some()).build(&writing(k))
                     }),
                     false => self.fields.get(&field.id).map(|written| {
                         let (ask, of) = (self.ask.clone(), field.id.clone());
@@ -398,10 +421,27 @@ impl Ui<'_> {
                 let picks = |each: &Choice| self.puts(path.as_ref(), chosen(*many, options, &each.value));
                 let each = options.iter().enumerate();
                 let each = each.map(|(at, each)| (self.name(&format!("{id}-{at}")), each));
+                let letters: usize = options.iter().map(|each| each.label.chars().count()).sum();
+                let is_short = (2..=4).contains(&options.len()) && letters <= SHORT_WORDS;
                 let list = match (chips, many) {
+                    (true, false) if is_short => {
+                        let labels: Vec<&str> = options.iter().map(|each| each.label.as_str()).collect();
+                        let chosen = options.iter().position(|each| each.on);
+                        let control = SegmentedControl::new(&labels, chosen).key(self.name(id)).label(label);
+                        let picks: std::rc::Rc<Vec<_>> = std::rc::Rc::new(options.iter().map(picks).collect());
+                        let control = each
+                            .enumerate()
+                            .fold(control, |control, (at, (name, _))| control.segment_key(at, name));
+                        let control = control.fit().on_pick(move |app: &mut App, at, _: &mut Tx| {
+                            if let Some(pick) = picks.get(at) {
+                                pick(app);
+                            }
+                        });
+                        row().child(segmented(control, k))
+                    }
                     (true, _) => {
                         let chips = each.map(|(name, each)| {
-                            let chip = pill(&each.label, each.on).pressed(each.on);
+                            let chip = pill(&each.label, false).pressed(each.on);
                             chip.on_press(picks(each)).build(k).key(name)
                         });
                         let list = row().key(self.name(id)).flex_wrap().gap(INLINE_GAP);

@@ -10,12 +10,10 @@ use vibest_kernel::App;
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{machine_icon, pill};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON_SM, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_TWO_LINES, SIZE_ICON_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use super::{PAD, SIDE};
-
-const LINK_ROW: f32 = 44.0;
 
 /// Which list a machine could not say, and why.
 pub fn unread_row(line: String, k: &Kit) -> El {
@@ -56,7 +54,7 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
     let kind = app[&STORE].machine_kind(&link.environment_id);
     row()
         .key(format!("machine-{}", link.environment_id))
-        .min_h(LINK_ROW)
+        .min_h(LIST_ROW_TWO_LINES)
         .py(SIDE)
         .mx(SIDE)
         .px(PAD)

@@ -19,16 +19,16 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, RADIUS_MD, SECTION_MEDIUM, SIDEBAR_FOOTER, SIZE_ICON, TEXT_SM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, SIDEBAR_FOOTER, SIDEBAR_MENU_BUTTON_HEIGHT,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_ICON, SPACING_1, SPACING_2, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-const ROW: f32 = 32.0;
-const ROW_GAP: f32 = 4.0;
+const ROW_GAP: f32 = SPACING_1;
 /// Beside a row, and in it.
-const SIDE: f32 = 4.0;
-const PAD: f32 = 8.0;
-const BOTTOM: f32 = 16.0;
+const SIDE: f32 = SPACING_1;
+const PAD: f32 = SPACING_2;
+const BOTTOM: f32 = SPACING_4;
 
 #[derive(Default)]
 struct Sidebar {
@@ -121,15 +121,15 @@ fn line(on: bool, p: &Palette) -> El {
     let line = row()
         .focusable(true)
         .focus_selected(on)
-        .h(ROW)
+        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .mx(SIDE)
         .px(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
         .cursor(Cursor::Pointer);
     match on {
-        true => line.fill(p.selected).border(1.0, p.border),
+        true => line.fill(p.selected),
         false => line.hover_fill(p.accent),
     }
 }
@@ -175,12 +175,12 @@ fn heading(note: &str, k: &Kit) -> El {
     let add = icon_button(&icons::PLUS, "Add project", false).on_press(projects::add);
     row()
         .w_full()
-        .h(ROW)
+        .h(LIST_ROW_HEIGHT)
         .pl(SIDE + PAD)
         .pr(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .child(text("Projects").font(SECTION_MEDIUM).color(p.muted_foreground))
+        .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(
             row()
                 .grow(1.0)
