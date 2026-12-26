@@ -179,6 +179,9 @@ read at once.
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. If someone else closes the item, your unsent draft stays until you leave or choose another item.
 
+Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
+how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
+
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to

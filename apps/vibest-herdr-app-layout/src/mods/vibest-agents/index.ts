@@ -1,5 +1,7 @@
 import {
+  agentRows,
   artifactFile,
+  steadyAgents,
   failedBundle,
   loadedBundle,
   mayRead,
@@ -8,9 +10,10 @@ import {
 } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
+import { projectRows } from "@vibest/state/project-focus"
 import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, panes } from "herdr"
+import { checking, nextCommand, panes, terminals } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -190,6 +193,14 @@ export default class Agents extends View {
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const flipped = query ? this.issues.searchFolds : new Set(panel.flipped)
     const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
+    const pinned = new Set<string>(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : [])))
+
+    const agents = agentRows(
+      chosen?.top ?? null,
+      steadyAgents(projectRows(chosen?.group), bundle?.issues ?? []),
+      pinned,
+      flipped,
+    )
 
     if (!checking()) {
       const focused = this.handle.is_focused() || this.issues.inputFocused
@@ -200,7 +211,7 @@ export default class Agents extends View {
       }
 
       setPanelFocus("agents", focused)
-      const badges = inspectorBadges(chosen, bundle)
+      const badges = inspectorBadges(agents, bundle)
 
       if (panel.badges.agents !== badges.agents || panel.badges.issues !== badges.issues)
         updatePanel({ badges }, nextKey)
@@ -227,6 +238,7 @@ export default class Agents extends View {
 
     const ui: InspectorUi = {
       tab: this.tab,
+      agents,
       now: this.now,
       flipped,
       library: this.library,

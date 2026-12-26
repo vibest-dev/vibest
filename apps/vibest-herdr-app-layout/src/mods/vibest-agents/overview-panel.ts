@@ -2,6 +2,7 @@ import { branchLabel, changesLabel, shortFolder, syncLabel } from "@vibest/state
 import { focusCardTarget, ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
 import {
   agentCards,
+  failureLine,
   type FocusItem,
   focusOf,
   projectRows,
@@ -10,7 +11,7 @@ import {
   type VibestAttention,
 } from "@vibest/state/project-focus"
 import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
-import { failureOf, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
@@ -41,7 +42,7 @@ import { paneText } from "./panel-parts.ts"
 const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element => {
   const session = item.session?.session
   const title =
-    item.kind === "session" && session && failureOf(session) === null
+    item.kind === "session" && item.session && session && failureLine(item.session) === null
       ? harnessTitle(session.title, harnessVisual(session.harness, []))
       : item.title
   const target = focusCardTarget(item)

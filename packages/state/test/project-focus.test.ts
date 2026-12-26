@@ -81,7 +81,12 @@ describe("focusOf", () => {
 
 describe("a failed agent in the Overview", () => {
   it("stopped with an error, and why, until it was seen, also with an open attention item", () => {
-    const execution = { executionId: 1, outcome: "failed", summary: "usage limit reached", endedAt: 1 } as const
+    const execution = {
+      executionId: 1,
+      outcome: "failed",
+      summary: "\nusage limit reached\nTry again later",
+      endedAt: 1,
+    } as const
 
     const lines = (needs: "answer" | "look" | null) =>
       focusOf(

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { LOCAL, MINI, environmentOf, issueOf, projectOf, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
 import {
+  agentRows,
   artifactFile,
   artifactRelPath,
   environmentNote,
@@ -21,6 +22,7 @@ import { agentCards, focusOf, type VibestIssue } from "../src/project-focus.ts"
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "../src/project-groups.ts"
 import {
   MODS_OUTDATED,
+  sessionKey,
   REFUSED,
   type VibestEnvironment,
   type VibestSession,
@@ -304,6 +306,40 @@ describe("steadyAgents", () => {
   })
 
   const ids = (rows: ReturnType<typeof agent>[]) => steadyAgents(rows, []).map((c) => c.session.session.sessionId)
+
+  it("puts waiting branches before pins and counts helpers hidden by nested folds", () => {
+    const rows = [
+      agent("new", 6),
+      agent("pinned", 5, { address: "pin" }),
+      agent("starter", 1),
+      agent("child", 3, { parentSessionId: "starter" }),
+      agent("question", 2, { parentSessionId: "child", status: "blocked" }),
+      agent("sibling", 4, {
+        parentSessionId: null,
+        environmentId: MINI,
+        remoteParent: { environmentId: LOCAL, sessionId: "starter" },
+      }),
+      agent("other", 7, { parentSessionId: "elsewhere" }),
+    ]
+
+    const show = (...folds: string[]) =>
+      agentRows(makeSession(), steadyAgents(rows, []), new Set(["pin"]), new Set(folds))
+    const key = (sessionId: string) => sessionKey({ environmentId: LOCAL, sessionId })
+
+    expect(show().map(({ session, depth }) => [session.session.sessionId, depth])).toEqual([
+      ["starter", 0],
+      ["child", 1],
+      ["question", 2],
+      ["sibling", 1],
+      ["pinned", 0],
+      ["new", 0],
+    ])
+    const folded = show(key("starter"), key("child"))
+
+    expect(folded).toHaveLength(3)
+    expect(folded[0]).toMatchObject({ folded: true, under: 3, waiting: 1 })
+    expect(folded[1]).toMatchObject({ pinned: true })
+  })
 
   it("keeps every agent in its place, newest first, when one starts working or was active last", () => {
     const quiet = [agent("a", 1), agent("b", 2), agent("c", 3)]

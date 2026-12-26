@@ -117,9 +117,17 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
+export const failureLine = (agent: VibestSession): string | null =>
+  shownStatus(agent) === "error"
+    ? (failureOf(agent.session)
+        ?.split("\n")
+        .map((line) => line.trim())
+        .find(Boolean) ?? null)
+    : null
+
 const stuckItem = (card: AgentCard): FocusItem => {
   const { title } = card.session.session
-  const reason = shownStatus(card.session) === "error" ? failureOf(card.session.session) : null
+  const reason = failureLine(card.session)
 
   if (reason === null) return agentItem(card, `${title} is waiting for you`)
 
