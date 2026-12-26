@@ -25,6 +25,7 @@ const WORDS_TOP: f32 = 24.0;
 #[derive(Clone, PartialEq)]
 pub(crate) enum Over {
     Refused(f32, f32),
+    Insert(String, bool),
     Offered {
         /// The key of what takes it.
         on: String,
@@ -85,6 +86,36 @@ pub fn takes<T: Any + Send + Sync>(
             if offers(app, moved, side).is_some() {
                 drop(app, moved, side, tx);
             }
+        })
+}
+
+/// Reorder sidebar entries above or below a row. A different kind of drag passes through to its parent.
+pub fn between<T: Any + Send + Sync>(
+    app: &App,
+    target: El,
+    key: String,
+    p: &Palette,
+    accepts: impl Fn(&T) -> bool + 'static,
+    place: impl Fn(&mut App, &T, bool) + 'static,
+) -> El {
+    let line = match &app[&OVER] {
+        Some(Over::Insert(on, after)) if *on == key => Some(
+            el().pin(Some(0.), (!after).then_some(0.), Some(0.), after.then_some(0.))
+                .h(2.)
+                .fill(p.primary)
+                .inert(),
+        ),
+        _ => None,
+    };
+    target
+        .children(line)
+        .accepts_payload(move |_: &App, payload| payload.downcast_ref::<T>().is_some_and(&accepts))
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+            let line = hover.point().map(|at| Over::Insert(key.clone(), at.y >= at.h / 2.));
+            feedback(app, hover, line, tx);
+        })
+        .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, _: &mut Tx| {
+            place(app, moved, at.y >= at.h / 2.);
         })
 }
 

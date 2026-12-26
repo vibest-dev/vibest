@@ -24,7 +24,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, status_word, tone};
-use vibest_ui::split::{MovedProject, movable};
+use vibest_ui::split::{MovedProject, between, movable};
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -517,7 +517,9 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             });
         });
     let head = hover::trigger(head, group.key.clone(), 0.4, 0.3);
-    col()
+    let project = group.key.clone();
+    let accepts = project.clone();
+    let card = col()
         .key(format!("group-{}", group.key))
         .mx(super::SIDE)
         .padding(INLINE_GAP_TIGHT)
@@ -526,5 +528,13 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .fill(p.card)
         .border(1., p.border)
         .child(movable(head, MovedProject(group.key.clone()), &group.label))
-        .children(rows)
+        .children(rows);
+    between(
+        app,
+        card,
+        row_key(&project),
+        &p,
+        move |moved: &MovedProject| moved.0 != accepts,
+        move |app, moved, after| app[&STORE].place_group(&moved.0, &project, after),
+    )
 }

@@ -83,6 +83,9 @@ pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El 
                 return (side.is_some() && matches!(moved.part, Part::Tab(_))).then_some("Open project beside");
             }
             let layout = app[&STORE].terminal_layout(&project)?;
+            if let (Part::Tab(tab), None) = (&moved.part, side) {
+                return (layout.places[&over].current() != Some(tab)).then_some("Show here");
+            }
             if !layout.accepts(&moved.part, &over, side) {
                 return None;
             }

@@ -54,6 +54,15 @@ impl Store {
         rows
     }
 
+    pub fn place_group_row(&mut self, project: &str, key: &str, target: &str, after: bool) {
+        let mut order: Vec<_> = self.group_rows(project).into_iter().map(TabEntry::key).collect();
+        order.retain(|entry| entry != key);
+        if let Some(at) = order.iter().position(|entry| entry == target) {
+            order.insert(at + usize::from(after), key.to_owned());
+            self.keep(&format!("groupOrder-{project}"), order);
+        }
+    }
+
     pub fn row_of(&self, project: &str, key: &str) -> Option<&str> {
         self.tabs.by_project.get(project)?.place(key)
     }
@@ -198,6 +207,12 @@ impl Store {
 
     pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
+            if let (Moved::Tab(tab), None) = (moved, side)
+                && list.layout.place_of(tab) == Some(target)
+            {
+                self.select_tab(project, &tab.key());
+                return;
+            }
             list.layout.drop_on(moved, target, side);
             list.layout.focused_mut().options.arranged = true;
             self.open(Page::Project(project.into()));

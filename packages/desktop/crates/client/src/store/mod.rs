@@ -430,6 +430,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.sort_groups();
         self.follow_remotes();
         for group in &self.groups {
             if !self.favicons.contains_key(&group.key) {

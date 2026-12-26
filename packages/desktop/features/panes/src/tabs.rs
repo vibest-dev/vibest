@@ -11,7 +11,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::parts::{icon_button, tone};
-use vibest_ui::split::movable;
+use vibest_ui::split::{between, movable};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_BAR, SIZE_ICON,
     SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -295,7 +295,24 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
             hover::press(app, tx);
             app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
         });
-    movable(card, moved, tab.label())
+    let (project, to) = (group.key.clone(), tab.key());
+    let (accepts, target) = (project.clone(), tab.clone());
+    between(
+        app,
+        movable(card, moved, tab.label()),
+        to.clone(),
+        &p,
+        move |moved: &Moved| {
+            moved.project == accepts
+                && matches!(&moved.part, Part::Tab(row)
+            if row != &target && std::mem::discriminant(row) == std::mem::discriminant(&target))
+        },
+        move |app, moved, after| {
+            if let Part::Tab(row) = &moved.part {
+                app[&STORE].place_group_row(&project, &row.key(), &to, after);
+            }
+        },
+    )
 }
 
 /// Asks for the name of a tab.

@@ -6,6 +6,32 @@ use vibest_state::split_layout::{Side, SplitLayout};
 use super::{Event, Page, PanelMode, Store};
 
 impl Store {
+    pub(super) fn sort_groups(&mut self) {
+        if let Some(order) = self.kept::<Vec<String>>("projectOrder") {
+            self.groups
+                .sort_by_cached_key(|group| order.iter().position(|key| *key == group.key).unwrap_or(usize::MAX));
+        }
+    }
+
+    pub fn place_group(&mut self, project: &str, target: &str, after: bool) {
+        let mut order: Vec<_> = self
+            .groups
+            .iter()
+            .filter(|g| g.key != project)
+            .map(|g| g.key.clone())
+            .collect();
+        if let Some(at) = order.iter().position(|key| key == target) {
+            if self.page == Page::Home
+                && let Some(shown) = self.group()
+            {
+                self.page = Page::Project(shown.key.clone());
+            }
+            order.insert(at + usize::from(after), project.to_owned());
+            self.keep("projectOrder", order);
+            self.sort_groups();
+        }
+    }
+
     /// The projects that show together with this one.
     fn arrangement(&self, project: &str) -> SplitLayout {
         self.arrangements
