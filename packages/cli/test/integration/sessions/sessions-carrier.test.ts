@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest"
-import { restartSessions, restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
+import { restartSessions, restartWithRuntimePlugin, type TestOptions } from "@vibest/cli/fakes/session"
 import { idleSession, readyCandidates, test } from "@vibest/cli/fakes/sessions-helpers"
 import { terminalOf } from "@vibest/core/database/rows"
 import { eventsOf, until } from "@vibest/core/fakes/observe"
@@ -53,6 +53,96 @@ test(
     assert.isTrue(
       Exit.isFailure(yield* Effect.exit((yield* Session.Service).handoff(id, { harness: "pi" }, { type: "user" }))),
     )
+  }),
+  { hooked: ["pi", "claude"] },
+)
+
+const lockHeldFor = () => {
+  const asked = Deferred.makeUnsafe<void>()
+  const held = { session: "" }
+
+  const sessionLocks: NonNullable<TestOptions["sessionLocks"]> = (locks) => ({
+    ...locks,
+    withLock: (key) => (effect) =>
+      Effect.suspend(() =>
+        key === held.session
+          ? Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never))
+          : locks.withLock(key)(effect),
+      ),
+  })
+
+  return {
+    sessionLocks,
+    hold: (session: string) => Effect.sync(() => (held.session = session)),
+    asked: Deferred.await(asked),
+  }
+}
+
+const assertOnlyTheOldOneRuns = (id: string, before: ReadonlyArray<unknown>, oldTerminal: string | undefined) =>
+  Effect.gen(function* () {
+    assert.deepStrictEqual(yield* carrier(id), before)
+    const [current, candidate] = yield* processes(id)
+    assert.deepStrictEqual([current?.harness, current?.endReason], ["pi", null])
+    assert.deepStrictEqual([candidate?.harness, candidate?.endReason], ["claude", "launch_failed"])
+    const closed = (yield* (yield* FakeRuntime).callsTo("close")).map((call) => call.terminal)
+    assert.isNotEmpty(closed)
+    assert.notInclude(closed, oldTerminal)
+  })
+
+test(
+  "a handoff given up while the new harness starts ends only the candidate and closes its terminal",
+  Effect.gen(function* () {
+    const runtime = yield* FakeRuntime
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    const before = yield* carrier(id)
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    const opening = yield* runtime.hold("open")
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* opening.reached
+    handing.interruptUnsafe()
+    yield* opening.release()
+    yield* Fiber.await(handing)
+    yield* assertOnlyTheOldOneRuns(id, before, old.target.id)
+  }),
+  { hooked: ["pi", "claude"] },
+)
+
+const busy = lockHeldFor()
+
+test(
+  "a handoff given up while the switch waits for the session's lock ends only the candidate and closes its terminal",
+  Effect.gen(function* () {
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    yield* readyCandidates
+    const before = yield* carrier(id)
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    yield* busy.hold(id)
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* busy.asked
+    yield* Fiber.interrupt(handing)
+    yield* assertOnlyTheOldOneRuns(id, before, old.target.id)
+  }),
+  { hooked: ["pi", "claude"], sessionLocks: busy.sessionLocks },
+)
+
+test(
+  "whoever asked for a handoff goes away while the old terminal closes: the old process still ends",
+  Effect.gen(function* () {
+    const runtime = yield* FakeRuntime
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    yield* readyCandidates
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    const closing = yield* runtime.hold("close", old.target.id)
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* closing.reached
+    handing.interruptUnsafe()
+    yield* closing.release()
+    yield* Fiber.await(handing)
+
+    const [ended, current] = yield* processes(id)
+    assert.deepStrictEqual([ended?.harness, ended?.endReason], ["pi", "handoff"])
+    assert.deepStrictEqual([current?.harness, current?.endReason], ["claude", null])
+    assert.deepStrictEqual(yield* carrier(id), [{ harness: "claude", process: current!.id }])
   }),
   { hooked: ["pi", "claude"] },
 )

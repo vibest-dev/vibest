@@ -233,6 +233,24 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
     )
 
   test(
+    "the CLI gone while the old terminal closes: the move is recorded to its end",
+    Effect.gen(function* () {
+      const s = yield* workingGrokRoot
+      const held = yield* s.herdr.hold("close", s.paneId)
+      const moving = yield* Effect.forkChild(s.moveTo("test/p2"))
+      yield* held.reached
+      yield* Fiber.interrupt(moving)
+      yield* held.release()
+      yield* untilVirtual(
+        s.sessionStore.lastOpenedRoot(s.projectId),
+        (row) => row !== undefined && placedTerminal(row)?.target["id"] === "test/p2",
+      )
+      assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
+    }),
+    { statusEvents: true },
+  )
+
+  test(
     "a harness that reports no process, whose terminal cannot be closed: the session stays and the reason is told",
     Effect.gen(function* () {
       const s = yield* workingGrokRoot

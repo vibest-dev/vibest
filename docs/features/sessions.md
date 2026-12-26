@@ -370,7 +370,7 @@ second handoff while one runs is refused ("a handoff is in progress"); a root se
 --harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
 new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
 30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
-vibestd restart during a handoff ends the unfinished new process and
+vibestd restart during a handoff, or a caller that goes away before the switch, ends the unfinished new process and
 the session stays on its old harness.
 
 ## S73. Handing a session back
