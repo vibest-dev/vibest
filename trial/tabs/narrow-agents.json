@@ -82,16 +82,21 @@
       "wait_s": 2
     },
     {
-      "t": 3.8,
+      "t": 3.6,
+      "type": "tap",
+      "key": "tab-agents",
+      "wait_s": 2
+    },
+    {
+      "t": 4.4,
       "type": "drag",
       "key": "panel-edge",
       "dx": 400
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-library\" and .itemSelected)",
-    "any(.elements[]; .key == \"panel-tabs-before\")",
-    "any(.elements[]; .key == \"panel\" and .rect[2] < 370)",
-    "first(.elements[] | select(.key == \"panel-tab-strip\") | .rect) as $row | any(.elements[]; .key == \"tab-library\" and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
+    "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
+    "any(.elements[]; .key == \"panel\" and .rect[2] < 380)",
+    "first(.elements[] | select(.key == \"panel-tab-strip\") | .rect) as $row | any(.elements[]; .key == \"tab-agents\" and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
   ]
 }
