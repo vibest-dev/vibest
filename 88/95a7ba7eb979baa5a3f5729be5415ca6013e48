@@ -1,0 +1,51 @@
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_3de9087974df2f::t_43f108bd54e994 466
+packages/protocol/src/groups/session.ts
+  s_3de9087974df2f::t_040e38520a9a5c 149
+skills/delegate/SKILL.md
+  s_3de9087974df2f::t_ec40e1f69cba4a 68
+packages/core/test/execution-lifecycle.test.ts
+  s_3de9087974df2f::t_06834b659136a3 92
+  s_3de9087974df2f::t_7509b27b050274 84-91,93-96
+packages/core/src/session/reconcile.ts
+  s_3de9087974df2f::t_70245c1fe38f8b 293
+  s_3de9087974df2f::t_87de3503c01084 150
+  s_3de9087974df2f::t_6dabf38dbdb2be 271
+  s_3de9087974df2f::t_aaa3bedc5543c4 281
+docs/features/sessions.md
+  s_3de9087974df2f::t_afa8becb2b88c0 69-71
+  s_3de9087974df2f::t_1ec82d69b1177d 72-75
+go/cli/endpoints.gen.go
+  s_3de9087974df2f::t_f23d40485b7f96 6
+packages/protocol/openapi.json
+  s_3de9087974df2f::t_391a614f0c1989 3412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8895a7ba7eb979baa5a3f5729be5415ca6013e48",
+  "prompts": {},
+  "sessions": {
+    "s_3de9087974df2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67fe7df2-eca0-491a-8e92-3c55d52a9e5d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_040e38520a9a5c": 1,
+    "t_06834b659136a3": 1,
+    "t_1ec82d69b1177d": 1,
+    "t_43f108bd54e994": 1,
+    "t_6dabf38dbdb2be": 1,
+    "t_70245c1fe38f8b": 1,
+    "t_7509b27b050274": 1,
+    "t_87de3503c01084": 1,
+    "t_aaa3bedc5543c4": 1,
+    "t_afa8becb2b88c0": 1,
+    "t_ec40e1f69cba4a": 1
+  }
+}
