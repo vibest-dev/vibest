@@ -1,7 +1,8 @@
 use serde_json::json;
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::workflow::{
-    Piece, Row, Run, Status, StepState, counts, groups, pieces, plain_error, records, sort, summary,
+    Piece, Row, Run, RunWords as _, Status, StepState, StepWords as _, counts, groups, pieces, plain_error, records,
+    sort, summary,
 };
 
 fn run(id: &str, status: &str, created_at: u64) -> Run {
@@ -10,7 +11,7 @@ fn run(id: &str, status: &str, created_at: u64) -> Run {
             "error": "Review #1731 (ses_000000000016FixtureFixture) exited before it submitted its output" })
     };
     serde_json::from_value(json!({
-        "workflowRunId": id, "creatorSessionId": "ses_1", "title": null, "status": status,
+        "workflowRunId": id, "creatorSessionId": "ses_000000000016FixtureFixture", "title": null, "status": status,
         "createdAt": created_at, "updatedAt": created_at + 292_000,
         "steps": [step("a", 1000), step("b", 3000), step("c", 300_000)],
     }))

@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
-use vibest_api::types::WorkflowRun;
 use vibest_api::{Error, Target};
 use vibest_state::model::environment_down;
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
@@ -141,13 +140,6 @@ fn wanted(store: &Store) -> Wanted {
     Wanted { list, pages }
 }
 
-/// The generated run as the pages read it.
-fn plain(run: WorkflowRun) -> Result<Run, Error> {
-    serde_json::to_value(run)
-        .and_then(serde_json::from_value)
-        .map_err(Error::Decode)
-}
-
 impl Workflows {
     /// The runs that a session started, running first and then the newest; none until they were read.
     pub fn of(&self, environment_id: &str, session_id: &str) -> &[Run] {
@@ -195,7 +187,7 @@ impl Workflows {
         let run_id = at.run_id.clone();
         let job = store
             .work()
-            .start(async move { client.workflow_stop(&target, &run_id).await.and_then(plain) });
+            .start(async move { client.workflow_stop(&target, &run_id).await });
         self.stops.push(((at.environment_id.clone(), at.run_id.clone()), job));
     }
 
@@ -218,9 +210,13 @@ impl Workflows {
             }) => {
                 let theirs = || {
                     let known = self.known(&environment_id);
-                    known.filter(|run| run.creator_session_id == creator_session_id)
+                    known.filter(|run| run.creator_session_id.as_str() == creator_session_id)
                 };
-                let has = |run: &&Run| run.steps.iter().any(|step| step.session_id == session_id);
+                let has = |run: &&Run| {
+                    run.steps
+                        .iter()
+                        .any(|step| step.session_id.as_deref() == session_id.as_ref())
+                };
                 let owner = session_id.as_ref().and_then(|_| theirs().find(has));
                 let is_running = |run: &&Run| run.status == Status::Running;
                 // The run that has the agent; all that run when none is known to have it.
@@ -416,8 +412,7 @@ impl Workflows {
             let (client, target) = (store.client().clone(), Target::environment(&key.0));
             let session_id = key.1.clone();
             self.lists.entry(key).or_default().start(store.work().start(async move {
-                let listed = client.workflow_list(&target, &session_id).await?;
-                let mut runs = listed.into_iter().map(plain).collect::<Result<Vec<_>, _>>()?;
+                let mut runs = client.workflow_list(&target, &session_id).await?;
                 sort(&mut runs);
                 Ok::<_, Error>(runs)
             }));
@@ -428,7 +423,7 @@ impl Workflows {
             self.runs.entry(key).or_default().start(
                 store
                     .work()
-                    .start(async move { client.workflow_get(&target, &run_id).await.and_then(plain) }),
+                    .start(async move { client.workflow_get(&target, &run_id).await }),
             );
         }
         if self.second.as_mut().and_then(Job::take).is_some() {

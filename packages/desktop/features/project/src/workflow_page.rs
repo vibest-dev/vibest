@@ -7,11 +7,14 @@ use rune_kit::{Kit, KitCx as _, Markdown};
 use serde_json::Value;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
-use vibest_state::model::{environment_down, is_disconnected};
+use vibest_state::model::{environment_down, is_disconnected, millis};
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
-use vibest_state::workflow::{Piece, Row, Run, Status, Step, StepState, clock, groups, pieces, plain_error, records};
+use vibest_state::workflow::{
+    Piece, Row, Run, RunWords as _, Status, Step, StepState, StepWords as _, clock, groups, pieces, plain_error,
+    records,
+};
 use vibest_ui::dialog;
-use vibest_ui::parts::{chevron, icon_button, pane_text, pill, written};
+use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone, written};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_READ, SPACING_3, SPACING_4, TAB_HEIGHT,
     TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
@@ -21,7 +24,7 @@ use vibest_ui::{apps, icons};
 
 use crate::agents::{AGENT_TILE, can_open};
 use crate::issue_card::open_link;
-use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, mark, run_state, step_state, toggle, tone};
+use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, run_state, step_state, toggle};
 use crate::{PANEL_INSET, scrolls};
 
 /// How wide the names of a record are, and how much further in those of a part of it stand.
@@ -76,7 +79,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let body = scrolls(
         app,
         &format!("workflow-page-{}", at.run_id),
-        col().label(run.title()).child(body),
+        col().label(run.heading()).child(body),
         &k,
     );
     col()
@@ -150,8 +153,8 @@ impl Page<'_> {
                 .key("workflow-stop")
         });
         bar(k)
-            .child(mark(state, p))
-            .child(text(state.word()).font(TEXT_SM_MEDIUM).color(tone(state, p)))
+            .child(step_mark(state, p))
+            .child(text(state.word()).font(TEXT_SM_MEDIUM).color(step_tone(state, p)))
             .child(text(run.took(self.now)).font(TEXT_XS).color(p.dim))
             .child(spacer())
             .children(stop)
@@ -168,7 +171,7 @@ impl Page<'_> {
     fn head(&self, run: &Run) -> El {
         let p = self.p;
         let store = &self.app[&STORE];
-        let title = text(run.title())
+        let title = text(run.heading())
             .font(TEXT_LG_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
@@ -199,7 +202,11 @@ impl Page<'_> {
             .center_y()
             .child(text("Started by").font(TEXT_XS).color(p.dim))
             .child(who)
-            .child(text(format!("· {}", clock(run.created_at))).font(TEXT_XS).color(p.dim));
+            .child(
+                text(format!("· {}", clock(millis(&run.created_at))))
+                    .font(TEXT_XS)
+                    .color(p.dim),
+            );
         col()
             .w_full()
             .px(CONTROL_INSET_X)
@@ -365,7 +372,7 @@ impl Page<'_> {
             .child(counted(store, &self.at.environment_id, run, p));
         let groups = groups(&run.steps).into_iter().map(|group| {
             let steps = &run.steps[group];
-            let began = clock(steps[0].created_at);
+            let began = clock(millis(&steps[0].created_at));
             let began = match steps.len() {
                 1 => began,
                 n => format!("{began} · {n} together"),
@@ -398,7 +405,7 @@ impl Page<'_> {
         let p = self.p;
         let state = step_state(&self.app[&STORE], &self.at.environment_id, step);
         let is_open = self.app[&UNFOLDED].contains(&step.workflow_step_id);
-        let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(tone(state, p)));
+        let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(step_tone(state, p)));
         let word = word.map(|word| word.key("word"));
         let top = row()
             .w_full()
@@ -428,7 +435,7 @@ impl Page<'_> {
             .hover_fill(p.accent)
             .expanded(is_open)
             .focusable(true)
-            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(mark(state, p)))
+            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(step_mark(state, p)))
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));
