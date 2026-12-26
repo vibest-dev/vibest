@@ -227,6 +227,21 @@ describe("Claude plugin chat", () => {
     ])
   })
 
+  it("a compaction that failed ends as failed, with what Claude printed as the reason", async () => {
+    const refusal = "Error during compaction: the request is too long"
+
+    const { h, bodies, command } = await chatting(async () => {
+      const compact = h.hooks["session.compact"]!(h.$, { trigger: "manual" }, () => Promise.reject(new Error(refusal)))
+      await compact.catch(() => undefined)
+
+      return { text: refusal }
+    })
+
+    await command("compact", "")
+    const end = { type: "execution.end", own: true, executionId: 7 }
+    assert.deepStrictEqual(bodies("execution-end"), [{ ...end, reply: "", failure: refusal }])
+  })
+
   it("answers Claude's question about a new model only for the model the person picked in the chat", async () => {
     let done = () => {}
     const { h, pick } = await chatting(() => new Promise((resolve) => (done = () => resolve({}))))
@@ -249,7 +264,8 @@ describe("Claude plugin chat", () => {
     const { h, prints, reports, models, switchTo } = await chatting(async () => ({}))
 
     const effort = async (text?: string) => {
-      await h.hooks["command.run"]!(h.$, { command: "effort", args: "" }, async () => ({ text }))
+      const run = { command: "effort", args: "", origin: { kind: "composer" } }
+      await h.hooks["command.run"]!(h.$, run, async () => ({ text }))
       await settle()
 
       return models().at(-1)!.variant

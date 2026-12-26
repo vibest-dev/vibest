@@ -99,6 +99,7 @@ export interface ModelListing {
 export interface ModelVariants {
   readonly providerId: string
   readonly id: string
+  readonly name: string
   readonly variants: ReadonlyArray<string>
 }
 
@@ -219,7 +220,9 @@ export const make = Effect.gen(function* () {
       .get(model.harness)
       ?.find(({ providerId, id }) => providerId === model.provider && id === model.model)
 
-    return model.efforts !== undefined || known === undefined ? model : { ...model, efforts: known.variants }
+    return model.efforts !== undefined || known === undefined
+      ? model
+      : { ...model, name: known.name || model.name, efforts: known.variants }
   }
 
   const refreshing = new Map<string, Fiber.Fiber<Listed>>()

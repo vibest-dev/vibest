@@ -378,6 +378,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "experimental.workflow.run",
           c["server.workflow"]["experimental.workflow.run"]({ payload: { codeFile: "a.js" } }),
         ],
+        ["experimental.workflow.list", c["server.workflow"]["experimental.workflow.list"]({ query: {} })],
         [
           "experimental.workflow.get",
           c["server.workflow"]["experimental.workflow.get"]({ params: { workflowRunId: "wfr_1" } }),
@@ -597,6 +598,17 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const allEndpoints = Object.values(VibestApi.groups).flatMap((group) => Object.keys(group.endpoints))
       assert.sameMembers(covered, allEndpoints)
+    }),
+  )
+
+  test(
+    "WF10: a person who names no session is told to pass one",
+    Effect.gen(function* () {
+      const person = yield* asCli(yield* client, yield* makeRepository)
+      const refused = yield* Effect.flip(person["server.workflow"]["experimental.workflow.list"]({ query: {} }))
+
+      assert.strictEqual(refused._tag, "NoCallingSession")
+      assert.strictEqual("action" in refused && refused.action, "Run `vibest workflow ls --session <id>`.")
     }),
   )
 

@@ -413,23 +413,29 @@ impl Drawing<'_> {
             Doing::Works { .. } => (working_mark(p), p.muted),
             Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, INLINE_ICON).color(p.blocked), p.blocked),
         };
-        let to_terminal = (does == Doing::WaitsInTerminal).then(|| {
-            let pane = self.pane.to_owned();
-            let to_terminal = pill("Open terminal", false);
-            let to_terminal = to_terminal.on_press(move |app: &mut App| app[&STORE].switch_chat(&pane, false));
-            to_terminal.build(self.k).key(format!("chat-to-terminal-{}", self.pane))
-        });
+        let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+        let words = text(words).font(BODY).color(tone).wrap().shrink().min_w(0.0);
+        let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
+        let says = says.child(row().w(INLINE_ICON).center().child(mark)).child(words);
+        // In a narrow pane the button goes below the words.
         row()
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(STRIP)
             .px(CONTROL_INSET_X)
+            .flex_wrap()
             .gap(INLINE_GAP)
             .center_y()
-            .child(row().w(INLINE_ICON).center().child(mark))
-            .child(text(words).font(BODY).color(tone))
+            .child(says)
             .children(to_terminal)
     }
+}
+
+/// Leads from the chat of an agent to its terminal.
+pub fn to_terminal(pane: &str, k: &Kit) -> El {
+    let of = pane.to_owned();
+    let button = pill("Open terminal", false).on_press(move |app: &mut App| app[&STORE].switch_chat(&of, false));
+    button.build(k).key(format!("chat-to-terminal-{pane}"))
 }
 
 /// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being

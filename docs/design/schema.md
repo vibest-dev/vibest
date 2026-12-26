@@ -222,9 +222,9 @@ rules as a fact.
 
 What a fact means beyond its fields:
 
-- `session.created` stores the session's choice (harness, provider?, model?, runtime, routing?) and, for a remote run, its `origin`; `session.handoff.done` stores the new choice, `routing?` and `actor`. The public view of both leaves `routing` out. `environment.added` stores `target`; its public view leaves `target` out. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
+- `session.created` stores the session's choice (harness, provider?, model?, runtime, routing?) and, for a remote run, its `origin`; `session.handoff.done` stores the new choice, `routing?` and `actor`. The public view of both leaves `routing` out. `environment.added` stores `target`; its public view leaves `target` out. `session.created.messageId` is the original delegation's message; `process.started.pid` records the PID supplied at launch for a root session.
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
-  plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
+  plugin reload; `process.ended` `handoff` is the carrier being replaced (or a root session moving to another terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;
   `session.execution.started` needs attributable start evidence; `session.execution.completed` is a normal end, not task
   acceptance and not a message sent; `session.execution.failed` is only a confirmed error; a stop request is not
@@ -236,7 +236,7 @@ What a fact means beyond its fields:
   delivery, and is not written again for each wait; `session.inbox.delivery.returned` gives a claim the harness never
   accepted back to pending, and a resume's messages when its harness exited before it took them (that exit then fails them); `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
-  responsibility (the entry session left, a waiting message withdrawn).
+  responsibility for the message and records why it was dropped.
 - `remote.outbox.queued.recipientSessionId` names the session in the destination environment. For an older row without a recipient the matching origin can supply it.
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
@@ -298,13 +298,13 @@ manifest round-trips.
   first requests can both miss a lookup made outside it.
 - `sendOnce` and `archive` each run in one transaction: a Send accepted before an archive wins, one after
   it is refused. A repeat of a request id returns the row it queued, checked before the archive (it was accepted).
-- An entry session moving to another terminal has no place, but its rows wait for it. Rows for an absent entry session are
-  dropped only while it still has no place, so a launch that landed in between keeps them.
+- While a root session moves between terminals, reconciliation skips it so the move does not interrupt delivery of
+  pending messages.
 - The original delegation stays pending until `session.inbox.delivered` names the recipient execution. Until then it is the
   head of that session's queue. A message with no recipient execution was not handed over.
 - A conversation can be resumed when a process of the session that resumed it or reported it has an execution that
   was accepted (the harness has taken an input in it) or has ended, or,
-  for an entry session, when a process of it reported it. The read model keeps only each process's latest
+  for a root session, when any process of that session reported the conversation. The read model keeps only each process's latest
   conversation, so an earlier one in the same process no longer counts.
 
 ## Opening and migrations
@@ -378,7 +378,7 @@ manifest round-trips.
   The proof that an execution was taken up is that start or its typed text; an inbox row linked into it is not, since a
   task is linked before the runtime gets it.
 - The integration version a session's requests carry, until its next `process.ready` records it.
-- An entry session moving to another terminal (`vibest` answered y): its rows keep waiting for it.
+- A root session moving to another terminal (the user chose "Move it to this terminal" in `vibest`): its inbox rows stay pending.
 
 ## Not stored
 

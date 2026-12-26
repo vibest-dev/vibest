@@ -25,7 +25,13 @@ const host = (messages: ReadonlyArray<Message>, session: { variant?: string; rev
     model: {
       list: async () => ({
         data: [
-          { providerID: "zai", id: "glm-5.4", variants: [{ id: "low" }, { id: "high" }], limit: { context: 200_000 } },
+          {
+            providerID: "zai",
+            id: "glm-5.4",
+            name: "GLM-5.4",
+            variants: [{ id: "low" }, { id: "high" }],
+            limit: { context: 200_000 },
+          },
         ],
       }),
     },
@@ -61,7 +67,7 @@ describe("the chat of OpenCode", () => {
     )
     assert.deepInclude(commands, { name: "models", description: "", terminal: true })
     assert.deepStrictEqual(model, { providerId: "zai", id: "glm-5.4", variant: "high" })
-    assert.deepStrictEqual(variants, [{ providerId: "zai", id: "glm-5.4", variants: ["low", "high"] }])
+    assert.deepStrictEqual(variants, [{ providerId: "zai", id: "glm-5.4", name: "GLM-5.4", variants: ["low", "high"] }])
     assert.isNull((await factsOf(host([], { variant: "default" }).ctx, { session: "ses_1" })).model?.variant)
   })
 

@@ -174,6 +174,7 @@ const RECOGNISED: ReadonlyArray<Recognise> = [
   byText(textOf, (row) => formatDelivery(detailOf([row]))),
   (message, rows) =>
     [WAKE_LINE, SPILLED].some((line) => `${textOf(message)}\n${message.given ?? ""}`.includes(line)) ? rows : [],
+  (_message, rows) => rows.filter(({ sender, text }) => sender.type === "user" && text.startsWith("/")).slice(0, 1),
 ]
 
 export const deliveredIn = (

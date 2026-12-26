@@ -213,6 +213,11 @@ impl Chat {
         }
     }
 
+    /// Whether a message waits, or was sent from here and no page has it yet.
+    pub fn has_waiting(&self) -> bool {
+        !(self.inbox.is_empty() && self.sent.is_empty())
+    }
+
     /// Whether a message from here is only here: vibestd does not have it yet, or did not take it.
     pub fn has_unsent(&self) -> bool {
         let is_unsent = |sent: &Sent| matches!(sent.way, Way::Sending | Way::Failed(_));
@@ -224,6 +229,7 @@ impl Chat {
     pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {
         self.count += 1;
         let again = self.again.take().filter(|(was, _)| *was == letter);
+        let is_again = again.is_some();
         let request = again.map_or_else(|| new_request(now), |(_, request)| request);
         self.sent.push(Sent {
             id: -self.count,
@@ -232,36 +238,43 @@ impl Chat {
             letter,
             at: now,
             is_said: rests,
+            is_again,
             way: Way::Sending,
         });
         self.arrange();
         (-self.count, request)
     }
 
-    /// vibestd took the message with this number, or says why not.
-    pub fn sent(&mut self, id: i64, answer: Result<(), String>) {
-        if let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) {
-            sent.way = match answer {
-                Err(why) if sent.number.is_none() => Way::Failed(why),
-                // Where only the answer got lost, vibestd has it.
-                _ => Way::There,
-            };
-        }
+    /// vibestd took the message with this number, or says why not. True when no event may tell of it: vibestd can have it
+    /// from the first time it was sent.
+    pub fn sent(&mut self, id: i64, answer: Result<(), String>) -> bool {
+        let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) else {
+            return false;
+        };
+        sent.way = match answer {
+            Err(why) if sent.number.is_none() => Way::Failed(why),
+            // Where only the answer got lost, vibestd has it.
+            _ => Way::There,
+        };
+        let is_untold = sent.is_again && sent.number.is_none();
         self.arrange();
+        is_untold
     }
 
-    /// vibestd has the message of this request, under this number.
-    pub fn queued(&mut self, request: &str, number: i64) {
-        if let Some(sent) = self.sent.iter_mut().find(|sent| sent.request == request) {
-            sent.number = Some(number);
-            if matches!(sent.way, Way::Failed(_)) {
-                sent.way = Way::There;
-            }
+    /// vibestd has the message of this request, under this number. False when it was not sent from here.
+    pub fn queued(&mut self, request: &str, number: i64) -> bool {
+        let Some(sent) = self.sent.iter_mut().find(|sent| sent.request == request) else {
+            return false;
+        };
+        sent.number = Some(number);
+        if matches!(sent.way, Way::Failed(_)) {
+            sent.way = Way::There;
         }
         self.arrange();
+        true
     }
 
-    /// A page is asked for now: it has every message that vibestd took by then.
+    /// What waits is asked for now, and a page: they have every message that vibestd took by then.
     pub fn ask(&mut self) {
         for sent in self.sent.iter_mut().filter(|sent| sent.way == Way::There) {
             sent.way = Way::Asked;
@@ -298,13 +311,21 @@ impl Chat {
             }
             Which::Newest => {
                 self.unread = unsupported(&messages);
-                self.put(0..told, if self.unread.is_some() { vec![] } else { messages });
-                (self.older, self.newer) = (page.cursor.next, page.cursor.previous);
+                if self.unread.is_some() {
+                    messages.clear();
+                }
+                // It is read again in a turn that is longer than a page: what is before it stays. Another record has
+                // none of these messages.
+                let from = self.place_of(messages.first());
+                if from.is_none() {
+                    self.older = page.cursor.next;
+                }
+                self.put(from.unwrap_or(0)..told, messages);
+                self.newer = page.cursor.previous;
             }
             Which::Since(_) => {
                 // The page has all from its first message on as it is now.
-                let first = messages.first();
-                let from = first.and_then(|first| self.messages.iter().position(|message| message.id == first.id));
+                let from = self.place_of(messages.first());
                 self.put(from.unwrap_or(told)..told, messages);
                 self.newer = page.cursor.previous.or(self.newer.take());
             }
@@ -328,12 +349,17 @@ impl Chat {
 
     /// Shows what was sent from here at the end of the conversation, or with what waits.
     fn arrange(&mut self) {
+        // What a page has waits no more, also when the agent begins another record.
+        let delivered = self.messages.iter().flat_map(|message| &message.metadata.delivered);
+        let delivered: Vec<i64> = delivered.map(|each| each.message_id).collect();
+        self.inbox.retain(|each| !delivered.contains(&each.id));
+        self.sent
+            .retain(|sent| sent.number.is_none_or(|number| !delivered.contains(&number)));
+        let stays = |id: i64| !self.taken_back.contains(&id);
         let mut waiting = self.inbox.clone();
-        waiting.retain(|each| !self.taken_back.contains(&each.id) && !self.has_said(each.id));
+        waiting.retain(|each| stays(each.id));
         let mut said = vec![];
-        // The page that was under way when it was sent may have it.
-        let is_here = |sent: &&Sent| sent.number.is_none_or(|number| !self.has_said(number));
-        for sent in self.sent.iter().filter(is_here) {
+        for sent in self.sent.iter().filter(|sent| sent.number.is_none_or(stays)) {
             let is_there = |each: &SessionInboxItem| Some(each.id) == sent.number;
             if sent.is_said && !matches!(sent.way, Way::Failed(_)) {
                 waiting.retain(|each| each.failed.is_some() || !is_there(each));
@@ -344,6 +370,13 @@ impl Chat {
         }
         self.waiting = waiting;
         self.put(self.told()..self.messages.len(), said);
+    }
+
+    /// Where this message is, if it is there.
+    fn place_of(&self, message: Option<&VibestUiMessage>) -> Option<usize> {
+        self.messages
+            .iter()
+            .position(|each| Some(&each.id) == message.map(|message| &message.id))
     }
 
     /// So many of the messages are out of pages; the others were sent from here.
@@ -358,16 +391,6 @@ impl Chat {
             self.version += 1;
             self.messages.splice(at, messages);
         }
-    }
-
-    /// Whether the agent has the message with this number: what waits is read apart from the messages.
-    fn has_said(&self, id: i64) -> bool {
-        let mut delivered = self
-            .messages
-            .iter()
-            .rev()
-            .flat_map(|message| &message.metadata.delivered);
-        delivered.any(|each| each.message_id == id)
     }
 }
 
@@ -527,6 +550,18 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_that_is_longer_than_a_page_keeps_what_is_before_the_page() {
+        let mut chat = Chat::default();
+        chat.take(&Which::Newest, page(&["c", "d"], Some("c"), Some("c")));
+        chat.take(&chat.older().unwrap(), page(&["a", "b"], Some("a"), None));
+        // vibestd refuses the page since "c", which would be too long, and the newest one is read.
+        chat.take(&Which::Newest, page(&["d", "e"], Some("d"), Some("c")));
+        assert_eq!(ids(&chat), ["a", "b", "c", "d", "e"]);
+        assert_eq!(chat.older(), Some(Which::Before("a".into())));
+        assert_eq!(chat.newer(), Which::Since("c".into()));
+    }
+
+    #[test]
     fn a_conversation_that_starts_over_leaves_nothing_of_before() {
         let mut chat = shown();
         chat.take_inbox(vec![]);
@@ -586,8 +621,12 @@ mod tests {
     fn a_message_to_an_agent_that_works_waits_until_the_agent_took_it() {
         let mut chat = Chat::default();
         read(&mut chat, inbox(&["First"]), page(&["a"], None, Some("a")));
-        let (id, _) = chat.send(letter("Then this"), 9, false);
+        let (id, request) = chat.send(letter("Then this"), 9, false);
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a"], vec!["First", "Then this"]));
+        assert!(chat.queued(&request, 2) && !chat.queued("from a phone", 3));
+        chat.hide(2, true);
+        assert_eq!(waiting(&chat), ["First"], "it goes back into the field");
+        chat.hide(2, false);
         chat.sent(id, Ok(()));
         read(&mut chat, inbox(&["First", "Then this"]), page(&["a"], None, Some("a")));
         assert_eq!(waiting(&chat), ["First", "Then this"]);
@@ -626,11 +665,12 @@ mod tests {
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["sent:1"], vec![]), "vibestd has it");
 
         let (id, request) = chat.send(letter("Next"), 10, true);
-        chat.sent(id, Err("The connection was lost".into()));
+        assert!(!chat.sent(id, Err("The connection was lost".into())));
         chat.take_back(id);
         let (id, again) = chat.send(letter("Next"), 11, true);
         assert_eq!(again, request);
-        chat.sent(id, Err("The connection was lost".into()));
+        let is_untold = chat.sent(id, Err("The connection was lost".into()));
+        assert!(is_untold, "vibestd may have it from before");
         chat.take_back(id);
         let (_, other) = chat.send(letter("Next, please"), 12, true);
         assert_ne!(other, request, "these are other words");

@@ -1,13 +1,6 @@
 import { hasForm, layout, surfaceOf } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
-import {
-  attentionTarget,
-  groupByProject,
-  issueUpdate,
-  oneLine,
-  projectFinder,
-  type ProjectSection,
-} from "@vibest/state/attention"
+import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
 import {
   ago,
   automationSections,
@@ -23,6 +16,7 @@ import {
 } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
   isDisconnected,
@@ -45,8 +39,16 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
+import { readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { followView, hubPage, openSessionOrStart, takeHubItem } from "../../shared/session-ui.ts"
+import {
+  followView,
+  hubPage,
+  openSessionOrStart,
+  openTop,
+  showProjectHome,
+  takeHubItem,
+} from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -70,9 +72,9 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, AgentQuestions } from "./agent-questions.ts"
+import { agentDetail, AgentQuestions, scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
-import { answerFor, askKey, AttentionSelection } from "./attention-selection.ts"
+import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
 const PAGE_TOP = 2
@@ -529,11 +531,8 @@ export default class Hub extends View {
                   ),
               )
 
-    const body = v_flex()
-      .id("attention-detail-" + key)
-      .flex_1()
-      .min_h(0)
-      .overflow_y_scroll()
+    const content = v_flex()
+      .flex_none()
       .gap(SECTION_GAP * 2)
       .child(
         v_flex()
@@ -567,10 +566,13 @@ export default class Hub extends View {
                   .text_color(t.foreground)
                   .cursor_pointer()
                   .hover((row) => row.text_color(t.accent))
-                  .on_click((_, cx) => {
-                    openSessionOrStart(group, attentionTarget(group, item), cx)
-                    showPanelIssue(item.issueId!)
-                  })
+                  .on_click((_, cx) =>
+                    showAttentionIssue(group, item, lastActiveProjectTab(readProjectTabs(), group.key), {
+                      conversation: (shown, top) => openTop(shown, top, cx),
+                      home: showProjectHome,
+                      issue: showPanelIssue,
+                    }),
+                  )
                   .child(issueLine!),
           ),
         ),
@@ -581,7 +583,7 @@ export default class Hub extends View {
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
       .gap(SECTION_GAP)
-      .child(body)
+      .child(scrolledDetail("attention-detail-" + key, content))
       .when(closed, (el) =>
         el.child(
           div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),

@@ -370,7 +370,7 @@ second handoff while one runs is refused ("a handoff is in progress"); a root se
 --harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
 new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
 30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
-vibestd restart during a handoff ends the unfinished new process and
+vibestd restart during a handoff, or a caller that goes away before the switch, ends the unfinished new process and
 the session stays on its old harness.
 
 ## S73. Handing a session back
@@ -403,7 +403,8 @@ is a client's "Send now", and stops the turn of a harness that reads nothing whi
 its text and files, to change and send again. An agent whose message the person cancelled hears nothing. A message that is
 being handed to the agent or was handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it, or, when it is not the person's, until a later message is
-delivered. When the person stops a turn, a client first cancels what waits from the person and gives it back to them:
+delivered. Grok Build never reports its own `/compact`: that leaves the list 8 seconds after it was typed, as done. When
+the person stops a turn, a client first cancels what waits from the person and gives it back to them:
 `session.interrupt` leaves the inbox as it is.
 
 The `session.inbox` events on the event stream (`enqueued`, `delivery.changed`, `delivered`, `dropped`) say when to read
@@ -474,12 +475,15 @@ A message names its turn (`executionId`). The end of a turn is a message of its 
 why it failed, the files its steps edited with their lines, and how many commands ran and failed. A file with one edit
 whose lines are not known has none here, and a client shows no sum over the files then. A turn that runs has
 none. A turn without a message, such as a command the harness refused (S98), has its end after the last message before it.
+The error of the provider that a turn failed on stands there alone, and one the harness tried again with success nowhere.
+Claude's end says only that it was an error of the API, or a usage limit; the error itself is the last text of the turn.
 A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. A command stands there as it was sent (`/again`), also where
+the harness writes the command's text in its place. The text part stays what the terminal shows.
 The files the person sent with a message are its `files` (S95). A steer that
 began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
@@ -498,10 +502,10 @@ nothing was written since and no turn began or ended, it answers no messages and
 record. While a command that agy started in an earlier turn of the page still runs, it reads from that turn on. A cursor
 answers `InvalidCursor` when its record is gone: a new harness session id (Claude's `/clear`), or a last turn that is no
 longer on the active branch (a Claude rewind). So does `cursor.previous` when it would answer more than `limit` messages,
-or more than 50 with a smaller `limit`. The client then lists again without one, and its view starts over. A partial last
-line is left out until it ends. The cursor carries what tells that nothing is new: how far the turns and deliveries of
-the session were, and the size of the file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the
-id of the newest root (Grok).
+or more than 50 with a smaller `limit`. The client then lists again without one: where that page begins with a message the
+client has, what is before it stays, else its view starts over. A partial last line is left out until it ends. The
+cursor carries what tells that nothing is new: how far the turns and deliveries of the session were, and the size of the
+file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the id of the newest root (Grok).
 
 `session.message.updated` says that the messages changed. It comes on `event.subscribe` with the session's `sessionId`,
 for the user only, as the text while it is written does (S97), and on no other stream: once when the stream opens and
@@ -567,7 +571,8 @@ plan closes only with an answer: without a `message` it stays open and the call 
 | Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
 | agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
 
-OpenCode, Grok and agy run without permission prompts, and Pi has none.
+OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, before a
+shell command that an `ask` rule of the person's Grok or Claude Code settings fits.
 
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the

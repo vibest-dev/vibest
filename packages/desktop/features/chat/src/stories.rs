@@ -328,6 +328,30 @@ fn ended(app: &mut App) {
     play(app, &chat(messages, ends), AgentStatus::Idle, &open, json!({}));
 }
 
+/// Commands of the harness that left no message: the one that failed says why, the one that went well says nothing.
+fn only_ends(app: &mut App) {
+    let messages = json!([
+        given(1, 1, 400, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([says("Fixed: the wait was in seconds.")])
+        ),
+        given(2, 4, 100, "Then push it.", person()),
+        message("b", "assistant", 4, 90, json!([says("Pushed.")])),
+    ]);
+    let why = json!({ "message": "Nothing to compact (session too small)" });
+    let ends = json!([
+        end(1, 400, 380, "completed"),
+        end_with(end(2, 300, 299, "failed"), "error", why),
+        end(3, 200, 195, "completed"),
+        end(4, 100, 80, "completed"),
+    ]);
+    play(app, &chat(messages, ends), AgentStatus::Idle, &[], json!({}));
+}
+
 /// A picture that is not read yet.
 fn file(name: &str) -> Value {
     json!({ "type": "file", "mediaType": "image/svg+xml", "filename": name, "url": "",
@@ -615,6 +639,7 @@ pub const STORIES: &[Story] = &[
     ("chat-answered", answered),
     ("chat-steps", steps),
     ("chat-ended", ended),
+    ("chat-only-ends", only_ends),
     ("chat-messages", messages),
     ("chat-files", files),
     ("chat-pictures", pictures),

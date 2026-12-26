@@ -25,6 +25,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
+import { fromUser } from "../runtime/batch.ts"
 import { Processes } from "../runtime/processes.ts"
 import { agentState, alive, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -202,6 +203,11 @@ export const make = Effect.gen(function* () {
     })
 
     if (verdict.kind === "expired") {
+      const handed = yield* inboxStore.handedIn(id, verdict.execution)
+
+      if (handed.length > 0 && handed.every((row) => fromUser(row) && adapter.unreported?.includes(row.text.trim())))
+        return yield* sessionStore.closeExecution(id, verdict.execution, "completed")
+
       const message = yield* notStarted(session)
 
       yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message)

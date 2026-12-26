@@ -78,7 +78,7 @@ describe("transcript decoders", () => {
     )
   })
 
-  it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {
+  it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, an error of the provider is no message, unknown steps show", async () => {
     const messages = agyMessages(fixture("agy-transcript.jsonl"))
 
     assert.deepStrictEqual(conversation(messages), [
@@ -93,7 +93,6 @@ describe("transcript decoders", () => {
           "tool:replace_file_content:output-available::/work/repo/src/sum.ts",
           "edit:/work/repo/src/sum.ts:+1-1",
           "text:Fixed.",
-          "text:quota exceeded",
           "notice:unsupported:an agy BROWSER_ACTION step",
         ],
       ],
@@ -362,6 +361,46 @@ describe("transcript decoders", () => {
     )
 
     assert.deepStrictEqual(editsOf(messages), ["new +2-0", "old ", "edited +1-1"])
+  })
+
+  it("Pi: an error of the provider is no message, neither one it tried again nor the last one, whose text the end of the turn has", () => {
+    const entry = (n: number, message: Schema.JsonObject) => ({
+      ref: `k:${n}`,
+      text: JSON.stringify({ type: "message", id: `r${n}`, parentId: n === 0 ? null : `r${n - 1}`, message }),
+    })
+
+    const error = { role: "assistant", content: [], stopReason: "error", errorMessage: '429: {"message":"The limit"}' }
+
+    const messages = piMessages([
+      entry(0, { role: "user", content: "Fix the failing test" }),
+      entry(1, error),
+      entry(2, { role: "assistant", content: [{ type: "text", text: "I'll run the tests." }] }),
+      entry(3, error),
+      entry(4, error),
+    ])
+
+    assert.deepStrictEqual(conversation(messages), [
+      ["user", ["text:Fix the failing test"]],
+      ["assistant", ["text:I'll run the tests."]],
+    ])
+  })
+
+  it("Pi: a skill the person asked for shows as it was typed, without the skill's text", () => {
+    const skill =
+      '<skill name="note" location="/home/u/.pi/agent/skills/note/SKILL.md">\nReferences are relative to /home/u.\n\nWrite one line.\n</skill>'
+
+    const typed = [skill, `${skill}\n\nfor me`].map((content, n) => ({
+      ref: `k:${n}`,
+      text: JSON.stringify({ type: "message", id: `r${n}`, message: { role: "user", content } }),
+    }))
+
+    assert.deepStrictEqual(
+      typed.flatMap((line) => conversation(piMessages([line]))),
+      [
+        ["user", ["text:/skill:note"]],
+        ["user", ["text:/skill:note for me"]],
+      ],
+    )
   })
 
   it("a vibest run whose output printed a session ack adds a session part after its tool part; --help and failed calls do not", async () => {

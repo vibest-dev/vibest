@@ -307,10 +307,15 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
     })
 
+  const givenUpOnlyBeforeTheStop =
+    (move: boolean) =>
+    <A, E, R>(start: Effect.Effect<A, E, R>) =>
+      move ? Effect.uninterruptible(start) : start
+
   const ensureNotRunning = (existing: SessionRow | undefined, terminal: TerminalTarget | undefined, move: boolean) =>
     Effect.gen(function* () {
       if (existing === undefined) return
-      const live = yield* runningOf(existing, terminal)
+      const live = yield* Effect.interruptible(runningOf(existing, terminal))
 
       if (live === null) return
 
@@ -547,7 +552,10 @@ const make = Effect.gen(function* () {
         attach: rt.attach?.(runtimeTarget, pane) ?? null,
         ...(routingSummary !== undefined && { routingSummary }),
       }
-    }).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : closeLaunched)))
+    }).pipe(
+      Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : closeLaunched)),
+      givenUpOnlyBeforeTheStop(input.harnessSession === "move"),
+    )
   })
 
   const claim = Effect.fn("SessionLaunch.claim")(function* (input: {
@@ -671,7 +679,7 @@ const make = Effect.gen(function* () {
           ...(routingSummary !== undefined && { routingSummary }),
           command: { file: file!, args, env: command.env },
         }
-      }),
+      }).pipe(givenUpOnlyBeforeTheStop(input.harnessSession === "move")),
     )
   })
 

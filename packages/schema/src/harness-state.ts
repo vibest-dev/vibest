@@ -13,9 +13,16 @@ const Facts = Schema.Struct({
   commands: Schema.optionalKey(Schema.Array(Command.Info)),
   variants: Schema.optionalKey(
     Schema.Array(
-      Schema.Struct({ providerId: Schema.String, id: Schema.String, variants: Schema.Array(Schema.String) }),
+      Schema.Struct({
+        providerId: Schema.String,
+        id: Schema.String,
+        name: Schema.String,
+        variants: Schema.Array(Schema.String),
+      }),
     ),
-  ).annotateKey({ description: "The efforts of each model, from a harness whose list of models leaves them out" }),
+  ).annotateKey({
+    description: "The name and the efforts of each model, from a harness whose list of models leaves them out",
+  }),
 })
 
 export type Facts = typeof Facts.Type

@@ -12,7 +12,6 @@ const Step = Schema.Struct({
   status: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
   exit_code: Schema.optional(Schema.Int),
   media: Schema.optional(Schema.Array(Schema.Struct({ mime_type: Schema.String, uri: Schema.String }))),
@@ -215,7 +214,6 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
         break
 
       case "ERROR_MESSAGE":
-        transcript.add(line.ref, at, { type: "text", text: step.error ?? step.content ?? "" })
         break
       default:
         transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))

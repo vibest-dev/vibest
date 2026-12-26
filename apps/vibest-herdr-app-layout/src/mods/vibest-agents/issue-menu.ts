@@ -1,11 +1,14 @@
 import { ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
 import type { VibestIssue } from "@vibest/state/project-focus"
+import { issueTask } from "@vibest/state/start"
 import { Checkbox, Input, Popover, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { panelProject } from "../../shared/project-selection.ts"
+import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
@@ -146,6 +149,17 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
     () => statusMenu(t, state, issue),
   )
 
+const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
+  const { chosen } = panelProject()
+
+  if (chosen)
+    startWithTask(
+      chosen.group,
+      { ...issueTask(number, title), issue: { issueId, projectId, environmentId } },
+      environmentId,
+    )
+}
+
 export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: Element) =>
   popover("actions-" + issue.issueId, state, row, () =>
     menu(t)
@@ -169,5 +183,15 @@ export const issueMenu = (t: Theme, state: IssueState, issue: VibestIssue, row: 
           })
           .child(svg(icon("square-pen")).size(INLINE_ICON))
           .child("Rename"),
+      )
+      .child(
+        item(t, button("issue-actions-start", "Start an agent on", `I-${issue.number}`).role("menu_item"))
+          .on_click((_, cx) => {
+            cx.stop_propagation()
+            state.setMenu("", cx)
+            startAgent(state, issue)
+          })
+          .child(svg(icon("terminal")).size(INLINE_ICON))
+          .child("Start an agent"),
       ),
   ).mouse_button("right")

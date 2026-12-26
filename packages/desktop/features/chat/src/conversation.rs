@@ -8,7 +8,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rune::{
-    Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text,
+    Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
+    text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionMessagePart;
@@ -20,13 +21,13 @@ use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
+use vibest_ui::style::{BODY, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
 use crate::file::shown_in;
-use crate::line::Drawing;
+use crate::line::{Drawing, to_terminal};
 use crate::named::{name_of, named, picture_in};
 use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
@@ -478,6 +479,16 @@ fn docks(app: &App) -> Vec<String> {
 pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    if let Some(needs) = app[&STORE].chat_needs(pane) {
+        let needs = text(needs)
+            .font(BODY)
+            .color(p.foreground)
+            .wrap()
+            .w_full()
+            .align(Align::Center);
+        let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
+        return page.child(needs).child(to_terminal(pane, &k));
+    }
     let column = COLUMN.min(width - 2.0 * SIDE);
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.

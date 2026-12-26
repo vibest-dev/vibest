@@ -20,6 +20,8 @@ pub struct Live {
     now: Vec<(i64, Writing)>,
     /// So many of the ended ones are in the page that is asked for.
     asked: usize,
+    /// The last one that had begun when a page was asked for.
+    begun: u64,
     count: u64,
 }
 
@@ -37,7 +39,8 @@ impl Live {
         self.ended.iter().chain(self.now.iter().map(|(_, writing)| writing))
     }
 
-    /// Takes what an event says of it. True when the conversation has more now: a page is to be read.
+    /// Takes what an event says of it. True when a page is to be read. An ended text is not reason enough: vibestd says
+    /// when the conversation has it. It may have said so already when a page was asked for since the text began.
     pub fn take(&mut self, event: &Event) -> bool {
         match event {
             Event::SessionTextStarted(e) => self.begin(e.data.ordinal, false),
@@ -52,9 +55,10 @@ impl Live {
 
     /// Nothing more is told of what it writes now: the conversation has it. True when that is something.
     pub fn end_all(&mut self) -> bool {
+        let is_writing = !self.now.is_empty();
         let ended = self.now.drain(..).map(|(_, writing)| writing);
         self.ended.extend(ended);
-        !self.ended.is_empty()
+        is_writing
     }
 
     fn begin(&mut self, ordinal: i64, is_thought: bool) {
@@ -80,9 +84,13 @@ impl Live {
     }
 
     fn end(&mut self, ordinal: i64, is_thought: bool) -> bool {
-        let at = self.place(ordinal, is_thought);
-        self.ended.extend(at.map(|at| self.now.remove(at).1));
-        at.is_some()
+        let Some(at) = self.place(ordinal, is_thought) else {
+            return false;
+        };
+        let (_, writing) = self.now.remove(at);
+        let may_be_told = writing.id <= self.begun;
+        self.ended.push(writing);
+        may_be_told
     }
 
     fn place(&self, ordinal: i64, is_thought: bool) -> Option<usize> {
@@ -93,6 +101,7 @@ impl Live {
     /// A page is asked for now: it has all that ended by then.
     pub fn ask(&mut self) {
         self.asked = self.ended.len();
+        self.begun = self.count;
     }
 
     /// That page is there. One that could not be read leaves all as it is.
@@ -130,13 +139,10 @@ mod tests {
         take(&mut live, "text.started", 1, "");
         assert!(!take(&mut live, "text.delta", 1, "The"));
         assert_eq!(parts(&live), [(1, ""), (2, "The")]);
-        assert!(
-            take(&mut live, "reasoning.ended", 0, ""),
-            "the conversation has the thought"
-        );
+        assert!(!take(&mut live, "reasoning.ended", 0, ""), "vibestd is still to say so");
         live.ask();
         take(&mut live, "text.delta", 1, " wait");
-        assert!(take(&mut live, "text.ended", 1, ""));
+        assert!(take(&mut live, "text.ended", 1, ""), "that page may have it");
         assert_eq!(parts(&live), [(1, ""), (2, "The wait")]);
         live.settle();
         assert_eq!(parts(&live), [(2, "The wait")], "it ended after the page was asked for");

@@ -8,6 +8,7 @@ import { exec, focused, panes, spaces, watchFolder } from "herdr"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"
 import { pagePlace } from "../../shared/project-selection.ts"
+import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { fileIndex } from "./file-index.ts"
 import { directory, gitMarks } from "./tree.ts"
@@ -64,7 +65,7 @@ export class Folder {
     const f = focused()
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
 
-    if (pane?.mod) return this.repo
+    if (pane?.mod || heldConversation()) return this.repo
     const space = spaces().find((s) => s.active)
     const on = space?.machine ?? null
     const cwd = pane?.cwd || f?.cwd || space?.folder || null

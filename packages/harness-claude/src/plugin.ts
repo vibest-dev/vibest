@@ -6,6 +6,7 @@ import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
+import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
@@ -14,6 +15,7 @@ declare const VIBEST_VERSION: string
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
 export const QUEUED_START_MS = 5000
+export const LAUNCH_START_MS = 60_000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -21,10 +23,9 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
+const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
-
-type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
@@ -59,32 +60,10 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-const parse = (text: string): Json | undefined => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
-const isFields = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-  value instanceof Object && !Array.isArray(value)
-
-const member = (body: Json | undefined, name: string) => (isFields(body) ? body[name] : undefined)
-
 const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
   const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
 
   return `refusal: ${why || "the model refused to answer"}`
-}
-
-const errorOf = (body: Json | undefined) => {
-  const message = member(body, "message")
-
-  if (Predicate.isString(message)) return message
-  const error = member(body, "error")
-
-  return Predicate.isString(error) ? error : undefined
 }
 
 const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
@@ -131,9 +110,11 @@ export function register(on: On) {
   let told: Facts = {}
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
+  let notCompacted: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
+  let commandRan = false
   let launched: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
@@ -156,7 +137,28 @@ export function register(on: On) {
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
     await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
+    host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
     void abortInterrupted(host)
+  }
+
+  const endLaunchWithoutTurn = (host: Host, executionId: number) => {
+    if (running !== LAUNCH_TURN) return
+    running = undefined
+    initialPending = undefined
+
+    const failure = commandRan ? notCompacted : LAUNCH_NOT_SENT
+
+    void inOrder(() => {
+      bound = undefined
+      begun = undefined
+
+      return report(host, hookRoute("claude", "execution-end"), {
+        type: "execution.end",
+        reply: "",
+        ...(failure !== undefined && { failure }),
+        executionId,
+      })
+    })
   }
 
   const announce = (host: Host) => {
@@ -319,8 +321,10 @@ export function register(on: On) {
     await reportTaken(host, taken)
     const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
 
+    notCompacted = undefined
+
     const ran = host.run(name, text).then(
-      (reply = "") => ({ reply }),
+      (reply = "") => (reply === notCompacted ? { reply: "", failure: reply } : { reply }),
       (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),
     )
 
@@ -560,14 +564,6 @@ export function register(on: On) {
 
         return next(e)
       })
-      on("command.run", { command: "effort" }, async ($, e, next) => {
-        printed = undefined
-        const result = await next(e)
-        effort = effortAfter(plain(result.text) ?? printed, effort)
-        void reportState(nativeHost($))
-
-        return result
-      })
       on("classic.PostModelSwitch", ($, e, next) => {
         effort = null
 
@@ -650,6 +646,18 @@ export function register(on: On) {
     return next(e)
   })
 
+  on("command.run", async ($, e, next) => {
+    if (e.origin.kind === "composer") commandRan = true
+
+    if (e.command !== "effort") return next(e)
+    printed = undefined
+    const result = await next(e)
+    effort = effortAfter(plain(result.text) ?? printed, effort)
+    void reportState(nativeHost($))
+
+    return result
+  })
+
   on("session.compact", async ($, e, next) => {
     if (e.agentId !== undefined || e.trigger === "precompute") return next(e)
     const host = nativeHost($)
@@ -663,6 +671,9 @@ export function register(on: On) {
 
     try {
       return await next(e)
+    } catch (cause) {
+      notCompacted = messageOf(cause)
+      throw cause
     } finally {
       say(false)
     }

@@ -20,6 +20,7 @@ import {
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
+import { branchTask } from "@vibest/state/start"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
@@ -30,10 +31,13 @@ import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelProject } from "../../shared/project-selection.ts"
+import { startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { commitRefusal } from "./commit.ts"
+import { ListFold, listRoom } from "./list-room.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -73,6 +77,7 @@ export default class Changes extends View {
   target: Target | null = null
   picks = new Map<string, string>()
   pickerOpen = false
+  fold = new ListFold()
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
   lists: RepositoryBranches[] = []
   shown: Shown | null = null
@@ -318,6 +323,17 @@ export default class Changes extends View {
     })
   }
 
+  startAgent(branch: string, cx: Context): void {
+    const place = this.target?.place
+    const { chosen } = panelProject(this.feed.state)
+
+    if (!place || !chosen) return
+
+    this.pickerOpen = false
+    startWithTask(chosen.group, branchTask(branch), place.environmentId)
+    cx.notify()
+  }
+
   pickBranch(key: string, cx: Context): void {
     const target = this.target
 
@@ -520,6 +536,11 @@ export default class Changes extends View {
     const options = this.lists.flatMap((list) => repositoryOptions(list, known))
 
     return changesView(themeColors(), {
+      list: listRoom(this.fold.width),
+      resize: (width, cx) => {
+        this.fold.resize(width)
+        cx.notify()
+      },
       hasProject: this.target !== null,
       options,
       shown: options.find((o) => o.key === this.shown?.key) ?? null,
@@ -528,7 +549,7 @@ export default class Changes extends View {
       open: this.open,
       diff: this.diff,
       folded: this.folded,
-      listShown: readPanel().changesListHidden !== true,
+      listShown: this.fold.shown(readPanel().changesListHidden !== true),
       toCommit: filesToCommit(this.groups),
       message: this.message,
       committing: this.committing,
@@ -544,13 +565,14 @@ export default class Changes extends View {
         cx.notify()
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
+      startAgent: (branch, cx) => this.startAgent(branch, cx),
       pickFile: (open, cx) => this.pickFile(open, cx),
       toggleGroup: (kind, cx) => {
         if (!this.folded.delete(kind)) this.folded.add(kind)
         cx.notify()
       },
       showList: (listShown, cx) => {
-        updatePanel({ changesListHidden: !listShown })
+        this.fold.show(listShown, (shown) => updatePanel({ changesListHidden: !shown }))
         cx.notify()
       },
       refresh: (cx) => {

@@ -173,6 +173,25 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
+    "a command the harness does without a report leaves the list with the confirm timeout; any other text with a slash in front still waits",
+    Effect.gen(function* () {
+      const grok = yield* idleGrok
+      yield* grok.take("/compact")
+      assert.deepStrictEqual(yield* grok.waiting, ["/compact"])
+      yield* grok.confirmTimeout
+      assert.strictEqual(yield* grok.state, "completed")
+      assert.deepStrictEqual(yield* grok.handed, [["/compact", "delivered"]])
+      assert.deepStrictEqual(yield* grok.waiting, [])
+
+      yield* grok.take("/tmp is full")
+      yield* grok.confirmTimeout
+      assert.strictEqual(yield* grok.state, "not_started")
+      assert.deepStrictEqual(yield* grok.waiting, ["/tmp is full"])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
     "a message of vibest that the harness never reported waits until a later message is delivered",
     Effect.gen(function* () {
       const grok = yield* idleGrok
