@@ -12,6 +12,7 @@ pub mod choose;
 pub mod dialog;
 pub mod drag;
 pub mod feedback;
+pub mod hover;
 pub mod icons;
 pub mod look;
 pub mod messages;
@@ -39,6 +40,8 @@ pub fn register(app: &mut Builder) {
         .slot(&split::OVER)
         .slot(&reading::POSITIONS)
         .slot(&tab_row::ROWS)
+        .slot(&hover::CARD)
+        .on_poll(hover::poll)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))

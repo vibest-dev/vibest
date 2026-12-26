@@ -427,11 +427,20 @@ impl PullFilter {
     }
 }
 
-/// The groups a click opened, and those it folded in a search, which opens all of them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The expanded groups, and those folded in a search, which opens all of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folds {
     pub expanded: HashSet<PullState>,
     pub search: HashSet<PullState>,
+}
+
+impl Default for Folds {
+    fn default() -> Self {
+        Self {
+            expanded: HashSet::from([PullState::Open]),
+            search: HashSet::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

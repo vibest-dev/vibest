@@ -42,7 +42,7 @@ pub struct ProjectData {
     pub problem: Option<String>,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
-    /// The agents under the open conversation, the newest first.
+    /// The helpers of the last conversation shown in this project, the newest first.
     pub agents: Vec<AgentCard>,
     pub focus: Focus,
 }
@@ -66,6 +66,7 @@ pub fn project_data(
     group: &ProjectGroup,
     member: &ProjectMember,
     session: Option<&Session>,
+    last_agent: Option<&str>,
 ) -> ProjectData {
     let at = key(member);
     let listed = snapshot.issues.get(&at);
@@ -88,7 +89,8 @@ pub fn project_data(
     let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
     let problem = why.or(away.then(|| ISSUES_NOT_LOADED.into()));
     let cards = agent_cards(&group.sessions, &issues);
-    let under = session.map(|s| group_agents(group, s)).unwrap_or_default();
+    let parent = session.or_else(|| session_of(group, last_agent?));
+    let under = parent.map(|s| group_agents(group, s)).unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
     ProjectData {
         directory: here

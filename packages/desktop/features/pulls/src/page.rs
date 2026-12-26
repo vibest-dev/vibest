@@ -5,7 +5,6 @@
 
 use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
-use rune_kit::diff::DiffView;
 use rune_kit::{Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
@@ -15,7 +14,7 @@ use vibest_kernel::App;
 use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
-use vibest_ui::changed::{code_font, line_count_words, line_counts, pull_icon};
+use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill, themed};
@@ -26,7 +25,7 @@ use vibest_ui::style::{
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, ROW, card, next, with_page};
+use crate::{PULLS, PageId, ROW, next, with_page};
 
 pub fn scope(url: &str) -> String {
     format!("pull-{url}")
@@ -186,7 +185,9 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
     let out = &FIRST_OUT[..too_many(room, all, FIRST_OUT.map(wide))];
     let tabs = SECTIONS.map(|section| {
         let is_on = section == shown;
-        let name = text(format!("{section:?}")).font(BODY);
+        let name = text(format!("{section:?}"))
+            .font(BODY)
+            .key(id.key(&section_key(section)));
         let counts = (!out.contains(&section)).then(|| counts(section));
         let counts = counts.into_iter().flatten();
         let tab = row()
@@ -209,7 +210,7 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
             });
         let tab = if is_on { tab.fill(p.hover) } else { tab };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
-            true => tab.on_hover_change(move |app: &mut App, over, tx: &mut Tx| card::hover(app, id, over, tx)),
+            true => vibest_ui::hover::trigger(tab, id.key(&section_key(section)), 0.3, 0.3),
             false => tab,
         }
     });
@@ -228,15 +229,16 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
     let number = pull.tab.number;
     if page.section == Section::Changes && !app[&PULLS][id].diff.files().is_empty() {
         let settings = app[&FILES].settings();
-        let diff = DiffView::new(
-            move |app: &App| &app[&PULLS][id].diff,
-            move |app: &mut App| &mut app[&PULLS][id].diff,
-        )
-        .key(format!("pull-diff-{number}"))
-        .focusable(true)
-        .scroll_bar(true)
-        .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
-        .build(app, k);
+        let diff = diff_view(
+            app,
+            k,
+            move |app| &app[&PULLS][id].diff,
+            move |app| &mut app[&PULLS][id].diff,
+            |view| {
+                view.key(format!("pull-diff-{number}"))
+                    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+            },
+        );
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {

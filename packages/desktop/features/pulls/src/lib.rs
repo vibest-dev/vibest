@@ -37,7 +37,6 @@ pub(crate) struct Pulls {
     /// The diff of the open pull request, and the text it is made of.
     diff: DiffState,
     patch: String,
-    card: card::Card,
 }
 
 pub(crate) static PULLS: Slot<Pages<Pulls>> = Slot::new();
@@ -66,7 +65,7 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &
     said
 }
 
-fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     let mut changed = false;
     for id in Pages::sync(app, &PULLS, PanelTab::Prs) {
         let item = app[&PULLS].shown(id);
@@ -85,7 +84,6 @@ fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
             }
             changed = true;
         }
-        changed |= card::poll(app, id, now);
     }
     changed
 }
