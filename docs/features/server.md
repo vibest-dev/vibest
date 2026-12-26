@@ -13,6 +13,10 @@ says `"status": "running"` and gives its pid and version as well. `vibest status
 `vibest server start` starts vibestd in the background. A second `vibest server start` exits 0 and starts no second one: the vibest
 home holds one vibestd's pid, and both commands exit 0.
 
+vibestd finds the same programs as the person's login shell, wherever it was started from: a terminal, a command over ssh
+(`ssh <host> vibest upgrade --yes`) or `vibest environment upgrade` on another computer. Each start asks the login shell
+for its `PATH` once and waits for it, at most 8 seconds.
+
 ## D3. One server per home
 
 A second vibestd started while one already runs does not take over: it says vibestd is already running, exits 0, and

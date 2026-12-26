@@ -136,7 +136,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     input.message ??
     (saved.firstInput === undefined
       ? undefined
-      : adapter.systemPromptInPrompt
+      : adapter.systemPromptInPrompt && saved.harnessSessionId === null
         ? withTask(promptText, saved.firstInput)
         : saved.firstInput)
 
