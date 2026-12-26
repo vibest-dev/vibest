@@ -6,6 +6,7 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { Actor } from "@vibest/schema/event"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -27,9 +28,9 @@ const idleGrok = Effect.gen(function* () {
     queue: (text: string) => sessions.send(id, text, { type: "vibest" }),
     held: rt.hold("send", id),
     send: (text: string) => sessions.send(id, text),
-    take: Effect.fnUntraced(function* (text: string) {
+    take: Effect.fnUntraced(function* (text: string, sender?: Actor) {
       const held = yield* rt.hold("send", id)
-      yield* sessions.send(id, text)
+      yield* sessions.send(id, text, sender)
       yield* held.reached
       yield* held.release()
       yield* typed
@@ -167,6 +168,24 @@ describe.concurrent("a message typed into a harness", () => {
       assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, ["GONE"])
       assert.deepStrictEqual(yield* grok.cancellable, [])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "a message of vibest that the harness never reported waits until a later message is delivered",
+    Effect.gen(function* () {
+      const grok = yield* idleGrok
+      yield* grok.take("GONE", { type: "vibest" })
+      yield* grok.confirmTimeout
+      assert.strictEqual(yield* grok.state, "not_started")
+      assert.lengthOf(yield* grok.waiting, 1)
+
+      yield* grok.take("NEXT")
+      yield* grok.reports("NEXT")
+      yield* grok.ends("did NEXT")
+      assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
+      assert.deepStrictEqual(yield* grok.waiting, [])
     }),
     { hooked: ["grok"] },
   )
