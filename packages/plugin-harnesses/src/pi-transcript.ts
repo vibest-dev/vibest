@@ -115,6 +115,11 @@ const attachedOf = ({ type, data, mimeType, size }: Block): T.Attached | undefin
     ? { mediaType: mimeType, url: `data:${mimeType};base64,${data}`, size }
     : undefined
 
+const SKILL = /^<skill name="([^"]+)" location="[^"]+">\n[\s\S]*?\n<\/skill>(?:\n\n([\s\S]+))?$/
+
+const asTyped = (text: string) =>
+  text.replace(SKILL, (_all, name: string, rest = "") => `/skill:${name} ${rest}`.trim())
+
 const textOf = (content: Content | undefined) =>
   blocksOf(content)
     .flatMap((block) => block.text ?? [])
@@ -140,7 +145,7 @@ export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, 
         if (attached !== undefined) return T.file(`${ref}.${n}`, attached)
 
         return block.type === "text"
-          ? { type: "text", text: block.text ?? "" }
+          ? { type: "text", text: asTyped(block.text ?? "") }
           : T.notice("unsupported", `a Pi ${block.type} block`)
       }),
     )
