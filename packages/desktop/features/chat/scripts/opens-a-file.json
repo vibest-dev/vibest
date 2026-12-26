@@ -1,0 +1,145 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:2",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "It says what the shop does."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Check the shop against this.",
+                "sender": {
+                  "type": "user"
+                },
+                "files": [
+                  {
+                    "type": "file",
+                    "mediaType": "text/markdown",
+                    "filename": "delivery.md",
+                    "url": "",
+                    "providerMetadata": {
+                      "vibest": {
+                        "ref": "c41:1",
+                        "size": 34
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A0": {
+      "data": {
+        "id": "c41:0",
+        "role": "user",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999900000,
+          "executionId": 4,
+          "delivered": [
+            {
+              "messageId": 7,
+              "text": "Check the shop against this.",
+              "sender": {
+                "type": "user"
+              },
+              "files": [
+                {
+                  "type": "file",
+                  "mediaType": "text/markdown",
+                  "filename": "delivery.md",
+                  "url": "data:text/markdown;base64,IyBEZWxpdmVyeQoKV2UgZGVsaXZlciBpbiB0d28gZGF5cy4K",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "c41:1",
+                      "size": 34
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "parts": []
+      }
+    }
+  },
+  "programs": [
+    {
+      "words": ["files", "/work/delivery.md"],
+      "stdout": "# Delivery\n\nWe deliver in two days.\n"
+    },
+    {
+      "words": ["files", "/work/"],
+      "stdout": "f\u0000delivery.md\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "f\u0000delivery.md\u0000"
+    },
+    {
+      "words": ["files"],
+      "stdout": "1\u0000text\u0000/work/delivery.md"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-file-c41:1",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"file-document\")",
+    "any(.elements[]; (.text // \"\") | contains(\"in two days\"))"
+  ]
+}

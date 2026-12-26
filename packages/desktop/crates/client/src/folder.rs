@@ -361,7 +361,7 @@ async fn marks(exec: &Exec, root: &TreeRoot) -> Marks {
 }
 
 /// The files git knows or would add; without git, the ones on disk.
-async fn find(exec: &Exec, root: &TreeRoot) -> RepoFiles {
+pub(crate) async fn find(exec: &Exec, root: &TreeRoot) -> RepoFiles {
     let (on, cwd) = (root.on.as_deref(), root.cwd.as_deref().unwrap_or_default());
     if root.project.is_none() {
         let args = ["ls-files", "--cached", "--others", "--exclude-standard", "-z"];

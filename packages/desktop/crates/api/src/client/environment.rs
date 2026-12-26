@@ -47,9 +47,16 @@ impl Client {
         self.get("/api/harness".into(), target).await
     }
 
-    pub async fn harness_models(&self, target: &Target, harness: &str) -> Result<HarnessModelPage, Error> {
-        self.get(format!("/api/harness/{}/model", encode(harness)), target)
-            .await
+    /// The models a harness has, of one `provider` or as it is set up.
+    pub async fn harness_models(
+        &self,
+        target: &Target,
+        harness: &str,
+        provider: Option<&str>,
+    ) -> Result<HarnessModelPage, Error> {
+        let path = format!("/api/harness/{}/model", encode(harness));
+        let of = provider.map(|provider| format!("?provider={}", encode(provider)));
+        self.get(path + &of.unwrap_or_default(), target).await
     }
 
     pub async fn usage_list(&self, target: &Target) -> Result<UsagePage, Error> {

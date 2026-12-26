@@ -1,20 +1,29 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
         {
-          "id": "c41:0",
-          "role": "user",
+          "id": "idle:4",
+          "role": "system",
           "metadata": {
             "harness": "claude",
-            "time": 1799999868000,
+            "time": 1799999888000,
             "executionId": 4
           },
           "parts": [
             {
-              "type": "text",
-              "text": "Which tests ran?"
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
             }
           ]
         },
@@ -32,31 +41,34 @@
               "text": "These:\n\n- retry 1\n- retry 2\n- retry 3\n- retry 4\n- retry 5\n- retry 6\n- retry 7\n- retry 8\n- retry 9\n- retry 10\n- retry 11\n- retry 12\n- retry 13\n- retry 14\n- retry 15\n- retry 16\n- retry 17\n- retry 18\n- retry 19\n- retry 20\n- retry 21\n- retry 22\n- retry 23\n- retry 24\n- retry 25\n- retry 26\n- retry 27\n- retry 28\n- retry 29\n- retry 30\n- retry 31\n- retry 32\n- retry 33\n- retry 34\n- retry 35\n- retry 36\n- retry 37\n- retry 38\n- retry 39\n- retry 40"
             }
           ]
-        }
-      ],
-      "turns": [
+        },
         {
-          "executionId": 4,
-          "allocatedAt": 1799999868000,
-          "endedAt": 1799999888000,
-          "outcome": "completed",
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Which tests ran?"
+            }
+          ]
         }
       ],
-      "waiting": [],
       "cursor": {
-        "before": null,
-        "after": "c41:612"
-      },
-      "replaced": false
+        "previous": "newer:c41:612",
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?after=c41%3A612": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message?cursor=newer%3Ac41%3A612": {
+      "data": [
         {
           "id": "c41:1200",
           "role": "user",
@@ -71,22 +83,73 @@
               "text": "On Windows too."
             }
           ]
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "These:\n\n- retry 1\n- retry 2\n- retry 3\n- retry 4\n- retry 5\n- retry 6\n- retry 7\n- retry 8\n- retry 9\n- retry 10\n- retry 11\n- retry 12\n- retry 13\n- retry 14\n- retry 15\n- retry 16\n- retry 17\n- retry 18\n- retry 19\n- retry 20\n- retry 21\n- retry 22\n- retry 23\n- retry 24\n- retry 25\n- retry 26\n- retry 27\n- retry 28\n- retry 29\n- retry 30\n- retry 31\n- retry 32\n- retry 33\n- retry 34\n- retry 35\n- retry 36\n- retry 37\n- retry 38\n- retry 39\n- retry 40"
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Which tests ran?"
+            }
+          ]
         }
       ],
-      "turns": [],
-      "waiting": [],
       "cursor": {
-        "before": null,
-        "after": "c41:612"
-      },
-      "replaced": false
+        "previous": "newer:c41:612",
+        "next": null
+      }
     },
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
       "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
   },
   "after": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
       {
         "type": "session.status",
         "data": {
@@ -100,6 +163,16 @@
         "eventId": "evt_000000000002FixtureFixture",
         "createdAt": 1799999999000,
         "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [],
+            "cursor": {}
+          }
+        }
       }
     ]
   },

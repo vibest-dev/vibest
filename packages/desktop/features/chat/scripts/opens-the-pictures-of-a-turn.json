@@ -1,0 +1,783 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999960000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999900000,
+                "endedAt": 1799999960000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r1",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:10",
+                  "size": 20,
+                  "title": "shots/page-1.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-11.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:11",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r2",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:20",
+                  "size": 20,
+                  "title": "shots/page-2.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-21.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:21",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r3",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:30",
+                  "size": 20,
+                  "title": "shots/page-3.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-31.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:31",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r4",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:40",
+                  "size": 20,
+                  "title": "shots/page-4.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-41.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:41",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r5",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:50",
+                  "size": 20,
+                  "title": "shots/page-5.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-51.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:51",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r6",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:60",
+                  "size": 20,
+                  "title": "shots/page-6.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-61.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:61",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r7",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:70",
+                  "size": 20,
+                  "title": "shots/page-7.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-71.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:71",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r8",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:80",
+                  "size": 20,
+                  "title": "shots/page-8.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-81.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:81",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r9",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:90",
+                  "size": 20,
+                  "title": "shots/page-9.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-91.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:91",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r10",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:100",
+                  "size": 20,
+                  "title": "shots/page-10.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-101.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:101",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r11",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:110",
+                  "size": 20,
+                  "title": "shots/page-11.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-111.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:111",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r12",
+              "state": "output-available",
+              "input": null,
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:120",
+                  "size": 20,
+                  "title": "shots/page-12.svg",
+                  "kind": "read"
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "c41-121.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:121",
+                  "size": 200
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "The mark stands in the middle on each of them."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999900000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Look at how the page is now.",
+                "sender": {
+                  "type": "user"
+                }
+              }
+            ]
+          },
+          "parts": []
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A5": {
+      "data": {
+        "id": "c41:5",
+        "role": "assistant",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999910000,
+          "executionId": 4
+        },
+        "parts": [
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r1",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:10",
+                "size": 20,
+                "title": "shots/page-1.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-11.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2Q2NCIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:11",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r2",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:20",
+                "size": 20,
+                "title": "shots/page-2.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-21.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzQ3YSIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:21",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r3",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:30",
+                "size": 20,
+                "title": "shots/page-3.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-31.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2E3NCIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:31",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r4",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:40",
+                "size": 20,
+                "title": "shots/page-4.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-41.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzc0OSIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:41",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r5",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:50",
+                "size": 20,
+                "title": "shots/page-5.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-51.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzRhNyIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:51",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r6",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:60",
+                "size": 20,
+                "title": "shots/page-6.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-61.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2Q2NCIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:61",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r7",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:70",
+                "size": 20,
+                "title": "shots/page-7.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-71.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzQ3YSIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:71",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r8",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:80",
+                "size": 20,
+                "title": "shots/page-8.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-81.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2E3NCIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:81",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r9",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:90",
+                "size": 20,
+                "title": "shots/page-9.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-91.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzc0OSIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:91",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r10",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:100",
+                "size": 20,
+                "title": "shots/page-10.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-101.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzRhNyIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:101",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r11",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:110",
+                "size": 20,
+                "title": "shots/page-11.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-111.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2Q2NCIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:111",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r12",
+            "state": "output-available",
+            "input": null,
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:120",
+                "size": 20,
+                "title": "shots/page-12.svg",
+                "kind": "read"
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "c41-121.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzQ3YSIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iNzAiIGZpbGw9IiNmZmYiLz48L3N2Zz4=",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:121",
+                "size": 200
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "The mark stands in the middle on each of them."
+          }
+        ]
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    },
+    {
+      "t": 0.8,
+      "type": "tap",
+      "key": "chat-more-turn-4/worked",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "[.elements[] | (.key // \"\") | select(startswith(\"chat-small-\") or startswith(\"chat-more-\"))] == []",
+    "[.elements[] | select((.path | test(\"/chat-picture-c41:[0-9]+/#0$\")) and .rect[2] > 0)] | length >= 2",
+    "any(.elements[]; (.text // \"\") | contains(\"Read 12 files\"))"
+  ]
+}

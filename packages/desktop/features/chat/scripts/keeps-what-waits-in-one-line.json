@@ -1,0 +1,395 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [
+        {
+          "id": 20,
+          "type": "user",
+          "payload": {
+            "text": "Yes, take the second one.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 21,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 22,
+          "type": "user",
+          "payload": {
+            "text": "The invoice has its new head. Two pictures are in the folder.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Draw the invoice"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 23,
+          "type": "user",
+          "payload": {
+            "text": "The warehouse answers after nine seconds, so a wait of two is too short.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Ask the warehouse"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 24,
+          "type": "user",
+          "payload": {
+            "text": "The notes are written, please read the part about returns.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Write the notes for the release of the shop in December"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 25,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 26,
+          "type": "user",
+          "payload": {
+            "text": "The invoice has its new head. Two pictures are in the folder.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Draw the invoice"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 27,
+          "type": "user",
+          "payload": {
+            "text": "The warehouse answers after nine seconds, so a wait of two is too short.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Ask the warehouse"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 28,
+          "type": "user",
+          "payload": {
+            "text": "The notes are written, please read the part about returns.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Write the notes for the release of the shop in December"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 29,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 30,
+          "type": "user",
+          "payload": {
+            "text": "Then open a pull request.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 31,
+          "type": "user",
+          "payload": {
+            "text": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Check the retry) (claude) has finished",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "vibest"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 32,
+          "type": "user",
+          "payload": {
+            "text": "The invoice has its new head. Two pictures are in the folder.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Draw the invoice"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 33,
+          "type": "user",
+          "payload": {
+            "text": "The warehouse answers after nine seconds, so a wait of two is too short.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Ask the warehouse"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 34,
+          "type": "user",
+          "payload": {
+            "text": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Write the notes for the release of the shop in December) (claude) has finished",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "vibest"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 35,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 36,
+          "type": "user",
+          "payload": {
+            "text": "The invoice has its new head. Two pictures are in the folder.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Draw the invoice"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 37,
+          "type": "user",
+          "payload": {
+            "text": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Ask the warehouse) (claude) has finished",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "vibest"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 38,
+          "type": "user",
+          "payload": {
+            "text": "The notes are written, please read the part about returns.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Write the notes for the release of the shop in December"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 39,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "[.elements[] | .key // \"\" | select(test(\"^chat-message-[0-9]+$\"))] == [\"chat-message-20\", \"chat-message-30\"]",
+    "any(.elements[]; .text == \"18 messages waiting\")",
+    "all(.elements[]; .text != \"Waiting\")"
+  ]
+}

@@ -164,7 +164,8 @@ shortest.
 - A script may have `programs`, `answers`, `after`, `core` and `terminals` of its own, which stand on top of those of
   its fixture: what git, gh and other programs write, what vibestd answers to a call, the events that a call brings, the
   terminals that herdr-core lists, and what the program in the terminal of an address wrote. An answer of herdr-core stands
-  in `answers` too: `"terminal.run": { "afterMs": 500, "result": {} }`.
+  in `answers` too: `"terminal.run": { "afterMs": 500, "result": {} }`. `{ "answers": {} }` in place of an event has the
+  call change what is answered from then on.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
