@@ -4,7 +4,7 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, PointerPress, Tx, WakeKey, col, el, icon, row, text};
+use rune::{Cx, El, FileDialogOptions, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
@@ -26,7 +26,7 @@ use vibest_ui::parts::{icon_button, machine_icon, status_word};
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
-use vibest_ui::{icons, messages};
+use vibest_ui::{hover, icons, messages};
 
 use super::{SIDEBAR, line, name};
 
@@ -36,10 +36,6 @@ const DOT: f32 = 9.0;
 const DOT_ROOM: f32 = 14.0;
 const CARD_WIDTH: f32 = 280.0;
 const CARD_PAD: f32 = 6.0;
-/// How many seconds the pointer rests on a project before its card opens.
-const CARD_DELAY: f64 = 0.5;
-
-const CARD_WAKE: WakeKey = WakeKey::new(0x7669_6265_6361_7264);
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
@@ -90,8 +86,8 @@ fn step(app: &mut App, by: isize) {
     }
 }
 
-/// Takes what vibestd answered, opens the card once the pointer rested, and scrolls to the project on screen.
-pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+/// Takes what vibestd answered, and scrolls to the project on screen.
+pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut has_changed = false;
     while let Some(at) = app[&SIDEBAR].archiving.iter().position(|each| each.job.is_ready()) {
         let archiving = app[&SIDEBAR].archiving.remove(at);
@@ -107,14 +103,6 @@ pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     has_changed |= open_added(app);
-    let sidebar = &app[&SIDEBAR];
-    let is_due = |since: f64| now + 1e-3 >= since + CARD_DELAY;
-    let rested = sidebar.hovered.as_ref().filter(|(_, since)| is_due(*since));
-    let rested = rested.map(|(project, _)| project.clone());
-    if sidebar.card != rested {
-        app[&SIDEBAR].card = rested;
-        has_changed = true;
-    }
     let shown = app[&STORE].group().map(|group| group.key.as_str());
     if app[&SIDEBAR].shown.as_deref() != shown {
         let shown = shown.map(String::from);
@@ -323,7 +311,7 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
-    let project = sidebar.card.as_ref().filter(|_| sidebar.menu.is_none());
+    let project = hover::open(app).filter(|_| sidebar.menu.is_none());
     let Some(group) = project.and_then(|project| store.group_of(project)) else {
         return;
     };
@@ -415,18 +403,13 @@ fn row_key(project: &str) -> String {
 /// A project of the list. Its right end says its status, and starts a session under the pointer.
 pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let sidebar = &app[&SIDEBAR];
     let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
-    let is_hovered = sidebar
-        .hovered
-        .as_ref()
-        .is_some_and(|(project, _)| *project == group.key);
-    let end = if is_hovered {
+    let end = if hover::current(app) == Some(&group.key) {
         let label = format!("New session in {}", group.full_name());
         let project = group.key.clone();
         let start = icon_button(&icons::PLUS, &label, false)
             .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open_start(&project, None));
-        Some(start.build(k).key("project-new"))
+        Some(start.build(k).key("project-new").chain_on_press(hover::press))
     } else {
         status_word(project_status(&group.sessions, 0), &p)
     };
@@ -441,33 +424,20 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .center_y()
         .child(name(&group.label, &p))
         .children(machine);
-    let (over, opened, asked) = (group.key.clone(), group.key.clone(), group.key.clone());
-    line(on, &p)
+    let (opened, asked) = (group.key.clone(), group.key.clone());
+    let row = line(on, &p)
         .key(row_key(&group.key))
         .child(mark(app, group))
         .child(words)
         .children(end)
-        .on_hover_change(move |app: &mut App, is_over, tx| hover(app, &over, is_over, tx))
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(opened.clone())))
-        .on_secondary_press(move |app: &mut App, at, _| {
+        .on_secondary_press(move |app: &mut App, at, tx| {
+            hover::press(app, tx);
             app[&SIDEBAR].menu = Some(Open {
                 project: asked.clone(),
                 at,
                 shows_colors: false,
             });
-        })
-}
-
-fn hover(app: &mut App, project: &str, is_over: bool, tx: &mut Tx) {
-    let now = tx.clock();
-    let hovered = &mut app[&SIDEBAR].hovered;
-    match is_over {
-        true => {
-            *hovered = Some((project.into(), now));
-            tx.wake_at_key(CARD_WAKE, now + CARD_DELAY);
-        }
-        // The pointer can be on the next project before it has left this one.
-        false if hovered.as_ref().is_some_and(|(over, _)| over == project) => *hovered = None,
-        false => {}
-    }
+        });
+    hover::trigger(row, group.key.clone(), 0.5, 0.0)
 }

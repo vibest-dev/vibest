@@ -32,6 +32,7 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
     AgentCard {
         session: Session {
             session: serde_json::from_value(info).unwrap(),
+            limit: None,
             local: true,
             parent: started_by.map(id),
             address: None,

@@ -150,11 +150,15 @@ const timeOf = (at: At) => {
   return time === undefined || Number.isNaN(time) ? undefined : time
 }
 
-export const activeBranch = (records: ReadonlyArray<{ readonly id: string; readonly parent: string | undefined }>) => {
+export const activeBranch = (
+  records: ReadonlyArray<{ readonly id: string; readonly parent: string | undefined }>,
+  shown: string | undefined,
+) => {
   const parents = new Map(records.map((record) => [record.id, record.parent]))
   const active = new Set<string>()
 
-  for (let id = records.at(-1)?.id; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
+  for (const leaf of [records.at(-1)?.id, shown])
+    for (let id = leaf; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
 
   return active
 }

@@ -205,7 +205,11 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
     });
     let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
     if session.is_live() {
+        let handed = session.clone();
         entries.push(MenuEntry::Separator);
+        entries.push(item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
+            crate::handoff(app, &handed)
+        }));
         entries.push(item("stop", &icons::SQUARE, "Stop session", move |app, _| {
             stop(app, &environment_id, &id);
         }));
@@ -253,7 +257,7 @@ pub fn stop(app: &mut App, environment_id: &str, id: &str) {
     confirm(app, title, words, "Stop", move |app, _| end(app, to, ids));
 }
 
-fn name_of(session: &Session) -> String {
+pub(crate) fn name_of(session: &Session) -> String {
     match session.session.title.as_str() {
         "" => session.id().into(),
         title => title.into(),

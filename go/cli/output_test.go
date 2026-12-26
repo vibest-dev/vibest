@@ -101,6 +101,9 @@ func TestEveryLeafPrintsTheTypeItStates(t *testing.T) {
 		if leaf == nil || len(leaf.Returns) == 0 {
 			continue
 		}
+		if c.Agent && shortenedRows[leaf.Returns[0]] != "" {
+			continue
+		}
 		printed[path] = true
 		stdout = strings.TrimRight(stdout, "\n")
 		if leaf.Prints != "" && !json.Valid([]byte(stdout)) {

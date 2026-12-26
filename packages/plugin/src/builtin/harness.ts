@@ -75,10 +75,19 @@ export interface TranscriptSource {
   readonly harnessSessionId: string
 }
 
+export interface TranscriptStretch {
+  readonly from: number
+  readonly ended: boolean
+  readonly waits?: boolean
+  readonly messages: ReadonlyArray<Transcript.Read>
+  readonly earlier: (floor: number) => Effect.Effect<TranscriptStretch>
+  readonly later: Effect.Effect<TranscriptStretch>
+}
+
 export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
-  readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
+  readonly open: (file: string, conversation: string, at?: number) => Effect.Effect<TranscriptStretch>
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 

@@ -10,6 +10,7 @@
 
 pub mod agent_tree;
 pub mod agents;
+pub mod asked;
 pub mod attention;
 pub mod automations;
 pub mod branch;
@@ -17,7 +18,9 @@ pub mod changes;
 pub mod chat;
 pub mod comments;
 pub mod confirm_text;
+pub mod content_search;
 mod cron_text;
+pub mod editors;
 pub mod file_links;
 pub mod file_meta;
 pub mod find;
@@ -25,6 +28,7 @@ pub mod finish;
 pub mod focus;
 pub mod git_refs;
 pub mod groups;
+pub mod handoff;
 pub mod harness;
 pub mod issue_search;
 pub mod issues;

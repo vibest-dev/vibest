@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, textFiles } from "@vibest/core/fakes/files"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
@@ -10,7 +10,7 @@ import { agyReader, agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { TITLE_KEYS, transcriptBuilder } from "../src/transcript.ts"
-import { conversation } from "./shown.ts"
+import { conversation, readFrom } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
@@ -223,13 +223,38 @@ describe("transcript decoders", () => {
         const files = { stream: () => Stream.make(new TextEncoder().encode(written)) }
         const picture = { stat: () => Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(2) }) }
         const step = "tool:read_file:output-available:Showing binary file:/w/logo.png"
-        const read = (fs: FileSystem.FileSystem) => agyReader(fs).read("/t.jsonl", "k", 0)
+        const read = (fs: FileSystem.FileSystem) => readFrom(agyReader(fs), "/t.jsonl", "k", 0)
 
         const messages = yield* read(FileSystem.makeNoop({ ...files, ...picture }))
         assert.deepStrictEqual(conversation(messages), [["assistant", [step, "file:image/png:/brain/logo.png"]]])
         assert.deepInclude(messages[0]!.parts[1], { providerMetadata: { vibest: { ref: "k:0.0.file0", size: 2 } } })
         assert.deepStrictEqual(conversation(yield* read(FileSystem.makeNoop(files))), [["assistant", [step]]])
       }),
+  )
+
+  it.effect("agy: the record with whole texts is read when there is one, its arguments as they are", () =>
+    Effect.gen(function* () {
+      const logs = "/home/u/.gemini/antigravity-cli/brain/c1/.system_generated/logs"
+      const source = { userHome: "/home/u", directory: "/w", harnessSessionId: "c1" }
+
+      const planned = (Content: string) =>
+        `${JSON.stringify({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "write_file", args: { Content } }] })}\n`
+
+      const files = new Map([[`${logs}/transcript.jsonl`, planned(JSON.stringify('{"port":1}'))]])
+      const reader = agyReader(textFiles((path) => files.get(path)))
+
+      const written = Effect.gen(function* () {
+        const file = (yield* reader.file(source))!
+        const [message] = yield* readFrom(reader, file, "k", 0)
+
+        return { file, input: message!.parts.flatMap((part) => (part.type === "dynamic-tool" ? [part.input] : [])) }
+      })
+
+      const input = [{ Content: '{"port":1}' }]
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript.jsonl`, input })
+      files.set(`${logs}/transcript_full.jsonl`, planned('{"port":1}'))
+      assert.deepStrictEqual(yield* written, { file: `${logs}/transcript_full.jsonl`, input })
+    }),
   )
 
   it("a summary keeps a part's ref and size but not its reasoning text, tool output or error text", () => {

@@ -3,7 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { type FileChange, type Hunk, replacing } from "./patch.ts"
-import { readFile } from "./transcript-file.ts"
+import { openLines, readOnce } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
@@ -24,6 +24,8 @@ const Step = Schema.Struct({
 })
 
 const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
+
+const stepIn = readOnce((text) => ({ step: Option.getOrUndefined(decodeStep(text)) }))
 
 const KINDS = {
   run_command: "command",
@@ -97,10 +99,13 @@ const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
-const inputOf = (args: Schema.JsonObject): Schema.Json => {
-  const input = Object.fromEntries(
+const decoded = (args: Schema.JsonObject): Schema.JsonObject =>
+  Object.fromEntries(
     Object.entries(args).map(([name, value]) => [name, Option.getOrElse(decodeJson(value), () => value)]),
   )
+
+const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
+  const input = isFull ? args : decoded(args)
 
   const command = T.field(input, ["CommandLine"])
 
@@ -116,7 +121,7 @@ const FINISHED =
 
 const SECOND = 1000
 
-export const agyTranscript: T.Decode = (lines) => {
+export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false): ReadonlyArray<T.Read> => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
   const background = new Map<number, string>()
@@ -132,7 +137,7 @@ export const agyTranscript: T.Decode = (lines) => {
 
   for (const line of lines) {
     if (line.text.trim() === "") continue
-    const step = Option.getOrUndefined(decodeStep(line.text))
+    const { step } = stepIn(line)
 
     if (step === undefined) {
       transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
@@ -161,7 +166,7 @@ export const agyTranscript: T.Decode = (lines) => {
             ref: toolCallId,
             toolCallId,
             toolName: call.name,
-            input: inputOf(call.args ?? {}),
+            input: inputOf(call.args ?? {}, isFull),
           })
         })
         break
@@ -211,8 +216,7 @@ export const agyTranscript: T.Decode = (lines) => {
   return transcript.messages
 }
 
-export const agyTranscriptPath = (source: { readonly userHome: string; readonly harnessSessionId: string }) =>
-  `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs/transcript.jsonl`
+const FULL = "transcript_full.jsonl"
 
 const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
   Effect.forEach(message.parts, (part) =>
@@ -224,11 +228,23 @@ const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
       : Effect.succeed([part]),
   ).pipe(Effect.map((parts) => ({ ...message, parts: parts.flat() })))
 
+const isUnanswered = (part: T.Part) => part.type === "dynamic-tool" && part.state === "input-available"
+
 export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
-  file: (source) => Effect.succeed(agyTranscriptPath(source)),
-  read: (file, conversation, from) =>
-    Effect.flatMap(readFile(fs, agyTranscript)(file, conversation, from), (messages) =>
-      Effect.forEach(messages, withPictures(fs)),
-    ),
+  file: (source) => {
+    const logs = `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs`
+
+    return fs.exists(`${logs}/${FULL}`).pipe(
+      Effect.orElseSucceed(() => false),
+      Effect.map((isFull) => `${logs}/${isFull ? FULL : "transcript.jsonl"}`),
+    )
+  },
+  open: (file, conversation, at) =>
+    openLines(fs, (lines) =>
+      Effect.map(Effect.forEach(agyTranscript(lines, file.endsWith(FULL)), withPictures(fs)), (messages) => ({
+        messages,
+        waits: messages.some(({ parts }) => parts.some(isUnanswered)),
+      })),
+    )(file, conversation, at),
   attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
 })

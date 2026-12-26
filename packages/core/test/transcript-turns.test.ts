@@ -3,6 +3,7 @@ import { databaseWithSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { openMessages } from "@vibest/core/fakes/transcript"
 import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -30,8 +31,7 @@ const pi: LoadedHarness = {
   ...unread,
   transcript: {
     file: () => Effect.succeed("/record"),
-    read: (_file, key, from) =>
-      Effect.sync(() => record.slice(from).map((message, n) => ({ ...message, id: T.refAt(key, from + n) }))),
+    open: openMessages((_file, key) => record.map((message, n) => ({ ...message, id: T.refAt(key, n) }))),
   },
 }
 
@@ -201,6 +201,42 @@ describe("Transcript turns", () => {
           [execution, execution, second],
         )
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a page that begins or ends inside a long turn tells all the turn did", () =>
+    Effect.gen(function* () {
+      const { store, transcript, execution: first } = yield* start
+
+      const work = (from: number) => {
+        for (let i = 0; i < 20; i++) {
+          say("user", from + i * 100, text(`Steer ${i}`))
+          say("assistant", from + i * 100 + 50, edit(`t${from}-${i}`, 1, 0))
+        }
+      }
+
+      work(100_500)
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, first, "completed")
+      yield* store.startExecution(S, 300_000)
+      work(300_500)
+
+      const whole = yield* transcript.page(S, { limit: 100 })
+      assert.lengthOf(whole.messages, 80)
+      assert.deepStrictEqual(
+        whole.turns?.map(({ files }) => files),
+        [[{ path: "src/a.ts", added: 20, removed: 0 }], [{ path: "src/a.ts", added: 20, removed: 0 }]],
+      )
+
+      const last = yield* transcript.page(S, { limit: 10 })
+      assert.deepStrictEqual(last.messages, whole.messages.slice(-10))
+      assert.deepStrictEqual(last.turns, whole.turns?.slice(-1))
+      assert.strictEqual(last.cursor.after, whole.cursor.after)
+
+      const older = yield* transcript.page(S, { before: whole.messages[30]!.id, limit: 10 })
+      assert.deepStrictEqual(older.messages, whole.messages.slice(20, 30))
+      assert.deepStrictEqual(older.turns, whole.turns?.slice(0, 1))
+      assert.strictEqual(older.cursor.after, whole.cursor.after)
+    }).pipe(Effect.provide(layer)),
   )
 
   it.effect("a step stays in its own turn when the next one follows at once, also on a page that begins there", () =>
