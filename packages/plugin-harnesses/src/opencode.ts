@@ -40,6 +40,7 @@ export const opencode: Harness.HarnessDefinition = {
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
+  failureStatus: "idle",
   delivery: "pull",
   promptArgs: ["--prompt"],
   version: { min: "2.4.5" },

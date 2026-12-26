@@ -98,6 +98,7 @@ export const claude: Harness.HarnessDefinition = {
   systemPromptInPrompt: false,
   interrupt: "integration",
   startup: claudeStartup,
+  failureStatus: "blocked",
   delivery: "pull",
   promptArgs: ["--"],
   version: { min: "2.1.333" },
