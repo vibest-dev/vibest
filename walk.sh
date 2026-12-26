@@ -10,7 +10,6 @@ if [ -n "${1:-}" ]; then
   cd "$HOME/shop"
   if [ "$1" = before ]; then
     timeout 120 python3 "$root/pickup/desk.py" before
-  else
     timeout 10 hc server stop || true
   else
     timeout 35 script -qec 'stty cols 100; time vibest attention ls; time vibest issue get 1; time vibest ls; cat closing.txt' "$OUT/final.txt" || true
