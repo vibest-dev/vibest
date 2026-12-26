@@ -3,6 +3,18 @@
 What the app for iPhone and Android (`apps/vibest-mobile`) does, by page. Each part says what a person can do there and
 when it counts as working. How it is built and tried is in its [README](../../apps/vibest-mobile/README.md).
 
+## On a tablet
+
+From 720 points wide and 600 high the list stays at the left and the opened page stands at its right. The four lists,
+Agents, Attention, Projects and Automation, are chosen under it; the projects there show their agents, and the computers
+stand above the agents. The row of the open page is marked. Choosing another one replaces the page at the right; a page
+opened from a page lies over it, with a way back. While nothing is open, the right side shows what waits for the person,
+or says that nothing does. A button hides the list and brings it back. The words of a conversation keep a readable width
+in the middle.
+
+A tablet turns, a phone stays upright. Turning, a split screen and Slide Over change between this form and the one of a
+phone; the open page, its place and words that were not sent stay.
+
 ## Agents, the first page
 
 It shows the agents of all paired computers in this order: who needs the person, who works, what is finished and not

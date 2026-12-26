@@ -28,6 +28,12 @@ Tap **Try the demo** on the Connect page, or **Show the demo** in the settings. 
 
 Colours, type, spacing and motion are in `src/theme.ts` and the palettes next to it, the parts pages are made of in `src/ui.tsx`. A page takes both from there.
 
+## Tablets
+
+`src/layout.ts` says from which size on the list stands beside the page; the thresholds are those of T3 Code. `app/_layout.tsx` keeps one stack in both forms, so the open page survives the change: the wide form only adds `src/list-pane.tsx` at the left of it, and `app/(tabs)/_layout.tsx` then shows `src/screens/start.tsx` in place of the tabs. A row learns from `src/list-place.ts` whether it stands in the pane.
+
+`app.json` keeps the app upright. iPads turn all the same, because Expo writes all four directions for them; on Android `plugins/tablet-orientation.js` lets screens from 600 dp on turn.
+
 ## Run in a simulator or on a phone
 
 ```bash
