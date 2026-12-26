@@ -3,7 +3,6 @@
   "settings": { "zoom": 1.2 },
   "events": [{ "t": 0.1, "type": "tap", "key": "toggle-sidebar" }],
   "expect": [
-    "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"toggle-sidebar\"] as $toggle | $toggle[0] * 1.2 >= 70 and ($toggle[0] + $toggle[2] + 4 - first(.elements[] | select((.key // \"\") | startswith(\"project-name-h/\")) | .rect[0]) | fabs) < 0.1",
-    "first(.elements[] | select(.key == \"project-name-h/cards\") | .rect) as $name | any(.elements[]; .key == \"session-tabs-h/cards\" and ((.rect[0] - $name[0] - $name[2] - 4) | fabs) < 0.1)"
+    "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"toggle-sidebar\"] as $toggle | $toggle[0] * 1.2 >= 70 and ($toggle[0] + $toggle[2] + 4 - first(.elements[] | select((.key // \"\") | startswith(\"session-tabs-h/\")) | .rect[0]) | fabs) < 0.1"
   ]
 }
