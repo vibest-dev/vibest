@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
+use rune_kit::diff;
 use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
 use rune_kit::{
@@ -28,7 +29,7 @@ use vibest_ui::{icons, motion};
 
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
-use crate::step::{DIFF_MAX, output, patch};
+use crate::step::{DIFF_MAX, output};
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
@@ -55,14 +56,17 @@ struct Card {
     has_keyboard: bool,
     /// The changed lines of an edit that asks, as Markdown.
     edit: Option<String>,
-    /// What else a permission is about, as it is shown.
+    /// What else a permission is about, as it is shown; nothing where it is an edit.
     detail: AnsiLog,
     /// The lines of a plan as they read; the first is its title.
     plan: Vec<String>,
     /// The question on the page.
     at: usize,
-    /// For each question the choices taken, and the person's own words.
+    /// For each question the choices taken, and the person's own words. Those of the question on the page are in the
+    /// field.
     taken: Vec<(Vec<usize>, String)>,
+    /// The words of the field that went with the answer. They stay there until it went through.
+    said: Option<String>,
 }
 
 pub fn register(app: &mut Builder) {
@@ -100,6 +104,7 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
         return false;
     }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
+    let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
     let cards = &mut app[&CARDS];
     if !is_same {
@@ -119,8 +124,13 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     if let Some(card) = cards.open.get_mut(pane) {
         card.many = many;
     }
-    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane).filter(|_| is_new) {
-        draft.asked();
+    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane) {
+        if let Some(said) = said {
+            draft.answered(&said);
+        }
+        if is_new {
+            draft.asked();
+        }
     }
     true
 }
@@ -146,7 +156,9 @@ impl Card {
             if kind_of(asked) == Kind::Edit {
                 edit = edited(&asked.detail);
             }
-            detail = AnsiLog::parse(&asked.detail);
+            if edit.is_none() {
+                detail = AnsiLog::parse(&asked.detail);
+            }
         }
         if let Some(words) = ask.plan() {
             read(&parse(words), &mut plan);
@@ -160,6 +172,7 @@ impl Card {
             plan,
             at: 0,
             taken: vec![Default::default(); ask.questions().len()],
+            said: None,
             ask,
         }
     }
@@ -186,19 +199,64 @@ impl Card {
             return vec![];
         };
         let own = Some(own.trim()).filter(|own| !own.is_empty());
-        // The person's own words take the place of the one choice.
-        let taken = taken.iter().filter(|_| question.is_multiple || own.is_none());
+        // Of one choice and the person's own words the last one counts: the choice is given back when they write.
+        let own = own.filter(|_| question.is_multiple || taken.is_empty());
         let values = taken
+            .iter()
             .filter_map(|at| question.options.get(*at))
             .map(|option| option.value.as_str());
         values.chain(own).map(String::from).collect()
+    }
+
+    /// The answers to all questions; None while the one on the page has none.
+    fn answers(&self) -> Option<Vec<(String, FormValue)>> {
+        let questions = self.ask.questions();
+        self.filled(self.at, questions.get(self.at)?)?;
+        let filled = questions.iter().enumerate();
+        Some(filled.filter_map(|(at, question)| self.filled(at, question)).collect())
+    }
+
+    /// Puts the person's own words to the question on the page.
+    fn keep(&mut self, words: Option<String>) {
+        if let Some((words, (_, own))) = words.zip(self.taken.get_mut(self.at)) {
+            *own = words;
+        }
+    }
+
+    /// Hears that the person writes an answer: it takes the place of the one choice.
+    fn wrote(&mut self) {
+        let questions = self.ask.questions();
+        let is_one = questions.get(self.at).is_some_and(|question| !question.is_multiple);
+        if let Some((taken, _)) = self.taken.get_mut(self.at).filter(|_| is_one) {
+            taken.clear();
+        }
+    }
+
+    /// Takes a choice of the question on the page, or gives it back.
+    fn choose(&mut self, choice: usize) {
+        let questions = self.ask.questions();
+        let is_multiple = questions.get(self.at).is_some_and(|question| question.is_multiple);
+        let Some((taken, _)) = self.taken.get_mut(self.at) else {
+            return;
+        };
+        match taken.iter().position(|taken| *taken == choice) {
+            Some(at) if is_multiple => drop(taken.remove(at)),
+            _ if is_multiple => {
+                taken.push(choice);
+                taken.sort_unstable();
+            }
+            _ => *taken = vec![choice],
+        }
     }
 }
 
 /// The changed lines of a patch as a block of Markdown; None for another text. Where they stand in the file is left
 /// away: nobody knows it before the edit is done, and vibestd counts them from 1.
 fn edited(detail: &str) -> Option<String> {
-    patch(detail)?;
+    let has_lines = diff::parse(detail).iter().any(|file| !file.hunks.is_empty());
+    if !has_lines {
+        return None;
+    }
     let lines = detail.lines().skip(2).filter(|line| !line.starts_with("@@"));
     let lines = lines.collect::<Vec<_>>().join("\n");
     let mut fence = String::from("```");
@@ -234,8 +292,11 @@ fn read(blocks: &[Block], lines: &mut Vec<String>) {
     }
 }
 
-fn reply(app: &mut App, pane: &str, reply: Reply) {
-    if let Some(id) = app[&CARDS].open.get(pane).map(|card| card.ask.id().to_owned()) {
+/// Sends an answer, with which these words of the field went.
+fn reply(app: &mut App, pane: &str, reply: Reply, said: Option<String>) {
+    if let Some(card) = app[&CARDS].open.get_mut(pane) {
+        card.said = said;
+        let id = card.ask.id().to_owned();
         app[&STORE].reply(pane, &id, reply);
     }
 }
@@ -261,99 +322,73 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
 }
 
 /// Answers with the words of the field: they go with a no, or answer the question on the page.
-pub fn answer(app: &mut App, pane: &str, words: String, tx: &mut Tx) {
+pub fn answer(app: &mut App, pane: &str, tx: &mut Tx) {
     let card = app[&CARDS].open.get(pane);
     match card.and_then(Card::with_words).cloned() {
-        Some(no) => reply(app, pane, no.reply(Some(words))),
-        None => {
-            write(app, pane, words);
-            go_on(app, pane, tx);
-        }
+        Some(no) => give(app, pane, &no),
+        None => go_on(app, pane, tx),
     }
 }
 
-/// Puts the person's own words to the question on the page.
-fn write(app: &mut App, pane: &str, words: String) {
-    let card = app[&CARDS].open.get_mut(pane);
-    if let Some((_, own)) = card.and_then(|card| card.taken.get_mut(card.at)) {
-        *own = words;
-    }
+/// Gives an answer that is there to press, with the words of the field where it takes them.
+fn give(app: &mut App, pane: &str, offer: &Offer) {
+    let said = field::words(app, pane).filter(|_| offer.takes_words);
+    reply(app, pane, offer.reply(said.clone()), said);
 }
 
-/// Takes a choice of the question on the page, or gives it back.
-fn choose(app: &mut App, pane: &str, choice: usize) {
-    let Some(card) = app[&CARDS].open.get_mut(pane) else {
-        return;
-    };
-    let is_multiple = card
-        .ask
-        .questions()
-        .get(card.at)
-        .is_some_and(|question| question.is_multiple);
-    let Some((taken, own)) = card.taken.get_mut(card.at) else {
-        return;
-    };
-    match taken.iter().position(|taken| *taken == choice) {
-        Some(at) if is_multiple => drop(taken.remove(at)),
-        _ if is_multiple => {
-            taken.push(choice);
-            taken.sort_unstable();
-        }
-        _ => {
-            *taken = vec![choice];
-            own.clear();
-        }
+/// Hears that there are words in the field for the question on the page.
+pub fn wrote(app: &mut App, pane: &str) {
+    if let Some(card) = app[&CARDS].open.get_mut(pane) {
+        card.wrote();
     }
 }
 
 /// Goes to the next question, and sends the answers after the last one.
 fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
-    let Some(card) = app[&CARDS].open.get(pane) else { return };
-    let (at, questions) = (card.at, card.ask.questions());
-    let filled = questions
-        .iter()
-        .enumerate()
-        .map(|(at, question)| card.filled(at, question));
-    let filled: Vec<_> = filled.collect();
-    if filled.get(at).is_none_or(Option::is_none) {
-        return;
-    }
-    match at + 1 < filled.len() {
-        true => turn(app, pane, 1, tx),
-        false => reply(app, pane, fill(filled.into_iter().flatten())),
-    }
-}
-
-/// The button takes the words in the field along, unless they would take the place of the one choice.
-fn press_on(app: &mut App, pane: &str, tx: &mut Tx) {
-    let takes_along = |card: &Card| {
-        let has_none = card.taken.get(card.at).is_some_and(|(taken, _)| taken.is_empty());
-        let questions = card.ask.questions();
-        questions
-            .get(card.at)
-            .is_some_and(|question| question.is_multiple || has_none)
-    };
-    if app[&CARDS].open.get(pane).is_some_and(takes_along)
-        && let Some(words) = field::take_words(app, pane)
-    {
-        write(app, pane, words);
-    }
-    go_on(app, pane, tx);
-}
-
-/// Shows another question, and has what was written for it in the field again. The keyboard stays with the card when it
-/// is there, also where the button that was pressed goes or is off.
-fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
+    let words = field::take_words(app, pane);
     let Some(card) = app[&CARDS].open.get_mut(pane) else {
         return;
     };
+    card.keep(words);
+    let is_last = card.at + 1 == card.taken.len();
+    match card.answers() {
+        Some(answers) if is_last => {
+            show_words(app, pane);
+            let said = field::words(app, pane);
+            reply(app, pane, fill(answers), said);
+        }
+        Some(_) => turn(app, pane, 1, tx),
+        None => {}
+    }
+}
+
+/// Shows another question. Each keeps its own words. The keyboard stays with the card when it is there, also where the
+/// button that was pressed goes or is off.
+fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
+    let words = field::take_words(app, pane);
+    let Some(card) = app[&CARDS].open.get_mut(pane) else {
+        return;
+    };
+    card.keep(words);
     card.at = card.at.saturating_add_signed(by);
     if card.has_keyboard {
         tx.focus(key(pane), tx.by_keys());
     }
-    let own = card.taken.get_mut(card.at).map(|(_, own)| std::mem::take(own));
-    if let Some(own) = own.filter(|own| !own.is_empty()) {
-        field::give_words(app, pane, own);
+    tx.scroll_to_y(key(pane), 0.0);
+    // What is still in the field answers no question.
+    app[&DRAFTS].of(pane).asked();
+    show_words(app, pane);
+}
+
+/// Has what was written for the question on the page in the field again, unless a message is there.
+fn show_words(app: &mut App, pane: &str) {
+    if !app[&DRAFTS].of(pane).is_empty() {
+        return;
+    }
+    let card = app[&CARDS].open.get_mut(pane);
+    if let Some((_, own)) = card.and_then(|card| card.taken.get_mut(card.at)) {
+        let own = std::mem::take(own);
+        app[&DRAFTS].of(pane).write(own);
     }
 }
 
@@ -365,8 +400,8 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let mut offers = app[&CARDS].open.get(pane).into_iter().flat_map(|card| &card.offers);
     match offers.find(|offer| offer.is_narrowest).cloned() {
-        Some(yes) => reply(app, pane, yes.reply(None)),
-        None => press_on(app, pane, tx),
+        Some(yes) => give(app, pane, &yes),
+        None => go_on(app, pane, tx),
     }
     true
 }
@@ -412,6 +447,9 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
             }
         })
         .w_full()
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
         .px(CARD_INSET_X)
         .py(INLINE_GAP)
         .gap(INLINE_GAP)
@@ -517,10 +555,7 @@ impl Drawn<'_> {
         let buttons = self.card.offers.iter().map(|offer| {
             let (pane, taken) = (self.pane.to_owned(), offer.clone());
             pill(&offer.label, offer.is_narrowest)
-                .on_press(move |app: &mut App| {
-                    let words = taken.takes_words.then(|| field::take_words(app, &pane));
-                    reply(app, &pane, taken.reply(words.flatten()));
-                })
+                .on_press(move |app: &mut App| give(app, &pane, &taken))
                 .build(self.k)
                 .key(self.name(&format!("option-{}", offer.id)))
         });
@@ -541,7 +576,11 @@ impl Drawn<'_> {
         let header = header.map(|header| text(header).font(META).color(self.p.muted).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
-            move |app: &mut App| choose(app, &pane, choice)
+            move |app: &mut App| {
+                if let Some(card) = app[&CARDS].open.get_mut(&pane) {
+                    card.choose(choice);
+                }
+            }
         };
         let options = question.options.iter().enumerate();
         let has_options = !question.options.is_empty();
@@ -581,8 +620,8 @@ impl Drawn<'_> {
             back.build(k).key(self.name("back"))
         });
         let on = pill(if at + 1 == many { "Answer" } else { "Next" }, true)
-            .disabled(chosen.is_empty() && !field::has_words(self.app, self.pane))
-            .on_press(move |app: &mut App, tx: &mut Tx| press_on(app, &on, tx))
+            .disabled(chosen.is_empty() && field::words(self.app, self.pane).is_none())
+            .on_press(move |app: &mut App, tx: &mut Tx| go_on(app, &on, tx))
             .build(k)
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
@@ -667,23 +706,40 @@ mod tests {
 
     use super::*;
 
+    /// A card with one choice first, and then a question that takes several.
+    fn asks_two() -> Card {
+        let options = json!([{ "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" }]);
+        let fields = ["string", "multiselect"].iter().enumerate().map(|(at, kind)| {
+            json!({ "key": format!("q{at}"), "type": kind, "title": "Go on?", "options": options, "custom": true })
+        });
+        let form = json!({ "id": "r", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
+            "fields": fields.collect::<Vec<_>>() });
+        Card::new(Ask::Form(serde_json::from_value(form).unwrap()))
+    }
+
     #[test]
-    fn own_words_take_the_place_of_the_one_choice_and_go_with_several() {
-        let chosen = |multiple: bool, own: &str| {
-            let kind = if multiple { "multiselect" } else { "string" };
-            let options = json!([{ "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" }]);
-            let field = json!({ "key": "q0", "type": kind, "title": "Go on?", "options": options, "custom": true });
-            let form = json!({ "id": "r", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
-                "fields": [field] });
-            let mut card = Card::new(Ask::Form(serde_json::from_value(form).unwrap()));
-            card.taken[0] = (vec![1], own.into());
-            card.filled(0, &card.ask.questions()[0]).unwrap()
-        };
-        let one = |words: &str| ("q0".to_string(), FormValue::String(words.into()));
-        assert_eq!(chosen(false, " "), one("no"));
-        assert_eq!(chosen(false, "Later"), one("Later"));
-        let both = FormValue::Strings(vec!["no".into(), "Later".into()]);
-        assert_eq!(chosen(true, "Later"), ("q0".to_string(), both));
+    fn each_question_is_answered_with_its_own_choice_or_words() {
+        let mut card = asks_two();
+        assert_eq!(card.answers(), None);
+        card.choose(0);
+        // Writing gives the one choice back.
+        card.wrote();
+        assert_eq!(card.answers(), None);
+        card.keep(Some("Later".into()));
+        card.at = 1;
+        assert_eq!(card.answers(), None, "the one on the page has no answer");
+        card.choose(1);
+        card.wrote();
+        card.keep(Some("Ask Kim".into()));
+        let first = |words: &str| ("q0".to_string(), FormValue::String(words.into()));
+        let both = FormValue::Strings(vec!["no".into(), "Ask Kim".into()]);
+        let second = ("q1".to_string(), both);
+        assert_eq!(card.answers(), Some(vec![first("Later"), second.clone()]));
+        // A choice that is taken after the words counts, and they stay with their question.
+        card.at = 0;
+        card.choose(0);
+        assert_eq!(card.answers(), Some(vec![first("yes"), second]));
+        assert_eq!(card.taken[0].1, "Later");
     }
 
     /// agy closes its plan only with words.

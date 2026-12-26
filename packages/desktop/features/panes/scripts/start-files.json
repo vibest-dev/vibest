@@ -71,7 +71,7 @@
   "expect": [
     "any(.elements[]; .text == \"AGENTS.md\")",
     "any(.elements[]; .text == \"icon-192.png\")",
-    "any(.elements[]; .key == \"chat-run-Opus 5.6\")",
+    "any(.elements[]; .key == \"chat-run-claude-opus-5-6\")",
     "any(.elements[]; .key == \"start-button\" and .label == \"Send\" and (.disabled | not))"
   ]
 }

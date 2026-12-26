@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use rune::{El, Icon, col, row, text};
-use rune_kit::diff::{DiffState, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use serde_json::Value;
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
@@ -150,14 +149,6 @@ fn words_of(value: &Value) -> String {
         Value::String(text) => text.clone(),
         value => serde_json::to_string_pretty(value).unwrap_or_default(),
     }
-}
-
-/// A patch as a diff; None when the text is no patch.
-pub fn patch(text: &str) -> Option<DiffState> {
-    let files = parse(text);
-    let mut diff = DiffState::default();
-    diff.set_files(files);
-    (diff.row_count() > diff.files().len()).then_some(diff)
 }
 
 /// What a step's line says: a verb, what it did it to, and where.

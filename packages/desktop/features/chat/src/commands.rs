@@ -11,7 +11,7 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
 use vibest_ui::style::{INLINE_GAP, MENU_ROW};
 
-use crate::field::{DRAFTS, choose, name};
+use crate::field::{DRAFTS, Draft, choose, name};
 
 const LIST: &str = "chat-commands";
 /// The most of the list that shows at once.
@@ -63,13 +63,26 @@ fn listed(app: &App, pane: &str) -> Vec<Row> {
     rows.collect()
 }
 
+/// The place of the marked row; None when there is none that can be chosen.
+fn marked_at(rows: &[Row], draft: &Draft) -> Option<usize> {
+    let last = rows.iter().rposition(|row| !row.is_in_terminal)?;
+    Some(draft.at.min(last))
+}
+
+/// The key of the marked row, which the field names to a screen reader; None when the list is not open.
+pub fn marked(app: &App, pane: &str) -> Option<String> {
+    let rows = listed(app, pane);
+    let row = rows.get(marked_at(&rows, app[&DRAFTS].by_pane.get(pane)?)?)?;
+    Some(format!("{LIST}-option-{}", row.id))
+}
+
 pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     for (pane, draft) in &app[&DRAFTS].by_pane {
         let rows = listed(app, pane);
         let Some([width, _]) = cx.layout_size(&name("frame", pane)).filter(|_| !rows.is_empty()) else {
             continue;
         };
-        let last = rows.iter().rposition(|row| !row.is_in_terminal);
+        let at = marked_at(&rows, draft);
         let items = rows.into_iter().map(|row| {
             let item = PopupItem::new(row.id, row.label).description(row.about);
             item.disabled(row.is_in_terminal)
@@ -85,7 +98,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .width(width)
             .max_height(HEIGHT)
             .items(items)
-            .active(last.map(|last| draft.at.min(last)))
+            .active(at)
             .on_active(move |app: &mut App, at: usize| app[&DRAFTS].of(&marked).at = at)
             .on_choose(move |app: &mut App, id: &str, tx: &mut Tx| fill(app, &chosen, id, tx))
             .build(&for_list(&cx.kit()), over);

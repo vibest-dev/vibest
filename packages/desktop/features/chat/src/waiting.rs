@@ -1,7 +1,7 @@
 //! The messages that the agent has not taken yet, the next one on top. The person takes their own back into the field, or
 //! has the agent read it at its next step.
 
-use rune::{El, Tx, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
@@ -24,6 +24,9 @@ pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let list = card(p)
         .key(format!("chat-waiting-{pane}"))
         .w_full()
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
         .gap(INLINE_GAP_TIGHT);
     (!waiting.is_empty()).then(|| list.children(rows))
 }

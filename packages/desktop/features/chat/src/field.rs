@@ -50,7 +50,7 @@ pub struct Draft {
     pub at: usize,
     /// That list was closed, until another command or file is named.
     pub is_shut: bool,
-    /// The words were there before the agent asked something: they stay a message until the field is empty.
+    /// The words were there before the agent asked something, or came back: they stay a message until the field is empty.
     pub is_message: bool,
 }
 
@@ -104,6 +104,7 @@ impl Draft {
         let Letter { text, files } = letter.before(self.take());
         self.write(text);
         self.files = files;
+        self.is_message = true;
     }
 
     pub fn write(&mut self, words: String) {
@@ -124,12 +125,20 @@ impl Draft {
         self.is_message = !self.edit.text.trim().is_empty();
     }
 
+    /// Hears that an answer went through with these words. What was written since stays.
+    pub fn answered(&mut self, said: &str) {
+        let since = self.edit.text.trim_start().strip_prefix(said);
+        if let Some(since) = since.map(|since| since.trim_start().to_string()) {
+            self.write(since);
+        }
+    }
+
     /// The place of the "@" of the file that is being named, and what of its name is there.
     pub fn mention(&self) -> Option<(usize, &str)> {
         mention(&self.edit.text, self.edit.focus)
     }
 
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
 }
@@ -214,10 +223,13 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
+    // Where there is no room for all of it, what is asked and what waits scroll, and the field stays whole.
     col()
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .gap(INLINE_GAP)
-        .children(crate::card(app, cx, pane))
+        .children(request::card(app, cx, pane))
         .children(waiting::view(app, pane, &k, &p))
         .child(
             col()
@@ -246,6 +258,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, k: &Kit, p: &Palette) -> El {
     let area = TextArea::new(&draft.edit)
         .label(label)
         .placeholder(asks)
+        .active_descendant(commands::marked(app, pane))
         .auto_grow(rows, MAX_ROWS)
         .plain()
         .width(None)
@@ -345,23 +358,23 @@ fn changed(app: &mut App, pane: &str) {
     if is_first.is_some_and(|is_first| is_first || app[&STORE].files_beside(pane).is_empty()) {
         app[&STORE].read_files_beside(pane);
     }
+    if words(app, pane).is_some() {
+        request::wrote(app, pane);
+    }
 }
 
-/// Whether the words in the field can answer what the agent asks. A file goes only with a message.
-pub fn has_words(app: &App, pane: &str) -> bool {
-    let draft = app[&DRAFTS].by_pane.get(pane);
-    let has_words = |draft: &Draft| !draft.edit.text.trim().is_empty() && draft.files.is_empty();
-    draft.is_some_and(has_words) && request::takes_words(app, pane).is_some()
+/// The words in the field, where they answer what the agent asks. A file goes only with a message.
+pub fn words(app: &App, pane: &str) -> Option<String> {
+    let draft = app[&DRAFTS].by_pane.get(pane).filter(|draft| draft.files.is_empty())?;
+    let words = Some(draft.edit.text.trim()).filter(|words| !words.is_empty())?;
+    request::takes_words(app, pane).map(|_| words.into())
 }
 
-/// Takes them for the answer.
+/// Takes them out of the field.
 pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
-    has_words(app, pane).then(|| app[&DRAFTS].of(pane).take().text)
-}
-
-/// Puts the words of an answer that is changed into the field again.
-pub fn give_words(app: &mut App, pane: &str, text: String) {
-    app[&DRAFTS].of(pane).put_back(Letter { text, files: vec![] });
+    let words = words(app, pane)?;
+    app[&DRAFTS].of(pane).write(String::new());
+    Some(words)
 }
 
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
@@ -370,8 +383,8 @@ fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     if !can_go(app, pane) {
         return;
     }
-    if let Some(words) = take_words(app, pane) {
-        request::answer(app, pane, words, tx);
+    if words(app, pane).is_some() {
+        request::answer(app, pane, tx);
         return;
     }
     let letter = app[&DRAFTS].of(pane).take();
@@ -396,6 +409,34 @@ mod tests {
         assert_eq!(draft.take().text, "Then open a pull request.");
         draft.write("Not that file".into());
         assert!(!draft.is_message);
+    }
+
+    #[test]
+    fn a_message_that_was_taken_back_while_the_agent_asks_stays_a_message() {
+        let mut draft = Draft::default();
+        draft.asked();
+        let letter = Letter {
+            text: "Then open a pull request".into(),
+            files: vec![],
+        };
+        draft.put_back(letter);
+        assert!(draft.is_message);
+        draft.take();
+        draft.write("Not that file".into());
+        assert!(!draft.is_message);
+    }
+
+    #[test]
+    fn the_words_of_an_answer_go_once_it_went_through_and_newer_ones_stay() {
+        let mut draft = Draft::default();
+        draft.write("Not that file".into());
+        draft.answered("Not that file");
+        assert!(draft.is_empty());
+        draft.write("Not that file Then the tests".into());
+        draft.answered("Not that file");
+        assert_eq!(draft.edit.text, "Then the tests");
+        draft.answered("Not that file");
+        assert_eq!(draft.edit.text, "Then the tests");
     }
 
     #[test]

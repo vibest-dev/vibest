@@ -27,10 +27,10 @@ use vibest_ui::{icons, messages};
 
 use crate::line::Drawing;
 use crate::progress::{self, Todo};
-use crate::request;
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, Turn, turns};
+use crate::{field, request};
 
 /// The widest a line of text gets.
 const COLUMN: f32 = 760.0;
@@ -451,9 +451,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let dock = col()
         .key(dock_key)
         .w(column)
+        .max_h(height - SIDE)
         .gap(INLINE_GAP)
         .children(progress::view(app, pane, &k))
-        .child(crate::dock(app, cx, pane));
+        .child(field::dock(app, cx, pane));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
         along.justify_center().child(part)

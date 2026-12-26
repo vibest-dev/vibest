@@ -166,7 +166,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result.files == 0;
+        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.commands == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
@@ -474,6 +474,21 @@ mod tests {
             "it said nothing after its last step"
         );
         assert_eq!(rows[0].line, Line::Worked("Stopped · 2 steps".into()));
+    }
+
+    #[test]
+    fn a_turn_without_closing_words_says_what_its_commands_came_to() {
+        let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
+        let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
+            "parts": [tool("s1", "command", "pnpm test", "output-error")] });
+        let mut end = end(20_000, "completed");
+        end["parts"][0]["data"]["commands"] = json!({ "total": 1, "failed": 1 });
+        let rows = turn_rows(&read(&[message, end])[0], |_| false);
+        assert_eq!(keys(&rows), ["turn-1/worked", "turn-1/end"]);
+        let Line::Ended { result, answer, .. } = &rows[1].line else {
+            panic!("{:?}", rows[1])
+        };
+        assert_eq!((result.commands, result.failed, answer), (1, 1, &None));
     }
 
     #[test]

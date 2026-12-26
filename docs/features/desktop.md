@@ -96,8 +96,9 @@ Text appears while Claude Code, Pi and OpenCode write it. A conversation with no
 read the record, the machine is away, or its Vibest is too old for the chat. The terminal goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
-long as it is open, the field takes the answer in one's own words; what stood in it before stays a message. It goes away
-when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
+long as it is open, the field takes the answer in one's own words; what stood in it before stays a message, as does one
+that is taken back. Each question keeps its own words, and they take the place of its one choice. Words that did not get
+through are still in the field. The card goes away when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
 terminal".
 
 While the helpers of a main agent work or need you, or one of its to-dos is open, a quiet line above the field says so:

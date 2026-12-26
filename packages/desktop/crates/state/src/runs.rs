@@ -8,12 +8,26 @@ use vibest_api::types::{
 /// A model or an effort to choose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
+    /// With its provider where another one has a model of the same name.
     pub name: String,
     /// Whose model it is, where the harness has them of several.
     pub provider: Option<String>,
     pub is_now: bool,
     /// What the agent runs with then.
     pub to: SessionModelChoice,
+}
+
+impl Offer {
+    /// What tells it from the others.
+    pub fn id(&self) -> String {
+        let SessionModelChoice {
+            provider_id,
+            id,
+            variant,
+        } = &self.to;
+        let parts = [provider_id.as_ref(), Some(id), variant.as_ref()];
+        parts.into_iter().flatten().cloned().collect::<Vec<_>>().join("/")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -74,8 +88,12 @@ pub fn offers(has: Option<&SessionModel>, models: &[HarnessModel]) -> Offers {
         })
     });
     let efforts = efforts.collect();
+    let is_twice = |name: &str| models.iter().filter(|each| each.name == name).count() > 1;
     let models = models.iter().map(|each| Offer {
-        name: each.name.clone(),
+        name: match &each.provider {
+            Some(provider) if is_twice(&each.name) => format!("{} · {provider}", each.name),
+            _ => each.name.clone(),
+        },
         provider: each.provider.clone(),
         is_now: is_now(each),
         to: to(each, None),
@@ -215,8 +233,10 @@ mod tests {
         ]);
         let models: Vec<HarnessModel> = serde_json::from_value(models).unwrap();
         let offers = offers(Some(&has(Some("two"), "glm")), &models).models;
-        let offers = offers.iter().map(|each| (each.provider.as_deref(), each.is_now));
-        assert_eq!(offers.collect::<Vec<_>>(), [(Some("two"), true), (Some("one"), false)]);
+        let offers = offers.iter().map(|each| (each.id(), each.name.as_str(), each.is_now));
+        let two = ("two/glm".to_string(), "GLM · two", true);
+        let one = ("one/glm".to_string(), "GLM · one", false);
+        assert_eq!(offers.collect::<Vec<_>>(), [two, one]);
     }
 
     #[test]

@@ -33,7 +33,7 @@
     {
       "t": 2.1,
       "type": "tap",
-      "key": "chat-run-Haiku 5.5"
+      "key": "chat-run-claude-haiku-5-5"
     }
   ],
   "expect": [

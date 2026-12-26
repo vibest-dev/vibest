@@ -26,9 +26,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"chat-run-Opus 5.6\")",
-    "any(.elements[]; .key == \"chat-run-Haiku 5.5\")",
-    "any(.elements[]; .key == \"chat-run-Extra high\")",
+    "any(.elements[]; .key == \"chat-run-claude-opus-5-6\")",
+    "any(.elements[]; .key == \"chat-run-claude-haiku-5-5\")",
+    "any(.elements[]; .key == \"chat-run-claude-opus-5-6/xhigh\")",
     "any(.elements[]; .text == \"Also for the sessions you start later\")"
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-question",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 0,
+      "dh": -600,
+      "dur": 0.1
+    },
+    {
+      "t": 0.6,
+      "type": "wheel",
+      "key": "chat-request-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+      "dy": -2000
+    }
+  ],
+  "expect": [
+    "[(\"request\", \"next\", \"frame\") as $part | first(.elements[] | select(.key == \"chat-\\($part)-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\") | .rect)] as [$card, $next, $field] | $card[1] >= 0 and $next[1] + $next[3] <= $card[1] + $card[3] and $card[1] + $card[3] <= $field[1]"
+  ]
+}
