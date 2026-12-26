@@ -1,3 +1,4 @@
+import { listeners } from "@vibest/app-api/listeners"
 import { Option, Schema } from "effect"
 import { useSyncExternalStore } from "react"
 import { Appearance } from "react-native"
@@ -20,27 +21,20 @@ const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Preferences))
 
 class PreferenceStore {
   value: Preferences = Option.getOrElse(decode(readStored(NAME)), () => FRESH)
-  readonly listeners = new Set<() => void>()
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
-  }
+  readonly changes = listeners<[]>()
 
   read = (): Preferences => this.value
 
   change(next: Partial<Preferences>): void {
     this.value = { ...this.value, ...next }
     writeStored(NAME, JSON.stringify(this.value))
-
-    for (const listener of this.listeners) listener()
+    this.changes.tell()
   }
 }
 
 const store = new PreferenceStore()
 
-export const usePreferences = (): Preferences => useSyncExternalStore(store.subscribe, store.read)
+export const usePreferences = (): Preferences => useSyncExternalStore(store.changes.on, store.read)
 
 export const changePreferences = (next: Partial<Preferences>): void => store.change(next)
 

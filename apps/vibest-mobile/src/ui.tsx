@@ -460,7 +460,7 @@ export function ListRow({
   children?: ReactNode
   onPress?: () => void
   label?: string
-  tone?: "destructive"
+  tone?: ToneName
   chevron?: boolean
   checked?: boolean
   disabled?: boolean
@@ -470,7 +470,7 @@ export function ListRow({
 }) {
   const theme = useTheme()
   const largeText = useLargeText()
-  const color = tone === undefined ? theme.foreground : theme.destructive
+  const color = tone === undefined ? theme.foreground : theme.tones[tone].text
   const limit = onPress === undefined || largeText ? undefined : lines
 
   const value =
