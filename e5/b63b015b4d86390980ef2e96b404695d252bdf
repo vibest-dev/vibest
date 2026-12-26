@@ -1,0 +1,176 @@
+apps/vibest-herdr-app-layout/README.md
+  s_cac2e2437fe935::t_20a3fa503a40bb 94-95
+go/cli/default.go
+  s_cac2e2437fe935::t_e117e75412b34a 152,154
+  s_cac2e2437fe935::t_b3e12681e58aaf 246
+  s_cac2e2437fe935::t_2744da9cb60dfd 25
+  s_cac2e2437fe935::t_1bab0bbc7e3401 153
+  s_cac2e2437fe935::t_1aa6b2583008bc 142
+docs/features/entry.md
+  s_cac2e2437fe935::t_6de1f62f030c0b 40-42
+packages/desktop/features/panes/scripts/handoff-root-asks.json
+  s_cac2e2437fe935::t_c598201a4c964e 1-28
+go/cli/default_test.go
+  s_cac2e2437fe935::t_fa29699ecb6d0b 60
+  s_cac2e2437fe935::t_245dc50f64f1d3 63-71
+  s_cac2e2437fe935::t_acb308c38d932a 57
+  s_cac2e2437fe935::t_cab62700bd4594 76
+packages/core/test/handoff-input.test.ts
+  s_cac2e2437fe935::t_f0c69fe6a64786 3
+docs/features/desktop.md
+  s_cac2e2437fe935::t_cbc4213b0092cc 69-70
+packages/cli/test/integration/sessions/launcher.test.ts
+  s_cac2e2437fe935::t_d8293323190776 433
+  s_cac2e2437fe935::t_4e7b6e31aa17ab 13
+  s_cac2e2437fe935::t_51272effd52454 394-396
+  s_cac2e2437fe935::t_54a48d80dccec5 18-19
+  s_cac2e2437fe935::t_32b8ed827a9ae6 387
+  s_cac2e2437fe935::t_f4d57a972ba77d 20
+  s_cac2e2437fe935::t_d8b00395aacccd 366-367
+  s_cac2e2437fe935::t_b40738abc4bb1c 361-365,368-386,388-393,397-432,434-442
+  s_cac2e2437fe935::t_c19d7eb45be519 7
+  s_cac2e2437fe935::t_5651f4e976ee30 360
+packages/core/src/session/entry.ts
+  s_cac2e2437fe935::t_7e6a5e88a413c9 24
+  s_cac2e2437fe935::t_59db8052a11c9d 594
+  s_cac2e2437fe935::t_6ce5b8d0d22cc3 334-348,350-361
+  s_cac2e2437fe935::t_5d7d1f79597e77 625
+  s_cac2e2437fe935::t_486ecca4f3ddbb 349
+  s_cac2e2437fe935::t_cf3557b0d6c5fe 31
+  s_cac2e2437fe935::t_24a40d95e5f7d2 35
+  s_cac2e2437fe935::t_4bc6ebdb951e4d 495
+  s_cac2e2437fe935::t_c44adca72dd214 452
+packages/core/src/inbox/sql.ts
+  s_cac2e2437fe935::t_b09d4feaecda6d 546-547
+packages/core/src/agent/launch.ts
+  s_cac2e2437fe935::t_03e4c249cee0df 139
+packages/core/src/session/store.ts
+  s_cac2e2437fe935::t_3f358642febf5a 510
+  s_cac2e2437fe935::t_d555442c3c23bc 393
+  s_cac2e2437fe935::t_c9c36c68ce09dc 503-505
+  s_cac2e2437fe935::t_325a8afe40a44b 35
+  s_cac2e2437fe935::t_36544aa8871ee0 536
+  s_cac2e2437fe935::t_5b8cb3eafb3956 516
+  s_cac2e2437fe935::t_16c134e57cd273 74-79
+  s_cac2e2437fe935::t_19f716cca84c63 462-463,465-487
+packages/core/src/dispatch/handoff.ts
+  s_cac2e2437fe935::t_8b20de5f7464e4 210-219
+  s_cac2e2437fe935::t_67d72bf2b0e4d7 25
+  s_cac2e2437fe935::t_e819a327d59176 209
+packages/core/src/session/launcher.ts
+  s_cac2e2437fe935::t_585d09435068a9 589
+  s_cac2e2437fe935::t_21ff0cf0f5d24b 4
+  s_cac2e2437fe935::t_9429fa9c817b22 45,47-48
+  s_cac2e2437fe935::t_6df79bbbbda6b6 207-241
+go/cli/choose_test.go
+  s_cac2e2437fe935::t_7565945ee5faa4 34
+packages/cli/test/stop-entry.test.ts
+  s_cac2e2437fe935::t_30326a9b67a612 17
+  s_cac2e2437fe935::t_097729abe88be5 196,199-207
+packages/desktop/features/panes/src/handoff.rs
+  s_cac2e2437fe935::t_7252200b4d27b9 185
+packages/core/src/session/handoff-input.ts
+  s_cac2e2437fe935::t_50113b207e799f 5-6
+  s_cac2e2437fe935::t_c83b0f2dba223c 1
+docs/features/sessions.md
+  s_cac2e2437fe935::t_6d0643cd123261 333
+  s_cac2e2437fe935::t_4de3c7ebf04856 340-342
+packages/core/src/session/sql-reads.ts
+  s_cac2e2437fe935::t_7c791d346ed43a 289
+  s_cac2e2437fe935::t_7e1f795c29dc2d 254-258
+packages/schema/src/entry.ts
+  s_cac2e2437fe935::t_634c50954cbbf5 12
+docs/design/cli.md
+  s_cac2e2437fe935::t_71bff8fddd6620 101
+go/cli/endpoints.gen.go
+  s_cac2e2437fe935::t_4540551673241c 74-76
+packages/protocol/openapi.json
+  s_cac2e2437fe935::t_e3e0fd736daae2 45216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e5b63b015b4d86390980ef2e96b404695d252bdf",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03e4c249cee0df": 2,
+    "t_097729abe88be5": 2,
+    "t_16c134e57cd273": 2,
+    "t_176a6a32bb173b": 2,
+    "t_19f716cca84c63": 2,
+    "t_1aa6b2583008bc": 2,
+    "t_1bab0bbc7e3401": 2,
+    "t_20a3fa503a40bb": 2,
+    "t_21ff0cf0f5d24b": 2,
+    "t_245dc50f64f1d3": 2,
+    "t_24a40d95e5f7d2": 2,
+    "t_2744da9cb60dfd": 2,
+    "t_30326a9b67a612": 2,
+    "t_325a8afe40a44b": 2,
+    "t_32b8ed827a9ae6": 2,
+    "t_33b47c8d2be288": 2,
+    "t_36544aa8871ee0": 2,
+    "t_3ba6a15db09d09": 2,
+    "t_3f358642febf5a": 2,
+    "t_486ecca4f3ddbb": 2,
+    "t_4bc6ebdb951e4d": 2,
+    "t_4de3c7ebf04856": 2,
+    "t_4e7b6e31aa17ab": 2,
+    "t_50113b207e799f": 2,
+    "t_51272effd52454": 2,
+    "t_54a48d80dccec5": 2,
+    "t_585d09435068a9": 2,
+    "t_59db8052a11c9d": 2,
+    "t_5b8cb3eafb3956": 2,
+    "t_5d7d1f79597e77": 2,
+    "t_634c50954cbbf5": 2,
+    "t_645286899f39c8": 2,
+    "t_67d72bf2b0e4d7": 2,
+    "t_6ce5b8d0d22cc3": 2,
+    "t_6d0643cd123261": 2,
+    "t_6de1f62f030c0b": 2,
+    "t_6df79bbbbda6b6": 2,
+    "t_71bff8fddd6620": 2,
+    "t_7252200b4d27b9": 2,
+    "t_7565945ee5faa4": 2,
+    "t_7c791d346ed43a": 2,
+    "t_7e1f795c29dc2d": 2,
+    "t_7e6a5e88a413c9": 2,
+    "t_80bf76be25a0af": 2,
+    "t_8b20de5f7464e4": 2,
+    "t_9429fa9c817b22": 2,
+    "t_acb308c38d932a": 2,
+    "t_b09d4feaecda6d": 2,
+    "t_b3e12681e58aaf": 2,
+    "t_b40738abc4bb1c": 2,
+    "t_c19d7eb45be519": 2,
+    "t_c44adca72dd214": 2,
+    "t_c598201a4c964e": 2,
+    "t_c75196707c4e0e": 2,
+    "t_c83b0f2dba223c": 2,
+    "t_c955ad0fff3d9f": 2,
+    "t_c9c36c68ce09dc": 2,
+    "t_cab62700bd4594": 2,
+    "t_cbc4213b0092cc": 2,
+    "t_cf3557b0d6c5fe": 2,
+    "t_d555442c3c23bc": 2,
+    "t_d8293323190776": 2,
+    "t_d8b00395aacccd": 2,
+    "t_e117e75412b34a": 2,
+    "t_e5092557ddb0b2": 2,
+    "t_f0c69fe6a64786": 2,
+    "t_f4d57a972ba77d": 2,
+    "t_f6fc8424f68960": 2,
+    "t_fa29699ecb6d0b": 2
+  }
+}
