@@ -1,0 +1,29 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 74
+    },
+    {
+      "t": 0.95,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-overview\")",
+    "any(.elements[]; .key == \"tab-agents\")",
+    "any(.elements[]; .key == \"tab-issues\")",
+    "any(.elements[]; .text == \"Working\")",
+    "any(.elements[]; .text == \"Done\")",
+    "any(.elements[]; .text == \"Needs you\")",
+    "all(.elements[]; .key != \"close-session-row-terminal:00000000-0000-4000-8000-000000000001/t90\")"
+  ]
+}

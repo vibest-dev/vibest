@@ -301,6 +301,7 @@
   "core": [
     {
       "address": "t90",
+      "status": { "state": "error" },
       "state": "live",
       "created_ms": 1,
       "cwd": "/Users/me/code/vibest",
