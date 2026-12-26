@@ -69,6 +69,7 @@ impl Store {
     /// Where what changes of the conversations is told.
     pub fn follow_news(&mut self, news: broadcast::Sender<News>) {
         self.news = news;
+        self.hear_asked();
     }
 
     /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches.

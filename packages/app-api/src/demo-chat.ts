@@ -274,6 +274,9 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       request.asked.type !== "question" &&
       request.asked.options.some(({ optionId, effect }) => optionId === answer.optionId && effect === "deny")
 
+    if (request.asked.type === "question" && answer.type === "choices")
+      add(story, tell.ask(request.asked.questions, answer.choices))
+
     if (stops) end(story, "interrupted", null)
     else if (story.requests.length === 0) {
       setNeeds(story.info.sessionId, null)

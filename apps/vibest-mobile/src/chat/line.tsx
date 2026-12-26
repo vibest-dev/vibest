@@ -17,7 +17,7 @@ import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
 import { Spinner } from "./spinner.tsx"
-import { Fold, PartBody, StepRow } from "./step.tsx"
+import { Fold, PartBody, StepRow, useAnswers } from "./step.tsx"
 
 function Thought({ item, latest }: { item: Extract<Item, { readonly type: "thought" }>; latest: boolean }) {
   const theme = useTheme()
@@ -185,6 +185,18 @@ function GroupLine({ row, title, running }: { row: Row; title: string; running: 
   )
 }
 
+function Worked({ row, line }: { row: Row; line: Extract<Line, { readonly type: "worked" }> }) {
+  const answers = useAnswers(line.asked)
+
+  return (
+    <GroupLine
+      row={row}
+      running={false}
+      title={[line.went, answers === "" ? line.steps : answers].filter((part) => part !== null).join(" · ")}
+    />
+  )
+}
+
 function LineView({ row }: { row: Row }) {
   const { line } = row
 
@@ -194,7 +206,7 @@ function LineView({ row }: { row: Row }) {
     case "group":
       return <GroupLine row={row} running={line.running} title={line.title} />
     case "worked":
-      return <GroupLine row={row} running={false} title={line.title} />
+      return <Worked line={line} row={row} />
     case "failed":
       return <Failed why={line.why} />
     case "ended":

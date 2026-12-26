@@ -84,6 +84,28 @@ const said = (part: Transcript.ToolPart) => {
   }
 }
 
+const isQuestions = Schema.is(Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }))
+
+const NO_ANSWER = new Set(["", "Unanswered", "User Skipped"])
+
+const answerTo = (output: string, question: string, number: number): string => {
+  const [, rest] = output.split(`"${question}"="`)
+
+  const given =
+    rest === undefined ? new RegExp(`^\\s*A${number}: (.*)$`, "m").exec(output)?.[1] : rest.slice(0, rest.indexOf('"'))
+
+  return (given ?? "").trim().replace(/\s+/g, " ")
+}
+
+export const answersOf = (part: Transcript.Part): readonly string[] => {
+  if (part.type !== "dynamic-tool" || !isQuestions(part.input)) return []
+  const output = said(part)
+
+  return part.input.questions
+    .map(({ question }, n) => answerTo(output, question, n + 1))
+    .filter((answer) => !NO_ANSWER.has(answer))
+}
+
 export const bodyOf = (part: Transcript.Part): StepBody | null => {
   if (part.type === "reasoning") return { type: "words", text: part.text }
 

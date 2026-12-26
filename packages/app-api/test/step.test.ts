@@ -1,7 +1,7 @@
 import type { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
-import { bodyOf, lastLines, wordsOf } from "../src/step.ts"
+import { answersOf, bodyOf, lastLines, wordsOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
 
 const vibest = (kind: Transcript.ToolKind, exitCode?: number) => ({
@@ -12,11 +12,15 @@ const vibest = (kind: Transcript.ToolKind, exitCode?: number) => ({
   ...(exitCode !== undefined && { exitCode }),
 })
 
-const tool = (kind: Transcript.ToolKind, output: string): Transcript.Part => ({
+const tool = (
+  kind: Transcript.ToolKind,
+  output: string,
+  input: Transcript.ToolPart["input"] = { command: "cargo test" },
+): Transcript.Part => ({
   type: "dynamic-tool",
   toolName: "tool",
   toolCallId: "t",
-  input: { command: "cargo test" },
+  input,
   state: "output-available",
   output,
   callProviderMetadata: { vibest: vibest(kind) },
@@ -63,6 +67,20 @@ describe("an opened step", () => {
       ],
     })
     expect(bodyOf(tool("edit", "The file was written."))).toMatchObject({ type: "output" })
+  })
+
+  it("tells what the person chose, as each harness writes it down", () => {
+    const questions = [{ question: "Where?" }, { question: "Which day?" }]
+    const answers = (output: string) => answersOf(tool("other", output, { questions }))
+
+    const said = (given: string) => `User has answered your questions: ${given}. You can now continue.`
+    const both = ["At the checkout", "Friday, Monday"]
+
+    expect(answers(said('"Where?"="At the checkout", "Which day?"="Friday, Monday"'))).toEqual(both)
+    expect(answers("Q1: Where?\nA1: At the checkout\nQ2: Which day?\nA2: Friday, Monday")).toEqual(both)
+    expect(answers(said('"Where?"="At the checkout", "Which day?"="Unanswered"'))).toEqual(["At the checkout"])
+    expect(answers("")).toEqual([])
+    expect(answersOf(tool("command", "A1: no"))).toEqual([])
   })
 
   it("names a file and where it is", () => {

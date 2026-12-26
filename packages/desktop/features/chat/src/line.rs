@@ -94,7 +94,7 @@ impl Drawing<'_> {
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;
-                    vibest_ui::recovery::recovery(session, self.k)
+                    vibest_ui::recovery::recovery(session, self.app[&STORE].at_reset(session), self.k)
                 });
                 let why = text(why.as_str())
                     .font(BODY)
