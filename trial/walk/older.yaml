@@ -5,7 +5,7 @@ appId: dev.vibest.mobile
 - assertVisible: ".*Plant number 30.*"
 - takeScreenshot: ${WHO}-older-end
 - scrollUntilVisible:
-    element: "It is a small shop.*"
+    element: ".* · [0-9]+ steps?"
     direction: UP
     timeout: 240000
 - waitForAnimationToEnd
