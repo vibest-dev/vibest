@@ -42,6 +42,9 @@ const phoneOn = (net: IrohNet, fill: number) =>
       }).pipe(Effect.mapError(({ message }) => new LineFailed({ message }))),
   }))
 
+const forbidden = <A, E extends { readonly _tag: string }, R>(asked: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.flip(asked), ({ _tag }) => assert.strictEqual(_tag, "Forbidden"))
+
 describe("a phone", () => {
   it.live("signs in once with the link, calls and listens with its key, and is out as soon as it is removed", () => {
     const logs: Array<unknown> = []
@@ -55,14 +58,11 @@ describe("a phone", () => {
         const user = (yield* asCli(raw, repo))["server.device"]
         const agent = (yield* asEntry(raw, repo))["server.device"]
 
-        for (const refused of [
-          Effect.asVoid(agent["experimental.device.add"]()),
-          Effect.asVoid(agent["experimental.device.list"]()),
-          Effect.asVoid(
-            agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" } }),
-          ),
-        ])
-          assert.strictEqual((yield* Effect.flip(refused))._tag, "Forbidden")
+        yield* forbidden(agent["experimental.device.add"]())
+        yield* forbidden(agent["experimental.device.list"]())
+        yield* forbidden(
+          agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" } }),
+        )
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["experimental.device.add"]()
