@@ -104,7 +104,7 @@ describe("phone app", () => {
     expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.flags}`])
     home.unmount()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.flags} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.flags} />)
     await user.type(await screen.findByTestId("message"), "Also rename them in the README")
     await user.click(await button("Send"))
     await screen.findByText("Also rename them in the README")
@@ -133,7 +133,7 @@ describe("phone app", () => {
     expect(await screen.findByText("Answer sent")).toBeTruthy()
     ask.unmount()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.specWriter} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.specWriter} />)
     expect(
       await screen.findByText("Not yet. Change this first: Shorten the part on live state", undefined, {
         timeout: 5000,
@@ -145,9 +145,7 @@ describe("phone app", () => {
     const app = open()
     const user = userEvent.setup()
 
-    const conversation = app.show(
-      <AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.infra} sessionId={DEMO.backups} />,
-    )
+    const conversation = app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.backups} />)
 
     await user.click(await button("Answer: Where should the nightly backups go?"))
     expect(app.pushed).toEqual([`/ask/${DEMO_SERVER}/${DEMO.infra}/${DEMO.backupAsk}`])
@@ -160,7 +158,7 @@ describe("phone app", () => {
     await screen.findByText("Answer sent")
     cleanup()
 
-    app.show(<AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.infra} sessionId={DEMO.backups} />)
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.backups} />)
     expect(
       await screen.findByText(/^Set it up: place=.*same.*, keep .*90.* days, alert=true/, undefined, { timeout: 5000 }),
     ).toBeTruthy()
@@ -208,7 +206,7 @@ describe("phone app", () => {
     expect([environmentId, projectId]).toEqual([DEMO_MACHINE, DEMO.website])
     cleanup()
 
-    app.show(<AgentScreen environmentId={environmentId!} projectId={projectId!} sessionId={sessionId!} />)
+    app.show(<AgentScreen environmentId={environmentId!} sessionId={sessionId!} />)
     expect(await screen.findByText("Make the first page faster")).toBeTruthy()
   })
 
@@ -269,7 +267,7 @@ describe("phone app", () => {
       },
     })
 
-    app.show(<AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.vibestOnServer} sessionId={DEMO.flaky} />)
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.flaky} />)
     await screen.findByTestId("message")
     expect(seen).toEqual([])
     await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 3000 })
@@ -370,7 +368,7 @@ describe("phone app", () => {
   it("keeps an agent with unsent words on the first page, a helper too, and shows the words in its row", async () => {
     const app = open()
     const user = userEvent.setup()
-    const reviewer = <AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.reviewer} />
+    const reviewer = <AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.reviewer} />
 
     app.show(<HomeScreen />)
     await screen.findByText("Benchmarks")
@@ -500,7 +498,7 @@ describe("phone app", () => {
   it("reads older messages when the person scrolls up", async () => {
     const app = open()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.long} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.long} />)
     await screen.findByText(/^Round 60: measure/)
     expect(screen.queryByText(/^Round 20: measure/)).toBeNull()
 

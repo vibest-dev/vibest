@@ -8,13 +8,14 @@ import type { ReactNode } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { space, type Theme, useTheme } from "../theme.ts"
 import { Button, tap, Txt } from "../ui.tsx"
 import { plainText, spanColor, spansOf } from "./ansi.ts"
 import { CodeCard } from "./code.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
-import { Took, useNow } from "./elapsed.tsx"
+import { SECOND, Took } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Spinner } from "./spinner.tsx"
@@ -102,7 +103,7 @@ const lineLook = (kind: DiffLine["kind"], theme: Theme) => {
 
 const textOf = ({ kind, text }: DiffLine) => (kind === "gap" ? `⋯ ${text}` : text === "" ? " " : text)
 
-function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
+export function DiffLines({ lines }: { lines: readonly DiffLine[] }) {
   const theme = useTheme()
   const digits = String(Math.max(...lines.map(({ number }) => number ?? 0))).length
 
@@ -230,19 +231,25 @@ export function PartBody({ partRef, version, title }: { partRef: string; version
   )
 }
 
+export function LineCounts({ added, removed }: { added: number; removed: number }) {
+  const theme = useTheme()
+
+  return (
+    <Txt kind="footnote" style={styles.numbers}>
+      <Text style={{ color: theme.added.text }}>+{added}</Text>{" "}
+      <Text style={{ color: theme.removed.text }}>−{removed}</Text>
+    </Txt>
+  )
+}
+
 function StepEnd({ step }: { step: Step }) {
   const theme = useTheme()
-  const now = useNow(step.state === "running")
+  const now = useNow(SECOND, step.state === "running")
   const took = tookOf(step, now)
 
   return (
     <>
-      {step.added + step.removed === 0 ? null : (
-        <Txt kind="footnote" style={styles.numbers}>
-          <Text style={{ color: theme.added.text }}>+{step.added}</Text>{" "}
-          <Text style={{ color: theme.removed.text }}>−{step.removed}</Text>
-        </Txt>
-      )}
+      {step.added + step.removed === 0 ? null : <LineCounts added={step.added} removed={step.removed} />}
       {step.state === "failed" ? (
         <Txt color={theme.destructive} kind="footnote" style={styles.numbers}>
           {failureOf(step)}

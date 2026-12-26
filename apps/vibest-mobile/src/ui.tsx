@@ -21,7 +21,6 @@ import { seenAgo } from "./computer-state.ts"
 import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
 import { Icon, type IconName, ICONS } from "./icon.tsx"
-import { StatusDot } from "./marks.tsx"
 import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
 import type { TypeKind } from "./theme-types.ts"
@@ -43,21 +42,6 @@ const RAMPS: Readonly<Record<TypeKind, TextProps["dynamicTypeRamp"]>> = {
   caption: "caption1",
   mono: "footnote",
 }
-
-const TONES = new Map<string, ToneName>([
-  ["working", "working"],
-  ["info", "working"],
-  ["blocked", "needs-you"],
-  ["warning", "needs-you"],
-  ["done", "done"],
-  ["success", "done"],
-  ["error", "error"],
-  ["destructive", "error"],
-])
-
-const toneNamed = (tone: string | undefined): ToneName => TONES.get(tone ?? "") ?? "idle"
-
-export const toneColor = (theme: Theme, tone: string | undefined): ColorValue => theme.tones[toneNamed(tone)].text
 
 export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind?: TypeKind; color?: ColorValue }) {
   const theme = useTheme()
@@ -194,12 +178,6 @@ export function Title({ children }: { children: ReactNode }) {
   )
 }
 
-export function Body({ children, tone }: { children: ReactNode; tone?: string }) {
-  const theme = useTheme()
-
-  return <Txt color={tone === undefined ? theme.foreground : toneColor(theme, tone)}>{children}</Txt>
-}
-
 export function Muted({ children }: { children: ReactNode }) {
   return (
     <Txt color={useTheme().mutedForeground} kind="subhead">
@@ -213,19 +191,6 @@ export function Note({ children }: { children: ReactNode }) {
     <Txt color={useTheme().mutedForeground} kind="subhead" style={styles.note}>
       {children}
     </Txt>
-  )
-}
-
-export function Status({ children, tone }: { children: ReactNode; tone?: string }) {
-  const theme = useTheme()
-
-  return (
-    <View style={styles.status}>
-      <StatusDot tone={toneNamed(tone)} />
-      <Txt color={toneColor(theme, tone)} kind="subhead">
-        {children}
-      </Txt>
-    </View>
   )
 }
 
@@ -365,14 +330,12 @@ export function Loading({ label = "Loading" }: { label?: string }) {
 export function Section({
   title,
   footer,
-  accessory,
   inset = space.lg,
   bare = false,
   children,
 }: {
   title?: string
   footer?: ReactNode
-  accessory?: ReactNode
   inset?: number
   bare?: boolean
   children: ReactNode
@@ -392,7 +355,6 @@ export function Section({
           >
             {title}
           </Txt>
-          {accessory}
         </View>
       )}
       {bare ? children : null}
@@ -434,7 +396,6 @@ export function RowIcon({ name, color }: { name: IconName; color?: ColorValue })
 export function RowPress({
   children,
   onPress,
-  onLongPress,
   label,
   says,
   checked,
@@ -443,7 +404,6 @@ export function RowPress({
 }: {
   children: ReactNode
   onPress: () => void
-  onLongPress?: () => void
   label: string
   says?: readonly (string | undefined)[]
   checked?: boolean
@@ -460,7 +420,6 @@ export function RowPress({
       android_ripple={{ color: theme.pressed }}
       aria-valuetext={says?.filter(Boolean).join(", ")}
       disabled={disabled}
-      onLongPress={onLongPress}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -485,7 +444,6 @@ export function ListRow({
   leading,
   children,
   onPress,
-  onLongPress,
   label,
   tone,
   chevron,
@@ -501,9 +459,8 @@ export function ListRow({
   leading?: ReactNode
   children?: ReactNode
   onPress?: () => void
-  onLongPress?: () => void
   label?: string
-  tone?: string
+  tone?: "destructive"
   chevron?: boolean
   checked?: boolean
   disabled?: boolean
@@ -513,7 +470,7 @@ export function ListRow({
 }) {
   const theme = useTheme()
   const largeText = useLargeText()
-  const color = tone === undefined || tone === "tint" ? theme.foreground : toneColor(theme, tone)
+  const color = tone === undefined ? theme.foreground : theme.destructive
   const limit = onPress === undefined || largeText ? undefined : lines
 
   const value =
@@ -563,7 +520,6 @@ export function ListRow({
       checked={checked}
       disabled={disabled}
       label={label ?? title}
-      onLongPress={onLongPress}
       onPress={onPress}
       says={label === undefined || label === title ? [subtitle, detail] : undefined}
       testID={testID}
@@ -573,7 +529,7 @@ export function ListRow({
   )
 }
 
-export type ButtonKind = "primary" | "secondary" | "plain" | "destructive"
+export type ButtonKind = "primary" | "secondary" | "plain"
 
 interface ButtonColors {
   readonly back: ColorValue
@@ -584,8 +540,6 @@ const buttonColors = (theme: Theme, kind: ButtonKind): ButtonColors => {
   if (kind === "primary") return { back: theme.tint, text: theme.onTint }
 
   if (kind === "secondary") return { back: theme.tintFill, text: theme.onTintFill }
-
-  if (kind === "destructive") return { back: theme.tones.error.fill, text: theme.destructive }
 
   return { back: "transparent", text: theme.tint }
 }
@@ -648,20 +602,11 @@ export function Button({
   )
 }
 
-export function Ghost({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Button disabled={disabled} kind="plain" onPress={onPress}>
-      {children}
-    </Button>
-  )
-}
-
 export function IconButton({
   name,
   label,
   onPress,
   color,
-  disabled,
   size = 22,
   testID,
 }: {
@@ -669,7 +614,6 @@ export function IconButton({
   label: string
   onPress: () => void
   color?: ColorValue
-  disabled?: boolean
   size?: number
   testID?: string
 }) {
@@ -679,16 +623,10 @@ export function IconButton({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled === true }}
       android_ripple={{ color: theme.pressed, borderless: true, radius: 22 }}
-      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        disabled ? styles.disabled : null,
-        pressed && IOS ? styles.pressed : null,
-      ]}
+      style={({ pressed }) => [styles.iconButton, pressed && IOS ? styles.pressed : null]}
       testID={testID}
     >
       <Icon color={color ?? theme.foreground} name={name} size={size} />
@@ -758,25 +696,21 @@ export function Field({
   label,
   value,
   onChange,
-  secret,
   placeholder,
   multiline,
   url,
   prose,
   autoFocus,
-  onFocus,
   testID,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
-  secret?: boolean
   placeholder?: string
   multiline?: boolean
   url?: boolean
   prose?: boolean
   autoFocus?: boolean
-  onFocus?: () => void
   testID?: string
 }) {
   const theme = useTheme()
@@ -792,14 +726,12 @@ export function Field({
       keyboardType={url ? "url" : "default"}
       multiline={multiline}
       onChangeText={onChange}
-      onFocus={onFocus}
       placeholder={placeholder ?? label}
       placeholderTextColor={theme.faint}
-      secureTextEntry={secret}
       selectionColor={IOS ? undefined : theme.tint}
       style={[styles.input, type.body, multiline ? styles.inputTall : null, { color: theme.foreground }]}
       testID={testID}
-      textContentType={secret ? "password" : url ? "URL" : "none"}
+      textContentType={url ? "URL" : "none"}
       value={value}
     />
   )
@@ -815,10 +747,6 @@ export const useSome = <T,>(items: readonly T[], few: number): readonly [readonl
     items.slice(0, shown),
     left <= 0 ? null : <ListRow onPress={() => setShown(shown + MORE)} title={`Show ${Math.min(left, MORE)} more`} />,
   ]
-}
-
-export function Row({ children }: { children: ReactNode }) {
-  return <View style={styles.inline}>{children}</View>
 }
 
 const styles = StyleSheet.create({
@@ -854,7 +782,6 @@ const styles = StyleSheet.create({
     paddingRight: 20,
   },
   note: { textAlign: "center", paddingHorizontal: space.lg, paddingVertical: space.xl },
-  status: { flexDirection: "row", alignItems: "center", gap: 6 },
   callout: {
     flexDirection: "row",
     alignItems: "center",
@@ -924,11 +851,4 @@ const styles = StyleSheet.create({
   },
   input: { minHeight: IOS ? 48 : 56, paddingHorizontal: space.lg, paddingVertical: space.md },
   inputTall: { minHeight: 96, textAlignVertical: "top" },
-  inline: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.sm,
-    flexWrap: "wrap",
-  },
 })
