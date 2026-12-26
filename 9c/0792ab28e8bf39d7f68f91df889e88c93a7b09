@@ -1,27 +1,44 @@
 packages/cli/src/vibestd/bun.ts
   s_4e5a1fd5782d95::t_f874f2c41aa64c 19,144-150,152-162
+  s_4e5a1fd5782d95::t_43e0eab02064c8 19,144-150,152-162
 packages/cli/test/integration/sessions/workflow.test.ts
   s_4e5a1fd5782d95::t_5243ecc23befa4 52-59
+  s_4e5a1fd5782d95::t_1e50ff7ac9702d 52-59
 packages/core/src/codemode.ts
   s_4e5a1fd5782d95::t_5f59218f114f3a 3,92-93,142-143,174-175,187
+  s_4e5a1fd5782d95::t_7905b06baaf210 3
+  s_4e5a1fd5782d95::t_9d4d60c6b8acec 142-143,174-175,187
+  s_4e5a1fd5782d95::t_399b2234a015bc 92-93
 packages/core/src/workflow/engine.ts
   s_4e5a1fd5782d95::t_d9d02d0f8047fd 408
+  s_4e5a1fd5782d95::t_de2380fa0f8d99 408
 packages/core/src/workflow/script.ts
   s_4e5a1fd5782d95::t_5ebea4c85c9ef0 17
+  s_4e5a1fd5782d95::t_e41647947c4ba4 17
 packages/mcp/src/connection.ts
   s_4e5a1fd5782d95::t_a7a3dce2db4ed5 11,181-182
+  s_4e5a1fd5782d95::t_45adfcd70d0fea 11,181
+  s_4e5a1fd5782d95::t_623ac2083d2bd4 182
 packages/mcp/src/cwd.ts
   s_4e5a1fd5782d95::t_ea40994499e325 1-13
+  s_4e5a1fd5782d95::t_85ad80d93618bf 1-13
 packages/mcp/src/entry.ts
   s_4e5a1fd5782d95::t_147106e0df6300 15,74,205,257
+  s_4e5a1fd5782d95::t_a6f49f9941950c 15,74,205,257
 packages/mcp/src/index.ts
   s_4e5a1fd5782d95::t_10e5c39e2b769c 21,23
+  s_4e5a1fd5782d95::t_0ed379a505cc07 21,23
 packages/mcp/src/service.ts
   s_4e5a1fd5782d95::t_2171d0d05ea8cf 1-636
+  s_4e5a1fd5782d95::t_1cce2274036a56 1-28,30-636
+  s_4e5a1fd5782d95::t_e0bf11f71f7b54 29
 packages/mcp/src/stdio.ts
   s_4e5a1fd5782d95::t_88326e3e007bc0 20,25-26
+  s_4e5a1fd5782d95::t_6324dfd2dbd1c2 20,25-26
 packages/plugin-builtins/src/agent-files.ts
   s_4e5a1fd5782d95::t_681add3843baf7 5-9,45,50-51,53,55,59-63,67,69-74,76
+  s_4e5a1fd5782d95::t_cfb224dfb5b6a7 5-9,45,53,55,59-63,67,69-74,76
+  s_4e5a1fd5782d95::t_3482bd9441e1d1 50-51
 ---
 {
   "schema_version": "authorship/3.0.0",
