@@ -1,3 +1,4 @@
+import { EnvironmentIncompatible, EnvironmentNotFound, EnvironmentUnavailable } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { Option, Schema, Stream } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -6,11 +7,19 @@ import { described } from "../endpoint.ts"
 import { EventDeliveryFailed, Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
+const ERRORS = [
+  Forbidden,
+  EventDeliveryFailed,
+  EnvironmentNotFound,
+  EnvironmentUnavailable,
+  EnvironmentIncompatible,
+] as const
+
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: EventStream.SubscribeQuery,
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
-    error: [Forbidden, EventDeliveryFailed],
+    error: ERRORS,
   }).pipe(
     described("Subscribe to events", "agent", {
       description:
@@ -36,7 +45,7 @@ export const EventReaderGroup = HttpApiGroup.make("server.event")
     HttpApiEndpoint.get("event.subscribe", "/api/event", {
       query: EventStream.SubscribeQuery,
       success: HttpApiSchema.StreamSse({ data: EventStream.Unread, error: EventDeliveryFailed }),
-      error: [Forbidden, EventDeliveryFailed],
+      error: ERRORS,
     }),
   )
   .middleware(CallerMiddleware)
