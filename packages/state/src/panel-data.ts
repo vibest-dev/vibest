@@ -19,6 +19,7 @@ import {
   type IssueUpdate,
   loginCommand,
   sessionKey,
+  starterOf,
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
@@ -107,8 +108,7 @@ export const agentRows = (
   const children = new Map<string, AgentCard[]>()
 
   for (const card of cards) {
-    const { parent, session } = card.session
-    const starter = parent === null ? session.remoteParent : { environmentId: session.environmentId, sessionId: parent }
+    const starter = starterOf(card.session)
 
     if (!starter) continue
     const above = sessionKey(starter)

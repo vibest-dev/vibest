@@ -12,6 +12,7 @@ import {
   sameSession,
   sessionKey,
   shownStatus,
+  starterOf,
   type VibestSession,
   type VibestState,
 } from "./vibest-model.ts"
@@ -64,18 +65,19 @@ export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
 export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
 
-  const cards = rows.map(({ session }): AgentCard => ({
-    session,
-    startedBy:
-      session.parent === null
-        ? null
-        : (names.get(sessionKey({ environmentId: session.session.environmentId, sessionId: session.parent })) ?? null),
-    role:
-      session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
-        ? null
-        : session.session.agent,
-    issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
-  }))
+  const cards = rows.map(({ session }): AgentCard => {
+    const starter = starterOf(session)
+
+    return {
+      session,
+      startedBy: starter ? (names.get(sessionKey(starter)) ?? null) : null,
+      role:
+        session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
+          ? null
+          : session.session.agent,
+      issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+    }
+  })
 
   const active = cards.filter((card) => isBusy(shownStatus(card.session)))
   const finished = cards.filter((card) => !active.includes(card))

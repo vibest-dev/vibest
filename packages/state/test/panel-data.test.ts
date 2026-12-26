@@ -317,17 +317,15 @@ describe("steadyAgents", () => {
   const ids = (rows: ReturnType<typeof agent>[]) => steadyAgents(rows, []).map((c) => c.session.session.sessionId)
 
   it("puts waiting branches before pins and counts helpers hidden by nested folds", () => {
+    const remote = agent("sibling", 4, { environmentId: MINI, parentSessionId: null, parent: "starter" })
+
     const rows = [
       agent("new", 6),
       agent("pinned", 5, { address: "pin" }),
-      agent("starter", 1),
+      agent("starter", 1, { title: "Starter on this machine" }),
       agent("child", 3, { parentSessionId: "starter" }),
       agent("question", 2, { parentSessionId: "child", status: "blocked" }),
-      agent("sibling", 4, {
-        parentSessionId: null,
-        environmentId: MINI,
-        remoteParent: { environmentId: LOCAL, sessionId: "starter" },
-      }),
+      { session: { ...remote.session, parentEnvironmentId: LOCAL }, depth: 0 },
       agent("other", 7, { parentSessionId: "elsewhere" }),
     ]
 
@@ -344,6 +342,7 @@ describe("steadyAgents", () => {
       ["pinned", 0],
       ["new", 0],
     ])
+    expect(show()[3]?.startedBy).toBe("Starter on this machine")
     const folded = show(key("starter"), key("child"))
 
     expect(folded).toHaveLength(3)
