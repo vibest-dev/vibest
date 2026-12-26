@@ -6,7 +6,7 @@ use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::split_layout::{Area, Side, SplitLayout};
+use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
@@ -22,11 +22,6 @@ pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
 }
 
-/// The place of a project in the room of all, which reaches half a gap further at each side.
-fn place_in((width, height): (f32, f32), area: Area) -> (f32, f32, f32, f32) {
-    place(area, (width + GAP, height + GAP))
-}
-
 /// How much room the panels of the project in use have, including the outer half gaps.
 pub fn room(app: &App) -> Option<(f32, f32)> {
     let layout = app[&STORE].shown_projects()?;
@@ -34,7 +29,7 @@ pub fn room(app: &App) -> Option<(f32, f32)> {
         .shown()
         .into_iter()
         .find(|(project, _)| *project == layout.focused())?;
-    let (_, _, width, height) = place_in(app[&PANES].room, area);
+    let (_, _, width, height) = place(area, app[&PANES].room);
     Some((width + GAP, height + GAP))
 }
 
@@ -69,7 +64,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     let mut parts = vec![];
     for (project, area) in layout.shown() {
         let Some(group) = store.group_of(project) else { continue };
-        let (x, y, wide, tall) = place_in((width, height), area);
+        let (x, y, wide, tall) = place(area, (width, height));
         let is_first = area.x == 0.0 && area.y == 0.0;
         let line = first.take_if(|_| is_first).unwrap_or_else(bar);
         let at_end = area.y == 0.0 && area.x + area.width > 0.999 && store.panel_mode() == PanelMode::Hidden;
@@ -93,16 +88,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     }
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
     parts.extend(dividers.map(|each| {
-        let room = (width + GAP, height + GAP);
-        divider("project-edge", each, room, |app, moved, to, along| {
+        divider("project-edge", each, (width, height), |app, moved, to, along| {
             app[&STORE].arrange_projects(|layout| layout.place_divider(&moved.path, moved.after, to, along));
         })
     }));
-    let parts = el()
-        .absolute(-GAP / 2.0, -GAP / 2.0)
-        .size(width + GAP, height + GAP)
-        .children(parts);
-    room.child(parts)
+    room.children(parts)
 }
 
 /// The project has no frame of its own. Its controls travel with the top left panel.
@@ -112,13 +102,12 @@ fn panels(
     group: &ProjectGroup,
     projects: &SplitLayout,
     first: El,
-    (w, h): (f32, f32),
+    room: (f32, f32),
     at_end: bool,
 ) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let room = (w + GAP, h + GAP);
     let single = SplitLayout::new(vibest_state::places::FIRST);
     let layout = store.terminal_layout(&group.key);
     let tree = layout.map_or(&single, |layout| &layout.tree);
@@ -207,8 +196,7 @@ fn panels(
             })
         }));
     }
-    let panels = el().absolute(-GAP / 2., -GAP / 2.).size(room.0, room.1).children(parts);
-    el().child(panels)
+    el().children(parts)
 }
 
 /// What can be done with a project beside others.

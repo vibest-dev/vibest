@@ -37,7 +37,7 @@ pub(crate) enum Over {
 
 pub(crate) static OVER: Slot<Option<Over>> = Slot::new();
 
-/// A project that is dragged to a side of another one, by its name or from the sidebar.
+/// A project dragged from the sidebar.
 pub struct MovedProject(pub String);
 
 /// Lets the person drag this to another place, with these words beside the pointer. A click stays a click, and Escape ends
@@ -131,12 +131,12 @@ fn badge(words: &str, p: &Palette) -> El {
 /// Covers what a drop gets of the element it is over: the half on that side, or all of it.
 pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32), p: &Palette) -> El {
     let area = side.map_or(Area::TAB, |side| Area::TAB.half(side));
-    let (x, y, wide, tall) = place(area, (width + GAP, height + GAP));
+    let (x, y, wide, tall) = place(area, (width, height));
     let label = badge(words, p);
     col()
         .key("drop")
         .label(words)
-        .absolute(x - GAP / 2.0, y - GAP / 2.0)
+        .absolute(x, y)
         .size(wide, tall)
         .items_center()
         .pt(WORDS_TOP)
@@ -146,11 +146,12 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
         .child(label)
 }
 
-/// The place of a part in a room of this size, without its half of the gaps.
+/// Split the room plus one gap, then take the trailing gap off each part.
 pub fn place(area: Area, (width, height): (f32, f32)) -> (f32, f32, f32, f32) {
+    let (width, height) = (width + GAP, height + GAP);
     (
-        area.x * width + GAP / 2.0,
-        area.y * height + GAP / 2.0,
+        area.x * width,
+        area.y * height,
         area.width * width - GAP,
         area.height * height - GAP,
     )
@@ -172,19 +173,15 @@ pub fn divider(
         .chain([&divider.after])
         .map(|at| format!("-{at}"))
         .collect();
+    let (x, y, w, h) = place(split, (width, height));
+    let (width, height) = (width + GAP, height + GAP);
     let (along, start) = match axis {
         Axis::Row => (width, (split.x + at * split.width) * width),
         Axis::Column => (height, (split.y + at * split.height) * height),
     };
     let edge = match axis {
-        Axis::Row => el()
-            .absolute(start - GAP / 2.0, split.y * height)
-            .size(GAP, split.height * height)
-            .cursor(Cursor::ResizeColumn),
-        Axis::Column => el()
-            .absolute(split.x * width, start - GAP / 2.0)
-            .size(split.width * width, GAP)
-            .cursor(Cursor::ResizeRow),
+        Axis::Row => el().absolute(start - GAP, y).size(GAP, h).cursor(Cursor::ResizeColumn),
+        Axis::Column => el().absolute(x, start - GAP).size(w, GAP).cursor(Cursor::ResizeRow),
     };
     edge.key(format!("{name}{way}"))
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {

@@ -10,7 +10,7 @@ use vibest_state::split_layout::Side;
 use vibest_ui::parts::{bar, pane};
 use vibest_ui::split;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{GAP, TAB_HEIGHT};
+use vibest_ui::style::TAB_HEIGHT;
 use vibest_ui::theme::Palette;
 
 use crate::{change_panel, panel};
@@ -42,7 +42,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
         .map(|(id, _)| *id)
         .next_back();
     let single = shown.len() == 1;
-    let size = cx.layout_size(ROOM).map(|[w, h]| (w + GAP, h + GAP));
+    let size = cx.layout_size(ROOM).map(|[w, h]| (w, h));
     let mut parts = Vec::new();
     for (id, area) in shown {
         let first = first_bar.is_some();
@@ -93,7 +93,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
             });
         })
     }));
-    room.child(el().absolute(-GAP / 2., -GAP / 2.).size(size.0, size.1).children(parts))
+    room.children(parts)
 }
 
 fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
