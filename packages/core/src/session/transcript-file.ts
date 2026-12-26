@@ -72,7 +72,7 @@ export const earlier = (
   const start = Math.max(floor, stretch.from - size)
 
   return Effect.flatMap(bytesOf(fs, file.path, start, stretch.from - start), (bytes) => {
-    const cut = start === floor ? 0 : bytes.indexOf(NEWLINE) + 1
+    const cut = start === floor ? 0 : bytes.subarray(0, -1).indexOf(NEWLINE) + 1
 
     if (cut === 0 && start !== floor) return earlier(fs, file, stretch, size * 2, floor)
     const from = start + cut
