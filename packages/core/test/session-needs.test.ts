@@ -39,9 +39,9 @@ const memory = () =>
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
-const needs = (id: Session.Id) =>
+const needs = (id: Session.Id, status?: "error") =>
   Effect.flatMap(SessionStore.Service, (sessions) =>
-    Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row))),
+    Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row, status))),
   )
 
 const finish = (id: Session.Id, at: number, reply: string, own = false) =>
@@ -158,6 +158,7 @@ describe("what a session needs from the user", () => {
       const { project, attention } = yield* setup
       const { attentionId } = yield* attention.open(project, LEAD, { summary: "pick a name" }, lead)
       assert.strictEqual(yield* needs(LEAD), "answer")
+      assert.strictEqual(yield* needs(LEAD, "error"), "answer")
       yield* attention.resolve(project, { attentionId }, { type: "user" })
       assert.isNull(yield* needs(LEAD))
       yield* replays
