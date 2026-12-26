@@ -1,6 +1,6 @@
 // Acts 6 and 8: a new computer: install the packed 0.0.8 in an empty home, first start in a Git project, first answer.
 import fs from "node:fs"
-import { brief, check, cmd, end, firstStart, HOME, install, mainOf, say, settled, terminal, title } from "./lib.mjs"
+import { brief, check, cmd, end, firstStart, HOME, install, mainOf, READY, say, sessions, settled, sleep, terminal, title } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 const FIRST = process.env.FIRST ?? "claude"
@@ -16,6 +16,18 @@ await one.wait("the first answer", /Hello from the kitchen/)
 one.shot("first-answer")
 await settled(mainOf(shop).sessionId, shop)
 say(brief(mainOf(shop)))
+title("the terminal is closed; vibest --continue in a new one goes back to the agent")
+one.close()
+await sleep(3000)
+const back = terminal("back", shop)
+await back.type("vibest --continue")
+await back.through([[/Move it to this terminal/, "Enter"], [/No, exit\s+Yes, I trust this folder/, "Down", "Enter"]], READY[FIRST], 45000)
+await sleep(2500)
+back.shot("continued")
+await back.type("Say hello from the garden.")
+await back.wait("the agent answers in the new terminal", /Hello from the garden/, 20000)
+back.shot("continued-answers")
+sessions(shop, "--stopped").forEach((s) => say(brief(s)))
 title("act 6: the second start, in another terminal")
 const two = terminal("second", shop)
 await two.type("vibest")
@@ -23,6 +35,7 @@ await two.through([[/Agent for this session/, "Enter"]], { claude: /Claude Code[
 two.shot("second-start")
 title("act 8: vibest doctor on the new computer")
 cmd("vibest doctor", { cwd: shop })
+cmd("vibest doctor --verbose", { cwd: shop })
 title("vibest upgrade when it is the newest")
 cmd("vibest upgrade", { cwd: shop })
 end()

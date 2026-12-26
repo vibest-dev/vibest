@@ -51,6 +51,7 @@ mkdir -p "$PROJECT/src"
 printf '# Shop\n\nPlants, a cart and a checkout.\n' > "$PROJECT/README.md"
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > "$PROJECT/src/cart.js"
 node "$KIT/picture.mjs" "$PROJECT/garden.png" 1500 900
+echo '*.log' > "$PROJECT/.gitignore"
 ( cd "$PROJECT" && export HOME=$H && git init -q && git add -A && git commit -qm "The shop" )
 
 # The packed 0.0.8 as GitHub would offer it, from this computer; beside it one whose vibestd quits at its start.

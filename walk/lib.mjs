@@ -54,6 +54,7 @@ export const terminal = (name, cwd, width = 120, height = 36) => {
   const self = {
     screen, key,
     all: () => tmux("capture-pane", "-p", "-J", "-S", "-", "-t", name).trimEnd(),
+    paste: (text) => { tmux("set-buffer", text); tmux("paste-buffer", "-p", "-t", name) },
     type: async (text) => { tmux("send-keys", "-t", name, "-l", text); await sleep(400); key("Enter") },
     // The picture goes to a file; its text into the log.
     shot: (label) => {

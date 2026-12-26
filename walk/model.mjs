@@ -32,6 +32,8 @@ const SCRIPTS = [
   { on: /Send five notes to (ses_[0-9A-Za-z]{26})/, steps: [([, to]) => run("for n in one two three four five; do vibest send " + to + " -- \"Note number $n\"; done", "Send five notes"), { say: "Five notes are sent." }] },
   { on: /Note number/, steps: [(_, { last }) => ({ say: "I read: " + [...last.matchAll(/Note number (\w+)/g)].map((m) => m[1]).join(", ") + "." })] },
   { on: /Say hello from the (\w+)/, steps: [([, place]) => ({ say: "Hello from the " + place + "." })] },
+  { on: /What is in this photo/, steps: [{ say: "Rows of flowers in many colours." }] },
+  { on: /You can now message: (ses_\w+)/, steps: [([, to]) => ({ say: "I may write to " + to + " now." })] },
 ]
 
 // What was said before the last question, out of what the program sent along, and nothing else.
@@ -231,7 +233,7 @@ const gemini = async (res, body, stream) => {
 const note = (body, answer, tools, items) => {
   if (tools.length === 0) return
   const said = items.filter((i) => i.type === "user").map((i) => i.text.slice(-500))
-  fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), model: body.model, held: items.length, said: said.slice(-6), notes: (JSON.stringify(said).match(/Count the returns too/g) ?? []).length, answer }) + "\n")
+  fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), model: body.model, held: items.length, said: said.slice(-6), pictures: (JSON.stringify(body).match(/"type":"image(_url)?"/g) ?? []).length, notes: (JSON.stringify(said).match(/Count the returns too/g) ?? []).length, answer }) + "\n")
 }
 
 http.createServer(async (req, res) => {

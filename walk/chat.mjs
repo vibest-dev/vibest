@@ -5,7 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { chromium } from "playwright-core"
 import { grow } from "./big.mjs"
-import { check, cmd, end, firstStart, HOME, install, json, mainOf, MAC, offer, OUT, say, settled, sleep, terminal, title } from "./lib.mjs"
+import { check, cmd, end, firstStart, heard, HOME, install, json, mainOf, MAC, offer, OUT, say, settled, sleep, terminal, title } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 const LIMIT = Number(process.env.LIMIT ?? 6) * 1024
@@ -73,7 +73,7 @@ const look = async (version, megabytes) => {
     await sleep(1000)
     const id = mainOf(shop).sessionId, agent = page.locator('a[href*="' + id + '"]').first()
     await agent.waitFor({ timeout: 10000 })
-    const seen = await step("first messages", async () => { await agent.click(); await page.getByText(megabytes === 0 ? "Noted: Ines is your gardener." : NEWEST).last().waitFor({ timeout: 180000 }) })
+    const seen = await step("first messages", async () => { await agent.click(); await page.getByText(megabytes === 0 ? "Rows of flowers in many colours." : NEWEST).last().waitFor({ timeout: 180000 }) })
     await sleep(1500)
     await shot("3-conversation")
     if (seen && megabytes > 0) {
@@ -83,7 +83,7 @@ const look = async (version, megabytes) => {
         await step("scroll back " + n, async () => {
           await page.mouse.move(640, 450)
           const until = Date.now() + 120000
-          while (await count() <= height) { await page.mouse.wheel(0, -4000); await sleep(100); if (Date.now() > until) throw new Error("nothing older came") }
+          while (await count() <= height) { await page.mouse.wheel(0, -4000); await sleep(100); if (stopped || Date.now() > until) throw new Error("nothing older came") }
         })
         await sleep(1500)
         await shot("4-back-" + n)
@@ -112,6 +112,12 @@ for (const [line, answer] of [["The Boston fern costs 12 euro. Remember it.", /N
   await one.wait("Claude Code answers", answer)
   await settled(id, shop)
 }
+one.paste(shop + "/garden.png")
+await sleep(2500)
+await one.type(" What is in this photo?")
+await one.wait("Claude Code answers", /Rows of flowers in many colours/)
+await settled(id, shop)
+say("pictures sent to the model:", heard().at(-1)?.pictures)
 one.shot("claude-talk")
 const folder = HOME + "/.claude/projects/" + shop.replace(/[^a-zA-Z0-9]/g, "-")
 const file = folder + "/" + fs.readdirSync(folder).filter((n) => n.endsWith(".jsonl")).sort((a, b) => fs.statSync(folder + "/" + b).mtimeMs - fs.statSync(folder + "/" + a).mtimeMs)[0]
@@ -131,6 +137,8 @@ if (OLD) {
   await sleep(3000)
   fs.copyFileSync(file, "/tmp/real.jsonl")
 }
+title("a chat with a photo in it, on 0.0.8")
+await look("0.0.8", 0)
 for (const size of SIZES.toReversed()) {
   make(size)
   const { row, stopped } = await look("0.0.8", size)
