@@ -314,13 +314,18 @@ export function register(on: On) {
     await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
   }
 
+  let traced = 0
   const runCommand = async (host: Host, taken: Taken, { name, text }: NonNullable<Taken["command"]>) => {
     draining = true
     await reportTaken(host, taken)
     const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
 
     const ran = host.run(name, text).then(
-      (reply = "") => ({ reply }),
+      (reply = "") => {
+        traced++
+        host.trace(traced + " run answered " + reply)
+        return { reply }
+      },
       (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),
     )
 
@@ -585,6 +590,8 @@ export function register(on: On) {
           : answer
       })
       on("session.append", { door: ["command", "notice"] }, ($, e, next) => {
+        traced++
+        nativeHost($).trace(traced + " append " + e.door + " " + e.message.type + " " + JSON.stringify(e.message.content).slice(0, 200))
         const row = e.message.content.map((block) => (block.type === "text" ? block.text : "")).join("")
         const text = plain(PRINTED.exec(row)?.[1])
 
@@ -662,7 +669,14 @@ export function register(on: On) {
     say(true)
 
     try {
-      return await next(e)
+      const got = await next(e)
+      traced++
+      host.trace(traced + " compact answered skip=" + JSON.stringify(got.skip) + " messages=" + got.messages?.length)
+      return got
+    } catch (cause) {
+      traced++
+      host.trace(traced + " compact rejected " + messageOf(cause))
+      throw cause
     } finally {
       say(false)
     }

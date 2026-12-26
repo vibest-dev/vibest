@@ -26,6 +26,7 @@ export function nativeHost($: EngineInterface) {
           return $.env.get("HOME")
       }
     },
+    trace: (text: string) => void $.process.run(["sh", "-c", 'echo "$0" >> /tmp/out/claude/order.log', text]),
     conversation: () => $.session.id(),
     cwd: () => $.session.cwd(),
     plugin: () => $.plugin.name,
