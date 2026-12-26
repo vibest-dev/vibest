@@ -117,7 +117,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
     let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
-    let has_words = wide >= 380.0 && !is_beside;
+    // Leave enough room to see a second tab beside the overflow button.
+    let switch_width = if all > 2 { 480.0 } else { 380.0 };
+    let has_words = wide >= switch_width && !is_beside;
     let (bar, least) = if wide < 225. {
         (bar.gap(0.).pr(0.), if divided { 8. } else { 0. })
     } else if is_short && !divided {

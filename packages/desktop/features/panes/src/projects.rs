@@ -205,10 +205,7 @@ fn panels(
             })
             .child(heading)
             .child(body);
-        let frame = match key {
-            Some(key) => split::target(app, frame, &group.key, id, &key, &p),
-            None => frame,
-        };
+        let frame = split::target(app, frame, &group.key, id, &p);
         parts.push(frame);
     }
     if tree.zoomed().is_none() {

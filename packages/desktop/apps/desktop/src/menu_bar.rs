@@ -25,6 +25,8 @@ const MENUS: &[(&str, &[&str])] = &[
             LINE,
             "pane.split-right",
             "pane.split-down",
+            "pane.split-right-with",
+            "pane.split-down-with",
             LINE,
             "tab.rename",
             LINE,

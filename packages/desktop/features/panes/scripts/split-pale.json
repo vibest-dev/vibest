@@ -1,19 +1,7 @@
 {
-  "fixture": "../state/fixtures/machines.json",
+  "fixture": "crates/state/fixtures/split.json",
   "settings": {
     "paneFade": 0.4
-  },
-  "answers": {
-    "POST /api/session/launch": {
-      "sessionId": "ses_000000000002FixtureFixture",
-      "projectId": "prj_000000000001FixtureFixture",
-      "runtime": "hc",
-      "terminal": {
-        "address": "t2"
-      },
-      "location": "t2",
-      "attach": null
-    }
   },
   "events": [
     {

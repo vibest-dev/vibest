@@ -50,7 +50,7 @@
     "any(.elements[]; .key == \"changes-diff\" and (.rect[2] - 364 | fabs) < 1)",
     "any(.elements[]; (.key // \"\" | startswith(\"file-room-\")) and (.rect[2] - 364 | fabs) < 1)",
     "all(.elements[]; .key != \"files-tree-edge\" and .key != \"changes-list\")",
-    "any(.elements[]; (.text // \"\") | contains(\"let film = cut();\"))",
+    "any(.elements[]; (.text // \"\") | gsub(\"\\u200b\"; \"\") | contains(\"let film = cut();\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Deck::shuffled()\"))"
   ]
 }
