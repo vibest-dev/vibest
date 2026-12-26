@@ -24,12 +24,12 @@ impl Store {
 
     /// The project whose start page has its field under this key; None for a pane, and once the page is closed.
     pub(super) fn started_in<'a>(&self, key: &'a str) -> Option<&'a str> {
-        start_project(key).filter(|project| self.start_in(project).is_some())
+        start_project(key).filter(|project| self.start_page(project).is_some())
     }
 
     /// The harness that starts: the one the person chose last, when it can on the page's machine.
     pub fn start_harness(&self, project: &str) -> Option<String> {
-        let view = harness_view(&self.snapshot.state, &self.start_in(project)?.environment_id);
+        let view = harness_view(&self.snapshot.state, &self.start_page(project)?.place.environment_id);
         let harness = chosen_harness(&view.harnesses, self.chosen.harness.as_deref())?;
         Some(harness.id.clone())
     }
@@ -40,7 +40,8 @@ impl Store {
 
     /// The roles that an agent can have on the page's machine.
     pub fn roles(&self, project: &str) -> &[Role] {
-        let roles = self.start_in(project).and_then(|at| self.roles.get(&at.environment_id));
+        let page = self.start_page(project);
+        let roles = page.and_then(|start| self.roles.get(&start.place.environment_id));
         roles.map_or(&[], Vec::as_slice)
     }
 
@@ -64,7 +65,7 @@ impl Store {
 
     /// What the agent of a start page will run with, and the models of its harness.
     pub(super) fn start_runs(&self, project: &str) -> Option<(Option<SessionModel>, &[HarnessModel])> {
-        let on = self.start_in(project)?.environment_id.clone();
+        let on = self.start_page(project)?.place.environment_id.clone();
         let harness = self.start_harness(project)?;
         let (provider, model) = self.chosen.runs(&harness);
         let models = self.models.get(&(on, harness.clone(), None));
@@ -76,7 +77,7 @@ impl Store {
     fn choices_of(&self) -> BTreeSet<(String, Option<String>)> {
         let projects = self.together().into_iter();
         let choices = projects.filter_map(|project| {
-            let on = self.start_in(&project)?.environment_id.clone();
+            let on = self.start_page(&project)?.place.environment_id.clone();
             Some((on, self.start_harness(&project)))
         });
         choices.collect()
@@ -131,8 +132,8 @@ impl Store {
     /// Starts an agent with what is in the field of a start page, linked to the issue that it was begun for. It comes
     /// back into the field when the agent does not start.
     pub(super) fn start_agent(&mut self, project: &str, letter: Letter) -> Result<(), Letter> {
-        let at = self.start_in(project).filter(|_| self.starting_in(project).is_none());
-        let on = at.map(|at| at.environment_id.clone());
+        let page = self.start_page(project).filter(|_| self.starting_in(project).is_none());
+        let on = page.map(|start| start.place.environment_id.clone());
         let Some((on, harness)) = on.zip(self.start_harness(project)) else {
             return Err(letter);
         };

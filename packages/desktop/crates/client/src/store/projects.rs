@@ -61,7 +61,7 @@ impl Store {
         for (project, _) in projects.iter().flat_map(SplitLayout::shown) {
             if let Some(layout) = self.terminal_layout(project) {
                 for (id, _) in layout.tree.shown() {
-                    if (id != layout.tree.focused() || self.start_in(project).is_none())
+                    if self.start_at(project, id).is_none()
                         && let Some(tab) = layout.places[id].current()
                     {
                         keys.push(tab.key());

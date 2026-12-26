@@ -7,6 +7,7 @@ use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
 use vibest_api::{Error, Target};
 use vibest_state::groups::ProjectMember;
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
+use vibest_state::places::FIRST;
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
 use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
@@ -21,7 +22,9 @@ const RUNTIME: &str = "hc";
 /// The start page of a project on screen, or a session that was started without it.
 pub(super) struct Start {
     pub(super) request: StartRequest,
-    place: StartPlace,
+    pub(super) place: StartPlace,
+    /// The panel it was opened in: the page stays there, and its session comes there.
+    panel: String,
     /// Not when the person closed the page, nor for a session started from a menu.
     open: bool,
     /// The harness that starts, until its session is listed.
@@ -60,7 +63,7 @@ pub(super) fn place_of(member: &ProjectMember) -> StartPlace {
 }
 
 impl Start {
-    fn new(project: &str, place: StartPlace, fresh: bool) -> Self {
+    fn new(project: &str, place: StartPlace, panel: &str, fresh: bool) -> Self {
         let request = StartRequest {
             key: project.into(),
             fresh,
@@ -69,6 +72,7 @@ impl Start {
         Self {
             request,
             place,
+            panel: panel.into(),
             open: true,
             starting: None,
             task: None,
@@ -79,6 +83,7 @@ impl Start {
 }
 
 impl Store {
+    /// The start page of a project, in whichever of its panels.
     pub(super) fn start_page(&self, project: &str) -> Option<&Start> {
         self.starts
             .iter()
@@ -86,15 +91,26 @@ impl Store {
     }
 
     pub(super) fn start_mut(&mut self, project: &str) -> Option<&mut Start> {
-        self.starts.iter_mut().find(|start| start.request.key == project)
+        self.starts
+            .iter_mut()
+            .find(|start| start.request.key == project && start.open)
     }
 
-    /// The start page of a project takes the place of the one it had.
+    /// The start page of a project takes the place of the one it had. A session that is started without it leaves the page
+    /// of another panel there.
     fn set_start(&mut self, start: Option<Start>) {
         if let Some(start) = start {
-            self.starts.retain(|other| other.request.key != start.request.key);
+            self.starts
+                .retain(|other| other.request.key != start.request.key || other.open && !start.open);
             self.starts.push(start);
         }
+    }
+
+    /// The panel in use of a project shows its conversation again. A page in another panel stays.
+    pub(super) fn close_page_in_use(&mut self, project: &str) {
+        let used = self.focused_row(project).to_string();
+        self.starts
+            .retain(|start| start.request.key != project || start.open && start.panel != used);
     }
 
     /// Closes the start pages of the projects that are no longer on screen.
@@ -108,9 +124,15 @@ impl Store {
         self.start_in(&self.group()?.key)
     }
 
-    /// Where the start page of a project starts a session; None while it has none.
+    /// Where the start page in the panel in use of a project starts a session; None while that shows something else.
     pub fn start_in(&self, project: &str) -> Option<&StartPlace> {
-        Some(&self.start_page(project)?.place)
+        self.start_at(project, self.focused_row(project))
+    }
+
+    /// The same for any panel of a project.
+    pub fn start_at(&self, project: &str, panel: &str) -> Option<&StartPlace> {
+        let start = self.start_page(project).filter(|start| start.panel == panel)?;
+        Some(&start.place)
     }
 
     /// The harness the start page of a project waits for.
@@ -165,7 +187,7 @@ impl Store {
             return;
         };
         self.open(Page::Project(project.into()));
-        self.set_start(Some(Start::new(project, place, true)));
+        self.set_start(Some(Start::new(project, place, self.focused_row(project), true)));
         self.show_conversation();
         self.derive_project();
     }
@@ -202,8 +224,16 @@ impl Store {
     }
 
     /// Opens the start page of each project on screen without a tab. It gives way to the first session, unless the tabs
-    /// were put away, and stays closed once the person closed it.
+    /// were put away, and stays closed once the person closed it. A page whose panel is closed goes with it.
     pub(super) fn offer_start(&mut self) {
+        let projects = &self.tabs.by_project;
+        self.starts.retain(|start| {
+            let list = projects.get(&start.request.key);
+            !start.open
+                || list.map_or(start.panel == FIRST, |list| {
+                    list.layout.places.contains_key(&start.panel)
+                })
+        });
         for project in self.together() {
             let known = self.starts.iter().any(|start| start.request.key == project);
             let may_have_some = self.group_of(&project).is_some_and(|group| {
@@ -213,7 +243,8 @@ impl Store {
             if !known && !may_have_some && self.tabs(&project).is_empty() {
                 let place = self.start_place(&project, None);
                 let fresh = !self.away(&project).is_empty();
-                self.set_start(place.map(|place| Start::new(&project, place, fresh)));
+                let panel = self.focused_row(&project).to_string();
+                self.set_start(place.map(|place| Start::new(&project, place, &panel, fresh)));
             }
         }
     }
@@ -236,7 +267,7 @@ impl Store {
         self.set_start(Some(Start {
             open,
             starting: input.harness.clone(),
-            ..Start::new(project, place, true)
+            ..Start::new(project, place, self.focused_row(project), true)
         }));
         self.derive_project();
         let answer = self.ask_to_launch(to.clone(), input);
@@ -321,6 +352,12 @@ impl Store {
         }
     }
 
+    fn focus_panel(&mut self, project: &str, panel: &str) {
+        if let Some(list) = self.tabs.by_project.get_mut(project) {
+            list.layout.tree.focus(panel);
+        }
+    }
+
     fn launched(&mut self, to: &Target, launched: Option<&EntryLaunched>) {
         let asked = |start: &Start| start.starting.is_some() && to.project_id.as_ref() == Some(&start.place.project_id);
         let Some(at) = self.starts.iter().position(asked) else {
@@ -338,28 +375,32 @@ impl Store {
         self.follow();
     }
 
-    /// Shows the sessions that start pages give way to, once they are listed. In a project beside the one in use it takes
-    /// no keyboard.
+    /// Shows the sessions that start pages give way to, once they are listed: each in the panel of its page. In another one
+    /// than the panel in use it takes no keyboard.
     pub(super) fn follow(&mut self) {
         let followed = self.starts.iter().filter_map(|start| {
             let session = followed_top(self.group_of(&start.request.key)?, Some(&start.request))?;
             let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
-            Some((start.name.clone(), environment_id, id))
+            let panel = start.open.then(|| start.panel.clone());
+            Some((start.name.clone(), panel, environment_id, id))
         });
-        for (name, environment_id, session_id) in followed.collect::<Vec<_>>() {
+        for (name, panel, environment_id, session_id) in followed.collect::<Vec<_>>() {
             let key = session_tab_key(&environment_id, &session_id);
             let Some((project, entry)) = self.reveal_session(&environment_id, &session_id) else {
                 continue;
             };
-            match self.group().is_some_and(|group| group.key == project) {
-                true => {
-                    self.events.push(Event::TerminalOpened(key.clone()));
-                    self.activate(project.clone(), entry);
-                }
-                false => {
-                    self.starts.retain(|start| start.request.key != project);
-                    self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
-                }
+            let used = self.focused_row(&project).to_string();
+            let panel = panel.unwrap_or_else(|| used.clone());
+            let is_here = self.group().is_some_and(|group| group.key == project);
+            if is_here && panel == used {
+                self.events.push(Event::TerminalOpened(key.clone()));
+                self.activate(project.clone(), entry);
+            } else {
+                self.opening &= !is_here;
+                self.focus_panel(&project, &panel);
+                self.close_page_in_use(&project);
+                self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
+                self.focus_panel(&project, &used);
             }
             if let Some(name) = name {
                 self.rename_tab(&project, &key, Some(name));

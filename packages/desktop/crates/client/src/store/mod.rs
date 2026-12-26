@@ -674,7 +674,7 @@ impl Store {
         if let Page::Project(key) = &page {
             self.last_project = Some(key.clone());
             self.arrangements.reveal(key);
-            self.starts.retain(|start| start.request.key != *key);
+            self.close_page_in_use(key);
         }
         self.page = page;
         self.leave_starts();

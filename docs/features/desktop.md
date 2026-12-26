@@ -56,9 +56,10 @@ path, and the archived session leaves the lists and tabs.
 The plus button beside the tabs offers a terminal and the harnesses that are installed, on each machine of the project,
 and opens what is chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
 takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the model,
-on the machine and in the project chosen there. A role that names a harness and a model brings them along. A draft stays
-with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
-task written, and the tab takes that name; a session started from an issue is linked to it.
+on the machine and in the project chosen there. A role that names a harness and a model brings them along. The page stays
+in the panel it was opened in, also while another one is in use, and its session comes there. A draft stays with its
+project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task written,
+and the tab takes that name; a session started from an issue is linked to it.
 
 Each terminal panel has its own tabs, plus button and maximize button. Drag a tab to an edge to make another panel,
 or onto another row or the middle of a panel to join it. Drag the free part of a row to move the panel or swap two
