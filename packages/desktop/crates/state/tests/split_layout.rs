@@ -42,13 +42,13 @@ fn closing_a_pane_gives_its_room_to_the_one_beside_it_and_the_keyboard_to_the_on
     let mut layout = three();
     layout.focus("a");
     layout.focus("b");
-    assert!(layout.close("b"));
+    assert_eq!(layout.close("b").as_deref(), Some("c"));
     assert_eq!(places(&layout), [("a", [0, 0, 50, 100]), ("c", [50, 0, 50, 100])]);
     assert_eq!(layout.focused(), "a");
-    assert!(layout.close("a"));
+    assert_eq!(layout.close("a").as_deref(), Some("c"));
     assert_eq!(places(&layout), [("c", [0, 0, 100, 100])]);
     assert_eq!(layout.focused(), "c");
-    assert!(!layout.close("c"));
+    assert_eq!(layout.close("c"), None);
 }
 
 #[test]
@@ -243,6 +243,26 @@ fn a_row_joins_another_or_stands_beside_it_and_disappears_with_its_last_tab() {
     layout.drop_on(&Moved::Tab(b), "0", None);
     assert!(!layout.tree.is_split());
     assert_eq!(layout.focused().active().key(), t2);
+}
+
+#[test]
+fn a_panel_joins_the_row_that_grows_without_replacing_its_selection() {
+    let mut tabs = ProjectTabs::default();
+    follow(&mut tabs, live(&["t1", "t2", "t3", "t4"]));
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let [a, b, c, d] = ["t1", "t2", "t3", "t4"].map(|id| list.entry(&terminal_tab_key("e1", id)).unwrap().clone());
+    let layout = &mut list.layout;
+    layout.move_tab(&a, "0", TabDrop::Edge(Side::Right));
+    layout.move_tab(&b, "1", TabDrop::Edge(Side::Down));
+    layout.move_tab(&c, "2", TabDrop::Row(0));
+    layout.move_tab(&d, "1", TabDrop::Row(1));
+    layout.tree.focus("0");
+    layout.tree.toggle_zoom("2");
+    layout.join("2");
+    assert_eq!(layout.tree.zoomed(), None);
+    assert_eq!(layout.tree.focused(), "1");
+    assert_eq!(layout.focused().active(), &d);
+    assert_eq!(layout.focused().tabs, [a, d, c, b]);
 }
 
 #[test]

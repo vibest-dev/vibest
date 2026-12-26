@@ -51,6 +51,16 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
 }
 
 #[test]
+fn joining_the_overview_row_keeps_it_pinned_and_the_other_page_selected() {
+    let mut panel = PanelState::default();
+    panel.layout.move_tab(&AGENTS, FIRST, TabDrop::Edge(Side::Right));
+    panel.layout.join(FIRST);
+    assert_eq!(panel.focused().tabs[0], OVERVIEW);
+    assert_eq!(panel.focused().active(), &AGENTS);
+    assert!(!panel.layout.tree.is_split());
+}
+
+#[test]
 fn a_preview_follows_its_tab_and_a_kept_file_stays_beside_it() {
     let mut panel = PanelState::default();
     let files = PanelItem::Tab(PanelTab::Files);

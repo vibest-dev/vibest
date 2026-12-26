@@ -95,6 +95,19 @@ impl<T: Tab, O: Clone> Places<T, O> {
         item
     }
 
+    /// Keep the expanded row's selection and append the other tabs in order. Overview always comes first.
+    pub fn join(&mut self, id: &str) {
+        let Some(beside) = self.tree.close(id) else { return };
+        let mut from = self.places.remove(id).unwrap();
+        self.tree.focus(&beside);
+        let row = self.focused_mut();
+        if from.pinned() {
+            row.tabs.insert(0, from.tabs.remove(0));
+            row.selected += 1;
+        }
+        row.tabs.extend(from.tabs);
+    }
+
     pub fn accepts(&self, moved: &Moved<T>, target: &str, side: Option<Side>) -> bool {
         match moved {
             Moved::Place(id) => id != target,

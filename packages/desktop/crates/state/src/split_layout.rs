@@ -204,21 +204,20 @@ impl Node {
         }
     }
 
-    /// The part before the pane, or the one after the first, gets its share.
-    fn remove(&mut self, pane: &str) -> bool {
-        let Node::Split { parts, .. } = self else {
-            return false;
+    /// The preceding part (or the next for the first pane) expands. Return the pane used last in that part.
+    fn remove(&mut self, pane: &str, used: &[String]) -> Option<String> {
+        let Node::Split { parts, .. } = self else { return None };
+        let Some(at) = parts.iter().position(|part| part.node.is(pane)) else {
+            return parts.iter_mut().find_map(|part| part.node.remove(pane, used));
         };
-        if let Some(at) = parts.iter().position(|part| part.node.is(pane)) {
-            let gone = parts.remove(at);
-            parts[at.saturating_sub(1)].share += gone.share;
-        } else if !parts.iter_mut().any(|part| part.node.remove(pane)) {
-            return false;
-        }
+        let gone = parts.remove(at);
+        let beside = &mut parts[at.saturating_sub(1)];
+        beside.share += gone.share;
+        let next = used.iter().rfind(|id| beside.node.holds(id)).cloned();
         if parts.len() == 1 {
             *self = parts.remove(0).node;
         }
-        true
+        next
     }
 
     fn swap(&mut self, a: &str, b: &str) {
@@ -350,17 +349,13 @@ impl SplitLayout {
         }
     }
 
-    /// Closes a pane; the pane used before it gets the keyboard. False when it is the last one and the tab closes.
-    pub fn close(&mut self, pane: &str) -> bool {
-        if self.root.is(pane) {
-            return false;
-        }
-        if self.root.remove(pane) {
-            self.zoomed &= self.focused() != pane && self.is_split();
-            self.used.retain(|used| used != pane);
-            self.names.remove(pane);
-        }
-        true
+    /// Returns the pane that took its room. The pane used before it gets the keyboard.
+    pub fn close(&mut self, pane: &str) -> Option<String> {
+        let beside = self.root.remove(pane, &self.used)?;
+        self.zoomed &= self.focused() != pane && self.is_split();
+        self.used.retain(|used| used != pane);
+        self.names.remove(pane);
+        Some(beside)
     }
 
     pub fn toggle_zoom(&mut self, pane: &str) {
@@ -420,7 +415,7 @@ impl SplitLayout {
 
     /// Takes a pane from its place and puts it on a side of another one.
     pub fn move_beside(&mut self, pane: &str, target: &str, side: Side) {
-        if pane != target && self.root.holds(target) && self.root.remove(pane) {
+        if pane != target && self.root.holds(target) && self.root.remove(pane, &self.used).is_some() {
             self.root.insert(target, side, &Node::Pane(pane.to_owned()));
             self.focus(pane);
         }
