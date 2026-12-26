@@ -334,7 +334,7 @@ fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
         let mark = Span::new(found.start, found.end);
         match is_current {
             true => mark.bg(p.link, 0.0).color(p.link_foreground),
-            false => mark.bg(p.selection, 0.0),
+            false => mark.bg(p.terminal_selection, 0.0),
         }
     });
     rich(words.value.as_str(), marks.collect())
