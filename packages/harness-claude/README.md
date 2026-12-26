@@ -9,6 +9,8 @@ the clients for the person's answer, and the module runs the same command for a 
   report failures. Claude subagent loops (`agentId` set) do not report execution ends.
 - The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
+- `session.compact` reports a main-loop compaction's start and end as `{ type: "compaction", running }` to
+  `/api/hook/claude/prompt`: a message waiting for it to end is not late.
 - A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
   background helper has ended. The plugin reports it as `{ type: "started" }` and its end with `own: true`, so vibestd
   records its reply and sends nobody a message.

@@ -12,6 +12,9 @@ import type {
   ProjectTrustEventResult,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
+  SessionBeforeCompactEvent,
+  SessionCompactEvent,
+  SessionCompactFailedEvent,
   SessionStartEvent,
   ToolCallEvent,
   ToolCallEventResult,
@@ -35,6 +38,9 @@ interface Events {
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }
   readonly agent_end: { readonly event: AgentEndEvent; readonly result: void }
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
+  readonly session_before_compact: { readonly event: SessionBeforeCompactEvent; readonly result: void }
+  readonly session_compact: { readonly event: SessionCompactEvent; readonly result: void }
+  readonly session_compact_failed: { readonly event: SessionCompactFailedEvent; readonly result: void }
 }
 
 type Ctx<K extends keyof Events> = Events[K] extends { readonly ctx: infer C } ? C : ExtensionContext
@@ -55,6 +61,9 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   message_start: (handler) => api.on("message_start", handler),
   agent_end: (handler) => api.on("agent_end", handler),
   agent_settled: (handler) => api.on("agent_settled", handler),
+  session_before_compact: (handler) => api.on("session_before_compact", handler),
+  session_compact: (handler) => api.on("session_compact", handler),
+  session_compact_failed: (handler) => api.on("session_compact_failed", handler),
 })
 
 export class Pi extends Context.Service<

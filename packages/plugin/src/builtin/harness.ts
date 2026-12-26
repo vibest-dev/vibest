@@ -131,6 +131,7 @@ export interface HarnessDefinition {
   ) =>
     | { readonly executionId: number }
     | { readonly own: true }
+    | { readonly compacting: boolean }
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
@@ -185,6 +186,8 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   }
 
   if (event.type === "started") return { own: true }
+
+  if (event.type === "compaction") return { compacting: event.running === true }
 
   if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
 
