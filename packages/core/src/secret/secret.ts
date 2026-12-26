@@ -94,18 +94,22 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const digest = yield* Digest.Digest
 
-  const hashesOf = (values: ReadonlyArray<string>) =>
-    Effect.forEach(values, (value) =>
-      digest
-        .digestHex(Digest.sha256, new TextEncoder().encode(value))
-        .pipe(Effect.map((hex) => [value, hex.slice(0, 8)] as const)),
-    ).pipe(
-      Effect.map((pairs) => {
-        const byValue = new Map(pairs)
+  const encoder = new TextEncoder()
 
-        return (value: string) => byValue.get(value) ?? ""
-      }),
-    )
+  const hashesOf = (values: ReadonlyArray<string>) =>
+    values.length === 0
+      ? Effect.succeed(() => "")
+      : Effect.forEach(values, (value) =>
+          digest
+            .digestHex(Digest.sha256, encoder.encode(value))
+            .pipe(Effect.map((hex) => [value, hex.slice(0, 8)] as const)),
+        ).pipe(
+          Effect.map((pairs) => {
+            const byValue = new Map(pairs)
+
+            return (value: string) => byValue.get(value) ?? ""
+          }),
+        )
 
   const activeKeysIn = (document: SecretStore.Document) =>
     document.credentials.flatMap((entry) =>
@@ -114,17 +118,10 @@ export const make = Effect.gen(function* () {
         : [],
     )
 
-  const activeKeys = store.read.pipe(Effect.map(activeKeysIn))
-
-  const list = Effect.gen(function* () {
-    const { secrets } = yield* store.read
-    const keys = yield* activeKeys
-
-    return [
-      ...secrets.map(({ name, description, updatedAt }) => ({ name, description, updatedAt })),
-      ...keys.map(({ name, description }) => ({ name, description })),
-    ]
-  })
+  const list = Effect.map(store.read, (document) => [
+    ...document.secrets.map(({ name, description, updatedAt }) => ({ name, description, updatedAt })),
+    ...activeKeysIn(document).map(({ name, description }) => ({ name, description })),
+  ])
 
   const set = Effect.fn("Secret.set")(function* (input: SetInput) {
     const updatedAt = yield* Clock.currentTimeMillis
@@ -222,12 +219,19 @@ export const make = Effect.gen(function* () {
       ...unrestorable.map(({ value }) => ({ name: `UNVAULTED:sha256:${hashOf(value)}`, value })),
     ])
 
-    return Redact.redactUnvaulted(replaced, yield* hashesOf(Redact.unvaultedValues(replaced)))
+    const unvaulted = Redact.unvaultedValues(replaced)
+
+    return unvaulted.length === 0 ? replaced : Redact.redactUnvaulted(replaced, yield* hashesOf(unvaulted))
   })
 
-  const restoreNamed = Effect.fn("Secret.restoreNamed")(function* (content: string) {
-    const restorable = restorableIn(yield* store.read)
+  const emptyStrings: ReadonlyArray<string> = []
 
+  const restoreNamed = Effect.fn("Secret.restoreNamed")(function* (content: string) {
+    const document = yield* store.read
+
+    if (!content.includes(Redact.PREFIX)) return { content, restored: emptyStrings, missing: emptyStrings }
+
+    const restorable = restorableIn(document)
     const named = Redact.restore(content, (name) => restorable.get(name))
 
     if (named.missing.length > 0) return yield* invalid(missingMessage(named.missing))
@@ -241,25 +245,33 @@ export const make = Effect.gen(function* () {
   const write = Effect.fn("Secret.write")(function* (file: string, content: string) {
     const named = yield* restoreNamed(content)
 
-    const existing = Redact.hasUnvaulted(named.content) ? yield* readFile(file) : ""
+    let output = named.content
+    let unvaultedCount = 0
 
-    const candidates = [
-      ...Redact.unvaultedValues(existing),
-      ...(yield* known).flatMap(({ value }) => (existing.includes(value) ? [value] : [])),
-    ]
+    if (Redact.hasUnvaulted(named.content)) {
+      const existing = yield* readFile(file)
 
-    const unvaulted = Redact.restoreUnvaulted(named.content, candidates, yield* hashesOf(candidates))
+      const candidates = [
+        ...Redact.unvaultedValues(existing),
+        ...(yield* known).flatMap(({ value }) => (existing.includes(value) ? [value] : [])),
+      ]
 
-    if (unvaulted.unmatched.length > 0)
-      return yield* invalid(
-        `${file} no longer holds the value of UNVAULTED:sha256:${unvaulted.unmatched[0]}. Ask the user to store it with vibest secret set <name>, then use its placeholder`,
-      )
+      const unvaulted = Redact.restoreUnvaulted(named.content, candidates, yield* hashesOf(candidates))
+
+      if (unvaulted.unmatched.length > 0)
+        return yield* invalid(
+          `${file} no longer holds the value of UNVAULTED:sha256:${unvaulted.unmatched[0]}. Ask the user to store it with vibest secret set <name>, then use its placeholder`,
+        )
+
+      output = unvaulted.content
+      unvaultedCount = unvaulted.restored
+    }
 
     yield* fs
-      .writeFileString(file, unvaulted.content, { mode: 0o600 })
+      .writeFileString(file, output, { mode: 0o600 })
       .pipe(Effect.mapError(() => invalid(`Could not write ${file}`)))
 
-    return { restored: named.restored.length + unvaulted.restored }
+    return { restored: named.restored.length + unvaultedCount }
   })
 
   return Service.of({ list, set, remove, known, redact, redactJson, read, write, resolve })

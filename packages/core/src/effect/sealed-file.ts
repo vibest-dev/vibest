@@ -63,11 +63,34 @@ export const make = (options: Options) =>
     const random = yield* SecureRandom.SecureRandom
     const envKey = (yield* Config.String(options.keyEnv).pipe(Config.withDefault(""), Effect.orDie)).trim()
     const encoder = new TextEncoder()
+    const decoder = new TextDecoder()
     const unreadable = failure(`${options.dataFile} could not be decrypted with its key`)
+
+    type StatKey = {
+      readonly dev: bigint
+      readonly ino: bigint | undefined
+      readonly size: bigint
+      readonly mtimeMs: number | undefined
+    }
+
+    const statKeyOf = (info: FileSystem.File.Info): StatKey => ({
+      dev: info.dev,
+      ino: Option.getOrUndefined(info.ino),
+      size: BigInt(info.size),
+      mtimeMs: Option.getOrUndefined(info.mtime)?.getTime(),
+    })
+
+    const sameStat = (a: StatKey, b: StatKey) =>
+      a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs
+
+    let cachedEnvKey: Aead.Key | undefined
+    let cachedFileKey: { readonly stat: StatKey; readonly key: Aead.Key } | undefined
+
+    const isPrivateFile = (info: FileSystem.File.Info) => info.type === "File" && (info.mode & 0o077) === 0
 
     const requirePrivate = (target: string) =>
       fs.lstat(target).pipe(
-        Effect.map((info) => info.type === "File" && (info.mode & 0o077) === 0),
+        Effect.map(isPrivateFile),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(true)),
         Effect.orElseSucceed(() => false),
         Effect.flatMap((ok) =>
@@ -99,14 +122,54 @@ export const make = (options: Options) =>
       return generated
     })
 
-    const key = Effect.gen(function* () {
-      if (envKey !== "") return yield* decodeKey(envKey, `${options.keyEnv} must be a base64-encoded 32-byte key`)
-      const stored = yield* readPrivate(options.keyFile)
+    const importKey = (bytes: Uint8Array) => Aead.key(Aead.aes256Gcm, bytes).pipe(Effect.mapError(fromMessage))
 
-      return Option.isSome(stored)
-        ? yield* decodeKey(stored.value.trim(), `${options.keyFile} is corrupted`)
-        : yield* generate
-    }).pipe(Effect.flatMap((bytes) => Aead.key(Aead.aes256Gcm, bytes).pipe(Effect.mapError(fromMessage))))
+    const key = Effect.gen(function* () {
+      if (envKey !== "") {
+        if (cachedEnvKey !== undefined) return cachedEnvKey
+        const bytes = yield* decodeKey(envKey, `${options.keyEnv} must be a base64-encoded 32-byte key`)
+        const imported = yield* importKey(bytes)
+        cachedEnvKey = imported
+
+        return imported
+      }
+
+      const info = yield* fs.lstat(options.keyFile).pipe(
+        Effect.map(Option.some),
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<FileSystem.File.Info>())),
+        Effect.mapError(() => failure(`${options.keyFile} is not a private regular file (0o600 required)`)),
+      )
+
+      if (Option.isNone(info)) {
+        cachedFileKey = undefined
+        const bytes = yield* generate
+        const imported = yield* importKey(bytes)
+        const createdInfo = yield* fs.lstat(options.keyFile).pipe(Effect.option)
+
+        if (Option.isSome(createdInfo) && isPrivateFile(createdInfo.value)) {
+          cachedFileKey = { stat: statKeyOf(createdInfo.value), key: imported }
+        }
+
+        return imported
+      }
+
+      if (!isPrivateFile(info.value)) {
+        cachedFileKey = undefined
+
+        return yield* failure(`${options.keyFile} is not a private regular file (0o600 required)`)
+      }
+
+      const stat = statKeyOf(info.value)
+
+      if (cachedFileKey !== undefined && sameStat(cachedFileKey.stat, stat)) return cachedFileKey.key
+
+      const stored = yield* fs.readFileString(options.keyFile).pipe(Effect.mapError(fromMessage))
+      const bytes = yield* decodeKey(stored.trim(), `${options.keyFile} is corrupted`)
+      const imported = yield* importKey(bytes)
+      cachedFileKey = { stat, key: imported }
+
+      return imported
+    })
 
     const seal = (plaintext: string, aad: string) =>
       Effect.gen(function* () {
@@ -131,11 +194,15 @@ export const make = (options: Options) =>
         const ciphertext = yield* decodeBase64(envelope.ciphertext, unreadable.message)
         const tag = yield* decodeBase64(envelope.tag, unreadable.message)
 
+        const combined = new Uint8Array(ciphertext.length + tag.length)
+        combined.set(ciphertext, 0)
+        combined.set(tag, ciphertext.length)
+
         const plaintext = yield* aead
-          .decrypt(yield* key, new Uint8Array([...ciphertext, ...tag]), { nonce, aad: encoder.encode(aad) })
+          .decrypt(yield* key, combined, { nonce, aad: encoder.encode(aad) })
           .pipe(Effect.mapError(() => unreadable))
 
-        return new TextDecoder().decode(plaintext)
+        return decoder.decode(plaintext)
       })
 
     return { readPrivate, seal, open } satisfies Interface
