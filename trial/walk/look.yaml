@@ -10,7 +10,7 @@ appId: dev.vibest.mobile
     visible: "I looked at the plants.*"
     timeout: 60000
 - waitForAnimationToEnd
-- tapOn: ".* · 1 step"
+- tapOn: "(.* · )?1 step"
 - waitForAnimationToEnd
 - tapOn: ".*plants.png.*"
 - extendedWaitUntil:
