@@ -569,6 +569,19 @@ describe("a command agy started in one turn that ends in the next", () => {
   )
 })
 
+describe("agy, whose times are whole seconds", () => {
+  it.effect("an answer of the second its turn began in has the same turn alone as in the list", () =>
+    Effect.gen(function* () {
+      ranTurns("2026-12-25T17:02")
+      turns[0] = { ...turns[0]!, allocatedAt: Date.parse("2026-12-25T17:02:51.400Z") }
+      file.text = asked(1, "Hello") + step(1, "PLANNER_RESPONSE", "Hello.")
+      const answer = (yield* list()).messages[1]!
+      assert.strictEqual(answer.metadata.executionId, 1)
+      assert.strictEqual((yield* get(answer.id)).metadata.executionId, 1)
+    }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcriptOf(agy))),
+  )
+})
+
 describe("agy started without a task", () => {
   it.effect("the line vibest gives it first is not in its conversation; the answer is", () =>
     Effect.gen(function* () {
