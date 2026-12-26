@@ -65,7 +65,7 @@ python3 "$REPO/walk/flags.py" "$AGY_REAL" /tmp/flags.json
 (cd /tmp && setsid node "$REPO/walk/google.mjs" > /tmp/out/google.out 2>&1 < /dev/null &)
 sleep 1; cat /tmp/out/google.out; curl -sS https://cloudcode-pa.googleapis.com/v1internal:fetchAdminControls -d '{}' -H 'content-type: application/json'; echo
 cd "$REPO"
-timeout 3700 bun "$REPO/walk/policy.mjs"
+timeout 3700 bun "$REPO/walk/late.mjs"
 echo "tried after $SECONDS s"
 for name in hooks plugins json_configs; do cp ~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/$name.md /tmp/out/ 2>/dev/null; done
 find ~/.gemini -type f | grep -v /builtin/ | grep -v /brain/ | head -200 > /tmp/out/gemini-files.txt

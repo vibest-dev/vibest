@@ -2,6 +2,7 @@
 // /tmp/delay.json [{"match": "fetchAdminControls", "ms": 3000, "status": 503}] answers the requests of that path late, or not well.
 import fs from "node:fs"
 import http2 from "node:http2"
+import zlib from "node:zlib"
 
 const LOG = "/tmp/out/google.log"
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -23,14 +24,15 @@ const answers = [
 const server = http2.createSecureServer({ allowHTTP1: true, key: fs.readFileSync("/tmp/ca/key.pem"), cert: fs.readFileSync("/tmp/ca/cert.pem") }, async (request, response) => {
   const chunks = []
   for await (const part of request) chunks.push(part)
-  const raw = Buffer.concat(chunks)
+  const packed = Buffer.concat(chunks)
+  const raw = request.headers["content-encoding"] === "gzip" ? zlib.gunzipSync(packed) : packed
   const host = request.headers[":authority"] ?? request.headers.host
   const type = request.headers["content-type"] ?? ""
   const pathname = request.url.split("?")[0]
   const turn = /enerateContent/.test(pathname)
   const rule = turn ? undefined : delay().find((r) => (host + request.url).includes(r.match))
   const ms = rule?.ms ?? 0
-  fs.appendFileSync(LOG, JSON.stringify({ at: Date.now(), host, method: request.method, path: request.url.slice(0, 200), type, ms, status: rule?.status, trial: turn ? Number(/project number (\d+)\./.exec(raw.toString())?.[1]) : undefined, body: /json/.test(type) ? raw.toString().slice(0, 300) : raw.length }) + "\n")
+  fs.appendFileSync(LOG, JSON.stringify({ at: Date.now(), host, method: request.method, path: request.url.slice(0, 200), type, ms, status: rule?.status, trial: turn ? Number([...raw.toString().matchAll(/project number (\d+)\./g)].at(-1)?.[1]) : undefined, body: /json/.test(type) ? raw.toString().slice(0, 300) : raw.length }) + "\n")
   if (ms) await sleep(ms)
   if (rule?.status) { response.writeHead(rule.status, { "content-type": "application/json" }); return response.end(JSON.stringify({ error: { code: rule.status, message: "scripted", status: "UNAVAILABLE" } })) }
   try {
@@ -55,6 +57,7 @@ const server = http2.createSecureServer({ allowHTTP1: true, key: fs.readFileSync
     response.end(JSON.stringify(answers.find(([path]) => path.test(pathname))?.[1]() ?? {}))
   } catch (error) { fs.appendFileSync(LOG, JSON.stringify({ error: String(error) }) + "\n"); response.end() }
 })
+process.on("uncaughtException", (error) => fs.appendFileSync(LOG, JSON.stringify({ uncaught: String(error) }) + "\n"))
 server.on("sessionError", () => {})
 server.on("tlsClientError", (error) => fs.appendFileSync(LOG, JSON.stringify({ tls: String(error).slice(0, 200) }) + "\n"))
 server.listen(443, "127.0.0.1", () => console.log("google stands in"))
