@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
-import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema } from "effect"
+import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema, Stream } from "effect"
 
 import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
@@ -63,12 +63,29 @@ export const replyAfterLastUserInput = (transcript: string): string => {
   return seenUser ? reply : ""
 }
 
+const FIRST_READ = 256 * 1024
+
+const lastTurnIn = Effect.fnUntraced(function* (file: string, fs: FileSystem.FileSystem) {
+  const size = Number((yield* fs.stat(file)).size)
+
+  for (let read = FIRST_READ; ; read *= 2) {
+    const start = Math.max(0, size - read)
+    const text = yield* fs.stream(file, { offset: start }).pipe(Stream.decodeText, Stream.mkString)
+
+    if (start === 0) return text
+    const lines = text.split("\n").slice(1)
+    const turn = lines.findLastIndex((line) => lineStep(line)?.type === "USER_INPUT")
+
+    if (turn !== -1) return lines.slice(turn).join("\n")
+  }
+})
+
 const transcriptOf = (event: Schema.JsonObject, fs: FileSystem.FileSystem) => {
   const named = event.transcriptPath
 
   if (!Predicate.isString(named) || !named.startsWith("/")) return Effect.succeed("")
 
-  return fs.readFileString(named).pipe(Effect.orElseSucceed(() => ""))
+  return lastTurnIn(named, fs).pipe(Effect.orElseSucceed(() => ""))
 }
 
 const agyExecutionEnd = (event: Schema.JsonObject) => {

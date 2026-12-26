@@ -1,4 +1,4 @@
-import { ByteSize, Effect, FileSystem, Option, Stream } from "effect"
+import { ByteSize, Effect, FileSystem, Layer, Option, Stream } from "effect"
 
 export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
   type: "File",
@@ -37,8 +37,8 @@ export interface ReadRange {
   readonly to: number
 }
 
-export const textFilesLayer = (textOf: (path: string) => string | undefined, reads: Array<ReadRange> = []) =>
-  FileSystem.layerNoop({
+export const textFiles = (textOf: (path: string) => string | undefined, reads: Array<ReadRange> = []) =>
+  FileSystem.makeNoop({
     exists: (path) => Effect.sync(() => textOf(path) !== undefined),
     stat: (path) =>
       Effect.suspend(() => {
@@ -60,3 +60,6 @@ export const textFilesLayer = (textOf: (path: string) => string | undefined, rea
       return Stream.make(read)
     },
   })
+
+export const textFilesLayer = (...files: Parameters<typeof textFiles>) =>
+  Layer.succeed(FileSystem.FileSystem, textFiles(...files))
