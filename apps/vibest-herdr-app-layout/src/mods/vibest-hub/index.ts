@@ -71,7 +71,7 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, AgentQuestions } from "./agent-questions.ts"
+import { agentDetail, AgentQuestions, scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
@@ -531,11 +531,8 @@ export default class Hub extends View {
                   ),
               )
 
-    const body = v_flex()
-      .id("attention-detail-" + key)
-      .flex_1()
-      .min_h(0)
-      .overflow_y_scroll()
+    const content = v_flex()
+      .flex_none()
       .gap(SECTION_GAP * 2)
       .child(
         v_flex()
@@ -586,7 +583,7 @@ export default class Hub extends View {
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
       .gap(SECTION_GAP)
-      .child(body)
+      .child(scrolledDetail("attention-detail-" + key, content))
       .when(closed, (el) =>
         el.child(
           div().flex_none().text_size(META).text_color(t.blocked).child("Closed elsewhere. Your answer was not sent."),

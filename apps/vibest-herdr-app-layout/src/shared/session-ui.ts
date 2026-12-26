@@ -26,7 +26,7 @@ import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, 
 import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
 import { HUB_PAGES, type HubPage } from "./hub-data.ts"
-import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE } from "./layout-tree.ts"
+import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE, panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
@@ -369,8 +369,11 @@ export const newTop = (
   })
 }
 
-export const startWithTask = (group: ProjectGroup, task: StartTask, environmentId?: string): void =>
+export const startWithTask = (group: ProjectGroup, task: StartTask, environmentId?: string): void => {
+  if (panelMode(liveLayout()) === "panel") setPanelMode("chat")
+
   newTop(group, true, environmentId, task)
+}
 
 export type MenuAnchor = "pointer" | { readonly x: number; readonly y: number }
 

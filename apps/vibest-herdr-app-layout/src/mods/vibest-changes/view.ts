@@ -17,6 +17,7 @@ import { actionPill, chevron } from "../../shared/card.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -28,13 +29,11 @@ import {
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
+import { LIST_MIN_W } from "./list-room.ts"
 
 const HEADER_H = 36
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
 const FILE_ROW_H = 26
-const LIST_W = 211
-const LIST_MIN_W = 176
-const LIST_MAX_W = 420
 const REFUSED_MAX_H = 160
 const PICKER_W = 320
 const PICKER_MAX_H = 360
@@ -49,6 +48,8 @@ export interface ChangesUi {
   readonly open: Selection | null
   readonly diff: Diff
   readonly listShown: boolean
+  readonly list: { readonly size: number; readonly max: number }
+  readonly resize: (width: number, cx: Context) => void
   readonly toCommit: { readonly count: number; readonly staged: boolean } | null
   readonly message: TextareaState
   readonly committing: boolean
@@ -61,6 +62,7 @@ export interface ChangesUi {
   readonly pickerOpen: boolean
   readonly setPickerOpen: (open: boolean, cx: Context) => void
   readonly pickBranch: (key: string, cx: Context) => void
+  readonly startAgent: (branch: string, cx: Context) => void
   readonly pickFile: (open: Selection, cx: Context) => void
   readonly toggleGroup: (kind: GroupKind, cx: Context) => void
   readonly showList: (shown: boolean, cx: Context) => void
@@ -139,6 +141,14 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
           .hover((s) => s.bg(t.hover))
           .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
           .child(branchLabel(t, option)),
+      ),
+    )
+    .when(!!shown?.ref, (el) =>
+      el.child(menuSeparator(t, "changes-start-separator")).child(
+        menuRow(t, "changes-start-agent", "Start an agent on", false, true, shown!.ref!)
+          .on_click((_e, cx) => ui.startAgent(shown!.ref!, cx))
+          .child(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted))
+          .child(menuLabel(`Start an agent on ${shown!.ref}`)),
       ),
     )
 
@@ -346,7 +356,12 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
       return el.child(
         h_flex()
           .justify_end()
-          .child(actionPill(t, "changes-next", label, label, true, disabled, ui.goOn)),
+          .child(
+            actionPill(t, "changes-next", label, div().min_w(0).truncate().child(label), true, disabled, ui.goOn)
+              .flex_initial()
+              .min_w(0)
+              .tooltip(label),
+          ),
       )
     })
 
@@ -356,6 +371,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
   return v_flex()
     .id("changes")
     .size_full()
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .min_h(0)
     .overflow_hidden()
     .bg(t.background)
@@ -407,7 +423,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
           .flex_1()
           .min_h(0)
           .child(resizable_panel().child(openDiff(t, ui)))
-          .child(resizable_panel().size(LIST_W).size_range(LIST_MIN_W, LIST_MAX_W).child(fileList(t, ui))),
+          .child(resizable_panel().size(ui.list.size).size_range(LIST_MIN_W, ui.list.max).child(fileList(t, ui))),
       ),
     )
     .when(hasFiles && !ui.listShown, (el) => el.child(div().flex_1().min_h(0).size_full().child(openDiff(t, ui))))
