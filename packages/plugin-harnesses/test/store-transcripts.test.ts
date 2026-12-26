@@ -56,10 +56,8 @@ describe("conversations read from a harness's database", () => {
         yield* sql`CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)`
         yield* sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, revert TEXT)`
         yield* sql`CREATE TABLE blob (hash TEXT PRIMARY KEY, data BLOB)`
-        yield* sql`CREATE TABLE blob_ref (hash TEXT, session_id TEXT)`
         yield* sql`INSERT INTO session_v2 VALUES ('ses_c1', NULL)`
         yield* sql`INSERT INTO blob VALUES ('h1', ${new TextEncoder().encode("leaf")})`
-        yield* sql`INSERT INTO blob_ref VALUES ('h1', 'ses_c1')`
 
         const message = (seq: number, type: string, data: Schema.Json, session = "ses_c1") =>
           sql`INSERT INTO session_message VALUES (${`msg_${session}_${seq}`}, ${session}, ${type}, ${seq}, ${TIME}, ${JSON.stringify(data)})`
@@ -435,6 +433,7 @@ describe("conversations read from a harness's database", () => {
         yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
         yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
 
+        const picture = `agentKv:blob:${Hex.encode(blobId(23))}`
         const reader = grokReader(opened(sql))
         assert.strictEqual(yield* reader.file(source), "/home/u/.grok/agent-host/sessions/c1/session.sqlite")
         const read = (from: number) => readFrom(reader, "", "c1", from)
@@ -466,13 +465,17 @@ describe("conversations read from a harness's database", () => {
               `tool:Read:output-available:a long file:${path}`,
               "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
-              "file:image/png:data:image/png;base64,aGk=",
+              `file:image/png:${picture}`,
               'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
               "text:Done.",
             ],
           ],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
+        assert.deepInclude(messages.at(-1)!.parts[3], {
+          providerMetadata: { vibest: { ref: "c1:2000003.file0", size: 2 } },
+        })
+        assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", picture)), "hi")
         assert.deepInclude(messages.at(-1)!.parts.at(-2), {
           input: {
             questions: [
