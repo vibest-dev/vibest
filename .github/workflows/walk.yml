@@ -1,0 +1,43 @@
+name: Esc with a waiting message
+on:
+  push:
+    branches: ["walk/s86-esc"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: main
+            sha: 9cfed925c15ede8473fbd63e654640acdf9c1b54
+          - label: repair
+            sha: 350c5067438e0066e17d1ad0f4087aaad95ea43a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: walk
+      - run: mv walk "$RUNNER_TEMP/walk"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.sha }}
+      - uses: ./.github/actions/setup
+      - run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+          pnpm exec turbo run build --filter=@vibest/cli...
+      - run: bash "$RUNNER_TEMP/walk/start.sh"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: esc-${{ matrix.label }}
+          path: walk-out/
+          retention-days: 7
+          if-no-files-found: error
