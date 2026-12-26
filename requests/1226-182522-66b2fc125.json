@@ -1,0 +1,16 @@
+{
+  "ref": "66b2fc12551e57d250a10e65942702c8cede3c34",
+  "pages": [
+    "home",
+    "attention",
+    "projects"
+  ],
+  "devices": [
+    "android-small",
+    "iphone-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
