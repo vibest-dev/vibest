@@ -1,0 +1,37 @@
+packages/cli/test/integration/server/project-info.test.ts
+  s_4e5a1fd5782d95::t_a150979fd9d1a7 4-5,11,40-56,58-60,62-72
+  s_4e5a1fd5782d95::t_7d47589430b200 57,61
+  s_4e5a1fd5782d95::t_48f20a49b8f939 73-74
+packages/core/src/project/info.ts
+  s_4e5a1fd5782d95::t_d1e659cefcdecc 27-31,35-36,38-43
+  s_4e5a1fd5782d95::t_e0b6667ecba9bd 33
+packages/server/src/handlers/project.ts
+  s_4e5a1fd5782d95::t_733e48485c8ffb 2,6,39,80,115
+packages/server/src/handlers/caller.ts
+  s_4e5a1fd5782d95::t_a4a56ef61fd255 103-105,111,122
+  s_4e5a1fd5782d95::t_e0b6667ecba9bd 9-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8425ae20b3adc778f3d076c4ea1ba8d906bbd8f6",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_733e48485c8ffb": 4,
+    "t_7d47589430b200": 4,
+    "t_a150979fd9d1a7": 4,
+    "t_a4a56ef61fd255": 4,
+    "t_d1e659cefcdecc": 4,
+    "t_e0b6667ecba9bd": 4
+  }
+}
