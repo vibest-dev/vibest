@@ -20,6 +20,9 @@ appId: dev.vibest.mobile
     timeout: 3000
 - takeScreenshot: chat-pictures
 - tapOn: "Image phone-1-light.png"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 30000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-picture
