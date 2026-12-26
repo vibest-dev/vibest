@@ -108,4 +108,6 @@ export const SIGNAL = {
   switcherOpen: "vibest.switcher-open",
   switcherSteps: "vibest.switcher-steps",
   hubPage: "vibest.hub-page",
+  hubItem: "vibest.hub-item",
+  panelIssue: "vibest.environment.panel-issue",
 } as const
