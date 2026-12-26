@@ -146,6 +146,9 @@ func endpointCommand(endpoint *Endpoint) *Command {
 	case OutputTerminal:
 		cmd.Returns, cmd.Prints = nil, "the terminal's last lines as plain text, not JSON; a note on where the terminal is, when it is in another place, goes to stderr"
 	}
+	if shortenedRows[endpoint.Operation] != "" {
+		cmd.Prints = shortHelp
+	}
 	for _, param := range endpoint.Params {
 		cmd.Args = append(cmd.Args, endpointArg(param))
 	}
@@ -486,7 +489,17 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	code := 0
 	for _, request := range requests {
 		got, ok := endpointCall(endpoint, request, caller)
-		if !ok || printEndpoint(endpoint, request, m, got) != 0 {
+		if !ok {
+			code = 1
+			continue
+		}
+		short, err := shortened(caller, endpoint.Operation, got.data)
+		if err != nil {
+			exitWith(err)
+			code = 1
+			continue
+		}
+		if printEndpoint(endpoint, request, m, callAnswer{short}) != 0 {
 			code = 1
 		}
 	}
