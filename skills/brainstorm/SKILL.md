@@ -5,7 +5,7 @@ description: Several agents answer the same question separately, each from a dif
 
 # Brainstorm
 
-Ask → compare → the user chooses. The `delegate` skill has the run syntax. Do not poll. Use 3 agents unless the user gives a number.
+Ask → compare → the user chooses. The `delegate` skill has the run syntax. Use 3 agents unless the user gives a number.
 
 ## 1. Ask
 
