@@ -10,7 +10,7 @@ use vibest_state::split_layout::{Area, Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, movable, place, takes};
-use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::style::{BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -163,10 +163,10 @@ fn panels(
             ends.extend(buttons(group, projects, &k));
         }
         if at_end && area.y == 0. && area.x + area.width > 0.999 {
-            ends.push(el().size(HIT_BOX, HIT_BOX));
+            line = line.pr(EDGE + HIT_BOX + INLINE_GAP_TIGHT);
         }
-        let heading = tabs::view(app, cx, group, id, line, wide, ends);
-        let size = ((wide - EDGE * 2.).max(0.), (tall - BAR_HEIGHT - EDGE * 2.).max(0.));
+        let (heading, above) = tabs::view(app, cx, group, id, line, wide, ends);
+        let size = ((wide - EDGE * 2.).max(0.), (tall - above - EDGE * 2.).max(0.));
         let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
