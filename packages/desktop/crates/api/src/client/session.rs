@@ -170,8 +170,9 @@ impl Client {
         target: &Target,
         session_id: &str,
         input: &SessionCommandInput,
-    ) -> Result<SessionAck, Error> {
-        self.post(chat_path(session_id, "command"), target, Some(input)).await
+    ) -> Result<(), Error> {
+        self.told(Method::POST, chat_path(session_id, "command"), target, input)
+            .await
     }
 
     /// The commands and skills of the session's harness.

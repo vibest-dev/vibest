@@ -8,8 +8,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use tokio::sync::broadcast::{self, error::RecvError};
 use vibest_api::types::{
-    SessionAck, SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem, SessionInboxItemSender,
-    SessionMessagePage, SessionMessagePart, SessionSendInput, SessionSendInputFilesItem,
+    SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem, SessionInboxItemSender, SessionMessagePage,
+    SessionMessagePart, SessionSendInput, SessionSendInputFilesItem,
 };
 use vibest_api::{Client, Error, Target};
 use vibest_state::agents::agent_status;
@@ -245,8 +245,12 @@ impl Store {
         };
         let command = given(&letter.text, &reading.running.commands);
         let command = command.map(|(name, text)| (name.to_string(), text.to_string()));
-        let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
+        // The row of a command comes from vibestd.
+        let is_message = command.is_none();
+        let sent = is_message.then(|| reading.chat.get_or_insert_default().send(letter.clone(), now(), rests));
+        let (id, request) = sent.unzip();
         reading.sending += 1;
+        let back = letter.clone();
         let answer = reading.turns.put(async move {
             match command {
                 Some((name, text)) => {
@@ -264,14 +268,14 @@ impl Store {
                         actor: None,
                         delivery: None,
                         files: files(letter, |name, content| SessionSendInputFilesItem { name, content }),
-                        request_id: None,
+                        request_id: request.and_then(|request| request.parse().ok()),
                     };
-                    client.session_send(&target, &session_id, &input).await
+                    client.session_send(&target, &session_id, &input).await.map(drop)
                 }
             }
         });
         let pane = pane.to_string();
-        let take = move |store: &mut Self, answer: Result<SessionAck, Error>| {
+        let take = move |store: &mut Self, answer: Result<(), Error>| {
             if answer.is_err() {
                 store.forget_errand(&pane);
             }
@@ -279,9 +283,13 @@ impl Store {
                 return;
             };
             reading.sending = reading.sending.saturating_sub(1);
-            if let Some(chat) = &mut reading.chat {
-                let answer = answer.map(|ack| ack.message_id);
-                chat.sent(id, answer.map_err(|error| error.message()));
+            if let Some(id) = id {
+                if let Some(chat) = &mut reading.chat {
+                    chat.sent(id, answer.map_err(|error| error.message()));
+                }
+            } else if let Err(error) = answer {
+                store.give_back(&pane, back);
+                store.fail("Couldn't give the command", error.message());
             }
             store.refresh_chat(&pane);
         };
@@ -394,6 +402,14 @@ impl Store {
             loop {
                 let take: Box<dyn FnOnce(&mut Self, &str) + Send> = match news.recv().await {
                     Ok(News::Said(of)) if of == pane => Box::new(Self::refresh_chat),
+                    Ok(News::Queued(of, request, number)) if of == pane => {
+                        Box::new(move |store: &mut Self, pane: &str| {
+                            if let Some(chat) = store.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) {
+                                chat.queued(&request, number);
+                            }
+                            store.refresh_chat(pane);
+                        })
+                    }
                     Ok(News::Asked(of)) if of == pane => Box::new(Self::read_asks),
                     Ok(News::Context(of, usage)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &str| store.take_usage(pane, usage))

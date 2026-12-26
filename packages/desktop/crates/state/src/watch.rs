@@ -489,6 +489,8 @@ pub fn environment_of(event: &Event) -> &str {
 pub enum News {
     /// What was said in the session with this pane, or waits for it.
     Said(String),
+    /// The same: a message waits that was sent with this request, and has this number.
+    Queued(String, String, i64),
     /// What the agent in this pane asks.
     Asked(String),
     /// How full its context is, as the event has it.
@@ -513,7 +515,13 @@ pub fn news_of(event: &Event) -> Option<News> {
             return Some(News::Context(pane(&e.data.session_id), e.data.usage));
         }
         Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
-        Event::SessionInboxEnqueued(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxEnqueued(e) => {
+            let Some(request) = &e.data.request_id else {
+                return Some(News::Said(pane(&e.data.session_id)));
+            };
+            let number = e.data.message_id.get() as i64;
+            return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
+        }
         Event::SessionInboxDeliveryChanged(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDelivered(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxFailed(e) => (News::Said, &e.data.session_id),
@@ -623,6 +631,20 @@ mod tests {
             "environmentId": "00000000-0000-4000-8000-000000000001", "data": data,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_message_that_waits_is_told_by_its_request_and_its_number() {
+        let queued = json!({
+            "type": "session.inbox.enqueued", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "durable": { "aggregateId": "ses_1", "seq": 1, "version": 4 },
+            "data": { "sessionId": "ses_1", "messageId": 10, "requestId": "desktop-9-1", "sender": { "type": "user" },
+                "text": "Go on", "delivery": "queue", "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001" },
+        });
+        let pane = "session:00000000-0000-4000-8000-000000000001:ses_1".to_string();
+        let news = news_of(&serde_json::from_value(queued).unwrap());
+        assert_eq!(news, Some(News::Queued(pane, "desktop-9-1".into(), 10)));
     }
 
     #[test]

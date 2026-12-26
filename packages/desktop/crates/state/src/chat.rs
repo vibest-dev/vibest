@@ -2,22 +2,22 @@
 //! it goes into what is there. What a message, a step and the end of a turn are, vibestd says. What is decided here: where
 //! a message shows that was sent just now, what the line of work says, and which sessions show their conversation.
 
+use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::ops::Range;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
-    SessionIdle, SessionInboxItem, SessionInboxItemDelivery, SessionInboxItemPayload, SessionInboxItemPayloadFilesItem,
-    SessionInboxItemSender, SessionInboxItemSenderUser, SessionInboxItemSenderUserType, SessionInboxItemTime,
-    SessionInboxItemType, SessionMessagePage, SessionMessagePart as Part, SessionMessagePartDataVibestNoticeDataKind,
-    SessionMessagePartFile, SessionMessagePartFileProviderMetadata, SessionMessagePartFileProviderMetadataVibest,
-    SessionMessagePartFileType, SessionMessagePartText, SessionMessagePartTextType, VibestUiMessage,
-    VibestUiMessageMetadata, VibestUiMessageRole as Role,
+    SessionIdle, SessionInboxItem, SessionMessagePage, SessionMessagePart as Part,
+    SessionMessagePartDataVibestNoticeDataKind, VibestUiMessage, VibestUiMessageRole as Role,
 };
 
+use self::sent::{Sent, Way, file_ref};
 use crate::asked::Ask;
-use crate::composer::{Attached, Letter};
+use crate::composer::Letter;
 use crate::model::{AgentStatus, millis};
+
+mod sent;
 
 /// So many sessions keep that they show their conversation.
 const VIEWS: usize = 200;
@@ -77,106 +77,6 @@ pub fn duration(milliseconds: i64) -> String {
     }
 }
 
-/// A message that was sent from here, until a page has it.
-#[derive(Clone, Debug, PartialEq)]
-struct Sent {
-    /// Below zero, unlike the numbers that vibestd gives.
-    id: i64,
-    /// The one vibestd gave it, once it has it.
-    number: Option<i64>,
-    letter: Letter,
-    at: i64,
-    /// The agent rested: it shows in the conversation, for nothing is before it.
-    is_said: bool,
-    way: Way,
-}
-
-/// Names a file of a message that was sent from here, for who draws it.
-fn file_ref(message_id: i64, at: usize) -> String {
-    format!("{SENT}{}:{at}", -message_id)
-}
-
-fn media_type(file: &Attached) -> String {
-    file.picture().unwrap_or("application/octet-stream").into()
-}
-
-/// How far a message is.
-#[derive(Clone, Debug, PartialEq)]
-enum Way {
-    /// On its way to vibestd.
-    Sending,
-    /// vibestd has it.
-    There,
-    /// vibestd had it when the page was asked for that comes next.
-    Asked,
-    /// vibestd did not take it, and says why.
-    Failed(String),
-}
-
-impl Sent {
-    fn message(&self) -> VibestUiMessage {
-        let words = Some(&self.letter.text).filter(|text| !text.is_empty()).map(|text| {
-            Part::Text(SessionMessagePartText {
-                text: text.clone(),
-                type_: SessionMessagePartTextType::Text,
-            })
-        });
-        let files = self.letter.files.iter().enumerate().map(|(at, file)| {
-            let vibest = SessionMessagePartFileProviderMetadataVibest {
-                ref_: file_ref(self.id, at),
-                size: file.bytes.len() as i64,
-            };
-            Part::File(SessionMessagePartFile {
-                filename: Some(file.name.clone()),
-                media_type: media_type(file),
-                provider_metadata: SessionMessagePartFileProviderMetadata { vibest },
-                type_: SessionMessagePartFileType::File,
-                url: String::new(),
-            })
-        });
-        VibestUiMessage {
-            id: format!("{SENT}{}", -self.id),
-            role: Role::User,
-            metadata: VibestUiMessageMetadata {
-                harness: String::new(),
-                time: Some((self.at as f64).into()),
-                execution_id: None,
-                delivered: vec![],
-            },
-            parts: words.into_iter().chain(files).collect(),
-        }
-    }
-
-    fn waiting(&self) -> SessionInboxItem {
-        let files = self.letter.files.iter().map(|file| SessionInboxItemPayloadFilesItem {
-            name: file.name.clone(),
-            media_type: media_type(file),
-            size: file.bytes.len() as i64,
-        });
-        SessionInboxItem {
-            id: self.id,
-            type_: SessionInboxItemType::User,
-            payload: SessionInboxItemPayload {
-                text: self.letter.text.clone(),
-                files: files.collect(),
-            },
-            delivery: SessionInboxItemDelivery::Queue,
-            sender: SessionInboxItemSender::User(SessionInboxItemSenderUser {
-                app: None,
-                app_session_id: None,
-                harness: None,
-                harness_session_id: None,
-                type_: SessionInboxItemSenderUserType::User,
-            }),
-            failed: match &self.way {
-                Way::Failed(why) => Some(why.clone()),
-                _ => None,
-            },
-            time: SessionInboxItemTime { created: self.at },
-        }
-    }
-}
-
 /// Which page of a conversation is read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Which {
@@ -217,6 +117,8 @@ pub struct Chat {
     sent: Vec<Sent>,
     /// How many were sent, for their numbers.
     count: i64,
+    /// The last one that went back into the field because vibestd did not say that it has it, and its request.
+    again: Option<(Letter, String)>,
     /// The messages that vibestd has and that go back into the field.
     taken_back: Vec<i64>,
     /// Whether vibestd was heard on what the agent asks.
@@ -317,12 +219,15 @@ impl Chat {
         self.sent.iter().any(is_unsent)
     }
 
-    /// Shows a message that is sent now, and gives its number: in the conversation when the agent rests, else with what
-    /// waits.
-    pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> i64 {
+    /// Shows a message that is sent now, and gives its number and its request: in the conversation when the agent rests,
+    /// else with what waits. The same message goes with the same request again: vibestd may have it already.
+    pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {
         self.count += 1;
+        let again = self.again.take_if(|(was, _)| *was == letter);
+        let request = again.map_or_else(|| new_request(now), |(_, request)| request);
         self.sent.push(Sent {
             id: -self.count,
+            request: request.clone(),
             number: None,
             letter,
             at: now,
@@ -330,16 +235,28 @@ impl Chat {
             way: Way::Sending,
         });
         self.arrange();
-        -self.count
+        (-self.count, request)
     }
 
-    /// vibestd took the message that `send` gave this number, and gave it one of its own, or says why not.
-    pub fn sent(&mut self, id: i64, answer: Result<Option<i64>, String>) {
+    /// vibestd took the message with this number, or says why not.
+    pub fn sent(&mut self, id: i64, answer: Result<(), String>) {
         if let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) {
-            (sent.way, sent.number) = match answer {
-                Ok(number) => (Way::There, number),
-                Err(why) => (Way::Failed(why), None),
+            sent.way = match answer {
+                Err(why) if sent.number.is_none() => Way::Failed(why),
+                // Where only the answer got lost, vibestd has it.
+                _ => Way::There,
             };
+        }
+        self.arrange();
+    }
+
+    /// vibestd has the message of this request, under this number.
+    pub fn queued(&mut self, request: &str, number: i64) {
+        if let Some(sent) = self.sent.iter_mut().find(|sent| sent.request == request) {
+            sent.number = Some(number);
+            if matches!(sent.way, Way::Failed(_)) {
+                sent.way = Way::There;
+            }
         }
         self.arrange();
     }
@@ -355,6 +272,7 @@ impl Chat {
     pub fn take_back(&mut self, message_id: i64) -> Option<Letter> {
         let at = self.sent.iter().position(|sent| sent.id == message_id)?;
         let sent = self.sent.remove(at);
+        self.again = Some((sent.letter.clone(), sent.request));
         self.arrange();
         Some(sent.letter)
     }
@@ -453,6 +371,11 @@ impl Chat {
     }
 }
 
+/// What no other message is sent with, from here or from another machine.
+fn new_request(now: i64) -> String {
+    format!("desktop-{now}-{:x}", RandomState::new().build_hasher().finish())
+}
+
 /// How a turn ended, which vibestd says in a message of its own.
 pub fn ended(message: &VibestUiMessage) -> Option<&SessionIdle> {
     message.parts.iter().find_map(|part| match part {
@@ -512,6 +435,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::composer::Attached;
 
     /// What the example of the design answers, as the scripts play it.
     fn example<T: serde::de::DeserializeOwned>(call: &str) -> T {
@@ -648,9 +572,10 @@ mod tests {
     fn a_message_to_an_agent_that_rests_is_said_at_once_and_stays_there_until_the_agent_took_it() {
         let mut chat = Chat::default();
         read(&mut chat, vec![], page(&["a"], None, Some("a")));
-        let id = chat.send(letter("Go on"), 9, true);
+        let (id, request) = chat.send(letter("Go on"), 9, true);
         assert_eq!(ids(&chat), ["a", "sent:1"]);
-        chat.sent(id, Ok(Some(1)));
+        chat.queued(&request, 1);
+        chat.sent(id, Ok(()));
         read(&mut chat, inbox(&["Go on"]), page(&["a"], None, Some("a")));
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a", "sent:1"], vec![]));
         read(&mut chat, vec![], page(&["a", "Go on"], None, Some("b")));
@@ -661,9 +586,9 @@ mod tests {
     fn a_message_to_an_agent_that_works_waits_until_the_agent_took_it() {
         let mut chat = Chat::default();
         read(&mut chat, inbox(&["First"]), page(&["a"], None, Some("a")));
-        let id = chat.send(letter("Then this"), 9, false);
+        let (id, _) = chat.send(letter("Then this"), 9, false);
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a"], vec!["First", "Then this"]));
-        chat.sent(id, Ok(Some(2)));
+        chat.sent(id, Ok(()));
         read(&mut chat, inbox(&["First", "Then this"]), page(&["a"], None, Some("a")));
         assert_eq!(waiting(&chat), ["First", "Then this"]);
         read(&mut chat, inbox(&["Then this"]), page(&["a", "First"], None, Some("b")));
@@ -674,8 +599,9 @@ mod tests {
     fn a_message_is_known_by_its_number_and_not_by_its_words() {
         let mut chat = Chat::default();
         read(&mut chat, inbox(&["continue"]), page(&["a"], None, Some("a")));
-        let id = chat.send(letter("continue"), 9, true);
-        chat.sent(id, Ok(Some(2)));
+        let (id, request) = chat.send(letter("continue"), 9, true);
+        chat.queued(&request, 2);
+        chat.sent(id, Ok(()));
         read(
             &mut chat,
             inbox(&["continue", "continue"]),
@@ -685,10 +611,29 @@ mod tests {
         assert_eq!((ids(&chat), waiting(&chat)), both, "the other one still waits");
 
         let mut chat = Chat::default();
-        let id = chat.send(letter("The wait is too short."), 9, true);
+        let (_, request) = chat.send(letter("The wait is too short."), 9, true);
         chat.take(&Which::Newest, example("message"));
-        chat.sent(id, Ok(Some(7)));
+        chat.queued(&request, 7);
         assert_eq!(ids(&chat), ids(&shown()), "the page that was under way has it");
+    }
+
+    #[test]
+    fn a_message_whose_answer_got_lost_is_not_sent_twice() {
+        let mut chat = Chat::default();
+        let (id, request) = chat.send(letter("Go on"), 9, true);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.queued(&request, 1);
+        assert_eq!((ids(&chat), waiting(&chat)), (vec!["sent:1"], vec![]), "vibestd has it");
+
+        let (id, request) = chat.send(letter("Next"), 10, true);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.take_back(id);
+        let (id, again) = chat.send(letter("Next"), 11, true);
+        assert_eq!(again, request);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.take_back(id);
+        let (_, other) = chat.send(letter("Next, please"), 12, true);
+        assert_ne!(other, request, "these are other words");
     }
 
     #[test]
@@ -712,7 +657,7 @@ mod tests {
             files: vec![picture],
             ..letter("Go on")
         };
-        let id = chat.send(with_picture.clone(), 9, true);
+        let (id, _) = chat.send(with_picture.clone(), 9, true);
         assert_eq!(chat.messages[0].parts.len(), 2);
         assert!(chat.sent_file("sent:1:0").is_some());
         chat.sent(id, Err("The session has ended".into()));

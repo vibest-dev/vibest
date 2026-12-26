@@ -180,8 +180,7 @@ async fn a_message_waits_until_the_agent_took_it() {
     waits["data"].as_array_mut().unwrap().push(more);
     vibestd.data().answers.insert(since(), page());
     vibestd.data().answers.insert(inbox.clone(), waits);
-    let ack = json!({ "sessionId": ID, "messageId": 10 });
-    vibestd.data().answers.insert(send.clone(), ack);
+    vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
 
     store.send_chat(&pane, letter("On Windows too.")).unwrap();
     let both = ["Then open a pull request.", "On Windows too."];
@@ -192,7 +191,9 @@ async fn a_message_waits_until_the_agent_took_it() {
     })
     .await;
     assert_eq!(waiting(&store, &pane), both, "it is there once");
-    assert_eq!(vibestd.asked(&send)[0].body, Some(json!({ "text": "On Windows too." })));
+    let sent = vibestd.asked(&send)[0].body.clone().unwrap();
+    assert_eq!(sent["text"], "On Windows too.");
+    assert!(sent["requestId"].is_string(), "it is known by this when it comes twice");
 
     let taken = json!({ "id": "c41:6000", "role": "user", "metadata": { "harness": "claude" },
         "parts": [{ "type": "text", "text": "On Windows too." }] });
@@ -299,7 +300,7 @@ async fn stopping_a_session_keeps_its_program_and_a_follow_up_resumes_the_same_t
         !store.has_ended(&pane)
     })
     .await;
-    assert_eq!(vibestd.asked(&send)[0].body, Some(json!({ "text": "Go on" })));
+    assert_eq!(vibestd.asked(&send)[0].body.as_ref().unwrap()["text"], "Go on");
     assert_eq!(store.tab().unwrap().key(), pane);
 }
 
@@ -325,8 +326,8 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     let failed = store.chat(&pane).unwrap().waiting[1].clone();
     assert_eq!(failed.failed.as_deref(), Some("The session has ended"));
     let files = json!([{ "name": "a.png", "content": "cG5n" }]);
-    let body = json!({ "text": "Go on", "files": files });
-    assert_eq!(vibestd.asked(&format!("POST {SESSION}/send"))[0].body, Some(body));
+    let body = vibestd.asked(&format!("POST {SESSION}/send"))[0].body.clone().unwrap();
+    assert_eq!((&body["text"], &body["files"]), (&json!("Go on"), &files));
     store.take_back(&pane, failed.id);
     assert_eq!(store.take_returned(), [(pane.clone(), sent)]);
     assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
@@ -462,13 +463,39 @@ async fn each_event_has_only_its_own_part_read_again() {
 }
 
 #[tokio::test]
+async fn a_message_whose_answer_got_lost_waits_once_vibestd_says_that_it_has_it() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let send = format!("POST {SESSION}/send");
+    let lost = json!({ "_tag": "ServiceUnavailable", "message": "The connection was lost" });
+    vibestd.data().answers.insert(send.clone(), lost);
+    store.send_chat(&pane, letter("Go on")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).unwrap().waiting[1].failed.is_some()
+    })
+    .await;
+    let request = vibestd.asked(&send)[0].body.clone().unwrap()["requestId"].clone();
+    let data = json!({ "sessionId": ID, "messageId": 10, "requestId": request, "sender": { "type": "user" },
+        "text": "Go on", "delivery": "queue", "sourceEnvironmentId": LOCAL });
+    let mut queued = event("session.inbox.enqueued", data);
+    queued["durable"] = json!({ "aggregateId": ID, "seq": 1, "version": 4 });
+    tell(&vibestd, &store, queued).await;
+    until(&woken, || {
+        store.poll();
+        let waiting = &store.chat(&pane).unwrap().waiting;
+        waiting.iter().all(|each| each.failed.is_none())
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_message_that_begins_with_a_command_gives_it() {
     let mut knows = fixture();
     let command = |name: &str, terminal| json!({ "name": name, "description": "", "terminal": terminal });
     let commands = json!({ "data": [command("login", true), command("compact", false)], "cursor": {} });
     knows["answers"]["GET /api/experimental/command"] = commands;
     let give = format!("POST {CHAT}/command");
-    knows["answers"][&give] = json!({ "sessionId": ID, "messageId": 10 });
+    knows["answers"][&give] = json!("");
     let (vibestd, mut store, woken, pane) = store_over(&knows).await;
     until(&woken, || {
         store.poll();
@@ -476,8 +503,11 @@ async fn a_message_that_begins_with_a_command_gives_it() {
     })
     .await;
     store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
-    let both = ["Then open a pull request.", "/compact keep the plan"];
-    assert_eq!(waiting(&store, &pane), both);
+    assert_eq!(
+        waiting(&store, &pane),
+        ["Then open a pull request."],
+        "its row comes from vibestd"
+    );
     until(&woken, || {
         store.poll();
         !vibestd.asked(&give).is_empty()
@@ -485,6 +515,20 @@ async fn a_message_that_begins_with_a_command_gives_it() {
     .await;
     let given = json!({ "name": "compact", "text": "keep the plan" });
     assert_eq!(vibestd.asked(&give)[0].body, Some(given));
+
+    let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
+    vibestd.data().answers.insert(give, refusal);
+    store.send_chat(&pane, letter("/compact")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    assert_eq!(
+        store.take_returned(),
+        [(pane, letter("/compact"))],
+        "it goes back into the field"
+    );
 }
 
 #[tokio::test]

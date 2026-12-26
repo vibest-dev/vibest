@@ -34,10 +34,7 @@
       ],
       "cursor": {}
     },
-    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": {
-      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
-      "messageId": 10
-    }
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": ""
   },
   "after": {
     "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": [
