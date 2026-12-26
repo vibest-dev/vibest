@@ -38,6 +38,14 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-question-second
+- tapOn: "Small, for lists"
+- tapOn: Answer
+- extendedWaitUntil:
+    visible: ".* · In an object store, .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-answered
 - runFlow:
     file: common/chat.yaml
     env:
