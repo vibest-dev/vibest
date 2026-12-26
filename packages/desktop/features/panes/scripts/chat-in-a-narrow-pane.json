@@ -7,6 +7,12 @@
       "key": "project-github.com/acme/vibest"
     },
     {
+      "t": 0.35,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": 16
+    },
+    {
       "t": 0.6,
       "menu": "pane.split-right-with"
     },
