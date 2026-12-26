@@ -268,11 +268,48 @@ async fn a_hidden_window_reads_nothing() {
 }
 
 #[tokio::test]
+async fn row_commands_follow_the_sidebar_order_across_panels() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    let project = "h/cards";
+    store.open(Page::Project(project.into()));
+    until(&woken, || {
+        store.poll();
+        store.group_rows(project).len() == 3
+    })
+    .await;
+    let order = |store: &Store| {
+        store
+            .group_rows(project)
+            .into_iter()
+            .map(|tab| tab.key())
+            .collect::<Vec<_>>()
+    };
+    let [a, b, c]: [String; 3] = order(&store).try_into().unwrap();
+    store.select_tab(project, &a);
+    let right = store.group_rows(project)[2].clone();
+    store.drop_terminal(
+        project,
+        &vibest_state::places::Moved::Tab(right),
+        FIRST,
+        Some(vibest_state::split_layout::Side::Right),
+    );
+    store.place_group_row(project, &b, &a, false);
+    store.step_group_row(1);
+    assert_eq!(store.shown_key().as_ref(), Some(&b));
+    store.step_group_row(-1);
+    assert_eq!(store.shown_key().as_ref(), Some(&c));
+    store.move_group_row(-1);
+    assert_eq!(order(&store), [b, c, a]);
+    assert_eq!(store.focused_row(project), "1");
+}
+
+#[tokio::test]
 async fn a_project_that_got_a_remote_keeps_its_page_and_its_tabs() {
     let mut before = store().await;
     before.open(Page::Project("h/cards".into()));
     before.show_tab(PanelTab::Issues);
-    before.move_tab(1);
+    before.move_group_row(1);
     let saved = json!(before.saved()).to_string();
     let folder = "environment:00000000-0000-4000-8000-000000000001:/work/cards";
     let earlier = saved.replace("\"h/cards\"", &format!("\"{folder}\""));
