@@ -3,7 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { countsOf, type FileChange, type FileCounts, type Hunk, replacing } from "./patch.ts"
-import { type Decode, openLines, readOnce } from "./transcript-file.ts"
+import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -373,5 +373,6 @@ const SKIPPED = ['{"type":"file-history-snapshot"']
 export const claudeReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
   configDirEnv: "CLAUDE_CONFIG_DIR",
   file: (source) => Effect.succeed(claudeTranscriptPath(source)),
+  version: sizeOf(fs),
   open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })), SKIPPED),
 })

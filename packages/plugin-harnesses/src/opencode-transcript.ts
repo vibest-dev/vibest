@@ -291,6 +291,15 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
   return transcript.messages
 })
 
+const version = Effect.fnUntraced(function* (conversation: string) {
+  const sql = yield* SqlClient.SqlClient
+
+  const [row] = yield* sql<{ readonly seq: number }>`
+    SELECT seq FROM event_sequence WHERE aggregate_id = ${openCodeSession(conversation)}`
+
+  return row?.seq
+})
+
 const blobData = Effect.fnUntraced(function* (hash: string) {
   const sql = yield* SqlClient.SqlClient
   const [blob] = yield* sql<{ readonly data: Uint8Array }>`SELECT data FROM blob WHERE hash = ${hash}`
@@ -301,6 +310,7 @@ const blobData = Effect.fnUntraced(function* (hash: string) {
 export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
+  version: SqliteFile.versionIn(sqlite, version),
   open: SqliteFile.openStore(sqlite, { harness: "opencode", count: 64, before, after, read }),
   attachment: (file, url) =>
     blobData(url.slice(MEDIA.length)).pipe(

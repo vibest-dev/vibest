@@ -7692,7 +7692,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "Messages written since a page, its last turn again included: the cursor.after of that page"
+                  "description": "Messages written since a page, its last turn again included, or none when nothing was written: the cursor.after of that page"
                 }
               ]
             },

@@ -480,7 +480,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
         description: "Older messages: the cursor.before of a page",
       }),
       after: Schema.optional(Schema.String).annotateKey({
-        description: "Messages written since a page, its last turn again included: the cursor.after of that page",
+        description:
+          "Messages written since a page, its last turn again included, or none when nothing was written: the cursor.after of that page",
       }),
       part: Schema.optional(Schema.String).annotateKey({
         description:
