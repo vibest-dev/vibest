@@ -168,7 +168,7 @@ def panel_order(s,k,where):
     return abs(b[i]-a[i]-a[2+i]-6)<=1.1 and abs(a[j]-b[j])<1 and abs(a[2+i]-b[2+i])<2
 names={}
 if sys.argv[1:2]==['old']:
-    old=sys.argv[2]; keys=json.load(open(SHOTS+"/ids.json")); k,l,m=keys
+    old=sys.argv[2]; _,_,(k,l,m)=json.load(open(SHOTS+"/ids.json"))
     shot_tree('migration-'+old)
     tell(old+': split becomes rows, keeps focus, and other tab is in the first',lambda: len(rows())==(3 if old=='trial' else 2) and of('tab-')[m][1]==of('tab-')[k][1] and keyboard()==l and panel_order(l,k,'bottom' if old=='trial' else 'right'))
     done('MIGRATION')
@@ -185,11 +185,13 @@ if sys.argv[1:]==['agents']:
     tap('tab-agents');shot_tree('helpers');card=next(k for k in page() if k.startswith('agent-') and ':ses_' in k and k.startswith('agent-'+parent.split(':')[1]))
     agent='session:'+card[6:];names[agent]='helper';tap(card);shot_tree('agent-in-lower-panel')
     tell('Agents opens an unplaced helper in the lower panel last used',lambda: keyboard()==agent and over(S1,agent,panes()))
-    tap('tab-'+parent);tap('tab-'+S1);tap(card);shot_tree('agent-in-existing-panel')
+    tap('back-to-starter');tell('Back returns to the parent and its helpers',lambda: keyboard()==parent and card in page())
+    tap('tab-'+S1);tell('the plain terminal above keeps the last conversation’s helpers',lambda:keyboard()==S1 and card in page())
+    tap(card);shot_tree('agent-in-existing-panel')
     tell('Agents finds its tab below from the top panel',lambda: over(S1,agent,panes()) and keyboard()==agent)
     tap('project-'+DOCS); tap('project-'+SHOP);tell('sidebar returns to the same agent and rows',lambda: keyboard()==agent and over(S1,agent,panes()))
     done('AGENTS')
-json.dump(LINE,open(SHOTS+'/ids.json','w'))
+json.dump([SHOP,DOCS,LINE],open(SHOTS+'/ids.json','w'))
 tell('one panel with three tabs',lambda:len(rows())==1 and keyboard()==S1)
 tap('toggle-panel'); shot_tree('start')
 for i,where in enumerate(['left','right','top','bottom']):

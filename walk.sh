@@ -28,4 +28,4 @@ done 2>&1 | tee walk-out/walk.txt
 rune inspect tree --socket /tmp/split.sock --compact > walk-out/tree-at-the-end.json
 cp /tmp/dg/split/work/shots/*.{png,mp4,json} walk-out/
 bash mac-walk/walk.sh away
-! grep -qE "^FAIL|Traceback|[1-9][0-9]* failed" walk-out/walk.txt && [ "$(grep -c "DONE" walk-out/walk.txt)" = 8 ]
+! grep -qE "^FAIL|^rune input|Traceback|[1-9][0-9]* failed" walk-out/walk.txt && [ "$(grep -c "DONE" walk-out/walk.txt)" = 8 ]
