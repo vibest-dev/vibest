@@ -46,6 +46,7 @@ export const make = Effect.gen(function* () {
   const gits = new Map<string, Git | null>()
   const asking = new Set<string>()
   const handing = new Set<string>()
+  const compacting = new Set<string>()
 
   const track = Effect.fn("SessionLive.track")((id: string) =>
     SynchronizedRef.modifyEffect(tracked, (map) =>
@@ -109,6 +110,7 @@ export const make = Effect.gen(function* () {
   const forgetProcess = Effect.fn("SessionLive.forgetProcess")((id: string) =>
     Effect.sync(() => {
       statuses.delete(id)
+      compacting.delete(id)
     }),
   )
 
@@ -116,6 +118,16 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => {
       statuses.delete(id)
       gits.delete(id)
+      compacting.delete(id)
+    }),
+  )
+
+  const isCompacting = Effect.fn("SessionLive.isCompacting")((id: string) => Effect.sync(() => compacting.has(id)))
+
+  const setCompacting = Effect.fn("SessionLive.setCompacting")((id: string, running: boolean) =>
+    Effect.sync(() => {
+      if (running) compacting.add(id)
+      else compacting.delete(id)
     }),
   )
 
@@ -199,6 +211,8 @@ export const make = Effect.gen(function* () {
     setGit,
     isAsking,
     setAsking,
+    isCompacting,
+    setCompacting,
     forgetProcess,
     ended,
     beginHandoff,
