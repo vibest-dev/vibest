@@ -21,8 +21,7 @@ const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Preferences))
 
 class PreferenceStore {
   value: Preferences = Option.getOrElse(decode(readStored(NAME)), () => FRESH)
-  private readonly changes = listeners()
-  readonly subscribe = this.changes.on
+  readonly changes = listeners<[]>()
 
   read = (): Preferences => this.value
 
@@ -35,7 +34,7 @@ class PreferenceStore {
 
 const store = new PreferenceStore()
 
-export const usePreferences = (): Preferences => useSyncExternalStore(store.subscribe, store.read)
+export const usePreferences = (): Preferences => useSyncExternalStore(store.changes.on, store.read)
 
 export const changePreferences = (next: Partial<Preferences>): void => store.change(next)
 

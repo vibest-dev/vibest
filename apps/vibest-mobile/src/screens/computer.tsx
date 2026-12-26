@@ -101,7 +101,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
       </Section>
       {paired === undefined || demo ? null : (
         <Section>
-          <ListRow onPress={forget} testID="remove-computer" title="Remove from this phone" tone="destructive" />
+          <ListRow onPress={forget} testID="remove-computer" title="Remove from this phone" tone="error" />
         </Section>
       )}
     </Screen>
