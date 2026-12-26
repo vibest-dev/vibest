@@ -14,7 +14,7 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect) as $pane | $pane[2] < 300 and any(.elements[]; .key == \"project-out-h/cards\" and .rect[0] + .rect[2] <= $pane[0] + $pane[2])",
+    "first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect) as $pane | $pane[2] < 300 and any(.elements[]; .key == \"pane-close-h/cards-0\" and .rect[0] + .rect[2] <= $pane[0] + $pane[2])",
     "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected and .rect[2] >= 28 and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
   ]
 }

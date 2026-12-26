@@ -19,12 +19,13 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "project-out-h/focus"
+      "key": "pane-close-h/focus-0"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"project-pane-h/cards\")",
     "all(.elements[]; .key != \"project-pane-h/focus\")",
-    "any(.elements[]; .key == \"panel-of-h/cards\")"
+    "any(.elements[]; .key == \"panel-of-h/cards\")",
+    "all(.elements[]; ((.key // \"\") | startswith(\"pane-close-\")) | not)"
   ]
 }

@@ -5,7 +5,7 @@
 
 use std::iter::once;
 
-use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
+use rune::{Cx, El, PointerPress, Tx, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, over};
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
@@ -16,7 +16,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{SplitLayout, terminal_of};
 use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, machine_icon, tone};
+use vibest_ui::parts::{STACK_BELOW, icon_button, machine_icon, stacked_bar, tone};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT,
@@ -120,7 +120,7 @@ pub fn view(
     // What is free beside the row is there for its tabs too.
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
-    let stacked = wide < 225.;
+    let stacked = wide < STACK_BELOW;
     let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
     let gap = if stacked { 0. } else { INLINE_GAP_TIGHT };
     let beside = laid_out(&free, 0.0) - least;
@@ -196,17 +196,8 @@ pub fn view(
     let line = takes_between(bar.gap(gap), &name, count, own, put).child(strip);
     if stacked {
         let line = line.children(away).child(grip);
-        let buttons: Vec<_> = once(add).chain(switch).chain(ends).chain(back).collect();
-        let across = (wide / BUTTON_ICON_XS_SIZE).floor().max(1.) as usize;
-        let height = buttons.len().div_ceil(across) as f32 * BUTTON_ICON_XS_SIZE;
-        let tools = row()
-            .w_full()
-            .h(height)
-            .center()
-            .flex_wrap()
-            .children(buttons.into_iter().map(|button| button.w(BUTTON_ICON_XS_SIZE)));
-        let above = SIZE_BAR + height;
-        return (col().w_full().h(above).child(line).child(tools), above);
+        let buttons: Vec<_> = once(add).chain(switch).chain(back).chain(ends).collect();
+        return stacked_bar(line, wide, buttons);
     }
     let line = line
         .child(add)

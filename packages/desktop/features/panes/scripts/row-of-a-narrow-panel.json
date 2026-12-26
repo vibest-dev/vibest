@@ -25,6 +25,7 @@
     }
   ],
   "expect": [
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-1\") | .rect) as $panel | any(.elements[]; .key == \"pane-close-github.com/acme/vibest-1\" and .rect[0] >= $panel[0] and .rect[0] + .rect[2] <= $panel[0] + $panel[2] + 1 and .rect[2] >= 24)",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) as $pane | first(.elements[] | select(.key == \"pane-zoom-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) | .[0] + .[2] <= $pane[0] + $pane[2] + 1",
     "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
   ]

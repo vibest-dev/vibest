@@ -21,9 +21,9 @@ use crate::icons;
 use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
-    OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR,
-    SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, BUTTON_ICON_XS_SIZE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP,
+    INLINE_GAP_TIGHT, OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -55,6 +55,22 @@ pub fn bar() -> El {
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .window_drag()
+}
+
+/// Below this width the panel controls go under the tabs.
+pub const STACK_BELOW: f32 = 225.;
+
+pub fn stacked_bar(line: El, wide: f32, buttons: Vec<El>) -> (El, f32) {
+    let across = (wide / BUTTON_ICON_XS_SIZE).floor().max(1.) as usize;
+    let height = buttons.len().div_ceil(across) as f32 * BUTTON_ICON_XS_SIZE;
+    let tools = row()
+        .w_full()
+        .h(height)
+        .center()
+        .flex_wrap()
+        .children(buttons.into_iter().map(|button| button.w(BUTTON_ICON_XS_SIZE)));
+    let above = SIZE_BAR + height;
+    (col().w_full().h(above).child(line).child(tools), above)
 }
 
 /// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu

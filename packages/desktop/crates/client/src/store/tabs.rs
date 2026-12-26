@@ -161,6 +161,20 @@ impl Store {
             self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
         }
     }
+
+    /// Close a panel, not the sessions or terminals in it.
+    pub fn close_terminal_panel(&mut self, project: &str, id: &str) {
+        if let Some(list) = self.tabs.by_project.get_mut(project)
+            && list.layout.tree.is_split()
+        {
+            list.layout.join(id);
+            list.layout.focused_mut().options.arranged = true;
+            self.open(Page::Project(project.into()));
+        } else {
+            self.take_out_project(project);
+        }
+    }
+
     pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
             list.layout.drop_on(moved, target, side);

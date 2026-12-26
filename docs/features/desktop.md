@@ -65,16 +65,19 @@ panels. An empty panel goes away. Drag a divider to resize. “Open to the right
 or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
 panel used in that project.
 
+The × at the end of a panel’s row closes the panel without ending anything. Its tabs join the panel that takes its
+space, in order. That panel keeps its selection and gets the keyboard. Closing a maximized panel brings the others
+back. A panel on its own has no × at the end of its row.
+
 With several terminal panels in view, all but the last one used look fainter, including their tabs and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
 The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
 
 A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag the
-same sidebar row again to move the whole project, or drop it in the middle of another to swap them. The × beside
-the project controls removes it from this view
-without ending anything. Selecting a project changes the right side to match. Returning to a project brings back the
-others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
-tabs go in the first panel.
+same sidebar row again to move the whole project, or drop it in the middle of another to swap them. Closing a project’s
+last panel removes that project from the view without ending anything. Selecting a project changes the right side to
+match. Returning to a project brings back the others shown with it. After an update, each terminal of an old split
+tab gets a panel in the same position; the other tabs go in the first panel.
 
 Click a helper in Agents to open its tab. To see its terminal without leaving the conversation, choose “Look into it”
 from its menu. From there it can be stopped, kept as a tab or beside the conversation, and later sent back.
@@ -116,7 +119,8 @@ of another pane to join that row. Drag the free part of a row to move its pane o
 A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to
 the conversation.
 
-Overview stays pinned. Each plus button offers the pages not already open in that project. A tab closes with its button
+The × at the end of a split row joins its tabs to the neighbouring pane, keeping Overview pinned and the neighbour’s
+page in view. Each plus button offers the pages not already open in that project. A tab closes with its button
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
 preview to keep it. Several files or pull requests can be read at once.
 

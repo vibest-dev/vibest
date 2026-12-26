@@ -12,7 +12,9 @@ use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, themed, written};
+use vibest_ui::parts::{
+    STACK_BELOW, file_badge, file_badge_width, file_glyph, icon_button, stacked_bar, themed, written,
+};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
@@ -145,7 +147,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         };
         opens(app, menu, button, &k)
     });
-    let grow = (last && (!combined || bar_width >= 220.)).then(|| {
+    let grow = last.then(|| {
         let (name, glyph, hint, next) = match mode.is_full() {
             true => (
                 "panel-restore",
@@ -174,7 +176,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
             &k,
         )
     });
-    let zoom = (layout.tree.is_split() && !is_chat).then(|| {
+    let zoom = movable.then(|| {
         let (glyph, label) = if layout.tree.zoomed().is_some() {
             (&icons::UNZOOM, "Restore this pane")
         } else {
@@ -186,8 +188,14 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
             .build(&k)
             .key(named("panel-zoom", id))
     });
+    let close = movable.then(|| {
+        let target = id.to_owned();
+        icon_button(&icons::X, "Close this panel", false)
+            .on_press(move |app: &mut App| change_panel(app, |panel| panel.layout.join(&target)))
+            .build(&k)
+            .key(named("panel-close", id))
+    });
     let bar = bar
-        .key(bar_key)
         .gap(gap)
         .children(overview)
         .child(
@@ -210,14 +218,18 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
                 )
                 .children(after),
         )
-        .children(add)
-        .children(zoom)
-        .children(grow)
-        .children(last.then(|| el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)));
+        .children(add);
+    let controls = zoom.into_iter().chain(grow).chain(close);
+    let space = last.then(|| el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE));
+    let bar = if movable && bar_width < STACK_BELOW {
+        stacked_bar(bar.children(space), bar_width, controls.collect()).0
+    } else {
+        bar.children(controls).children(space)
+    };
     let target = id.to_owned();
     let pinned = usize::from(place.pinned());
     takes_between(
-        bar,
+        bar.key(bar_key),
         &strip_key,
         count,
         |_, moved| matches!(moved, Moved::Tab(_)),
