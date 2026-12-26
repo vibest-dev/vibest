@@ -294,7 +294,7 @@ export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: str
           sql`sender_type='session' AND sender_session_id=${session.sessionId} AND (source_environment_id=${session.environmentId} OR source_environment_id IS NULL)`,
       ),
       Match.when({ type: "plugin" }, (plugin) => sql`sender_type='plugin' AND sender_plugin=${plugin.plugin}`),
-      Match.orElse(({ type }) => sql`sender_type=${type}`),
+      Match.orElse(({ type }) => sql`sender_type IN ('user', 'vibest') AND sender_type=${type}`),
     )
 
     const [before] = yield* sql<{
