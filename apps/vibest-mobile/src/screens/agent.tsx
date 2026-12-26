@@ -286,14 +286,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   )
 }
 
-export function AgentScreen({
-  environmentId,
-  sessionId,
-}: {
-  projectId: string
-  environmentId: string
-  sessionId: string
-}) {
+export function AgentScreen({ environmentId, sessionId }: { environmentId: string; sessionId: string }) {
   const { api } = useApp()
   const local = useLive((state) => state.localEnvironmentId)
 

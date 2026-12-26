@@ -1,4 +1,4 @@
-import { count, type Doing, type Line, type Row } from "@vibest/app-api/rows"
+import { count, type Line, type Row } from "@vibest/app-api/rows"
 import type { Item, TurnResult } from "@vibest/app-api/turns"
 import { memo } from "react"
 import { StyleSheet, View } from "react-native"
@@ -130,10 +130,8 @@ function Publish() {
   )
 }
 
-function Now({ doing }: { doing: Doing }) {
+function Now({ since }: { since: number | null }) {
   const theme = useTheme()
-
-  if (doing.type !== "works") return null
 
   return (
     <View accessibilityLabel="Working" accessible style={styles.now}>
@@ -141,7 +139,7 @@ function Now({ doing }: { doing: Doing }) {
       <Txt color={theme.mutedForeground} kind="subhead">
         Working
       </Txt>
-      {doing.since === null ? null : <Elapsed color={theme.mutedForeground} since={doing.since} />}
+      {since === null ? null : <Elapsed color={theme.mutedForeground} since={since} />}
     </View>
   )
 }
@@ -179,7 +177,7 @@ function LineView({ row }: { row: Row }) {
     case "publish":
       return <Publish />
     case "now":
-      return <Now doing={line.doing} />
+      return <Now since={line.since} />
   }
 }
 

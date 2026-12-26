@@ -16,7 +16,7 @@ const open = (sessionId: string, own?: Partial<Api>) => {
   const app = mount(own)
 
   mounted.push(app)
-  app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={sessionId} />)
+  app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={sessionId} />)
 
   return app
 }
@@ -65,8 +65,7 @@ describe("the conversation of an agent", () => {
 
     mounted.push(app)
 
-    const show = () =>
-      app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.retry} />)
+    const show = () => app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
 
     const first = show()
 

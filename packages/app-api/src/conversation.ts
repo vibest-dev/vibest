@@ -89,10 +89,7 @@ export const useConversation = (
   }, [said, transcript, writing])
 
   const now = useMemo(
-    (): readonly Row[] =>
-      since === undefined
-        ? []
-        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } }],
+    (): readonly Row[] => (since === undefined ? [] : [{ key: "now", inside: false, line: { type: "now", since } }]),
     [since],
   )
 

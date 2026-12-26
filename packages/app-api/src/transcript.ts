@@ -28,15 +28,11 @@ export interface Transcript {
 
 const EMPTY: Transcript = { messages: [], turns: [], before: null, after: null, queued: null, sent: [] }
 
-const isUnsupported = ({ parts: [part, ...others] }: Message) =>
-  others.length === 0 && part?.type === "data-vibest-notice" && part.data.kind === "unsupported"
-
 export const unsupportedOf = ({ messages: [message, ...others] }: Transcript): string | null => {
-  const part = message?.parts[0]
+  const [part, ...more] = message?.parts ?? []
+  const alone = others.length === 0 && more.length === 0
 
-  return message !== undefined && others.length === 0 && isUnsupported(message) && part?.type === "data-vibest-notice"
-    ? part.data.text
-    : null
+  return alone && part?.type === "data-vibest-notice" && part.data.kind === "unsupported" ? part.data.text : null
 }
 
 const settled = (sent: readonly Sent[], { waiting = [] }: Schema.Page) =>
