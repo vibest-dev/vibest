@@ -194,6 +194,8 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       )
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
 
+      while (model.waiting.length > 0) await model.next("NOTHING-MORE")
+
       await fs.writeFile(
         given,
         JSON.stringify({
