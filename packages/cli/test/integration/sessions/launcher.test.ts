@@ -524,6 +524,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const execution = yield* sessionStore.openExecution(sessionId)
       assert.strictEqual(execution, 2)
       yield* sessionStore.acceptExecution(sessionId, execution!)
+      yield* herdr.endExecution(sessionId)
       yield* ends("grok", "the page is fixed")
       assert.isUndefined(yield* sessionStore.openExecution(sessionId))
       yield* (yield* Session.Service).send(sessionId, "now the tests")
