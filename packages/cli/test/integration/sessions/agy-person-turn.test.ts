@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
+import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY } from "@vibest/core/fakes/harnesses"
@@ -29,14 +29,17 @@ describe.concurrent("agy person turn", () => {
     "agy runs no hook before its feature flags are there: the first message is not in the launch argv, and is typed once agy's log says they arrived",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
       const integration = yield* Integration.Service
-      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "agy"))
+      const [opened] = yield* until(herdr.callsTo("open"), (calls) => calls.length > 0)
 
       const typed = Effect.map(herdr.callsTo("send"), (calls) =>
         calls.filter((call) => call.text?.includes("do it") === true),
       )
 
-      assert.notInclude((yield* herdr.callsTo("open")).at(-1)!.argv.join(" "), "do it")
+      assert.notInclude(opened!.argv.join(" "), "do it")
       yield* TestClock.adjust("5 seconds")
       assert.lengthOf(yield* typed, 0)
       agyLog.text = "I1226 04:03:34.978764 206 experiment_manager.go:118] Experiments refreshed after login"
