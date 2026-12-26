@@ -65,7 +65,7 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename tab…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
-    entries.extend(splits(project, tab, row.len() == 1));
+    entries.extend(splits(project, tab, layout.focused().current()));
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -145,23 +145,24 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(project: &str, tab: &TabEntry, alone: bool) -> [MenuEntry; 2] {
+fn splits(project: &str, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry; 2] {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
     ]
     .map(|(name, glyph, label, side)| {
+        let key = tab.key();
         let to = Beside {
             project: project.into(),
-            pane: tab.key(),
+            pane: shown.unwrap_or(tab).key(),
             side,
         };
         let on = tab.environment_id().to_owned();
         item(name, glyph, label, move |app, _| {
-            if alone {
+            if key == to.pane {
                 app[&STORE].new_terminal_beside(to.clone(), &on);
             } else {
-                app[&STORE].seat(&to.pane, &to);
+                app[&STORE].seat(&key, &to);
             }
         })
     })

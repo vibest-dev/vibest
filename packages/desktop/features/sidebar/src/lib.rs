@@ -14,6 +14,7 @@ use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
 use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
@@ -30,8 +31,11 @@ const SIDE: f32 = 4.0;
 const PAD: f32 = 8.0;
 const BOTTOM: f32 = 16.0;
 
+type GroupItems = fn(&App, &ProjectGroup, &Kit, bool) -> Vec<El>;
+
 #[derive(Default)]
 struct Sidebar {
+    items: Option<GroupItems>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -53,6 +57,10 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, draw_list_menu)
         .on_poll(projects::tick);
     projects::register(app);
+}
+
+pub fn join(app: &mut App, items: GroupItems) {
+    app[&SIDEBAR].items = Some(items);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {

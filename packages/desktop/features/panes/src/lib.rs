@@ -30,6 +30,7 @@ pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
+pub use tabs::group_items;
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -58,17 +59,8 @@ pub struct Chats {
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MenuOf {
-    /// The button that adds a tab.
-    New,
-    /// The tabs out of sight at the start and at the end of the row.
-    Before,
-    After,
-    /// Both, where one button stands for them.
-    Hidden,
-    /// The tabs that were put away.
-    Away,
-    /// A right-click on the tab with this key.
-    Tab(String, f32, f32),
+    New(String),
+    Tab(String, String, f32, f32),
     StartTab(f32, f32),
     /// A right-click on the card of the agent with this pane.
     Agent(String, f32, f32),
@@ -81,8 +73,6 @@ pub(crate) enum MenuOf {
 pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
-    /// The projects on screen, each with its tab that was last brought into view.
-    shown: Vec<(String, String)>,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
@@ -236,7 +226,6 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let polled = [
         start::poll(app, tx),
         tab_menu::poll(app, tx),
-        tabs::poll(app, tx),
         peek::poll(app),
         follow_chats(app),
     ];
@@ -267,12 +256,8 @@ impl Panes {
 fn menu(project: &str, id: &str, of: &MenuOf) -> Menu {
     let named = |name: &str| Menu::new(format!("{name}-menu-{project}-{id}"));
     match of {
-        MenuOf::New => named("new-session"),
-        MenuOf::Before => named("tabs-before"),
-        MenuOf::After => named("tabs-after"),
-        MenuOf::Hidden => named("tabs-hidden"),
-        MenuOf::Away => named("tabs-away"),
-        MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
+        MenuOf::New(owner) => Menu::new(format!("new-session-menu-{owner}")),
+        MenuOf::Tab(_, _, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => named("start-harness"),
         MenuOf::Machine => named("start-place"),
@@ -281,7 +266,7 @@ fn menu(project: &str, id: &str, of: &MenuOf) -> Menu {
 
 /// Makes a button in a project open a menu. The press makes that project the one in use, which the menu is about.
 pub(crate) fn opens(app: &App, project: &str, id: &str, of: MenuOf, button: El, k: &Kit) -> El {
-    let is_used = app[&STORE].group().is_some_and(|used| used.key == project);
+    let is_used = matches!(of, MenuOf::New(_)) || app[&STORE].group().is_some_and(|used| used.key == project);
     menu(project, id, &of)
         .trigger(button)
         .open(is_used && app[&STORE].focused_row(project) == id && app[&PANES].is_open(&of))
@@ -298,9 +283,8 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
     let entries = match of {
-        MenuOf::New => new_menu::entries(app, project, None, &k),
-        MenuOf::Before | MenuOf::After | MenuOf::Hidden | MenuOf::Away => tabs::listed(app, of, &k),
-        MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab),
+        MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
+        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),

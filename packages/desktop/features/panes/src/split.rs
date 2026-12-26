@@ -72,14 +72,18 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El
 
 pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El {
     let (project, over, onto) = (project.to_string(), id.to_string(), id.to_string());
+    let owner = project.clone();
     takes(
         app,
         frame,
         &format!("terminal-panel-{project}-{id}"),
         p,
         move |app, moved: &Moved, side| {
+            if project != moved.project {
+                return (side.is_some() && matches!(moved.part, Part::Tab(_))).then_some("Open project beside");
+            }
             let layout = app[&STORE].terminal_layout(&project)?;
-            if project != moved.project || !layout.accepts(&moved.part, &over, side) {
+            if !layout.accepts(&moved.part, &over, side) {
                 return None;
             }
             Some(match (&moved.part, side) {
@@ -89,7 +93,14 @@ pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El 
             })
         },
         move |app, moved, side, tx| {
-            app[&STORE].drop_terminal(&moved.project, &moved.part, &onto, side);
+            if owner != moved.project
+                && let Part::Tab(tab) = &moved.part
+            {
+                app[&STORE].put_project(&moved.project, &owner, side);
+                app[&STORE].select_tab(&moved.project, &tab.key());
+            } else {
+                app[&STORE].drop_terminal(&moved.project, &moved.part, &onto, side);
+            }
             focus(app, tx);
         },
     )

@@ -148,7 +148,6 @@ const SIDES: [(Side, &str, &str); 4] = [
 fn move_by(name: &str, label: &str, by: isize) -> Command {
     Command::new(name, label, move |app, _| {
         app[&STORE].move_tab(by);
-        tabs::keep_in_view(app);
     })
 }
 
