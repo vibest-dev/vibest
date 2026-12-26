@@ -116,17 +116,18 @@ export const make = Effect.gen(function* () {
     session: SessionRow,
     terminal: Terminal,
     execution: number,
+    first: string,
   ) {
     const adapter = yield* harnesses.get(harnessIdOf(session))
-    const step = adapter.startup ? yield* adapter.startup : undefined
+    const process = (yield* sessionStore.getSession(session.id))?.process?.id
+    const { answer, takesFirstMessage } = yield* typed.startup(h, terminal, adapter, session.id, process)
+    const typedFirst = yield* Ref.make(takesFirstMessage === undefined)
 
-    const answer =
-      step === undefined
-        ? Effect.void
-        : step({
-            screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
-            sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
-          })
+    const typeFirst = Effect.gen(function* () {
+      if ((yield* Ref.get(typedFirst)) || takesFirstMessage === undefined || !(yield* takesFirstMessage)) return
+      yield* Ref.set(typedFirst, true)
+      yield* typed.type(h, session.id, terminal, first)
+    })
 
     const taken = Effect.gen(function* () {
       if (yield* sessionStore.executionTaken(session.id)) return true
@@ -134,7 +135,6 @@ export const make = Effect.gen(function* () {
       return (yield* sessionStore.openExecution(session.id)) !== execution
     })
 
-    const process = (yield* sessionStore.getSession(session.id))?.process?.id
     const seenRunning = yield* Ref.make(false)
 
     const running = Effect.tap(alive(h, terminal), (up) => (up ? Ref.set(seenRunning, true) : Effect.void))
@@ -168,7 +168,7 @@ export const make = Effect.gen(function* () {
     ).pipe(Effect.tap(() => signalExit))
 
     const took = yield* taken.pipe(
-      Effect.tap((done) => (done ? Effect.void : Effect.andThen(answer, running))),
+      Effect.tap((done) => (done ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }))),
       Effect.repeat({ until: (done) => done, schedule: STARTUP_DIALOG_POLL }),
       Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(false) }),
       Effect.map((done) => (done ? Pickup.Taken() : undefined)),

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -258,10 +259,18 @@ func signedOut(text string) bool {
 	return slices.ContainsFunc([]string{"sign in", "signed in", "log in", "logged in"}, func(phrase string) bool { return strings.Contains(lower, phrase) })
 }
 
+func signInFix(id, goos string) string {
+	fix := "run " + id + " once and sign in"
+	if goos != "darwin" {
+		return fix
+	}
+	return fix + "; if " + id + " already works in a terminal on this Mac's desktop, run vibest server restart in that terminal: a vibestd started over ssh may not see that sign-in"
+}
+
 func cannotList(id, message string) harnessCheck {
 	text, fix := firstLineAndNext(plainHarnessProblem(id, message))
 	if signedOut(text) {
-		return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: "run " + id + " once and sign in"}, text: "not signed in", problem: "not signed in"}
+		return harnessCheck{info: doctorHarness{ID: id, State: "failed", Fix: signInFix(id, runtime.GOOS)}, text: "not signed in", problem: "not signed in"}
 	}
 	if fix == "" {
 		fix = "run " + id + " once and check that it starts"

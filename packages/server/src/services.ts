@@ -47,9 +47,9 @@ import { Exits } from "@vibest/core/session/exits"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
-import { SessionMessages } from "@vibest/core/session/messages"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { SessionRequests } from "@vibest/core/session/requests"
+import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Typed } from "@vibest/core/session/typed"
@@ -83,7 +83,7 @@ export const services = LayerNode.group([
   Location.node,
   Files.node,
   Vcs.node,
-  SessionMessages.node,
+  Sends.node,
   SessionChat.node,
   Transcript.node,
   SessionRequests.node,

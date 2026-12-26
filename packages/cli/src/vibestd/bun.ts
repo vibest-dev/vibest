@@ -10,6 +10,7 @@ import { Config } from "@vibest/core/config"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Link } from "@vibest/core/environment/link"
 import { Identity } from "@vibest/core/identity"
+import { LoginShell } from "@vibest/core/login-shell"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from "@vibest/core/plugin"
 import { Processes } from "@vibest/core/runtime/processes"
@@ -36,7 +37,7 @@ import { UpdateCheck } from "@vibest/server/update-check"
 import { Upgrade } from "@vibest/server/upgrade"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
+import { Cause, ConfigProvider, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
 import { upgrader } from "../upgrade.ts"
@@ -206,7 +207,14 @@ const foreground = Effect.gen(function* () {
   yield* Effect.sync(() => materializeEmbedded(layout.home))
   yield* Console.log(`vibestd log: ${layout.log}`)
 
-  return yield* Serve.run(server, root)
+  const path = yield* LoginShell.path
+  yield* Effect.sync(() => {
+    process.env.PATH = path
+  })
+
+  return yield* Serve.run(server, root).pipe(
+    Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv()),
+  )
 })
 
 export const run = () =>

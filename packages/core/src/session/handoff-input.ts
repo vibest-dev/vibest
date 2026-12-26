@@ -1,6 +1,8 @@
-import type { RecordEntry } from "../session/sql-reads.ts"
+import type { RecordEntry } from "./sql-reads.ts"
 
 export const HANDOFF_INPUT_LIMIT = 60_000
+
+export const HANDOFF_ARGUMENT_LIMIT = 30_000
 
 export interface HandoffRecord {
   readonly id: string

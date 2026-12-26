@@ -91,7 +91,8 @@ the view that shows switches the stack (`followView`); a view that does not show
 Projects list also takes the queued project actions.
 
 Closing a tab does not delete the session. To reopen a stopped local root conversation, run
-`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. To read its latest
+`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
+`--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
 
 The terminal area and right panel are separate rounded cards with a 4 px gap. The native layout follows

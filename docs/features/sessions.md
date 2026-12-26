@@ -343,14 +343,16 @@ the reason, the event log ends the new process as `launch_failed` with that reas
 execution untouched. Once the new harness is ready, one switch records `session.handoff.done` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
-issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
+issues the session is on, the messages it received and sent, what a person typed in its terminal, each execution's reply or failure, a note naming the
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
 history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
 receives its `<vibest>` block, those instructions included, in that handoff input, once. A stopped session only has its choice
 switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
+--harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
+new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
+30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness.
 
@@ -368,6 +370,7 @@ needs no path on the machine that runs the agent. vibestd writes them to a folde
 `<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
 `<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+`session.launch` takes them with a first prompt ([S90](entry.md#s90-a-first-prompt-vibest----prompt)).
 
 The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
@@ -415,7 +418,8 @@ a client shows the model the session started on, and the rest stays in the termi
 typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
 record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
 OpenCode, Grok and agy are read; another harness answers one `unsupported` notice, and what waits for it. A record whose
-form vibest does not know answers one `unsupported` notice too, and the terminal goes on working.
+form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record that is
+not found, once a turn of that conversation has ended; before that the page is empty.
 
 A message has these parts:
 
@@ -423,7 +427,10 @@ A message has these parts:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
+  each: `✓` done, `→` at it, `○` to do, `✕` cancelled. While a to-do is open its title is `To-dos · <current to-do> · 2 of 5`: the
+  first one at it, else the first to do, and its place in the list; else `To-dos`. A question's output is what the person
+  answered. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
@@ -433,13 +440,17 @@ A message has these parts:
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
-failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
-worked belongs to the turn it was read in.
+failed, the files its steps edited with their lines, and how many commands ran and failed. A command that stopped because
+the turn was interrupted is not a failed one. A message sent while the agent worked belongs to the turn it was read in; a
+command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
-The files the person sent with a message are its `files` (S95).
+The files the person sent with a message are its `files` (S95). A steer that
+began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
+The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
+first prompt, is left out, read or waiting; the answer to it stays.
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other
 until a later message is delivered. Older pages have no `waiting`.
@@ -451,21 +462,25 @@ a page of new messages, or a last turn no longer on the active branch (a Claude 
 (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no
 reasoning text, tool input beyond its path, tool output or error text (a failed step says only `failed`); `part=<ref>`
 answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
-`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. The
-first page and `before` decode the whole file; `after` and `part` read from their byte offset on.
+`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
+read costs what it answers, however long the file: a page is read backwards from the end or from `before` until the turns
+it shows are complete, `after` from its byte offset on, and `part` from its line to its result. Lines that are no part of a
+conversation (Claude's file history snapshots) are passed over unread.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
 its active branch (a rewound branch is left out; a compaction continues from the record before it), with every call of a
 parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
-`~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
-so each pairs with the next tool step after it, in order.
+`~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript_full.jsonl`, or
+`transcript.jsonl` beside it, where agy cuts long texts, when there is no full one; its tool calls carry no id, so each
+pairs with the next tool step after it, in order. How a command in the background ended is looked for up to 8 MB on.
 
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
 (`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
-both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
-definition's `transcript` finds the record and reads it.
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. What the
+person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
+its `attachment` reads a picture that the record keeps elsewhere, which only `part` asks for.
 
 ## S96. Answering what Claude asks
 

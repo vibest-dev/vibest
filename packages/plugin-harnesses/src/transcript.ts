@@ -1,3 +1,4 @@
+import { Text } from "@vibest/schema/text"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
@@ -20,10 +21,10 @@ export interface Dialect {
 export const TITLE_KEYS = [
   "description",
   "command",
+  "pattern",
   "file_path",
   "notebook_path",
   "path",
-  "pattern",
   "url",
   "query",
   "subject",
@@ -31,17 +32,44 @@ export const TITLE_KEYS = [
   "skill",
 ]
 
+const TODOS = "To-dos"
+
 const NAMES = new Map([
   ["AskUserQuestion", "Question"],
   ["AskQuestion", "Question"],
+  ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
   ["CreatePlan", "Plan"],
-  ["TodoWrite", "To-dos"],
-  ["UpdateTodos", "To-dos"],
-  ["ReadTodos", "To-dos"],
-  ["todowrite", "To-dos"],
+  ["TodoWrite", TODOS],
+  ["UpdateTodos", TODOS],
+  ["ReadTodos", TODOS],
+  ["todowrite", TODOS],
+  ["update_steps", TODOS],
 ])
+
+const TODO_MARKS = new Map([
+  ["done", "✓"],
+  ["completed", "✓"],
+  ["in_progress", "→"],
+  ["cancelled", "✕"],
+])
+
+const TODO_TEXT = 60
+
+const Todo = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+})
+
+const decodeTodos = Schema.decodeUnknownOption(
+  Schema.Struct({
+    todos: Schema.optional(Schema.Array(Todo)),
+    steps: Schema.optional(Schema.Array(Todo)),
+    merge: Schema.optional(Schema.Boolean),
+  }),
+)
 
 const MCP = /^mcp__(.+?)__(.+)$/
 
@@ -51,9 +79,35 @@ const nameOf = (toolName: string) => {
   return mcp === null ? (NAMES.get(toolName) ?? toolName) : `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`
 }
 
+type Todos = ReadonlyArray<{ readonly text: string; readonly status: string }>
+
+const todosIn = (toolName: string, value: Schema.Json | undefined): Todos | undefined => {
+  if (nameOf(toolName) !== TODOS) return undefined
+  const found = Option.getOrUndefined(decodeTodos(value))
+  const list = found?.merge === true ? undefined : (found?.todos ?? found?.steps)
+
+  return list?.map(({ title, content, status = "pending" }) => ({ text: title ?? content ?? "", status }))
+}
+
+const todoLines = (todos: Todos) =>
+  todos.map(({ text, status }) => `${TODO_MARKS.get(status) ?? "○"} ${text}`).join("\n")
+
+const todoTitle = (todos: Todos) => {
+  const current =
+    todos.find(({ status }) => status === "in_progress") ?? todos.find(({ status }) => status === "pending")
+
+  if (current === undefined) return TODOS
+  const text = Text.cut(Text.firstLine(current.text), TODO_TEXT)
+
+  return `${TODOS} · ${text} · ${todos.indexOf(current) + 1} of ${todos.length}`
+}
+
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
 
 export const titleOf = (dialect: Dialect, toolName: string, input: Schema.Json) => {
+  const todos = todosIn(toolName, input)
+
+  if (todos !== undefined) return todoTitle(todos)
   const title = T.titleOf(input, dialect.titleKeys)
 
   if (kindOf(dialect, toolName) !== "other") return title
@@ -96,11 +150,15 @@ const timeOf = (at: At) => {
   return time === undefined || Number.isNaN(time) ? undefined : time
 }
 
-export const activeBranch = (records: ReadonlyArray<{ readonly id: string; readonly parent: string | undefined }>) => {
+export const activeBranch = (
+  records: ReadonlyArray<{ readonly id: string; readonly parent: string | undefined }>,
+  shown: string | undefined,
+) => {
   const parents = new Map(records.map((record) => [record.id, record.parent]))
   const active = new Set<string>()
 
-  for (let id = records.at(-1)?.id; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
+  for (const leaf of [records.at(-1)?.id, shown])
+    for (let id = leaf; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
 
   return active
 }
@@ -176,12 +234,20 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const { parts, part } = found
     const { toolName, input } = part
     const { ref } = part.callProviderMetadata.vibest
-    const ended = { endedAt: timeOf(at), ...(exitCode !== 0 && { exitCode }) }
     const output = "error" in result ? result.error : result.output
     const failed = "error" in result || exitCode !== 0
     const edits = failed ? [] : editsOf({ toolName, input, detail, output })
     const launch = failed ? undefined : launchOf(input, output)
-    const shown = edits.length === 0 ? output : edits.map(patchOf).join("\n")
+    const todos = failed ? undefined : (todosIn(toolName, detail) ?? todosIn(toolName, input))
+    const answer = todos === undefined ? output : todoLines(todos)
+
+    const ended = {
+      endedAt: timeOf(at),
+      ...(exitCode !== 0 && { exitCode }),
+      ...(todos !== undefined && { title: todoTitle(todos) }),
+    }
+
+    const shown = edits.length === 0 ? answer : edits.map(patchOf).join("\n")
 
     parts.splice(
       parts.indexOf(part),
@@ -192,7 +258,9 @@ export const transcriptBuilder = (dialect: Dialect) => {
         data: { toolCallId, path: edit.path, ...countsOf(edit) },
       })),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
-      ...files.map((file, n) => T.file(`${ref}.file${n}`, file)),
+      ...files.map((file, n) =>
+        T.file(`${ref}.file${n}`, { ...file, filename: (file.filename ?? T.pathIn(input))?.split("/").at(-1) }),
+      ),
     )
   }
 
