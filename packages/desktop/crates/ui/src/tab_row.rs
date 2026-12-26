@@ -112,6 +112,8 @@ impl Tab {
 /// Where the tabs of a row stand, one after the other.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Places {
+    /// What tells the tabs from each other.
+    keys: Vec<String>,
     widths: Vec<f32>,
     room: f32,
 }
@@ -119,7 +121,10 @@ pub struct Places {
 impl Places {
     pub fn new(room: f32, tabs: &[Tab]) -> Self {
         let whole: Vec<f32> = tabs.iter().map(|tab| tab.whole(room)).collect();
-        Self::fit(room, &whole, tabs.iter().position(|tab| tab.is_on))
+        Self {
+            keys: tabs.iter().map(|tab| tab.key.clone()).collect(),
+            ..Self::fit(room, &whole, tabs.iter().position(|tab| tab.is_on))
+        }
     }
 
     /// Each tab is as wide as it is whole. Where the row has no room for that the widest ones are cut first, down to the
@@ -135,6 +140,7 @@ impl Places {
         };
         let width = |(at, whole): (usize, &f32)| whole.min(if on == Some(at) { chosen } else { most });
         Self {
+            keys: vec![],
             widths: whole.iter().enumerate().map(width).collect(),
             room,
         }
@@ -169,6 +175,17 @@ impl Places {
         let last = self.widths.len().saturating_sub(1);
         let fits = |at: &usize| self.wide() - self.start(*at) <= self.room;
         (0..last).find(fits).unwrap_or(last)
+    }
+
+    /// The tabs that show whole when the row begins with this one. Another one does not show at all; a list beside the row
+    /// has it. The first one shows also when it is wider than the row.
+    fn seen(&self, first: usize) -> Range<usize> {
+        let first = first.min(self.end());
+        let is_whole = |at: &usize| {
+            let width = self.widths[*at];
+            self.start(*at) + width - self.start(first) <= self.row().max(width) + 1.0
+        };
+        first..first + (first..self.widths.len()).take_while(is_whole).count()
     }
 
     /// What stands after the last tab, so that the last tabs too can be scrolled until one begins where the row does.
@@ -252,16 +269,27 @@ pub fn show(app: &mut App, key: &str, tab: &str, tx: &mut Tx) {
 }
 
 impl Unseen {
-    /// The tabs that show whole. Another one does not show at all; a list beside the row has it. The first one shows also
-    /// when it is wider than the row.
     fn seen(&self) -> Range<usize> {
-        let places = &self.places;
-        let first = self.first.min(places.end());
-        let is_whole = |at: &usize| {
-            let width = places.widths[*at];
-            places.start(*at) + width - places.start(first) <= places.row().max(width) + 1.0
+        self.places.seen(self.first)
+    }
+
+    /// The tabs stand in other places now. The row still begins with the same one, also when others came or went before it.
+    fn moved_to(&mut self, places: Places) {
+        let begins = |first: usize| {
+            let key = self.places.keys.get(first);
+            key.and_then(|key| places.keys.iter().position(|each| each == key))
+                .unwrap_or(first)
         };
-        first..first + (first..places.widths.len()).take_while(is_whole).count()
+        self.first = begins(self.first);
+        let passed = self.passed.take();
+        self.passed = passed.map(|(tab, first)| (tab, begins(first)));
+        self.places = places;
+    }
+
+    /// The tab with which the row begins when the one at this place has to show. The row moves no further than it must.
+    fn showing(&self, at: usize) -> usize {
+        let shows = |first: &usize| self.places.seen(*first).contains(&at);
+        (self.first.min(at)..at).find(shows).unwrap_or(at)
     }
 
     /// The place between the first `tabs` that is nearest a point of the window, among those that show.
@@ -283,20 +311,21 @@ impl Unseen {
         Some(line.size(LINE, TAB_HEIGHT).radius(LINE / 2.0).fill(p.foreground))
     }
 
-    /// After other places or another width the chosen tab stays in view. When the person has scrolled it out of sight the
-    /// tabs that show stay instead: the lists beside the row come and go then, and the room for it with them. What is
-    /// dragged along the row scrolls it on its own.
+    /// After other places the chosen tab stays in view. When the person has scrolled it out of sight the tabs that show stay
+    /// instead: the lists beside the row come and go then, and the room for it with them. What is dragged along the row
+    /// scrolls it on its own.
+    ///
+    /// The row is told where to stand also when it stands there: it would follow the tab with which it began otherwise,
+    /// out of view of the chosen one that has come before it.
     fn stays(&mut self, key: &str, chosen: Option<&(String, usize)>, tx: &mut Tx) {
-        let Some((tab, _)) = chosen.filter(|_| self.gap.is_none()) else {
+        let Some((tab, at)) = chosen.filter(|_| self.gap.is_none()) else {
             return;
         };
-        match &self.passed {
-            Some((passed, first)) if passed == tab => {
-                self.first = *first;
-                tx.scroll_to_x(key, self.places.start(*first));
-            }
-            _ => tx.scroll_into_view_in(key, tab.as_str()),
-        }
+        self.first = match &self.passed {
+            Some((passed, first)) if passed == tab => *first,
+            _ => self.showing(*at),
+        };
+        tx.scroll_to_x(key, self.places.start(self.first));
     }
 
     pub fn before<'a, T>(&self, tabs: &'a [T]) -> &'a [T] {
@@ -356,15 +385,13 @@ fn scrolls(row: El, key: &str, places: Places, chosen: Option<(String, usize)>) 
     let (passes, moved) = (chosen.clone(), chosen);
     let rest = places.rest();
     // There is another one of these for all other places, so that it is mounted when they change.
-    let mark = el()
-        .key(format!("{:?} of {}", places.widths, places.row()))
-        .absolute(0.0, 0.0);
+    let mark = el().key(format!("{places:?}")).absolute(0.0, 0.0);
     let mark = mark.a11y_hidden().on_mount(move |app: &mut App, tx| {
         let row = app[&ROWS].entry(placed.clone()).or_default();
-        if row.places.widths == places.widths && row.places.row() == places.row() {
+        if row.places == places {
             return tx.live_only();
         }
-        row.places = places.clone();
+        row.moved_to(places.clone());
         row.stays(&placed, moved.as_ref(), tx);
     });
     row.children(rest)
@@ -500,6 +527,27 @@ mod tests {
             [100.0, 68.0].map(|room| scrolled(&[150.0, 150.0], room, 1).seen()),
             [1..2, 1..2]
         );
+    }
+
+    #[test]
+    fn the_chosen_tab_shows_after_others_came_or_went() {
+        let places = |room, keys: &[&str], whole: &[f32]| Places {
+            keys: keys.iter().map(|key| (*key).to_string()).collect(),
+            ..Places::fit(room, whole, None)
+        };
+        let mut row = Unseen {
+            places: places(104.0, &["agents"], &[85.0]),
+            ..Unseen::default()
+        };
+        // Another one is dropped before the only one and chosen, where there is room for one.
+        row.moved_to(places(70.0, &["issues", "agents"], &[81.0, 85.0]));
+        assert_eq!((row.first, row.showing(0)), (1, 0));
+        // One before those that show goes away.
+        row.moved_to(places(70.0, &["agents"], &[85.0]));
+        assert_eq!((row.first, row.showing(0)), (0, 0));
+        let row = |first| scrolled(&[86.0, 94.0, 65.0, 105.0], 200.0, first);
+        assert_eq!([0, 1, 2, 3].map(|at| row(0).showing(at)), [0, 0, 1, 2]);
+        assert_eq!([0, 1, 2, 3].map(|at| row(2).showing(at)), [0, 1, 2, 2]);
     }
 
     #[test]
