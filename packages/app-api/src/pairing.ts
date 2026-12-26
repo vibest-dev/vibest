@@ -115,8 +115,13 @@ export const signIn = async (
 
     return { id: environmentId, name, url: invite.url, token, deviceId }
   } catch (error) {
-    if (error instanceof SignInFailed) throw error
+    const problem =
+      error instanceof SignInFailed
+        ? error.problem
+        : problemOf(error instanceof Error ? error : new Error(String(error)), place)
 
-    throw new SignInFailed(problemOf(error instanceof Error ? error : new Error(String(error)), place))
+    throw problem.type === "stopped"
+      ? refusal("stopped", `This code is too old, or Vibest is not running on ${place.name}. Make a new code there.`)
+      : new SignInFailed(problem)
   }
 }
