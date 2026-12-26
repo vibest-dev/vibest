@@ -188,6 +188,7 @@ describe("Claude's requests", () => {
           key: "choice",
           type: "string",
           required: true,
+          default: "allow",
           options: [
             { value: "allow_auto", label: "Yes, and go on in Auto" },
             { value: "allow_edits", label: "Yes, and accept edits" },
