@@ -1,0 +1,27 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-connect
+- tapOn: Try the demo
+- waitForAnimationToEnd
+- takeScreenshot: 02-demo
+- tapOn: Attention
+- waitForAnimationToEnd
+- takeScreenshot: 03-inbox
+- tapOn: Projects
+- waitForAnimationToEnd
+- takeScreenshot: 04-projects
+- tapOn: Settings
+- waitForAnimationToEnd
+- takeScreenshot: 05-settings
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: 06-lower
+- tapOn: ".*(Leave|Exit|End|Stop) (the )?demo.*"
+- waitForAnimationToEnd
+- takeScreenshot: 07-returned
