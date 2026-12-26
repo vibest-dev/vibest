@@ -376,23 +376,31 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
     let is_away = is_disconnected(state, on);
     let tone = if is_away { p.muted_foreground } else { p.foreground };
     let fact = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground);
-    let (summary, asker, project_id) = match waiting {
+    let (summary, asker, project_id, is_named) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;
             (
                 one_line(&info.summary),
                 asker(group, info, on),
                 Some(info.project_id.to_string()),
+                false,
             )
         }
-        Waiting::Agent { session, .. } => (one_line(&asked_by_agent(app, session).line), Some(*session), None),
+        Waiting::Agent { session, .. } => {
+            let asked = asked_by_agent(app, session);
+            (one_line(&asked.line), Some(*session), None, asked.names_agent)
+        }
     };
     let facts = row()
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
         .children(asker.map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)))
-        .children(asker.map(|session| fact(&session.session.title).truncate().shrink().min_w(0.0)))
+        .children(
+            asker
+                .filter(|_| !is_named)
+                .map(|session| fact(&session.session.title).truncate().shrink().min_w(0.0)),
+        )
         .child(fact(&relative_time(Some(waiting.at() as i64), now())))
         .children(environment_place(state, on).label.map(|machine| fact(&machine)))
         .children(is_away.then(|| fact("disconnected")));
@@ -462,7 +470,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
                 .wrap()
                 .w_full(),
         )
-        .child(asked_by(app, asker, on, millis(&info.updated_at), k));
+        .child(asked_by(app, asker, on, millis(&info.updated_at), false, k));
     let has_form = is_kept || app[&ATTENTION].has_form(store, ask);
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
@@ -490,7 +498,9 @@ fn asked_by_agent(app: &App, session: &Session) -> Asked {
 fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
-    let Asked { line, more } = asked_by_agent(app, session);
+    let asked = asked_by_agent(app, session);
+    let line = asked.head.map_or(asked.line, Into::into);
+    let (names_agent, facts, why, more) = (asked.names_agent, asked.facts, asked.why, asked.more);
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
@@ -500,9 +510,16 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             Some(session),
             session.environment_id(),
             session.active_at(),
+            names_agent,
             k,
         ));
     let more = more.map(|more| written(format!("attention-asked-{id}"), &more, &reading_look(k)));
+    let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
+    // What would run, and right under it why and what else a yes allows.
+    let facts = facts.into_iter();
+    let facts = facts.map(|fact| text(fact).font(TEXT_SM).color(p.muted_foreground).wrap().w_full());
+    let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
+    let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
     let words = match focus::is_asking(session) {
         true => "Answer in the session.",
         false => "Go on in the session.",
@@ -587,8 +604,8 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
         })
 }
 
-/// The session that asks, when, and on which machine.
-fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, k: &Kit) -> El {
+/// The session that asks, when, and on which machine. One that the headline names has only its mark here.
+fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, is_named: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let fact = |words: String| text(words).font(TEXT_SM).color(p.muted_foreground);
     let place = environment_place(&app[&STORE].snapshot().state, on);
@@ -603,7 +620,7 @@ fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, k: &Kit) -> E
         .gap(INLINE_GAP)
         .center_y()
         .children(asker.map(|session| tile(row_of(&session.session.harness), TILE, None, k)))
-        .children(asker.map(title))
+        .children(asker.filter(|_| !is_named).map(title))
         .child(fact(ago(at as i64, now())))
         .child(fact(format!("on {machine}")))
 }

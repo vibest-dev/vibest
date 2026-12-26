@@ -1,0 +1,46 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/request": {
+      "data": [
+        {
+          "requestId": "req_1",
+          "asked": {
+            "type": "question",
+            "questions": [
+              {
+                "question": "Retry three times or five?",
+                "options": [
+                  {
+                    "label": "Three"
+                  },
+                  {
+                    "label": "Five"
+                  }
+                ],
+                "multiple": false
+              }
+            ]
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Retry three times or five?\")",
+    "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
+  ]
+}
