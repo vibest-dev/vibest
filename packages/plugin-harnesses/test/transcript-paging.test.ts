@@ -2,16 +2,18 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { textFilesLayer } from "@vibest/core/fakes/files"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { linesOf } from "@vibest/core/session/transcript-file"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import type { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
+import { ConfigProvider, Effect, Layer, type Schema } from "effect"
 
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 
@@ -24,11 +26,17 @@ const file = { text: "" }
 const record = (uuid: string, parentUuid: string | null, type: "user" | "assistant", content: Schema.Json) =>
   `${JSON.stringify({ uuid, parentUuid, type, timestamp: "2026-12-19T10:00:00.000Z", message: { role: type, content } })}\n`
 
+const long = "x".repeat(10_000)
+
+const snapshot = (messageId: string) =>
+  `${JSON.stringify({ type: "file-history-snapshot", messageId, snapshot: { messageId, trackedFileBackups: { long } } })}\n`
+
 const history = Array.from(
   { length: 120 },
   (_, i) =>
     record(`u${i}`, i === 0 ? null : `a${i - 1}`, "user", `prompt ${i}`) +
-    record(`a${i}`, `u${i}`, "assistant", [{ type: "text", text: `answer ${i}` }]),
+    snapshot(`u${i}`) +
+    record(`a${i}`, `u${i}`, "assistant", [{ type: "text", text: `answer ${i} ${long}` }]),
 ).join("")
 
 const call =
@@ -41,11 +49,6 @@ const result =
   record("r-run", "a-run", "user", [{ type: "tool_result", tool_use_id: "toolu_run", content: "1 passed" }]) +
   record("a-done", "r-run", "assistant", [{ type: "text", text: "All green." }])
 
-const noop = FileSystem.makeNoop({})
-
-const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
-  options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
-
 const claude: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("claude"),
@@ -55,12 +58,7 @@ const claude: LoadedHarness = {
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({
-        stream: (path, options) =>
-          path === FILE
-            ? Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options)))
-            : noop.stream(path),
-      }),
+      textFilesLayer((path) => (path === FILE ? file.text : undefined)),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         executionsSince: () => Effect.succeed([]),
@@ -113,7 +111,7 @@ describe("Claude transcript paging", () => {
         }
 
         const whole = new TextEncoder().encode(history + call)
-        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION))
+        const decoded = claudeTranscript(linesOf(whole, CONVERSATION))
         assert.deepStrictEqual(
           seen.map((m) => m.id),
           decoded.map((m) => m.id),
@@ -137,6 +135,41 @@ describe("Claude transcript paging", () => {
         const ref = toolOf(done)?.callProviderMetadata.vibest.ref
         assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
       }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("a step of several at once is answered by its own result, in whatever order the results came", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+
+      const assistant = (uuid: string, parentUuid: string, content: Schema.Json) =>
+        `${JSON.stringify({ uuid, parentUuid, type: "assistant", message: { id: "msg_1", content: [content] } })}\n`
+
+      const use = (id: string) => ({ type: "tool_use", id, name: "Bash", input: { command: `echo ${id}` } })
+
+      const answers = (id: string) =>
+        record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
+
+      file.text =
+        record("u", null, "user", "run three") +
+        assistant("c-one", "u", use("one")) +
+        assistant("c-two", "c-one", use("two")) +
+        assistant("c-three", "c-two", use("three")) +
+        answers("three") +
+        answers("one") +
+        answers("two") +
+        record("end", "r-two", "assistant", [{ type: "text", text: "Done." }])
+
+      const page = yield* service.page("ses_a", { limit: 50 })
+      const tools = page.messages[1]!.parts.filter((part) => part.type === "dynamic-tool")
+
+      for (const { toolCallId, callProviderMetadata } of tools)
+        assert.deepInclude((yield* service.part("ses_a", callProviderMetadata.vibest.ref)).part, {
+          toolCallId,
+          output: `said ${toolCallId}`,
+        })
+
+      assert.lengthOf(tools, 3)
+    }).pipe(Effect.provide(transcript)),
   )
 
   it.effect(

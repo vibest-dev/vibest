@@ -2,7 +2,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
 import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { type Dialect, type Step, transcriptBuilder } from "./transcript.ts"
+import { type Dialect, readOnce, type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -55,6 +55,17 @@ type ClaudeRecord = typeof ClaudeRecord.Type
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeRecord))
 
 const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
+
+interface Read {
+  readonly link: Link | undefined
+  readonly record: ClaudeRecord | undefined
+}
+
+const recordIn = readOnce((text): Read => {
+  const record = Option.getOrUndefined(decodeRecord(text))
+
+  return { link: record ?? Option.getOrUndefined(decodeLink(text)), record }
+})
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
@@ -157,6 +168,9 @@ const outputOf = (content: Schema.Json | undefined): string =>
 
 const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
   const active = activeBranch(links)
+  const [opening] = records
+
+  if (opening?.type === "assistant" && opening.uuid !== undefined) active.add(opening.uuid)
 
   const messages = new Set(
     records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
@@ -191,8 +205,9 @@ export const claudeTranscript: T.Decode = (lines) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
-  const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
-  const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
+  const read = shown.map(recordIn)
+  const links = read.map(({ link }) => link)
+  const records = read.map(({ record }) => record)
   const active = activeRecords(links, records)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
@@ -325,6 +340,8 @@ export const claudeTranscript: T.Decode = (lines) => {
 
   return transcript.messages
 }
+
+export const CLAUDE_SKIPPED = ['{"type":"file-history-snapshot"']
 
 export const claudeTranscriptPath = (source: {
   readonly userHome: string

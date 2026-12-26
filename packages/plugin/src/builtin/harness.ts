@@ -78,6 +78,7 @@ export interface TranscriptSource {
 export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly path: (source: TranscriptSource) => string
+  readonly skipped?: ReadonlyArray<string>
   readonly decode: Transcript.Decode
 }
 

@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { linesOf } from "@vibest/core/session/transcript"
+import { linesOf } from "@vibest/core/session/transcript-file"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { Schema } from "effect"

@@ -2,7 +2,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
 import { type FileChange, replacing } from "./patch.ts"
-import { type Step as Done, transcriptBuilder } from "./transcript.ts"
+import { type Step as Done, readOnce, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
   type: Schema.String,
@@ -20,6 +20,8 @@ const Step = Schema.Struct({
 })
 
 const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
+
+const stepIn = readOnce((text) => ({ step: Option.getOrUndefined(decodeStep(text)) }))
 
 const KINDS = {
   run_command: "command",
@@ -100,7 +102,7 @@ export const agyTranscript: T.Decode = (lines) => {
 
   for (const line of lines) {
     if (line.text.trim() === "") continue
-    const step = Option.getOrUndefined(decodeStep(line.text))
+    const { step } = stepIn(line)
     const at = step?.created_at
 
     if (step === undefined) {
