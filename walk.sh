@@ -127,13 +127,15 @@ look() { # look <what was done>
   echo '$ vibest harness ls'; echo "$row" | pi_row
   echo '$ vibest harness models pi'; models=$(V harness models pi 2>&1); code=$?; echo "$models" | head -5 | sed 's/^/  /'; echo "  [exit $code]"
   echo '$ vibest doctor'; doctor=$(V doctor 2>&1); echo "$doctor" | sed 's/^/  /'
+  # the label names the version it is about; a vibestd of another version proves nothing about it
+  case "$1:$pid" in 0.0.7*:*\ 0.0.7 | 1707*:*\ 0.0.8) ;; *) echo "  WRONG vibestd: $pid"; echo "$1 | WRONG vibestd: $pid" >> "$OUT/table.txt"; return 9 ;; esac
   printf '%-58s | pi models: %-6s | doctor: %s\n' "$1" "$([ $code = 0 ] && echo found || echo LOST)" "$(echo "$doctor" | grep '^- pi:')" >> "$OUT/table.txt"
   return $code
 }
 starts() { # starts <label> <way> : vibestd stopped and started three times
   local i t all=""
   for i in 1 2 3; do
-    V server stop > /dev/null
+    V server stop > /dev/null || { all="$all not-stopped"; continue; }
     case "$2" in
       login) t=$(login "$W/timed vibest server start") ;;
       ssh) t=$(over_ssh "$W/timed vibest server start") ;;
@@ -168,24 +170,35 @@ echo "\$ $SH -lic env, what 1707 waits for at each start"; for n in 1 2 3; do en
 starts "0.0.7, login shell" login
 starts "0.0.7, over ssh" ssh
 
+# An agent starts another one with vibest run. The stand-in opens in herdr-core but never reports to vibestd, which then
+# keeps the start open and refuses to stop; so each case has a home of its own and vibestd is killed after it.
+HC=$HOME/.local/bin/hc
+fresh_home() {
+  local pid; pid=$(V server status | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("server",d).get("pid") or "")')
+  env -i $RUNDIR HOME="$HOME" PATH="$BARE" "$HC" server stop > /dev/null 2>&1
+  [ -n "$pid" ] && kill -9 "$pid"; sleep 1
+  rm -rf "$HOME/.vibest" "$HOME/.local/state/herdr-core" "$W/root.sh" "$W/opened.log"; touch "$W/opened.log"
+}
+agents() { # agents <label> <way>
+  local n; fresh_home
+  "$2" 'hc server start > /dev/null; vibest server start'
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do V doctor 2> /dev/null | grep '^- herdr-core.*online' && break; sleep 1; done
+  login 'cd ~/project && vibest --harness pi --runtime hc --detach -- walk-task-root'
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$W/root.sh" ] && break; sleep 1; done
+  sleep 1; cat "$W/opened.log"
+  echo '$ vibest run --harness pi -- walk-task-child   (typed by that agent)'
+  ( . "$W/root.sh"; cd "$HOME/project" && "$VIBEST" run --harness pi -- walk-task-child 2>&1 | cut -c1-600 | sed 's/^/  /' )
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "walk-task-child " "$W/opened.log" && break; sleep 1; done
+  if grep "walk-task-child " "$W/opened.log"; then printf '%-58s | another agent opened\n' "$1" >> "$OUT/table.txt"
+  else echo "  no agent opened"; printf '%-58s | another agent did NOT open\n' "$1" >> "$OUT/table.txt"; fi
+  fresh_home
+}
 title "0.0.7: an agent starts another one (the stand-in opens in herdr-core)"
 curl -fsSL https://releases.herdr.dev/core/install.sh | env -i HOME="$HOME" USER="$ME" SHELL="$SH" PATH="$BARE" HC_VERSION=0.1.22 sh 2>&1 | tail -3
 mkdir -p "$HOME/project" && git -C "$HOME/project" init -q && git -C "$HOME/project" -c user.name=walk -c user.email=walk@example.com commit -q --allow-empty -m start
-login 'hc server start'; V server stop; login 'vibest server start'
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do V doctor 2> /dev/null | grep '^- herdr-core.*online' && break; sleep 1; done
-login 'cd ~/project && vibest --harness pi --runtime hc --detach -- walk-task-root'
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$W/root.sh" ] && break; sleep 1; done
-sleep 2; touch "$W/opened.log" "$W/root.sh"; cat "$W/opened.log"; sed -n 's/^export \(VIBEST_[A-Z_]*\)=.*/\1/p' "$W/root.sh" | tr '\n' ' '; echo
-open_agent() { # open_agent <name>
-  echo "\$ vibest run --harness pi -- walk-task-$1   (typed by the open agent)"
-  ( . "$W/root.sh"; cd "$HOME/project" && "$VIBEST" run --harness pi -- "walk-task-$1" 2>&1 | cut -c1-600 | sed 's/^/  /' )
-  local n; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "walk-task-$1 " "$W/opened.log" && break; sleep 1; done
-  if grep "walk-task-$1 " "$W/opened.log"; then printf '%-58s | opened\n' "agent: $2" >> "$OUT/table.txt"
-  else echo "  no agent opened"; printf '%-58s | NOT opened\n' "agent: $2" >> "$OUT/table.txt"; fi
-}
-open_agent login "0.0.7 B, vibestd started in a login shell"
-over_ssh 'vibest server stop; vibest server start'
-open_agent ssh "0.0.7 B, vibestd started over ssh"
+agents "0.0.7 B, vibestd started in a login shell" login
+agents "0.0.7 B, vibestd started over ssh" over_ssh
+login 'vibest server start'
 
 # ---- the pull request ------------------------------------------------------------------------------------------------
 title "vibest upgrade over ssh: 0.0.7 to the build of pull request 1707 (called 0.0.8, offered by this computer)"
@@ -197,9 +210,6 @@ sleep 1
 offer() { echo http://127.0.0.1:8765/releases > "$HOME/.local/share/vibest/releases"; }
 offer
 over_ssh "$W/timed vibest upgrade --yes"; look "1707 B, after vibest upgrade over ssh"; UP=$?
-open_agent upgraded "1707 B, after vibest upgrade over ssh"
-echo "$ vibest ls (as that agent)"; ( . "$W/root.sh"; cd "$HOME/project"; "$VIBEST" ls 2>&1 | cut -c1-1500 )
-env -i HOME="$HOME" PATH="$HOME/.local/bin:$BARE" hc server stop 2>&1 | tail -2
 bare "$W/timed" "$VIBEST" server restart --yes; look "1707 B, restarted with env -i"
 over_ssh "$W/timed vibest server restart --yes"; look "1707 B, restarted over ssh"; AGAIN=$?
 
@@ -211,6 +221,10 @@ rm "$LOGIN_BIN/pi"; cp "$W/pi.js" "$HOME/.local/bin/pi"; ln -s "$NODE" "$LOGIN_B
 title "1707: how long vibestd takes to start"
 starts "1707, login shell" login
 starts "1707, over ssh" ssh
+
+title "1707: an agent starts another one"
+agents "1707 B, vibestd started over ssh" over_ssh
+login 'vibest server start'
 
 title "1707, the login shell's profile waits 20 seconds"
 shells() { ps -axo pid,ppid,etime,command | grep -E '[s]leep 20|[-]lic env' || echo "  none"; }
