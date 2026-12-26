@@ -101,7 +101,7 @@ export interface Focus {
 
 const issueRef = (card: AgentCard): string => card.issues.map((issue) => `I-${issue.number}`).join(" ")
 
-export const waitsForYou = (status: Activity): boolean => status === "blocked" || status === "error"
+export const waitsForYou = (status: AgentStatus): boolean => status === "blocked" || status === "error"
 
 export const isAsking = (agent: VibestSession): boolean =>
   agent.session.needs === "answer" || agent.status === "blocked"
