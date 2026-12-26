@@ -88,6 +88,29 @@ def returns(scroller, room):
     before = box(opened, all); shot("kept-" + room + "-before", "panel"); tap(opened, 2); there = "issue-back" in page(); tap("issue-back", 2)
     say("back to the same place of " + room, moved and there and box(opened) == before, (before, box(opened), moved)); shot("kept-" + room + "-after", "panel")
 def selected(key): return "selected" in (page().get(key, {}).get("states") or [])
+def tab_row():
+    # The row of tabs of the right side, and those of its tabs that show.
+    all = json.loads(rune("tree"))["tree"]["elements"]
+    row = next(e["rect"] for e in all if e.get("key") == "panel-tab-strip")
+    shown = [e for e in all if e.get("role") == "tab" and (e.get("key") or "tab-session:")[:12] != "tab-session:" and abs(e["rect"][1] - row[1]) < 6 and e["opacity"] == 1 and e["layerOpacity"] == 1]
+    return row, {e["key"]: e["rect"] for e in shown if e["rect"][0] + e["rect"][2] > row[0] + 4 and e["rect"][0] < row[0] + row[2] - 4}
+def whole():
+    row, shown = tab_row()
+    return bool(shown) and all(r[0] >= row[0] - 1 and r[0] + r[2] <= row[0] + row[2] + 1 for r in shown.values())
+def to_tab(key, wait=0.9, picture=None):
+    # As a person does: a tab that does not show is chosen from the list beside the row.
+    if key in tab_row()[1]: tap(key, wait); return "row"
+    for button in ["panel-tabs-before", "panel-tabs-after"]:
+        if button not in page(): continue
+        tap(button)
+        if "listed-" + key in page():
+            if picture: shot(picture, "panel")
+            tap("listed-" + key, wait); return "list"
+        events({"type": "key", "name": "Escape"})
+    say("there is the tab " + key, False)
+def beyond(key):
+    # What of a page reaches over its right edge.
+    r = box(key); return [k for k in page() if k.startswith(("issue-page-", "issue-back", "page-")) and inside(box(k), r) and box(k)[0] + box(k)[2] > r[0] + r[2]]
 def tidy(field):
     events({"type": "key", "name": "a", "cmd": True}, {"t": 0.1, "type": "key", "name": "Backspace"})
 
@@ -147,25 +170,25 @@ def issue_page():
         tap(stopped, 3); shot("page-stopped-agent")
         tab = next((k for k in keys("tab-session:") if k.endswith(stopped[len("page-agent-"):])), None)
         say("a click opens its conversation in the middle", tab is not None and selected(tab), tab and page()[tab].get("name"))
-        if own not in page(): tap("tab-issues")
-        tap(own)
+        to_tab(own)
     tap("page-file-cart-design.md", 2); shot("page-file", "panel")
     say("a file opens from the page", "The total stays in sight" in words())
-    tap(own); say("the tab of the issue is still there", selected(own))
+    to_tab(own); say("the tab of the issue is still there", selected(own))
     tap(keys("page-pull-")[0], 3); shot("page-pull", "panel")
     say("the pull request opens from the page", "#31" in words() and "Include discounts" in words())
-    tap(own)
+    to_tab(own)
     agent = keys("page-agent-")[0]; tap(agent, 3); shot("page-agent")
     say("the agent opens from the page in the middle", bool(keys("tab-session:")) , keys("tab-session:"))
-    if own not in page(): tap("tab-issues")
-    if own in page(): tap(own)
+    to_tab(own)
     for other in [k for k in keys("tab-file-") if k.endswith("-close") and k != own + "-close"]:
-        events({"type": "move", "key": other[:-6]}); tap(other)
-    events({"type": "move", "key": own})
+        if other[:-6] in tab_row()[1]: events({"type": "move", "key": other[:-6]})
+        else: to_tab(other[:-6])
+        tap(other)
+    if not selected(own): to_tab(own)
     tap(own + "-close"); say("the tab closes and Issues is shown", own not in page() and "issues-list" in page(), [k for k in keys("tab-") if selected(k)]); shot("page-closed", "panel")
 def status():
     global own, iss, items, to
-    tap("tab-issues"); iss = card(REFUND)[len("issue-"):]
+    to_tab("tab-issues"); iss = card(REFUND)[len("issue-"):]
     tap("issue-status-button-" + iss); shot("status-menu", "panel")
     items = {k: v.get("name") for k, v in page().items() if k.startswith("issue-status-" + iss)}
     print("menu:", items, flush=True)
@@ -219,7 +242,36 @@ def widths():
     start(NEW, "light", "1400x790", 760); shot("board-760-light", "panel"); say("760 points: three whole columns", len(keys("issues-open-")) == 3, [box(k) for k in keys("issues-open-")])
     start(NEW, "light", "1400x480", 760); returns("issues-cards-todo", "a column")
     start(NEW, "light", "1400x790", 740); shot("list-740-light", "panel"); say("740 points: a list", "issues-list" in page())
-for part in [before, narrow, search, issue_page, search, status, dark, wide, widths]:
+def tabs():
+    # More issues in tabs of their own than the row has room for.
+    start(NEW, "light", "1400x790", 440); opened = []
+    for n in [CART, PARTS, PHONE, REFUND]:
+        if opened: tap("issue-back")
+        tap(card(n), 2); opened.append(next(k for k in keys("tab-file-:iss_") if not k.endswith("-close") and selected(k)))
+        events({"type": "double-click", "key": opened[-1]})
+    say("a double click keeps each issue in a tab of its own", len(set(opened)) == 4 and all(k in page() for k in opened) and not any("keep" in (page()[k].get("name") or "") for k in opened), [page()[k].get("name") for k in opened if k in page()])
+    row, shown = tab_row(); shot("tabs-more-than-fit", "panel")
+    say("more tabs than fit: whole ones show, the chosen one among them", whole() and opened[-1] in shown and len(shown) < 7, (row, shown))
+    say("the first issue is not among them", opened[0] not in shown and "panel-tabs-before" in page())
+    how = to_tab(opened[0], 2, "tabs-listed")
+    say("it is chosen from the list, and its page and its whole tab show", how == "list" and selected(opened[0]) and whole() and opened[0] in tab_row()[1] and "Write the cart page" in words(), tab_row()); shot("tabs-chosen-from-the-list", "panel")
+    events({"type": "wheel", "x": row[0] + row[2] / 2, "y": row[1] + 14, "dx": -160, "dy": 0}, wait=1.5); shot("tabs-scrolled", "panel")
+    say("scrolled by hand the row shows whole tabs too", whole(), tab_row())
+    other = next(k for k in tab_row()[1] if k in opened and not selected(k)); chosen = next(k for k in opened if selected(k))
+    events({"type": "move", "key": other}); shot("tabs-hover", "panel"); tap(other + "-close")
+    say("the button over another tab closes that one alone", other not in page() and selected(chosen), other)
+    to_tab("tab-issues"); say("back to the list by its tab", "issues-list" in page())
+def narrowest():
+    # An issue in the narrowest right side, and in the half of one.
+    start(NEW, "light", "1400x790", 300); tap(card(PARTS), 2); shot("narrowest-issue", "panel")
+    own = next(k for k in keys("tab-file-:iss_") if not k.endswith("-close") and selected(k))
+    say("the narrowest right side has the page of an issue", "issue-back" in page() and not beyond("panel") and whole(), (box("panel"), beyond("panel"), {k: box(k) for k in keys("issue-page-")}))
+    events({"type": "secondary-click", "key": own}); tap("panel-split-right", 2); shot("narrowest-split", "panel")
+    places = keys("panel-place-"); print("places:", {k: box(k) for k in places}, flush=True)
+    say("beside its list the page is whole too", len(places) == 2 and "issues-list" in page() and not any(beyond(k) for k in places), {k: beyond(k) for k in places})
+    tap(card(CART), 2); shot("narrowest-split-another", "panel")
+    say("a click in the narrow list opens the next issue", any(selected(k) and str(CART) in (page()[k].get("name") or "") for k in keys("tab-file-:iss_") if not k.endswith("-close")), {k: page()[k].get("name") for k in keys("tab-file-:iss_") if not k.endswith("-close")})
+for part in [before, narrow, search, issue_page, search, status, dark, wide, widths, tabs, narrowest]:
     print("==", part.__name__, flush=True)
     try: part()
     except Exception:

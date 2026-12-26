@@ -25,10 +25,10 @@ use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disc
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::parts::{bar, icon_button, pill, status_pill};
+use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
 use vibest_ui::style::{
-    CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, QUESTION, RADIUS_MD, ROW_HEIGHT, SECTION, SIZE_ICON, TEXT_BASE_SEMIBOLD,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, reading_look,
+    BADGE_ROUNDED, CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, QUESTION, RADIUS_MD, SECTION, SIZE_ICON,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, reading_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -451,7 +451,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
-        .children(issue.map(|issue| issue_line(ask, issue, &p)))
+        .children(issue.map(|issue| issue_line(ask, issue, k, &p)))
         .child(
             text(info.summary.to_string())
                 .font(QUESTION)
@@ -555,7 +555,7 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
 }
 
 /// The issue an item is about. A click opens its page in its project.
-fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
+fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
     let (project, at) = (ask.group.key.clone(), IssueRef::of(ask.ask.environment_id, issue));
     let name = format!("I-{} {}", issue.number, issue.title);
     row()
@@ -566,9 +566,9 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
         .pr(CARD_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(ROW_HEIGHT / 2.0)
+        .radius(BADGE_ROUNDED)
         .hover_fill(p.accent)
-        .child(status_pill(issue.status, p))
+        .child(issue_badge(issue.status, k))
         .child(
             text(name)
                 .font(TEXT_SM)

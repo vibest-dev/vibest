@@ -5,7 +5,7 @@
 
 use rune::{Cx, El, TextEdit, Transition, Tx, col, el, row, text};
 use rune_kit::headless::Dialog;
-use rune_kit::{Button, ButtonVariant, KitCx as _, TextInput, popover};
+use rune_kit::{Button, KitCx as _, TextInput, popover};
 use vibest_kernel::{App, Slot};
 
 use crate::motion;
@@ -123,7 +123,6 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         None => danger(yes, &k).on_press(answer).build(&k).default_button().autofocus(),
     };
     let no = Button::new("Cancel")
-        .variant(ButtonVariant::Outline)
         .control_size(rune_kit::ControlSize::Large)
         .on_press(cancel)
         .build(&k);

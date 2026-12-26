@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use vibest_state::places::{FIRST, TabDrop};
-use vibest_state::project_tabs::{ProjectTabs, TabEntry, out_of_sight, session_tab_key};
+use vibest_state::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 
 use crate::input::{arg, text};
@@ -201,12 +201,4 @@ fn a_tab_that_was_put_away_runs_on_and_comes_back() {
     tabs.activate("shop", entry, 12);
     assert_eq!(tabs.last_active("shop").map(TabEntry::key), Some(a));
     assert!(tabs.by_project["shop"].away.is_empty());
-}
-
-#[test]
-fn a_row_counts_the_tabs_out_of_sight() {
-    assert_eq!(out_of_sight(5, 100., 500., 0.), (0, 0));
-    assert_eq!(out_of_sight(5, 100., 220., 0.), (0, 3));
-    assert_eq!(out_of_sight(5, 100., 220., 260.), (3, 0));
-    assert_eq!(out_of_sight(5, 100., 220., 160.), (2, 1));
 }

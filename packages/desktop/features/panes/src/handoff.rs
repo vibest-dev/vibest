@@ -18,7 +18,7 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::dialog::confirm;
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::parts::pill;
+use vibest_ui::parts::{faded, pill};
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -225,6 +225,7 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
 fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &Kit) -> El {
     let button = Button::new(harness_label(id))
         .leading(tile(row_of(id), SIZE_ICON, None, k))
+        .skin_with(faded)
         .disabled(why.is_some())
         .on_press(pick)
         .build(k)

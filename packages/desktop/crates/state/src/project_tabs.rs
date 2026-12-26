@@ -152,15 +152,6 @@ impl Default for ProjectTabList {
     }
 }
 
-/// How many tabs of a row are out of sight before and after what shows of it. Tab after tab stands `step` further; the
-/// row is `room` wide and scrolled by `offset`. One that shows with its larger half counts as seen.
-pub fn out_of_sight(tabs: usize, step: f32, room: f32, offset: f32) -> (usize, usize) {
-    let middle = |at: usize| (at as f32 + 0.5) * step - offset;
-    let before = (0..tabs).filter(|at| middle(*at) < 0.).count();
-    let after = (0..tabs).filter(|at| middle(*at) > room).count();
-    (before, after)
-}
-
 /// A session as the tabs follow it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
