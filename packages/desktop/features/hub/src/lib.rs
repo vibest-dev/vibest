@@ -79,7 +79,13 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
         .px(PAGE_X)
         .pt(SPACING_0_5)
         .gap(PART_GAP)
-        .child(text(description).font(TEXT_SM).color(p.dim).wrap().w_full())
+        .child(
+            text(description)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        )
         .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
         .child(body);
     col()
@@ -139,7 +145,9 @@ fn sheet(p: &Palette) -> El {
 /// The first line of a sheet: the project of the item, and what else places it.
 fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
     let project = group.map_or("Unknown project", |group| &group.label);
-    let facts = text(format!("{project} · {facts}")).font(TEXT_XS).color(p.dim);
+    let facts = text(format!("{project} · {facts}"))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     row()
         .w_full()
         .gap(INLINE_GAP)
@@ -158,7 +166,7 @@ fn part(label: &str, body: El, p: &Palette) -> El {
         .key(label)
         .w_full()
         .gap(INLINE_GAP)
-        .child(text(label).font(TEXT_XS_MEDIUM).color(p.dim))
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(body)
 }
 

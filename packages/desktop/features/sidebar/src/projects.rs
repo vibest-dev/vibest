@@ -335,12 +335,12 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.dim))
+            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.muted_foreground))
             .child(text(place.machine).font(TEXT_XS).color(p.foreground))
             .child(
                 text(place.folder)
                     .font(TEXT_XS)
-                    .color(p.dim)
+                    .color(p.muted_foreground)
                     .truncate()
                     .shrink()
                     .min_w(0.0),
@@ -354,7 +354,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
-    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.dim).wrap();
+    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.muted_foreground).wrap();
     let body = col()
         .w_full()
         .padding(SPACING_2)

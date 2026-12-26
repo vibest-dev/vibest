@@ -19,7 +19,7 @@ use super::{PAD, SIDE};
 pub fn unread_row(line: String, k: &Kit) -> El {
     text(line)
         .font(TEXT_XS)
-        .color(k.ext::<Palette>().dim)
+        .color(k.ext::<Palette>().muted_foreground)
         .wrap()
         .mx(SIDE)
         .px(PAD)
@@ -61,7 +61,7 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .help(about)
-        .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.dim))
+        .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.muted_foreground))
         .child(
             col()
                 .grow(1.0)
@@ -74,7 +74,13 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
                         .truncate()
                         .w_full(),
                 )
-                .child(text(link.note).font(TEXT_XS).color(p.dim).truncate().w_full())
+                .child(
+                    text(link.note)
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .truncate()
+                        .w_full(),
+                )
                 .children(buttons),
         )
 }

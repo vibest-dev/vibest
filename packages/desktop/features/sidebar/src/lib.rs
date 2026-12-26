@@ -182,12 +182,14 @@ fn heading(note: &str, k: &Kit) -> El {
         .center_y()
         .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(
-            row()
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .justify_end()
-                .child(text(note).font(TEXT_XS).color(p.dim).truncate().shrink().min_w(0.0)),
+            row().grow(1.0).shrink().min_w(0.0).justify_end().child(
+                text(note)
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0),
+            ),
         )
         .child(add.build(k).key("add-project"))
 }

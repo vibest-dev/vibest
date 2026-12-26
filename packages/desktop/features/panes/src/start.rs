@@ -189,7 +189,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     };
     let (says, tone) = match draft.note.clone().or(failed) {
         Some(problem) => (Some(problem), p.destructive_foreground),
-        None => (status, p.dim),
+        None => (status, p.muted_foreground),
     };
     let says = says.map(|says| {
         let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
@@ -254,7 +254,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let here = members.find(|member| member.place.environment_id == at.environment_id);
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
-    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.dim).truncate();
+    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).truncate();
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)

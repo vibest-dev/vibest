@@ -140,7 +140,9 @@ impl Filled {
 pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: &Kit) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
-        None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(TEXT_XS).color(p.dim), None)),
+        None | Some(Form::Reading(_)) => {
+            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+        }
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
