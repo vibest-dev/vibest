@@ -16,7 +16,7 @@ import { onlineEvents } from "@vibest/core/fakes/runtime"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
@@ -40,8 +40,17 @@ const eventStream = (
 ) =>
   Effect.gen(function* () {
     const events = yield* Queue.unbounded<Item>()
+    const seen: Array<Item> = []
     yield* withHeaders(raw["server.event"]["event.subscribe"]({ query: { sessionId } }), headers).pipe(
-      Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
+      Effect.flatMap((stream) =>
+        stream.pipe(
+          Stream.runForEach((event) => {
+            seen.push(event)
+
+            return Queue.offer(events, event)
+          }),
+        ),
+      ),
       Effect.forkScoped,
     )
 
@@ -54,7 +63,12 @@ const eventStream = (
         }
       }).pipe(Effect.timeout("10 seconds"), Effect.orDie)
 
-    return { next }
+    const written = () =>
+      seen.flatMap(({ environmentId, type, data }) =>
+        type.startsWith("session.text.") ? [{ environmentId, type, data }] : [],
+      )
+
+    return { next, written }
   })
 
 const isConnected = (e: Item): e is Of<"server.connected"> => e.type === "server.connected"
@@ -788,6 +802,21 @@ describe("the event stream with remote environments", () => {
 
         yield* one.next(connectedFrom(b.id))
 
+        const write = (...texts: ReadonlyArray<string>) =>
+          withHeaders(
+            b.raw["server.hook"]["hook.live"]({
+              params: { harness: "pi" },
+              payload: { parts: texts.map((text) => ({ type: "text", text })) },
+            }),
+            sessionHeaders({ sessionId: bRemoteId }),
+          )
+
+        yield* write()
+        yield* write("All")
+        yield* one.next((e): e is Of<"session.text.delta"> => e.type === "session.text.delta")
+        yield* write("All tests")
+        yield* write()
+
         const touch = (stack: typeof a, sessionId: string) =>
           stack.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId })))
 
@@ -807,6 +836,15 @@ describe("the event stream with remote environments", () => {
         const remoteRow = yield* row(bRemoteId)
         const directRow = yield* row(bRemoteId, direct)
         const oneRow = yield* row(bRemoteId, one)
+
+        const text = { sessionId: bRemoteId, ordinal: 0 }
+        assert.deepStrictEqual(one.written(), [
+          { environmentId: b.id, type: "session.text.started", data: text },
+          { environmentId: b.id, type: "session.text.delta", data: { ...text, delta: "All" } },
+          { environmentId: b.id, type: "session.text.delta", data: { ...text, delta: " tests" } },
+          { environmentId: b.id, type: "session.text.ended", data: text },
+        ])
+        assert.isEmpty([...events.written(), ...direct.written()])
 
         for (const event of [localRow, secondaryRow]) {
           assert.strictEqual(event.environmentId, a.id)

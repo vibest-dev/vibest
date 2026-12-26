@@ -1,6 +1,15 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, hookReport, HttpConnector, withVibest } from "@vibest/client/client"
+import {
+  Claim,
+  claimHeaders,
+  connect,
+  hookCall,
+  hookReport,
+  HttpConnector,
+  withHeaders,
+  withVibest,
+} from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { messageOf } from "@vibest/schema/error"
@@ -370,10 +379,11 @@ const integration = (ctx: Context, sessionId: string) =>
             Effect.gen(function* () {
               const headers = yield* claimHeaders(yield* claim)
 
-              return yield* Effect.flatten(
-                hookCall(layout.socket, headers, (client) =>
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
                   client["server.hook"]["hook.live"]({ params: { harness: HARNESS }, payload: written }),
                 ),
+                headers,
               )
             }),
           ),

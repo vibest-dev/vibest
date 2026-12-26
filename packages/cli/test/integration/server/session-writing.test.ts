@@ -7,12 +7,12 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
 import type { Session } from "@vibest/schema/session"
-import { Effect, Stream } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 
 const WRITTEN = /^session\.(text|reasoning)\./
 
 test(
-  "the user who follows a session gets the text its agent writes; who follows another, follows all or is an agent does not",
+  "the user who follows a session gets the text its agent writes; who follows another, follows all, wants only its state or is an agent does not, and the harness waits until one does",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id } = yield* runWorking(repo)
@@ -28,10 +28,14 @@ test(
         sessionHeaders({ sessionId }),
       )
 
-    const following = (as: Effect.Success<ReturnType<typeof asCli>>, sessionId?: Session.Id) =>
+    const following = (
+      as: Effect.Success<ReturnType<typeof asCli>>,
+      sessionId?: Session.Id,
+      types?: ReadonlyArray<"session.updated">,
+    ) =>
       Effect.gen(function* () {
         const seen: Array<EventStream.Item> = []
-        const stream = yield* as["server.event"]["event.subscribe"]({ query: { sessionId } })
+        const stream = yield* as["server.event"]["event.subscribe"]({ query: { sessionId, types } })
         yield* stream.pipe(
           Stream.runForEach((event) => Effect.sync(() => seen.push(event))),
           Effect.forkScoped,
@@ -49,9 +53,14 @@ test(
     assert.deepStrictEqual(yield* write(id, "I am"), { watched: false })
     const everything = yield* following(user)
     const agent = yield* following(yield* asSession(api, other.id), id)
+    const state = yield* following(user, id, ["session.updated"])
+    const waits = yield* Effect.forkScoped(write(id))
     assert.deepStrictEqual(yield* write(id, "I am d"), { watched: false })
+    assert.isUndefined(waits.pollUnsafe())
 
     const followed = yield* following(user, id)
+    assert.deepStrictEqual(yield* Fiber.join(waits), { watched: true })
+    assert.deepStrictEqual(yield* write(id, "I am d"), { watched: true })
     yield* until(followed.written, (events) => events.length === 2)
     assert.deepStrictEqual(yield* write(other.id, "Something else"), { watched: false })
     assert.deepStrictEqual(yield* write(id, "I am done"), { watched: true })
@@ -70,5 +79,6 @@ test(
     )
     assert.deepStrictEqual(yield* everything.written, [])
     assert.deepStrictEqual(yield* agent.written, [])
+    assert.deepStrictEqual(yield* state.written, [])
   }),
 )

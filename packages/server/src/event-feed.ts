@@ -20,7 +20,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { Form } from "@vibest/schema/form"
 import { Permission } from "@vibest/schema/permission"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import type { Session } from "@vibest/schema/session"
+import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
 
@@ -70,6 +70,14 @@ const PERSONS: ReadonlySet<string> = new Set([
   Form.Event.Created.type,
   Form.Event.Replied.type,
 ])
+
+const WRITING = [
+  Session.Event.TextStarted.type,
+  Session.Event.TextDelta.type,
+  Session.Event.TextEnded.type,
+  Session.Event.ReasoningStarted.type,
+  Session.Event.ReasoningEnded.type,
+]
 
 const selected = (subscriber: Subscriber, type: string) => subscriber.types === undefined || subscriber.types.has(type)
 
@@ -252,7 +260,11 @@ export const layer = Layer.effect(
           subscribers.add(subscriber)
         })
 
-        if (input.sessionId !== undefined && input.project === undefined)
+        if (
+          input.sessionId !== undefined &&
+          input.project === undefined &&
+          WRITING.some((type) => selected(subscriber, type))
+        )
           yield* writing.watch(input.sessionId).pipe(
             Stream.filter(({ type }) => selected(subscriber, type)),
             Stream.mapEffect(item),

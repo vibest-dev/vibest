@@ -4,7 +4,7 @@ import { Transcript } from "@vibest/core/session/transcript"
 import { SessionWriting } from "@vibest/core/session/writing"
 import { InvalidCursor } from "@vibest/schema/page"
 import { Session } from "@vibest/schema/session"
-import { Effect, Layer, PubSub, Stream } from "effect"
+import { Effect, Fiber, Layer, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -133,6 +133,22 @@ describe("the text a session's agent writes", () => {
       recorded.push("All tests pass.")
       yield* TestClock.adjust("200 millis")
       assert.isDefined(cleared.pollUnsafe())
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("is not kept while nobody follows; a wait for a client ends when one comes", () =>
+    Effect.gen(function* () {
+      const { writing, follow, write } = yield* writer()
+      assert.deepStrictEqual(yield* writing.write(S, { parts: [says("Al")] }), { watched: false })
+      const waits = yield* Effect.forkScoped(writing.write(S, { parts: [] }))
+      yield* TestClock.adjust("1 minute")
+      assert.isUndefined(waits.pollUnsafe())
+
+      const seen = yield* follow
+      assert.deepStrictEqual(yield* Fiber.join(waits), { watched: true })
+      assert.deepStrictEqual(seen, [])
+      yield* write(says("All"))
+      assert.deepStrictEqual(seen, ["text 0 started", "text 0 All"])
     }).pipe(Effect.scoped),
   )
 
