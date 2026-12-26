@@ -409,9 +409,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         along.justify_center().child(part)
     };
     let page = app[&CHATS].pages.get(pane).filter(|page| !page.rows.is_empty());
-    let body = match (page, app[&STORE].chat(pane)) {
-        (_, Some(Chat { unread: Some(why), .. })) => empty_state("This conversation cannot be shown", why, &p).pb(room),
-        (Some(page), _) => {
+    let body = match (app[&STORE].chat_unread(pane), page) {
+        (Some(why), _) => empty_state("This conversation cannot be shown", &why, &p).pb(room),
+        (None, Some(page)) => {
             let to_end = page
                 .is_away
                 .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
@@ -419,8 +419,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
             let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
-        (None, None) => opening(column, &p),
-        (None, Some(_)) => empty(app, pane, &k, &p).pb(room),
+        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
+        (None, None) => empty(app, pane, &k, &p).pb(room),
     };
     let page = el()
         .size(width, height)

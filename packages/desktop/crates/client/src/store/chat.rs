@@ -17,7 +17,7 @@ use vibest_state::agents::agent_status;
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::composer::Letter;
 use vibest_state::live::Live;
-use vibest_state::model::AgentStatus;
+use vibest_state::model::{AgentStatus, HERE_WITHIN, environment_down, environment_place};
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::News;
 
@@ -40,6 +40,8 @@ pub(super) struct Reading {
     /// None until the first page came, or did not.
     pub(super) chat: Option<Chat>,
     pub(super) running: Running,
+    /// Its vibestd does not know the calls of a chat.
+    pub(super) is_old: bool,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, Arc<SessionTranscriptPart>>,
     /// The pictures that were read, by the `ref` of their part.
@@ -92,6 +94,24 @@ impl Store {
     /// The conversation of the session in a pane; None until its first page was read.
     pub fn chat(&self, pane: &str) -> Option<&Chat> {
         self.reading(pane)?.chat.as_ref()
+    }
+
+    /// Why the conversation of the session in a pane has nothing to show; None when it has something, and in a session
+    /// where nothing was said yet.
+    pub fn chat_unread(&self, pane: &str) -> Option<String> {
+        let reading = self.reading(pane)?;
+        let (state, on) = (&self.snapshot.state, environment_of(pane)?);
+        let Some(chat) = &reading.chat else {
+            return environment_down(state, on);
+        };
+        if reading.is_old && chat.messages.is_empty() {
+            let machine = environment_place(state, on).label;
+            let machine = machine.as_deref().unwrap_or(HERE_WITHIN);
+            return Some(format!(
+                "The Vibest on {machine} is too old for the chat. The terminal still works."
+            ));
+        }
+        chat.unread.clone()
     }
 
     /// A whole step that was read, by its `ref`.
@@ -459,6 +479,7 @@ impl Reading {
                 parts.map(|(part, _)| part.clone()).collect()
             }
             Err(error) if *query == TranscriptQuery::First => {
+                self.is_old |= error.is_unknown_call();
                 self.chat.get_or_insert_default().unread = Some(error.message());
                 vec![]
             }
