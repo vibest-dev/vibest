@@ -20,8 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Macs join when the commit says "on the Macs", after the walk played through on Linux.
-        include: ${{ fromJSON(contains(github.event.head_commit.message, 'on the Macs') && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"}]' || '[{"target":"linux-x64","runner":"ubuntu-latest"}]') }}
+        # Apple silicon is walked with cloud.sh on a cloud Mac: GitHub had none free on 26 December 2026.
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: darwin-x64, runner: macos-26-intel }
     steps:
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -71,19 +73,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
-          - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
-          - { act: ssh }
-          - { act: chat }
-          - { act: behaviour }
-          - { act: clean, name: clean-claude, FIRST: claude }
+          # The other acts played through on this commit of main in run 51917685834.
+          - { act: chat, SIZES: "1100" }
           - { act: clean, name: clean-grok, FIRST: grok }
-          - { act: rollback }
+          - { act: clean, name: clean-grok-0.0.7, FIRST: grok, VERSION: "0.0.7" }
     env:
-      MAIN: ${{ matrix.MAIN }}
-      HELPERS: ${{ matrix.HELPERS || 'pi opencode' }}
-      HOLD: ${{ matrix.HOLD }}
-      FIRST: ${{ matrix.FIRST || 'claude' }}
+      VERSION: ${{ matrix.VERSION }}
+      FIRST: ${{ matrix.FIRST }}
+      SIZES: ${{ matrix.SIZES }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -101,13 +98,13 @@ jobs:
           if-no-files-found: ignore
   mac:
     needs: pack
-    if: contains(github.event.head_commit.message, 'on the Macs')
     name: ${{ matrix.mac.target }} · ${{ matrix.act.name || matrix.act.act }}
     runs-on: ${{ matrix.mac.runner }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      # One here and one in the cloud: at most two Macs at a time.
+      max-parallel: 1
       matrix:
         act:
           - { act: chat, SIZES: "1100" }
@@ -119,8 +116,6 @@ jobs:
           - { act: clean, name: clean-grok, FIRST: grok }
           - { act: rollback }
         mac:
-          # The small Apple silicon runner has 7 GB, so 0.0.7 is stopped earlier there.
-          - { target: darwin-arm64, runner: macos-26, LIMIT: "4" }
           - { target: darwin-x64, runner: macos-26-intel, LIMIT: "6" }
     env:
       MAIN: ${{ matrix.act.MAIN }}

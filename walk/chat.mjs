@@ -9,7 +9,7 @@ import { check, cmd, end, firstStart, heard, HOME, install, json, mainOf, MAC, o
 
 const shop = HOME + "/shop"
 const LIMIT = Number(process.env.LIMIT ?? 6) * 1024
-const SIZES = (process.env.SIZES ?? "1100 2200").split(" ").map(Number)
+const SIZES = (process.env.SIZES || "1100 2200").split(" ").map(Number)
 const NEWEST = "Your garden is full of colours."
 const table = []
 
@@ -119,6 +119,7 @@ await one.wait("Claude Code answers", /Rows of flowers in many colours/)
 await settled(id, shop)
 say("pictures sent to the model:", heard().at(-1)?.pictures)
 one.shot("claude-talk")
+await sleep(5000) // the last answer reaches the file a moment later
 const folder = HOME + "/.claude/projects/" + shop.replace(/[^a-zA-Z0-9]/g, "-")
 const file = folder + "/" + fs.readdirSync(folder).filter((n) => n.endsWith(".jsonl")).sort((a, b) => fs.statSync(folder + "/" + b).mtimeMs - fs.statSync(folder + "/" + a).mtimeMs)[0]
 fs.copyFileSync(file, "/tmp/real.jsonl")
@@ -138,7 +139,8 @@ if (OLD) {
   fs.copyFileSync(file, "/tmp/real.jsonl")
 }
 title("a chat with a photo in it, on 0.0.8")
-await look("0.0.8", 0)
+const small = (await look("0.0.8", 0)).row["first messages"]
+check("a chat with a photo in it opens on 0.0.8", !/NOT/.test(small), small)
 for (const size of SIZES.toReversed()) {
   make(size)
   const { row, stopped } = await look("0.0.8", size)

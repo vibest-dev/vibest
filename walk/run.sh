@@ -1,8 +1,9 @@
 #!/bin/bash
-# bash walk/run.sh <act>: one act of the walk from Vibest 0.0.7 to the packed 0.0.8, on a GitHub runner that is thrown away.
+# bash walk/run.sh <act>: one act of the walk from Vibest 0.0.7 to the packed 0.0.8, on a machine that is thrown away: a
+# GitHub runner, or a cloud Mac through cloud.sh.
 # Real programs, a scripted model, no sign-in, no key. Results in walk-out/<act>/.
 set -uo pipefail
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on a GitHub runner"; exit 1; }
+[ "${GITHUB_ACTIONS:-}" = true ] || [ "${WALK_THROWAWAY:-}" = yes ] || { echo "only on a machine that is thrown away"; exit 1; }
 ACT=$1 KIT=$PWD/walk PACK=$PWD/pack
 export WALK_OUT=$PWD/walk-out/$ACT MODEL_LOG=$PWD/walk-out/$ACT/model.jsonl
 mkdir -p "$WALK_OUT"; : > "$MODEL_LOG"
@@ -18,7 +19,14 @@ if [ "$(uname -s)" = Darwin ]; then export WALK_HOME=/Users/sam; else export WAL
 export WALK_RUN=/tmp/run-sam
 sudo mkdir -p "$WALK_HOME" && sudo chown "$USER" "$WALK_HOME" && mkdir -p -m 700 "$WALK_RUN"
 H=$WALK_HOME
-if [ "$(uname -s)" = Darwin ]; then brew install -q tmux aha > /dev/null 2>&1; else sudo apt-get install -y -qq tmux aha lsof fonts-dejavu-core > /dev/null 2>&1; fi
+if [ "$(uname -s)" = Darwin ]; then
+  # Homebrew builds both from source on an Intel Mac, which takes 34 minutes: tmux has builds of its own, aha is one file of C.
+  B=/tmp/walk-tools; mkdir -p "$B"
+  case "$(uname -m)" in arm64) M=arm64 SUM=548ea629c0439c44d8fdae413af509aa26e1ede9fc579fd9bdd731ef7d918aa9 ;; *) M=x86_64 SUM=d672f75b75151c27554ba0bd2ed18077db3d4117546381ec38ae5e669b2a2aba ;; esac
+  ( cd "$B" && curl -fsSL --retry 3 -o tmux.tar.gz "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-$M.tar.gz" && echo "$SUM  tmux.tar.gz" | shasum -a 256 -c - && tar -xzf tmux.tar.gz
+    curl -fsSL --retry 3 -o aha.c https://raw.githubusercontent.com/theZiz/aha/0.5.1/aha.c && cc -O1 -w -o aha aha.c )
+  export PATH="$B:$PATH"
+else sudo apt-get install -y -qq tmux aha lsof fonts-dejavu-core > /dev/null 2>&1; fi
 export TMUX_BIN=$(command -v tmux)
 NODE=$(dirname "$(node -p 'require("fs").realpathSync(process.execPath)')")
 

@@ -4,10 +4,11 @@ import { brief, check, cmd, end, firstStart, HOME, install, mainOf, READY, say, 
 
 const shop = HOME + "/shop"
 const FIRST = process.env.FIRST ?? "claude"
-title("act 6: install 0.0.8")
+const VERSION = process.env.VERSION || "0.0.8" // 0.0.7 to compare, only as far as the closed terminal
+title("act 6: install " + VERSION)
 check("nothing of vibest is here", !fs.existsSync(HOME + "/.vibest") && !fs.existsSync(HOME + "/.local/bin/vibest") && !fs.existsSync(HOME + "/.local/bin/hc"))
-install("0.0.8")
-check("it is 0.0.8", cmd("vibest --version").out.trim() === "vibest v0.0.8")
+install(VERSION)
+check("it is " + VERSION, cmd("vibest --version").out.trim() === "vibest v" + VERSION)
 title("act 6: vibest, for the first time")
 const one = terminal("first", shop)
 await firstStart(one, FIRST)
@@ -20,14 +21,31 @@ title("the terminal is closed; vibest --continue in a new one goes back to the a
 one.close()
 await sleep(3000)
 const back = terminal("back", shop)
-await back.type("vibest --continue")
-await back.through([[/Move it to this terminal/, "Enter"], [/No, exit\s+Yes, I trust this folder/, "Down", "Enter"]], READY[FIRST], 45000)
-await sleep(2500)
-back.shot("continued")
-await back.type("Say hello from the garden.")
-await back.wait("the agent answers in the new terminal", /Hello from the garden/, 20000)
-back.shot("continued-answers")
+const goBack = async () => {
+  await back.type("vibest --continue")
+  const here = await back.through([[/Move it to this terminal/, "Enter"], [/No, exit\s+Yes, I trust this folder/, "Down", "Enter"]], READY[FIRST], 45000)
+  await sleep(2500)
+  back.shot("continued")
+  return here
+}
+let here = await goBack()
+if (!here) {
+  title("it is refused; the person stops the agent and tries again")
+  cmd("vibest stop " + mainOf(shop).sessionId, { cwd: shop })
+  await back.type("clear")
+  await sleep(1000)
+  here = await goBack()
+}
+if (here) {
+  await back.type("What did we talk about?")
+  await sleep(6000)
+  back.shot("continued-knows")
+  await back.type("Say hello from the garden.")
+  await back.wait("the agent answers in the new terminal", /Hello from the garden/, 20000)
+  back.shot("continued-answers")
+}
 sessions(shop, "--stopped").forEach((s) => say(brief(s)))
+if (VERSION === "0.0.7") { end(); process.exit() }
 title("act 6: the second start, in another terminal")
 const two = terminal("second", shop)
 await two.type("vibest")
