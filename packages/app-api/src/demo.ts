@@ -22,14 +22,14 @@ import {
   demoAskUi,
   demoAutomations,
   demoHarnesses,
-  demoId,
   demoIssues,
   demoOn,
   demoProjects,
+  SHOP,
 } from "./demo-data.ts"
 import { chatOf, storyOf, tellStories } from "./demo-stories.ts"
-import { type Part, type Story, storyteller } from "./demo-story.ts"
-import { demoSession, demoWork } from "./demo-work.ts"
+import { demoId, demoSession, type Part, type Story, storyteller } from "./demo-story.ts"
+import { demoWork } from "./demo-work.ts"
 import type { FleetLink, LastSeen } from "./fleet.ts"
 import { CONNECTING } from "./live.ts"
 
@@ -83,10 +83,7 @@ export const makeDemo = () => {
   const full = new Map<string, Part>()
   const tell = storyteller(full)
 
-  const stories: Story[] = [
-    ...demoWork(tell, now),
-    ...tellStories(tell, { environmentId: DEMO_MACHINE, projectId: DEMO.shop, now }),
-  ]
+  const stories: Story[] = [...demoWork(tell, now), ...tellStories(tell, SHOP, now)]
 
   const statuses = new Map<string, AgentStatus>(stories.map(({ info, status }) => [info.sessionId, status]))
   const infoOf = (sessionId: string) => stories.find(({ info }) => info.sessionId === sessionId)?.info

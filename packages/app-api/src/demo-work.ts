@@ -1,38 +1,8 @@
-import { DEMO, INFRA, NOTES, type Place, VIBEST, VIBEST_ON_SERVER, WEBSITE } from "./demo-data.ts"
+import { DEMO, INFRA, NOTES, VIBEST, VIBEST_ON_SERVER, WEBSITE } from "./demo-data.ts"
 import { storyOf } from "./demo-stories.ts"
-import { type SessionInfo, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
-
-const MINUTE = 60_000
+import { demoSession, MINUTE, type SessionInfo, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
 
 const HOUR = 60 * MINUTE
-
-export const demoSession = (
-  sessionId: string,
-  place: Place,
-  title: string,
-  more: Partial<SessionInfo> = {},
-): SessionInfo => ({
-  environmentId: place.environmentId,
-  sessionId,
-  projectId: place.projectId,
-  parentSessionId: null,
-  title,
-  agent: "general",
-  harness: "claude",
-  provider: null,
-  model: null,
-  runtime: "herdr",
-  directory: place.directory,
-  terminal: null,
-  to: [],
-  task: null,
-  execution: null,
-  state: "running",
-  needs: null,
-  createdAt: Date.now() - 90 * MINUTE,
-  activeAt: Date.now(),
-  ...more,
-})
 
 const ended = (outcome: "completed" | "failed", summary: string, endedAt: number): Partial<SessionInfo> => ({
   activeAt: endedAt,
