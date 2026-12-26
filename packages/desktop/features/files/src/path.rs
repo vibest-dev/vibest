@@ -11,12 +11,12 @@ use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, menu_note};
-use vibest_ui::style::{INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BUTTON_XS_HEIGHT, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId, open_file, with_page};
-
-const WIDTH: f32 = 300.0;
 
 fn menu_key(id: PageId, at: usize) -> String {
     id.key(&format!("file-path-{at}"))
@@ -45,10 +45,10 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
         .label(crumb.label.as_str())
         .focusable(true)
         .help(crumb.path.as_str())
-        .h(ROW_HEIGHT)
+        .h(BUTTON_XS_HEIGHT)
         .px(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(BUTTON_XS_ROUNDED)
         .hover_fill(p.accent)
         .child(
             text(crumb.label.as_str())
@@ -106,7 +106,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let p = k.ext::<Palette>();
     let mut menu = Menu::new(menu_key(id, at))
         .label("Files of this folder")
-        .max_width(WIDTH)
+        .max_width(SIZE_POPOVER)
         .open(true)
         .on_close(move |app: &mut App| with_page(app, id, |page, _| page.close_list()));
     if let Some(up) = page.up() {

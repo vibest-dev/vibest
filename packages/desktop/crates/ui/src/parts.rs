@@ -21,9 +21,10 @@ use crate::icons;
 use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
-    OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR,
-    SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y,
+    EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, ROW_HEIGHT,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -245,6 +246,11 @@ pub fn card(p: &Palette) -> El {
     raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
 }
 
+/// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.
+pub fn ringed(row: El, p: &Palette) -> El {
+    row.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
+}
+
 /// What a button or a tag on a hovered surface turns to under the pointer.
 pub fn hover_fill(p: &Palette) -> Color {
     p.selected
@@ -256,14 +262,16 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
     icon(glyph, size).color(tone)
 }
 
-/// The state of a thing: its icon and name on a ground of its colour.
-pub fn badge(mark: El, label: &str, tone: Color, k: &Kit) -> El {
-    Badge::new(label)
-        .leading(mark)
-        .a11y_children(false)
+/// A word on a ground of its colour.
+fn tinted(word: &str, tone: Color, k: &Kit) -> Badge {
+    Badge::new(word)
         .colors(tone.alpha(tint(k.dark)), tone, None)
         .font(BADGE_TYPOGRAPHY)
-        .build(k)
+}
+
+/// The state of a thing: its icon and name on a ground of its colour.
+pub fn badge(mark: El, label: &str, tone: Color, k: &Kit) -> El {
+    tinted(label, tone, k).leading(mark).a11y_children(false).build(k)
 }
 
 /// The state of an issue.
@@ -319,31 +327,33 @@ pub fn file_glyph(path: &str, p: &Palette) -> El {
     })
 }
 
-const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
-const BADGE_LEAST: f32 = 26.0;
-const BADGE_INSET: f32 = 3.0;
+/// How wide the badges of files are at least, so that the names after them begin in one line.
+const FILE_BADGE: f32 = FILE_MARK + 2.0 * BADGE_PADDING;
 
-/// A file's kind as a small label on its colour; a `compact` one fits a row.
-pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
-    let visual = file_visual(path);
-    let tone = themed(visual.color, p);
-    let (width, height) = if compact { (BADGE_LEAST, 18.0) } else { (28.0, 20.0) };
-    let badge = row().h(height).min_w(width).center();
-    let Some(letters) = letters(&visual) else {
-        return badge.child(icon(&icons::FILE, SIZE_ICON_SM).color(tone));
+/// A file's kind as a badge. A file of no known kind has its sign alone, with the same room.
+pub fn file_badge(path: &str, k: &Kit) -> El {
+    let badge = match kind(path, k) {
+        Some(badge) => badge.build(k),
+        None => {
+            let tone = themed(file_visual(path).color, &k.ext::<Palette>());
+            let sign = icon(&icons::FILE, SIZE_ICON_SM).color(tone);
+            row().h(BADGE_HEIGHT).center().child(sign)
+        }
     };
-    let letters = text(letters).font(FILE_KIND).color(tone);
-    badge
-        .px(BADGE_INSET)
-        .radius(RADIUS_XS)
-        .fill(tone.alpha(0.12))
-        .child(letters)
+    badge.min_w(FILE_BADGE)
 }
 
-/// How wide the compact one is.
-pub fn file_badge_width(path: &str) -> f32 {
-    let letters = letters(&file_visual(path)).map_or(0.0, |letters| written(letters, FILE_KIND));
-    (letters + 2.0 * BADGE_INSET).max(BADGE_LEAST)
+/// How wide that is.
+pub fn file_badge_width(path: &str, k: &Kit) -> f32 {
+    kind(path, k)
+        .map_or(0.0, |badge| badge.measure_width(k))
+        .max(FILE_BADGE)
+}
+
+fn kind(path: &str, k: &Kit) -> Option<Badge> {
+    let visual = file_visual(path);
+    let tone = themed(visual.color, &k.ext::<Palette>());
+    letters(&visual).map(|letters| tinted(letters, tone, k))
 }
 
 fn letters(visual: &FileVisual) -> Option<&'static str> {

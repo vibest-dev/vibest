@@ -32,7 +32,7 @@ pub async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("it never came");
 }
 
-/// The store over a played vibestd and what runs programs, once its projects are there, and what wakes it.
+/// The store over a played vibestd and what runs programs, once its projects and sessions are there, and what wakes it.
 pub async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
@@ -46,7 +46,8 @@ pub async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Not
         if store.has_news() {
             store.poll();
         }
-        !store.groups().is_empty()
+        // The projects can come before the sessions; the word on the connection goes when both are there.
+        !store.groups().is_empty() && store.snapshot().state.note.is_empty()
     })
     .await;
     (store, woken)

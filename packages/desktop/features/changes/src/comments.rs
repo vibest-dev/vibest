@@ -20,7 +20,9 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, icon_button, pill};
-use vibest_ui::style::{EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::diff::Shown;
@@ -32,7 +34,6 @@ const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const AGENTS: &str = "comments-agents";
 const MAX_AGENT: f32 = 240.0;
-const AGENTS_WIDTH: f32 = 320.0;
 
 #[derive(Default)]
 pub struct Comments {
@@ -210,7 +211,7 @@ fn editor(app: &App, comment: &Comment, k: &Kit) -> El {
         .key(EDITOR)
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(text(about).font(TEXT_XS).color(p.dim).truncate())
+        .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate())
         .children(old_lines(app, comment, &p))
         .child(words.key(WORDS).w_full())
         .child(
@@ -234,12 +235,15 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
         true => format!("{}, {lines}", comment.file.path),
         false => lines,
     };
-    let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.dim).key(name("sent")));
+    let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.muted_foreground).key(name("sent")));
     let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
         .on_press(move |app: &mut App, tx: &mut Tx| edit(app, number, tx));
     let removes = icon_button(&icons::X, "Remove", false)
         .on_press(move |app: &mut App| with_page(app, |page, _| page.remove_comment(number)));
-    let about = text(lines.as_str()).font(TEXT_XS).color(p.dim).key(name("lines"));
+    let about = text(lines.as_str())
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .key(name("lines"));
     let head = row()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
@@ -324,7 +328,7 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
         .gap(INLINE_GAP_TIGHT)
         .px(EDGE)
         .py(INLINE_GAP_TIGHT)
-        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
         .children(writing.map(|comment| editor(app, comment, k)))
         .children(list)
         .children(foot);
@@ -386,7 +390,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let chosen = changes.page.agent(store).map(Session::key);
     let open = store.session().map(Session::key);
-    let mut menu = Menu::new(AGENTS).min_width(AGENTS_WIDTH).max_width(AGENTS_WIDTH);
+    let mut menu = Menu::new(AGENTS).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
     for session in &group.sessions {
         let key = session.key();
         // What tells it from the others of its name.

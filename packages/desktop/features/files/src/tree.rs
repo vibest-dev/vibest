@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, row, text};
-use rune_kit::{Kit, TextInput, Tree, TreeItem, TreeModel, TreeSelectCause, TreeStyle};
+use rune_kit::{Kit, SegmentedControl, TextInput, Tree, TreeItem, TreeModel, TreeSelectCause, TreeStyle};
 use vibest_client::files_page::{FilesPage, no_folder};
 use vibest_client::folder::{Folder, PER_FOLDER};
 use vibest_client::store::STORE;
@@ -18,17 +18,16 @@ use vibest_state::panel_tabs::{FileMark, file_name};
 use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, icon_button, pill};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_HEIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{file_glyph, icon_button, ringed, segmented};
+use vibest_ui::style::{
+    BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
+    LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::menu::MenuOf;
 use crate::{PAGE, PageId, Pages, PanelTab, contents, note, with_page};
 
-const ROW: f32 = 29.0;
-const INDENT: f32 = 16.0;
-const INSET: f32 = 10.0;
-const HEADER: f32 = 36.0;
 /// How many files a search shows.
 const MATCHES: usize = 80;
 const TREE: &str = "files-tree";
@@ -280,23 +279,23 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
 }
 
 fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
-    let choices = [("Names", false), ("Contents", true)].map(|(name, contents)| {
-        pill(name, tree.contents == contents)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                app[&PAGE][id].tree.contents = contents;
-                searched(app, id);
-                tx.focus_when_shown_in(id.key("files"), FIELD, tx.by_keys());
-            })
-            .build(k)
-            .key(format!("files-search-{name}"))
-    });
+    let choices = SegmentedControl::new(&["Names", "Contents"], Some(usize::from(tree.contents)))
+        .key(id.key("files-search-in"))
+        .segment_key(0, "files-search-Names")
+        .segment_key(1, "files-search-Contents")
+        .label("Search in")
+        .fit()
+        .on_pick(move |app: &mut App, at, tx: &mut Tx| {
+            app[&PAGE][id].tree.contents = at == 1;
+            searched(app, id);
+            tx.focus_when_shown_in(id.key("files"), FIELD, tx.by_keys());
+        });
     row()
         .w_full()
         .px(CONTROL_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .h(HEADER)
-        .children(choices)
+        .h(SIZE_TOOLBAR)
+        .child(segmented(choices, k))
 }
 
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
@@ -318,8 +317,6 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
                     "Filter files…"
                 })
                 .label("Search files")
-                .text_style(TEXT_XS)
-                .height(TAB_HEIGHT)
                 .width(None)
                 .trailing(close.build(k).key("files-filter-clear"))
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].tree.query)
@@ -358,7 +355,7 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
     });
     row()
         .w_full()
-        .h(HEADER)
+        .h(SIZE_TOOLBAR)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
@@ -371,14 +368,14 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
     let mut style = TreeStyle::from_kit(k)
         .hover(p.accent)
         .gap(INLINE_GAP)
-        .radius(RADIUS_MD)
+        .radius(LIST_ROW_ROUNDED)
         .chevron_only_folders(true)
         .label(TEXT_SM, p.foreground, p.foreground);
-    style.row_height = ROW;
-    style.indent = INDENT;
-    style.padding = INSET;
+    style.row_height = LIST_ROW_HEIGHT;
+    style.indent = SPACING_4;
+    style.padding = LIST_ROW_PADDING;
     style.guides = false;
-    style.selected = p.accent;
+    style.selected = p.selected;
     let (row_p, mark_p) = (p.clone(), p.clone());
     let tree = Tree::new(
         move |app: &App| &app[&PAGE][id].tree.model,
@@ -392,7 +389,7 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         let p = &row_p;
         let item = TreeItem::new(entry.name.clone());
         let item = match !row.selected && is_muted_tree_entry(&entry.name) {
-            true => item.label_color(p.dim),
+            true => item.label_color(p.muted_foreground),
             false => item,
         };
         match entry.mark {
@@ -407,11 +404,16 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             Some(folder) => draggable(drawn, folder.root().file(row.id)),
             None => drawn,
         };
+        // The keyboard stays on the tree: the row it is on has the ring, not the tree.
+        let drawn = match row.cursor {
+            true => ringed(drawn, &mark_p),
+            false => drawn,
+        };
         match row.expanded {
             Some(_) => drawn,
             None => {
-                let left = INSET + row.depth as f32 * INDENT;
-                let glyph = file_glyph(&entry.name, &mark_p).h(ROW);
+                let left = LIST_ROW_PADDING + row.depth as f32 * SPACING_4;
+                let glyph = file_glyph(&entry.name, &mark_p).h(LIST_ROW_HEIGHT);
                 drawn.child(glyph.pin(Some(left), Some(0.0), None, None).a11y_hidden())
             }
         }
@@ -441,7 +443,7 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(INLINE_GAP_TIGHT)
+        .padding(EDGE)
         .child(tree.build(app, k).focus_on_press().grow(1.0).shrink().min_h(0.0))
 }
 
@@ -462,12 +464,11 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             .label(path.as_str())
             .role("option")
             .w_full()
-            .h(ROW)
-            .px(CONTROL_INSET_X)
+            .h(LIST_ROW_HEIGHT)
+            .px(LIST_ROW_PADDING)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS_MD)
-            .hover_fill(p.accent)
+            .radius(LIST_ROW_ROUNDED)
             .focus_selected(at == tree.chosen)
             .child(file_glyph(path, p))
             .child(
@@ -493,12 +494,12 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
                 app[&PAGE][id].open_menu(MenuOf::Row(clicked.clone(), at.x, at.y));
             });
         let row = match tree.open.as_ref() == Some(path) {
-            true => row.fill(p.accent),
-            false => row,
+            true => row.fill(p.selected),
+            false => row.hover_fill(p.accent),
         };
         let row = draggable(row, folder.root().file(path));
         match at == tree.chosen {
-            true => row.outline(1.0, -1.0, p.link),
+            true => row.outline(BORDER_FOCUS, -BORDER_FOCUS, p.ring),
             false => row,
         }
     });
@@ -515,7 +516,7 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(INLINE_GAP_TIGHT)
+        .padding(EDGE)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(none)

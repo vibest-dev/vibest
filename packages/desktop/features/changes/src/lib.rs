@@ -23,17 +23,16 @@ use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
-use vibest_state::model::ThemeColor;
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
-use vibest_ui::parts::{icon_button, pill, themed};
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::style::{
+    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
-const HEADER: f32 = 36.0;
-const NOTE_INSET_Y: f32 = 10.0;
 /// The buttons at the lower edge of the page.
 const FOOT: &str = "changes-foot";
 
@@ -138,7 +137,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
-        let note = text(note(app)).font(TEXT_SM).color(p.dim).wrap().w_full();
+        let note = text(note(app)).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         let start = branches::without_worktree(changes).map(|branch| {
             let branch = branch.to_string();
             let start = pill("Start an agent", false);
@@ -150,7 +149,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .grow(1.0)
             .items_start()
             .px(EDGE + INLINE_GAP)
-            .py(NOTE_INSET_Y)
+            .py(EDGE)
             .gap(INLINE_GAP)
             .child(note.key("changes-note"))
             .children(start);
@@ -200,10 +199,10 @@ fn header(app: &App, k: &Kit, p: &Palette) -> El {
     });
     row()
         .w_full()
-        .h(HEADER)
+        .h(SIZE_TOOLBAR)
         .px(EDGE)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .children(controls)
 }
 
@@ -224,7 +223,7 @@ fn note(app: &App) -> String {
 fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(TEXT_XS).color(themed(ThemeColor::Ansi3, p));
+    let words = text(words).font(TEXT_XS).color(p.muted_foreground);
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(words.wrap().w_full()))
 }

@@ -6,13 +6,12 @@ use vibest_client::pulls_page::PullPage;
 use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
 use vibest_state::finish::{Errand, PullNext, is_followed};
-use vibest_state::model::ThemeColor;
 use vibest_ui::dialog::confirm;
-use vibest_ui::parts::{ASKED, pill, themed};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{ASKED, pill};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, ROW, with_page};
+use crate::{PULLS, PageId, with_page};
 
 fn go_on(app: &mut App, id: PageId) {
     let page = &app[&PULLS][id].page;
@@ -72,7 +71,7 @@ pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Opt
     let refused = page.refused.as_ref().map(|why| {
         let words = text(format!("{failed}: {why}"))
             .font(TEXT_XS)
-            .color(themed(ThemeColor::Ansi1, p));
+            .color(p.destructive_foreground);
         words.wrap().w_full().key("pull-refused")
     });
     let url = page.detail.value.as_ref().map(|detail| detail.url.as_str());
@@ -85,7 +84,7 @@ pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Opt
         .child(
             row()
                 .w_full()
-                .min_h(ROW)
+                .min_h(LIST_ROW_HEIGHT)
                 .flex_wrap()
                 .center_y()
                 .gap(INLINE_GAP)

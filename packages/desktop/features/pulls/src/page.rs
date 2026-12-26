@@ -11,21 +11,22 @@ use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Sect
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::model::{ThemeColor, relative_time};
+use vibest_state::model::relative_time;
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
-use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_icon};
+use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
-use vibest_ui::parts::{badge, icon_button, pill, themed};
+use vibest_ui::parts::{badge, icon_button, pill};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, TEXT_LG_SEMIBOLD,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, markdown_look,
+    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD,
+    SIZE_ICON_SM, SIZE_TOOLBAR, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    markdown_look,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, ROW, next, with_page};
+use crate::{PULLS, PageId, next, with_page};
 
 pub fn scope(url: &str) -> String {
     format!("pull-{url}")
@@ -73,7 +74,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .center_y()
         .children(author.map(|author| copied("author", author, p.foreground, p)))
         .child(copied("head branch", &detail.head, p.muted_foreground, p))
-        .child(text("→").font(TEXT_SM).color(p.dim))
+        .child(text("→").font(TEXT_SM).color(p.muted_foreground))
         .child(copied("base branch", &detail.base, p.muted_foreground, p));
     shell
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
@@ -93,8 +94,7 @@ fn header(
     k: &Kit,
     p: &Palette,
 ) -> El {
-    let tone = themed(state.color(), p);
-    let badge = badge(pull_icon(state, p), state.label(), tone, k);
+    let badge = badge(pull_icon(state, p), state.label(), pull_color(state, p), k);
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
@@ -110,7 +110,7 @@ fn header(
     });
     row()
         .w_full()
-        .h(ROW + EDGE)
+        .h(SIZE_TOOLBAR)
         .gap(INLINE_GAP)
         .center_y()
         .child(badge.key("pull-state"))
@@ -189,19 +189,21 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
             .label(format!("{section:?}"))
             .focusable(true)
             .focus_selected(is_on)
-            .h(ROW)
+            .h(TAB_HEIGHT)
             .px(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
-            .radius(RADIUS_MD)
-            .hover_fill(p.accent)
+            .radius(TAB_ROUNDED)
             .child(name.color(if is_on { p.foreground } else { p.muted_foreground }))
             .children(counts.map(|(words, style, color)| text(words).font(style).color(color)))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 with_page(app, id, |page, store| page.show_section(store, section));
                 tx.scroll_into_view_in(id.key(SECTION_ROW), section_key(section));
             });
-        let tab = if is_on { tab.fill(p.accent) } else { tab };
+        let tab = match is_on {
+            true => tab.fill(p.selected),
+            false => tab.hover_fill(p.accent),
+        };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
             true => vibest_ui::hover::trigger(tab, id.key(&section_key(section)), 0.3, 0.3),
             false => tab,
@@ -308,7 +310,7 @@ fn line(words: &str, p: &Palette) -> El {
 
 /// Says how much of a list is shown.
 pub fn cut(words: &str, p: &Palette) -> El {
-    let words = text(words).font(TEXT_XS).color(p.dim).wrap().w_full();
+    let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
@@ -316,8 +318,8 @@ fn listed(key: String) -> El {
     row()
         .key(key)
         .w_full()
-        .h(ROW)
-        .px(CONTROL_INSET_X)
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
 }
@@ -343,20 +345,20 @@ fn commit(commit: &PullCommit, p: &Palette) -> El {
     let small = |words: &str, tone| text(words).font(TEXT_XS).color(tone);
     let author = commit.author.as_deref();
     listed(format!("pull-commit-{}", commit.oid))
-        .child(small(&commit.oid, p.dim))
+        .child(small(&commit.oid, p.muted_foreground))
         .child(main_words(&commit.headline, p))
         .children(author.map(|author| small(author, p.muted_foreground)))
-        .child(small(&relative_time(Some(commit.at), now()), p.dim))
+        .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground))
 }
 
 fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
     let (glyph, tone) = match check.state {
-        CheckState::Pass => (&icons::CHECK, ThemeColor::Ansi2),
-        CheckState::Fail => (&icons::X, ThemeColor::Ansi1),
-        CheckState::Pending => (&icons::MINUS, ThemeColor::Ansi3),
+        CheckState::Pass => (&icons::CHECK, p.done),
+        CheckState::Fail => (&icons::X, p.destructive_foreground),
+        CheckState::Pending => (&icons::MINUS, p.blocked),
     };
     listed(format!("pull-check-{at}"))
-        .child(icon(glyph, SIZE_ICON_SM).color(themed(tone, p)))
+        .child(icon(glyph, SIZE_ICON_SM).color(tone))
         .child(main_words(&check.name, p))
 }
 
@@ -368,7 +370,11 @@ fn review(review: &PullReview, p: &Palette) -> El {
         .center_y()
         .child(text(author).font(TEXT_SM_MEDIUM).color(p.foreground))
         .child(text(review.state.as_str()).font(TEXT_SM).color(p.muted_foreground))
-        .child(text(relative_time(review.at, now())).font(TEXT_XS).color(p.dim));
+        .child(
+            text(relative_time(review.at, now()))
+                .font(TEXT_XS)
+                .color(p.muted_foreground),
+        );
     col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)

@@ -16,7 +16,7 @@ mod preview;
 mod tree;
 
 use rune::{Cx, El, Transition, Tx, col, icon, row, text};
-use rune_kit::{Kit, KitCx as _, Menu, MenuState};
+use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::preview::Content;
@@ -26,15 +26,14 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, pill};
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::{icon_button, segmented};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
 
-const TOOLBAR: f32 = 44.0;
 const MACHINE: f32 = 80.0;
 
 #[derive(Default)]
@@ -215,21 +214,22 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     let is_document = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
     let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
     // Markdown as formatted text or as it is written.
-    let modes = [("Preview", false), ("Source", true)].map(|(label, source)| {
-        pill(label, source == is_source)
-            .on_press(move |app: &mut App| {
-                app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = source)
-            })
-            .build(k)
-            .key(format!("files-md-{label}"))
-    });
+    let modes = SegmentedControl::new(&["Preview", "Source"], Some(usize::from(is_source)))
+        .key(id.key("files-md"))
+        .segment_key(0, "files-md-Preview")
+        .segment_key(1, "files-md-Source")
+        .label("View")
+        .fit()
+        .on_pick(|app: &mut App, at, _: &mut Tx| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
+        });
     row()
         .w_full()
-        .h(TOOLBAR)
-        .px(10.0)
+        .h(SIZE_TOOLBAR)
+        .px(EDGE)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
         .children(machine.map(|machine| {
             text(machine)
@@ -238,7 +238,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
                 .truncate()
                 .max_w(MACHINE)
         }))
-        .children(modes.into_iter().filter(|_| is_document))
+        .children(is_document.then(|| segmented(modes, k)))
         .children(actions)
         .child(search.key("files-search"))
         .children(toggle)
@@ -254,6 +254,6 @@ fn folder_name(folder: Option<&str>) -> &str {
 
 /// Says what there is instead of files.
 fn note(words: &str, p: &Palette) -> El {
-    let words = text(words).font(TEXT_XS).color(p.dim).wrap().w_full();
-    col().w_full().px(12.0).py(INLINE_GAP).child(words)
+    let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
+    col().w_full().padding(EDGE).child(words)
 }

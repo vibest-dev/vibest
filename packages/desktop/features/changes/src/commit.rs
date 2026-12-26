@@ -5,13 +5,14 @@
 //! of the changes commits, pushes and opens a pull request.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, TextArea};
+use rune_kit::{Kit, TextArea, TextAreaMetrics};
 use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
 use vibest_state::finish::ChangesNext;
-use vibest_state::model::ThemeColor;
-use vibest_ui::parts::{ASKED, pill, themed};
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_XS};
+use vibest_ui::parts::{ASKED, pill};
+use vibest_ui::style::{
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INPUT_HEIGHT, INPUT_PADDING, INPUT_TYPOGRAPHY, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::diff::LINES;
@@ -64,7 +65,7 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
         .gap(INLINE_GAP_TIGHT)
         .px(EDGE)
         .py(INLINE_GAP_TIGHT)
-        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
         .children(commit)
         .children(next);
     Some(bar)
@@ -81,18 +82,23 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
     };
     let problem = changes.page.refused().map(|why| {
         let words = format!("Commit failed: {}", why.trim());
-        let words = text(words).font(TEXT_XS).color(themed(ThemeColor::Ansi1, p));
+        let words = text(words).font(TEXT_XS).color(p.destructive_foreground);
         col()
             .w_full()
             .max_h(MAX_PROBLEM)
             .scroll(ScrollSpec { stick_bottom: false })
             .child(words.wrap().w_full().key("commit-problem"))
     });
+    // As high as every other field while the message has one line.
+    let mut one_line = k.clone();
+    one_line.metrics.text_area = Some(TextAreaMetrics {
+        style: INPUT_TYPOGRAPHY,
+        padding: (INPUT_HEIGHT - INPUT_TYPOGRAPHY.line_height) / 2.0,
+    });
     let message = TextArea::new(&changes.message)
         .label("Commit message")
         .placeholder("Commit message")
         .auto_grow(1, MAX_ROWS)
-        .plain()
         .width(None)
         .on_edit(|app: &mut App| &mut app[&CHANGES].message)
         .on_submit(|app: &mut App, _: &mut Tx| commit(app))
@@ -103,16 +109,12 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
             }
             leaves
         })
-        .build(k);
-    let field = col()
+        .build(&one_line)
+        .key("commit-message")
+        .px(INPUT_PADDING)
         .grow(1.0)
         .shrink()
-        .min_w(0.0)
-        .radius(RADIUS_MD)
-        .border(1.0, p.border)
-        .px(CONTROL_INSET_X)
-        .py(INLINE_GAP_TIGHT)
-        .child(message.key("commit-message"));
+        .min_w(0.0);
     let button = pill(label, false)
         .disabled(runs || changes.message.text.trim().is_empty())
         .on_press(commit)
@@ -122,7 +124,7 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(field)
+        .child(message)
         .child(button.key("commit"));
     let shown = col().key("commit-box").w_full().gap(INLINE_GAP_TIGHT);
     Some(shown.children(problem).child(line))

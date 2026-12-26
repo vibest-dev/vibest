@@ -391,7 +391,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group("Issues", &k, issues.map(|status| issue_badge(status, &k)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
-        group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
+        group("Changed files", &k, files.map(|path| file_badge(path, &k)).into()),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
     ])

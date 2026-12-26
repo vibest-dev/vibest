@@ -24,8 +24,6 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
-/// How high a heading of the list and a row of a page's part are.
-const ROW: f32 = 28.0;
 const NO_GITHUB: &str =
     "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.";
 

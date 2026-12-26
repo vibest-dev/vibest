@@ -116,6 +116,8 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
             .padding(TOOLTIP_PADDING, SPACING_1)
             .font(TOOLTIP_TYPOGRAPHY);
         cx.help_look(tip.help_look());
+        // Rows and tabs are not controls of the kit, whose ring is in its metrics.
+        cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
         page(cx)
     })
 }
@@ -337,8 +339,6 @@ fn colors(k: &mut Kit, p: &Palette) {
     };
     (c.danger, c.warning) = (state(p.destructive_foreground), state(p.blocked));
     (c.success, c.info) = (state(p.done), state(p.working));
-    // As red as the counts of removed lines.
-    k.roles.removed = Some(p.ansi[1]);
 }
 
 /// How much of a state's colour the ground of its words takes.
