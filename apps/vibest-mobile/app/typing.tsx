@@ -47,8 +47,13 @@ function Own({ kind, value, onChange }: Props) {
   return <TextInput {...useShape(kind)} {...useOwnText(value, onChange)} />
 }
 
-export default function Typing() {
+export default function TypingRoute() {
   const { kind = "one-value", busy = "0" } = useLocalSearchParams<{ kind?: string; busy?: string }>()
+
+  return <Typing busy={busy} key={kind + busy} kind={kind} />
+}
+
+function Typing({ kind, busy }: { kind: string; busy: string }) {
   const want = kind.startsWith("many") ? SENTENCE : LINK
   const focused = useIsFocused()
   const [text, setText] = useState("")
@@ -56,7 +61,7 @@ export default function Typing() {
   const [ticks, setTicks] = useState(0)
 
   useEffect(() => {
-    if (busy === "0" || !focused) return
+    if (!busy.startsWith("busy") || !focused) return
 
     const timer = setInterval(() => {
       const until = Date.now() + 40
@@ -99,7 +104,7 @@ export default function Typing() {
       <Button onPress={() => note("after", "Start: and more")} testID="check">
         Check
       </Button>
-      <Txt>{`${kind} busy ${busy} round ${round} ticks ${ticks}`}</Txt>
+      <Txt>{`${kind} ${busy} round ${round} ticks ${ticks}`}</Txt>
       <Shown key={kind.endsWith("own") ? 0 : round} kind={kind} onChange={setText} value={text} />
     </ScrollView>
   )

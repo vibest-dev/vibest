@@ -11,12 +11,14 @@ flow() {
   grep -nE "Assert that .*(WARNED|FAILED|COMPLETED)|FAILED" "$out/$1.txt" | cut -c1-200
 }
 use() { xcrun simctl terminate "$phone" dev.vibest.mobile 2>/dev/null; xcrun simctl install "$phone" "$(ls -d app/$1/*.app)"; }
-use old
-flow warm-up fields
-flow old-fields fields
 use new
-flow new-fields fields
-flow typing typing
+flow warm-up fields
+flow busy busy
+pids=()
+for n in 1 2 3 4 5 6; do yes > /dev/null & pids+=($!); done
+flow idle-loaded idle-loaded
+flow busy-loaded busy-loaded
+kill "${pids[@]}"
 data=$(xcrun simctl get_app_container "$phone" dev.vibest.mobile data)
 cp "$data/Documents/typing.txt" "$out/typing.jsonl"
 jq -rs 'group_by([.kind,.busy,.step])[] | "\(.[0].kind) busy=\(.[0].busy) \(.[0].step): \(map(select(.ok)) | length) of \(length)"' "$out/typing.jsonl"

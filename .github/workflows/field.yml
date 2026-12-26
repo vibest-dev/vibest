@@ -28,7 +28,7 @@ jobs:
           add_shims_to_path: false
       - run: pnpm install --frozen-lockfile --prefer-offline --filter '@vibest/mobile...'
       - run: |
-          for which in new old; do
+          for which in new; do
             [ $which = new ] || cp walk-field/ui-old.tsx apps/vibest-mobile/src/ui.tsx
             out=$PWD/bundle/$which
             mkdir -p "$out"
@@ -58,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download 51863622890 -R "$GITHUB_REPOSITORY" -n iphone-simulator -D phone
-          for which in new old; do
+          for which in new; do
             mkdir -p "app/$which"
             ditto -x -k phone/vibest-simulator.zip "app/$which"
             app=$(ls -d app/$which/*.app)

@@ -1,0 +1,111 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- openLink: vibest://typing?kind=one-value&busy=busy-loaded
+- extendedWaitUntil:
+    visible: "one-value busy-loaded .*"
+    timeout: 120000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-plain&busy=busy-loaded
+- extendedWaitUntil:
+    visible: "many-plain busy-loaded .*"
+    timeout: 120000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=one-own&busy=busy-loaded
+- extendedWaitUntil:
+    visible: "one-own busy-loaded .*"
+    timeout: 120000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: https://mini.tail1.ts.net/auth/enter?code=9e9cfd40ae51bead98b45a81058f54d0
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
+- openLink: vibest://typing?kind=many-own&busy=busy-loaded
+- extendedWaitUntil:
+    visible: "many-own busy-loaded .*"
+    timeout: 120000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: typed
+          waitToSettleTimeoutMs: 300
+      - inputText: Look at the list of orders and tell me which of them are late today
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: next
+          waitToSettleTimeoutMs: 300
+- tapOn:
+    id: typed
+    waitToSettleTimeoutMs: 300
+- inputText: Abc
+- tapOn:
+    id: put
+    waitToSettleTimeoutMs: 300
+- inputText: and more
+- tapOn:
+    id: check
+    waitToSettleTimeoutMs: 300
