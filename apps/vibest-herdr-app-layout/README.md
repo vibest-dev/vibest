@@ -31,7 +31,9 @@ the state vibestd reports; an offline one is left out, and so is an offline mach
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
 machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
 are, what blocks the merge and which agent works on the branch. Click a row to open the pull request in a panel tab,
-where Changes shows its diff. The layout never asks for a token or changes a pull request. The interface never shows
+where Changes shows its diff. Under its branches stands the one next step: "Ready for review", "Fix the failing
+checks", "Resolve the conflicts", "Address the review" or "Merge", or what it waits for. Merge asks once. "Follow until
+merged" has an agent watch it. The layout changes a pull request only on such a click and never asks for a token. The interface never shows
 vibest's raw error text.
 
 ## Keyboard shortcuts (macOS)

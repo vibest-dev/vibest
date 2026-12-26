@@ -5,6 +5,7 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
+import { actionPill } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
@@ -32,6 +33,12 @@ export interface PullPatch {
   readonly diff: Diff | null
 }
 
+export interface PullStep {
+  readonly label: string
+  readonly note?: true
+  readonly press?: (cx: Context) => void
+}
+
 export interface PullUi {
   readonly now: number
   readonly url: string
@@ -39,6 +46,9 @@ export interface PullUi {
   readonly state: PullState
   readonly detail: PullDetail | null
   readonly notice: string
+  readonly step: PullStep | null
+  readonly follow: PullStep | null
+  readonly refused: string | null
   readonly section: PullSection
   readonly patch: PullPatch
   readonly width: number
@@ -301,6 +311,31 @@ const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
         .children(sectionBody(t, ui, detail))
         .map(partial(t, "pull-more", sectionNote(ui.section, detail)))
 
+const stepPart = (t: Theme, id: string, step: PullStep, primary: boolean): Element =>
+  step.note
+    ? readable(id, step.label).text_color(t.muted)
+    : actionPill(t, id, step.label, step.label, primary, !step.press, (cx) => step.press?.(cx))
+
+const stepLine = (t: Theme, ui: PullUi): Element =>
+  v_flex()
+    .flex_none()
+    .px(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .child(
+      h_flex()
+        .min_h(HEADING_HEIGHT)
+        .flex_wrap()
+        .gap(INLINE_GAP)
+        .items_center()
+        .when(ui.step !== null, (el) => el.child(stepPart(t, "pull-next", ui.step!, true)))
+        .when(ui.follow !== null, (el) => el.child(stepPart(t, "pull-follow", ui.follow!, false))),
+    )
+    .when(ui.refused !== null, (el) =>
+      el.child(
+        div().id("pull-refused").w_full().whitespace_normal().text_size(META).text_color(t.ansi1).child(ui.refused!),
+      ),
+    )
+
 export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
   const state = detail?.state ?? ui.state
@@ -371,6 +406,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
         .child(div().flex_none().text_color(t.dim).child("→"))
         .child(copy(t, "pull-base", "base branch", detail.base)),
     )
+    .when(ui.step !== null || ui.follow !== null, (el) => el.child(stepLine(t, ui)))
     .when(!!ui.notice, (el) =>
       el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(META).text_color(t.muted)),
     )

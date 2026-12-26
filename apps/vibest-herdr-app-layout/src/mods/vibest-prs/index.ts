@@ -1,4 +1,5 @@
 import { diffOf, patchRows } from "@vibest/state/changes"
+import { type Act, type Errand, isFollowed, LOOKS, type PullNext } from "@vibest/state/finish"
 import { githubPull, type PullState } from "@vibest/state/github-pull"
 import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
@@ -13,19 +14,22 @@ import {
 } from "@vibest/state/pulls"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
-import { exec, settings } from "herdr"
+import { checking, exec, nextCommand, openOverlay, settings } from "herdr"
 
-import { GitHub, GitHubNotice, type GitHubPlace } from "../../shared/github.ts"
+import { ASKED, Errands } from "../../shared/errands.ts"
+import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { type PullPatch, type PullSection, pullView } from "./pull-view.ts"
+import { type PullPatch, type PullSection, type PullStep, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 
 const CHILD = "prs"
 const REFRESH = 60_000
+const SOON = 3000
 
 const NONE = { loaded: 0, total: 0 }
 
@@ -75,10 +79,16 @@ class ProjectPulls {
 const READING: PullPatch = { reading: true, diff: null }
 
 class PullPage {
-  readonly feed = new Feed<PullDetail>()
+  readonly feed = new Feed<PullNow>()
   section: PullSection = "description"
   patch: PullPatch | null = null
+  acting = false
+  refused: string | null = null
 }
+
+type Place = NonNullable<ReturnType<typeof worktreePlace>>
+
+const waits = (now: PullNow | null): boolean => now?.next?.kind === "wait" && now.next.why === LOOKS
 
 const pushed = (detail: PullDetail | null): string =>
   JSON.stringify([detail?.commitCount, detail?.commits.at(-1)?.oid, detail?.additions, detail?.deletions])
@@ -98,6 +108,8 @@ export default class PullRequests extends View {
   menu: FilterMenu = ""
   width = Infinity
   timer?: Task
+  errands = new Errands()
+  merge: (() => void) | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
@@ -107,6 +119,18 @@ export default class PullRequests extends View {
     })
     this.search.on("focus", () => setPanelFocus("prs", true))
     this.search.on("blur", () => setPanelFocus("prs", false))
+
+    if (checking()) return
+
+    cx.spawn(async (task) => {
+      for (;;) {
+        if ((await nextCommand()) === "confirm-merge") {
+          this.merge?.()
+          this.merge = null
+          task.notify()
+        }
+      }
+    })
   }
 
   close(): void {
@@ -115,9 +139,9 @@ export default class PullRequests extends View {
     setPanelFocus("prs", false)
   }
 
-  schedule(): void {
+  schedule(after = REFRESH): void {
     this.timer?.cancel()
-    this.timer = this.cx.timer.after(REFRESH, (tick) => {
+    this.timer = this.cx.timer.after(after, (tick) => {
       if (panelShows(CHILD)) tick.notify()
     })
   }
@@ -138,6 +162,8 @@ export default class PullRequests extends View {
         notice: "Select a GitHub project to see pull requests",
       })
 
+    if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
+
     const github: GitHubPlace = { on: place.on, cwd: place.root, owners: place.owners, repositories: place.github }
     const doc = visibleDoc(readPanel())
     const ref = doc?.pull ? githubPull(doc.path) : null
@@ -153,12 +179,12 @@ export default class PullRequests extends View {
 
       page.feed.load(
         this.cx,
-        async () => (await this.github.pull(github, ref.repository, doc.pull!.number)).detail,
-        (detail) => {
-          if (detail) updatePanel(withPullStates(readPanel(), new Map([[detail.url, detail.state]])))
+        () => this.github.pull(github, ref.repository, doc.pull!.number),
+        (now) => {
+          if (now) this.took(page, before, now)
 
-          if (detail && before && pushed(detail) !== pushed(before)) page.patch = null
-          this.schedule()
+          if (waits(page.feed.value)) page.feed.next = Date.now() + SOON
+          this.schedule(waits(page.feed.value) ? SOON : REFRESH)
         },
       )
 
@@ -167,7 +193,10 @@ export default class PullRequests extends View {
         url: doc.path,
         number: doc.pull.number,
         state: doc.pull.state,
-        detail: page.feed.value,
+        detail: page.feed.value?.detail ?? null,
+        step: this.step(page, place, github, ref.repository),
+        follow: this.follow(page, place),
+        refused: page.refused,
         notice: page.feed.notice,
         section: page.section,
         patch: page.patch ?? READING,
@@ -211,6 +240,109 @@ export default class PullRequests extends View {
       manyRepositories: place.github.length > 1,
       open: (row, keep) =>
         showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
+    })
+  }
+
+  took(page: PullPage, before: PullNow | null, now: PullNow): void {
+    updatePanel(withPullStates(readPanel(), new Map([[now.detail.url, now.detail.state]])))
+
+    if (before && pushed(now.detail) !== pushed(before.detail)) page.patch = null
+
+    if (JSON.stringify(now.next) !== JSON.stringify(before?.next)) page.refused = null
+  }
+
+  ask(errand: Errand, page: PullPage, place: Place): void {
+    const worktrees = page.feed.value?.worktrees ?? []
+    const tree = errand.branch === null ? undefined : worktrees.find((each) => each.branch === errand.branch)
+    const folders = worktrees.map((each) => each.path)
+
+    this.errands.ask(errand, this.feed.state, { place, worktrees: folders, folder: tree?.path ?? null }, this.cx)
+  }
+
+  errandStep(errand: Errand, page: PullPage, place: Place): PullStep {
+    if (this.errands.isUnderWay(errand)) return { label: ASKED }
+
+    return {
+      label: errand.label,
+      press: (cx) => {
+        this.ask(errand, page, place)
+        cx.notify()
+      },
+    }
+  }
+
+  step(page: PullPage, place: Place, github: GitHubPlace, repository: string): PullStep | null {
+    const next: PullNext | null = page.feed.value?.next ?? null
+
+    if (next === null) return null
+
+    if (next.kind === "wait") return { label: next.why, note: true }
+
+    if (next.kind === "ask") return this.errandStep(next.errand, page, place)
+
+    const { act } = next
+
+    if (page.acting) return { label: act.doing }
+
+    return {
+      label: act.label,
+      press: (cx) => {
+        const go = () => this.act(page, github, repository, act)
+
+        if (act.question === null) go()
+        else {
+          this.merge = go
+          openOverlay({
+            mod: "confirm",
+            kind: "dialog",
+            width: 420,
+            height: 185,
+            props: { ...act.question, command: { name: "vibest-prs.confirm-merge" } },
+          })
+        }
+
+        cx.notify()
+      },
+    }
+  }
+
+  follow(page: PullPage, place: Place): PullStep | null {
+    const errand = page.feed.value?.follow
+
+    if (!errand) return null
+
+    return isFollowed(page.feed.value!.detail.url, viewState.hub.get()?.automations ?? [])
+      ? { label: "Followed until merged", note: true }
+      : this.errandStep(errand, page, place)
+  }
+
+  act(page: PullPage, github: GitHubPlace, repository: string, act: Act): void {
+    const before = page.feed.value
+
+    if (page.acting || before === null) return
+
+    page.acting = true
+    page.refused = null
+    this.cx.spawn(async (task) => {
+      try {
+        await this.github.act(github, act.mutation)
+
+        for (const project of this.projects.values()) project.list.next = 0
+
+        const now = await this.github.pull(github, repository, before.detail.number).catch((): null => null)
+
+        page.feed.next = now === null || waits(now) ? 0 : Date.now() + REFRESH
+
+        if (now) {
+          page.feed.value = now
+          this.took(page, before, now)
+        }
+      } catch (error) {
+        page.refused = `${act.failed}: ${error instanceof GitHubNotice ? error.message : String(error)}`
+      }
+
+      page.acting = false
+      task.notify()
     })
   }
 
