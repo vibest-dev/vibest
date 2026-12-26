@@ -1,6 +1,6 @@
 //! From apps/vibest-desktop/crates/app/src/ui/panel/issues.rs; changed: jobs that the window's tick takes.
 //!
-//! What the links of the issues point at: the title of a session that is over, and the first heading of an artifact.
+//! What the links of the issues point at: a session that is over, and the first heading of an artifact.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,6 +10,7 @@ use vibest_state::file_meta::heading;
 use vibest_state::issues::{IssueLinks, PastSession};
 use vibest_state::model::{Session, millis, session_key};
 use vibest_state::panel_data::artifact_rel_path;
+use vibest_state::pulls::PullRow;
 
 use crate::store::Store;
 use crate::work::Job;
@@ -32,11 +33,12 @@ enum Found {
 }
 
 impl Links {
-    pub fn of<'a>(&'a self, sessions: &'a [Session]) -> IssueLinks<'a> {
+    pub fn of<'a>(&'a self, sessions: &'a [Session], pulls: &'a [PullRow]) -> IssueLinks<'a> {
         IssueLinks {
             sessions,
             past: &self.past,
             headings: &self.headings,
+            pulls,
         }
     }
 
@@ -90,7 +92,9 @@ fn read_past(store: &Store, key: String, environment_id: &str, session_id: &str)
         let session = client.session_get(&target, &session_id).await.ok()?.session;
         let past = PastSession {
             title: session.title.to_string(),
+            harness: session.harness.to_string(),
             state: session.state,
+            active_at: millis(&session.active_at) as i64,
         };
         Some(Found::Past(key, past))
     })

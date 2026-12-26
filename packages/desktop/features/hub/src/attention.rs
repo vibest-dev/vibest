@@ -27,7 +27,7 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, pill, status_pill};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CONTROL_INSET_X, HEADING, INLINE_GAP, META, QUESTION, RADIUS,
-    ROW_HEIGHT, SECTION, reading_look,
+    ROW_HEIGHT, SECTION, TEXT_WIDTH, reading_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -46,7 +46,6 @@ const LIST_X: f32 = 8.0;
 
 /// Between the text of the chosen item and the edges of its column.
 const TEXT_X: f32 = 32.0;
-const TEXT_WIDTH: f32 = 760.0;
 /// Between the parts at the head of it.
 const TEXT_GAP: f32 = 12.0;
 
@@ -553,9 +552,9 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
         .children(answer)
 }
 
-/// The issue an item is about. A click shows it in its project.
+/// The issue an item is about. A click opens its page in its project.
 fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
-    let (project, issue_id) = (ask.group.key.clone(), issue.issue_id.to_string());
+    let (project, shown) = (ask.group.key.clone(), issue.clone());
     let name = format!("I-{} {}", issue.number, issue.title);
     row()
         .key(format!("attention-issue-{}", ask.ask.info.attention_id.as_str()))
@@ -572,7 +571,7 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
         .focusable(true)
         .on_press(move |app: &mut App| {
             app[&STORE].open(Page::Project(project.clone()));
-            app[&STORE].show_issue(&issue_id);
+            app[&STORE].show_issue(&shown);
         })
 }
 

@@ -132,7 +132,7 @@ impl FileMark {
     }
 }
 
-/// A file or a pull request that is open in the panel. For a pull request `path` is its link.
+/// A file, a pull request or an issue that is open in the panel. For a pull request `path` is its link, for an issue its id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PanelFile {
@@ -149,6 +149,9 @@ pub struct PanelFile {
     pub shown_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull: Option<FilePull>,
+    /// The number of the issue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<u64>,
 }
 
 impl PanelFile {
