@@ -38,6 +38,7 @@
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"pane-zoom-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
-    "all(.elements[]; .key != \"pane-edge-0\")"
+    "all(.elements[]; .key != \"pane-edge-0\")",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] == []"
   ]
 }

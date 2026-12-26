@@ -1,5 +1,12 @@
 {
   "fixture": "crates/state/fixtures/split.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "terminals": {
+    "t1": "$ git status\r\nOn branch main\r\nNothing to commit, working tree clean\r\n$ ",
+    "t2": "$ cargo check\r\n    Checking desktop\r\n    Finished in 2.1s\r\n$ "
+  },
   "events": [
     {
       "t": 0.1,
@@ -23,10 +30,18 @@
       "t": 2.17,
       "type": "key",
       "name": "Enter"
+    },
+    {
+      "t": 2.67,
+      "type": "move",
+      "x": 850,
+      "y": 590
     }
   ],
   "expect": [
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[1]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[1])",
-    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[0]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[0])"
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[0]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[0])",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] == [\"pane-faded-github.com/acme/vibest-0\"]",
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-0\") | .rect) as $frame | any(.elements[]; .key == \"pane-faded-github.com/acme/vibest-0\" and .rect == $frame)"
   ]
 }

@@ -1,0 +1,56 @@
+{
+  "fixture": "crates/state/fixtures/split.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "terminals": {
+    "t1": "$ git status\r\nOn branch main\r\nNothing to commit, working tree clean\r\n$ ",
+    "t2": "$ cargo check\r\n    Checking desktop\r\n    Finished in 2.1s\r\n$ ",
+    "t4": "$ ls\r\napps  crates  features  scripts\r\n$ "
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "pane.split-down-with"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "pi"
+    },
+    {
+      "t": 2.17,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.67,
+      "type": "secondary-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 3.17,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 3.67,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    }
+  ],
+  "expect": [
+    "[.elements[] | select(.key? // \"\" | startswith(\"terminal-panel-\"))] | length == 3",
+    "[.elements[] | select(.key? // \"\" | startswith(\"pane-faded-\")) | .key] | sort == [\"pane-faded-github.com/acme/vibest-0\", \"pane-faded-github.com/acme/vibest-2\"]",
+    "any(.elements[]; .key == \"terminal-t2\" and .focused)"
+  ]
+}

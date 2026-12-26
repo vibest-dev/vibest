@@ -26,6 +26,7 @@ export interface TopbarUi {
   readonly hovered: string | null
   readonly scroll: ScrollHandle
   reveal(cx: Context): void
+  scrolled(): void
   hover(key: string): (on: boolean, cx: Context) => void
   select(tab: TopbarTab, cx: Context): void
   close(tab: TopbarTab, cx: Context): void
@@ -173,6 +174,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .overflow_x_scroll()
           .track_scroll(ui.scroll)
           .on_size_change((_size, cx) => ui.reveal(cx))
+          .on_scroll_wheel(() => ui.scrolled())
           .children(state.tabs.map((tab) => tabElement(t, tab, ui)))
           .map((el) => Tabs.new("project-tab-list").h_flex().flex_initial().min_w(0).child(el)),
       ),

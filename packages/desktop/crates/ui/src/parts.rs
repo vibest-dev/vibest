@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -23,7 +23,7 @@ use crate::style::{
 use crate::theme::Palette;
 
 /// Between the last traffic light and what stands beside it, as between two of them.
-const LIGHTS_GAP: f32 = 9.0;
+pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 
 /// A rounded pane on the chrome.
 pub fn pane(k: &Kit, contents: El) -> El {

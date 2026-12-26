@@ -97,7 +97,7 @@ pub struct Settings {
     pub terminal_scroll_speed: f64,
     pub project_marks: Marks,
     pub helpers: Helpers,
-    /// How much of the background lies over the panes without the keyboard.
+    /// How much of the window ground lies over the other terminal panels.
     pub pane_fade: f64,
     pub option_key: OptionKey,
     pub sounds: bool,
@@ -133,7 +133,7 @@ impl Default for Settings {
             terminal_scroll_speed: 1.,
             project_marks: Marks::Letter,
             helpers: Helpers::Show,
-            pane_fade: 0.,
+            pane_fade: 0.3,
             option_key: OptionKey::On,
             sounds: true,
             sound_needs_you: "Ping".into(),

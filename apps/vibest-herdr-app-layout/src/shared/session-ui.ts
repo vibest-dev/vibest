@@ -4,8 +4,10 @@ import {
   closeStartPage,
   followedTop,
   type SessionOrStart,
+  type StartIssue,
   type StartPlace,
   type StartRequest,
+  type StartTask,
 } from "@vibest/state/project-page"
 import { isProjectSpace, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import {
@@ -19,7 +21,7 @@ import {
 } from "@vibest/state/project-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
-import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
+import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
@@ -50,7 +52,7 @@ import {
 } from "./project-tabs-store.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { launch } from "./vibest-source.ts"
+import { launch, linkIssue } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -180,6 +182,28 @@ export const showHub = (page: HubPage): void => {
 
 export const showTabs = (): void => showStart(null)
 
+export interface HubItem {
+  readonly environmentId: string
+  readonly attentionId: string
+}
+
+export const showAttention = (item: HubItem): void => {
+  setShared(SIGNAL.hubItem, JSON.stringify(item))
+  showHub("attention")
+}
+
+export const takeHubItem = (): HubItem | null => {
+  const raw = shared(SIGNAL.hubItem)
+
+  if (!raw) return null
+
+  setShared(SIGNAL.hubItem, null)
+
+  const item: HubItem = JSON.parse(String(raw))
+
+  return item
+}
+
 export const selectSpace = (id: string): void => {
   showTabs()
   run("space.select", { id })
@@ -191,7 +215,18 @@ export const chooseEnvironment = (environmentId: string): void => {
   if (request) setStart({ ...request, environmentId, fresh: true, launched: null, attempt: undefined })
 }
 
-export const startTop = async (request: StartRequest, harness: string, prompt: string): Promise<void> => {
+export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
+  openOverlay({ mod: "vibest-handoff", kind: "dialog", width: 440, height: 420, props: { environmentId, sessionId } })
+}
+
+export const takeStartTask = (request: StartRequest): void => setStart({ ...request, task: undefined })
+
+export const startTop = async (
+  request: StartRequest,
+  harness: string,
+  prompt: string,
+  issue?: StartIssue,
+): Promise<void> => {
   const place = startPlace(request)
 
   if (!place) return
@@ -205,6 +240,10 @@ export const startTop = async (request: StartRequest, harness: string, prompt: s
     { harness, runtime: "hc", focus: false, harnessSession: "new", ...(prompt !== "" && { prompt }) },
     place.environmentId,
   )
+
+  if (launched !== null && issue) {
+    linkIssue(issue, launched).catch(() => notify({ title: "Couldn't link the session to its issue", level: "error" }))
+  }
 
   const current = startRequest()
 
@@ -305,6 +344,7 @@ export const newTop = (
   group: ProjectGroup,
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
+  task?: StartTask,
 ): void => {
   remember(group.key)
   showStart({
@@ -315,8 +355,12 @@ export const newTop = (
     environmentId,
     launched: null,
     originTab: activeTab(spaces()),
+    task,
   })
 }
+
+export const startWithTask = (group: ProjectGroup, task: StartTask, environmentId?: string): void =>
+  newTop(group, true, environmentId, task)
 
 export type MenuAnchor = "pointer" | { readonly x: number; readonly y: number }
 
