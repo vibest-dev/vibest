@@ -180,16 +180,9 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
     let session = app[&STORE].session_at(&pane_of(session)).unwrap_or(session);
     let title = crate::tab_menu::name_of(session);
     let question = confirm_title("Hand off", &title);
-    let changes_program = input.harness.as_ref() != Some(&session.session.harness);
     let request = Handoff::new(session, input);
     let moving = matches!(request, Handoff::Move(..));
-    let mut words = if moving && changes_program {
-        format!(
-            "{name} starts a new conversation in this session, in the same folder. It does not get the earlier messages."
-        )
-    } else {
-        format!("{name} will continue in the same folder with this session’s messages.")
-    };
+    let mut words = format!("{name} will continue in the same folder with this session’s messages.");
     if interrupts_turn(session) {
         words.push_str(" This will cut off the current turn.");
     }
