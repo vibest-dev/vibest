@@ -87,6 +87,8 @@ jobs:
       - run: |
           echo "OUT=$PWD/walk-out" >> "$GITHUB_ENV"
           OUT=$PWD/walk-out bash trial/world.sh cli/vibest-linux-x64.tar.gz
+      - if: contains(env.ACTS, 'older')
+        run: bash trial/long.sh
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 36
