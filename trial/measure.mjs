@@ -134,7 +134,7 @@ const pf = (rules) => {
   return sh("sudo", rules.length === 0 ? ["pfctl", "-d"] : ["pfctl", "-E", "-f", "/tmp/trial.pf"])
 }
 
-const PF_NO_UDP = "block return quick proto udp from any to any port != 53"
+const PF_NO_UDP = "block return out quick proto udp from any to any port != 53"
 
 const relayAddresses = async () =>
   (await Promise.all(RELAYS.map((name) => dns.lookup(name, { all: true }).catch(() => [])))).flat()
@@ -294,7 +294,7 @@ await step("network", async () => {
     if (system === "android") {
       await adb("svc", "wifi", "disable")
       await adb("svc", "data", "disable")
-    } else await pf(["block drop quick proto udp from any to any port != 53", ...(await pfNoRelay())])
+    } else await pf(["block drop out quick proto udp from any to any port != 53", ...(await pfNoRelay())])
     await sleep(seconds * 1000)
     if (seconds === 60) await picture("no-network")
     const seen = marks.find((mark) => mark.host >= at && down(mark))
