@@ -7,12 +7,14 @@ when it counts as working. How it is built and tried is in its [README](../../ap
 
 It shows the agents of all paired computers in this order: who needs the person, who works, what is finished and not
 opened yet, then earlier ones. An agent stands on one row with its last words, its project and its computer; its helpers
-are counted there and get a row of their own only while they need the person. An open request without an agent stands
-under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on every client.
+are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
+words stand in the row after _Draft:_, here and in the project, unless the agent needs the person. An open request
+without an agent stands under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on
+every client. VoiceOver and TalkBack read a row out with its title, its state, its project and its last words.
 
 With more than one computer a line above the list names each with its state. A computer that is away has a section of its
-own with what was last seen there. While the app is open, a banner says when an agent begins to need the person and
-leads to it; the app sends no push messages.
+own with what was last seen there; the only computer is named once, above what was last seen. While the app is open, a
+banner says when an agent begins to need the person and leads to it; the app sends no push messages.
 
 ## Attention
 

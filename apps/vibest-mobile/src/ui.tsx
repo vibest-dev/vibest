@@ -436,6 +436,7 @@ export function RowPress({
   onPress,
   onLongPress,
   label,
+  says,
   checked,
   disabled,
   testID,
@@ -444,6 +445,7 @@ export function RowPress({
   onPress: () => void
   onLongPress?: () => void
   label: string
+  says?: readonly (string | undefined)[]
   checked?: boolean
   disabled?: boolean
   testID?: string
@@ -456,6 +458,7 @@ export function RowPress({
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled === true, selected: checked === true }}
       android_ripple={{ color: theme.pressed }}
+      aria-valuetext={says?.filter(Boolean).join(", ")}
       disabled={disabled}
       onLongPress={onLongPress}
       onPress={onPress}
@@ -562,6 +565,7 @@ export function ListRow({
       label={label ?? title}
       onLongPress={onLongPress}
       onPress={onPress}
+      says={label === undefined || label === title ? [subtitle, detail] : undefined}
       testID={testID}
     >
       {content}

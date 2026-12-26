@@ -367,6 +367,57 @@ describe("phone app", () => {
     ])
   })
 
+  it("keeps an agent with unsent words on the first page, a helper too, and shows the words in its row", async () => {
+    const app = open()
+    const user = userEvent.setup()
+    const reviewer = <AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.reviewer} />
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Benchmarks")
+    expect(screen.queryByText("Reviewer")).toBeNull()
+    cleanup()
+
+    app.show(reviewer)
+    await user.type(await screen.findByTestId("message"), "Also look at the")
+    cleanup()
+
+    app.show(<HomeScreen />)
+    expect((await button("Reviewer")).textContent).toContain("Draft: Also look at the")
+    cleanup()
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    expect((await button("Reviewer")).textContent).toContain("Draft: Also look at the")
+    cleanup()
+
+    app.show(reviewer)
+    await user.click(await button("Send"))
+    cleanup()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Benchmarks")
+    expect(screen.queryByText("Reviewer")).toBeNull()
+  })
+
+  it("says once that the only computer is away", async () => {
+    const app = open({}, DEMO_LAPTOP)
+
+    app.show(<HomeScreen />)
+    await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")
+    expect(screen.getAllByTestId(/^agent-/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("heading", { name: "MacBook Pro" })).toBeNull()
+    expect(screen.queryByText(/^Offline/)).toBeNull()
+  })
+
+  it("reads a row out with its state, its project and the last words", async () => {
+    const app = open()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Approve the web UI spec?")
+    expect((await button("Spec writer")).getAttribute("aria-valuetext")).toBe(
+      "Needs you, vibest · Mac mini, Approve the web UI spec?",
+    )
+  })
+
   it("does not count what a sleeping computer asked before", async () => {
     const [ask] = demoAsks(Date.now())
     const old = { ...ask!, environmentId: DEMO_LAPTOP, projectId: DEMO.notes, sessionId: null, summary: "Old question" }
