@@ -1,12 +1,25 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
-    "GET /api/experimental/session/ses_000000000017FixtureFixture/transcript": {
-      "messages": [],
-      "cursor": { "before": null, "after": null },
-      "replaced": false
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/message": {
+      "data": [],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_000000000017FixtureFixture/request": { "data": [], "cursor": {} },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/form": {
+      "data": [],
+      "cursor": {}
+    },
     "POST /api/session/ses_000000000017FixtureFixture/stop": {
       "sessionId": "ses_000000000017FixtureFixture",
       "environmentId": "00000000-0000-4000-8000-000000000001"

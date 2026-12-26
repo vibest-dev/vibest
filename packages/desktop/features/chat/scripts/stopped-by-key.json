@@ -1,11 +1,38 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
   "answers": {
+    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": {
+      "data": {
+        "id": 9,
+        "type": "user",
+        "payload": {
+          "text": "Then open a pull request.",
+          "files": []
+        },
+        "delivery": "queue",
+        "sender": {
+          "type": "user"
+        },
+        "time": {
+          "created": 1799999930000
+        }
+      }
+    },
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": {
       "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
   },
   "after": {
+    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [],
+            "cursor": {}
+          }
+        }
+      }
+    ],
     "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": [
       {
         "type": "session.status",
@@ -47,6 +74,8 @@
   ],
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "any(.elements[]; .role == \"textbox\" and .text == \"Then open a pull request.\")",
+    "all(.elements[]; .key != \"chat-message-9\")",
     "all(.elements[]; (.text // \"\") | startswith(\"Working\") | not)",
     "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\")",
     "all(.elements[]; (.text // \"\") | contains(\"Couldn't\") | not)"

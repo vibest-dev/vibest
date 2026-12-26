@@ -1,0 +1,341 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:4096",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [
+                  {
+                    "path": "src/retry.ts",
+                    "added": 1,
+                    "removed": 1
+                  }
+                ],
+                "commands": {
+                  "total": 1,
+                  "failed": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I run the test first."
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Bash",
+              "toolCallId": "toolu_01",
+              "input": null,
+              "state": "output-error",
+              "errorText": "failed",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:1040",
+                  "size": 912,
+                  "title": "Run the retry test",
+                  "kind": "command",
+                  "startedAt": 1799999872000,
+                  "endedAt": 1799999877000,
+                  "exitCode": 1
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Edit",
+              "toolCallId": "toolu_02",
+              "input": {
+                "path": "src/retry.ts"
+              },
+              "state": "output-available",
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:2210",
+                  "size": 154,
+                  "title": "src/retry.ts",
+                  "kind": "edit",
+                  "startedAt": 1799999883000,
+                  "endedAt": 1799999884000
+                }
+              }
+            },
+            {
+              "type": "data-vibest-edit",
+              "data": {
+                "toolCallId": "toolu_02",
+                "path": "src/retry.ts",
+                "added": 1,
+                "removed": 1
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "TodoWrite",
+              "toolCallId": "toolu_04",
+              "input": null,
+              "state": "output-available",
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:3000",
+                  "size": 210,
+                  "title": "To-dos · Cover a wait of zero · 2 of 3",
+                  "kind": "other",
+                  "startedAt": 1799999885000,
+                  "endedAt": 1799999885000
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "Fixed: the wait was in **seconds**, not in milliseconds."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The retry test fails. Fix it."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The retry test fails. Fix it."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:4096",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [
+        {
+          "id": 9,
+          "type": "user",
+          "payload": {
+            "text": "Then open a pull request.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A612": {
+      "data": {
+        "id": "c41:612",
+        "role": "assistant",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999871000,
+          "executionId": 4
+        },
+        "parts": [
+          {
+            "type": "text",
+            "text": "I run the test first."
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Bash",
+            "toolCallId": "toolu_01",
+            "input": null,
+            "state": "output-error",
+            "errorText": "failed",
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:1040",
+                "size": 912,
+                "title": "Run the retry test",
+                "kind": "command",
+                "startedAt": 1799999872000,
+                "endedAt": 1799999877000,
+                "exitCode": 1
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Edit",
+            "toolCallId": "toolu_02",
+            "input": {
+              "path": "src/retry.ts"
+            },
+            "state": "output-available",
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:2210",
+                "size": 154,
+                "title": "src/retry.ts",
+                "kind": "edit",
+                "startedAt": 1799999883000,
+                "endedAt": 1799999884000
+              }
+            }
+          },
+          {
+            "type": "data-vibest-edit",
+            "data": {
+              "toolCallId": "toolu_02",
+              "path": "src/retry.ts",
+              "added": 1,
+              "removed": 1
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "TodoWrite",
+            "toolCallId": "toolu_04",
+            "input": {},
+            "state": "output-available",
+            "output": "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request",
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:3000",
+                "size": 210,
+                "title": "To-dos · Cover a wait of zero · 2 of 3",
+                "kind": "other",
+                "startedAt": 1799999885000,
+                "endedAt": 1799999885000
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "Fixed: the wait was in **seconds**, not in milliseconds."
+          }
+        ]
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.8,
+      "type": "tap",
+      "key": "chat-todo-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-toolu_04\" and .expanded)",
+    "any(.elements[]; (.text // \"\") | contains(\"→ Cover a wait of zero\"))",
+    "any(.elements[]; .text == \"· 2 of 3\")",
+    "all(.elements[]; .key != \"chat-helpers-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")"
+  ]
+}

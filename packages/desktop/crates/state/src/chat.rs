@@ -1,16 +1,23 @@
-//! The conversation of a session as it was read from vibestd (`experimental.session.transcript`), and how each page of it
-//! goes into what is there. What a message, a step and a turn are, vibestd says. What is decided here: where a message
-//! shows that was sent just now, what the line of work says, and which sessions show their conversation.
+//! The conversation of a session as it was read from vibestd (`experimental.session.message.list`), and how each page of
+//! it goes into what is there. What a message, a step and the end of a turn are, vibestd says. What is decided here: where
+//! a message shows that was sent just now, what the line of work says, and which sessions show their conversation.
+
+use std::hash::{BuildHasher as _, Hasher as _, RandomState};
+use std::ops::Range;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use vibest_api::TranscriptQuery;
 use vibest_api::types::{
-    SessionInboxMessage, SessionRequest, SessionTranscript, SessionTranscriptPart as Part,
-    SessionTranscriptPartDataVibestNoticeDataKind, SessionTranscriptPartText, SessionTranscriptPartTextType,
-    SessionTranscriptTurn, VibestUiMessage, VibestUiMessageMetadata, VibestUiMessageRole as Role,
+    SessionIdle, SessionInboxItem, SessionMessagePage, SessionMessagePart as Part,
+    SessionMessagePartDataVibestNoticeDataKind, VibestUiMessage, VibestUiMessageRole as Role,
 };
 
+use self::sent::{Sent, Way, file_ref};
+use crate::asked::Ask;
+use crate::composer::Letter;
 use crate::model::{AgentStatus, millis};
+
+mod sent;
 
 /// So many sessions keep that they show their conversation.
 const VIEWS: usize = 200;
@@ -70,165 +77,186 @@ pub fn duration(milliseconds: i64) -> String {
     }
 }
 
-/// A message that was sent from here, until a page has it.
-#[derive(Clone, Debug, PartialEq)]
-struct Sent {
-    /// Below zero, unlike the numbers that vibestd gives.
-    id: i64,
-    text: String,
-    at: i64,
-    /// The agent rested: it shows in the conversation, for nothing is before it.
-    is_said: bool,
-    way: Way,
+/// Which page of a conversation is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Which {
+    Newest,
+    /// What came or changed since the page that gave this cursor.
+    Since(String),
+    /// What stands before the page that gave this cursor.
+    Before(String),
 }
 
-/// How far a message is.
-#[derive(Clone, Debug, PartialEq)]
-enum Way {
-    /// On its way to vibestd.
-    Sending,
-    /// vibestd has it.
-    There,
-    /// vibestd had it when the page was asked for that comes next.
-    Asked,
-    /// vibestd did not take it, and says why.
-    Failed(String),
-}
-
-impl Sent {
-    fn message(&self) -> VibestUiMessage {
-        VibestUiMessage {
-            id: format!("{SENT}{}", -self.id),
-            role: Role::User,
-            metadata: VibestUiMessageMetadata {
-                harness: String::new(),
-                time: Some((self.at as f64).into()),
-                execution_id: None,
-                delivered: vec![],
-            },
-            parts: vec![Part::Text(SessionTranscriptPartText {
-                text: self.text.clone(),
-                type_: SessionTranscriptPartTextType::Text,
-            })],
-        }
-    }
-
-    fn waiting(&self) -> SessionInboxMessage {
-        SessionInboxMessage {
-            message_id: self.id,
-            text: self.text.clone(),
-            sender: None,
-            files: vec![],
-            delivery: None,
-            failed: match &self.way {
-                Way::Failed(why) => Some(why.clone()),
-                _ => None,
-            },
+impl Which {
+    pub fn cursor(&self) -> Option<&str> {
+        match self {
+            Self::Newest => None,
+            Self::Since(cursor) | Self::Before(cursor) => Some(cursor),
         }
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Chat {
-    /// The oldest first, what was sent just now at the end.
+    /// The oldest first, what was sent just now at the end. That a turn ended is a message of its own.
     pub messages: Vec<VibestUiMessage>,
-    /// The turns of these messages, as far as vibestd knows them.
-    pub turns: Vec<SessionTranscriptTurn>,
     /// What the agent has not taken yet, the next one first.
-    pub waiting: Vec<SessionInboxMessage>,
+    pub waiting: Vec<SessionInboxItem>,
     /// What the agent asks now, the oldest first.
-    pub requests: Vec<SessionRequest>,
+    pub asks: Vec<Ask>,
     /// Why the conversation cannot be read.
     pub unread: Option<String>,
-    /// Where the older messages end; None when there are none.
-    before: Option<String>,
-    /// Where the newer messages begin; None before the first page.
-    after: Option<String>,
-    /// What waits as the last page says; None from a vibestd that does not say it.
-    queued: Option<Vec<SessionInboxMessage>>,
+    /// Goes up when the messages are other ones.
+    version: u64,
+    /// Leads to the messages before the first one; None when there are none.
+    older: Option<String>,
+    /// Leads to what comes from now on; None before the first page.
+    newer: Option<String>,
+    /// What waits as vibestd says.
+    inbox: Vec<SessionInboxItem>,
     sent: Vec<Sent>,
     /// How many were sent, for their numbers.
     count: i64,
-    /// The messages that were not delivered and went back into the field.
+    /// The last one that went back into the field because vibestd did not say that it has it, and its request.
+    again: Option<(Letter, String)>,
+    /// The messages that vibestd has and that go back into the field.
     taken_back: Vec<i64>,
     /// Whether vibestd was heard on what the agent asks.
-    knows_requests: bool,
+    knows_asks: bool,
 }
 
 impl Chat {
+    /// Stays the same as long as the messages do.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     pub fn has_older(&self) -> bool {
-        self.before.is_some()
+        self.older.is_some()
     }
 
-    /// What to ask for the messages that came or changed since the last page.
-    pub fn newer(&self) -> TranscriptQuery {
-        match &self.after {
-            Some(after) => TranscriptQuery::After(after.clone()),
-            None => TranscriptQuery::First,
-        }
+    /// The page with the messages that came or changed since the last one.
+    pub fn newer(&self) -> Which {
+        self.newer.clone().map_or(Which::Newest, Which::Since)
     }
 
-    /// What to ask for the page before the first message.
-    pub fn older(&self) -> Option<TranscriptQuery> {
-        self.before.clone().map(TranscriptQuery::Before)
+    /// The page before the first message.
+    pub fn older(&self) -> Option<Which> {
+        self.older.clone().map(Which::Before)
+    }
+
+    /// The id of the message that has a file with this `ref`.
+    pub fn message_with_file(&self, part: &str) -> Option<&str> {
+        let message = self.messages.iter().rev().find(|message| has_file(message, part))?;
+        Some(&message.id)
+    }
+
+    /// The id of the message that has a step with this `ref`.
+    pub fn message_with_step(&self, part: &str) -> Option<&str> {
+        let message = self
+            .messages
+            .iter()
+            .rev()
+            .find(|message| step(message, part).is_some())?;
+        Some(&message.id)
     }
 
     /// A step by its `ref`.
     pub fn step(&self, part: &str) -> Option<&Part> {
-        let mut parts = self.messages.iter().rev().flat_map(|message| &message.parts);
-        parts.find(|each| step_ref(each) == Some(part))
+        self.messages.iter().rev().find_map(|message| step(message, part))
+    }
+
+    /// A file of a message that was sent from here and that vibestd does not show yet, by its `ref`.
+    pub fn sent_file(&self, part: &str) -> Option<&Arc<[u8]>> {
+        self.sent.iter().find_map(|sent| {
+            let mut files = sent.letter.files.iter().enumerate();
+            files.find_map(|(at, file)| (file_ref(sent.id, at) == part).then_some(&file.bytes))
+        })
     }
 
     /// What the agent does, for the line at the end.
     pub fn doing(&self, status: AgentStatus) -> Option<Doing> {
         match status {
             AgentStatus::Working => Some(Doing::Works { since: self.began() }),
-            AgentStatus::Blocked if !self.requests.is_empty() => Some(Doing::Asks),
-            AgentStatus::Blocked if self.knows_requests => Some(Doing::WaitsInTerminal),
+            AgentStatus::Blocked if !self.asks.is_empty() => Some(Doing::Asks),
+            AgentStatus::Blocked if self.knows_asks => Some(Doing::WaitsInTerminal),
             _ => None,
         }
     }
 
-    /// When the turn began that goes on: vibestd says it, else the last message of the person does.
+    /// When the turn began that goes on: with its first message, else with the last one of the person.
     fn began(&self) -> Option<i64> {
-        let turn = self.turns.last().filter(|turn| turn.ended_at.is_none());
-        let asked = || {
-            let mut messages = self.messages.iter().rev();
-            messages
-                .find(|message| message.role == Role::User)?
-                .metadata
-                .time
-                .as_ref()
-                .map(|time| millis(time) as i64)
+        let last = self.messages.last().filter(|last| ended(last).is_none());
+        let turn = last.and_then(|last| last.metadata.execution_id);
+        let time = |message: &VibestUiMessage| message.metadata.time.as_ref().map(|time| millis(time) as i64);
+        let first = || {
+            self.messages
+                .iter()
+                .find(|each| each.metadata.execution_id == turn)
+                .and_then(time)
         };
-        turn.map(|turn| turn.allocated_at).or_else(asked)
+        let asked = || {
+            self.messages
+                .iter()
+                .rev()
+                .find(|each| each.role == Role::User)
+                .and_then(time)
+        };
+        turn.and_then(|_| first()).or_else(asked)
     }
 
-    /// Keeps what the agent asks; None when vibestd cannot say it.
-    pub fn take_requests(&mut self, requests: Option<Vec<SessionRequest>>) {
-        self.knows_requests = true;
-        self.requests = requests.unwrap_or_default();
+    /// Keeps what the agent asks; None when that could not be read, which leaves what is there.
+    pub fn take_asks(&mut self, asks: Option<Vec<Ask>>) {
+        self.knows_asks = true;
+        if let Some(asks) = asks {
+            self.asks = asks;
+        }
     }
 
-    /// Shows a message that is sent now, and gives its number: in the conversation when the agent rests, else with what
-    /// waits.
-    pub fn send(&mut self, text: String, now: i64, rests: bool) -> i64 {
+    /// Whether a message from here is only here: vibestd does not have it yet, or did not take it.
+    pub fn has_unsent(&self) -> bool {
+        let is_unsent = |sent: &Sent| matches!(sent.way, Way::Sending | Way::Failed(_));
+        self.sent.iter().any(is_unsent)
+    }
+
+    /// Shows a message that is sent now, and gives its number and its request: in the conversation when the agent rests,
+    /// else with what waits. The same message, sent next, goes with the same request again: vibestd may have it already.
+    pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {
         self.count += 1;
+        let again = self.again.take().filter(|(was, _)| *was == letter);
+        let request = again.map_or_else(|| new_request(now), |(_, request)| request);
         self.sent.push(Sent {
             id: -self.count,
-            text,
+            request: request.clone(),
+            number: None,
+            letter,
             at: now,
             is_said: rests,
             way: Way::Sending,
         });
         self.arrange();
-        -self.count
+        (-self.count, request)
     }
 
     /// vibestd took the message with this number, or says why not.
     pub fn sent(&mut self, id: i64, answer: Result<(), String>) {
         if let Some(sent) = self.sent.iter_mut().find(|sent| sent.id == id) {
-            sent.way = answer.map_or_else(Way::Failed, |()| Way::There);
+            sent.way = match answer {
+                Err(why) if sent.number.is_none() => Way::Failed(why),
+                // Where only the answer got lost, vibestd has it.
+                _ => Way::There,
+            };
+        }
+        self.arrange();
+    }
+
+    /// vibestd has the message of this request, under this number.
+    pub fn queued(&mut self, request: &str, number: i64) {
+        if let Some(sent) = self.sent.iter_mut().find(|sent| sent.request == request) {
+            sent.number = Some(number);
+            if matches!(sent.way, Way::Failed(_)) {
+                sent.way = Way::There;
+            }
         }
         self.arrange();
     }
@@ -240,111 +268,145 @@ impl Chat {
         }
     }
 
-    /// The agent has nothing left to do. A vibestd that does not say what waits has nothing more to say of what was sent.
-    pub fn rest(&mut self) {
-        if self.queued.is_none() {
-            self.sent.retain(|sent| sent.way != Way::Asked);
-            self.arrange();
-        }
+    /// Takes a message that vibestd did not take back, for the field; None for one that vibestd has.
+    pub fn take_back(&mut self, message_id: i64) -> Option<Letter> {
+        let at = self.sent.iter().position(|sent| sent.id == message_id)?;
+        let sent = self.sent.remove(at);
+        self.again = Some((sent.letter.clone(), sent.request));
+        self.arrange();
+        Some(sent.letter)
     }
 
-    /// Takes a message that was not delivered out of what waits, for the field.
-    pub fn take_back(&mut self, message_id: i64) -> Option<String> {
-        let mut waiting = self.waiting.iter();
-        let text = waiting.find(|each| each.message_id == message_id)?.text.clone();
-        self.sent.retain(|sent| sent.id != message_id);
-        if message_id > 0 {
+    /// Shows a message that waits no more, also while a page still has it, or shows it again.
+    pub fn hide(&mut self, message_id: i64, is_hidden: bool) {
+        self.taken_back.retain(|id| *id != message_id);
+        if is_hidden {
             self.taken_back.push(message_id);
         }
         self.arrange();
-        Some(text)
     }
 
-    /// Puts the page that vibestd answered to `query` in its place.
-    pub fn take(&mut self, query: &TranscriptQuery, page: SessionTranscript) {
-        if matches!(query, TranscriptQuery::Before(_)) {
-            return self.add_older(page);
-        }
-        self.messages.retain(|message| !message.id.starts_with(SENT));
-        let known = |new: &VibestUiMessage| self.messages.iter().any(|message| message.id == new.id);
-        let said: Vec<String> = page
-            .messages
-            .iter()
-            .filter(|new| !known(new))
-            .filter_map(said)
-            .collect();
-        self.queued.clone_from(&page.waiting);
-        self.settle(&said);
-        if matches!(query, TranscriptQuery::After(_)) && !page.replaced {
-            self.add_newer(page);
-        } else {
-            self.unread = unsupported(&page);
-            self.messages = if self.unread.is_some() { vec![] } else { page.messages };
-            self.turns = page.turns;
-            self.before = page.cursor.before;
-            self.after = page.cursor.after;
+    /// Puts a page, whose newest message is its first one, in its place.
+    pub fn take(&mut self, which: &Which, page: SessionMessagePage) {
+        let mut messages = page.data;
+        messages.reverse();
+        let told = self.told();
+        match which {
+            Which::Before(_) => {
+                self.put(0..0, messages);
+                self.older = page.cursor.next;
+            }
+            Which::Newest => {
+                self.unread = unsupported(&messages);
+                self.put(0..told, if self.unread.is_some() { vec![] } else { messages });
+                (self.older, self.newer) = (page.cursor.next, page.cursor.previous);
+            }
+            Which::Since(_) => {
+                // The page has all from its first message on as it is now.
+                let first = messages.first();
+                let from = first.and_then(|first| self.messages.iter().position(|message| message.id == first.id));
+                self.put(from.unwrap_or(told)..told, messages);
+                self.newer = page.cursor.previous.or(self.newer.take());
+            }
         }
         self.arrange();
     }
 
-    /// Lets go of what was sent from here and the page has.
-    fn settle(&mut self, said: &[String]) {
-        let queued = self.queued.as_ref();
-        self.sent.retain(|sent| match queued {
-            _ if sent.way != Way::Asked => true,
-            // What the agent takes next stays where it was said.
-            Some(queued) => {
-                sent.is_said
-                    && queued
-                        .iter()
-                        .any(|each| each.failed.is_none() && each.text == sent.text)
-            }
-            None => !said.iter().any(|said| said.contains(sent.text.trim())),
-        });
+    /// Keeps what waits, and lets go of what was sent from here and the agent has.
+    pub fn take_inbox(&mut self, inbox: Vec<SessionInboxItem>) {
+        let waits = |sent: &Sent| {
+            inbox
+                .iter()
+                .any(|each| each.failed.is_none() && Some(each.id) == sent.number)
+        };
+        // What the agent takes next stays where it was said.
+        self.sent
+            .retain(|sent| sent.way != Way::Asked || sent.is_said && waits(sent));
+        self.inbox = inbox;
+        self.arrange();
     }
 
     /// Shows what was sent from here at the end of the conversation, or with what waits.
     fn arrange(&mut self) {
-        self.messages.retain(|message| !message.id.starts_with(SENT));
-        let mut waiting = self.queued.clone().unwrap_or_default();
-        waiting.retain(|each| !self.taken_back.contains(&each.message_id));
-        for sent in &self.sent {
+        let mut waiting = self.inbox.clone();
+        waiting.retain(|each| !self.taken_back.contains(&each.id) && !self.has_said(each.id));
+        let mut said = vec![];
+        // The page that was under way when it was sent may have it.
+        let is_here = |sent: &&Sent| sent.number.is_none_or(|number| !self.has_said(number));
+        for sent in self.sent.iter().filter(is_here) {
+            let is_there = |each: &SessionInboxItem| Some(each.id) == sent.number;
             if sent.is_said && !matches!(sent.way, Way::Failed(_)) {
-                waiting.retain(|each| each.failed.is_some() || each.text != sent.text);
-                self.messages.push(sent.message());
-            } else {
+                waiting.retain(|each| each.failed.is_some() || !is_there(each));
+                said.push(sent.message());
+            } else if !self.inbox.iter().any(is_there) {
                 waiting.push(sent.waiting());
             }
         }
         self.waiting = waiting;
+        self.put(self.told()..self.messages.len(), said);
     }
 
-    /// Nothing is told of what waits: that is said with the newest messages only.
-    fn add_older(&mut self, page: SessionTranscript) {
-        self.messages.splice(0..0, page.messages);
-        let known = |turn: &SessionTranscriptTurn| self.turns.iter().any(|t| t.execution_id == turn.execution_id);
-        let turns: Vec<_> = page.turns.into_iter().filter(|turn| !known(turn)).collect();
-        self.turns.splice(0..0, turns);
-        self.before = page.cursor.before;
+    /// So many of the messages are out of pages; the others were sent from here.
+    fn told(&self) -> usize {
+        let sent = self.messages.iter().position(|message| message.id.starts_with(SENT));
+        sent.unwrap_or(self.messages.len())
     }
 
-    /// The page begins with a message that is there, and has all from it on as it is now.
-    fn add_newer(&mut self, page: SessionTranscript) {
-        let first = page.messages.first();
-        let from = first.and_then(|first| self.messages.iter().position(|message| message.id == first.id));
-        if let Some(from) = from {
-            self.messages.truncate(from);
+    /// Puts messages in the place of others, unless they are the same.
+    fn put(&mut self, at: Range<usize>, messages: Vec<VibestUiMessage>) {
+        if self.messages[at.clone()] != messages {
+            self.version += 1;
+            self.messages.splice(at, messages);
         }
-        self.messages.extend(page.messages);
-        let is_new = |turn: &SessionTranscriptTurn| page.turns.iter().any(|t| t.execution_id == turn.execution_id);
-        self.turns.retain(|turn| !is_new(turn));
-        self.turns.extend(page.turns);
-        self.after = page.cursor.after.or(self.after.take());
+    }
+
+    /// Whether the agent has the message with this number: what waits is read apart from the messages.
+    fn has_said(&self, id: i64) -> bool {
+        let mut delivered = self
+            .messages
+            .iter()
+            .rev()
+            .flat_map(|message| &message.metadata.delivered);
+        delivered.any(|each| each.message_id == id)
     }
 }
 
+/// What no other message is sent with, from here or from another machine.
+fn new_request(now: i64) -> String {
+    format!("desktop-{now}-{:x}", RandomState::new().build_hasher().finish())
+}
+
+/// How a turn ended, which vibestd says in a message of its own.
+pub fn ended(message: &VibestUiMessage) -> Option<&SessionIdle> {
+    message.parts.iter().find_map(|part| match part {
+        Part::DataVibestIdle(idle) => Some(&idle.data),
+        _ => None,
+    })
+}
+
+/// A step of a message, by its `ref`.
+pub fn step<'a>(message: &'a VibestUiMessage, part: &str) -> Option<&'a Part> {
+    message.parts.iter().find(|each| step_ref(each) == Some(part))
+}
+
+/// The files that a message shows or was sent with: the `ref` of each, and its content as a `data:` URL, which is empty in
+/// a page.
+pub fn files(message: &VibestUiMessage) -> impl Iterator<Item = (&str, &str)> {
+    let shown = message.parts.iter().filter_map(|each| match each {
+        Part::File(file) => Some((&file.provider_metadata.vibest.ref_, &file.url)),
+        _ => None,
+    });
+    let sent = message.metadata.delivered.iter().flat_map(|each| &each.files);
+    let sent = sent.map(|file| (&file.provider_metadata.vibest.ref_, &file.url));
+    shown.chain(sent).map(|(part, url)| (part.as_str(), url.as_str()))
+}
+
+fn has_file(message: &VibestUiMessage, part: &str) -> bool {
+    files(message).any(|(each, _)| each == part)
+}
+
 /// What names a step, to read the whole of it.
-pub fn step_ref(part: &Part) -> Option<&str> {
+fn step_ref(part: &Part) -> Option<&str> {
     match part {
         Part::DynamicTool(step) => Some(&step.call_provider_metadata.vibest.ref_),
         Part::DynamicTool3(step) => Some(&step.call_provider_metadata.vibest.ref_),
@@ -353,23 +415,14 @@ pub fn step_ref(part: &Part) -> Option<&str> {
     }
 }
 
-/// The text of a message to the agent.
-fn said(message: &VibestUiMessage) -> Option<String> {
-    let texts = message.parts.iter().filter_map(|part| match part {
-        Part::Text(text) => Some(text.text.as_str()),
-        _ => None,
-    });
-    (message.role == Role::User).then(|| texts.collect::<Vec<_>>().join("\n\n"))
-}
-
 /// Why vibestd cannot read a conversation at all: then its one message has one notice that says so.
-fn unsupported(page: &SessionTranscript) -> Option<String> {
-    let [message] = page.messages.as_slice() else {
+fn unsupported(messages: &[VibestUiMessage]) -> Option<String> {
+    let [message] = messages else {
         return None;
     };
     match message.parts.as_slice() {
         [Part::DataVibestNotice(notice)]
-            if notice.data.kind == SessionTranscriptPartDataVibestNoticeDataKind::Unsupported =>
+            if notice.data.kind == SessionMessagePartDataVibestNoticeDataKind::Unsupported =>
         {
             Some(notice.data.text.clone())
         }
@@ -382,202 +435,257 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::composer::Attached;
 
-    /// The example of the design, as the scripts play it.
-    fn example() -> Value {
+    /// What the example of the design answers, as the scripts play it.
+    fn example<T: serde::de::DeserializeOwned>(call: &str) -> T {
         let fixture: Value = serde_json::from_str(include_str!("../fixtures/chat.json")).unwrap();
-        fixture["answers"]["GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript"].clone()
+        let path = format!("GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/{call}");
+        serde_json::from_value(fixture["answers"][path].clone()).unwrap()
     }
 
-    fn page(value: Value) -> SessionTranscript {
-        serde_json::from_value(value).unwrap()
+    /// The example, read.
+    fn shown() -> Chat {
+        let mut chat = Chat::default();
+        chat.take_inbox(example::<Rows<SessionInboxItem>>("inbox").data);
+        chat.take(&Which::Newest, example("message"));
+        chat
     }
 
-    /// A page with a message for each id, which says it, and a turn for each number.
-    fn pages(ids: &[&str], turns: &[i64], before: Option<&str>, after: Option<&str>) -> SessionTranscript {
-        let messages = ids.iter().map(|id| {
+    #[derive(Deserialize)]
+    struct Rows<T> {
+        data: Vec<T>,
+    }
+
+    /// A page with a message for each id, the oldest first, which says it.
+    fn page(ids: &[&str], older: Option<&str>, newer: Option<&str>) -> SessionMessagePage {
+        let messages = ids.iter().rev().map(|id| {
             json!({ "id": id, "role": "user", "metadata": { "harness": "claude" }, "parts": [{ "type": "text", "text": id }] })
         });
-        let turns = turns.iter().map(|id| {
-            json!({ "executionId": id, "allocatedAt": 1, "endedAt": null, "outcome": null, "failure": null,
-                "files": [], "commands": { "total": 0, "failed": 0 } })
+        let cursor = json!({ "previous": newer, "next": older });
+        serde_json::from_value(json!({ "data": messages.collect::<Value>(), "cursor": cursor })).unwrap()
+    }
+
+    fn inbox(texts: &[&str]) -> Vec<SessionInboxItem> {
+        let items = texts.iter().zip(1..).map(|(text, id)| {
+            json!({ "id": id, "type": "user", "payload": { "text": text, "files": [] }, "delivery": "queue",
+                "sender": { "type": "user" }, "time": { "created": 1 } })
         });
-        page(json!({
-            "messages": messages.collect::<Value>(), "turns": turns.collect::<Value>(),
-            "cursor": { "before": before, "after": after }, "replaced": false,
-        }))
+        serde_json::from_value(items.collect()).unwrap()
     }
 
     fn ids(chat: &Chat) -> Vec<&str> {
         chat.messages.iter().map(|message| message.id.as_str()).collect()
     }
 
-    fn numbers(chat: &Chat) -> Vec<i64> {
-        chat.turns.iter().map(|turn| turn.execution_id).collect()
+    fn waiting(chat: &Chat) -> Vec<&str> {
+        chat.waiting.iter().map(|each| each.payload.text.as_str()).collect()
     }
 
     #[test]
-    fn the_first_page_has_messages_turns_and_what_waits() {
-        let mut chat = Chat::default();
-        assert_eq!(chat.newer(), TranscriptQuery::First);
-        chat.take(&TranscriptQuery::First, page(example()));
-        assert_eq!(ids(&chat), ["c41:0", "c41:612", "c41:4096", "c41:5020"]);
-        assert_eq!(numbers(&chat), [4, 5]);
-        assert_eq!(chat.waiting[0].text, "Then open a pull request.");
+    fn the_first_page_has_the_messages_and_how_a_turn_ended() {
+        let chat = shown();
+        assert_eq!(ids(&chat), ["c41:0", "c41:612", "idle:4", "c41:4096", "c41:5020"]);
+        let over: Vec<_> = chat
+            .messages
+            .iter()
+            .filter_map(ended)
+            .map(|idle| idle.commands.failed)
+            .collect();
+        assert_eq!(over, [1]);
+        assert_eq!(waiting(&chat), ["Then open a pull request."]);
         assert_eq!(chat.messages[0].metadata.delivered[0].message_id, 7);
         let Part::DynamicTool4(failed) = &chat.messages[1].parts[1] else {
             panic!("{:?}", chat.messages[1].parts[1])
         };
         assert_eq!(failed.call_provider_metadata.vibest.exit_code, Some(1));
+        assert_eq!(chat.message_with_step("c41:1040"), Some("c41:612"));
         assert!(!chat.has_older());
-        assert_eq!(chat.newer(), TranscriptQuery::After("c41:4096".into()));
+        assert_eq!(chat.newer(), Which::Since("newer:c41:4096".into()));
     }
 
     #[test]
     fn a_newer_page_takes_the_place_of_all_from_its_first_message_on() {
         let mut chat = Chat::default();
-        chat.take(
-            &TranscriptQuery::First,
-            pages(&["a", "b", "c"], &[1, 2], Some("a"), Some("b")),
-        );
-        chat.take(&chat.newer(), pages(&["b", "d"], &[2, 3], None, Some("d")));
+        assert_eq!(chat.newer(), Which::Newest);
+        chat.take(&Which::Newest, page(&["a", "b", "c"], Some("a"), Some("b")));
+        chat.take(&chat.newer(), page(&["b", "d"], None, Some("d")));
         assert_eq!(ids(&chat), ["a", "b", "d"]);
-        assert_eq!(numbers(&chat), [1, 2, 3]);
         assert!(chat.has_older(), "a newer page says nothing of the older ones");
-        assert_eq!(chat.newer(), TranscriptQuery::After("d".into()));
+        assert_eq!(chat.newer(), Which::Since("d".into()));
+        chat.take(&chat.newer(), page(&[], None, Some("d")));
+        assert_eq!(ids(&chat), ["a", "b", "d"], "nothing changed since");
     }
 
     #[test]
     fn an_older_page_goes_before_the_first_message() {
         let mut chat = Chat::default();
-        chat.take(&TranscriptQuery::First, page(example()));
-        assert_eq!(chat.older(), None);
-        chat.take(&TranscriptQuery::First, pages(&["c", "d"], &[2], Some("c"), Some("d")));
-        chat.take(&chat.older().unwrap(), pages(&["a", "b"], &[1, 2], None, Some("b")));
+        chat.take(&Which::Newest, page(&["c", "d"], Some("c"), Some("d")));
+        chat.take(&chat.older().unwrap(), page(&["a", "b"], None, None));
         assert_eq!(ids(&chat), ["a", "b", "c", "d"]);
-        assert_eq!(numbers(&chat), [1, 2]);
-        assert!(!chat.has_older());
-        assert_eq!(chat.newer(), TranscriptQuery::After("d".into()));
+        assert_eq!((chat.older(), chat.newer()), (None, Which::Since("d".into())));
     }
 
     #[test]
-    fn a_page_that_starts_over_leaves_nothing_of_before() {
-        let mut chat = Chat::default();
-        chat.take(&TranscriptQuery::First, page(example()));
-        let mut over = pages(&["z"], &[], None, Some("z"));
-        over.replaced = true;
-        chat.take(&chat.newer(), over);
-        assert_eq!((ids(&chat), chat.turns.len(), chat.waiting.len()), (vec!["z"], 0, 0));
+    fn a_conversation_that_starts_over_leaves_nothing_of_before() {
+        let mut chat = shown();
+        chat.take_inbox(vec![]);
+        chat.take(&Which::Newest, page(&["z"], None, Some("z")));
+        assert_eq!((ids(&chat), chat.waiting.len()), (vec!["z"], 0));
     }
 
     #[test]
     fn a_conversation_that_vibestd_cannot_read_says_why() {
         let notice = json!({ "type": "data-vibest-notice", "data": { "kind": "unsupported", "text": "Not for Pi." } });
-        let mut cannot = pages(&["m"], &[], None, None);
-        cannot.messages[0].parts = serde_json::from_value(json!([notice])).unwrap();
+        let mut cannot = page(&["unsupported"], None, None);
+        cannot.data[0].parts = serde_json::from_value(json!([notice])).unwrap();
         let mut chat = Chat::default();
-        chat.take(&TranscriptQuery::First, cannot);
+        chat.take(&Which::Newest, cannot);
         assert_eq!((chat.unread.as_deref(), chat.messages.len()), (Some("Not for Pi."), 0));
     }
 
-    /// A page of a vibestd that says what waits.
-    fn with_waiting(mut page: SessionTranscript, texts: &[&str]) -> SessionTranscript {
-        let waiting = texts
-            .iter()
-            .enumerate()
-            .map(|(at, text)| json!({ "messageId": at + 1, "text": text }));
-        page.waiting = serde_json::from_value(waiting.collect()).unwrap();
-        page
+    #[test]
+    fn a_message_that_the_agent_has_waits_no_more() {
+        let mut chat = shown();
+        let mut newer: SessionMessagePage = example("message");
+        newer.data.truncate(2);
+        newer.data[1].metadata.delivered[0].message_id = 9;
+        chat.take(&chat.newer(), newer);
+        assert!(chat.waiting.is_empty(), "the inbox was read before it");
     }
 
-    fn waiting(chat: &Chat) -> Vec<&str> {
-        chat.waiting.iter().map(|each| each.text.as_str()).collect()
+    fn letter(text: &str) -> Letter {
+        Letter {
+            text: text.into(),
+            files: vec![],
+        }
     }
 
-    /// Reads the newer messages, which are these.
-    fn read(chat: &mut Chat, page: SessionTranscript) {
+    /// Reads what waits and the newer messages, which are these.
+    fn read(chat: &mut Chat, inbox: Vec<SessionInboxItem>, page: SessionMessagePage) {
         chat.ask();
+        chat.take_inbox(inbox);
         chat.take(&chat.newer(), page);
     }
 
     #[test]
     fn a_message_to_an_agent_that_rests_is_said_at_once_and_stays_there_until_the_agent_took_it() {
         let mut chat = Chat::default();
-        read(&mut chat, with_waiting(pages(&["a"], &[1], None, Some("a")), &[]));
-        let id = chat.send("Go on".into(), 9, true);
+        read(&mut chat, vec![], page(&["a"], None, Some("a")));
+        let (id, request) = chat.send(letter("Go on"), 9, true);
         assert_eq!(ids(&chat), ["a", "sent:1"]);
+        chat.queued(&request, 1);
         chat.sent(id, Ok(()));
-        read(
-            &mut chat,
-            with_waiting(pages(&["a"], &[1], None, Some("a")), &["Go on"]),
-        );
+        read(&mut chat, inbox(&["Go on"]), page(&["a"], None, Some("a")));
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a", "sent:1"], vec![]));
-        read(
-            &mut chat,
-            with_waiting(pages(&["a", "Go on"], &[2], None, Some("b")), &[]),
-        );
+        read(&mut chat, vec![], page(&["a", "Go on"], None, Some("b")));
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a", "Go on"], vec![]));
     }
 
     #[test]
     fn a_message_to_an_agent_that_works_waits_until_the_agent_took_it() {
         let mut chat = Chat::default();
-        read(
-            &mut chat,
-            with_waiting(pages(&["a"], &[1], None, Some("a")), &["First"]),
-        );
-        let id = chat.send("Then this".into(), 9, false);
+        read(&mut chat, inbox(&["First"]), page(&["a"], None, Some("a")));
+        let (id, _) = chat.send(letter("Then this"), 9, false);
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a"], vec!["First", "Then this"]));
         chat.sent(id, Ok(()));
-        read(
-            &mut chat,
-            with_waiting(pages(&["a"], &[1], None, Some("a")), &["First", "Then this"]),
-        );
+        read(&mut chat, inbox(&["First", "Then this"]), page(&["a"], None, Some("a")));
         assert_eq!(waiting(&chat), ["First", "Then this"]);
-        read(
-            &mut chat,
-            with_waiting(pages(&["a", "First"], &[1], None, Some("b")), &["Then this"]),
-        );
+        read(&mut chat, inbox(&["Then this"]), page(&["a", "First"], None, Some("b")));
         assert_eq!((ids(&chat), waiting(&chat)), (vec!["a", "First"], vec!["Then this"]));
     }
 
     #[test]
-    fn a_vibestd_that_does_not_say_what_waits_keeps_a_message_waiting_until_it_is_said() {
+    fn a_message_is_known_by_its_number_and_not_by_its_words() {
         let mut chat = Chat::default();
-        read(&mut chat, pages(&["a"], &[], None, Some("a")));
-        for text in ["b", "c"] {
-            let id = chat.send(text.into(), 9, false);
-            chat.sent(id, Ok(()));
-        }
-        read(&mut chat, pages(&["a", "b"], &[], None, Some("b")));
-        assert_eq!((ids(&chat), waiting(&chat)), (vec!["a", "b"], vec!["c"]));
-        chat.rest();
-        assert!(chat.waiting.is_empty(), "the agent has nothing left to do");
+        read(&mut chat, inbox(&["continue"]), page(&["a"], None, Some("a")));
+        let (id, request) = chat.send(letter("continue"), 9, true);
+        chat.queued(&request, 2);
+        chat.sent(id, Ok(()));
+        read(
+            &mut chat,
+            inbox(&["continue", "continue"]),
+            page(&["a"], None, Some("a")),
+        );
+        let both = (vec!["a", "sent:1"], vec!["continue"]);
+        assert_eq!((ids(&chat), waiting(&chat)), both, "the other one still waits");
+
+        let mut chat = Chat::default();
+        let (_, request) = chat.send(letter("The wait is too short."), 9, true);
+        chat.take(&Which::Newest, example("message"));
+        chat.queued(&request, 7);
+        assert_eq!(ids(&chat), ids(&shown()), "the page that was under way has it");
+    }
+
+    #[test]
+    fn a_message_whose_answer_got_lost_is_not_sent_twice() {
+        let mut chat = Chat::default();
+        let (id, request) = chat.send(letter("Go on"), 9, true);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.queued(&request, 1);
+        assert_eq!((ids(&chat), waiting(&chat)), (vec!["sent:1"], vec![]), "vibestd has it");
+
+        let (id, request) = chat.send(letter("Next"), 10, true);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.take_back(id);
+        let (id, again) = chat.send(letter("Next"), 11, true);
+        assert_eq!(again, request);
+        chat.sent(id, Err("The connection was lost".into()));
+        chat.take_back(id);
+        let (_, other) = chat.send(letter("Next, please"), 12, true);
+        assert_ne!(other, request, "these are other words");
+        let (_, later) = chat.send(letter("Next"), 13, true);
+        assert_ne!(later, request, "this is a new message with the words of the old one");
+    }
+
+    #[test]
+    fn the_version_goes_up_only_with_other_messages() {
+        let mut chat = shown();
+        let version = chat.version();
+        read(&mut chat, inbox(&["Later"]), example("message"));
+        assert_eq!((waiting(&chat), chat.version()), (vec!["Later"], version));
+        chat.send(letter("Go on"), 9, true);
+        assert_ne!(chat.version(), version);
     }
 
     #[test]
     fn a_message_that_was_not_taken_says_why_and_goes_back_into_the_field() {
         let mut chat = Chat::default();
-        let id = chat.send("Go on".into(), 9, true);
+        let picture = Attached {
+            name: "a.png".into(),
+            bytes: Arc::default(),
+        };
+        let with_picture = Letter {
+            files: vec![picture],
+            ..letter("Go on")
+        };
+        let (id, _) = chat.send(with_picture.clone(), 9, true);
+        assert_eq!(chat.messages[0].parts.len(), 2);
+        assert!(chat.sent_file("sent:1:0").is_some());
         chat.sent(id, Err("The session has ended".into()));
-        read(&mut chat, pages(&["a"], &[], None, Some("a")));
+        read(&mut chat, vec![], page(&["a"], None, Some("a")));
         assert_eq!(ids(&chat), ["a"]);
         assert_eq!(chat.waiting[0].failed.as_deref(), Some("The session has ended"));
-        assert_eq!(chat.take_back(id).as_deref(), Some("Go on"));
-        assert!(chat.waiting.is_empty());
+        assert_eq!(chat.waiting[0].payload.files[0].name, "a.png");
+        assert!(chat.has_unsent());
+        assert_eq!(chat.take_back(id), Some(with_picture));
+        assert!(!chat.has_unsent());
+        assert!(chat.waiting.is_empty() && chat.sent_file("sent:1:0").is_none());
 
-        let mut failed = with_waiting(pages(&["a"], &[], None, Some("a")), &["Lost"]);
-        failed.waiting.as_mut().unwrap()[0].failed = Some("Its terminal is gone".into());
-        read(&mut chat, failed.clone());
-        assert_eq!(chat.take_back(1).as_deref(), Some("Lost"));
-        read(&mut chat, failed);
-        assert!(chat.waiting.is_empty(), "the page still has it");
+        let mut failed = inbox(&["Lost"]);
+        failed[0].failed = Some("Its terminal is gone".into());
+        chat.take_inbox(failed.clone());
+        assert_eq!(chat.take_back(1), None, "vibestd has it");
+        chat.hide(1, true);
+        chat.take_inbox(failed);
+        assert!(chat.waiting.is_empty(), "vibestd still lists it");
+        chat.hide(1, false);
+        assert_eq!(waiting(&chat), ["Lost"]);
     }
 
     #[test]
     fn the_line_of_work_says_how_long_and_where_to_answer() {
-        let mut chat = Chat::default();
-        read(&mut chat, page(example()));
+        let mut chat = shown();
         let words = |chat: &Chat, status| Some(chat.doing(status)?.words("Claude", 1_800_000_000_000));
         assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
         assert_eq!(words(&chat, AgentStatus::Idle), None);
@@ -586,20 +694,24 @@ mod tests {
             None,
             "what it asks is still to be read"
         );
-        chat.take_requests(None);
+        chat.take_asks(None);
         let there = words(&chat, AgentStatus::Blocked);
         assert_eq!(there.as_deref(), Some("Claude waits for you in its terminal"));
-        let asked = json!({ "type": "question", "questions": [] });
-        let request = json!({ "requestId": "req_2ab7c0315001Zx3CvB6nMqWeRt", "asked": asked });
-        chat.take_requests(Some(vec![serde_json::from_value(request).unwrap()]));
+        let form = json!({ "id": "req_2ab7c0315001Zx3CvB6nMqWeRt", "title": "Questions",
+            "metadata": { "kind": "question" }, "facts": [], "fields": [] });
+        chat.take_asks(Some(vec![Ask::Form(serde_json::from_value(form).unwrap())]));
+        chat.take_asks(None);
         assert_eq!(
             words(&chat, AgentStatus::Blocked).as_deref(),
-            Some("Waits for your answer")
+            Some("Waits for your answer"),
+            "what it asks now could not be read"
         );
         let works = words(&chat, AgentStatus::Working);
         assert_eq!(works.as_deref(), Some("Working · 1m 12s"), "a helper asks");
-        // An older vibestd has no turns: the message that began it says when.
-        chat.turns.clear();
+        // A turn that Vibest did not see has no number: the message that began it says when.
+        for message in &mut chat.messages {
+            message.metadata.execution_id = None;
+        }
         assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
         assert_eq!(duration(3_780_000), "1h 3m");
     }

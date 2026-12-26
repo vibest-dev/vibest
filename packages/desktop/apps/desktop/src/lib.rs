@@ -19,7 +19,7 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
-use vibest_ui::{look, stories};
+use vibest_ui::{look, stories, tile};
 
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
@@ -33,8 +33,9 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_files::register,
     vibest_feature_pulls::register,
     vibest_feature_panes::register,
-    vibest_feature_chat::register,
     shell::register,
+    // After the shell takes what is new, so that a conversation has it in the same frame.
+    vibest_feature_chat::register,
     finder::register,
     hub::register,
     settings::register,
@@ -88,9 +89,13 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        // While an agent writes, new words fade in without a pause, which would draw the window at the full rate.
+        .reveal_fps(30.0)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
-        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
+        .settle_ready(Duration::from_secs(5), |app| {
+            terminal::panes::ready(app) && tile::ready(app)
+        })
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

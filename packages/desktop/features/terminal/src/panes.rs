@@ -106,7 +106,7 @@ pub fn join(app: &mut App, look_into: fn(&mut App, &str)) {
 }
 
 /// The terminal of the pane with this key, in this size. It is opened when it is drawn first, stays attached while the
-/// pane has a place, and is closed after that.
+/// pane has a place, and is closed after that. While the pane shows a conversation, it is only attached.
 pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
     let room = el().size(size.0, size.1);
     let panes = &app[&PANES];
@@ -118,11 +118,16 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
     };
     let store = &app[&STORE];
     let beside_it = (store.sidebar_open(), store.panel_mode());
-    let terminal = pane.id.as_ref().map(|id| crate::view(app, cx, id, size, beside_it));
+    let is_covered = store.is_chat(key);
+    let draw = if is_covered { crate::cover } else { crate::view };
+    let terminal = pane.id.as_ref().map(|id| draw(app, cx, id, size, beside_it));
+    let still = if is_covered {
+        None
+    } else {
+        still::view(app, cx, key, pane, size)
+    };
     let mark = el().key("drawn").retained(&pane.drawn, |_: &App, _: &mut Cx<App>| el());
-    room.children(terminal)
-        .children(still::view(app, cx, key, pane, size))
-        .child(mark)
+    room.children(terminal).children(still).child(mark)
 }
 
 /// The person chose the pane with this key: its terminal takes the keyboard.
