@@ -16,7 +16,8 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{chosen_harness, first_prompt, names, short_path, switch_draft, with_task};
+use vibest_state::split_layout::SplitLayout;
+use vibest_state::start::{chosen_harness, first_prompt, names, short_path, with_task};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, working_mark};
@@ -24,6 +25,7 @@ use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, INLINE_GAP, INLI
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
+use crate::projects::pane_key;
 use crate::{MenuOf, PANES, new_menu, opens};
 
 /// The box for the task.
@@ -37,19 +39,22 @@ const MAX_ROWS: usize = 12;
 
 #[derive(Default)]
 pub struct Start {
-    task: TextEdit,
-    /// What was typed for a project and not sent.
-    drafts: HashMap<String, String>,
-    /// The issue, the pull request or the branch that a project's text was begun for.
-    begun: HashMap<String, Task>,
-    /// The project the box has the draft of.
-    project: Option<String>,
-    is_shown: bool,
+    /// What was typed for each project and not sent.
+    drafts: HashMap<String, Draft>,
+    /// The projects whose start page is on screen.
+    shown: Vec<String>,
     /// The harness the person chose last.
     picked: Option<String>,
+    starting: Vec<Starting>,
+}
+
+#[derive(Default)]
+struct Draft {
+    task: TextEdit,
+    /// The issue, the pull request or the branch that the text was begun for.
+    begun: Option<Task>,
     /// Why the last start did not work.
     note: Option<String>,
-    starting: Vec<Starting>,
 }
 
 /// A session that is being started.
@@ -60,6 +65,12 @@ struct Starting {
 }
 
 impl Start {
+    fn draft(&mut self, project: &str) -> &mut Draft {
+        self.drafts.entry(project.into()).or_default()
+    }
+}
+
+impl Draft {
     fn write(&mut self, words: String) {
         let focused = self.task.focused;
         self.task = TextEdit::new(words);
@@ -67,7 +78,7 @@ impl Start {
     }
 }
 
-/// Takes the answers of the sessions that started, and the draft of the project whose start page is on screen.
+/// Takes the answers of the sessions that started, and what the start page in use is opened for.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let mut has_changed = false;
     while let Some(at) = app[&PANES].start.starting.iter().position(|each| each.job.is_ready()) {
@@ -80,93 +91,92 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let has_task = app[&STORE].has_task();
     let task = has_task.then(|| app[&STORE].take_task()).flatten();
     let store = &app[&STORE];
-    let project = store.start().and(store.group()).map(|group| group.key.clone());
-    let start = &app[&PANES].start;
-    let was_shown = start.is_shown;
-    if task.is_none() && was_shown == project.is_some() && (project.is_none() || start.project == project) {
+    let projects = store.shown_projects();
+    let projects = projects.iter().flat_map(SplitLayout::shown);
+    let shown = projects.filter(|(project, _)| store.start_in(project).is_some());
+    let shown: Vec<String> = shown.map(|(project, _)| project.to_string()).collect();
+    if task.is_none() && app[&PANES].start.shown == shown {
         return has_changed;
     }
+    let used = store.start().and(store.group()).map(|group| group.key.clone());
     let start = &mut app[&PANES].start;
-    start.is_shown = project.is_some();
-    let Some(project) = project else { return true };
-    if start.project.as_ref() != Some(&project) {
-        let typed = std::mem::take(&mut start.task.text);
-        let draft = switch_draft(&mut start.drafts, start.project.as_deref(), &typed, &project);
-        start.write(draft);
-        start.project = Some(project);
-        start.note = None;
+    let before = std::mem::replace(&mut start.shown, shown.clone());
+    for project in shown.iter().filter(|project| !before.contains(project)) {
+        start.draft(project).note = None;
     }
+    let Some(project) = used else { return true };
     let is_asked = task.is_some();
-    if let Some((task, project)) = task.zip(start.project.clone()) {
-        let before = start.begun.get(&project).map(|before| before.words.as_str());
-        let draft = with_task(&start.task.text, before, &task.words);
-        start.write(draft);
-        start.begun.insert(project, task);
+    if let Some(task) = task {
+        let draft = start.draft(&project);
+        let begun = draft.begun.as_ref().map(|before| before.words.as_str());
+        let words = with_task(&draft.task.text, begun, &task.words);
+        draft.write(words);
+        draft.begun = Some(task);
     }
     // One that comes by itself leaves the keyboard to the field in use.
     let is_typing = tx.focused().is_some_and(|field| tx.input_caret(field).is_some());
-    if is_asked || !was_shown && !is_typing {
-        tx.focus_when_shown(TASK, false);
+    if is_asked || !before.contains(&project) && !is_typing {
+        focus(&project, tx);
     }
     true
 }
 
+/// Gives the keyboard to the box of a project's start page, as soon as that is drawn.
+pub fn focus(project: &str, tx: &mut Tx) {
+    tx.focus_when_shown_in(pane_key(project), TASK, false);
+}
+
 fn take(start: &mut Start, started: &Starting, answer: Result<(), Error>) {
-    let is_on_screen = start.project.as_ref() == Some(&started.project);
+    let draft = start.draft(&started.project);
     match answer {
         Ok(()) => {
-            start.drafts.remove(&started.project);
-            start.begun.remove(&started.project);
-            if is_on_screen {
-                start.write(String::new());
-            }
+            draft.write(String::new());
+            draft.begun = None;
         }
-        Err(error) if is_on_screen => {
+        Err(error) => {
             let harness = harness_label(&started.harness);
-            start.note = Some(format!("Couldn't start {harness}: {}", error.message()));
+            draft.note = Some(format!("Couldn't start {harness}: {}", error.message()));
         }
-        Err(_) => {}
     }
 }
 
-/// The harness that starts: the one the person chose last, when it can on the page's machine.
-fn chosen(app: &App) -> Option<String> {
-    let store = &app[&STORE];
-    let view = harness_view(&store.snapshot().state, &store.start()?.environment_id);
+/// The harness that starts: the one the person chose last, when it can on this machine.
+fn chosen(app: &App, on: &str) -> Option<String> {
+    let view = harness_view(&app[&STORE].snapshot().state, on);
     let picked = app[&PANES].start.picked.as_deref();
     Some(chosen_harness(&view.harnesses, picked)?.id.clone())
 }
 
-fn send(app: &mut App) {
+fn send(app: &mut App, project: &str) {
     let store = &app[&STORE];
-    let page = store.group().zip(store.start()).filter(|_| store.starting().is_none());
-    let page = page.map(|(group, at)| (group.key.clone(), at.environment_id.clone()));
-    let Some(((project, on), harness)) = page.zip(chosen(app)) else {
+    let at = store.start_in(project).filter(|_| store.starting_in(project).is_none());
+    let on = at.map(|at| at.environment_id.clone());
+    let Some((on, harness)) = on.and_then(|on| Some((on.clone(), chosen(app, &on)?))) else {
         return;
     };
-    let typed = app[&PANES].start.task.text.clone();
-    let begun = app[&PANES].start.begun.get(&project);
+    let draft = app[&PANES].start.draft(project);
+    draft.note = None;
+    let typed = draft.task.text.clone();
+    let begun = draft.begun.clone();
     let begun = begun.filter(|task| task.name.split(' ').next().is_some_and(|what| names(&typed, what)));
-    let begun = begun.cloned();
-    let job = app[&STORE].launch(&project, &on, &harness, first_prompt(&typed), begun);
-    let start = &mut app[&PANES].start;
-    start.note = None;
-    start.starting.extend(job.map(|job| Starting { project, harness, job }));
+    let job = app[&STORE].launch(project, &on, &harness, first_prompt(&typed), begun);
+    let project = project.to_string();
+    let starting = &mut app[&PANES].start.starting;
+    starting.extend(job.map(|job| Starting { project, harness, job }));
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) -> El {
     let page = col().px(INSET).center();
     let store = &app[&STORE];
-    let Some((group, at)) = store.group().zip(store.start()) else {
-        return page;
-    };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let start = &app[&PANES].start;
+    let empty = Draft::default();
+    let draft = app[&PANES].start.drafts.get(&group.key).unwrap_or(&empty);
     let view = harness_view(&store.snapshot().state, &at.environment_id);
-    let chosen = chosen(app);
+    let chosen = chosen(app, &at.environment_id);
     let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
-    let status = match store.starting() {
+    let starting = store.starting_in(&group.key);
+    let status = match starting {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
         None if chosen.is_none() && !view.harnesses.is_empty() => {
@@ -178,7 +188,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         None => None,
     };
-    let (says, tone) = match start.note.clone().or(failed) {
+    let (says, tone) = match draft.note.clone().or(failed) {
         Some(problem) => (Some(problem), p.blocked),
         None => (status, p.dim),
     };
@@ -186,16 +196,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let says = text(says).font(META).color(tone).wrap().w_full();
         says.key("start-says")
     });
-    let task = TextArea::new(&start.task)
+    let (edited, submitted, sent) = (group.key.clone(), group.key.clone(), group.key.clone());
+    let task = TextArea::new(&draft.task)
         .label("Task")
         .placeholder("What should the agent do?")
         .auto_grow(ROWS, MAX_ROWS)
         .plain()
         .width(None)
-        .on_edit(|app: &mut App| &mut app[&PANES].start.task)
-        .on_submit(|app: &mut App, _: &mut Tx| send(app))
+        .on_edit(move |app: &mut App| &mut app[&PANES].start.draft(&edited).task)
+        .on_submit(move |app: &mut App, _: &mut Tx| send(app, &submitted))
         .build(&k);
-    let is_starting = store.starting().is_some();
+    let is_starting = starting.is_some();
     let arrow = match is_starting {
         true => IconButton::from_el(working_mark(&p)),
         false => IconButton::new(&icons::ARROW_UP),
@@ -204,7 +215,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .variant(IconButtonVariant::Contrast)
         .help("Send")
         .disabled(is_starting || chosen.is_none())
-        .on_press(send)
+        .on_press(move |app: &mut App| send(app, &sent))
         .build(&k);
     let task = row()
         .w_full()
@@ -216,7 +227,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .border(1.0, p.border)
         .child(task.key(TASK).grow(1.0).shrink().min_w(0.0))
         .child(arrow.key("start-send"));
-    let harness = (!view.harnesses.is_empty()).then(|| harness_picker(app, chosen.as_deref(), &k));
+    let harness = (!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k));
     let choices = row()
         .gap(INLINE_GAP_TIGHT)
         .children(harness)
@@ -259,16 +270,23 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
 }
 
 /// A button that says what is chosen and opens the menu to choose another.
-fn picker(app: &App, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
+fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
     let button = button
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
         .build(k);
-    opens(app, of, button.key(name).label(label), k)
+    opens(
+        app,
+        &group.key,
+        app[&STORE].focused_row(&group.key),
+        of,
+        button.key(name).label(label),
+        k,
+    )
 }
 
-fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
+fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit) -> El {
     let name = chosen.map_or("Choose a program", harness_label);
     let button = Button::new(name);
     let button = match chosen {
@@ -276,14 +294,14 @@ fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
         None => button,
     };
     let label = format!("Choose harness: {name}");
-    picker(app, MenuOf::Harness, "start-harness", &label, button, k)
+    picker(app, group, MenuOf::Harness, "start-harness", &label, button, k)
 }
 
-/// The harnesses of the page's machine, to pick one.
+/// The harnesses of the machine of the start page in use, to pick one.
 pub fn harnesses(app: &App, k: &Kit) -> Vec<MenuEntry> {
     let Some(at) = app[&STORE].start() else { return vec![] };
     let pick = |app: &mut App, harness: &str| app[&PANES].start.picked = Some(harness.into());
-    let chosen = chosen(app).unwrap_or_default();
+    let chosen = chosen(app, &at.environment_id).unwrap_or_default();
     new_menu::harnesses(app, &at.environment_id, Some(&chosen), pick, k)
 }
 
@@ -296,10 +314,10 @@ fn machine_picker(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit) -> 
     let label = format!("Choose machine: {name}");
     let kind = app[&STORE].machine_kind(&here.environment_id);
     let button = Button::new(name).icon(machine_icon(kind));
-    Some(picker(app, MenuOf::Machine, "start-place", &label, button, k))
+    Some(picker(app, group, MenuOf::Machine, "start-place", &label, button, k))
 }
 
-/// The machines the project on screen is on.
+/// The machines the project in use is on.
 pub fn machines(app: &App) -> Vec<MenuEntry> {
     let store: &Store = &app[&STORE];
     let at = store.start().map(|at| at.environment_id.as_str());

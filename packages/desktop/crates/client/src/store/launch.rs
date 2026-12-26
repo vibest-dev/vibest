@@ -8,7 +8,7 @@ use vibest_api::{Error, Target};
 use vibest_state::groups::ProjectMember;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
@@ -18,9 +18,9 @@ use crate::work::Job;
 /// The runtime whose terminals this window shows.
 const RUNTIME: &str = "hc";
 
-/// The start page of the project on screen, or a session that was started without it.
+/// The start page of a project on screen, or a session that was started without it.
 pub(super) struct Start {
-    request: StartRequest,
+    pub(super) request: StartRequest,
     place: StartPlace,
     /// Not when the person closed the page, nor for a session started from a menu.
     open: bool,
@@ -46,7 +46,6 @@ pub struct Task {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Beside {
     pub project: String,
-    pub tab: String,
     pub pane: String,
     pub side: Side,
 }
@@ -77,16 +76,39 @@ impl Start {
 }
 
 impl Store {
-    /// Where the start page on screen starts a session.
-    pub fn start(&self) -> Option<&StartPlace> {
-        let start = self.start.as_ref().filter(|start| start.open)?;
-        (self.group()?.key == start.request.key).then_some(&start.place)
+    fn start_page(&self, project: &str) -> Option<&Start> {
+        self.starts
+            .iter()
+            .find(|start| start.request.key == project && start.open)
     }
 
-    /// The harness the start page on screen waits for.
-    pub fn starting(&self) -> Option<&str> {
-        self.start()?;
-        self.start.as_ref()?.starting.as_deref()
+    /// The start page of a project takes the place of the one it had.
+    fn set_start(&mut self, start: Option<Start>) {
+        if let Some(start) = start {
+            self.starts.retain(|other| other.request.key != start.request.key);
+            self.starts.push(start);
+        }
+    }
+
+    /// Closes the start pages of the projects that are no longer on screen.
+    pub(super) fn leave_starts(&mut self) {
+        let shown = self.together();
+        self.starts.retain(|start| shown.contains(&start.request.key));
+    }
+
+    /// Where the start page of the project in use starts a session.
+    pub fn start(&self) -> Option<&StartPlace> {
+        self.start_in(&self.group()?.key)
+    }
+
+    /// Where the start page of a project starts a session; None while it has none.
+    pub fn start_in(&self, project: &str) -> Option<&StartPlace> {
+        Some(&self.start_page(project)?.place)
+    }
+
+    /// The harness the start page of a project waits for.
+    pub fn starting_in(&self, project: &str) -> Option<&str> {
+        self.start_page(project)?.starting.as_deref()
     }
 
     /// Whether a terminal or an agent that the person asked for on this page is still to come. It gets the keyboard then,
@@ -108,8 +130,10 @@ impl Store {
         self.opening = false;
         self.given_up = true;
         self.seats.clear();
-        if self.start.as_ref().is_some_and(|start| start.starting.is_some()) {
-            self.start = None;
+        let project = self.group().map(|group| group.key.clone());
+        let is_awaited = |start: &Start| Some(&start.request.key) == project.as_ref() && start.starting.is_some();
+        if self.starts.iter().any(is_awaited) {
+            self.starts.retain(|start| !is_awaited(start));
             self.offer_start();
             self.derive_project();
         }
@@ -134,7 +158,7 @@ impl Store {
             return;
         };
         self.open(Page::Project(project.into()));
-        self.start = Some(Start::new(project, place, true));
+        self.set_start(Some(Start::new(project, place, true)));
         self.show_conversation();
         self.derive_project();
     }
@@ -147,19 +171,21 @@ impl Store {
         let (project, on) = (group.key.clone(), data.member.place.environment_id.clone());
         let issue = issue.map(|issue| (issues::target(data), issue.clone()));
         self.open_start(&project, Some(&on));
-        if let Some(start) = &mut self.start {
+        if let Some(start) = self.starts.iter_mut().find(|start| start.request.key == project) {
             start.task = Some(Task { name, words, issue });
         }
     }
 
     pub fn has_task(&self) -> bool {
-        self.start().is_some() && self.start.as_ref().is_some_and(|start| start.task.is_some())
+        let start = self.group().and_then(|group| self.start_page(&group.key));
+        start.is_some_and(|start| start.task.is_some())
     }
 
     /// The task that is not in the box of the start page yet.
     pub fn take_task(&mut self) -> Option<Task> {
-        self.start()?;
-        self.start.as_mut()?.task.take()
+        let project = self.start().and(self.group())?.key.clone();
+        let mut starts = self.starts.iter_mut();
+        starts.find(|start| start.request.key == project)?.task.take()
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
@@ -167,7 +193,8 @@ impl Store {
         let Some(project) = self.start().and(self.group()).map(|group| group.key.clone()) else {
             return;
         };
-        match &mut self.start {
+        let start = self.starts.iter_mut().find(|start| start.request.key == project);
+        match start {
             Some(start) if self.tabs.last_active(&project).is_none() => {
                 start.open = false;
                 self.derive_project();
@@ -177,21 +204,20 @@ impl Store {
         }
     }
 
-    /// Opens the start page of a project without a tab. It gives way to the first session, unless the tabs were put away,
-    /// and stays closed once the person closed it.
+    /// Opens the start page of each project on screen without a tab. It gives way to the first session, unless the tabs
+    /// were put away, and stays closed once the person closed it.
     pub(super) fn offer_start(&mut self) {
-        let Some(project) = self.group().map(|group| group.key.clone()) else {
-            return;
-        };
-        let known = self.start.as_ref().is_some_and(|start| start.request.key == project);
-        let may_have_some = self.group().is_some_and(|group| {
-            let is_on = |at: &str| group.members.iter().any(|member| member.place.environment_id == at);
-            reading(&self.snapshot.state, &List::Sessions).any(is_on)
-        });
-        if !known && !may_have_some && self.tabs(&project).is_empty() {
-            let place = self.start_place(&project, None);
-            let fresh = !self.away(&project).is_empty();
-            self.start = place.map(|place| Start::new(&project, place, fresh));
+        for project in self.together() {
+            let known = self.starts.iter().any(|start| start.request.key == project);
+            let may_have_some = self.group_of(&project).is_some_and(|group| {
+                let is_on = |at: &str| group.members.iter().any(|member| member.place.environment_id == at);
+                reading(&self.snapshot.state, &List::Sessions).any(is_on)
+            });
+            if !known && !may_have_some && self.tabs(&project).is_empty() {
+                let place = self.start_place(&project, None);
+                let fresh = !self.away(&project).is_empty();
+                self.set_start(place.map(|place| Start::new(&project, place, fresh)));
+            }
         }
     }
 
@@ -215,7 +241,7 @@ impl Store {
             }
             Ok(())
         })?;
-        if let Some(start) = &mut self.start {
+        if let Some(start) = self.starts.iter_mut().find(|start| start.request.key == project) {
             start.name = name;
         }
         Some(job)
@@ -235,11 +261,11 @@ impl Store {
         }
         let to = Target::project(&place.environment_id, &place.project_id);
         let open = self.start().is_some();
-        self.start = Some(Start {
+        self.set_start(Some(Start {
             open,
             starting: Some(harness.into()),
             ..Start::new(project, place, true)
-        });
+        }));
         self.derive_project();
         let answer = self.ask_to_launch(to.clone(), harness, prompt);
         Some(self.after(answer, move |store, answer| {
@@ -323,34 +349,46 @@ impl Store {
     }
 
     fn launched(&mut self, to: &Target, launched: Option<&EntryLaunched>) {
-        let asked =
-            |start: &&mut Start| start.starting.is_some() && to.project_id.as_ref() == Some(&start.place.project_id);
-        let Some(start) = self.start.as_mut().filter(asked) else {
+        let asked = |start: &Start| start.starting.is_some() && to.project_id.as_ref() == Some(&start.place.project_id);
+        let Some(at) = self.starts.iter().position(asked) else {
             return;
         };
+        let start = &mut self.starts[at];
         match launched {
             Some(launched) => {
                 let session = json!({ "environmentId": to.environment_id, "sessionId": launched.session_id });
                 start.request.launched = serde_json::from_value(session).ok();
             }
             None if start.open => start.starting = None,
-            None => self.start = None,
+            None => drop(self.starts.remove(at)),
         }
         self.follow();
     }
 
-    /// Shows the session the start page gives way to, once it is listed.
+    /// Shows the sessions that start pages give way to, once they are listed. In a project beside the one in use it takes
+    /// no keyboard.
     pub(super) fn follow(&mut self) {
-        let request = self.start.as_ref().map(|start| &start.request);
-        let session = request.and_then(|request| followed_top(self.group_of(&request.key)?, Some(request)));
-        let session = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
-        if let Some((environment_id, session_id)) = session {
+        let followed = self.starts.iter().filter_map(|start| {
+            let session = followed_top(self.group_of(&start.request.key)?, Some(&start.request))?;
+            let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+            Some((start.name.clone(), environment_id, id))
+        });
+        for (name, environment_id, session_id) in followed.collect::<Vec<_>>() {
             let key = session_tab_key(&environment_id, &session_id);
-            let named = self.start.as_ref();
-            let named = named.and_then(|start| Some((start.request.key.clone(), start.name.clone()?)));
-            self.events.push(Event::TerminalOpened(key.clone()));
-            self.open_session(&environment_id, &session_id);
-            if let Some((project, name)) = named {
+            let Some((project, entry)) = self.reveal_session(&environment_id, &session_id) else {
+                continue;
+            };
+            match self.group().is_some_and(|group| group.key == project) {
+                true => {
+                    self.events.push(Event::TerminalOpened(key.clone()));
+                    self.activate(project.clone(), entry);
+                }
+                false => {
+                    self.starts.retain(|start| start.request.key != project);
+                    self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
+                }
+            }
+            if let Some(name) = name {
                 self.rename_tab(&project, &key, Some(name));
             }
         }

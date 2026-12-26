@@ -11,8 +11,9 @@ panel hide, the panel can fill the window, and a drag changes their widths. In a
 way, then the conversation and the panel, and every button stays inside. Closing the window hides it and quitting ends
 the app; both leave every terminal and agent running. The next start shows the same page, tabs, splits and widths.
 
-The app has no shortcuts of its own, and none can be set. The keys that every Mac app has work here too: copy, paste and
-select all, hide, minimize and quit, and `cmd-,` for the settings. In a terminal `alt` and `cmd` with the arrows and
+The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
+Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
+copy, paste and select all, hide, minimize and quit, and `cmd-,` for settings. In a terminal `alt` and `cmd` with the arrows and
 backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
 Escape, Tab and the arrows work inside an open list, menu, form or field.
 
@@ -58,15 +59,28 @@ takes a task and starts a session with the harness, on the machine and in the pr
 its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task
 written, and the tab takes that name; a session started from an issue is linked to it.
 
-The menu of a tab, the line over a pane and the menu File split a tab to the right or down, with a new terminal or an
-agent. The splits are resized, swapped, zoomed and closed by pointer. The line over a pane names its program, folder,
-branch and status.
+Each terminal panel has its own tabs, plus button and maximize button. Drag a tab to an edge to make another panel,
+or onto another row or the middle of a panel to join it. Drag the free part of a row to move the panel or swap two
+panels. An empty panel goes away. Drag a divider to resize. “Open to the right” and “Open below” move the tab there,
+or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
+panel used in that project.
 
-A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
-terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
-This is also so for one that an agent on another machine started, where both machines have the project; a machine with an
-older vibestd does not say it, and the helper then has a tab as if you had started it. Stopping an agent stops the
-helpers on its own machine with it, and not those on others.
+With several terminal panels in view, all but the last one used look fainter, including their tabs and conversations.
+Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
+The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
+
+A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag the
+same sidebar row again to move the whole project, or drop it in the middle of another to swap them. The × beside
+the project controls removes it from this view
+without ending anything. Selecting a project changes the right side to match. Returning to a project brings back the
+others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
+tabs go in the first panel.
+
+Click a helper in Agents to open its tab. To see its terminal without leaving the conversation, choose “Look into it”
+from its menu. From there it can be stopped, kept as a tab or beside the conversation, and later sent back.
+A helper started on another machine appears under its parent when both machines have the project. An older vibestd
+does not report the parent, so the helper has a tab as if you had started it. Stopping an agent stops its helpers on
+the same machine, not those on other machines.
 
 “Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
 they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
@@ -95,18 +109,25 @@ answered there says so and leads to the terminal. With vibest 0.0.6 that is ever
 
 ## Panel
 
-The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
-its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
-that leads back to the conversation.
+Overview names the project in use above the machine and shows the folder if its name differs. Each project keeps its
+own arrangement, also after a restart. Drag a tab to any
+side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
+of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
+A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to
+the conversation.
+
+Overview stays pinned. Each plus button offers the pages not already open in that project. A tab closes with its button
+or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
+preview to keep it. Several files or pull requests can be read at once.
 
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
 Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the helpers of the last conversation shown in this project. Expand
-Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
-the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
-earlier messages or says why it cannot read them. Sending a message resumes the same session.
+Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
+opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
+read them. Sending a message resumes the same session.
 
 Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
 and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.

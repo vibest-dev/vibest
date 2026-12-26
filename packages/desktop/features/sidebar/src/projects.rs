@@ -21,8 +21,10 @@ use vibest_state::mark::{COLORS, project_mark};
 use vibest_state::model::project_status;
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{icon_button, machine_icon, status_word};
+use vibest_ui::split::{MovedProject, movable};
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -242,8 +244,20 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
-        }))
-        .separator();
+        }));
+    let used = store.group().filter(|used| used.key != group.key);
+    if let Some(used) = used.map(|used| used.key.clone()) {
+        let beside = |name, label, side| {
+            let used = used.clone();
+            item(name, label, move |app, project, _| {
+                app[&STORE].put_project(project, &used, Some(side));
+            })
+        };
+        menu = menu
+            .item(beside("right", "Open to the right", Side::Right))
+            .item(beside("below", "Open below", Side::Down));
+    }
+    menu = menu.separator();
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.first().map(folder) {
         menu = menu.item(item("copy", "Copy path", move |_, _, tx| tx.copy(folder.as_str())));
@@ -255,7 +269,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    if store.tabs(&open.project).iter().any(TabEntry::closable) {
+    if store.all_tabs(&open.project).any(TabEntry::closable) {
         menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
             close_extra(app, project)
         }));
@@ -277,7 +291,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 }
 
 fn close_extra(app: &mut App, project: &str) {
-    let extra = app[&STORE].tabs(project).iter().filter(|tab| tab.closable());
+    let extra = app[&STORE].all_tabs(project).filter(|tab| tab.closable());
     let extra: Vec<String> = extra.map(TabEntry::key).collect();
     if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
         let (title, words) = (closing.title.clone(), closing.text.clone());
@@ -403,7 +417,10 @@ fn row_key(project: &str) -> String {
 /// A project of the list. Its right end says its status, and starts a session under the pointer.
 pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
+    let store = &app[&STORE];
+    let on = store.group().is_some_and(|shown| shown.key == group.key);
+    let shown = store.shown_projects();
+    let is_shown = shown.is_some_and(|shown| shown.panes().iter().any(|(project, _)| *project == group.key));
     let end = if hover::current(app) == Some(&group.key) {
         let label = format!("New session in {}", group.full_name());
         let project = group.key.clone();
@@ -425,7 +442,11 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .child(name(&group.label, &p))
         .children(machine);
     let (opened, asked) = (group.key.clone(), group.key.clone());
-    let row = line(on, &p)
+    let line = match is_shown && !on {
+        true => line(false, &p).fill(p.hover),
+        false => line(on, &p),
+    };
+    let row = line
         .key(row_key(&group.key))
         .child(mark(app, group))
         .child(words)
@@ -439,5 +460,6 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
                 shows_colors: false,
             });
         });
-    hover::trigger(row, group.key.clone(), 0.5, 0.0)
+    let row = hover::trigger(row, group.key.clone(), 0.5, 0.0);
+    movable(row, MovedProject(group.key.clone()), &group.label)
 }

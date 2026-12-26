@@ -70,7 +70,7 @@ impl Store {
     pub fn switch_chat(&mut self, pane: &str, is_chat: bool) {
         if self.has_chat(pane) {
             self.views.show(pane, is_chat);
-            self.arrange_panes(|layout| layout.focus(pane));
+            self.focus_terminal(pane);
             self.events.push(Event::TerminalChosen);
         }
     }

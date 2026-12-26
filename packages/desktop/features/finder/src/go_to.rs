@@ -37,8 +37,8 @@ pub fn choices(app: &App) -> Choices {
                 .iter()
                 .map(|of| (rank_of(shown_status(of)), session(store, group, of))),
         );
-        for tab in store.tabs(&group.key) {
-            terminals.extend(in_tab(store, group, tab));
+        for tab in store.all_tabs(&group.key) {
+            terminals.extend(terminal(store, group, tab));
         }
     }
     sessions.sort_by_key(|(rank, _)| *rank);
@@ -139,30 +139,22 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
         })
 }
 
-/// The terminals in the panes of a tab. The first pane has the tab's name.
-fn in_tab(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Choice> {
-    let layout = store.splits().of(&tab.key());
-    let is_shown = is_here(store, group, Some(&tab.key()));
-    let panes = layout.panes().into_iter().filter_map(|(pane, _)| {
-        let address = terminal_of(pane)?;
-        let opens_tab = tab.key() == pane;
-        let label = match opens_tab {
-            true => tab.label(),
-            false => Some(store.pane_title(&layout, pane)).filter(|title| !title.is_empty())?,
-        };
-        let argv = store.terminals().and_then(|terminals| terminals.argv(address));
-        let runs = program(argv.unwrap_or_default());
-        let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
-        let choice = Choice::new(&key, label, {
-            let key = key.clone();
-            move |app, _| app[&STORE].open_terminal(&project, &key)
-        });
-        let choice = choice
-            .words(&name)
-            .here(is_shown && layout.focused() == pane)
-            .lead(move |_, k| apps::tile(runs, TILE, None, k))
-            .end(move |_, k| place(&name, &k.ext::<Palette>()));
-        Some(choice)
+fn terminal(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Option<Choice> {
+    let pane = tab.key();
+    let address = terminal_of(&pane)?;
+    let is_shown = is_here(store, group, Some(&pane));
+    let label = tab.label();
+    let argv = store.terminals().and_then(|terminals| terminals.argv(address));
+    let runs = program(argv.unwrap_or_default());
+    let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
+    let choice = Choice::new(&key, label, {
+        let key = key.clone();
+        move |app, _| app[&STORE].open_terminal(&project, &key)
     });
-    panes.collect()
+    let choice = choice
+        .words(&name)
+        .here(is_shown)
+        .lead(move |_, k| apps::tile(runs, TILE, None, k))
+        .end(move |_, k| place(&name, &k.ext::<Palette>()));
+    Some(choice)
 }

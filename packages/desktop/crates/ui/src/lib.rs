@@ -18,7 +18,9 @@ pub mod look;
 pub mod messages;
 pub mod motion;
 pub mod parts;
+pub mod reading;
 pub mod recovery;
+pub mod split;
 pub mod stories;
 pub mod style;
 pub mod tab_row;
@@ -35,6 +37,9 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::MESSAGES)
         .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
+        .slot(&split::OVER)
+        .slot(&reading::POSITIONS)
+        .slot(&tab_row::ROWS)
         .slot(&hover::CARD)
         .on_poll(hover::poll)
         .slot(&stories::SHOWN)

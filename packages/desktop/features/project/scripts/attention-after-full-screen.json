@@ -1,0 +1,12 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "panel-full" },
+    { "t": 0.6, "type": "tap", "key": "tab-chat" },
+    { "t": 1.1, "type": "tap", "key": "attention" }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"page-Attention\")",
+    "all(.elements[]; .key != \"tab-chat\" and .key != \"panel-restore\")"
+  ]
+}

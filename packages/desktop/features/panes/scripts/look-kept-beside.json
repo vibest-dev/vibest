@@ -18,19 +18,24 @@
     },
     {
       "t": 1.6,
-      "type": "tap",
+      "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
     },
     {
       "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-look"
+    },
+    {
+      "t": 2.6,
       "type": "tap",
       "key": "peek-keep-right"
     }
   ],
   "expect": [
     "all(.elements[]; .key != \"peek-open\")",
-    "any(.elements[]; .key == \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
-    "any(.elements[]; .key == \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\") | .rect[0])"
   ]
 }

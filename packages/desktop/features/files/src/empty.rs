@@ -76,13 +76,17 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             .on_press(move |app: &mut App| open_file(app, file.clone()))
     });
     let title = row()
+        .shrink()
+        .min_w(0.)
         .gap(INLINE_GAP)
         .center_y()
         .child(icon(&icons::GIT_COMPARE, CHROME_ICON).color(p.muted))
         .child(
             text(format!("Uncommitted changes ({total})"))
                 .font(BODY_MEDIUM)
-                .color(p.foreground),
+                .color(p.foreground)
+                .wrap()
+                .shrink(),
         );
     let link = row()
         .key("files-empty-open-changes")
@@ -106,6 +110,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             row()
                 .w_full()
                 .justify_between()
+                .flex_wrap()
                 .gap(INLINE_GAP)
                 .child(title)
                 .child(link),

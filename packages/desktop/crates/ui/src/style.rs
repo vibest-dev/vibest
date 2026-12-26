@@ -7,10 +7,11 @@ use rune::TextStyle;
 use rune_kit::{Kit, MarkdownStyle};
 
 /// Around the window's panes, and between two of them.
-pub const GAP: f32 = 6.0;
-pub const EDGE: f32 = 6.0;
+pub const GAP: f32 = 8.0;
+pub const EDGE: f32 = 8.0;
+pub const PANE_RADIUS: f32 = 10.0;
 
-/// Panes, cards, buttons, fields and everything that floats.
+/// Cards, buttons, fields and everything that floats.
 pub const RADIUS: f32 = 8.0;
 /// Tags and key caps.
 pub const RADIUS_SMALL: f32 = 4.0;

@@ -14,15 +14,15 @@ use vibest_ui::parts::{file_glyph, menu_note};
 use vibest_ui::style::{BODY, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
-use crate::{PAGE, open_file, with_page};
+use crate::{PAGE, PageId, open_file, with_page};
 
 const WIDTH: f32 = 300.0;
 
-fn menu_key(at: usize) -> String {
-    format!("file-path-{at}")
+fn menu_key(id: PageId, at: usize) -> String {
+    id.key(&format!("file-path-{at}"))
 }
 
-pub fn view(page: &FilesPage, k: &Kit, p: &Palette) -> El {
+pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let parts = page.crumbs().into_iter().enumerate();
     row()
         .key("file-path")
@@ -31,10 +31,10 @@ pub fn view(page: &FilesPage, k: &Kit, p: &Palette) -> El {
         .min_w(0.0)
         .center_y()
         .scroll_x()
-        .children(parts.map(|(at, crumb)| part(page, at, crumb, k, p)))
+        .children(parts.map(|(at, crumb)| part(id, page, at, crumb, k, p)))
 }
 
-fn part(page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) -> El {
+fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) -> El {
     let (tone, font, width) = match crumb.is_file {
         true => (p.foreground, BODY, 176.0),
         false => (p.muted, META, 106.0),
@@ -58,12 +58,12 @@ fn part(page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) ->
                 .max_w(width),
         );
     let is_open = page.listed().is_some_and(|listed| listed.part == crumb.path);
-    let trigger = Menu::new(menu_key(at))
+    let trigger = Menu::new(menu_key(id, at))
         .trigger(button)
         .open(is_open)
         .on_toggle(move |app: &mut App| {
             let (part, folder) = (crumb.path.clone(), crumb.directory.clone());
-            with_page(app, |page, store| match is_open {
+            with_page(app, id, |page, store| match is_open {
                 true => page.close_list(),
                 false => page.list(store, part, folder),
             });
@@ -72,14 +72,14 @@ fn part(page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) ->
 }
 
 /// Lists a folder, or opens a file.
-fn choose(app: &mut App, path: &str, is_folder: bool) {
-    let page = &app[&PAGE].page;
+fn choose(app: &mut App, id: PageId, path: &str, is_folder: bool) {
+    let page = &app[&PAGE][id].page;
     let part = page.listed().map(|listed| listed.part.clone());
     match part.filter(|_| is_folder) {
-        Some(part) => with_page(app, |page, store| page.list(store, part, path.into())),
+        Some(part) => with_page(app, id, |page, store| page.list(store, part, path.into())),
         None => {
             let file = page.file().cloned();
-            with_page(app, |page, _| page.close_list());
+            with_page(app, id, |page, _| page.close_list());
             if let Some(file) = file {
                 open_file(
                     app,
@@ -96,23 +96,24 @@ fn choose(app: &mut App, path: &str, is_folder: bool) {
 
 /// What is in the listed folder.
 pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let page = &app[&PAGE].page;
+    let Some(id) = crate::focused(app) else { return };
+    let page = &app[&PAGE][id].page;
     let Some(listed) = page.listed() else { return };
     let Some(at) = page.crumbs().iter().position(|crumb| crumb.path == listed.part) else {
         return;
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let mut menu = Menu::new(menu_key(at))
+    let mut menu = Menu::new(menu_key(id, at))
         .label("Files of this folder")
         .max_width(WIDTH)
         .open(true)
-        .on_close(|app: &mut App| with_page(app, |page, _| page.close_list()));
+        .on_close(move |app: &mut App| with_page(app, id, |page, _| page.close_list()));
     if let Some(up) = page.up() {
         let item = MenuItem::new(file_name(&listed.folder))
             .key("file-path-up")
             .icon(&icons::CHEVRON_LEFT);
-        menu = menu.item(item.on_select(move |app: &mut App| choose(app, &up, true)));
+        menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &up, true)));
     }
     let message = match &listed.entries {
         None => "Loading…",
@@ -132,7 +133,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             true => item.icon(&icons::FOLDER),
             false => item.lead(file_glyph(&entry.name, &p)),
         };
-        menu = menu.item(item.on_select(move |app: &mut App| choose(app, &path, is_folder)));
+        menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &path, is_folder)));
     }
     menu.build_overlay(&k, over);
 }

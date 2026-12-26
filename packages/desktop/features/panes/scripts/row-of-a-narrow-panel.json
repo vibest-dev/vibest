@@ -1,0 +1,31 @@
+{
+  "fixture": "crates/state/fixtures/split.json",
+  "settings": {
+    "zoom": 1.5
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "pane.split-right-with"
+    },
+    {
+      "t": 1.1,
+      "type": "type",
+      "text": "pi"
+    },
+    {
+      "t": 1.67,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) as $pane | first(.elements[] | select(.key == \"pane-zoom-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) | .[0] + .[2] <= $pane[0] + $pane[2] + 1",
+    "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
+  ]
+}

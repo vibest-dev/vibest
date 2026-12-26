@@ -1,22 +1,37 @@
 use serde_json::{Value, json};
+use vibest_state::places::{FIRST, TabDrop};
 use vibest_state::project_tabs::{ProjectTabs, TabEntry, out_of_sight, session_tab_key};
+use vibest_state::split_layout::Side;
 
 use crate::input::{arg, text};
+
+fn single(tabs: &ProjectTabs) -> Value {
+    let mut projects = serde_json::Map::new();
+    for (key, list) in &tabs.by_project {
+        assert!(!list.layout.tree.is_split());
+        let row = list.layout.focused();
+        projects.insert(
+            key.clone(),
+            json!({"entries": row.tabs, "activeKey": row.current().map(TabEntry::key), "mru": list.mru}),
+        );
+    }
+    json!({"byProject":projects})
+}
 
 pub fn answer(call: &str, input: &Value) -> Value {
     let mut tabs = ProjectTabs::parse(&input["state"].to_string());
     match call {
         "activateProjectTab" => {
             tabs.activate("shop", arg(input, "tab"), arg(input, "max"));
-            json!(tabs)
+            single(&tabs)
         }
         "closeProjectTab" => {
             let selected = tabs.close("shop", text(input, "tab"));
-            json!({ "next": tabs, "focus": selected })
+            json!({ "next": single(&tabs), "focus": selected })
         }
         "pruneProjectTabs" => {
             tabs.prune(&serde_json::from_value(input.clone()).unwrap());
-            json!(tabs)
+            single(&tabs)
         }
         "previousProjectTab" => json!(tabs.previous("shop")),
         "lastActiveProjectTab" => json!(tabs.last_active("shop")),
@@ -31,7 +46,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             };
             json!(tabs.project_of(&environment_id, &session_id))
         }
-        "parseProjectTabs" => json!(ProjectTabs::parse(text(input, "stored"))),
+        "parseProjectTabs" => single(&ProjectTabs::parse(text(input, "stored"))),
         _ => panic!("unknown call {call}"),
     }
 }
@@ -52,12 +67,12 @@ fn a_terminal_keeps_its_tab_and_its_name_until_it_is_gone() {
         |title: &str| json!([{ "environmentId": "mac", "projectKey": "shop", "terminalId": "t1", "title": title }]);
     let mut tabs = ProjectTabs::default();
     let labels = |tabs: &ProjectTabs| -> Vec<String> {
-        let entries = tabs.by_project.get("shop").into_iter().flat_map(|list| &list.entries);
+        let entries = tabs.by_project.get("shop").into_iter().flat_map(|list| list.entries());
         entries.map(|entry| entry.label().to_string()).collect()
     };
     tabs.prune(&live(listed("zsh")));
     assert_eq!(labels(&tabs), ["zsh"]);
-    let key = tabs.by_project["shop"].entries[0].key();
+    let key = tabs.by_project["shop"].layout.focused().tabs[0].key();
     tabs.rename("shop", &key, Some("server".into()));
     tabs.prune(&live(listed("node")));
     tabs = ProjectTabs::parse(&tabs.serialize());
@@ -93,7 +108,7 @@ fn follow(tabs: &mut ProjectTabs) {
 }
 
 fn row(tabs: &ProjectTabs) -> Vec<&str> {
-    tabs.by_project["shop"].entries.iter().map(TabEntry::label).collect()
+    tabs.by_project["shop"].entries().map(TabEntry::label).collect()
 }
 
 #[test]
@@ -141,6 +156,18 @@ fn removing_takes_a_running_main_tab_and_one_that_was_put_away() {
     assert!(tabs.by_project["shop"].entry(&a).is_some());
     tabs.remove("shop", &a);
     assert!(tabs.by_project["shop"].entry(&a).is_none());
+}
+
+#[test]
+fn archiving_the_only_tab_of_a_panel_returns_focus_to_the_surviving_row() {
+    let mut tabs = three_sessions();
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let b = list.layout.focused().active().clone();
+    list.layout.move_tab(&b, FIRST, TabDrop::Edge(Side::Down));
+    assert!(list.layout.tree.is_split());
+    assert_eq!(tabs.remove("shop", &b.key()).unwrap().label(), "h");
+    assert!(!tabs.by_project["shop"].layout.tree.is_split());
+    assert_eq!(row(&tabs), ["a", "h"]);
 }
 
 #[test]

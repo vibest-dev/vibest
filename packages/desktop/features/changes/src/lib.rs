@@ -24,7 +24,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
-use vibest_ui::beside::{ListWidth, beside, list_button};
+use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
@@ -156,11 +156,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(start);
         return page.child(note).child(foot);
     }
-    let diff = diff::view(app, &k, &p).key("changes-diff");
-    let list = has_list(app).then(|| list::view(rows, &k));
-    let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
-        &mut app[&CHANGES].list_width
-    });
+    let narrow = narrow(cx, "changes", true);
+    let shown = if narrow && has_list(app) {
+        list::view(rows, true, &k)
+    } else {
+        let diff = diff::view(app, &k, &p).key("changes-diff");
+        let list = has_list(app).then(|| list::view(rows, false, &k));
+        beside(diff, list, "changes-list-edge", changes.list_width, |app| {
+            &mut app[&CHANGES].list_width
+        })
+    };
     page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }
 
