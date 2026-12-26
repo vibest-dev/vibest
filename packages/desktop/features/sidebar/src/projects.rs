@@ -9,7 +9,7 @@ use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, conte
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::store::{Page, STORE, Store};
+use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
