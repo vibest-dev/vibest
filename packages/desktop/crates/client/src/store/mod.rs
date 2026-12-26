@@ -46,7 +46,6 @@ use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
-use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{News, pending_environments};
 
@@ -149,15 +148,11 @@ pub struct Store {
     /// Looked up once for each project.
     favicons: HashMap<String, Option<PathBuf>>,
     tabs: ProjectTabs,
-    /// The tabs with more than one terminal.
-    splits: Splits,
     heard: Arc<terminals::Heard>,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
     /// The colours and sizes a new terminal's program is told as it starts, as its view last gave them.
     display: Value,
-    /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
-    titles: HashMap<String, String>,
     /// What tells terminals apart whose program has no name.
     numbers: Numbers,
     /// What brings a tab back that was put away.
@@ -241,11 +236,9 @@ impl Store {
             answered: HashSet::new(),
             favicons: HashMap::new(),
             tabs: ProjectTabs::default(),
-            splits: Splits::default(),
             heard: Arc::default(),
             terminals: None,
             display: Value::Null,
-            titles: HashMap::new(),
             numbers: Numbers::default(),
             statuses: Statuses::default(),
             starts: vec![],
@@ -369,11 +362,13 @@ impl Store {
         }
         read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
-        read(&mut saved, "splits", &mut self.splits);
+        let mut splits = Default::default();
+        read(&mut saved, "splits", &mut splits);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
         read(&mut saved, "chats", &mut self.views);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
+            self.tabs.restore_splits(splits);
         }
         self.kept = saved;
         self.starts.clear();
@@ -387,7 +382,6 @@ impl Store {
             "page": self.page,
             "arrangements": self.arrangements,
             "tabs": self.tabs,
-            "splits": self.splits,
             "terminalNumbers": self.numbers,
             "chats": self.views,
             "panels": self.panels,
@@ -446,21 +440,12 @@ impl Store {
             .count();
         let mut numbers = std::mem::take(&mut self.numbers);
         numbers.retain(|pane| self.has_place(pane));
-        let mut live = self.live_sessions(&mut numbers);
+        let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
-        let terminals = live.terminals.iter().flatten();
-        self.titles
-            .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
-        // A pane has the name of its session also after that ended.
-        let sessions = live.sessions.iter();
-        self.titles
-            .extend(sessions.map(|session| (session.key(), session.title.clone())));
-        self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
         self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
-        self.statuses
-            .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
+        self.statuses.follow(&mut self.tabs, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
     }

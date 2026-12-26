@@ -25,13 +25,6 @@ pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
 }
 
-/// How large the room for the panes of a tab is in the pane of its project, when that has this size.
-fn inside((width, height): (f32, f32)) -> (f32, f32) {
-    // Half of the gap between two panes stands at every side of each.
-    let beside = 2.0 * (EDGE - GAP / 2.0);
-    (width - beside, height - BAR_HEIGHT - beside)
-}
-
 /// The place of a project in the room of all, which reaches half a gap further at each side.
 fn place_in((width, height): (f32, f32), area: Area) -> (f32, f32, f32, f32) {
     place(area, (width + GAP, height + GAP))
@@ -45,7 +38,7 @@ pub fn room(app: &App) -> Option<(f32, f32)> {
         .into_iter()
         .find(|(project, _)| *project == layout.focused())?;
     let (_, _, width, height) = place_in(app[&PANES].room, area);
-    Some(inside((width, height)))
+    Some((width + GAP, height + GAP))
 }
 
 /// Every project on screen. `first` is the bar at the top on the left, which leaves room for what stands over it.
@@ -86,34 +79,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         let (x, y, wide, tall) = place_in((width, height), area);
         let is_first = area.x == 0.0 && area.y == 0.0;
         let line = first.take_if(|_| is_first).unwrap_or_else(bar);
-        let line = match layout.is_split() {
-            true => line.child(name(app, group, &layout, wide >= SHORT_BAR, &k)),
-            false => line,
-        };
-        // The button that shows the panel stands there, in the window.
-        let is_last = area.y == 0.0 && area.x + area.width > 0.999;
-        let toggle = (is_last && store.panel_mode() == PanelMode::Hidden).then(|| el().size(HIT_BOX, HIT_BOX));
-        let ends = layout
-            .is_split()
-            .then(|| buttons(group, &layout, &k))
-            .into_iter()
-            .flatten();
-        let ends = ends.chain(toggle).collect();
-        let contents = col()
-            .w_full()
-            .h_full()
-            .child(tabs::view(app, cx, group, line, wide, ends))
-            .child(contents(app, cx, group, inside((wide, tall))));
-        let used = project.to_string();
-        let whole = frame(contents).absolute(x, y).size(wide, tall).on_any_press(
-            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
-                let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
-                // A click in a look over the page is none in the page.
-                if is_inside && !is_looking(app) {
-                    app[&STORE].use_project(&used);
-                }
-            },
-        );
+        let at_end = area.y == 0.0 && area.x + area.width > 0.999 && store.panel_mode() == PanelMode::Hidden;
+        let whole = panels(app, cx, group, &layout, line, (wide, tall), at_end)
+            .absolute(x, y)
+            .size(wide, tall);
         let key = pane_key(project);
         if is_full || layout.zoomed().is_some() {
             parts.push(whole.key(key));
@@ -144,27 +113,114 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     room.clip_soft(0.0).child(parts)
 }
 
-/// What a project shows under its tabs.
-fn contents(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, room: (f32, f32)) -> El {
+/// The project has no frame of its own. Its name travels with the top left panel.
+fn panels(
+    app: &App,
+    cx: &mut Cx<App>,
+    group: &ProjectGroup,
+    projects: &SplitLayout,
+    first: El,
+    (w, h): (f32, f32),
+    at_end: bool,
+) -> El {
     let store = &app[&STORE];
-    let page = if let Some(at) = store.start_in(&group.key) {
-        start::view(app, cx, group, at)
-    } else if let Some(tab) = store.tab_in(&group.key) {
-        split::view(app, cx, group, tab, room)
-    } else {
-        empty_state(
-            "No conversation is running",
-            "The plus button above opens an agent or a terminal.",
-            &cx.kit().ext::<Palette>(),
-        )
-    };
-    // Another tab is there at once.
-    let page = page.mount_whole().transition(Transition::none());
-    let page = match tabs::selected(store, &group.key) {
-        Some((tab, _)) => page.key(format!("of-{tab}")),
-        None => page,
-    };
-    page.w_full().grow(1.0).shrink().min_h(0.0)
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let room = (w + GAP, h + GAP);
+    let single = SplitLayout::new(vibest_state::places::FIRST);
+    let layout = store.terminal_layout(&group.key);
+    let tree = layout.map_or(&single, |layout| &layout.tree);
+    let mut first = Some(first);
+    let mut parts = vec![];
+    for (id, area) in tree.shown() {
+        let (x, y, wide, tall) = place(area, room);
+        let top = area.x == 0. && area.y == 0.;
+        let mut line = first.take_if(|_| top).unwrap_or_else(bar);
+        let mut ends = vec![];
+        let key = layout
+            .and_then(|layout| layout.places[id].current())
+            .map(|tab| tab.key());
+        if top {
+            line = line.child(name(app, group, projects, wide >= SHORT_BAR, &k));
+        }
+        if tree.is_split()
+            && let Some(key) = &key
+        {
+            let (glyph, label) = if tree.zoomed().is_some() {
+                (&icons::UNZOOM, "Restore this panel")
+            } else {
+                (&icons::ZOOM, "Maximize this panel")
+            };
+            let zoomed = id.to_owned();
+            ends.push(
+                icon_button(glyph, label, false)
+                    .on_press(move |app: &mut App, tx: &mut Tx| split::zoom(app, &zoomed, tx))
+                    .build(&k)
+                    .key(format!("pane-zoom-{key}")),
+            );
+        }
+        if top && projects.is_split() {
+            ends.extend(buttons(group, projects, &k));
+        }
+        if at_end && area.y == 0. && area.x + area.width > 0.999 {
+            ends.push(el().size(HIT_BOX, HIT_BOX));
+        }
+        let heading = tabs::view(app, cx, group, id, line, wide, ends);
+        let size = ((wide - EDGE * 2.).max(0.), (tall - BAR_HEIGHT - EDGE * 2.).max(0.));
+        let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
+            start::view(app, cx, group, at)
+        } else if let Some(key) = &key {
+            let active = projects.focused() == group.key && tree.focused() == id;
+            split::terminal(app, cx, key, size, active)
+        } else {
+            empty_state(
+                "No conversation is running",
+                "The plus button above opens an agent or a terminal.",
+                &p,
+            )
+        };
+        let body = body
+            .mount_whole()
+            .transition(Transition::none())
+            .w_full()
+            .grow(1.)
+            .shrink()
+            .min_h(0.);
+        let (used, selected) = (group.key.clone(), id.to_owned());
+        let frame = if store.panel_mode().is_full() && !tree.is_split() {
+            col()
+        } else {
+            pane(&p)
+        };
+        let frame = frame
+            .absolute(x, y)
+            .size(wide, tall)
+            .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+                if (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !is_looking(app) {
+                    app[&STORE].use_project(&used);
+                    if app[&STORE].focused_row(&used) != selected {
+                        app[&STORE].arrange_panes(|layout| layout.focus(&selected));
+                    }
+                }
+            })
+            .child(heading)
+            .child(body);
+        let frame = match key {
+            Some(key) => split::target(app, frame, &group.key, id, &key, &p),
+            None => frame,
+        };
+        parts.push(frame);
+    }
+    if tree.zoomed().is_none() {
+        parts.extend(tree.dividers().into_iter().map(|each| {
+            let project = group.key.clone();
+            divider("pane-edge", each, room, move |app, moved, to, along| {
+                app[&STORE].use_project(&project);
+                app[&STORE].arrange_panes(|layout| layout.place_divider(&moved.path, moved.after, to, along));
+            })
+        }));
+    }
+    el().child(el().absolute(-GAP / 2., -GAP / 2.).size(room.0, room.1).children(parts))
 }
 
 /// The project over its tabs, by which it is moved.

@@ -4,7 +4,7 @@
 //! What a right-click on a tab, on the line over a pane or on an agent's card offers, and stopping a session.
 
 use rune::{Icon, Tx};
-use rune_kit::{Kit, MenuEntry, MenuItem};
+use rune_kit::{MenuEntry, MenuItem};
 use vibest_api::Target;
 use vibest_client::store::{Beside, STORE, Store, session_of};
 use vibest_client::work::Job;
@@ -16,26 +16,27 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::{icons, messages};
 
-use crate::{PANES, close, new_menu, peek, split, tabs};
+use crate::{PANES, close, peek, tabs};
 
 /// Sessions that are being stopped. The job ends with why some did not.
 pub type Stopping = Job<Vec<String>>;
 
 /// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &str, key: &str, k: &Kit) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let row = store.tabs(project);
+    let Some(id) = store.row_of(project, key) else {
+        return vec![];
+    };
+    let row = &store.terminal_layout(project).unwrap().places[id].tabs;
     let Some(tab) = row.iter().find(|tab| tab.key() == key) else {
         return vec![];
     };
-    let pane = store.splits().of(key).focused().to_string();
     let of = (project.to_string(), key.to_string());
     let (renamed, put_away) = (of.clone(), of);
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename tab…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
-    entries.extend(splits(app, project, key, &pane, k));
-    entries.extend(joins(store, key));
+    entries.extend(splits(project, tab, row.len() == 1));
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -52,39 +53,6 @@ pub fn entries(app: &App, project: &str, key: &str, k: &Kit) -> Vec<MenuEntry> {
         entries.push(MenuEntry::Separator);
     }
     entries.extend(own.into_iter().chain(others));
-    entries
-}
-
-/// The menu of a pane of the split tab on screen.
-pub fn of_split(app: &App, project: &str, pane: &str, k: &Kit) -> Vec<MenuEntry> {
-    let store = &app[&STORE];
-    let Some((tab, layout)) = store.tab().zip(store.shown_layout()) else {
-        return vec![];
-    };
-    let (renamed, zoomed, closed) = (pane.to_string(), pane.to_string(), pane.to_string());
-    let mut entries = vec![item(
-        "rename-pane",
-        &icons::SQUARE_PEN,
-        "Rename pane…",
-        move |app, _| {
-            split::rename(app, Some(&renamed));
-        },
-    )];
-    entries.extend(splits(app, project, &tab.key(), pane, k));
-    let (glyph, label) = match layout.zoomed() {
-        Some(_) => (&icons::UNZOOM, "Show all panes"),
-        None => (&icons::ZOOM, "Zoom pane"),
-    };
-    entries.push(item("zoom", glyph, label, move |app, tx| split::zoom(app, &zoomed, tx)));
-    entries.push(MenuEntry::Separator);
-    entries.extend(of_pane(store, pane));
-    entries.extend(of_session(store, project, pane));
-    if tab.closes(pane) {
-        entries.push(MenuEntry::Separator);
-        entries.push(item("close-pane", &icons::X, "Close pane", move |app, _| {
-            split::close_pane(app, Some(&closed));
-        }));
-    }
     entries
 }
 
@@ -148,38 +116,26 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-/// What opens beside a pane of a tab.
-fn splits(app: &App, project: &str, tab: &str, pane: &str, k: &Kit) -> [MenuEntry; 2] {
-    let sides = [
-        ("tab-menu-split-right", &icons::SPLIT_RIGHT, "Split right", Side::Right),
-        ("tab-menu-split-down", &icons::SPLIT_DOWN, "Split down", Side::Down),
-    ];
-    sides.map(|(name, glyph, label, side)| {
-        let to = Beside {
-            project: project.into(),
-            tab: tab.into(),
-            pane: pane.into(),
-            side,
-        };
-        let row = MenuItem::new(label).key(name).icon(glyph);
-        MenuEntry::item(row.submenu_entries(new_menu::entries(app, project, Some(&to), k)))
-    })
-}
-
-/// The ways of a tab that is not on screen to a side of the pane with the keyboard.
-fn joins(store: &Store, key: &str) -> Vec<MenuEntry> {
-    let sides = [
+fn splits(project: &str, tab: &TabEntry, alone: bool) -> [MenuEntry; 2] {
+    [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
-    ];
-    let ways = sides.into_iter().filter_map(|(name, glyph, label, side)| {
-        let to = store.beside(side).filter(|to| to.tab != key)?;
-        let joined = key.to_string();
-        Some(item(name, glyph, label, move |app, _| {
-            app[&STORE].join_tab(&joined, &to)
-        }))
-    });
-    ways.collect()
+    ]
+    .map(|(name, glyph, label, side)| {
+        let to = Beside {
+            project: project.into(),
+            pane: tab.key(),
+            side,
+        };
+        let on = tab.environment_id().to_owned();
+        item(name, glyph, label, move |app, _| {
+            if alone {
+                app[&STORE].new_terminal_beside(to.clone(), &on);
+            } else {
+                app[&STORE].seat(&to.pane, &to);
+            }
+        })
+    })
 }
 
 /// The pin, and for a helper that has a tab or a pane the way back under the session that started it.

@@ -6,7 +6,6 @@
 mod commands;
 mod handoff;
 mod new_menu;
-mod pane_head;
 mod peek;
 mod projects;
 mod split;
@@ -16,10 +15,9 @@ mod tabs;
 
 use rune::{Cx, El, Tx, col, el};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl, SegmentedMetrics};
-use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
+use vibest_client::store::{AskKey, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
@@ -27,7 +25,6 @@ use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
 pub use handoff::{STORIES, open as handoff};
-use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
 pub use projects::view;
@@ -76,10 +73,6 @@ pub(crate) enum MenuOf {
     /// A right-click on the tab with this key.
     Tab(String, f32, f32),
     StartTab(f32, f32),
-    /// A right-click on the line over this pane.
-    Pane(String, f32, f32),
-    /// The button that opens something beside a pane.
-    Beside(Beside),
     /// A right-click on the card of the agent with this pane.
     Agent(String, f32, f32),
     /// The start page's choices.
@@ -101,7 +94,6 @@ pub(crate) struct Panes {
     chatting: Vec<String>,
     /// Shows an item on the page Attention.
     show_ask: Option<fn(&mut App, AskKey)>,
-    branches: Branches,
     /// The room of the projects, as it was last laid out.
     room: (f32, f32),
     peek: Option<Looked>,
@@ -193,7 +185,7 @@ fn started_in(app: &App) -> Option<String> {
 
 /// The pane whose terminal or conversation takes the keyboard on this page.
 pub(crate) fn typed_into(app: &App) -> Option<String> {
-    let of_tab = || Some(app[&STORE].shown_layout()?.focused().to_string());
+    let of_tab = || app[&STORE].shown_key();
     peek::pane(app).or_else(of_tab)
 }
 
@@ -236,9 +228,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
 /// Has the store follow the conversations on screen, and no others.
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
-    let layouts = store.shown_layouts();
-    let panes = layouts.iter().flat_map(|(_, layout)| layout.shown());
-    let panes = panes.map(|(pane, _)| pane.to_string());
+    let panes = store.shown_terminals().into_iter();
     let mut shown: Vec<String> = panes
         .chain(peek::pane(app))
         .filter(|pane| store.is_chat(pane))
@@ -266,12 +256,11 @@ pub(crate) fn rename(app: &mut App, renaming: Option<Renaming>) {
     }
 }
 
-fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let polled = [
         start::poll(app, tx),
         tab_menu::poll(app, tx),
         tabs::poll(app, tx),
-        pane_head::poll(app, now, tx),
         peek::poll(app),
         follow_chats(app),
     ];
@@ -299,8 +288,8 @@ impl Panes {
 }
 
 /// A menu and the button that opens it have the same name, in each of the projects on screen.
-fn menu(project: &str, of: &MenuOf) -> Menu {
-    let named = |name: &str| Menu::new(format!("{name}-menu-{project}"));
+fn menu(project: &str, id: &str, of: &MenuOf) -> Menu {
+    let named = |name: &str| Menu::new(format!("{name}-menu-{project}-{id}"));
     match of {
         MenuOf::New => named("new-session"),
         MenuOf::Before => named("tabs-before"),
@@ -308,11 +297,6 @@ fn menu(project: &str, of: &MenuOf) -> Menu {
         MenuOf::Hidden => named("tabs-hidden"),
         MenuOf::Away => named("tabs-away"),
         MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
-        MenuOf::Pane(_, x, y) => Menu::new("pane-menu").at(*x, *y),
-        MenuOf::Beside(to) => Menu::new(match to.side {
-            Side::Down => format!("split-down-menu-{}", to.pane),
-            _ => format!("split-right-menu-{}", to.pane),
-        }),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => named("start-harness"),
         MenuOf::Machine => named("start-place"),
@@ -320,11 +304,11 @@ fn menu(project: &str, of: &MenuOf) -> Menu {
 }
 
 /// Makes a button in a project open a menu. The press makes that project the one in use, which the menu is about.
-pub(crate) fn opens(app: &App, project: &str, of: MenuOf, button: El, k: &Kit) -> El {
+pub(crate) fn opens(app: &App, project: &str, id: &str, of: MenuOf, button: El, k: &Kit) -> El {
     let is_used = app[&STORE].group().is_some_and(|used| used.key == project);
-    menu(project, &of)
+    menu(project, id, &of)
         .trigger(button)
-        .open(is_used && app[&PANES].is_open(&of))
+        .open(is_used && app[&STORE].focused_row(project) == id && app[&PANES].is_open(&of))
         .on_toggle(move |app: &mut App| app[&PANES].open_menu(of.clone()))
         .build_trigger(k)
 }
@@ -340,20 +324,21 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let entries = match of {
         MenuOf::New => new_menu::entries(app, project, None, &k),
         MenuOf::Before | MenuOf::After | MenuOf::Hidden | MenuOf::Away => tabs::listed(app, of, &k),
-        MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab, &k),
+        MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
-        MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),
-        MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),
         MenuOf::Machine => start::machines(app),
     };
-    let menu = entries.into_iter().fold(menu(project, of), |menu, entry| match entry {
-        MenuEntry::Item(item) => menu.item(*item),
-        MenuEntry::Separator => menu.separator(),
-        MenuEntry::Label(words) => menu.group_label(words),
-        MenuEntry::Custom(el) => menu.custom(el),
-    });
+    let menu = entries.into_iter().fold(
+        menu(project, app[&STORE].focused_row(project), of),
+        |menu, entry| match entry {
+            MenuEntry::Item(item) => menu.item(*item),
+            MenuEntry::Separator => menu.separator(),
+            MenuEntry::Label(words) => menu.group_label(words),
+            MenuEntry::Custom(el) => menu.custom(el),
+        },
+    );
     menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
         .build_overlay(&k, over);
 }

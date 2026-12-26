@@ -12,9 +12,10 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
+use vibest_state::places::{FIRST, Moved as Part};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{SplitLayout, terminal_of};
-use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
+use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::split::movable;
@@ -22,7 +23,6 @@ use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TA
 use vibest_ui::tab_row::{lists, scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
-use crate::pane_head::small_switch;
 use crate::peek::pane_of;
 use crate::split::Moved;
 use crate::{MenuOf, PANES, close, opens, switch};
@@ -45,64 +45,80 @@ fn name_of(tab: &str) -> String {
     format!("tab-{tab}")
 }
 
-fn strip_of(project: &str) -> String {
-    format!("session-tabs-{project}")
+fn strip_of(project: &str, id: &str) -> String {
+    match id {
+        FIRST => format!("session-tabs-{project}"),
+        _ => format!("session-tabs-{project}-{id}"),
+    }
 }
 
-/// The tab that a project shows and its place in the row.
-pub(crate) fn selected(store: &Store, project: &str) -> Option<(String, usize)> {
-    let tabs = store.tabs(project);
-    if store.start_in(project).is_some() {
-        return Some((START.into(), tabs.len()));
+fn selected(store: &Store, project: &str, id: &str) -> Option<(String, usize)> {
+    let row = store.terminal_layout(project).and_then(|layout| layout.places.get(id));
+    if store.start_in(project).is_some() && store.focused_row(project) == id {
+        return Some((START.into(), row.map_or(0, |row| row.tabs.len())));
     }
-    let key = store.tab_in(project)?.key();
-    let at = tabs.iter().position(|tab| tab.key() == key)?;
+    let row = row?;
+    let key = row.current()?.key();
+    let at = row.tabs.iter().position(|tab| tab.key() == key)?;
     Some((name_of(&key), at))
 }
 
-/// Brings the tabs that the person chose into view.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
     let projects = store.shown_projects();
-    let projects = projects.iter().flat_map(SplitLayout::shown);
-    let shown = projects.filter_map(|(project, _)| Some((project.to_string(), selected(store, project)?.0)));
-    let shown: Vec<(String, String)> = shown.collect();
+    let mut shown = vec![];
+    for (project, _) in projects.iter().flat_map(SplitLayout::shown) {
+        if let Some(layout) = store.terminal_layout(project) {
+            for (id, _) in layout.tree.shown() {
+                if let Some((tab, _)) = selected(store, project, id) {
+                    shown.push((strip_of(project, id), tab));
+                }
+            }
+        }
+    }
     let before = &app[&PANES].shown;
     if *before == shown {
         return false;
     }
-    for (project, tab) in shown.iter().filter(|each| !before.contains(each)) {
-        tx.scroll_into_view_in(strip_of(project), tab.as_str());
+    for (strip, tab) in shown.iter().filter(|each| !before.contains(each)) {
+        tx.scroll_into_view_in(strip.as_str(), tab.as_str());
     }
     app[&PANES].shown = shown;
     true
 }
 
-/// Brings the tab on screen into view again: it was moved, or chosen after the person had scrolled it away.
 pub(crate) fn keep_in_view(app: &mut App) {
-    let used = app[&STORE].group().map(|group| group.key.clone());
-    app[&PANES].shown.retain(|(project, _)| Some(project) != used.as_ref());
+    let store = &app[&STORE];
+    if let Some(group) = store.group() {
+        let used = strip_of(&group.key, store.focused_row(&group.key));
+        app[&PANES].shown.retain(|(strip, _)| *strip != used);
+    }
 }
 
 /// Puts the tabs of a project and the buttons beside them into a bar this wide, which has these at its `ends`.
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, wide: f32, ends: Vec<El>) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, wide: f32, ends: Vec<El>) -> El {
     let store = &app[&STORE];
     let project = group.key.as_str();
-    let (name, free) = (strip_of(project), format!("session-tabs-free-{project}"));
+    let name = strip_of(project, id);
+    let free = format!("{name}-free");
+    let layout = store.terminal_layout(project);
+    let row_here = layout.and_then(|layout| layout.places.get(id));
+    let divided = layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none());
+    let opens = |app: &App, project: &str, of, button, k: &Kit| opens(app, project, id, of, button, k);
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let tabs = store.tabs(&group.key);
-    let chosen = selected(store, project);
+    let tabs = row_here.map_or(&[][..], |row| row.tabs.as_slice());
+    let chosen = selected(store, project, id);
     let on = chosen.as_ref().map(|(_, at)| *at);
     let count = tabs.len();
-    let has_start = store.start_in(project).is_some();
+    let has_start = store.start_in(project).is_some() && store.focused_row(project) == id;
     let all = count + usize::from(has_start);
     // What is free beside the row is there for its tabs too.
     let laid_out = |part: &str, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let is_short = wide < SHORT_BAR;
     let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
     let has_words = wide >= 380.0 && !is_beside;
-    let least = if is_short { 0.0 } else { DRAG_MIN_W };
+    let least = if is_short && !divided { 0.0 } else { DRAG_MIN_W };
     let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
     let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
@@ -134,12 +150,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, wide: f3
     let before = before.map(|button| opens(app, project, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, project, which, button, &k));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
-    let add = opens(app, project, MenuOf::New, add.key("new-session"), &k);
+    let add_key = if id == FIRST {
+        "new-session".to_string()
+    } else {
+        format!("new-session-{id}")
+    };
+    let add = opens(app, project, MenuOf::New, add.key(add_key), &k);
     let away = store.away(project).len();
     let button = Button::new(away.to_string()).icon(&icons::ARCHIVE);
     let away = lists(button, "tabs-away", "put away", away, &k);
     let away = away.map(|button| opens(app, project, MenuOf::Away, button, &k));
-    let tab = store.tab_in(project);
+    let tab = row_here.and_then(|row| row.current()).filter(|_| !has_start);
     let session = tab.and_then(|tab| store.session_in(group, tab));
     let starter = session.and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
@@ -149,40 +170,55 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, wide: f3
         });
         back.key("back-to-starter")
     });
-    // In a split tab each pane has its own, in the line over it.
-    let alone = tab.map(|tab| store.splits().of(&tab.key()));
-    let alone = alone.filter(|layout| !layout.is_split());
-    let switch = alone.and_then(|layout| match has_words {
-        true => switch(app, layout.focused(), &k),
-        false => small_switch(app, layout.focused(), &k),
+    let switch = tab.and_then(|tab| match has_words {
+        true => switch(app, &tab.key(), &k),
+        false => small_switch(app, &tab.key(), &k),
     });
+    let grip = spacer().key(free).min_w(least);
+    let grip = if divided {
+        let moved = Moved {
+            project: project.to_owned(),
+            part: Part::Place(id.into()),
+        };
+        movable(grip.help("Drag to move this panel"), moved, "Move panel")
+    } else {
+        grip
+    };
     let project = group.key.clone();
-    let is_own = move |_: &App, moved: &Moved| moved.project == project;
-    takes_between(bar, &name, count, step, is_own, drop)
+    let own = move |_: &App, moved: &Moved| moved.project == project && matches!(moved.part, Part::Tab(_));
+    let target = id.to_string();
+    let put = move |app: &mut App, moved: &Moved, at, tx: &mut Tx| {
+        if let Part::Tab(tab) = &moved.part {
+            app[&STORE].put_tab(&moved.project, tab, &target, at);
+            keep_in_view(app);
+            crate::focus(app, tx);
+        }
+    };
+    takes_between(bar, &name, count, step, own, put)
         .children(before)
         .child(strip)
         .children(after)
         .child(add)
         .children(away)
-        .child(spacer().key(free).min_w(least))
+        .child(grip)
         .children(back)
         .children(switch)
         .children(ends)
 }
 
-/// Puts a tab between two others, or gives a pane a tab of its own there.
-fn drop(app: &mut App, moved: &Moved, at: usize, _: &mut Tx) {
-    let store = &mut app[&STORE];
-    if let Some(pane) = &moved.pane {
-        return store.own_tab(&moved.project, pane, Some(at));
-    }
-    let from = store.tabs(&moved.project).iter().position(|tab| tab.key() == moved.tab);
-    // It leaves the place it had.
-    let to = at - usize::from(from.is_some_and(|from| from < at));
-    store.place_tab(&moved.project, &moved.tab, to);
-    if store.tab().is_some_and(|tab| tab.key() == moved.tab) {
-        keep_in_view(app);
-    }
+pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+    let store = &app[&STORE];
+    let is_chat = store.is_chat(pane);
+    let (glyph, label, name) = match is_chat {
+        true => (&icons::TERMINAL, "Show terminal", "pane-terminal"),
+        false => (&icons::MESSAGE_SQUARE, "Show chat", "pane-chat"),
+    };
+    let shown = pane.to_string();
+    let button =
+        icon_button(glyph, label, false).on_press(move |app: &mut App| app[&STORE].switch_chat(&shown, !is_chat));
+    store
+        .has_chat(pane)
+        .then(|| button.build(k).key(format!("{name}-{pane}")))
 }
 
 /// The way from a helper back to the session that started it, which is called as its tab is.
@@ -276,7 +312,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
     let name = name_of(&key);
     let quiet = if is_on { p.muted } else { p.dim };
     let is_down = environment_down(state, on).is_some();
-    let status = store.tab_status(&key);
+    let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
     let badge = status_label_of(status).map(|_| Badge {
         state: tone(status, &p),
         ring: if is_on { p.selected } else { p.background },
@@ -288,11 +324,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
         false => title,
     };
     let is_pinned = store.pinned(&key) == Some(true);
-    let is_zoomed = store.splits().of(&key).zoomed().is_some();
-    let marks = [(&icons::PIN, is_pinned), (&icons::ZOOM, is_zoomed)].into_iter();
-    let marks = marks
-        .filter(|(_, is_so)| *is_so)
-        .map(|(glyph, _)| icon(glyph, MARK).color(quiet));
+    let marks = is_pinned.then(|| icon(&icons::PIN, MARK).color(quiet));
     // A tab that can close says so under the pointer, and when it is selected, unless its machine stands there.
     let machine = environment_place(state, on).label.map(|_| {
         let machine = icon(machine_icon(store.machine_kind(on)), INLINE_ICON).color(quiet);
@@ -319,12 +351,11 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
     let clicked = key.clone();
     let moved = Moved {
         project: group.key.clone(),
-        tab: key.clone(),
-        pane: None,
+        part: Part::Tab(tab.clone()),
     };
     let card = card(&name, &about(store, group, tab), width, is_on, &p)
         .opacity(if is_down { 0.6 } else { 1.0 })
-        .child(apps::stack(&cards(store, group, tab), PROGRAM_TILE, badge, k))
+        .child(apps::tile(app_of(store, group, &key), PROGRAM_TILE, badge, k))
         .children(beside.into_iter().flatten())
         .on_press(move |app: &mut App| app[&STORE].select_tab(&chosen.0, &chosen.1))
         .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
@@ -357,21 +388,12 @@ pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
     )
 }
 
-/// What runs in the panes of a tab, the one with the keyboard in front.
-fn cards(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Card> {
-    let layout = store.splits().of(&tab.key());
-    let panes = layout.recent();
-    panes
-        .map(|pane| (pane.to_string(), app_of(store, group, pane)))
-        .collect()
-}
-
 /// Lists tabs that do not show in the row, to choose one.
 pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(group) = store.group() else { return vec![] };
     let tabs = store.tabs(&group.key);
-    let unseen = unseen(app, &strip_of(&group.key));
+    let unseen = unseen(app, &strip_of(&group.key, store.focused_row(&group.key)));
     let tabs = match of {
         MenuOf::Before => [unseen.before(tabs), &[]],
         MenuOf::After => [&[], unseen.after(tabs)],
@@ -380,7 +402,7 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     };
     let rows = tabs.into_iter().flatten().map(|tab| {
         let (project, key) = (group.key.clone(), tab.key());
-        let app = app_of(store, group, store.splits().of(&key).focused());
+        let app = app_of(store, group, &key);
         let row = MenuItem::new(tab.label())
             .key(format!("listed-{key}"))
             .lead(apps::tile(app, CHROME_ICON, None, k));

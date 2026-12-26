@@ -4,7 +4,7 @@
 //! that started it.
 
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
-use vibest_state::model::{AgentStatus, Session, loudest};
+use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{Side, terminal_of};
 use vibest_terminal::place::Place;
@@ -61,11 +61,6 @@ impl Store {
         pane_status(&self.groups, self.terminals.as_ref(), pane)
     }
 
-    /// The status of a tab: the loudest of its panes.
-    pub fn tab_status(&self, tab: &str) -> AgentStatus {
-        loudest(self.splits.of(tab).recent().filter_map(|pane| self.status_of(pane)))
-    }
-
     /// Whether the session in a pane has ended.
     pub fn has_ended(&self, pane: &str) -> bool {
         has_ended(&self.snapshot.state, pane)
@@ -79,12 +74,12 @@ impl Store {
     /// Whether a session has a tab or a pane.
     pub fn has_place(&self, pane: &str) -> bool {
         let mut lists = self.tabs.by_project.values();
-        self.splits.tab_of(pane).is_some() || lists.any(|list| list.entry(pane).is_some())
+        lists.any(|list| list.entry(pane).is_some())
     }
 
     fn agents(&self) -> Vec<&Session> {
         let pinned = |pane: &str| self.pinned(pane) == Some(true);
-        agent_order(&self.groups, &self.tabs, &self.splits, pinned)
+        agent_order(&self.groups, &self.tabs, pinned)
     }
 
     /// Shows the agent `by` places after the one on screen.
@@ -121,14 +116,8 @@ impl Store {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
-        if let Some(tab) = self.splits.tab_of(pane).map(String::from) {
-            self.splits.change(&tab, |layout| {
-                layout.close(pane);
-            });
-        } else {
-            for group in &self.groups {
-                self.tabs.close(&group.key, pane);
-            }
+        for group in &self.groups {
+            self.tabs.close(&group.key, pane);
         }
         self.derive();
         self.open_session(parent.environment_id(), parent.id());

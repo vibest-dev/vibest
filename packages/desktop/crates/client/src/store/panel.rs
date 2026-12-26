@@ -58,10 +58,9 @@ impl Store {
 
     fn terminal_place(&self) -> Option<Place> {
         let group = self.group()?;
-        let layout = self.splits.of(&self.tab()?.key());
-        let pane = layout.recent().next()?;
-        let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
-        let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
+        let pane = self.tab()?.key();
+        let folder = self.terminals.as_ref()?.folder(terminal_of(&pane)?)?;
+        let there = |member: &&ProjectMember| environment_of(&pane) == Some(member.place.environment_id.as_str());
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 

@@ -4,7 +4,6 @@
 
 use vibest_state::focus::{Needed, needed};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::SplitLayout;
 
 use super::{AskKey, Page, Store, ask_key};
 
@@ -25,11 +24,12 @@ impl Store {
     pub fn go_to_next_needed(&mut self, selected: Option<&AskKey>) -> Next {
         let asks = self.open_asks();
         let all = needed(&self.snapshot.state, &self.groups, &asks);
-        let layout = self.shown_layout();
-        let pane = layout.as_ref().map(SplitLayout::focused);
+        let pane = self.shown_key();
         let ask = selected.filter(|_| self.page == Page::Attention);
         let shown = all.iter().position(|each| match each {
-            Needed::Session(each) => pane == Some(session_tab_key(each.environment_id(), each.id()).as_str()),
+            Needed::Session(each) => {
+                pane.as_deref() == Some(session_tab_key(each.environment_id(), each.id()).as_str())
+            }
             Needed::Ask(each) => ask == Some(&ask_key(each.environment_id, each.info)),
         });
         let next = match shown {

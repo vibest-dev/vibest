@@ -269,7 +269,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    if store.tabs(&open.project).iter().any(TabEntry::closable) {
+    if store.all_tabs(&open.project).any(TabEntry::closable) {
         menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
             close_extra(app, project)
         }));
@@ -291,7 +291,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 }
 
 fn close_extra(app: &mut App, project: &str) {
-    let extra = app[&STORE].tabs(project).iter().filter(|tab| tab.closable());
+    let extra = app[&STORE].all_tabs(project).filter(|tab| tab.closable());
     let extra: Vec<String> = extra.map(TabEntry::key).collect();
     if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
         let (title, words) = (closing.title.clone(), closing.text.clone());

@@ -2,11 +2,9 @@
 //! fills the tab. The rules are herdr-app's (src/layout.rs, src/model.rs, src/window/pane_drag.rs). A pane is named by the
 //! key its tab would have if it were alone, and is in one tab only.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-
-use crate::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -486,174 +484,8 @@ pub fn terminal_of(pane: &str) -> Option<&str> {
     Some(pane.strip_prefix("terminal:")?.split_once('/')?.1)
 }
 
-/// The arrangement of every tab with more than one terminal. A tab has the name of its first pane.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Splits(BTreeMap<String, SplitLayout>);
-
-impl Splits {
-    /// How a tab is arranged: one pane until it is split.
-    pub fn of(&self, tab: &str) -> SplitLayout {
-        self.0.get(tab).cloned().unwrap_or_else(|| SplitLayout::new(tab))
-    }
-
-    pub fn change(&mut self, tab: &str, change: impl FnOnce(&mut SplitLayout)) {
-        let mut layout = self.of(tab);
-        change(&mut layout);
-        self.0.remove(tab);
-        if !layout.root.is(tab) {
-            self.0.insert(tab.into(), layout);
-        }
-    }
-
-    /// The tab a pane is in, when that is split.
-    pub fn tab_of(&self, pane: &str) -> Option<&str> {
-        let (tab, _) = self.0.iter().find(|(_, layout)| layout.root.holds(pane))?;
-        Some(tab)
-    }
-
-    /// Puts a whole tab on a side of a pane of the tab `to`. What the person calls the tab, its first pane is called then.
-    pub fn join(&mut self, tab: &TabEntry, to: &str, pane: &str, side: Side) {
-        let key = tab.key();
-        if key == to || !self.of(to).root.holds(pane) {
-            return;
-        }
-        let mut moved = self.0.remove(&key).unwrap_or_else(|| SplitLayout::new(&key));
-        if let Some(name) = tab.name() {
-            moved.names.entry(key).or_insert(name.into());
-        }
-        self.change(to, |layout| layout.take_in(pane, side, moved));
-    }
-
-    /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.
-    pub fn reveal(&mut self, pane: &str) -> Option<&str> {
-        let (tab, layout) = self.0.iter_mut().find(|(_, layout)| layout.root.holds(pane))?;
-        layout.zoomed &= layout.focused() == pane;
-        layout.focus(pane);
-        Some(tab)
-    }
-
-    /// Follows what runs. A pane goes with its terminal, and a tab whose first pane is gone goes on as the one used last.
-    /// The pane of a session that ended stays until the person closes it.
-    /// The other panes of a tab leave `live`, so that none gets a tab of its own.
-    pub fn settle(&mut self, tabs: &mut ProjectTabs, live: &mut LiveSessions) {
-        let Some(terminals) = live.terminals.take() else { return };
-        live.terminals = Some(self.follow_sessions(terminals, tabs, live));
-        for (tab, mut layout) in std::mem::take(&mut self.0) {
-            if !tabs.by_project.values().any(|list| list.entry(&tab).is_some()) {
-                continue;
-            }
-            for pane in layout.used.clone() {
-                if has_ended(&pane, live) {
-                    layout.close(&pane);
-                }
-            }
-            let mut name = tab;
-            if !layout.root.holds(&name) {
-                let Some(next) = layout.recent().find_map(|pane| entry_of(pane, live)) else {
-                    continue;
-                };
-                let gone = std::mem::replace(&mut name, next.key());
-                hand_over(tabs, &gone, next);
-            }
-            if layout.is_split() {
-                self.0.insert(name, layout);
-            }
-        }
-        let others = |(tab, layout): (&String, &SplitLayout)| {
-            let panes = layout.used.iter().filter(|pane| *pane != tab);
-            panes.cloned().collect::<Vec<_>>()
-        };
-        let beside: HashSet<String> = self.0.iter().flat_map(others).collect();
-        for list in tabs.by_project.values_mut() {
-            list.entries.retain(|entry| !beside.contains(&entry.key()));
-        }
-        live.sessions.retain(|session| !beside.contains(&session.key()));
-        if let Some(terminals) = &mut live.terminals {
-            terminals.retain(|terminal| !beside.contains(&terminal.key()));
-        }
-    }
-
-    /// Puts a session in the place of the terminal it was started in: in the row of tabs, the choice and the split. The
-    /// terminals that are left have none. herdr-core may name a session before vibestd lists it: its terminal stays then.
-    fn follow_sessions(
-        &mut self,
-        terminals: Vec<LiveTerminal>,
-        tabs: &mut ProjectTabs,
-        live: &LiveSessions,
-    ) -> Vec<LiveTerminal> {
-        let mut left = vec![];
-        for terminal in terminals {
-            let key = terminal.key();
-            let Some(session_id) = &terminal.session_id else {
-                left.push(terminal);
-                continue;
-            };
-            let shown = tabs.by_project.values().any(|list| list.entry(&key).is_some())
-                || self.0.values().any(|layout| layout.root.holds(&key));
-            if !shown {
-                continue;
-            }
-            let session = session_tab_key(&terminal.environment_id, session_id);
-            let Some(listed) = live
-                .sessions
-                .iter()
-                .find(|listed| listed.running && listed.key() == session)
-            else {
-                left.push(terminal);
-                continue;
-            };
-            for layout in self.0.values_mut() {
-                layout.rename(&key, &session);
-            }
-            if let Some(layout) = self.0.remove(&key) {
-                self.0.insert(session, layout);
-            }
-            hand_over(tabs, &key, listed.entry());
-        }
-        left
-    }
-}
-
 /// The machine a pane is on.
 pub fn environment_of(pane: &str) -> Option<&str> {
     let (_, place) = pane.split_once(':')?;
     Some(place.split_once([':', '/'])?.0)
-}
-
-/// Whether the terminal in a pane is gone. A machine that is away or still being read may have it.
-fn has_ended(pane: &str, live: &LiveSessions) -> bool {
-    let (Some(_), Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
-        return false;
-    };
-    let mut listed = live.terminals.iter().flatten().map(LiveTerminal::key);
-    let unread = live.down_environments.contains(environment_id) || live.is_pending(environment_id);
-    !unread && !listed.any(|key| key == pane)
-}
-
-/// The tab that what runs in a pane would have if it were alone.
-fn entry_of(pane: &str, live: &LiveSessions) -> Option<TabEntry> {
-    let session = live.sessions.iter().find(|session| session.key() == pane);
-    let mut terminals = live.terminals.iter().flatten();
-    session
-        .map(LiveSession::entry)
-        .or_else(|| Some(terminals.find(|terminal| terminal.key() == pane)?.entry()))
-}
-
-/// Gives a tab, its place in the row and its name to another terminal or to a session.
-fn hand_over(tabs: &mut ProjectTabs, tab: &str, to: TabEntry) {
-    let new = to.key();
-    for list in tabs.by_project.values_mut().filter(|list| list.entry(tab).is_some()) {
-        // A session that was listed before herdr-core named it has a tab already.
-        list.entries.retain(|entry| entry.key() != new);
-        list.away.retain(|entry| entry.key() != new);
-        list.mru.retain(|key| *key != new);
-        let entries = list.entries.iter_mut().chain(&mut list.away);
-        for entry in entries.filter(|entry| entry.key() == tab) {
-            let mut to = to.clone();
-            *to.names().1 = entry.names().1.take();
-            *entry = to;
-        }
-        let keys = list.mru.iter_mut().chain(&mut list.active_key);
-        keys.filter(|key| *key == tab).for_each(|key| key.clone_from(&new));
-    }
 }

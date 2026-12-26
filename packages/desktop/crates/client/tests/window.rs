@@ -386,7 +386,6 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
         "page": { "project": first },
         "arrangements": store.saved()["arrangements"],
         "tabs": store.saved()["tabs"],
-        "splits": store.saved()["splits"],
         "terminalNumbers": store.saved()["terminalNumbers"],
         "chats": store.saved()["chats"],
         "panels": store.saved()["panels"],

@@ -1,21 +1,37 @@
 //! From apps/vibest-desktop/crates/app/src/store/mod.rs; changed: this part in a file of its own.
 //!
-//! The tabs of each project, the panes in them, and what is on screen of them.
+//! The panels of a project and their tabs.
 
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
-use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry};
-use vibest_state::split_layout::{Side, SplitLayout, Splits};
+use vibest_state::places::{Moved, TabDrop};
+use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, TerminalLayout};
+use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::terminal_tabs::CoreTerminals;
 
 use super::{Beside, Event, Page, PanelMode, Store, session_of};
 
 impl Store {
+    pub fn terminal_layout(&self, project: &str) -> Option<&TerminalLayout> {
+        Some(&self.tabs.by_project.get(project)?.layout)
+    }
+    pub fn focused_row(&self, project: &str) -> &str {
+        self.terminal_layout(project)
+            .map_or(vibest_state::places::FIRST, |layout| layout.tree.focused())
+    }
     pub fn tabs(&self, project: &str) -> &[TabEntry] {
+        self.terminal_layout(project)
+            .map_or(&[], |layout| layout.focused().tabs.as_slice())
+    }
+    pub fn all_tabs(&self, project: &str) -> impl Iterator<Item = &TabEntry> {
         self.tabs
             .by_project
             .get(project)
-            .map_or(&[], |list| list.entries.as_slice())
+            .into_iter()
+            .flat_map(|list| list.entries())
+    }
+    pub fn row_of(&self, project: &str, key: &str) -> Option<&str> {
+        self.tabs.by_project.get(project)?.place(key)
     }
 
     /// The tabs of a project that the person put away.
@@ -41,69 +57,46 @@ impl Store {
         self.terminals.as_ref()
     }
 
-    pub fn splits(&self) -> &Splits {
-        &self.splits
+    pub fn shown_layout(&self) -> Option<&SplitLayout> {
+        self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
+        Some(&self.terminal_layout(&self.group()?.key)?.tree)
     }
-
-    /// How the panes on screen are arranged. None while no tab is, as on a page over the whole window.
-    pub fn shown_layout(&self) -> Option<SplitLayout> {
-        let tab = self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
-        Some(self.splits.of(&tab.key()))
+    pub fn shown_key(&self) -> Option<String> {
+        self.tab()
+            .filter(|_| self.panel_mode != PanelMode::Panel)
+            .map(TabEntry::key)
     }
-
-    /// What a pane is called: by the person, else by its session or its program.
-    pub fn pane_title<'a>(&'a self, layout: &'a SplitLayout, pane: &str) -> &'a str {
-        let session = || self.groups.iter().find_map(|group| session_of(group, pane));
-        layout
-            .name(pane)
-            .or_else(|| Some(session()?.session.title.as_str()))
-            .or_else(|| self.titles.get(pane).map(String::as_str))
-            .unwrap_or_default()
-    }
-
-    /// The project of a terminal without a session and what its tab or its pane is called; None once it has neither.
     pub fn terminal_at(&self, pane: &str) -> Option<(&str, String)> {
-        let tab = self.splits.tab_of(pane).unwrap_or(pane);
-        let mut lists = self.tabs.by_project.iter();
-        let (project, entry) = lists.find_map(|(project, list)| Some((project, list.entry(tab)?)))?;
-        let title = match tab == pane {
-            true => entry.label().into(),
-            false => self.pane_title(&self.splits.of(tab), pane).into(),
-        };
-        Some((project.as_str(), title))
+        self.tabs
+            .by_project
+            .iter()
+            .find_map(|(project, list)| Some((project.as_str(), list.entry(pane)?.label().to_string())))
     }
-
-    /// The place on this side of the pane with the keyboard.
     pub fn beside(&self, side: Side) -> Option<Beside> {
-        let (project, tab) = (self.group()?.key.clone(), self.tab()?.key());
-        let pane = self.splits.of(&tab).focused().to_string();
         Some(Beside {
-            project,
-            tab,
-            pane,
+            project: self.group()?.key.clone(),
+            pane: self.tab()?.key(),
             side,
         })
     }
 
-    /// The conversation on screen: of the pane with the keyboard, else of the one in its tab that had it last.
+    /// The conversation of the selected terminal.
     pub fn session(&self) -> Option<&Session> {
         self.session_in(self.group()?, self.tab()?)
     }
 
-    /// The conversation of a tab: of the pane with the keyboard, else of the one that had it last.
     pub fn session_in<'g>(&self, group: &'g ProjectGroup, tab: &TabEntry) -> Option<&'g Session> {
-        let layout = self.splits.of(&tab.key());
-        layout.recent().find_map(|pane| session_of(group, pane))
+        session_of(group, &tab.key())
     }
 
-    /// Shows a session and gives it the keyboard, in its tab, which opens when there is none, or in its pane of another.
+    /// Shows a session and gives it the keyboard, in the panel that holds it or the last one used.
     pub fn open_session(&mut self, environment_id: &str, session_id: &str) {
         if let Some((project, entry)) = self.reveal_session(environment_id, session_id) {
             self.activate(project, entry);
         }
     }
 
-    /// The project of a session and its tab there, which may be a new one. In a tab with others it gets the keyboard.
+    /// The project of a session and its tab there, which may be a new one.
     pub(super) fn reveal_session(&mut self, environment_id: &str, session_id: &str) -> Option<(String, TabEntry)> {
         let (group, session) = self.groups.iter().find_map(|group| {
             let session = group.listed().find(|s| s.is(environment_id, session_id))?;
@@ -121,88 +114,62 @@ impl Store {
         if !session.is_live() {
             self.views.show(&key, true);
         }
-        let tab = self.splits.reveal(&key).filter(|tab| *tab != key);
-        let open = |tab| self.tabs.by_project.get(&project)?.entry(tab).cloned();
-        let entry = match tab {
-            Some(tab) => open(tab)?,
-            None => entry,
-        };
         Some((project, entry))
     }
-
-    /// Shows a terminal and gives it the keyboard, in its tab or in its pane of another.
     pub fn open_terminal(&mut self, project: &str, key: &str) {
-        let tab = self.splits.reveal(key).unwrap_or(key).to_string();
-        self.select_tab(project, &tab);
+        self.select_tab(project, key);
     }
 
-    /// Moves the panes of the tab on screen, gives them other sizes, or gives one the keyboard. They stay the same ones,
-    /// so only another conversation makes the panel's data new, and not each move of the pointer.
+    pub fn focus_terminal(&mut self, key: &str) {
+        if let Some(project) = self.group().map(|g| g.key.clone())
+            && let Some(id) = self.row_of(&project, key).map(str::to_owned)
+        {
+            self.arrange_panes(|tree| tree.focus(&id));
+        }
+    }
     pub fn arrange_panes(&mut self, change: impl FnOnce(&mut SplitLayout)) {
-        if let Some(tab) = self.tab().map(TabEntry::key) {
-            let before = self.session().map(Session::key);
-            self.splits.change(&tab, change);
-            if self.session().map(Session::key) != before {
+        if let Some(project) = self.group().map(|g| g.key.clone())
+            && let Some(list) = self.tabs.by_project.get_mut(&project)
+        {
+            let before = list.layout.tree.focused().to_string();
+            change(&mut list.layout.tree);
+            if list.layout.tree.focused() != before {
                 self.derive_project();
             }
         }
     }
-
-    /// Gives a tab another pane, or takes one from it.
-    pub fn change_splits(&mut self, change: impl FnOnce(&mut Splits)) {
-        change(&mut self.splits);
-        self.derive();
-    }
-
-    /// Shows the tab that is about to get another pane.
     pub fn show_place(&mut self, to: &Beside) {
-        if self.tab().is_none_or(|tab| tab.key() != to.tab) {
-            self.select_tab(&to.project, &to.tab);
-        }
+        self.select_tab(&to.project, &to.pane);
     }
-
-    /// Puts a session or a terminal beside a pane, where it has the keyboard, instead of in a tab of its own.
     pub fn seat(&mut self, pane: &str, to: &Beside) {
-        self.change_splits(|splits| splits.change(&to.tab, |layout| layout.split(&to.pane, to.side, pane)));
-        if self.tab().is_some_and(|tab| tab.key() == to.tab) {
-            self.events.push(Event::TerminalChosen);
-        }
-    }
-
-    /// Puts a tab with all its panes beside a pane of another tab, and shows it there.
-    pub fn join_tab(&mut self, key: &str, to: &Beside) {
-        let list = self.tabs.by_project.get(&to.project);
-        if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
-            self.change_splits(|splits| splits.join(&entry, &to.tab, &to.pane, to.side));
-            self.select_tab(&to.project, &to.tab);
-        }
-    }
-
-    /// Takes a pane out of its tab and shows it in one of its own, at this place in the row, or else after the tab it was
-    /// in.
-    pub fn own_tab(&mut self, project: &str, pane: &str, at: Option<usize>) {
-        let Some(tab) = self.splits.tab_of(pane).map(String::from) else {
+        let Some(target) = self.row_of(&to.project, &to.pane).map(str::to_owned) else {
             return;
         };
-        let row = self.tabs(project);
-        let after = row
-            .iter()
-            .position(|entry| entry.key() == tab)
-            .map_or(row.len(), |at| at + 1);
-        let name = self.splits.of(&tab).name(pane).map(String::from);
-        let session = self.session_at(pane).cloned();
-        self.change_splits(|splits| {
-            splits.change(&tab, |layout| {
-                layout.close(pane);
-            });
-        });
-        match session {
-            Some(session) => self.open_session(session.environment_id(), session.id()),
-            None => self.select_tab(project, pane),
+        if let Some(session) = self.session_at(pane).cloned() {
+            self.open_session(session.environment_id(), session.id());
         }
-        self.place_tab(project, pane, at.unwrap_or(after));
-        if name.is_some() {
-            self.rename_tab(project, pane, name);
+        if let Some(tab) = self
+            .tabs
+            .by_project
+            .get(&to.project)
+            .and_then(|list| list.entry(pane))
+            .cloned()
+        {
+            self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
+        }
+    }
+    pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
+        if let Some(list) = self.tabs.by_project.get_mut(project) {
+            list.layout.drop_on(moved, target, side);
+            list.layout.focused_mut().options.arranged = true;
+            self.open(Page::Project(project.into()));
+        }
+    }
+    pub fn put_tab(&mut self, project: &str, tab: &TabEntry, target: &str, at: usize) {
+        if let Some(list) = self.tabs.by_project.get_mut(project) {
+            list.layout.move_tab(tab, target, TabDrop::Row(at));
+            list.layout.focused_mut().options.arranged = true;
+            self.open(Page::Project(project.into()));
         }
     }
 

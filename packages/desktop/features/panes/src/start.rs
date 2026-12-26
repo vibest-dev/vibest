@@ -276,7 +276,14 @@ fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, 
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
         .build(k);
-    opens(app, &group.key, of, button.key(name).label(label), k)
+    opens(
+        app,
+        &group.key,
+        app[&STORE].focused_row(&group.key),
+        of,
+        button.key(name).label(label),
+        k,
+    )
 }
 
 fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit) -> El {

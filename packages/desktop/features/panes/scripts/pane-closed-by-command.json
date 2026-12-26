@@ -39,7 +39,7 @@
     },
     {
       "t": 2.6,
-      "menu": "pane.close"
+      "menu": "tab.close"
     }
   ],
   "expect": [

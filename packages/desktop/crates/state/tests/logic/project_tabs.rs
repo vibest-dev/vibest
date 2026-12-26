@@ -52,12 +52,12 @@ fn a_terminal_keeps_its_tab_and_its_name_until_it_is_gone() {
         |title: &str| json!([{ "environmentId": "mac", "projectKey": "shop", "terminalId": "t1", "title": title }]);
     let mut tabs = ProjectTabs::default();
     let labels = |tabs: &ProjectTabs| -> Vec<String> {
-        let entries = tabs.by_project.get("shop").into_iter().flat_map(|list| &list.entries);
+        let entries = tabs.by_project.get("shop").into_iter().flat_map(|list| list.entries());
         entries.map(|entry| entry.label().to_string()).collect()
     };
     tabs.prune(&live(listed("zsh")));
     assert_eq!(labels(&tabs), ["zsh"]);
-    let key = tabs.by_project["shop"].entries[0].key();
+    let key = tabs.by_project["shop"].layout.focused().tabs[0].key();
     tabs.rename("shop", &key, Some("server".into()));
     tabs.prune(&live(listed("node")));
     tabs = ProjectTabs::parse(&tabs.serialize());
@@ -93,7 +93,7 @@ fn follow(tabs: &mut ProjectTabs) {
 }
 
 fn row(tabs: &ProjectTabs) -> Vec<&str> {
-    tabs.by_project["shop"].entries.iter().map(TabEntry::label).collect()
+    tabs.by_project["shop"].entries().map(TabEntry::label).collect()
 }
 
 #[test]

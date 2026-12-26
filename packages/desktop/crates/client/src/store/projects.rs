@@ -29,15 +29,21 @@ impl Store {
         })
     }
 
-    /// How the panes on screen are arranged, in each project that shows a tab.
-    pub fn shown_layouts(&self) -> Vec<(String, SplitLayout)> {
+    pub fn shown_terminals(&self) -> Vec<String> {
         let projects = self.shown_projects().filter(|_| self.panel_mode != PanelMode::Panel);
-        let projects = projects.iter().flat_map(SplitLayout::shown);
-        let layouts = projects.filter_map(|(project, _)| {
-            let tab = self.tab_in(project)?;
-            Some((project.to_string(), self.splits.of(&tab.key())))
-        });
-        layouts.collect()
+        let mut keys = vec![];
+        for (project, _) in projects.iter().flat_map(SplitLayout::shown) {
+            if let Some(layout) = self.terminal_layout(project) {
+                for (id, _) in layout.tree.shown() {
+                    if (id != layout.tree.focused() || self.start_in(project).is_none())
+                        && let Some(tab) = layout.places[id].current()
+                    {
+                        keys.push(tab.key());
+                    }
+                }
+            }
+        }
+        keys
     }
 
     /// Makes another project on screen the one in use, as a click into it does. What it and the others show stays.

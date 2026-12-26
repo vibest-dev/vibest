@@ -46,7 +46,6 @@ pub struct Task {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Beside {
     pub project: String,
-    pub tab: String,
     pub pane: String,
     pub side: Side,
 }
