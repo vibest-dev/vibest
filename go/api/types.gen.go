@@ -41,7 +41,6 @@ var EndpointExperimentalCodemodeDeclarations = Endpoint{ID: "experimental.codemo
 var EndpointExperimentalCodemodeExecute = Endpoint{ID: "experimental.codemode.execute", Method: "POST", Path: "/api/experimental/codemode/execute", SSE: false, JSON: true}
 var EndpointExperimentalDeviceList = Endpoint{ID: "experimental.device.list", Method: "GET", Path: "/api/experimental/device", SSE: false, JSON: true}
 var EndpointExperimentalDeviceAdd = Endpoint{ID: "experimental.device.add", Method: "POST", Path: "/api/experimental/device", SSE: false, JSON: true}
-var EndpointExperimentalDeviceSignIn = Endpoint{ID: "experimental.device.signIn", Method: "POST", Path: "/api/experimental/device/sign-in", SSE: false, JSON: true}
 var EndpointExperimentalDeviceRemove = Endpoint{ID: "experimental.device.remove", Method: "DELETE", Path: "/api/experimental/device/{deviceId}", SSE: false, JSON: false}
 var EndpointExperimentalEnvironmentLoad = Endpoint{ID: "experimental.environment.load", Method: "GET", Path: "/api/experimental/environment/load", SSE: false, JSON: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false, JSON: true}
@@ -180,7 +179,6 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalCodemodeExecute,
 	EndpointExperimentalDeviceList,
 	EndpointExperimentalDeviceAdd,
-	EndpointExperimentalDeviceSignIn,
 	EndpointExperimentalDeviceRemove,
 	EndpointExperimentalEnvironmentLoad,
 	EndpointExperimentalGenerateDecisions,
@@ -316,7 +314,6 @@ var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclaratio
 var RouteExperimentalCodemodeExecute = Route[ExperimentalCodemodeExecuteResponse]{EndpointExperimentalCodemodeExecute}
 var RouteExperimentalDeviceList = Route[ExperimentalDeviceListResponse]{EndpointExperimentalDeviceList}
 var RouteExperimentalDeviceAdd = Route[ExperimentalDeviceAddResponse]{EndpointExperimentalDeviceAdd}
-var RouteExperimentalDeviceSignIn = Route[ExperimentalDeviceSignInResponse]{EndpointExperimentalDeviceSignIn}
 var RouteExperimentalEnvironmentLoad = Route[ExperimentalEnvironmentLoadResponse]{EndpointExperimentalEnvironmentLoad}
 var RouteExperimentalGenerateDecisions = Route[ExperimentalGenerateDecisionsResponse]{EndpointExperimentalGenerateDecisions}
 var RouteExperimentalHarnessSetup = Route[ExperimentalHarnessSetupResponse]{EndpointExperimentalHarnessSetup}
@@ -463,8 +460,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalDeviceList.Decode(data)
 	case "experimental.device.add":
 		return true, RouteExperimentalDeviceAdd.Decode(data)
-	case "experimental.device.signIn":
-		return true, RouteExperimentalDeviceSignIn.Decode(data)
 	case "experimental.environment.load":
 		return true, RouteExperimentalEnvironmentLoad.Decode(data)
 	case "experimental.generate.decisions":
@@ -1697,14 +1692,6 @@ func (v DebugHeapDumpInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type DeviceAddInput struct {
-	HttpsPort *int64 `json:"httpsPort,omitzero"`
-}
-
-func (v DeviceAddInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type DeviceId = string
 
 type DeviceInfo struct {
@@ -1727,6 +1714,17 @@ func (v DeviceInvite) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type DeviceLinkFailedEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v DeviceLinkFailedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type DeviceNotFoundEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -1745,26 +1743,6 @@ type DevicePage struct {
 }
 
 func (v DevicePage) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type DeviceSignInInput struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
-}
-
-func (v DeviceSignInInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type DeviceSignedIn struct {
-	DeviceId      DeviceId      `json:"deviceId"`
-	Token         string        `json:"token"`
-	EnvironmentID EnvironmentID `json:"environmentId"`
-	Name          string        `json:"name"`
-}
-
-func (v DeviceSignedIn) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -4126,17 +4104,6 @@ type InvalidCursorEncoded struct {
 }
 
 func (v InvalidCursorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type InvalidDeviceCodeEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-}
-
-func (v InvalidDeviceCodeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -7545,46 +7512,6 @@ func (v StoredEvent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type TailscalePortTakenEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   *string        `json:"message,omitzero"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	HttpsPort int64          `json:"httpsPort"`
-}
-
-func (v TailscalePortTakenEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type TailscaleUnavailableEncodedReason string
-
-const TailscaleUnavailableEncodedReasonNotInstalled TailscaleUnavailableEncodedReason = "not_installed"
-const TailscaleUnavailableEncodedReasonNotConnected TailscaleUnavailableEncodedReason = "not_connected"
-const TailscaleUnavailableEncodedReasonHttpsOff TailscaleUnavailableEncodedReason = "https_off"
-const TailscaleUnavailableEncodedReasonNotAllowed TailscaleUnavailableEncodedReason = "not_allowed"
-const TailscaleUnavailableEncodedReasonFailed TailscaleUnavailableEncodedReason = "failed"
-
-func (v TailscaleUnavailableEncodedReason) union() union {
-	return union{variants: []string{"not_installed", "not_connected", "https_off", "not_allowed", "failed"}}
-}
-
-func (v *TailscaleUnavailableEncodedReason) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type TailscaleUnavailableEncoded struct {
-	Tag      string                            `json:"_tag"`
-	Message  *string                           `json:"message,omitzero"`
-	Action   *string                           `json:"action,omitzero"`
-	ActionBy *ErrorActionBy                    `json:"actionBy,omitzero"`
-	Reason   TailscaleUnavailableEncodedReason `json:"reason"`
-}
-
-func (v TailscaleUnavailableEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
 type TranscriptPartNotFoundEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -9970,13 +9897,7 @@ type ExperimentalCodemodeExecuteResponse = CodeModeExecutionResult
 
 type ExperimentalDeviceListResponse = DevicePage
 
-type ExperimentalDeviceAddRequest = DeviceAddInput
-
 type ExperimentalDeviceAddResponse = DeviceInvite
-
-type ExperimentalDeviceSignInRequest = DeviceSignInInput
-
-type ExperimentalDeviceSignInResponse = DeviceSignedIn
 
 type ExperimentalEnvironmentLoadResponseCpu struct {
 	Count       Float  `json:"count"`

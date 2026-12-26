@@ -33283,18 +33283,11 @@
             }
           },
           "409": {
-            "description": "TailscalePortTaken | ProtocolRejected",
+            "description": "ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/TailscalePortTakenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                 }
               }
             }
@@ -33320,28 +33313,18 @@
             }
           },
           "503": {
-            "description": "TailscaleUnavailable",
+            "description": "DeviceLinkFailed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TailscaleUnavailableEncoded"
+                  "$ref": "#/components/schemas/DeviceLinkFailedEncoded"
                 }
               }
             }
           }
         },
-        "description": "Has Tailscale serve this vibestd to the user's own Tailscale network (tailscale serve) when it does not yet, and makes a link that works once, within five minutes. An error says in plain words what is missing",
-        "summary": "Make the one-time link that signs in the Vibest phone app through Tailscale",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeviceAddInput"
-              }
-            }
-          },
-          "required": true
-        },
+        "description": "The link carries this computer's public key, a relay server to reach it by and a code that works once, within five minutes. The phone proves its own key from then on",
+        "summary": "Make the one-time link that signs in the Vibest phone app",
         "x-vibest-access": "user",
         "x-vibest-here": "process"
       },
@@ -33683,190 +33666,6 @@
             }
           }
         },
-        "x-vibest-here": "process"
-      }
-    },
-    "/api/experimental/device/sign-in": {
-      "post": {
-        "tags": [
-          "device"
-        ],
-        "operationId": "experimental.device.signIn",
-        "parameters": [
-          {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-session-id",
-            "in": "header",
-            "required": false,
-            "description": "The calling session's id (optional parameter process); without it the caller is the user",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-harness",
-            "in": "header",
-            "required": false,
-            "description": "The calling harness (optional parameter session: its harness session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-app",
-            "in": "header",
-            "required": false,
-            "description": "The app the user acts through (optional parameter session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-directory",
-            "in": "header",
-            "required": false,
-            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "prefer",
-            "in": "header",
-            "required": false,
-            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "security": [
-          {},
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "DeviceSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeviceSignedIn"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequest",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | InvalidCaller",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidCallerEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "SessionNotFound | EndpointNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "ProtocolRejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "InvalidDeviceCode",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidDeviceCodeEncoded"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "UnsupportedMediaType",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unknown",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnknownEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "The one operation the TCP listener takes without authorization: the code is the authorization. The answer's token is the device's bearer from then on",
-        "summary": "Sign the phone app in with the code of a link",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeviceSignInInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "x-vibest-access": "user",
-        "x-vibest-raw": false,
         "x-vibest-here": "process"
       }
     },
@@ -35534,85 +35333,6 @@
         ],
         "additionalProperties": false
       },
-      "InvalidDeviceCodeEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidDeviceCode"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "DeviceSignedIn": {
-        "type": "object",
-        "properties": {
-          "deviceId": {
-            "$ref": "#/components/schemas/DeviceId"
-          },
-          "token": {
-            "type": "string",
-            "description": "The device's own bearer token; it is shown once"
-          },
-          "environmentId": {
-            "$ref": "#/components/schemas/EnvironmentId"
-          },
-          "name": {
-            "type": "string",
-            "description": "The computer's name"
-          }
-        },
-        "required": [
-          "deviceId",
-          "token",
-          "environmentId",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentId": {
-        "type": "string",
-        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-      },
-      "DeviceId": {
-        "type": "string",
-        "pattern": "^dev_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-      },
-      "DeviceSignInInput": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "description": "code in the link"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80,
-            "description": "The phone's own name"
-          }
-        },
-        "required": [
-          "code",
-          "name"
-        ],
-        "additionalProperties": false
-      },
       "DeviceNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -35709,43 +35429,17 @@
         ],
         "additionalProperties": false
       },
-      "TailscalePortTakenEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "TailscalePortTaken"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "httpsPort": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
-          }
-        },
-        "required": [
-          "_tag",
-          "httpsPort"
-        ],
-        "additionalProperties": false
+      "DeviceId": {
+        "type": "string",
+        "pattern": "^dev_[0-9a-f]{12}[0-9A-Za-z]{14}$"
       },
-      "TailscaleUnavailableEncoded": {
+      "DeviceLinkFailedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "TailscaleUnavailable"
+              "DeviceLinkFailed"
             ]
           },
           "message": {
@@ -35756,21 +35450,11 @@
           },
           "actionBy": {
             "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "not_installed",
-              "not_connected",
-              "https_off",
-              "not_allowed",
-              "failed"
-            ]
           }
         },
         "required": [
           "_tag",
-          "reason"
+          "message"
         ],
         "additionalProperties": false
       },
@@ -35779,7 +35463,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in; a browser that opens it is only led to the app"
+            "description": "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in"
           },
           "expiresAt": {
             "anyOf": [
@@ -35801,18 +35485,6 @@
           "url",
           "expiresAt"
         ],
-        "additionalProperties": false
-      },
-      "DeviceAddInput": {
-        "type": "object",
-        "properties": {
-          "httpsPort": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535,
-            "description": "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it"
-          }
-        },
         "additionalProperties": false
       },
       "WebOpened": {
@@ -36508,6 +36180,10 @@
           "reason"
         ],
         "additionalProperties": false
+      },
+      "EnvironmentId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
       },
       "RequestId": {
         "type": "string",
@@ -49830,7 +49506,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Bearer token, required on the TCP listener and not used on the Unix socket: the one vibestd wrote at its start, on 127.0.0.1 only, or the token of a signed-in phone, through Tailscale only (401 Unauthorized, WWW-Authenticate: Bearer)"
+        "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
       },
       "cookie": {
         "type": "apiKey",
