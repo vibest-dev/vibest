@@ -1,7 +1,7 @@
 import type { DiffFile, DiffLine } from "@vibest/app-api/diff"
 import { failureOf, opens, tookOf, wordsOf } from "@vibest/app-api/step"
 import type { Step } from "@vibest/app-api/turns"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
@@ -14,6 +14,7 @@ import { Content } from "./content.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
 import { SECOND, Took } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
+import { useLoadPart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
 
 const STEP_ICONS: Readonly<Record<Step["kind"], IconName>> = {
@@ -188,10 +189,36 @@ const stepLabel = (step: Step): string => {
     .join(", ")
 }
 
+function KeptStep({ step, line }: { step: Step; line: StepLine }) {
+  const { open, toggle } = useChatPlace()
+  const load = useLoadPart()
+  const [loading, setLoading] = useState(false)
+  const isOpen = open.has(step.id)
+
+  const press = async () => {
+    if (loading) return
+
+    if (!isOpen) {
+      setLoading(true)
+      await load(step.ref, step.state)
+      setLoading(false)
+    }
+
+    toggle(step.id)
+  }
+
+  return (
+    <>
+      <Fold {...line} onPress={() => void press()} open={isOpen} trailing={loading ? <Spinner /> : line.trailing} />
+      {isOpen ? <Content step={step} /> : null}
+    </>
+  )
+}
+
 export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
   const theme = useTheme()
   const openAgent = useOpenAgent()
-  const { environmentId, open, toggle } = useChatPlace()
+  const { environmentId } = useChatPlace()
   const { verb, object, folder, code } = wordsOf(step)
   const { agent, files } = step
 
@@ -214,13 +241,7 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
       <Fold {...line} onPress={() => openAgent(agent.environmentId ?? environmentId, agent.sessionId)} open={null} />
     )
 
-  if (opens(step))
-    return (
-      <>
-        <Fold {...line} onPress={() => toggle(step.id)} open={open.has(step.id)} />
-        {open.has(step.id) ? <Content step={step} /> : null}
-      </>
-    )
+  if (opens(step)) return <KeptStep line={line} step={step} />
 
   return (
     <>
