@@ -700,8 +700,8 @@ fn with_file(name: &str, media_type: &str) -> Value {
 }
 
 #[tokio::test]
-async fn a_picture_of_the_conversation_is_read_with_its_message() {
-    let (_, mut store, woken, pane) = store_over(&with_file("a.png", "image/png")).await;
+async fn a_picture_of_the_conversation_is_read_alone() {
+    let (vibestd, mut store, woken, pane) = store_over(&with_file("a.png", "image/png")).await;
     store.read_chat_part(&pane, "c41:7");
     until(&woken, || {
         store.poll();
@@ -709,6 +709,8 @@ async fn a_picture_of_the_conversation_is_read_with_its_message() {
     })
     .await;
     assert_eq!(store.chat_file(&pane, "c41:7").unwrap()[..], [1, 2, 3]);
+    let asked = vibestd.asked(&format!("GET {CHAT}/message/c41%3A0"));
+    assert!(asked[0].path.ends_with("?part=c41%3A7"), "{}", asked[0].path);
 }
 
 #[tokio::test]

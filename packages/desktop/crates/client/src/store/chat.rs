@@ -1,7 +1,7 @@
 //! The conversations of sessions, for the panes that show one, and what the person says there. What a page changes and
 //! where a message shows is worked out in `vibest_state::chat`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -50,10 +50,8 @@ pub(super) struct Reading {
     pub(super) is_old: bool,
     /// The whole steps that were opened, by the `ref` of the step.
     parts: HashMap<String, Arc<SessionMessagePart>>,
-    /// The pictures that were read, by the `ref` of their part.
-    files: HashMap<String, Arc<[u8]>>,
-    /// The messages whose files are under way.
-    filing: HashSet<String>,
+    /// The pictures that were read, by the `ref` of their part, or as `read_named_picture` was told.
+    pub(super) files: HashMap<String, Arc<[u8]>>,
     /// What the agent is writing.
     pub(super) live: Live,
     /// Follows that, while the conversation is on screen.
@@ -200,8 +198,7 @@ impl Store {
     /// Reads a whole step, for `chat_part`, or a picture, for `chat_file`.
     pub fn read_chat_part(&mut self, pane: &str, part: &str) {
         let call = self.session_call(pane);
-        let Some(reading) = self.reading_mut(pane) else { return };
-        let Some(((client, target, session_id), chat)) = call.zip(reading.chat.as_ref()) else {
+        let Some(((client, target, session_id), chat)) = call.zip(self.chat(pane)) else {
             return;
         };
         let file = chat.message_with_file(part);
@@ -209,22 +206,17 @@ impl Store {
         let Some(message_id) = file.or_else(|| chat.message_with_step(part)).map(String::from) else {
             return;
         };
-        // All the files of a message come with it.
-        if is_file && !reading.filing.insert(message_id.clone()) {
-            return;
-        }
-        let answer = async move {
-            let answer = client.session_message_get(&target, &session_id, &message_id).await;
-            (message_id, answer)
-        };
         let (pane, part) = (pane.to_string(), part.to_string());
-        let take = move |store: &mut Self, (message_id, answer): (String, Result<_, Error>)| {
+        let wanted = part.clone();
+        let answer = async move {
+            client
+                .session_message_get(&target, &session_id, &message_id, &wanted)
+                .await
+        };
+        let take = move |store: &mut Self, answer: Result<_, Error>| {
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
             };
-            if is_file {
-                reading.filing.remove(&message_id);
-            }
             match answer {
                 Ok(message) if is_file => reading.files.extend(files_of(&message)),
                 Ok(message) => {

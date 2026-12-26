@@ -73,7 +73,7 @@ impl Store {
             let bytes = match sent {
                 Some(bytes) => bytes,
                 None => {
-                    let message = client.session_message_get(&target, &session_id, &message).await;
+                    let message = client.session_message_get(&target, &session_id, &message, &part).await;
                     let files = files_of(&message.map_err(|error| error.message())?);
                     let bytes = files
                         .into_iter()
