@@ -1,0 +1,25 @@
+packages/state/test/asked.test.ts
+  s_d8cf4e104e0cca::t_fbdabf34b3ce26 70,80
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_d8cf4e104e0cca::t_5b610694f6c515 23,26,42
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_d8cf4e104e0cca::t_5b610694f6c515 598
+packages/state/src/asked.ts
+  s_d8cf4e104e0cca::t_01d9eee0047616 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "61c16a319c3fa5e215a81772bb1ab9de01bcf9f3",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
