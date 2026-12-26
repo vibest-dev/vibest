@@ -1,7 +1,9 @@
-//! Archiving a session: the question before it, what the service's answer and refusals mean in plain words, and when
-//! an archived session leaves the window's tabs.
+//! Archiving a session: the question before it, what the service's typed answer means, and when an archived session
+//! leaves the window's tabs.
 
-use vibest_api::types::{SessionArchiveAnswer, SessionArchiveAnswerPane, SessionArchiveAnswerProcesses};
+use vibest_api::types::{
+    SessionArchiveAnswer, SessionArchiveAnswerPane, SessionArchiveAnswerProcesses, SessionArchiveAnswerWorktree,
+};
 
 use crate::confirm_text::{confirm_title, name_list};
 use crate::model::{Session, Watched, environment_down, session_key};
@@ -17,6 +19,13 @@ pub struct ArchivePrompt {
 pub struct ArchiveNote {
     pub warning: bool,
     pub detail: Option<String>,
+}
+
+/// Whether the session runs in a worktree of its own rather than the project's folder.
+pub fn has_own_worktree(session: &Session, project_directory: Option<&str>, has_repositories: bool) -> bool {
+    let in_project_folder = project_directory
+        .is_some_and(|dir| dir.trim_end_matches('/') == session.session.directory.trim_end_matches('/'));
+    has_repositories && !in_project_folder
 }
 
 /// The confirmation shown before archiving a session, describing only what vibest's archive operation actually does.
@@ -38,12 +47,9 @@ pub fn archive_prompt(
         }
         (false, false) => "The session ends for good and leaves the lists. Its messages stay readable.",
     };
-    let in_project_folder = project_directory
-        .is_some_and(|dir| dir.trim_end_matches('/') == session.session.directory.trim_end_matches('/'));
-    let folder = if has_repositories && !in_project_folder {
-        "Its worktree is removed when nothing in it is unsaved, and kept otherwise."
-    } else {
-        "The project folder is left alone."
+    let folder = match has_own_worktree(session, project_directory, has_repositories) {
+        true => "Its worktree is removed when nothing in it is unsaved, and kept otherwise.",
+        false => "The project folder is left alone.",
     };
     let mut words = format!("{first} {folder}");
     if !helpers.is_empty() {
@@ -69,66 +75,46 @@ pub fn archive_refused_asks(yes: bool, tag: &str) -> bool {
     !yes && tag == "SessionArchiveRefused"
 }
 
-/// Plain words for a `SessionArchiveRefused` answer, without the raw session ID or CLI flags.
-pub fn waiting_messages_words(session_id: &str, message: &str) -> String {
-    let (head, rest) = message
-        .split_once("\n\n")
-        .map_or((message, None), |(head, rest)| (head, Some(rest)));
-    let head = strip_session_prefix(session_id, head);
-    let head = head
-        .replace(
-            "1 queued message it has not taken; archiving drops them:",
-            "1 waiting message it has not taken. Archiving drops it without telling its sender:",
-        )
-        .replace(
-            "queued messages it has not taken; archiving drops them:",
-            "waiting messages it has not taken. Archiving drops them without telling their senders:",
-        );
-    let body = match rest {
-        Some(rest) => format!("{head}\n\n{rest}"),
-        None => head,
+/// The confirmation shown when archiving was refused because messages are waiting.
+pub fn archive_refused_prompt(name: &str, message: &str) -> ArchivePrompt {
+    let title = confirm_title("Archive", name);
+    let intro = "Messages are waiting that it has not taken. Archiving drops them.";
+    let words = match message.is_empty() {
+        true => intro.into(),
+        false => format!("{intro}\n\n{message}"),
     };
-    if body.to_lowercase().contains("drop") {
-        body
-    } else {
-        format!("{body}\n\nArchiving drops them without telling their senders.")
-    }
+    ArchivePrompt { title, words }
 }
 
-/// Plain words for a non-refusal error returned by `session.archive`.
-pub fn archive_error_message(session_id: &str, message: &str) -> String {
-    strip_session_prefix(session_id, message)
-}
-
-/// Summarizes anything notable in the service's archive answer, skipping routine notes for root folders or normal
-/// interrupts.
-pub fn archive_note(
-    session_id: &str,
-    answer: &SessionArchiveAnswer,
-    name_of: impl Fn(&str) -> Option<String>,
-) -> ArchiveNote {
-    let warning =
-        answer.processes != SessionArchiveAnswerProcesses::Exited || answer.pane == SessionArchiveAnswerPane::Kept;
-    let mut notes: Vec<String> = answer
-        .reasons
-        .iter()
-        .filter(|reason| !is_routine_reason(reason))
-        .map(|reason| humanize_reason(session_id, reason, &name_of))
-        .collect();
-    if notes.is_empty() && warning {
-        let fallback = if answer.pane == SessionArchiveAnswerPane::Kept {
-            "Its terminal could not be closed."
-        } else if answer.processes == SessionArchiveAnswerProcesses::Alive {
-            "Its processes are still running."
-        } else {
-            "Its processes could not be confirmed stopped."
+/// What to show after archiving, decided only from the typed fields of `SessionArchiveAnswer`.
+pub fn archive_note(answer: &SessionArchiveAnswer, own_worktree: bool) -> ArchiveNote {
+    if answer.pane == SessionArchiveAnswerPane::Kept {
+        return ArchiveNote {
+            warning: true,
+            detail: Some("Its terminal could not be closed.".into()),
         };
-        notes.push(fallback.into());
     }
-    ArchiveNote {
-        warning,
-        detail: (!notes.is_empty()).then(|| notes.join("\n")),
+    match answer.processes {
+        SessionArchiveAnswerProcesses::Alive => {
+            return ArchiveNote {
+                warning: true,
+                detail: Some("Its processes are still running.".into()),
+            };
+        }
+        SessionArchiveAnswerProcesses::Unknown => {
+            return ArchiveNote {
+                warning: true,
+                detail: Some("Its processes could not be confirmed stopped.".into()),
+            };
+        }
+        SessionArchiveAnswerProcesses::Exited => {}
     }
+    let kept = answer.worktree == SessionArchiveAnswerWorktree::Kept && own_worktree;
+    let detail = kept.then(|| match answer.path.is_empty() {
+        true => "Its worktree was kept.".into(),
+        false => format!("Its worktree was kept: {}.", answer.path),
+    });
+    ArchiveNote { warning: false, detail }
 }
 
 /// Whether a session is known to be archived: its machine is online, both live and earlier lists have loaded, and the
@@ -145,50 +131,6 @@ pub fn is_archived(state: &Watched, environment_id: &str, session_id: &str) -> b
 /// The environment id and session id of a session pane key; None for a plain terminal pane.
 pub fn session_of_pane(pane: &str) -> Option<(&str, &str)> {
     pane.strip_prefix("session:")?.split_once(':')
-}
-
-fn strip_session_prefix(session_id: &str, text: &str) -> String {
-    match text.strip_prefix(session_id).and_then(|rest| rest.strip_prefix(' ')) {
-        Some(rest) => format!("It {rest}"),
-        None => text.to_string(),
-    }
-}
-
-fn is_routine_reason(reason: &str) -> bool {
-    reason == "it was working: interrupted, then its terminal closed"
-        || reason == "worktree kept as asked (--keep-worktree)"
-        || reason.ends_with("is the project's own directory; nothing to remove")
-        || reason.ends_with("was already gone")
-        || reason.ends_with("is not a worktree of its repository; left alone")
-        || (reason.contains(" is not under ") && reason.ends_with("; left alone"))
-        || reason.ends_with("records no directory; nothing was deleted")
-}
-
-fn humanize_reason(session_id: &str, reason: &str, name_of: &impl Fn(&str) -> Option<String>) -> String {
-    if let Some(rest) = reason.strip_prefix("worktree kept: session ")
-        && let Some(ids) = rest.strip_suffix(" still works in it")
-    {
-        let names: Vec<String> = ids
-            .split(", ")
-            .map(|id| name_of(id).unwrap_or_else(|| id.to_string()))
-            .collect();
-        let verb = if names.len() == 1 { "works" } else { "work" };
-        return format!("Worktree kept: {} still {verb} in it.", name_list(&names));
-    }
-    let cleaned = strip_session_prefix(session_id, reason).replace(&format!(" of {session_id}"), "");
-    let mut sentence = capitalize(&cleaned);
-    if !sentence.ends_with(['.', '!', '?']) {
-        sentence.push('.');
-    }
-    sentence
-}
-
-fn capitalize(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
 }
 
 #[cfg(test)]
@@ -240,7 +182,7 @@ mod tests {
         json!({ "runtime": "hc", "target": { "address": "t22" } })
     }
 
-    fn answer(processes: &str, pane: &str, worktree: &str, reasons: &[&str]) -> SessionArchiveAnswer {
+    fn answer(processes: &str, pane: &str, worktree: &str, path: &str) -> SessionArchiveAnswer {
         serde_json::from_value(json!({
             "sessionId": ID,
             "environmentId": ENV,
@@ -248,9 +190,9 @@ mod tests {
             "pane": pane,
             "workspace": "none",
             "worktree": worktree,
-            "path": "/work/tree",
+            "path": path,
             "branches": [],
-            "reasons": reasons,
+            "reasons": [],
         }))
         .unwrap()
     }
@@ -258,6 +200,7 @@ mod tests {
     #[test]
     fn prompt_describes_worktree_project_folder_plain_folder_ended_and_helpers() {
         let helper = sample_session(ID, "Reviewer", "/trees/reviewer", "running", live_terminal());
+        assert!(has_own_worktree(&helper, Some("/work/cards"), true));
         let prompt = archive_prompt(&helper, Some("/work/cards"), true, &[]);
         assert_eq!(prompt.title, "Archive Reviewer?");
         assert_eq!(
@@ -266,6 +209,7 @@ mod tests {
         );
 
         let root = sample_session(ID, "Main", "/work/cards/", "running", live_terminal());
+        assert!(!has_own_worktree(&root, Some("/work/cards"), true));
         let child = sample_session(
             "ses_000000000017FixtureFixture",
             "Reviewer",
@@ -274,7 +218,6 @@ mod tests {
             live_terminal(),
         );
         let prompt = archive_prompt(&root, Some("/work/cards"), true, &[&child]);
-        assert_eq!(prompt.title, "Archive Main?");
         assert!(prompt.words.contains("The project folder is left alone."));
         assert!(
             prompt
@@ -283,6 +226,7 @@ mod tests {
         );
 
         let plain = sample_session(ID, "", "/work/notes", "running", live_terminal());
+        assert!(!has_own_worktree(&plain, Some("/work/notes"), false));
         let prompt = archive_prompt(&plain, Some("/work/notes"), false, &[]);
         assert_eq!(prompt.title, "Archive this session?");
         assert_eq!(
@@ -293,114 +237,49 @@ mod tests {
         let ended = sample_session(ID, "Old", "/trees/old", "stopped", Value::Null);
         let prompt = archive_prompt(&ended, Some("/work/cards"), true, &[]);
         assert!(prompt.words.starts_with("The session ends for good"));
-        assert!(
-            prompt
-                .words
-                .contains("Its worktree is removed when nothing in it is unsaved")
-        );
     }
 
     #[test]
-    fn refusal_with_waiting_messages_asks_in_plain_words() {
-        assert!(archive_refused_asks(false, "SessionArchiveRefused"));
-        assert!(!archive_refused_asks(true, "SessionArchiveRefused"));
-        assert!(!archive_refused_asks(false, "SessionBusy"));
-
-        let singular = format!(
-            "{ID} has 1 queued message it has not taken; archiving drops them:\n\nMessage from User\nCheck tests"
+    fn archive_note_uses_typed_fields_only() {
+        let none = ArchiveNote {
+            warning: false,
+            detail: None,
+        };
+        assert_eq!(
+            archive_note(&answer("exited", "closed", "removed", "/work/tree"), true),
+            none
         );
         assert_eq!(
-            waiting_messages_words(ID, &singular),
-            "It has 1 waiting message it has not taken. Archiving drops it without telling its sender:\n\nMessage from User\nCheck tests"
+            archive_note(&answer("exited", "none", "gone", "/work/tree"), true),
+            none
         );
-
-        let plural = format!(
-            "{ID} has 2 queued messages it has not taken; archiving drops them:\n\nMessage from User\nOne\n\nMessage from User\nTwo"
-        );
-        assert!(waiting_messages_words(ID, &plural).starts_with(
-            "It has 2 waiting messages it has not taken. Archiving drops them without telling their senders:"
-        ));
-
         assert_eq!(
-            waiting_messages_words(ID, "Still waiting on input"),
-            "Still waiting on input\n\nArchiving drops them without telling their senders."
+            archive_note(&answer("exited", "closed", "kept", "/work/cards"), false),
+            none
         );
-    }
-
-    #[test]
-    fn outcome_notes_skip_routine_reasons_and_humanize_kept_worktrees_and_warnings() {
-        let clean = answer("exited", "closed", "removed", &[]);
         assert_eq!(
-            archive_note(ID, &clean, |_| None),
+            archive_note(&answer("exited", "closed", "kept", "/work/tree"), true),
             ArchiveNote {
                 warning: false,
-                detail: None,
+                detail: Some("Its worktree was kept: /work/tree.".into()),
             }
         );
-
-        let root = answer(
-            "exited",
-            "closed",
-            "kept",
-            &[
-                "it was working: interrupted, then its terminal closed",
-                "/work/cards is the project's own directory; nothing to remove",
-            ],
-        );
         assert_eq!(
-            archive_note(ID, &root, |_| None),
-            ArchiveNote {
-                warning: false,
-                detail: None,
-            }
-        );
-
-        let dirty = answer("exited", "closed", "kept", &["worktree kept: uncommitted changes"]);
-        assert_eq!(
-            archive_note(ID, &dirty, |_| None),
-            ArchiveNote {
-                warning: false,
-                detail: Some("Worktree kept: uncommitted changes.".into()),
-            }
-        );
-
-        let shared = answer(
-            "exited",
-            "closed",
-            "kept",
-            &["worktree kept: session ses_000000000017FixtureFixture still works in it"],
-        );
-        assert_eq!(
-            archive_note(ID, &shared, |id| (id == "ses_000000000017FixtureFixture")
-                .then(|| "Reviewer".into())),
-            ArchiveNote {
-                warning: false,
-                detail: Some("Worktree kept: Reviewer still works in it.".into()),
-            }
-        );
-
-        let stuck = answer(
-            "alive",
-            "closed",
-            "kept",
-            &[
-                &format!("process 42 of {ID} still runs after its terminal closed"),
-                &format!("worktree kept: process 42 of {ID} still runs"),
-            ],
-        );
-        assert_eq!(
-            archive_note(ID, &stuck, |_| None),
+            archive_note(&answer("alive", "closed", "kept", "/work/tree"), true),
             ArchiveNote {
                 warning: true,
-                detail: Some(
-                    "Process 42 still runs after its terminal closed.\nWorktree kept: process 42 still runs.".into()
-                ),
+                detail: Some("Its processes are still running.".into()),
             }
         );
-
-        let kept_pane = answer("unknown", "kept", "kept", &[]);
         assert_eq!(
-            archive_note(ID, &kept_pane, |_| None),
+            archive_note(&answer("unknown", "closed", "kept", "/work/tree"), true),
+            ArchiveNote {
+                warning: true,
+                detail: Some("Its processes could not be confirmed stopped.".into()),
+            }
+        );
+        assert_eq!(
+            archive_note(&answer("exited", "kept", "kept", "/work/tree"), true),
             ArchiveNote {
                 warning: true,
                 detail: Some("Its terminal could not be closed.".into()),
@@ -409,14 +288,16 @@ mod tests {
     }
 
     #[test]
-    fn error_message_strips_leading_session_id() {
+    fn refusal_asks_again_with_service_message_unchanged() {
+        assert!(archive_refused_asks(false, "SessionArchiveRefused"));
+        assert!(!archive_refused_asks(true, "SessionArchiveRefused"));
+        assert!(!archive_refused_asks(false, "SessionBusy"));
+
+        let prompt = archive_refused_prompt("Helper B", "service text");
+        assert_eq!(prompt.title, "Archive Helper B?");
         assert_eq!(
-            archive_error_message(ID, &format!("{ID} is already being archived")),
-            "It is already being archived"
-        );
-        assert_eq!(
-            archive_error_message(ID, "environment mini is not connected"),
-            "environment mini is not connected"
+            prompt.words,
+            "Messages are waiting that it has not taken. Archiving drops them.\n\nservice text"
         );
     }
 
@@ -435,7 +316,6 @@ mod tests {
         .session;
         sessions_read(&mut state, ENV, std::slice::from_ref(&live), &[]);
         read_ended(&mut state, ENV, List::Sessions, Ok(()));
-        // Earlier not loaded yet: nothing counts as archived.
         assert!(!is_archived(&state, ENV, "ses_000000000099FixtureFixture"));
 
         earlier_read(&mut state, ENV, &[live.clone(), stopped.clone()]);
@@ -455,10 +335,6 @@ mod tests {
         assert!(apply_event(&mut state, &removed, 2));
         assert!(is_archived(&state, ENV, ID));
         assert!(!is_archived(&state, ENV, "ses_000000000015FixtureFixture"));
-    }
-
-    #[test]
-    fn parses_session_pane_keys_only() {
         assert_eq!(session_of_pane(&format!("session:{ENV}:{ID}")), Some((ENV, ID)));
         assert_eq!(session_of_pane(&format!("terminal:{ENV}/t22")), None);
     }

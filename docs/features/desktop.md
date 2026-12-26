@@ -49,8 +49,8 @@ moved by a drag, renamed, put away and brought back. Closing a terminal asks fir
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
 is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
 while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
-helpers it started keep running, waiting messages ask once more before dropping them, any reason a worktree was kept is
-shown, and the archived session leaves the lists and tabs.
+helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
+path, and the archived session leaves the lists and tabs.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
 chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it

@@ -456,10 +456,9 @@ impl Store {
         let sessions = live.sessions.iter();
         self.titles
             .extend(sessions.map(|session| (session.key(), session.title.clone())));
-        self.drop_archived_splits();
+        self.drop_archived(&live);
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
-        self.drop_archived_tabs();
         self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
         self.statuses

@@ -14,10 +14,10 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectMember, group_agents};
-use vibest_state::model::{Session, running_agents, session_key};
+use vibest_state::model::{Session, running_agents};
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::session_archive::{
-    archive_error_message, archive_note, archive_prompt, archive_refused_asks, waiting_messages_words,
+    archive_note, archive_prompt, archive_refused_asks, archive_refused_prompt, has_own_worktree,
 };
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
@@ -29,10 +29,15 @@ use crate::{PANES, close, new_menu, peek, split, tabs};
 /// Sessions that are being stopped. The job ends with why some did not.
 pub type Stopping = Job<Vec<String>>;
 
-struct Archiving {
+struct ArchiveTarget {
     environment_id: String,
     id: String,
     name: String,
+    own_worktree: bool,
+}
+
+struct Archiving {
+    target: ArchiveTarget,
     yes: bool,
     job: Job<Result<SessionArchiveAnswer, Error>>,
 }
@@ -321,34 +326,42 @@ pub fn archive(app: &mut App, environment_id: &str, id: &str) {
     });
     let project_directory = member.map(|member| member.project.project.directory.as_str());
     let has_repositories = member.is_none_or(ProjectMember::has_repositories);
+    let own_worktree = has_own_worktree(&session, project_directory, has_repositories);
     let helpers = group.map(|group| group_agents(group, &session)).unwrap_or_default();
     let helper_refs: Vec<&Session> = helpers.iter().collect();
     let prompt = archive_prompt(&session, project_directory, has_repositories, &helper_refs);
-    let (environment_id, id, name) = (environment_id.to_string(), id.to_string(), name_of(&session));
+    let target = ArchiveTarget {
+        environment_id: environment_id.to_string(),
+        id: id.to_string(),
+        name: name_of(&session),
+        own_worktree,
+    };
     confirm(app, prompt.title, prompt.words, "Archive", move |app, tx| {
-        archive_now(app, environment_id, id, name, false, tx);
+        archive_now(app, target, false, tx);
     });
 }
 
-fn archive_now(app: &mut App, environment_id: String, id: String, name: String, yes: bool, tx: &mut Tx) {
-    let key = format!("archive-{environment_id}:{id}");
+fn archive_now(app: &mut App, target: ArchiveTarget, yes: bool, tx: &mut Tx) {
+    let key = format!("archive-{}:{}", target.environment_id, target.id);
     if app[&ARCHIVING].contains_key(&key) {
         return messages::failed(
             app,
-            format!("Couldn't archive {name}"),
+            format!("Couldn't archive {}", target.name),
             "It is already being archived.",
             tx,
         );
     }
     messages::show(
         app,
-        Message::new(Kind::Info, format!("Archiving {name}…")).key(&key).stays(),
+        Message::new(Kind::Info, format!("Archiving {}…", target.name))
+            .key(&key)
+            .stays(),
         tx,
     );
     let store = &app[&STORE];
     let client = store.client().clone();
-    let to = Target::environment(&environment_id);
-    let archived_id = id.clone();
+    let to = Target::environment(&target.environment_id);
+    let archived_id = target.id.clone();
     let input = SessionArchiveInput {
         keep_worktree: None,
         yes: yes.then_some(true),
@@ -356,16 +369,7 @@ fn archive_now(app: &mut App, environment_id: String, id: String, name: String, 
     let job = store
         .work()
         .start(async move { client.session_archive(&to, &archived_id, &input).await });
-    app[&ARCHIVING].insert(
-        key,
-        Archiving {
-            environment_id,
-            id,
-            name,
-            yes,
-            job,
-        },
-    );
+    app[&ARCHIVING].insert(key, Archiving { target, yes, job });
 }
 
 fn archived(
@@ -375,48 +379,28 @@ fn archived(
     result: Result<SessionArchiveAnswer, Error>,
     tx: &mut Tx,
 ) {
+    let Archiving { target, yes, .. } = archiving;
     match result {
         Ok(answer) => {
-            let note = {
-                let state = &app[&STORE].snapshot().state;
-                archive_note(&archiving.id, &answer, |sid| {
-                    let live = state.sessions.iter().find(|s| s.is(&archiving.environment_id, sid));
-                    let earlier = state
-                        .earlier
-                        .get(&session_key(&archiving.environment_id, sid))
-                        .map(AsRef::as_ref);
-                    live.or(earlier)
-                        .map(|s| s.session.title.as_str())
-                        .filter(|title| !title.is_empty())
-                        .map(String::from)
-                })
-            };
+            let note = archive_note(&answer, target.own_worktree);
             let kind = if note.warning { Kind::Warning } else { Kind::Done };
-            let message = Message::new(kind, format!("Archived {}", archiving.name)).key(key);
+            let message = Message::new(kind, format!("Archived {}", target.name)).key(key);
             let message = match note.detail {
                 Some(detail) => message.text(detail),
                 None => message,
             };
             messages::show(app, message, tx);
         }
-        Err(Error::Api { tag, message, .. }) if archive_refused_asks(archiving.yes, &tag) => {
+        Err(Error::Api { tag, message, .. }) if archive_refused_asks(yes, &tag) => {
             messages::close(app, &key, tx);
-            let title = confirm_title("Archive", &archiving.name);
-            let words = waiting_messages_words(&archiving.id, &message);
-            let Archiving {
-                environment_id,
-                id,
-                name,
-                ..
-            } = archiving;
-            confirm(app, title, words, "Drop and archive", move |app, tx| {
-                archive_now(app, environment_id, id, name, true, tx);
+            let prompt = archive_refused_prompt(&target.name, &message);
+            confirm(app, prompt.title, prompt.words, "Drop and archive", move |app, tx| {
+                archive_now(app, target, true, tx);
             });
         }
         Err(error) => {
-            let why = archive_error_message(&archiving.id, &error.message());
-            let message = Message::new(Kind::Failed, format!("Couldn't archive {}", archiving.name))
-                .text(why)
+            let message = Message::new(Kind::Failed, format!("Couldn't archive {}", target.name))
+                .text(error.message())
                 .key(key);
             messages::show(app, message, tx);
         }
