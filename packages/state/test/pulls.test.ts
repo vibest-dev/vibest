@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { githubRepositories, type PullState } from "../src/github-pull.ts"
 import {
+  countsDropped,
   detailQuery,
   keepAvailable,
   listQuery,
@@ -241,6 +242,13 @@ describe("pull request page", () => {
       nodes: [{ author: { login: "kim" }, state: "APPROVED", body: "", submittedAt: "2026-02-02T00:00:00Z" }],
     },
   }
+
+  it("drops as many counts from its tabs as the panel is too narrow for", () => {
+    expect(countsDropped(500, 480, [20, 30])).toBe(0)
+    expect(countsDropped(450, 480, [20, 30])).toBe(2)
+    expect(countsDropped(460, 480, [20, 30])).toBe(1)
+    expect(countsDropped(100, 480, [20, 30])).toBe(2)
+  })
 
   it("reads description, files, commits, checks and reviews", () => {
     const page = pullDetail(JSON.stringify({ data: { r0: { pullRequest: detail } } }))

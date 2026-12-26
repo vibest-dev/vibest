@@ -1,6 +1,6 @@
 import type { Diff } from "@vibest/state/changes"
 import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
-import { type PullDetail, shownOf } from "@vibest/state/pulls"
+import { countsDropped, type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
@@ -41,6 +41,8 @@ export interface PullUi {
   readonly notice: string
   readonly section: PullSection
   readonly patch: PullPatch
+  readonly width: number
+  readonly resize: (width: number, cx: Context) => void
   readonly select: (section: PullSection, cx: Context) => void
   readonly refresh: (cx: Context) => void
 }
@@ -123,30 +125,79 @@ const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, e
         .when(!!extra, (el) => el.child(extra!)),
     )
 
+const SECTIONS: readonly { readonly section: PullSection; readonly label: string }[] = [
+  { section: "description", label: "Description" },
+  { section: "changes", label: "Changes" },
+  { section: "commits", label: "Commits" },
+  { section: "checks", label: "Checks" },
+  { section: "reviews", label: "Reviews" },
+]
+
+const DROPPED_FIRST: readonly PullSection[] = ["commits", "reviews", "changes", "checks"]
+const DIGIT_WIDTH = BODY * 0.6
+const LETTER_WIDTH = BODY * 0.52
+
+const countWords = (section: PullSection, detail: PullDetail): readonly string[] => {
+  if (section === "changes") return [`+${detail.additions}`, `-${detail.deletions}`]
+
+  if (section === "commits") return [String(detail.commitCount)]
+
+  if (section === "checks") return [`${detail.passed}/${detail.checkCount}`]
+
+  return section === "reviews" && detail.reviewCount > 0 ? [String(detail.reviewCount)] : []
+}
+
+const countWidth = (section: PullSection, detail: PullDetail): number =>
+  countWords(section, detail).reduce((width, words) => width + INLINE_GAP_TIGHT + words.length * DIGIT_WIDTH, 0)
+
 const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
-  const count = (text: string) => div().text_color(t.dim).child(text)
-  const changes = sectionTab(t, ui, "changes", "Changes", lineCounts(t, detail.additions, detail.deletions))
+  const wide = SECTIONS.reduce(
+    (width, { section, label }) =>
+      width + CONTROL_INSET_X * 2 + label.length * LETTER_WIDTH + countWidth(section, detail) + INLINE_GAP_TIGHT,
+    0,
+  )
+
+  const dropped = DROPPED_FIRST.slice(
+    0,
+    countsDropped(
+      ui.width,
+      wide,
+      DROPPED_FIRST.map((section) => countWidth(section, detail)),
+    ),
+  )
+
+  const counts = (section: PullSection): Element | undefined => {
+    const words = countWords(section, detail)
+
+    if (words.length === 0 || dropped.includes(section)) return undefined
+
+    return section === "changes"
+      ? lineCounts(t, detail.additions, detail.deletions)
+      : div().text_color(t.dim).child(words.join(" "))
+  }
+
+  const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
+    const el = sectionTab(t, ui, section, label, counts(section))
+
+    return section === "changes" && detail.files.length > 0
+      ? HoverCard.new("pull-changes-card")
+          .anchor("bottom_left")
+          .open_delay(CARD_DELAY)
+          .close_delay(0)
+          .trigger(el)
+          .content(changedFilesCard(t, detail))
+      : el
+  }
 
   return h_flex()
     .id("pull-sections")
+    .w_full()
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .overflow_x_scroll()
-    .child(sectionTab(t, ui, "description", "Description"))
-    .child(
-      detail.files.length
-        ? HoverCard.new("pull-changes-card")
-            .anchor("bottom_left")
-            .open_delay(CARD_DELAY)
-            .close_delay(0)
-            .trigger(changes)
-            .content(changedFilesCard(t, detail))
-        : changes,
-    )
-    .child(sectionTab(t, ui, "commits", "Commits", count(String(detail.commitCount))))
-    .child(sectionTab(t, ui, "checks", "Checks", count(`${detail.passed}/${detail.checkCount}`)))
-    .child(sectionTab(t, ui, "reviews", "Reviews", detail.reviewCount ? count(String(detail.reviewCount)) : undefined))
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
+    .children(SECTIONS.map(tab))
 }
 
 const markdown = (id: string, text: string): Element =>

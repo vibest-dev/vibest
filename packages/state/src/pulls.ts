@@ -252,6 +252,15 @@ export const shownOf = (shown: number, total: number, noun: string): string =>
 export const pullAgents = (rows: readonly PullRow[]): string[] =>
   [...new Set(rows.flatMap((row) => (row.agent === null ? [] : [row.agent])))].sort()
 
+export const countsDropped = (room: number, wide: number, counts: readonly number[]): number => {
+  let dropped = 0
+  let left = wide
+
+  while (dropped < counts.length && left > room) left -= counts[dropped++]!
+
+  return dropped
+}
+
 type CheckState = "pass" | "fail" | "pending"
 
 interface CheckNode {

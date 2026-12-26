@@ -13,7 +13,7 @@ import {
 } from "@vibest/state/pulls"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
-import { exec } from "herdr"
+import { exec, settings } from "herdr"
 
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelOpen, panelShows, readPanel, showPanelFile, updatePanel } from "../../shared/panel-tabs.ts"
@@ -96,6 +96,7 @@ export default class PullRequests extends View {
   search = InputState.new({ placeholder: "Search pull requests" })
   searchFolds = new Set<PullState>()
   menu: FilterMenu = ""
+  width = Infinity
   timer?: Task
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -170,6 +171,14 @@ export default class PullRequests extends View {
         notice: page.feed.notice,
         section: page.section,
         patch: page.patch ?? READING,
+        width: this.width,
+        resize: (width, cx) => {
+          const room = width / Number(settings().zoom ?? 1)
+
+          if (room === this.width) return
+          this.width = room
+          cx.notify()
+        },
         select: (section, cx) => {
           page.section = section
           cx.notify()
