@@ -1,0 +1,29 @@
+e2e/src/scenarios/sessions.ts
+  s_b3740ba3016f12::t_2f8f7dd586279c 52-53,322
+packages/protocol/src/groups/session.ts
+  s_b3740ba3016f12::t_8a1140f53fdfc0 91
+  s_b3740ba3016f12::t_b03943b3e8ff91 101
+docs/features/sessions.md
+  s_b3740ba3016f12::t_fb3a3807a656b4 92-93
+packages/protocol/openapi.json
+  s_b3740ba3016f12::t_77d7a172c6b922 2696-2698
+  s_b3740ba3016f12::t_c3e4e862bf0ccd 2707
+go/cli/endpoints.gen.go
+  s_b3740ba3016f12::t_77d7a172c6b922 4,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "440bfe150752aa4205eda98dfe7acdec5114f102",
+  "prompts": {},
+  "sessions": {
+    "s_b3740ba3016f12": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8445e98a-9510-44d5-8cdb-90b6172c1636",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
