@@ -16,21 +16,19 @@ vibest runs coding agents (sessions) in terminal panes and carries messages betw
 
 ## Commands
 
-| Need                               | Command                                                     |
-| ---------------------------------- | ----------------------------------------------------------- |
-| Start an agent                     | `vibest run --title '<Title>' -- '<task>'`                  |
-| Sessions, one session              | `vibest ls`, `vibest result <id>`                           |
-| Message a session                  | `vibest send [--steer] <id> -- '<text>'`                    |
-| Let sessions write to each other   | `vibest session link <id> <id>`                             |
-| See a session's terminal           | `vibest read <id>`                                          |
-| Stop the turn, pause, end for good | `vibest interrupt`, `stop`, `archive <id>`                  |
-| Move to another harness            | `vibest handoff <id> --harness <harness>`                   |
-| Issues                             | `vibest issue create`, `update`, `ls`, `get <n>`            |
-| Ask the user                       | `vibest attention open '<summary>'`                         |
-| Harnesses, models, agents          | `vibest harness ls`, `harness models <harness>`, `agent ls` |
-| Another computer                   | `vibest environment --help`                                 |
-| MCP, automations, workflows        | `vibest mcp`, `automation`, `workflow`                      |
-| Everything else                    | `vibest api`, `vibest api --search '<words>'`               |
+- Start an agent: `vibest run --title '<Title>' -- '<task>'`
+- Sessions, one session: `vibest ls`, `vibest result <id>`
+- Message a session: `vibest send [--steer] <id> -- '<text>'`
+- Let sessions write to each other: `vibest session link <id> <id>`
+- See a session's terminal: `vibest read <id>`
+- Stop the turn, pause, end for good: `vibest interrupt`, `stop`, `archive <id>`
+- Move to another harness: `vibest handoff <id> --harness <harness>`
+- Issues: `vibest issue create`, `update`, `ls`, `get <n>`
+- Ask the user: `vibest attention open '<summary>'`
+- Harnesses, models, agents: `vibest harness ls`, `harness models <harness>`, `agent ls`
+- Another computer: `vibest environment --help`
+- MCP, automations, workflows: `vibest mcp`, `automation`, `workflow`
+- Everything else: `vibest api`, `vibest api --search '<words>'`
 
 `--help` of each command has its flags, the type of what it prints and its errors. `vibest ls` and `vibest issue get` print a short form of each session to an agent; `--full` prints every field. An answer over 20 KiB comes back as `{ truncated: true, outputFile, … }`: read what you need from that file with `jq`.
 
