@@ -28,7 +28,7 @@ interface Host {
 }
 
 const tailscaleOf = (host: Host) =>
-  Spawner.make(({ command, args }) => {
+  Spawner.make(({ command, args, env }) => {
     if (command !== (host.installed ?? "tailscale"))
       return Effect.fail(
         PlatformError.systemError({
@@ -39,6 +39,8 @@ const tailscaleOf = (host: Host) =>
           pathOrDescriptor: command,
         }),
       )
+
+    if (command.startsWith("/Applications/") && env?.["TAILSCALE_BE_CLI"] !== "1") return { exitCode: 1 }
 
     if (args[0] === "status") {
       host.asked = (host.asked ?? 0) + 1
