@@ -96,7 +96,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the harness process ended", () => first.pid === null || !alive(first.pid), 30_000)
 
         const listed = (
-          JSON.parse(await w.okViaEntry(["ls", "--stopped"], { cwd: repo })) as {
+          JSON.parse(await w.okViaEntry(["ls", "--stopped", "--full"], { cwd: repo })) as {
             data: Array<{ sessionId: string; state: string; directory: string }>
           }
         ).data.find((s) => s.sessionId === id)
