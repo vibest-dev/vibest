@@ -14,6 +14,8 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Effect, Layer, Predicate, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 
+import { quantile } from "./stats.ts"
+
 const sizes = [200, 1000]
 const runs = 20
 const defaultPageSize = 50
@@ -26,15 +28,6 @@ const identity = Schema.decodeUnknownSync(Identity.IdentityFile)({
   name: "bench",
   machine_id: null,
 })
-
-const quantile = (xs: ReadonlyArray<number>, p: number) => {
-  const s = [...xs].sort((a, b) => a - b)
-  const rank = (p / 100) * (s.length - 1)
-  const lo = Math.floor(rank)
-  const hi = Math.ceil(rank)
-
-  return s[lo]! * (1 - (rank - lo)) + s[hi]! * (rank - lo)
-}
 
 const clock = (text: string) => {
   const parts = text.split(":").map(Number)
