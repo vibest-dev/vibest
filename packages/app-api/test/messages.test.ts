@@ -14,6 +14,7 @@ import {
   waitingText,
   waitsFrom,
   withNewer,
+  withNewest,
   withOlder,
 } from "../src/messages.ts"
 
@@ -90,6 +91,19 @@ describe("the pages of a conversation", () => {
     expect(ids(newer)).toEqual(["a", "b", "c", "d", "e"])
     expect([newer.before, newer.after]).toEqual([null, "after e"])
     expect(withNewer(newer, page([]), []).after).toBe("after e")
+  })
+
+  it("keeps the older messages when a turn is too long for a newer page, and starts again after a gap", () => {
+    const messages = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => `m${from + n}`)
+    const first = firstPage(page(messages(51, 100), { next: "before 51", previous: "from 90" }), [])
+    const older = withOlder(first, page(messages(1, 50), { next: "before 1" }))
+    const longer = withNewest(older, page(messages(92, 141), { next: "before 92", previous: "from 90" }), [])
+    const gone = withNewest(older, page(messages(151, 200), { next: "before 151", previous: "from 190" }), [])
+
+    expect(ids(longer)).toEqual(messages(1, 141))
+    expect([longer.before, longer.after]).toEqual(["before 1", "from 90"])
+    expect(ids(gone)).toEqual(messages(151, 200))
+    expect([gone.before, gone.after]).toEqual(["before 151", "from 190"])
   })
 
   it("says why a conversation cannot be shown", () => {

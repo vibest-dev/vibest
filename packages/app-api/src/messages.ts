@@ -77,6 +77,9 @@ export const withNewer = (t: Messages, page: Schema.MessagePage, inbox: Messages
   }
 }
 
+export const withNewest = (t: Messages, page: Schema.MessagePage, inbox: Messages["inbox"]): Messages =>
+  t.messages.some(({ id }) => id === page.data.at(-1)?.id) ? withNewer(t, page, inbox) : firstPage(page, inbox, t)
+
 const takenIn = ({ messages }: Messages) =>
   new Set(messages.flatMap(({ metadata: { delivered = [] } }) => delivered.map(({ messageId }) => messageId)))
 
@@ -220,7 +223,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
       const read = (t: Messages | null | undefined): Messages | null | undefined => {
         if (newer !== null && inbox !== null && t) return withNewer(t, newer, inbox)
 
-        return all?.[0] ? firstPage(all[0], all[1], t ?? EMPTY) : t
+        return all?.[0] ? withNewest(t ?? EMPTY, all[0], all[1]) : t
       }
 
       const next = read(current.current)

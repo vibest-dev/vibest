@@ -251,6 +251,25 @@ describe("the conversation of an agent", () => {
     expect(asked).toBeGreaterThan(1)
   })
 
+  it("keeps the older messages in sight when a turn became too long to be read from its start", async () => {
+    let long = false
+
+    const app = open(DEMO.chats.long, {
+      messages: async (sessionId, environmentId, cursor) =>
+        long && cursor?.startsWith("newer:") ? null : app.api.messages(sessionId, environmentId, cursor),
+      inbox: async () => (long ? [waits(1, "Then the pictures")] : []),
+    })
+
+    await screen.findByText(/^Round 60: /)
+    expect(screen.queryByText(/^Round 50: /)).toBeNull()
+    await userEvent.setup().click(await button("Scroll to the start"))
+    await screen.findByText(/^Round 50: /)
+    long = true
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.long } })
+    await screen.findByText("Then the pictures")
+    expect(screen.getByText(/^Round 50: /)).toBeTruthy()
+  })
+
   it("answers a permission with a choice, and refuses the next one in the person's own words", async () => {
     const user = userEvent.setup()
 
