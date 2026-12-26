@@ -191,108 +191,6 @@ export const layer = Layer.effect(
         Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args: ["read-tree"], message: e.message }))),
       )
 
-    const INSPECT_CONFIG_RE =
-      "^(core\\.(bare|worktree|repositoryformatversion)|extensions\\.worktreeconfig|remote\\..*\\.(url|gh-resolved)|url\\..*\\.insteadof)$"
-
-    const REMOTE_CONFIG_RE = "^(remote\\..*\\.(url|gh-resolved)|url\\..*\\.insteadof)$"
-    const REMOTE_ENTRY = /^remote\.(\S+)\.(url|gh-resolved)$/
-
-    interface ParsedGitConfig {
-      readonly localConfigFile: string | undefined
-      readonly isBare: boolean
-      readonly hasCoreWorktree: boolean
-      readonly hasWorktreeConfig: boolean
-      readonly hasInsteadOf: boolean
-      readonly hasNonLocalRemote: boolean
-      readonly remoteConfig: string
-      readonly firstUrls: ReadonlyMap<string, string>
-    }
-
-    const parseGitConfigZ = (out: string, withOrigin: boolean): ParsedGitConfig => {
-      const parts = out.split("\0")
-      const stride = withOrigin ? 3 : 2
-      let localConfigFile: string | undefined
-      let isBare = false
-      let hasCoreWorktree = false
-      let hasWorktreeConfig = false
-      let hasInsteadOf = false
-      let hasNonLocalRemote = false
-      const remoteLines: Array<string> = []
-      const firstUrls = new Map<string, string>()
-
-      for (let i = 0; i + stride - 1 < parts.length; i += stride) {
-        const scope = parts[i]!
-        const origin = withOrigin ? parts[i + 1]! : ""
-        const item = parts[i + stride - 1]!
-
-        if (scope === "" && item === "") continue
-        const nl = item.indexOf("\n")
-        const key = nl === -1 ? item : item.slice(0, nl)
-        const value = nl === -1 ? "" : item.slice(nl + 1)
-
-        if (
-          withOrigin &&
-          localConfigFile === undefined &&
-          scope === "local" &&
-          key === "core.repositoryformatversion" &&
-          origin.startsWith("file:")
-        )
-          localConfigFile = origin.slice("file:".length)
-        else if (key === "core.bare" && value.trim().toLowerCase() === "true") isBare = true
-        else if (key === "core.worktree") hasCoreWorktree = true
-        else if (key === "extensions.worktreeconfig" && value.trim().toLowerCase() === "true") hasWorktreeConfig = true
-        else if (key.startsWith("url.") && key.endsWith(".insteadof")) hasInsteadOf = true
-        else {
-          const m = REMOTE_ENTRY.exec(key)
-
-          if (m !== null) {
-            const [, name, field] = m
-
-            if (scope !== "local" && scope !== "worktree") hasNonLocalRemote = true
-            remoteLines.push(value === "" ? key : `${key} ${value}`)
-
-            if (field === "url" && !firstUrls.has(name!)) firstUrls.set(name!, value.trim())
-          }
-        }
-      }
-
-      return {
-        localConfigFile,
-        isBare,
-        hasCoreWorktree,
-        hasWorktreeConfig,
-        hasInsteadOf,
-        hasNonLocalRemote,
-        remoteConfig: remoteLines.join("\n"),
-        firstUrls,
-      }
-    }
-
-    const resolveRemote = (dir: string, parsed: ParsedGitConfig, order: RemoteOrder) =>
-      Effect.gen(function* () {
-        const names = order === "project" ? projectRemotes(parsed.remoteConfig) : rankedRemotes(parsed.remoteConfig)
-
-        if (names.length === 0) return undefined
-
-        if (!parsed.hasInsteadOf && !parsed.hasNonLocalRemote) {
-          for (const name of names) {
-            const url = parsed.firstUrls.get(name)
-
-            if (url !== undefined && parseRemote(url) !== undefined) return url
-          }
-
-          return undefined
-        }
-
-        for (const name of names) {
-          const url = yield* tryGit(dir, "remote", "get-url", name)
-
-          if (url !== undefined && parseRemote(url) !== undefined) return url
-        }
-
-        return undefined
-      })
-
     const revParseCheckout = (dir: string) =>
       git(dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir").pipe(
         Effect.mapError(
@@ -312,82 +210,42 @@ export const layer = Layer.effect(
         }),
       )
 
-    const checkoutFromConfig = (dir: string, parsed: ParsedGitConfig) =>
-      Effect.gen(function* () {
-        const configFile = parsed.localConfigFile
+    const remoteReader = (dir: string) => {
+      let config: string | undefined
+      const urls = new Map<string, string | undefined>()
 
-        if (parsed.isBare || parsed.hasCoreWorktree || configFile === undefined) return undefined
+      return (order: RemoteOrder = "ranked") =>
+        Effect.gen(function* () {
+          if (config === undefined)
+            config = (yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")) ?? ""
 
-        const dotGit = path.join(dir, ".git")
+          const names = order === "project" ? projectRemotes(config) : rankedRemotes(config)
 
-        if (configFile === ".git/config") {
-          const info = yield* fs.stat(dotGit).pipe(Effect.orElseSucceed(() => undefined))
+          for (const name of names) {
+            let url: string | undefined
 
-          if (info?.type !== "Directory") return undefined
-          const hasHead = yield* fs.exists(path.join(dotGit, "HEAD")).pipe(Effect.orElseSucceed(() => false))
+            if (urls.has(name)) {
+              url = urls.get(name)
+            } else {
+              url = yield* tryGit(dir, "remote", "get-url", name)
+              urls.set(name, url)
+            }
 
-          if (!hasHead) return undefined
-          const realDir = yield* fs.realPath(dir).pipe(Effect.orElseSucceed(() => dir))
+            if (url !== undefined && parseRemote(url) !== undefined) return url
+          }
 
-          return { mainCheckout: realDir, isMainCheckout: true }
-        }
-
-        if (
-          path.isAbsolute(configFile) &&
-          path.basename(configFile) === "config" &&
-          path.basename(path.dirname(configFile)) === ".git"
-        ) {
-          const text = yield* fs.readFileString(dotGit).pipe(Effect.orElseSucceed(() => undefined))
-          const match = text === undefined ? null : /^gitdir:\s*(.+)$/.exec(text.trim())
-
-          if (match === null) return undefined
-          const realDir = yield* fs.realPath(dir).pipe(Effect.orElseSucceed(() => dir))
-          const gitDir = path.resolve(realDir, match[1]!)
-          const realGitDir = yield* fs.realPath(gitDir).pipe(Effect.orElseSucceed(() => gitDir))
-          const worktreesPrefix = `${path.join(path.dirname(configFile), "worktrees")}${path.sep}`
-
-          if (!realGitDir.startsWith(worktreesPrefix)) return undefined
-
-          return { mainCheckout: path.dirname(path.dirname(configFile)), isMainCheckout: false }
-        }
-
-        return undefined
-      })
-
-    const remoteUrl: Interface["remoteUrl"] = Effect.fn("Git.remoteUrl")(function* (dir, order = "ranked") {
-      const raw = yield* gitRaw(dir, ["config", "-z", "--show-scope", "--get-regexp", REMOTE_CONFIG_RE], {
-        ok: [0, 1],
-      }).pipe(Effect.orElseSucceed(() => undefined))
-
-      if (raw === undefined) return undefined
-
-      return yield* resolveRemote(dir, parseGitConfigZ(raw, false), order)
-    })
+          return undefined
+        })
+    }
 
     return Service.of({
       inspect: Effect.fn("Git.inspect")(function* (dir) {
         const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
         if (cwd === undefined) return yield* new NotInRepository({ path: dir })
+        const checkout = yield* revParseCheckout(dir)
 
-        const raw = yield* gitRaw(
-          dir,
-          ["config", "-z", "--show-origin", "--show-scope", "--get-regexp", INSPECT_CONFIG_RE],
-          { ok: [0, 1] },
-        ).pipe(Effect.orElseSucceed(() => undefined))
-
-        const parsed = raw === undefined ? undefined : parseGitConfigZ(raw, true)
-
-        const checkout =
-          (parsed === undefined ? undefined : yield* checkoutFromConfig(dir, parsed)) ?? (yield* revParseCheckout(dir))
-
-        return {
-          ...checkout,
-          remoteUrl: (order = "ranked") =>
-            parsed === undefined || (parsed.hasWorktreeConfig && !checkout.isMainCheckout)
-              ? remoteUrl(checkout.mainCheckout, order)
-              : resolveRemote(checkout.mainCheckout, parsed, order),
-        } satisfies GitInspection
+        return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
       }),
       mainCheckout: Effect.fn("Git.mainCheckout")(function* (dir) {
         const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
@@ -416,7 +274,7 @@ export const layer = Layer.effect(
       originUrl: Effect.fn("Git.originUrl")((dir) =>
         tryGit(dir, "config", "--get", "remote.origin.url").pipe(Effect.map((url) => url || undefined)),
       ),
-      remoteUrl,
+      remoteUrl: Effect.fn("Git.remoteUrl")((dir, order = "ranked") => remoteReader(dir)(order)),
       currentBranch: Effect.fn("Git.currentBranch")((dir) => git(dir, "branch", "--show-current")),
       uncommitted: Effect.fn("Git.uncommitted")((dir) =>
         git(dir, "status", "--porcelain", "--branch", "--untracked-files=all").pipe(
