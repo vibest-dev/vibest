@@ -3,7 +3,7 @@ import { Detail, formatDelivery } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { countsIn, countsOf, type FileCounts, replacing } from "./patch.ts"
+import { countsIn } from "./patch.ts"
 import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -69,13 +69,13 @@ const KINDS = {
   ls: "search",
 } as const
 
-const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileCounts> => {
+const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
   const path = T.field(input, ["path"])
   const patch = T.field(detail, ["patch"])
 
   if (path === undefined) return []
 
-  if (toolName === "write") return [{ path, ...countsOf([replacing("", T.field(input, ["content"]) ?? "")]) }]
+  if (toolName === "write") return [{ path }]
 
   return toolName === "edit" && patch !== undefined ? [{ path, ...countsIn(patch) }] : []
 }

@@ -11953,7 +11953,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionTranscriptLive"
+                "$ref": "#/components/schemas/HookLiveInput"
               }
             }
           },
@@ -29148,7 +29148,7 @@
                   "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 }
               ],
-              "description": "Only send events of this session, on the environment asked, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has. After session.text.ended the conversation has the text"
+              "description": "Only send events of this session, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has. A session of another environment is followed there, as every session operation reads it. A stream opened midway starts with the text so far; after session.text.ended the conversation has the text"
             },
             "required": false
           },
@@ -39604,7 +39604,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it"
+            "description": "What would run: the command, the patch of an edit or of a file to write, or the tool's whole input as JSON when they would not say all of it. A file to write whose old text cannot be read is its content alone, without the header of a patch"
           },
           "facts": {
             "type": "array",
@@ -47298,7 +47298,7 @@
         ],
         "additionalProperties": false
       },
-      "SessionTranscriptLive": {
+      "HookLiveInput": {
         "type": "object",
         "properties": {
           "parts": {
@@ -47328,7 +47328,8 @@
         "required": [
           "parts"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "All of the text the agent is writing now"
       },
       "HookState": {
         "type": "object",
@@ -49040,7 +49041,8 @@
                   "added": {
                     "type": "integer",
                     "minimum": -9007199254740991,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "Absent, as `removed` is, when the harness does not record what the file held before"
                   },
                   "removed": {
                     "type": "integer",
@@ -49049,9 +49051,7 @@
                   }
                 },
                 "required": [
-                  "path",
-                  "added",
-                  "removed"
+                  "path"
                 ],
                 "additionalProperties": false
               }
@@ -49280,7 +49280,8 @@
                 "added": {
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Absent, as `removed` is, when the harness does not record what the file held before"
                 },
                 "removed": {
                   "type": "integer",
@@ -49289,9 +49290,7 @@
                 }
               },
               "required": [
-                "path",
-                "added",
-                "removed"
+                "path"
               ],
               "additionalProperties": false
             },

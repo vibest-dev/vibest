@@ -2,7 +2,7 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { countsOf, type FileChange, type FileCounts, type Hunk, replacing } from "./patch.ts"
+import { countsOf, type FileChange, type Hunk, replacing } from "./patch.ts"
 import { type Decode, openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -127,11 +127,13 @@ export const claudeChange = (step: Step): FileChange | undefined => {
   return path === undefined ? undefined : { path, hunks: hunksIn(step) }
 }
 
-const claudeEdits = (step: Step): ReadonlyArray<FileCounts> => {
+const claudeEdits = (step: Step): ReadonlyArray<T.FileCounts> => {
   const path = editedIn(step)
 
   if (path === undefined) return []
   const patch = Option.getOrUndefined(decodePatch(step.detail))
+
+  if (patch === undefined && step.toolName === "Write") return [{ path }]
   const created = patch?.type === "create" ? [replacing("", patch.content ?? "")] : undefined
 
   return [{ path, ...countsOf(created ?? patch?.structuredPatch ?? hunksIn(step)) }]

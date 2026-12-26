@@ -228,6 +228,29 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a file one of whose edits has no counts has none in the sum of its turn; the others keep theirs", () =>
+    Effect.gen(function* () {
+      const { store, list, execution } = yield* start
+
+      const wrote = (path: string, counts: Omit<T.FileCounts, "path"> = {}): T.Part => ({
+        type: "data-vibest-edit",
+        data: { path, ...counts },
+      })
+
+      say("user", 100_500, text("Write three files"))
+      say("assistant", 101_000, wrote("new.md", { added: 3, removed: 0 }), wrote("old.md"), edit("t3", 1, 2))
+      say("assistant", 102_000, wrote("old.md", { added: 1, removed: 1 }), wrote("new.md", { added: 1, removed: 0 }))
+      yield* TestClock.setTime(103_000)
+      yield* store.closeExecution(S, execution, "completed")
+
+      assert.deepStrictEqual(idlesIn(yield* list())[0]?.files, [
+        { path: "new.md", added: 4, removed: 0 },
+        { path: "old.md" },
+        { path: "src/a.ts", added: 1, removed: 2 },
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("a page that begins or ends inside a long turn tells all the turn did", () =>
     Effect.gen(function* () {
       const { store, list, execution: first } = yield* start

@@ -1,7 +1,6 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Ref, Schema } from "effect"
 
-import { claudeRequest } from "./claude-request.ts"
 import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./models.ts"
 import { claudeLimits } from "./subscriptions/claude.ts"
 
@@ -146,5 +145,4 @@ export const claude: Harness.HarnessDefinition = {
       return end && { ...end, ...(limits.length > 0 && { limits }) }
     }),
   switchModel: "default",
-  request: claudeRequest,
 }

@@ -49,7 +49,7 @@ export interface SubscriptionRead {
   readonly error?: string
 }
 
-type HarnessEvent = Schema.JsonObject
+export type HarnessEvent = Schema.JsonObject
 
 export interface SetupContext {
   readonly userHome: string
@@ -165,7 +165,7 @@ export interface HarnessDefinition {
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
-  readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
+  readonly request?: (event: HarnessEvent) => Effect.Effect<HarnessRequest | undefined>
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
   readonly switchModel?: SwitchModel

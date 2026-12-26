@@ -53,6 +53,6 @@ export const opencode: Harness.HarnessDefinition = {
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  request: opencodeRequest,
+  request: (event) => Effect.succeed(opencodeRequest(event)),
   switchModel: "session",
 }

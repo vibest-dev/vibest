@@ -458,14 +458,16 @@ A message has these parts:
   except a to-do list, a plan and a question, whose content the message alone has (below): the list one line each (`✓`
   done, `→` at it, `○` to do, `✕` cancelled), and what the person answered.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
-  and the session it started.
+  and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
+  as when Pi writes a whole file, or agy one that may have been there.
 - a picture or a document the person added or a tool returned: its type, name and size in bytes. In a list its `url` is
   empty; the message alone has the content as a data URL.
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`). The end of a turn is a message of its own after the last one of the turn:
 `idle:<executionId>`, of the role `system`, with one part `data-vibest-idle` that says when the turn began and ended, how,
-why it failed, the files its steps edited with their lines, and how many commands ran and failed. A turn that runs has
+why it failed, the files its steps edited with their lines, and how many commands ran and failed. A file with one edit
+whose lines are not known has none here, and a client shows no sum over the files then. A turn that runs has
 none. A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
@@ -524,10 +526,13 @@ Only the user may read and answer it. The event stream says when a request opens
 client gave it.
 
 `experimental.session.permission.list` lists what the agent wants to do: the `action`, what would run (the command, the
-patch of an edit, the content of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside
-the sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does
-not know shows its whole input. `experimental.session.permission.reply` answers `once`, `reject` or, when Claude suggests
-a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when it is not offered.
+patch of an edit or of a file to write, else the tool's input) and what a yes allows beyond that ("Runs outside the
+sandbox", "Replaces every match in the file", "Replaces the whole file if it exists"). A call with an option vibest does not
+know shows its whole input. The patch of a file to write compares it with the file on the disk, which is still the old one;
+a file that is not there is all new. When the old text cannot be read, or is too large to compare, the detail is the text to
+write alone, and a client marks no line of it as new. `experimental.session.permission.reply` answers `once`, `reject` or,
+when Claude suggests a rule or a mode, `always`: the permission's `always` says what that adds and where, and is null when
+it is not offered.
 
 `experimental.session.form.list` lists the other requests as forms, and `experimental.session.form.reply` answers one: for
 each field, by its key, the value of an option or the person's own words. `metadata.kind` says what the form is:
