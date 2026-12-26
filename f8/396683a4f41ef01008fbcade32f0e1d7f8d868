@@ -1,0 +1,28 @@
+apps/vibest-herdr-app-layout/README.md
+  s_d8be06920bcf10::t_a4521855373669 108
+  s_d8be06920bcf10::t_61ec7486f9c76e 12-13
+  s_d8be06920bcf10::t_f81b8eb9209b7d 23-24
+  s_d8be06920bcf10::t_2843c39875430f 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f8396683a4f41ef01008fbcade32f0e1d7f8d868",
+  "prompts": {},
+  "sessions": {
+    "s_d8be06920bcf10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4927c1e1-51dc-4fd2-90cb-853260521513",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2843c39875430f": 4,
+    "t_61ec7486f9c76e": 4,
+    "t_a4521855373669": 4,
+    "t_f81b8eb9209b7d": 4
+  }
+}
