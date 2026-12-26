@@ -103,6 +103,8 @@ enum Done {
         read: u64,
         rows: Result<Put, Error>,
     },
+    /// The projects of a machine, for a page that asked once.
+    Asked(String, u64, Result<Put, Error>),
     /// The machine as vibestd lists it after so many reads.
     Joined(String, u32, Option<Box<EnvironmentInfo>>),
 }
@@ -300,7 +302,7 @@ impl Live {
                     changed
                 }
                 Some(environment_id) = self.asked.recv(), if ready => {
-                    self.start(&environment_id, List::Projects, &mut tasks);
+                    self.read_projects_once(environment_id, &mut tasks);
                     false
                 }
                 Some(done) = tasks.join_next() => {
@@ -355,6 +357,35 @@ impl Live {
         });
     }
 
+    /// Reads the projects of a machine once more, and only once: what the client has stays when that fails.
+    fn read_projects_once(&mut self, environment_id: String, tasks: &mut Tasks) {
+        if self.reads.is_under_way(&environment_id, List::Projects) {
+            return;
+        }
+        let read = self.reads.start(&environment_id, List::Projects);
+        let client = self.client.clone();
+        tasks.spawn(async move {
+            let rows = read_list(&client, &environment_id, &List::Projects, Beside::Nothing).await;
+            Done::Asked(environment_id, read, rows)
+        });
+    }
+
+    /// Reads the issues of a project that has not had them read.
+    fn read_new_issues(&mut self, environment_id: &str, project_id: String, tasks: &mut Tasks) {
+        let key = (environment_id.to_string(), project_id);
+        let issues = List::Issues(key.1.clone());
+        if !self.snapshot.issues.contains_key(&key) && !self.reads.is_under_way(environment_id, issues.clone()) {
+            self.start(environment_id, issues, tasks);
+        }
+    }
+
+    /// The projects of a machine, by their ids.
+    fn projects_of(&self, environment_id: &str) -> Vec<String> {
+        let projects = self.snapshot.state.projects.iter();
+        let here = projects.filter(|project| project.environment_id == environment_id);
+        here.map(|project| project.id().to_string()).collect()
+    }
+
     /// Asks again for a machine that herdr-core here does not show yet: it joins after vibestd has connected to it, and
     /// nothing tells when.
     fn read_joining(&self, environment_id: &str, reads: u32, tasks: &mut Tasks) {
@@ -395,10 +426,7 @@ impl Live {
                 read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
                 match list {
                     List::Projects => {
-                        let projects = self.snapshot.state.projects.iter();
-                        let here = projects.filter(|project| project.environment_id == environment_id);
-                        let ids: Vec<String> = here.map(|project| project.id().to_string()).collect();
-                        for id in ids {
+                        for id in self.projects_of(&environment_id) {
                             if !self.reads.is_under_way(&environment_id, List::Issues(id.clone())) {
                                 self.start(&environment_id, List::Issues(id), tasks);
                             }
@@ -423,6 +451,20 @@ impl Live {
                 }
                 self.read(&environment_id, list.clone(), read, self.retry, tasks);
                 read_ended(&mut self.snapshot.state, &environment_id, list, Err(error.message()));
+                true
+            }
+            Done::Asked(environment_id, read, rows) => {
+                let Some(since) = self.reads.settle(&environment_id, List::Projects, read) else {
+                    return false;
+                };
+                let Ok(put) = rows else { return false };
+                put(&mut self.snapshot);
+                for event in &since {
+                    self.apply(event, tasks);
+                }
+                for id in self.projects_of(&environment_id) {
+                    self.read_new_issues(&environment_id, id, tasks);
+                }
                 true
             }
             Done::Joined(environment_id, reads, machine) => {
@@ -457,11 +499,7 @@ impl Live {
             }
             Event::ProjectUpdated(e) => {
                 // A project added after its environment's lists were read (`vibest project add`).
-                let key = (e.environment_id.to_string(), e.data.project.project_id.to_string());
-                let issues = List::Issues(key.1.clone());
-                if !self.snapshot.issues.contains_key(&key) && !self.reads.is_under_way(&key.0, issues.clone()) {
-                    self.start(&key.0, issues, tasks);
-                }
+                self.read_new_issues(&e.environment_id, e.data.project.project_id.to_string(), tasks);
                 false
             }
             Event::AttentionUpdated(e) => {
