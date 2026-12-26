@@ -2,7 +2,6 @@ import { useRouter } from "expo-router"
 
 import { AgentRow } from "../agent-row.tsx"
 import { AgentSearch } from "../agent-search.tsx"
-import { isConnecting } from "../computer-state.ts"
 import { ComputerStrip } from "../computer-strip.tsx"
 import { HeaderActions } from "../header-actions"
 import type { AgentLine } from "../home.ts"
@@ -13,7 +12,7 @@ import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
 import { useSearch } from "../search.ts"
-import { Button, Callout, EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
+import { Button, Callout, EmptyState, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 import { AskRow } from "./attention.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
@@ -32,7 +31,6 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
 
   return (
     <>
-      {nothing && state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
       {nothing && state.note === "" ? (
         <EmptyState
           icon={ICONS.agents}

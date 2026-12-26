@@ -55,6 +55,7 @@ describe("phone app", () => {
     const app = open()
 
     app.show(<HomeScreen />)
+    expect(screen.queryByLabelText("Connecting")).toBeNull()
     await screen.findByText("Needs you")
     await screen.findByText("Benchmarks")
     await screen.findByText("Where should the nightly backups go?")

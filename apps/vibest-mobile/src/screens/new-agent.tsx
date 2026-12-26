@@ -18,7 +18,6 @@ import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
 import { Choices, modelsFailed } from "../chat/settings-sheet.tsx"
-import { isConnecting } from "../computer-state.ts"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
@@ -183,7 +182,6 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
           {state.note === "" ? (
             <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No project to start in" />
           ) : null}
-          {state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
         </Screen>
       </>
     )

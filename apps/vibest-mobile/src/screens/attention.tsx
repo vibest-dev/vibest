@@ -62,7 +62,7 @@ export function AttentionScreen() {
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
-      {nothing && loading ? <Loading /> : null}
+      {nothing && loading && state.note === "" ? <Loading /> : null}
       {nothing && !loading && state.note === "" ? (
         <EmptyState
           icon={ICONS.answered}

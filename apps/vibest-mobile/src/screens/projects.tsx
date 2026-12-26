@@ -6,7 +6,6 @@ import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
-import { isConnecting } from "../computer-state.ts"
 import type { Home } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -14,7 +13,7 @@ import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
 import { useSearch } from "../search.ts"
 import { space } from "../theme.ts"
-import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 
 export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
@@ -63,7 +62,6 @@ export function ProjectsScreen() {
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
-      {groups.length === 0 && state.note !== "" && isConnecting(state) ? <Loading label="Connecting" /> : null}
       {groups.length === 0 && state.note === "" ? (
         <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />
       ) : null}

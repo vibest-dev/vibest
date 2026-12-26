@@ -1,5 +1,5 @@
 import { ago } from "@vibest/state/automations"
-import { relativeTime, type VibestEnvironment, type VibestState } from "@vibest/state/vibest-model"
+import { relativeTime, type VibestEnvironment } from "@vibest/state/vibest-model"
 
 import { ICONS, type IconName } from "./icon.tsx"
 import type { ToneName } from "./theme.ts"
@@ -18,9 +18,6 @@ const LOOKS: Readonly<Record<VibestEnvironment["status"], ComputerLook>> = {
 }
 
 export const computerLook = (status: VibestEnvironment["status"]): ComputerLook => LOOKS[status]
-
-export const isConnecting = ({ environments }: VibestState): boolean =>
-  environments.some(({ status }) => status === "connecting")
 
 export const isAway = ({ status }: VibestEnvironment): boolean => status !== "connected" && status !== "connecting"
 
