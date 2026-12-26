@@ -74,7 +74,6 @@ export interface TurnResult {
   readonly files: number
   readonly added: number
   readonly removed: number
-  readonly commands: number
   readonly failed: number
 }
 
@@ -90,7 +89,7 @@ export interface Turn {
 
 type Draft = { -readonly [K in Exclude<keyof Turn, "items">]: Turn[K] } & { readonly items: Item[] }
 
-const NOTHING_CHANGED: TurnResult = { files: 0, added: 0, removed: 0, commands: 0, failed: 0 }
+const NOTHING_CHANGED: TurnResult = { files: 0, added: 0, removed: 0, failed: 0 }
 
 const outcomeOf = (outcome: Schema.Idle["outcome"]): Outcome => {
   if (outcome === "completed") return "done"
@@ -118,7 +117,6 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
     files: idle.files.length,
     added: idle.files.reduce((sum, { added = 0 }) => sum + added, 0),
     removed: idle.files.reduce((sum, { removed = 0 }) => sum + removed, 0),
-    commands: idle.commands.total,
     failed: idle.commands.failed,
   },
 })

@@ -85,11 +85,10 @@ function Failed({ why }: { why: string }) {
   )
 }
 
-const resultText = ({ files, added, removed, commands, failed }: TurnResult) =>
-  [
-    files === 0 ? "" : `${count(files, "file")} +${added} −${removed}`,
-    commands === 0 ? "" : `${count(commands, "command")}${failed === 0 ? "" : `, ${failed} failed`}`,
-  ].filter(Boolean)
+const resultText = ({ files, added, removed, failed }: TurnResult) => [
+  files === 0 ? "" : `${count(files, "file")} +${added} −${removed}`,
+  failed === 0 ? "" : `${count(failed, "command")} failed`,
+]
 
 function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
   const theme = useTheme()

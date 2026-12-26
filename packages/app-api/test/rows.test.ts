@@ -77,7 +77,7 @@ describe("the lines of a turn", () => {
     expect(folded[3]!.line).toEqual({
       type: "ended",
       took: null,
-      result: { files: 1, added: 3, removed: 1, commands: 1, failed: 1 },
+      result: { files: 1, added: 3, removed: 1, failed: 1 },
       answer: "Done.",
     })
 
