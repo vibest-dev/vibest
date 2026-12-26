@@ -47,6 +47,7 @@ export const CLAUDE: HarnessDefinition = {
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
+  failureStatus: "blocked",
   promptArgs: ["--"],
   checkProvider: noProvider("claude"),
   launchArgs: (i) => [
@@ -106,6 +107,7 @@ export const GROK: HarnessDefinition = {
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
+  failureStatus: "blocked",
   blockedByFailure: (screen) => screen.includes("Shift+Tab:mode"),
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),

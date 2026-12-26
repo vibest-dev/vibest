@@ -163,7 +163,8 @@ the runtime owns its connections to its product.
   `vibest.sock`. Core records matched outcomes and replies. Neither an idle terminal nor a process exit proves success.
   An interrupt ([`vibest interrupt`](../../packages/core/src/session/delivery.ts), a steered send, stop, archive) is
   confirmed only when the open execution ends through its end hook (completed, failed or interrupted) within the stop
-  wait; the terminal status is not read. A harness that reports no stop (agy) says in its definition how its screen
+  wait. The terminal status never confirms a stop; it only decides whether the stop key is pressed once more, after the
+  first one took a question of the harness away and the same execution is still open. A harness that reports no stop (agy) says in its definition how its screen
   shows one (`interrupt.stopped`); core reads the screen during the stop wait and ends the execution interrupted when it
   does. Unconfirmed, the command says so and the execution is unchanged.
 - Every runtime supplies `events`. Core [subscribes](../../packages/core/src/runtime/registry.ts) rather than polling in
@@ -175,10 +176,11 @@ the runtime owns its connections to its product.
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
   execution. One reading puts the two together, [`SessionLive.afterTurn`](../../packages/core/src/session/live.ts): `working` counts as `idle` once the turn of a
-  harness with `promptStartsTurn` completed, failed or was interrupted, and `idle` counts as `error` while the last turn of a
-  harness with `idleAfterFailure` (OpenCode, which reports no error) failed. For `session.status` alone, `blocked` counts as `error`
-  after a failed turn of any harness while no request and no attention item is open: refused credentials are no question. `session.status` and the delivery of messages both read through it; the
-  stored status stays the terminal's. Executions open and close only through hooks, an interrupt and the process exit: no status report
+  harness with `promptStartsTurn` completed, failed or was interrupted. `session.status` and the delivery of messages both read through it. What
+  a harness says after a failed turn instead of `error` is its `failureStatus` (Claude Code and Grok `blocked`, OpenCode
+  `idle`): while its last turn failed and no request and no attention item is open, that word counts as `error` in
+  `session.status` and in a session's `needs`, which is then `look` or nothing instead of `answer`. The stored status
+  stays the terminal's. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
   `Stop` after an Esc the person pressed) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
@@ -221,7 +223,7 @@ the runtime owns its connections to its product.
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook, or as its screen shows it (agy), within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook, or as its screen shows it (agy), within the stop wait; the terminal status never confirms a stop. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
@@ -251,7 +253,8 @@ by process name). With the cursor on the last line, its
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal
 and reports native `working`, `blocked` (including permission/question/auth kinds), `done`, interrupted `idle`,
-and `error`. vibest passes each through as the session's `status`; `done` and `error` are not folded into `idle`. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` disables this native reporting too.
+and `error`. vibest passes each through as the session's `status`, except `blocked` after a failed turn (`failureStatus`, see
+[section 5](#5-agent-state-one-direction)); `done` and `error` are not folded into `idle`. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` disables this native reporting too.
 Live-checked on Claude Code 2.1.318 and 2.1.319; older versions have no guaranteed coverage or fallback writer.
 
 Native statuses (Pi's and Claude's OSC 7501 reports to herdr-core) are the harness's and herdr-core's protocol, not

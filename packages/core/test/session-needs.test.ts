@@ -5,7 +5,7 @@ import { Config } from "@vibest/core/config"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { harnessesLayer, PI } from "@vibest/core/fakes/harnesses"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -44,12 +44,12 @@ const needs = (id: Session.Id, status?: "error") =>
     Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row, status))),
   )
 
-const finish = (id: Session.Id, at: number, reply: string, own = false, status: "completed" | "failed" = "completed") =>
+const finish = (id: Session.Id, at: number, reply: string, own = false) =>
   Effect.flatMap(SessionStore.Service, (sessions) =>
     sessions.endObserved(id, {
       harness: "pi",
       at,
-      status,
+      status: "completed",
       reply,
       failure: undefined,
       limited: false,
@@ -73,33 +73,6 @@ const setup = Effect.gen(function* () {
 
 const replays = Effect.gen(function* () {
   assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
-})
-
-describe("what the terminal of a session says", () => {
-  it.effect(
-    "idle after a failed turn reads error until the next turn, for a harness that reports no error itself",
-    () =>
-      Effect.gen(function* () {
-        const { sessions } = yield* setup
-
-        const says = (idleAfterFailure: boolean) =>
-          Effect.map(sessions.getSession(LEAD), (row) =>
-            SessionLive.afterTurn({ ...PI, idleAfterFailure }, row!, "idle"),
-          )
-
-        yield* typed(LEAD, 10)
-        yield* finish(LEAD, 20, "", false, "failed")
-        assert.strictEqual(yield* says(true), "error")
-        assert.strictEqual(yield* says(false), "idle")
-        yield* sessions.markSeen(LEAD)
-        assert.strictEqual(yield* says(true), "error")
-
-        yield* typed(LEAD, 30)
-        assert.strictEqual(yield* says(true), "idle")
-        yield* finish(LEAD, 40, "Done")
-        assert.strictEqual(yield* says(true), "idle")
-      }).pipe(Effect.provide(memory())),
-  )
 })
 
 describe("what a session needs from the user", () => {

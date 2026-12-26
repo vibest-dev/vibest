@@ -133,9 +133,11 @@ export const make = Effect.gen(function* () {
   )
 
   const statusNow = (row: SessionRow) => {
-    const status = SessionLive.afterTurn(harnesses.find(harnessIdOf(row)), row, row.status)
+    const definition = harnesses.find(harnessIdOf(row))
 
-    return status === "blocked" && executionStateOf(row) === "failed" && !row.asks ? "error" : status
+    return row.status === definition?.failureStatus && executionStateOf(row) === "failed" && !row.asks
+      ? "error"
+      : SessionLive.afterTurn(definition, row, row.status)
   }
 
   const statusOf = (row: SessionRow, sessionGit: SessionSchema.Git | null): SessionSchema.Status => ({

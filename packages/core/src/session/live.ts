@@ -18,15 +18,10 @@ export const afterTurn = <Seen extends AgentSeen>(
   definition: HarnessDefinition | undefined,
   session: SessionRow,
   seen: Seen,
-) => {
-  if (seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session)))
-    return "idle" as const
-
-  if (seen === "idle" && definition?.idleAfterFailure === true && executionStateOf(session) === "failed")
-    return "error" as const
-
-  return seen === "blocked" && blockedByFailure(definition, session) !== undefined ? ("error" as const) : seen
-}
+) =>
+  seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+    ? ("idle" as const)
+    : seen
 
 export interface Tracked {
   readonly blockedNotified: Ref.Ref<number | undefined>

@@ -81,6 +81,7 @@ export const grok: Harness.HarnessDefinition = {
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
+  failureStatus: "blocked",
   blockedByFailure: grokBoxIsEmpty,
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),

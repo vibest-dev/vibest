@@ -39,7 +39,7 @@ The plugin ships in `@vibest/cli` under `harnesses/grok`. The [launcher](../plug
   skills; a grok agent reads vibest's skills with `vibest skill get <name>`.
 - grok refuses `--add-dir` (a session works only in its cwd), so no folder besides the worktree is added.
 - After a turn that failed on its credentials grok reports `blocked` (OSC 7501) until its next turn, though its input
-  box is open. vibestd gives the session the status `error` then, and types the next message with the runtime's `force`
+  box is open. vibestd gives the session the status `error` then (`failureStatus` of the definition), and types the next message with the runtime's `force`
   when the screen ends with the empty box and the line `Shift+Tab:mode │ Ctrl+.:shortcuts` (`blockedByFailure` of the
   definition; screens of 2.0.25). On another screen, such as `/login`, a list or a draft, the message waits for the next
   change of grok's state or the next message.
