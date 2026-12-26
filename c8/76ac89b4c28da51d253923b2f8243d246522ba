@@ -1,5 +1,6 @@
 packages/core/src/session/infos.ts
   s_4e5a1fd5782d95::t_92f3390bd9545b 163-186,188-191
+  s_4e5a1fd5782d95::t_d919f0964f1f96 187
 packages/core/test/unit-db.test.ts
   s_4e5a1fd5782d95::t_f695c8a4d69ade 578-579
   s_4e5a1fd5782d95::t_9c95cd1e8ac083 580-582
@@ -28,6 +29,8 @@ packages/core/src/database/rows.ts
     "t_92f3390bd9545b": 3,
     "t_9c95cd1e8ac083": 3,
     "t_a28e0437128e3a": 3,
+    "t_d919f0964f1f96": 3,
+    "t_e41c0e5cbd1ee0": 3,
     "t_f695c8a4d69ade": 3,
     "t_fd996eba394549": 3
   }
