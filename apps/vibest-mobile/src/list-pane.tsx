@@ -61,7 +61,7 @@ function TabButton({
       onPress={onPress}
       style={styles.tab}
     >
-      <View style={[styles.tabIcon, { backgroundColor: selected ? theme.tintFill : "transparent" }]}>
+      <View collapsable={false} style={[styles.tabIcon, selected ? { backgroundColor: theme.tintFill } : null]}>
         <Icon color={color} name={icon} size={22} />
         {count === 0 ? null : (
           <View style={[styles.badge, { backgroundColor: theme.tones.error.mark }]}>
