@@ -316,6 +316,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_whose_lines_are_not_known_leaves_the_turn_without_a_sum() {
+        let metadata = json!({ "harness": "pi", "time": 0, "executionId": 1 });
+        let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
+            "parts": [{ "type": "text", "text": "Done." }] });
+        let mut end = end(10, "completed");
+        end["parts"][0]["data"]["files"] = json!([{ "path": "a", "added": 4, "removed": 1 }, { "path": "b" }]);
+        let result = read(&[message, end]).remove(0).result;
+        assert_eq!((result.files, result.added, result.removed), (2, 0, 0));
+    }
+
+    #[test]
     fn the_example_has_a_turn_that_is_over_and_one_that_goes_on() {
         let turns = example();
         let [over, on] = turns.as_slice() else {

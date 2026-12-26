@@ -45,6 +45,7 @@ pub enum Outcome {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnResult {
     pub files: usize,
+    /// 0 where the lines of one of the files are not known: the sum would be wrong.
     pub added: u64,
     pub removed: u64,
     pub commands: usize,
@@ -125,7 +126,7 @@ pub struct Step {
     pub started_at: Option<i64>,
     pub ended_at: Option<i64>,
     pub exit_code: Option<i64>,
-    /// The lines an edit added and took away.
+    /// The lines an edit added and took away; none where that is not known.
     pub lines: (u64, u64),
     /// What it looked at, where that is a picture.
     pub files: Vec<File>,
@@ -279,8 +280,8 @@ fn of(id: i64, end: &SessionIdle) -> Turn {
         error: end.error.as_ref().map(|error| (id, error.message.clone())),
         result: TurnResult {
             files: files.len(),
-            added: files.iter().map(|file| file.added as u64).sum(),
-            removed: files.iter().map(|file| file.removed as u64).sum(),
+            added: files.iter().map(|file| file.added).sum::<Option<i64>>().unwrap_or(0) as u64,
+            removed: files.iter().map(|file| file.removed).sum::<Option<i64>>().unwrap_or(0) as u64,
             commands: end.commands.total as usize,
             failed: end.commands.failed as usize,
         },
@@ -470,8 +471,8 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
         Part::DataVibestEdit(edit) => {
             let data = &edit.data;
             if let Some(step) = step_of(turn, data.tool_call_id.as_deref()) {
-                step.lines.0 += data.added as u64;
-                step.lines.1 += data.removed as u64;
+                step.lines.0 += data.added.unwrap_or(0) as u64;
+                step.lines.1 += data.removed.unwrap_or(0) as u64;
             }
             return;
         }
