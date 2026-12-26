@@ -1,0 +1,210 @@
+{
+  "measuredAt": "2026-12-26T18:47:27.780Z",
+  "commit": "af863087f",
+  "activeBackgroundSessions": 40,
+  "fakeRuns": [
+    {
+      "launch": {
+        "alone": {
+          "p50": 1.992613954999863,
+          "p95": 2.002643125000283
+        },
+        "concurrent": {
+          "p50": 6.927048875000782,
+          "p95": 7.034536135500137
+        }
+      },
+      "handoff": {
+        "alone": {
+          "p50": 40.96016687500107,
+          "p95": 41.311283124999974
+        }
+      },
+      "archive": {
+        "alone": {
+          "p50": 23.44653279000002,
+          "p95": 23.546299838499884
+        },
+        "concurrent": {
+          "p50": 135.47516337500014,
+          "p95": 136.57916179699984
+        }
+      }
+    },
+    {
+      "launch": {
+        "alone": {
+          "p50": 1.9134244999947987,
+          "p95": 1.922334796997482
+        },
+        "concurrent": {
+          "p50": 6.58287396000007,
+          "p95": 6.589701572998008
+        }
+      },
+      "handoff": {
+        "alone": {
+          "p50": 39.89144288000098,
+          "p95": 40.29957711449658
+        }
+      },
+      "archive": {
+        "alone": {
+          "p50": 22.853232294996122,
+          "p95": 22.92412321349922
+        },
+        "concurrent": {
+          "p50": 132.68486895999507,
+          "p95": 132.90632143750312
+        }
+      }
+    },
+    {
+      "launch": {
+        "alone": {
+          "p50": 1.8360835400016366,
+          "p95": 1.8927082605109318
+        },
+        "concurrent": {
+          "p50": 6.591663125006817,
+          "p95": 6.601026338491851
+        }
+      },
+      "handoff": {
+        "alone": {
+          "p50": 40.70355941000162,
+          "p95": 42.310352598998435
+        }
+      },
+      "archive": {
+        "alone": {
+          "p50": 23.320843579993525,
+          "p95": 23.32644801050354
+        },
+        "concurrent": {
+          "p50": 133.9379956249985,
+          "p95": 136.20989016149215
+        }
+      }
+    }
+  ],
+  "sseRuns": [
+    {
+      "slowEvicted": true,
+      "slowEvictionReason": "lagged",
+      "sendsUntilEvict": 420,
+      "fastP50Ms": 2.4833337500080233,
+      "fastP95Ms": 2.5890172364942776,
+      "rssBeforeMib": 234.8,
+      "rssPeakMib": 377.9,
+      "rssAfterMib": 381.9
+    },
+    {
+      "slowEvicted": true,
+      "slowEvictionReason": "lagged",
+      "sendsUntilEvict": 420,
+      "fastP50Ms": 2.0877533700026834,
+      "fastP95Ms": 2.1455565845106905,
+      "rssBeforeMib": 235,
+      "rssPeakMib": 387.1,
+      "rssAfterMib": 391.7
+    },
+    {
+      "slowEvicted": true,
+      "slowEvictionReason": "lagged",
+      "sendsUntilEvict": 420,
+      "fastP50Ms": 2.0091330400024163,
+      "fastP95Ms": 2.196324263496208,
+      "rssBeforeMib": 237.8,
+      "rssPeakMib": 377.8,
+      "rssAfterMib": 382.2
+    }
+  ],
+  "summary": {
+    "session.launch": {
+      "aloneP50": {
+        "min": 1.8360835400016366,
+        "max": 1.992613954999863,
+        "median": 1.9134244999947987
+      },
+      "aloneP95": {
+        "min": 1.8927082605109318,
+        "max": 2.002643125000283,
+        "median": 1.922334796997482
+      },
+      "concurrentP50": {
+        "min": 6.58287396000007,
+        "max": 6.927048875000782,
+        "median": 6.591663125006817
+      },
+      "concurrentP95": {
+        "min": 6.589701572998008,
+        "max": 7.034536135500137,
+        "median": 6.601026338491851
+      }
+    },
+    "session.handoff": {
+      "aloneP50": {
+        "min": 39.89144288000098,
+        "max": 40.96016687500107,
+        "median": 40.70355941000162
+      },
+      "aloneP95": {
+        "min": 40.29957711449658,
+        "max": 42.310352598998435,
+        "median": 41.311283124999974
+      },
+      "concurrentNote": "c8 blocked by pre-existing UNIQUE(inbox.sender_type, inbox.request_id) collision in packages/core/src/session/sql-carrier.ts:42 when two handoffs commit in the same ms"
+    },
+    "session.archive": {
+      "aloneP50": {
+        "min": 22.853232294996122,
+        "max": 23.44653279000002,
+        "median": 23.320843579993525
+      },
+      "aloneP95": {
+        "min": 22.92412321349922,
+        "max": 23.546299838499884,
+        "median": 23.32644801050354
+      },
+      "concurrentP50": {
+        "min": 132.68486895999507,
+        "max": 135.47516337500014,
+        "median": 133.9379956249985
+      },
+      "concurrentP95": {
+        "min": 132.90632143750312,
+        "max": 136.57916179699984,
+        "median": 136.20989016149215
+      }
+    },
+    "event.subscribe.slowReader": {
+      "evictedAll": true,
+      "fastP50Ms": {
+        "min": 2.0091330400024163,
+        "max": 2.4833337500080233,
+        "median": 2.0877533700026834
+      },
+      "fastP95Ms": {
+        "min": 2.1455565845106905,
+        "max": 2.5890172364942776,
+        "median": 2.196324263496208
+      },
+      "rssBeforeMib": {
+        "min": 234.8,
+        "max": 237.8,
+        "median": 235
+      },
+      "rssPeakMib": {
+        "min": 377.8,
+        "max": 387.1,
+        "median": 377.9
+      },
+      "rssAfterMib": {
+        "min": 381.9,
+        "max": 391.7,
+        "median": 382.2
+      }
+    }
+  }
+}
