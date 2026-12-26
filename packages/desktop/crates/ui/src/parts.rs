@@ -21,9 +21,9 @@ use crate::icons;
 use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
-    OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR,
-    SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP,
+    INLINE_GAP_TIGHT, OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -243,6 +243,11 @@ pub fn picked(el: El, p: &Palette) -> El {
 
 pub fn card(p: &Palette) -> El {
     raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
+}
+
+/// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.
+pub fn ringed(row: El, p: &Palette) -> El {
+    row.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
 }
 
 /// What a button or a tag on a hovered surface turns to under the pointer.

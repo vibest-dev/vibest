@@ -14,7 +14,7 @@ use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::chevron;
+use vibest_ui::parts::{chevron, ringed};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_SM,
     TEXT_XS, TEXT_XS_MEDIUM,
@@ -111,13 +111,13 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
             let drawn = read.and_then(|read| read.file(selection));
             drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
-        Row::NoBase => Some(line().child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
+        Row::NoBase => Some(line(&p).child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
     };
-    drawn.unwrap_or_else(line)
+    drawn.unwrap_or_else(|| line(&p))
 }
 
-fn line() -> El {
-    row()
+fn line(p: &Palette) -> El {
+    ringed(row(), p)
         .w_full()
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
@@ -143,7 +143,7 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
         Some(_) => title.help(whole),
         None => title.help_when_truncated(whole),
     };
-    line()
+    line(p)
         .label(whole)
         .focusable(true)
         .focus_on_press()
@@ -190,8 +190,8 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .grow(1.0)
         .min_w(0.0);
     let line = match is_open {
-        true => line().fill(p.selected),
-        false => line().hover_fill(p.accent),
+        true => line(p).fill(p.selected),
+        false => line(p).hover_fill(p.accent),
     };
     let count = page.comments_on(selection);
     let comments = (count > 0).then(|| {

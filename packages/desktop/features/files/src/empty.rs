@@ -12,7 +12,7 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{empty_state, faded, file_glyph};
+use vibest_ui::parts::{empty_state, faded, file_glyph, ringed};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
@@ -44,7 +44,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {
         let (parent, _) = path.rsplit_once('/').unwrap_or_default();
         let file = root.file(path);
-        draggable(row(), file.clone())
+        draggable(ringed(row(), p), file.clone())
             .key(format!("changed-{path}"))
             .label(*path)
             .focusable(true)

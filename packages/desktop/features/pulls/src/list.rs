@@ -18,7 +18,7 @@ use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, empty_state};
+use vibest_ui::parts::{chevron, empty_state, ringed};
 use vibest_ui::style::{
     CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
     LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -195,7 +195,7 @@ fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
 }
 
 fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette) -> El {
-    row()
+    ringed(row(), p)
         .w_full()
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
@@ -264,7 +264,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         let pull = pull.clone();
         move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
     };
-    row()
+    ringed(row(), p)
         .w_full()
         .h(LIST_ROW_TWO_LINES)
         .px(LIST_ROW_PADDING)

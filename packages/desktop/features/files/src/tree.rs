@@ -18,7 +18,7 @@ use vibest_state::panel_tabs::{FileMark, file_name};
 use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, icon_button, segmented};
+use vibest_ui::parts::{file_glyph, icon_button, ringed, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
     LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
@@ -406,7 +406,7 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         };
         // The keyboard stays on the tree: the row it is on has the ring, not the tree.
         let drawn = match row.cursor {
-            true => drawn.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, mark_p.ring),
+            true => ringed(drawn, &mark_p),
             false => drawn,
         };
         match row.expanded {
