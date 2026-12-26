@@ -14,11 +14,10 @@ use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
 use vibest_state::model::{Session, millis, relative_time, shown_status, status_label, status_label_of};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::changed::pull_icon;
-use vibest_ui::parts::{raised, status_icon, tone, working_mark};
+use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP,
-    INLINE_GAP_TIGHT, RADIUS_MD, RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, TAB_HEIGHT, TEXT_SM,
-    TEXT_XS,
+    BUTTON_XS_ROUNDED, CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, RADIUS_SM,
+    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, TAB_HEIGHT, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -80,7 +79,7 @@ impl Cards<'_> {
         let agents = self.agents(row_of);
         let facts = self.facts(row_of);
         let found = row_of.found.as_ref().map(|found| found_line(found, is_current, p));
-        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, p));
+        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, self.k, p));
         let card = match self.is_board {
             true => raised(col(), p)
                 .radius(RADIUS_SM)
@@ -342,22 +341,14 @@ fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
 
 /// Opens the start page for an agent on the issue. It lies over the corner of the card while the pointer is over that or the
 /// keyboard is in it.
-fn start_button(at: &IssueRef, p: &Palette) -> El {
+fn start_button(at: &IssueRef, k: &Kit, p: &Palette) -> El {
     let started = at.clone();
-    let button = row()
+    let button = pill("Start an agent", false)
+        .icon(&icons::PLUS)
+        .on_press(move |app: &mut App| start_agent(app, &started))
+        .build(k)
         .key(format!("issue-start-{}", at.issue_id))
-        .label(format!("Start an agent on I-{}", at.number))
-        .h(BUTTON_XS_HEIGHT)
-        .px(BUTTON_XS_PADDING)
-        .gap(INLINE_GAP_TIGHT)
-        .center_y()
-        .radius(BUTTON_XS_ROUNDED)
-        .border(1.0, p.border)
-        .hover_fill(p.selected)
-        .child(icon(&icons::PLUS, SIZE_ICON_SM).color(p.muted_foreground))
-        .child(text("Start an agent").font(TEXT_XS).color(p.muted_foreground))
-        .focusable(true)
-        .on_press(move |app: &mut App| start_agent(app, &started));
+        .label(format!("Start an agent on I-{}", at.number));
     row()
         .pin(None, Some(INLINE_GAP_TIGHT), Some(CONTROL_INSET_X), None)
         .group_opacity(0.0, 1.0)

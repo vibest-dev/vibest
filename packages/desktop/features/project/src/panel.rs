@@ -1,37 +1,25 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/mod.rs at a93791f83; changed: Rune's elements, the
 //! page is asked for by the window and each place has a row of its own.
 
-use rune::{Cx, El, Icon, PointerPress, Span, Transition, Tx, col, el, icon, rich, row, text};
+use rune::{Color, Cx, El, Icon, PointerPress, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use std::collections::BTreeMap;
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_state::Moved;
 use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
-use vibest_state::panel_tabs::{ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, file_name, panel_tab_size};
+use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_glyph, icon_button, picked, status_icon, tab_mark, themed};
+use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP, RADIUS_MD, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_XS};
-use vibest_ui::tab_row::{scrolls, short_tabs, takes_between, unseen};
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, name, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places};
 
-const TAB_LEFT: f32 = 6.0;
-const TAB_GAP: f32 = 3.0;
-/// Leave the label at least 24 points beside even a file badge and a separate close button.
-const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + BUTTON_ICON_XS_SIZE;
-/// A narrower tab has no room for its name.
-const NAMED: f32 = 64.0;
-/// Enough for an icon, a short name and a count or close button.
-const SHORT: f32 = 92.0;
-/// From here on the count and the close button stand beside each other.
-const ROOMY: f32 = 112.0;
-const CLOSE_SLOT: f32 = 16.0;
-const SLOT_RIGHT: f32 = (BUTTON_ICON_XS_SIZE - CLOSE_SLOT) / 2.0;
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
@@ -120,8 +108,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let with_chat = first && mode.is_full();
     let room_key = named(ROOM, id);
     let room = cx.layout_size(&room_key).map_or(f32::INFINITY, |[room, _]| room);
-    let tabs = items(store, place);
-    let count = tabs.len() + usize::from(with_chat);
     let movable = layout.tree.is_split() && !is_chat;
     let bar_key = named("panel-bar", id);
     let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
@@ -129,57 +115,20 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let bar = if combined { bar.gap(2.) } else { bar };
     let grip = if combined { 12. } else { TAB_HEIGHT };
     let room = if movable { room - grip } else { room };
-    let usual = panel_tab_size(room / count.clamp(1, 3) as f32).width.max(SHORT);
-    let (width, wide) = short_tabs(room, count, usual);
-    let compact = width < NAMED;
-    let (width, wide) = if compact {
-        (TAB_HEIGHT, TAB_HEIGHT)
-    } else {
-        (width, wide)
-    };
-    let size = PanelTabSize { width, compact };
-    let conversation = with_chat.then(|| {
-        let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-        let name = ink(text(title.as_str()).font(TEXT_SM).truncate(), is_chat, &p);
-        tab(CHAT, &title, size, is_chat, &p)
-            .child(ink(icon(&icons::TERMINAL, SIZE_ICON_SM), is_chat, &p))
-            .children((!size.compact).then_some(name))
-            .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat))
+    let conversation = with_chat.then(|| conversation(store, is_chat, &p));
+    let shown = items(store, place).into_iter().map(|item| {
+        let is_on = !is_chat && item == *place.active();
+        item_tab(app, item, room < NAMED, is_on, &k, &p)
     });
-    let selected = match is_chat {
-        true => Some(0),
-        false => tabs
-            .iter()
-            .position(|item| item == place.active())
-            .map(|at| at + usize::from(with_chat)),
-    };
-    let stride = size.width + PANEL_TAB_GAP;
-    let mark = selected.map(|at| tab_mark(at, stride, size.width, &p).key(format!("panel-tab-mark-{id}-{width}")));
-    let tabs = tabs.into_iter().map(|item| {
-        let shown = !is_chat && item == *place.active();
-        item_tab(app, item, size, shown, &k, &p)
-    });
+    let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
+    let count = tabs.len();
+    let placed = Places::new(room, &tabs);
     let overview = place
         .pinned()
         .then(|| square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p));
     let strip_key = named(STRIP, id);
+    let strip = strip(app, &strip_key, &placed, tabs, count, &p).label("Panel tabs");
     let unseen = unseen(app, &strip_key);
-    let strip = row()
-        .role("tablist")
-        .label("Panel tabs")
-        .focus_group()
-        .no_focus_follows()
-        .w(wide)
-        .shrink()
-        .min_w(0.0)
-        .h(TAB_HEIGHT)
-        .gap(PANEL_TAB_GAP)
-        .children(mark)
-        .children(conversation)
-        .children(tabs)
-        .children((count > 0).then(|| unseen.line(stride, wide, &p)).flatten());
-    let chosen = selected.map(|at| (chosen(store, place), at));
-    let strip = scrolls(strip, &strip_key, count, stride, chosen);
     let [before, after] = if combined {
         [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
@@ -258,8 +207,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     takes_between(
         bar,
         &strip_key,
+        &placed,
         count,
-        stride,
         |_, moved| matches!(moved, Moved::Tab(_)),
         move |app, moved, gap, _| {
             if let Moved::Tab(item) = moved {
@@ -349,14 +298,14 @@ pub(crate) fn key(item: &PanelItem) -> String {
 struct Label {
     title: String,
     about: String,
-    glyph: El,
+    /// Its icon and how wide that is.
+    glyph: (f32, El),
     count: usize,
-    closable: bool,
     /// The next file takes its place.
     is_preview: bool,
 }
 
-fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &Palette) -> Label {
+fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, p: &Palette) -> Label {
     let panel = store.panel();
     match item {
         PanelItem::Tab(tab) => {
@@ -372,15 +321,14 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
                     _ => format!("{title} {count}"),
                 },
                 title,
-                glyph: ink(icon(glyph(*tab), SIZE_ICON_SM), is_on, p),
+                glyph: (SIZE_ICON, ink(icon(glyph(*tab), SIZE_ICON), is_on, p)),
                 count,
-                closable: *tab != PanelTab::Overview,
                 is_preview: false,
             }
         }
         PanelItem::File(file) => {
             let is_preview = panel.preview.as_ref().is_some_and(|each| each.same(file));
-            let (title, about, glyph) = file_mark(file, size, store, p);
+            let (title, about, glyph) = file_mark(file, compact, store, p);
             Label {
                 title,
                 about: match is_preview {
@@ -389,7 +337,6 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
                 },
                 glyph,
                 count: 0,
-                closable: true,
                 is_preview,
             }
         }
@@ -397,26 +344,26 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
 }
 
 /// The name of a file, a pull request or an issue on its tab, what the tab says of it, and its sign.
-fn file_mark(file: &PanelFile, size: PanelTabSize, store: &Store, p: &Palette) -> (String, String, El) {
+fn file_mark(file: &PanelFile, compact: bool, store: &Store, p: &Palette) -> (String, String, (f32, El)) {
     if let Some(at) = &file.issue {
         let name = format!("I-{}", at.number);
-        return match store.issue(at) {
-            Some(issue) => {
-                let about = format!("{name} · {}", issue.title.as_str());
-                (name, about, status_icon(issue.status, SIZE_ICON_SM, p))
-            }
+        let (about, glyph) = match store.issue(at) {
+            Some(issue) => (
+                format!("{name} · {}", issue.title.as_str()),
+                status_icon(issue.status, SIZE_ICON, p),
+            ),
             None => (
                 name.clone(),
-                name,
-                icon(&icons::CIRCLE_CHECK, SIZE_ICON_SM).color(p.muted_foreground),
+                icon(&icons::CIRCLE_CHECK, SIZE_ICON).color(p.muted_foreground),
             ),
         };
+        return (name, about, (SIZE_ICON, glyph));
     }
     let about = file.path.clone();
     let Some(pull) = &file.pull else {
-        let glyph = match size.compact {
-            true => file_glyph(&file.path, p),
-            false => file_badge(&file.path, true, p),
+        let glyph = match compact {
+            true => (SIZE_ICON, file_glyph(&file.path, p)),
+            false => (file_badge_width(&file.path), file_badge(&file.path, true, p)),
         };
         return (file_name(&file.path).into(), about, glyph);
     };
@@ -426,117 +373,91 @@ fn file_mark(file: &PanelFile, size: PanelTabSize, store: &Store, p: &Palette) -
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    let glyph = icon(glyph, SIZE_ICON_SM).color(themed(pull.state.color(), p));
-    (format!("#{}", pull.number), about, glyph)
+    let glyph = icon(glyph, SIZE_ICON).color(themed(pull.state.color(), p));
+    (format!("#{}", pull.number), about, (SIZE_ICON, glyph))
 }
 
-/// What is written on a tab.
+fn tone(is_on: bool, p: &Palette) -> Color {
+    if is_on { p.foreground } else { p.muted_foreground }
+}
+
 fn ink(words: El, is_on: bool, p: &Palette) -> El {
-    let tone = if is_on { p.foreground } else { p.muted_foreground };
-    words.color(tone).group_color(p.foreground)
-}
-
-/// A tab's look. The mark is under the one of the row that is selected.
-fn look(tab: El, is_on: bool, p: &Palette) -> El {
-    let tab = tab.role("tab").focusable(true).focus_selected(is_on);
-    let tab = tab.preserve_focus_on_press(true).radius(RADIUS_MD).hover_group();
-    if is_on { tab } else { tab.hover_fill(p.accent) }
-}
-
-fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
-    let tab = row().w(size.width).h(TAB_HEIGHT).gap(TAB_GAP).center_y();
-    let tab = match size.width {
-        _ if size.compact => tab.center(),
-        ..SHORT => tab.pl(3.0).pr(SLOT_RIGHT),
-        ..ROOMY => tab.pl(TAB_LEFT).pr(SLOT_RIGHT),
-        _ => tab.pl(TAB_LEFT),
-    };
-    look(tab, is_on, p).key(name).label(about).help(about)
+    words.color(tone(is_on, p)).group_color(p.foreground)
 }
 
 /// A tab that is only its icon.
 fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
-    let square = look(row().size(TAB_HEIGHT, TAB_HEIGHT).center(), is_on, p);
-    let square = if is_on { picked(square, p) } else { square };
-    square
-        .key(key(&PanelItem::Tab(tab)))
-        .label(tab.label())
-        .help(tab.label())
-        .child(ink(icon(glyph(tab), SIZE_ICON_SM), is_on, p))
-        .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
+    let card = row().label(tab.label()).help(tab.label());
+    let square = Tab {
+        key: key(&PanelItem::Tab(tab)),
+        card: card.on_press(move |app: &mut App| app[&STORE].show_tab(tab)),
+        parts: vec![(SIZE_ICON, ink(icon(glyph(tab), SIZE_ICON), is_on, p))],
+        note: None,
+        close: None,
+        is_on,
+    };
+    let place = Places::new(TAB_HEIGHT, std::slice::from_ref(&square));
+    let square = place.tab(0, square, p);
+    if is_on { square.fill(p.selected) } else { square }
 }
 
-/// The tab of a page or a file, at this place in the row.
-fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit, p: &Palette) -> El {
+/// The tab that leads back to the conversation from full screen.
+fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
+    let title = store.group().map(|group| group.full_name()).unwrap_or_default();
+    let card = row().label(title.as_str()).help(title.as_str());
+    Tab {
+        key: CHAT.into(),
+        card: card.on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat)),
+        parts: vec![
+            (SIZE_ICON, ink(icon(&icons::TERMINAL, SIZE_ICON), is_on, p)),
+            name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p),
+        ],
+        note: None,
+        close: None,
+        is_on,
+    }
+}
+
+/// The tab of a page or a file.
+fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: &Palette) -> Tab {
     let store = &app[&STORE];
     let bright = is_on && store.panel().focused().active().same(&item);
-    let label = label(&item, size, bright, store, p);
-    let name = key(&item);
-    let body = tab(&name, &label.about, size, is_on, p).child(label.glyph);
-    let body = match size.compact {
-        true => body,
-        false => {
-            let title = match label.is_preview {
-                true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
-                false => text(label.title.as_str()),
-            };
-            let title = ink(title.font(TEXT_SM.lh(BUTTON_ICON_XS_SIZE)).truncate(), bright, p);
-            let line = row().grow(1.0).shrink().min_w(0.0).h(BUTTON_ICON_XS_SIZE).center_y();
-            let count =
-                (label.count > 0).then(|| text(label.count.to_string()).font(TEXT_XS).color(p.muted_foreground));
-            let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
-            let (count, end) = match close {
-                Some(button) if size.width < ROOMY => (None, Some(close_slot(count, button))),
-                other => (count, other),
-            };
-            let words = if let Some(count) = count {
-                line.gap(TAB_GAP).child(title.shrink().min_w(0.0)).child(count)
-            } else {
-                // Preview wraps out of sight when the name takes the room.
-                let preview = label
-                    .is_preview
-                    .then(|| text("Preview").font(TEXT_XS).color(p.muted_foreground));
-                line.flex_wrap()
-                    .gap(INLINE_GAP)
-                    .clip_soft(0.0)
-                    .child(title.max_w_full())
-                    .children(preview)
-            };
-            body.child(words).children(end)
-        }
+    let label = label(&item, compact, bright, store, p);
+    let key = key(&item);
+    let small = |words: &str| {
+        let drawn = text(words).font(TEXT_XS).color(p.muted_foreground);
+        (written(words, TEXT_XS), drawn)
     };
+    let style = match label.is_preview {
+        true => TAB_TYPOGRAPHY.italic(),
+        false => TAB_TYPOGRAPHY,
+    };
+    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
+    let hint = match &item {
+        PanelItem::File(file) if file.issue.is_none() => "Close file",
+        _ => "Close tab",
+    };
+    let closed = item.clone();
+    let close = move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed));
+    let close = close_button(format!("{key}-close"), hint, close, k);
     let (shown, kept, clicked) = (item.clone(), item.clone(), item.clone());
-    let body = body
+    let card = row()
+        .label(label.about.as_str())
+        .help(label.about.as_str())
         .on_press(move |app: &mut App| app[&STORE].open_item(shown.clone(), false))
         .on_double_press(move |app: &mut App| app[&STORE].open_item(kept.clone(), true))
         .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
             app[&TABS].open_menu(MenuOf::Tab(clicked.clone(), press.x, press.y));
         });
-    movable(body, Moved::Tab(item), &label.title)
-}
-
-/// The number of a short tab, which gives way to the button that closes it, so that the name stays whole.
-fn close_slot(count: Option<El>, close: El) -> El {
-    row()
-        .min_w(CLOSE_SLOT)
-        .h(BUTTON_ICON_XS_SIZE)
-        .center_y()
-        .children(count.map(|count| count.group_opacity(1.0, 0.0)))
-        .child(close.absolute((CLOSE_SLOT - BUTTON_ICON_XS_SIZE) / 2.0, 0.0))
-}
-
-fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
-    let hint = match item {
-        PanelItem::File(file) if file.issue.is_none() => "Close file",
-        _ => "Close tab",
-    };
-    let closed = item.clone();
-    icon_button(&icons::X, hint, false)
-        .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
-        .build(k)
-        .key(format!("{name}-close"))
-        .focus_group_item(false)
-        .group_opacity(0.0, 1.0)
+    Tab {
+        key,
+        card: movable(card, Moved::Tab(item), &label.title),
+        parts,
+        note: label.is_preview.then(|| small("Preview")),
+        close: Some(close),
+        is_on,
+    }
 }
 
 /// Lists the tabs that do not show in the row, to choose one. The conversation is the first tab of full screen.
@@ -567,12 +488,12 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let rows = before.iter().chain(after).cloned().map(|item| {
         let (name, title, glyph) = match &item {
             Some(item) => {
-                let label = label(item, panel_tab_size(f32::INFINITY), false, store, &p);
-                (key(item), label.title, label.glyph)
+                let label = label(item, false, false, store, &p);
+                (key(item), label.title, label.glyph.1)
             }
             None => {
                 let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON_SM), false, &p))
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p))
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);

@@ -81,7 +81,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
   from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
-- Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
+- What floats is opaque and has one shadow, from `rune_kit::popover::raised` and the menus.
 
 ## Copied code
 

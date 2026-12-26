@@ -6,7 +6,7 @@
 
 use rune::{Cx, El, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 use rune_kit::headless::Dialog;
-use rune_kit::{Button, ButtonVariant, Callout, ControlSize, Field, Kit, KitCx as _, TextInput, popover};
+use rune_kit::{Button, Callout, ControlSize, Field, Kit, KitCx as _, TextInput, popover};
 use serde_json::json;
 use vibest_api::Error;
 use vibest_api::types::{EnvironmentAddInput, EnvironmentAdded};
@@ -278,7 +278,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .children(help)
     });
     let large = |label: &str| Button::new(label).control_size(ControlSize::Large);
-    let no = large("Cancel").variant(ButtonVariant::Outline).on_press(close);
+    let no = large("Cancel").on_press(close);
     let yes = solid(large("Add")).disabled(form.sent.is_some()).on_press(add);
     let buttons = row()
         .key("machine-buttons")

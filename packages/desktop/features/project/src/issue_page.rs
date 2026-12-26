@@ -12,7 +12,7 @@ use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
 use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
-use vibest_ui::parts::{chevron, file_badge, icon_button, pane_text, pill, status_pill, status_word, themed};
+use vibest_ui::parts::{chevron, file_badge, icon_button, issue_badge, pane_text, pill, status_word, themed};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, SIZE_READ, SPACING_4,
     TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -118,7 +118,7 @@ fn bar(k: &Kit) -> El {
 }
 
 fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -> El {
-    let status = status_pill(status, p)
+    let status = issue_badge(status, k)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground))
         .key("issue-page-status")
         .label(format!("Change status: {}", issue_label(status)))

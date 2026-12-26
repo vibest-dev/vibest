@@ -10,7 +10,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::attention::one_line;
 use vibest_ui::icons;
-use vibest_ui::parts::{card, pill};
+use vibest_ui::parts::{card, faded, pill};
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -197,7 +197,11 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
                 choose(&pressed, tx);
             }),
     };
-    let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
+    let button = button
+        .variant(IconButtonVariant::Contrast)
+        .skin_with(faded)
+        .side(BUTTON)
+        .build(k);
     let button = button.radius(BUTTON / 2.0).key(format!("chat-button-{pane}"));
     let field = row()
         .w_full()
