@@ -78,11 +78,12 @@ same choice and shows the local reset time when known. A failure summary alone i
 "Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
 every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
-click opens the steps, and a step opens to its output or its changed lines. An answer and its code can be copied. The
-last pictures of a turn stay with the answer, those the agent only looked at are in their steps, and a click shows a
-picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to show
-says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal goes on
-working.
+click opens the steps, and a step opens to its output or its changed lines. Where the agent asked you something, the line
+says what you chose instead, "2m · On the invoice", for the programs that write it down. An answer and its code can be
+copied. The last pictures of a turn stay with the answer, those the agent only looked at are in their steps, and a click
+shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
+show says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal
+goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
 long as it is open, the field takes the answer in one's own words; what stood in it before stays a message. It goes away

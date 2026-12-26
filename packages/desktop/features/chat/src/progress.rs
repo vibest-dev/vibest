@@ -142,6 +142,7 @@ mod tests {
                 lines: (0, 0),
                 files: vec![],
                 agent: None,
+                answer: None,
             })
         };
         let turn = |id: &str, ended_at, items| Turn {
