@@ -120,10 +120,15 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       )
       .handle("hook.state", ({ params: { harness }, payload }) =>
         Effect.gen(function* () {
-          const { row } = yield* checkedHarness("hook.state", harness)
-          const request = yield* HttpServerRequest.HttpServerRequest
+          if (harnesses.find(harness) === undefined) return yield* unprovided(harness, harnesses.all)
+          const { sessionId } = yield* AgentCaller
+          const process = processOf(reader((yield* HttpServerRequest.HttpServerRequest).headers))
 
-          yield* chat.report(row.id, processOf(reader(request.headers)), payload)
+          if (!(yield* chat.report(sessionId, process, harness, payload)))
+            return yield* new Forbidden({
+              method: "hook.state",
+              message: `process ${process ?? "(none named)"} of ${sessionId} does not run ${harness}`,
+            })
         }),
       )
       .handle("hook.live", ({ params: { harness }, payload }) =>

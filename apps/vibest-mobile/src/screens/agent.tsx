@@ -52,6 +52,18 @@ function PartView({ part, role }: { part: Schema.Part; role: "user" | "assistant
   }
 }
 
+function MessageView({ message: { parts, role } }: { message: Schema.Message }) {
+  if (role === "system") return null
+
+  return (
+    <View style={styles.message}>
+      {parts.map((part, i) => (
+        <PartView key={i} part={part} role={role} />
+      ))}
+    </View>
+  )
+}
+
 function Bubble({ children, note }: { children: string; note?: string }) {
   const theme = useTheme()
 
@@ -229,11 +241,7 @@ export function AgentScreen({
               {item.text}
             </Bubble>
           ) : (
-            <View style={styles.message}>
-              {item.message.parts.map((part, i) => (
-                <PartView key={i} part={part} role={item.message.role} />
-              ))}
-            </View>
+            <MessageView message={item.message} />
           )
         }
         style={styles.fill}

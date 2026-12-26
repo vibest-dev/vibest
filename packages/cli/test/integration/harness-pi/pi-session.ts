@@ -83,6 +83,7 @@ export const session = (env: Record<string, string>) =>
     const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
     const renderers: Array<unknown> = []
     const controls: Array<string> = []
+    let effort: ReturnType<ExtensionAPI["getThinkingLevel"]> = "high"
 
     const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
       on: (event: string, handler: FakeHandler) => () => void
@@ -108,7 +109,11 @@ export const session = (env: Record<string, string>) =>
 
         return id !== "locked"
       },
-      setThinkingLevel: (level) => void controls.push(`effort ${level}`),
+      getThinkingLevel: () => effort,
+      setThinkingLevel: (level) => {
+        effort = level === "max" ? "high" : level
+        controls.push(`effort ${effort}`)
+      },
       getCommands: () => [
         {
           name: "fix",

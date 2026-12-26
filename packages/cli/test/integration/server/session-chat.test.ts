@@ -32,9 +32,9 @@ const chatting = Effect.gen(function* () {
   const params = { sessionId: id }
   const process = (yield* sessionStore.currentProcessId(id))!
 
-  const report = (payload: HarnessState.Report, from = process) =>
+  const report = (payload: HarnessState.Report, from = process, harness = "pi") =>
     withHeaders(
-      api["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload }),
+      api["server.hook"]["hook.state"]({ params: { harness }, payload }),
       sessionHeaders({ sessionId: id, process: String(from) }),
     )
 
@@ -115,10 +115,35 @@ test(
 
     const next = yield* nextProcess(id)
     yield* until(commands, (list) => list.length === 0)
-    yield* report({ usage: USAGE }, process)
+    assert.strictEqual(failureTag(yield* Effect.exit(report({ usage: USAGE }, process))), "Forbidden")
     assert.isNull(yield* usage, "the ended process says nothing about this one")
     yield* report({ usage: USAGE }, next)
     assert.deepStrictEqual(yield* usage, USAGE)
+  }),
+  options,
+)
+
+test(
+  "what a new harness reports before a handoff is done shows once the session runs in it",
+  Effect.gen(function* () {
+    const { id, report, model, usage, commands } = yield* chatting
+    const sessionStore = yield* SessionStore.Service
+    yield* report({ model: FAKE, commands: [QUIT] })
+
+    const { runtime } = (yield* sessionStore.getSession(id))!.process!
+    const next = yield* sessionStore.startCandidate(id, { harness: "claude", runtime })
+    yield* report({ model: { ...FAKE, id: "fake-strong" }, commands: [REVIEW] }, next, "claude")
+    assert.deepStrictEqual([yield* model, yield* commands], [[null, "fake-model", "high"], [QUIT]])
+
+    yield* sessionStore.switchCarrier(
+      id,
+      { harness: "claude", runtime, processId: next, actor: { type: "user" } },
+      undefined,
+      "handed off",
+    )
+    yield* until(commands, (list) => list[0]?.name === "review")
+    yield* report({ usage: USAGE }, next, "claude")
+    assert.deepStrictEqual([yield* model, yield* usage], [[null, "fake-strong", "high"], USAGE])
   }),
   options,
 )

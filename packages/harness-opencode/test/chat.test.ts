@@ -50,7 +50,7 @@ const host = (messages: ReadonlyArray<Message>, session: { variant?: string; rev
 
 describe("the chat of OpenCode", () => {
   it("reports its commands and its skills, and an effort only when the model has it", async () => {
-    const { commands = [], model, variants } = await factsOf(host([answer("a", 90)]).ctx, "ses_1")
+    const { commands = [], model, variants } = await factsOf(host([answer("a", 90)]).ctx, { session: "ses_1" })
     assert.deepStrictEqual(
       commands.filter(({ terminal }) => !terminal),
       [
@@ -62,12 +62,18 @@ describe("the chat of OpenCode", () => {
     assert.deepInclude(commands, { name: "models", description: "", terminal: true })
     assert.deepStrictEqual(model, { providerId: "zai", id: "glm-5.4", variant: "high" })
     assert.deepStrictEqual(variants, [{ providerId: "zai", id: "glm-5.4", variants: ["low", "high"] }])
-    assert.isNull((await factsOf(host([], { variant: "default" }).ctx, "ses_1")).model?.variant)
+    assert.isNull((await factsOf(host([], { variant: "default" }).ctx, { session: "ses_1" })).model?.variant)
+  })
+
+  it("reports the model of the home screen after /new, and no context", async () => {
+    const { model, usage } = await factsOf(host([answer("a", 90)]).ctx, { model: { providerID: "zai", id: "glm-5.4" } })
+    assert.deepStrictEqual([model, usage], [{ providerId: "zai", id: "glm-5.4", variant: null }, null])
   })
 
   it("counts the context as OpenCode's own clients do: after the last compaction and before a revert", async () => {
     const tokens = async (messages: ReadonlyArray<Message>, reverted?: string) =>
-      (await factsOf(host(messages, reverted === undefined ? {} : { reverted }).ctx, "ses_1")).usage?.window.measured
+      (await factsOf(host(messages, reverted === undefined ? {} : { reverted }).ctx, { session: "ses_1" })).usage
+        ?.window.measured
 
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)]), 200)
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)], "b"), 100)

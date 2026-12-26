@@ -69,7 +69,7 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
 
     const command = (name: string) => sends.command(S, { name, text: "the plan" })
     assert.strictEqual((yield* Effect.flip(command("review")))._tag, "CommandNotFound", "nothing is reported yet")
-    yield* (yield* HarnessStates.Service).merge(S, 1, { commands: [REVIEW, QUIT] })
+    yield* (yield* HarnessStates.Service).merge(S, 1, { commands: [REVIEW, QUIT] }, true)
     assert.strictEqual((yield* Effect.flip(command("quit")))._tag, "CommandNeedsTerminal")
 
     yield* sends.send(S, "First this")
