@@ -1,7 +1,7 @@
 import type { ProjectBundle } from "@vibest/state/panel-data"
 import type { PanelBadges } from "@vibest/state/panel-state"
 import { openIssueCount } from "@vibest/state/project-focus"
-import { groupAgents, type ProjectMember } from "@vibest/state/project-groups"
+import type { ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
@@ -29,7 +29,7 @@ const inspectorBody = (
     case "overview":
       return overviewBody(t, shown, member, bundle, state, ui.attention, ui.work)
     case "agents":
-      return agentsBody(t, shown, bundle, state, now)
+      return agentsBody(t, shown, state, now, ui)
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "library":
@@ -64,7 +64,7 @@ export const inspectorView = (
     .when(ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))
 }
 
-export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
-  agents: shown ? groupAgents(shown.group, shown.top).length : 0,
+export const inspectorBadges = (agents: InspectorUi["agents"], bundle: ProjectBundle | null): PanelBadges => ({
+  agents: agents.reduce((n, row) => n + (row.folded ? 1 + row.under : 1), 0),
   issues: bundle ? openIssueCount(bundle.issues) : 0,
 })

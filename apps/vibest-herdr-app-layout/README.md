@@ -192,11 +192,22 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once.
 
+Attention lists open items and agents waiting in their terminals, newest first within each project. Select an agent to read its question, plan or permission request and open its session to answer. Failed helpers stay with their starters.
+
+Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
+form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
+see **Closed elsewhere** and leave or choose another item.
+
+Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
+how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
+
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
-open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues.
+open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
+**New issue** to create one from a title. Issue links in Attention, Overview and Agents reveal the card, and a pull
+request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
