@@ -181,11 +181,14 @@ export const layer = Layer.effect(
       }
     })
 
+    const mayReferenceTools = (code: string): boolean => code.includes("tools") || code.includes("\\u")
+
     const check = Effect.fn("CodeMode.check")(function* (code: string) {
-      const tools = builtinTools === undefined ? [] : (yield* builtinTools.allowlist).tools
+      const needsTools = builtinTools !== undefined && mayReferenceTools(code)
+      const tools = needsTools ? (yield* builtinTools.allowlist).tools : []
 
       const engine = yield* getEngine
-      const problems = engine.checkToolCalls(code, tools, builtinTools === undefined ? [] : [builtinTools.namespace])
+      const problems = engine.checkToolCalls(code, tools, needsTools ? [builtinTools.namespace] : [])
 
       return problems.length === 0 ? Result.succeed(undefined) : Result.fail(problems.join("\n"))
     })

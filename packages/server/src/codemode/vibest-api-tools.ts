@@ -12,9 +12,9 @@ import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Effect, Layer, Option, Predicate, Schema } from "effect"
+import { Array as Arr, Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
-import { OpenApi } from "effect/http-api"
+import { HttpApi, HttpApiGroup, OpenApi } from "effect/http-api"
 
 export * as VibestApiTools from "./vibest-api-tools.ts"
 
@@ -156,8 +156,33 @@ const configuredAllowlist = (loaded: Config.Loaded): ReadAllowlist => {
   return { ...allowlistOf(loaded.codemode.vibest), retain: false }
 }
 
+const codemodeOpenApi = () => {
+  const groups = Object.values(VibestApi.groups).flatMap((group) => {
+    const matching = Object.values(group.endpoints).filter((endpoint) =>
+      ALLOWED_VIBEST_OPERATIONS.has(endpoint.identifier),
+    )
+
+    if (!Arr.isReadonlyArrayNonEmpty(matching)) return []
+    const [first, ...rest] = matching
+
+    return [
+      HttpApiGroup.make(group.identifier)
+        .add(first, ...rest)
+        .annotateMerge(group.annotations),
+    ]
+  })
+
+  if (!Arr.isReadonlyArrayNonEmpty(groups)) return undefined
+  const [first, ...rest] = groups
+
+  return OpenApi.fromApi(HttpApi.make("server").add(first, ...rest))
+}
+
 const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
-  const decodedSpec = parseJsonOption(JSON.stringify(OpenApi.fromApi(VibestApi)))
+  const spec = codemodeOpenApi()
+
+  if (spec === undefined) return []
+  const decodedSpec = parseJsonOption(JSON.stringify(spec))
 
   if (Option.isNone(decodedSpec) || !isJsonObject(decodedSpec.value) || !isJsonObject(decodedSpec.value.paths)) {
     return []
