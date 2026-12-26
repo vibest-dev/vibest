@@ -223,6 +223,10 @@ export class Fleet implements Live {
     return host === undefined || answers(host) ? null : (this.answeredAt.get(host.computer.id) ?? null)
   }
 
+  hostName(environmentId: string): string {
+    return hostOf(this.seen(), environmentId)?.computer.name ?? environmentId
+  }
+
   start(): void {
     for (const { live } of this.members) void live.start()
   }

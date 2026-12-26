@@ -11,7 +11,7 @@ import {
 } from "@vibest/state/watch-state"
 
 import type { Api, Heard } from "./api.ts"
-import type { Failure, Problem } from "./connection-problem.ts"
+import { type Failure, type Problem, tooOldOf } from "./connection-problem.ts"
 import { listeners } from "./listeners.ts"
 
 export const CONNECTING = "Connecting…"
@@ -47,7 +47,10 @@ export const hearOf =
 
     const listen = async () => {
       while (!heard.signal.aborted && !live.abort.signal.aborted) {
-        await live.api.follow(hearer, heard.signal, session).catch(nothing)
+        await live.api.follow(hearer, heard.signal, session).catch((error: Error) => {
+          if (tooOldOf(error) !== null) heard.abort()
+        })
+
         await wait(live.retryMs)
       }
     }

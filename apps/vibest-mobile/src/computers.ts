@@ -11,6 +11,7 @@ export interface Computers {
   readonly showDemo: () => Promise<void>
   readonly leaveDemo: () => Promise<void>
   readonly lastAnswer: (environmentId: string) => number | null
+  readonly hostName: (environmentId: string) => string
 }
 
 export const ComputersContext = createContext<Computers | null>(null)

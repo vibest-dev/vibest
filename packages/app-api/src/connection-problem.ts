@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { HttpClientError } from "effect/http"
 
 export interface Problem {
@@ -8,6 +9,14 @@ export interface Problem {
 interface Place {
   readonly name: string
   readonly url: string
+}
+
+export type TooOld = "host" | "computer"
+
+export const tooOldOf = (error: Error): TooOld | null => {
+  if (Predicate.isTagged(error, "EndpointNotFound")) return "host"
+
+  return Predicate.isTagged(error, "EnvironmentIncompatible") ? "computer" : null
 }
 
 export type Failure = Error | { readonly status: number }

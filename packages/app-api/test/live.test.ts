@@ -1,3 +1,4 @@
+import { EndpointNotFound } from "@vibest/schema/error"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { describe, expect, it, vi } from "vitest"
 
@@ -79,6 +80,28 @@ describe("the live connection", () => {
     live.resume()
     await vi.advanceTimersByTimeAsync(1)
     expect(tried).toBe(7)
+    live.stop()
+    vi.useRealTimers()
+  })
+
+  it("follows a session again after a lost connection, but not when the Vibest does not know the call", async () => {
+    vi.useFakeTimers()
+    let tried = 0
+
+    const live = new LiveStore(
+      apiOf(() => {
+        tried += 1
+
+        return Promise.reject(
+          tried < 3 ? new Error("the stream ended") : new EndpointNotFound({ method: "GET", path: "/api/event" }),
+        )
+      }),
+      10,
+    )
+
+    live.hear({ sessionId: "ses_000000000001TestTestTestTe", environmentId: ID }, () => undefined)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(tried).toBe(3)
     live.stop()
     vi.useRealTimers()
   })

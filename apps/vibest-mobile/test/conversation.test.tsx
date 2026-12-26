@@ -4,6 +4,8 @@ import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoHarnesses } from "@vibest/app-api/demo-data"
 import { modelsOf } from "@vibest/app-api/demo-stories"
+import { RETRY_MS } from "@vibest/app-api/live"
+import { EndpointNotFound } from "@vibest/schema/error"
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -29,6 +31,8 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 const SOON = { timeout: 5000 }
 
 const LATER = { timeout: 10_000 }
+
+const passes = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const waits = (id: number, text: string): InboxItem.Info => ({
   id,
@@ -261,6 +265,45 @@ describe("the conversation of an agent", () => {
     app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
     await waitFor(() => expect(screen.queryByRole("button", { name: "7 messages waiting" })).toBeNull(), LATER)
     expect(asked).toBeGreaterThan(1)
+  })
+
+  it("asks a Vibest that does not know the chat only once, and again when it connects or the person says so", async () => {
+    let old = true
+    let asked = 0
+
+    const unless = <A,>(read: () => Promise<A>): Promise<A> =>
+      old ? Promise.reject(new EndpointNotFound({ method: "GET", path: "/api/later" })) : read()
+
+    const app = open(DEMO.chats.retry, {
+      messages: (...page) => {
+        asked += 1
+
+        return unless(() => app.api.messages(...page))
+      },
+      inbox: (session) => unless(() => app.api.inbox(session)),
+    })
+
+    const sentence = "Chat needs a newer Vibest on Mac mini."
+
+    await screen.findByText(sentence)
+    expect(screen.queryByLabelText(/^Message /)).toBeNull()
+    await passes(500)
+    const before = asked
+
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+    await passes(RETRY_MS + 500)
+    expect(asked).toBe(before)
+
+    await userEvent.setup().click(await button("Try again"))
+    await waitFor(() => expect(asked).toBe(before + 1))
+    expect(screen.getByText(sentence)).toBeTruthy()
+
+    app.drop()
+    await passes(500)
+    old = false
+    expect(await screen.findByText(/The test measured real time/, undefined, LATER)).toBeTruthy()
+    expect(screen.queryByText(sentence)).toBeNull()
+    expect(screen.getByLabelText(/^Message /)).toBeTruthy()
   })
 
   it("keeps the older messages in sight when a turn became too long to be read from its start", async () => {

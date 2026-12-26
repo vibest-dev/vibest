@@ -110,6 +110,7 @@ function Connected({
       showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(refresh),
       leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+      hostName: (environmentId) => fleet.hostName(environmentId),
     }
   }, [computers, demo, fleet, onChanged, save, store])
 

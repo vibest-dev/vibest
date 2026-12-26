@@ -62,7 +62,8 @@ place of the paired ones until it is left. As long as it is shown, every list ha
 leads to _Leave the demo_.
 
 What was last seen stays readable without a connection. It is marked as old, and what needs the computer is switched off
-until it answers.
+until it answers. When the Vibest of a computer is too old for the chat, the page of its agents says _Chat needs a newer
+Vibest on studio._ and has no field. The phone asks again when that computer connects again, or on _Try again_.
 
 ## Conversation
 

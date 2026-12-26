@@ -1,8 +1,10 @@
-import { Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { EndpointNotFound } from "@vibest/schema/error"
+import { Effect, Layer, ManagedRuntime, Schema, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { describe, expect, it } from "vitest"
 
 import { type Heard, LiveEvents, promiseApi, remoteLayer, VibestClient } from "../src/api.ts"
+import { tooOldOf } from "../src/connection-problem.ts"
 
 describe("remote client", () => {
   it("sends every request to the server URL with the bearer token", async () => {
@@ -32,6 +34,33 @@ describe("remote client", () => {
     await runtime.dispose()
 
     expect(seen).toEqual([{ url: "http://192.168.1.5:4096/api/environment", auth: "Bearer secret" }])
+  })
+
+  it("knows a Vibest that does not have the calls of the chat", async () => {
+    const body = Schema.encodeSync(EndpointNotFound)(new EndpointNotFound({ method: "GET", path: "/api/later" }))
+    const fetch: typeof globalThis.fetch = async () => Response.json(body, { status: 404 })
+
+    const runtime = ManagedRuntime.make(
+      remoteLayer({ url: "http://192.168.1.5:4096", token: "secret" }, { expired: () => undefined }).pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+      ),
+    )
+
+    const api = promiseApi(runtime)
+    const environmentId = "00000000-0000-4000-8000-000000000001"
+    const session = { sessionId: "ses_000000000001TestTestTestTe", environmentId }
+
+    const refusals = await Promise.all(
+      [
+        api.messages(session.sessionId, environmentId),
+        api.inbox(session),
+        api.follow(() => undefined, new AbortController().signal, session),
+      ].map((call) => call.then(() => null, tooOldOf)),
+    )
+
+    await runtime.dispose()
+
+    expect(refusals).toEqual(["host", "host", "host"])
   })
 
   it("skips a message part and an event it does not know", async () => {

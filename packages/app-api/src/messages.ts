@@ -4,6 +4,7 @@ import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { SessionRequest } from "./api.ts"
+import { type TooOld, tooOldOf } from "./connection-problem.ts"
 import { TRANSCRIPTS, useApp } from "./context.ts"
 import { RETRY_MS } from "./live.ts"
 import type { Row } from "./rows.ts"
@@ -182,6 +183,8 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   )
 
   const [failures, setFailures] = useState(0)
+  const [tooOld, setTooOld] = useState<TooOld | null>(null)
+  const follows = watched && connected && tooOld === null
   const current = useRef(transcript)
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
@@ -199,7 +202,10 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   }, [])
 
   const enqueue = useCallback((task: () => Promise<void>) => {
-    chain.current = chain.current.then(task).catch(() => setFailures((now) => now + 1))
+    chain.current = chain.current.then(task).catch((error: Error) => {
+      setTooOld(tooOldOf(error))
+      setFailures((now) => now + 1)
+    })
   }, [])
 
   const readNewer = useCallback(() => {
@@ -231,6 +237,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
       if (next) commit(next)
       queryClient.setQueryData<Messages>([TRANSCRIPTS, environmentId, sessionId], (t) => read(t) ?? undefined)
       setWriting(notRead)
+      setTooOld(null)
       setFailures(0)
     })
   }, [api, changeSent, enqueue, environmentId, queryClient, sessionId])
@@ -251,20 +258,24 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   }, [api, enqueue, environmentId, sessionId])
 
   useEffect(() => {
-    if (!works) setWriting(allEnded)
-
-    if (watched) readNewer()
-  }, [readNewer, watched, works])
+    if (watched && (connected || current.current === null)) readNewer()
+  }, [connected, readNewer, watched])
 
   useEffect(() => {
-    if (failures === 0 || !watched || !connected) return
+    if (!works) setWriting(allEnded)
+
+    if (follows) readNewer()
+  }, [follows, readNewer, works])
+
+  useEffect(() => {
+    if (failures === 0 || !follows) return
     const timer = setTimeout(readNewer, RETRY_MS)
 
     return () => clearTimeout(timer)
-  }, [connected, failures, readNewer, watched])
+  }, [failures, follows, readNewer])
 
   useEffect(() => {
-    if (!watched || !connected) return
+    if (!follows) return
 
     return live.hear({ sessionId, environmentId, everything: true }, (item) => {
       setWriting((now) => written(now, item))
@@ -277,7 +288,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
 
       if (CHANGES.test(item.type)) readNewer()
     })
-  }, [changeSent, connected, environmentId, live, readNewer, sessionId, watched])
+  }, [changeSent, environmentId, follows, live, readNewer, sessionId])
 
   const sending = useCallback((given: Sending) => {
     count.current -= 1
@@ -307,5 +318,5 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     return true
   }, [])
 
-  return { transcript, writing, failed: failures > 0, loadOlder, readNewer, sending, sent, unsent }
+  return { transcript, writing, failed: failures > 0, tooOld, loadOlder, readNewer, sending, sent, unsent }
 }

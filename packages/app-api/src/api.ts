@@ -16,6 +16,8 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { Command } from "@vibest/schema/command"
+import { EnvironmentIncompatible } from "@vibest/schema/environment"
+import { EndpointNotFound } from "@vibest/schema/error"
 import { EventStream } from "@vibest/schema/event-stream"
 import type { Form } from "@vibest/schema/form"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
@@ -144,12 +146,22 @@ const queryOf = (session: Heard | undefined) => {
   return session.everything ? { sessionId } : { sessionId, types: [Session.Event.MessageUpdated.type] }
 }
 
+const UnknownCall = Schema.Union([EndpointNotFound, EnvironmentIncompatible])
+
+const accepted = (response: HttpClientResponse.HttpClientResponse) =>
+  Effect.catch(HttpClientResponse.filterStatusOk(response), (refused) =>
+    HttpClientResponse.schemaBodyJson(UnknownCall)(response).pipe(
+      Effect.orElseSucceed(() => refused),
+      Effect.flatMap(Effect.fail),
+    ),
+  )
+
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
     subscribe: (session?: Heard) =>
       client["server.event"]["event.subscribe"]({ query: queryOf(session), responseMode: "response-only" }).pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(accepted),
         Effect.timeout(CONNECT),
         Effect.map((response) => response.stream.pipe(Stream.timeout(SILENCE))),
         Stream.unwrap,
@@ -650,9 +662,7 @@ export const promiseApi = (
           Effect.flatMap((response) =>
             cursor !== undefined && response.status === CURSOR_IS_GONE
               ? Effect.succeed(null)
-              : HttpClientResponse.filterStatusOk(response).pipe(
-                  Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
-                ),
+              : Effect.flatMap(accepted(response), HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
           ),
           on(target(environmentId)),
         ),

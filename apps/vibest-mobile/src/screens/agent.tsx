@@ -102,7 +102,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
-  const { wake } = useComputers()
+  const { hostName, wake } = useComputers()
   const watched = useIsFocused() && appOpen
   const archived = session.state === "archived"
 
@@ -113,7 +113,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     unpublished: agent.published === false && !archived,
   })
 
-  const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
+  const { rows, open, toggle, newest, transcript, failed, tooOld, unsupported, loadOlder } = conversation
+
+  const name = useLive(({ environments }) => environments.find((each) => each.environmentId === environmentId)?.name)
+  const old = tooOld === "computer" ? name : hostName(environmentId)
+  const needs = tooOld === null ? null : `Chat needs a newer Vibest on ${old}.`
 
   const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
 
@@ -162,14 +166,14 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   )
 
   const body = () => {
-    if (unsupported !== null && detail !== undefined)
-      return <Unsupported bottom={FIRST_HEIGHT + bottom} detail={detail} top={top} why={unsupported} />
-
-    if (transcript === null)
+    if (needs !== null || transcript === null)
       return (
         <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
           {failed ? (
-            <EmptyState icon={ICONS.offline} title="Couldn't load this chat">
+            <EmptyState
+              icon={needs === null ? ICONS.offline : ICONS.computer}
+              title={needs ?? "Couldn't load this chat"}
+            >
               <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
                 Try again
               </Button>
@@ -179,6 +183,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
           )}
         </View>
       )
+
+    if (unsupported !== null && detail !== undefined)
+      return <Unsupported bottom={FIRST_HEIGHT + bottom} detail={detail} top={top} why={unsupported} />
 
     if (rows.length === 0)
       return (
@@ -203,6 +210,34 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         top={top}
         underKeyboard={underKeyboard}
       />
+    )
+  }
+
+  const asks = <SessionAsks environmentId={environmentId} sessionId={sessionId} />
+
+  const foot = () => {
+    if (archived)
+      return (
+        <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
+          This agent is archived.
+        </Txt>
+      )
+
+    if (needs !== null) return asks
+
+    return (
+      <Dock
+        agent={agent}
+        asked={asked}
+        chat={chat}
+        connected={connected}
+        conversation={conversation}
+        onDetails={() => setAbout(true)}
+        onSent={toEnd}
+        onStop={stop}
+      >
+        {asks}
+      </Dock>
     )
   }
 
@@ -243,24 +278,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
               page === undefined ? null : { maxHeight: page - top - keyboard },
             ]}
           >
-            {archived ? (
-              <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-                This agent is archived.
-              </Txt>
-            ) : (
-              <Dock
-                agent={agent}
-                asked={asked}
-                chat={chat}
-                connected={connected}
-                conversation={conversation}
-                onDetails={() => setAbout(true)}
-                onSent={toEnd}
-                onStop={stop}
-              >
-                <SessionAsks environmentId={environmentId} sessionId={sessionId} />
-              </Dock>
-            )}
+            {foot()}
           </View>
         </KeyboardStickyView>
       </View>
