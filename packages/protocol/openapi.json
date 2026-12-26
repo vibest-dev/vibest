@@ -21059,7 +21059,7 @@
             "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
             "sessions": {
               "name": "session",
-              "help": "A session working on it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "A session working on it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "artifacts": {
@@ -21593,12 +21593,12 @@
             "status": "Its new status",
             "addSessions": {
               "name": "add-session",
-              "help": "Link a session to it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "Link a session to it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "removeSessions": {
               "name": "remove-session",
-              "help": "Unlink a session from it. One JSON object per flag, e.g. '{\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"ses_0123456789abABCDEFGHIJKLMN\"}'",
+              "help": "Unlink a session from it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
               "default": []
             },
             "addArtifacts": {

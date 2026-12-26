@@ -281,18 +281,18 @@ not a regular file refuses the run. For a remote run, the files travel with the 
 ## S67. Session links
 
 Sessions form a directed messaging graph (`session_edge`). By default, `vibest run` links the new session bidirectionally
-with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <json>`, `--to <json>`
-or `--with <json>` to add incoming, outgoing or mutual links to other live sessions in the project.
+with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <id>`, `--to <id>`
+or `--with <id>` to add incoming, outgoing or mutual links to other live sessions in the project.
 
-Each link endpoint is one JSON object with both full IDs, even for a local session. Use the UUID from
-`vibest environment ls` and the bare session ID. For example:
+Each link endpoint is one full session ID. vibest looks for it here first, then in each connected environment, so a session in an
+environment that is not connected is `SessionNotFound`. For example:
 
 ```sh
-vibest session link '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}' --to '{"environmentId":"00000000-0000-4000-8000-000000000002","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'
+vibest session link ses_0123456789abABCDEFGHIJKLMN --to ses_0123456789abABCDEFGHIJKLMO
 ```
 
 `vibest session link` and `vibest session unlink` print `{ edges }`. Each edge has `from` and `to` references.
-In the forms below, each of `<a>`, `<b>` and `<c>` is one such object:
+In the forms below, each of `<a>`, `<b>` and `<c>` is one such ID:
 
 - `vibest session link <a> <b> [<c>...]` adds all-to-all mutual edges between the named sessions.
 - `vibest session link <a> --to <b> --to <c>` links each positional session to each `--to` session.
