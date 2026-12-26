@@ -531,11 +531,8 @@ export default class Hub extends View {
                   ),
               )
 
-    const body = v_flex()
-      .id("attention-detail-" + key)
-      .flex_1()
-      .min_h(0)
-      .overflow_y_scroll()
+    const content = v_flex()
+      .flex_none()
       .gap(SECTION_GAP * 2)
       .child(
         v_flex()
@@ -582,6 +579,13 @@ export default class Hub extends View {
       )
       .when(asker !== null, (el) => el.child(asker!))
       .child(this.part(t, "Your answer", answer))
+
+    const body = v_flex()
+      .id("attention-detail-" + key)
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scroll()
+      .child(content)
 
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
