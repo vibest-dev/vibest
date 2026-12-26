@@ -28,6 +28,8 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 
 const SOON = { timeout: 5000 }
 
+const LATER = { timeout: 10_000 }
+
 const waits = (id: number, text: string): InboxItem.Info => ({
   id,
   type: "user",
@@ -225,6 +227,28 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("The release notes are ready for your part.")).toBeTruthy()
     expect(screen.getByText("Read the callers finished")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(1)
+  })
+
+  it("reads the conversation again when its last read failed and nothing more is heard", async () => {
+    let asked = 0
+    let taken = false
+
+    const app = open(DEMO.chats.retry, {
+      inbox: async (session) => {
+        if (!taken) return app.api.inbox(session)
+        asked += 1
+
+        if (asked === 1) throw new Error("no answer in 15 s")
+
+        return []
+      },
+    })
+
+    await button("7 messages waiting")
+    taken = true
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+    await waitFor(() => expect(screen.queryByRole("button", { name: "7 messages waiting" })).toBeNull(), LATER)
+    expect(asked).toBeGreaterThan(1)
   })
 
   it("answers a permission with a choice, and refuses the next one in the person's own words", async () => {

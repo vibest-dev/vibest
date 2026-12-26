@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { SessionRequest } from "./api.ts"
 import { TRANSCRIPTS, useApp } from "./context.ts"
+import { RETRY_MS } from "./live.ts"
 import type { Row } from "./rows.ts"
 import { type Attached, noticeLine, shownActor } from "./turns.ts"
 import { allEnded, asked, notRead, type Writing, written } from "./writing.ts"
@@ -166,7 +167,7 @@ export interface Sending {
 
 const NOTHING: Writing = []
 
-const CHANGES = /^session\.(message\.updated|(text|reasoning)\.ended|inbox\.\w.*)$/
+const CHANGES = /^(server\.connected|session\.(message\.updated|(text|reasoning)\.ended|inbox\.\w.*))$/
 
 export const useMessages = ({ sessionId, environmentId }: SessionRequest, { works, watched, connected }: Reader) => {
   const { api, live } = useApp()
@@ -177,7 +178,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     () => queryClient.getQueryData<Messages>([TRANSCRIPTS, environmentId, sessionId]) ?? null,
   )
 
-  const [failed, setFailed] = useState(false)
+  const [failures, setFailures] = useState(0)
   const current = useRef(transcript)
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
@@ -195,7 +196,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   }, [])
 
   const enqueue = useCallback((task: () => Promise<void>) => {
-    chain.current = chain.current.then(task).catch(() => setFailed(true))
+    chain.current = chain.current.then(task).catch(() => setFailures((now) => now + 1))
   }, [])
 
   const readNewer = useCallback(() => {
@@ -227,7 +228,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
       if (next) commit(next)
       queryClient.setQueryData<Messages>([TRANSCRIPTS, environmentId, sessionId], (t) => read(t) ?? undefined)
       setWriting(notRead)
-      setFailed(false)
+      setFailures(0)
     })
   }, [api, changeSent, enqueue, environmentId, queryClient, sessionId])
 
@@ -251,6 +252,13 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
 
     if (watched) readNewer()
   }, [readNewer, watched, works])
+
+  useEffect(() => {
+    if (failures === 0 || !watched || !connected) return
+    const timer = setTimeout(readNewer, RETRY_MS)
+
+    return () => clearTimeout(timer)
+  }, [connected, failures, readNewer, watched])
 
   useEffect(() => {
     if (!watched || !connected) return
@@ -296,5 +304,5 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     return true
   }, [])
 
-  return { transcript, writing, failed, loadOlder, readNewer, sending, sent, unsent }
+  return { transcript, writing, failed: failures > 0, loadOlder, readNewer, sending, sent, unsent }
 }
