@@ -119,6 +119,24 @@ describe.concurrent("a plan that waits after its turn", () => {
   )
 
   test(
+    "declining it takes words, which are typed; without them it stays, because only an answer closes agy's plan",
+    Effect.gen(function* () {
+      const { id, requests, form, typed } = yield* planWaits("test/plan-declined")
+
+      for (const message of [undefined, " "]) {
+        const refused = yield* Effect.flip(requests.cancel(id, form.id, message))
+        assert.strictEqual(refused._tag, "InvalidFormAnswer")
+      }
+
+      assert.deepStrictEqual(yield* requests.forms(id), [form])
+      yield* requests.cancel(id, form.id, "keep the old name")
+      const [answer] = yield* until(typed, (all) => all.length > 0)
+      assert.include(answer!.text, "keep the old name")
+      assert.isEmpty(yield* requests.forms(id))
+    }),
+  )
+
+  test(
     "a turn still open lists nothing; when it ends while the plan waits, the plan is listed",
     Effect.gen(function* () {
       const terminal = "test/plan-turn"
