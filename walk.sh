@@ -20,9 +20,10 @@ for _ in $(seq 50); do [ ! -S "$VIBEST_WINDOW/vibest.sock" ] || break; sleep 0.2
 [ $target = darwin-arm64 ] && export DETACH= LOOK= || export DETACH=setsid LOOK="--realtime --scale 2"
 export CLIENT='(cd "$OUT" && VIBEST_HOME=$VIBEST_WINDOW $DETACH nohup "$ROOT/packages/desktop/target/debug/vibest-desktop" $LOOK --inspect-socket $SOCKET --size ${SIZE:-1800x1000} --theme light >> "$OUT/desktop.log" 2>&1 < /dev/null &)
 for _ in $(seq 100); do rune inspect wait --socket $SOCKET --idle --timeout 10 --compact > /dev/null 2>&1 && break; sleep 0.3; done'
+[ $target != darwin-arm64 ] || swiftc -O -o /tmp/mac trial/mac.swift 2>&1 | grep error
 eval "$CLIENT"
-node "$1.mjs"
-code=$?
+code=0
+for each in "$@"; do FROM=$((${FROM:-0} + 200)) node "$each.mjs" || code=$?; export FROM=$((${FROM:-0} + 200)); done
 kill "$line"
 tail -20 "$OUT/desktop.log"
 if [ $target = darwin-arm64 ]; then screencapture -x "$OUT/99-screen.png"; else optipng -quiet -o1 "$OUT"/*.png; fi

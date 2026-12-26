@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    runs-on: ${{ startsWith(github.ref_name, 'walk/mac') && 'macos-26' || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    runs-on: ${{ startsWith(github.ref_name, 'walk/mac') && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        walk: [chat]
+        walk: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["flow chat"]' || '["flow"]') }}
         who: [claude pi, opencode grok agy]
     env:
       ZIG_VERSION: 0.16.0
