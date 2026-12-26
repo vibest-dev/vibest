@@ -32,7 +32,9 @@ appId: dev.vibest.mobile
     optional: true
 - takeScreenshot: ${WHO}-plan-group-later
 # The arrow stands over the middle of the line.
-- tapOn: Jump to the end
+- tapOn:
+    text: Jump to the end
+    optional: true
 - waitForAnimationToEnd
 - tapOn: "Plan( · .*)?"
 - extendedWaitUntil:

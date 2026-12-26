@@ -25,6 +25,9 @@ if [ "$system" = android ]; then
   adb shell am start -W -n dev.vibest.mobile/.MainActivity
   sleep 30
   adb shell am force-stop dev.vibest.mobile
+  printf '# Delivery\n\nOn Tuesdays, before noon.\n' > "$flows/delivery.md"
+  adb push "$flows/delivery.md" /sdcard/Download/delivery.md
+  adb shell content call --uri content://media/ --method scan_volume --arg external_primary
 else
   device=${DEVICE:?the udid of a booted simulator}
   xcrun simctl install "$device" "$app"

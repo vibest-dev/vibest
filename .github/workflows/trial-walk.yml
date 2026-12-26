@@ -70,9 +70,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { who: claude, acts: plan }
-          - { who: grok, acts: news question }
-          - { who: agy, acts: news question }
+          - { who: claude, acts: file plan }
+          - { who: pi, acts: file read }
     env:
       WHO: ${{ matrix.who }}
       ACTS: ${{ matrix.acts }}
