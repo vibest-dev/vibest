@@ -430,12 +430,12 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     )
 
+  const storedTypes = (definitions: ReadonlyArray<Definition>) =>
+    definitions.map(({ type, durable }) => Event.versionedType(type, durable.version))
+
   const storedOf = <D extends Definition>(aggregate: string, definitions: ReadonlyArray<D>) =>
     sql<StoredRow>`SELECT id, aggregate_id, seq, created, type, data FROM event WHERE aggregate_id = ${aggregate}
-      AND ${sql.in(
-        "type",
-        definitions.map(({ type, durable }) => Event.versionedType(type, durable.version)),
-      )} ORDER BY seq`.pipe(
+      AND ${sql.in("type", storedTypes(definitions))} ORDER BY seq`.pipe(
       Effect.flatMap((rows) => Effect.forEach(rows, decodeRow)),
       Effect.map((events) =>
         events.filter((event): event is ReadEvent & Event.Payload<D> =>
@@ -445,8 +445,9 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     )
 
-  const sequenceOf = (aggregate: string) =>
-    sql<{ readonly seq: number }>`SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}`.pipe(
+  const sequenceOf = (aggregate: string, definitions: ReadonlyArray<Definition>) =>
+    sql<{ readonly seq: number | null }>`SELECT max(seq) AS seq FROM event WHERE aggregate_id = ${aggregate}
+      AND ${sql.in("type", storedTypes(definitions))}`.pipe(
       Effect.map(([row]) => row?.seq ?? 0),
       Effect.orDie,
     )

@@ -1,8 +1,10 @@
 import path from "node:path"
 
-import type { Request } from "@vibest/schema/request"
+import type { Form } from "@vibest/schema/form"
 
 import { expect, until, type World } from "./world.ts"
+
+type Field = Form.Field
 
 export const askedOf = (
   w: World,
@@ -12,13 +14,15 @@ export const askedOf = (
 ) => {
   const seen: Array<{ readonly step: string; readonly needs: string | null; readonly screen: string }> = []
 
-  const open = async () =>
-    (
-      await w.json<{ data: ReadonlyArray<Request.Info> }>(
-        ["api", "experimental.session.requestList", "--session-id", sessionId],
-        at,
-      )
-    ).data
+  const ofForm = (operation: "list" | "reply" | "cancel", ...more: ReadonlyArray<string>) => [
+    "api",
+    `experimental.session.form.${operation}`,
+    "--session-id",
+    sessionId,
+    ...more,
+  ]
+
+  const open = async () => (await w.json<{ data: ReadonlyArray<Form.Info> }>(ofForm("list"), at)).data
 
   const needs = async () =>
     (await w.json<{ session: { needs: string | null } }>(["api", "session.get", "--session-id", sessionId], at)).session
@@ -26,8 +30,11 @@ export const askedOf = (
 
   const note = async (step: string) => void seen.push({ step, needs: await needs(), screen: await screen() })
 
-  const questionsOf = (request: Request.Info | undefined) =>
-    request?.asked.type === "question" ? request.asked.questions : []
+  const valueOf = ({ type, options = [] }: Field, choices: ReadonlyArray<string>) => {
+    const values = choices.map((choice) => options.find(({ label }) => label === choice)?.value ?? choice)
+
+    return type === "multiselect" ? values : values.join()
+  }
 
   return {
     needs,
@@ -36,7 +43,7 @@ export const askedOf = (
     shown: async (question: string) => {
       await until(
         `"${question}" listed`,
-        async () => questionsOf((await open()).at(0)).some((each) => each.question === question),
+        async () => ((await open()).at(0)?.fields ?? []).some((each) => each.description === question),
         60_000,
       )
       await until(`"${question}" on screen`, async () => (await screen()).includes(question), 20_000)
@@ -44,16 +51,21 @@ export const askedOf = (
       expect((await needs()) === "answer", `the session does not need an answer: ${await needs()}`)
     },
     answer: async (...choices: ReadonlyArray<ReadonlyArray<string>>) => {
-      const [request] = await open()
-      const reply = ["api", "experimental.session.requestReply", "--session-id", sessionId]
-      const data = JSON.stringify({ type: "choices", choices })
-      await w.ok([...reply, "--request-id", request!.requestId, "--data", data], at)
+      const [form] = await open()
+      const answer = Object.fromEntries(form!.fields.map((field, n) => [field.key, valueOf(field, choices[n] ?? [])]))
+      const data = JSON.stringify({ answer })
+      await w.ok(ofForm("reply", "--form-id", form!.id, "--data", data), at)
       await note(`answered through the api: ${data}`)
     },
+    decline: async (message: string) => {
+      const [form] = await open()
+      await w.ok(ofForm("cancel", "--form-id", form!.id, "--message", message), at)
+      await note(`declined through the api: ${message}`)
+    },
     none: async (question: string) => {
-      await until("no request left", async () => (await open()).length === 0, 30_000)
+      await until("no form left", async () => (await open()).length === 0, 30_000)
       await until(`"${question}" no longer asked`, async () => (await needs()) !== "answer", 30_000)
-      await note("no request left")
+      await note("no form left")
     },
     write: (evidence: string, id: string) =>
       w.writeEvidence(path.join(evidence, `${id}-questions.json`), JSON.stringify(seen, null, 2)),

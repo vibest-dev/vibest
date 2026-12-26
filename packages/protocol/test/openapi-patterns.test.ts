@@ -377,6 +377,8 @@ const NAMED_AS_IN_OPENCODE = new Set([
   "SessionForm",
   "SessionModel",
   "SessionModelChoice",
+  "HookState",
+  "InboxSwitchModel",
   "Harness.Variant",
 ])
 

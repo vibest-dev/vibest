@@ -142,6 +142,8 @@ export const remoteLayer = (
 
 const LIMIT = 500
 
+const CURSOR_IS_GONE = 400
+
 interface Page<T> {
   readonly data: readonly T[]
   readonly cursor: { readonly next?: string | undefined }
@@ -200,8 +202,6 @@ export interface AutomationRequest {
 export type IssueDetail = typeof Issue.Result.Encoded
 
 export type SessionDetail = typeof Session.Result.Encoded
-
-export type TranscriptQuery = { readonly before: string } | { readonly after: string } | Record<string, never>
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -364,27 +364,21 @@ export const promiseApi = (
           }),
         ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
       ),
-    transcript: (sessionId: string, environmentId: string, query: TranscriptQuery = {}): Promise<Transcript.Page> =>
+    messages: (sessionId: string, environmentId: string, cursor?: string): Promise<Transcript.MessagePage | null> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript"]({
+          client["server.session"]["experimental.session.message.list"]({
             params: { sessionId },
-            query,
+            query: { cursor },
             responseMode: "response-only",
           }),
         ).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
-          on(target(environmentId)),
-        ),
-      ),
-    part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>
-      run(
-        Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript"]({ params: { sessionId }, query: { part: ref } }),
-        ).pipe(
-          Effect.flatMap((answer) =>
-            "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
+          Effect.flatMap((response) =>
+            cursor !== undefined && response.status === CURSOR_IS_GONE
+              ? Effect.succeed(null)
+              : HttpClientResponse.filterStatusOk(response).pipe(
+                  Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
+                ),
           ),
           on(target(environmentId)),
         ),

@@ -78,6 +78,9 @@ const DROPPED = new Set([
 
 const PASSED = (name: string) => !DROPPED.has(name)
 
+const neededFor = (method: string, url: string) =>
+  method === "event.subscribe" && /[?&]sessionId=/.test(url) ? "experimental.session.message.list" : method
+
 const ANSWER_HEADERS = ["etag", "last-modified", "cache-control", "accept-ranges", "content-range"]
 
 type CallerOf = (
@@ -245,7 +248,7 @@ const make = (callerOf: CallerOf) =>
           const caller = yield* callerOf(sessionStore, remoteStore, request, method)
           const session = Predicate.isTagged(caller, "Session") ? caller : undefined
           const project = Predicate.isTagged(caller, "Remote") ? undefined : caller.projectId
-          const link = yield* environments.usable(environmentId, method)
+          const link = yield* environments.usable(environmentId, neededFor(method, request.url))
 
           const body =
             request.method === "GET" || request.method === "HEAD"

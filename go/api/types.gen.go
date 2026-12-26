@@ -78,13 +78,13 @@ var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read"
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
-var EndpointHookChat = Endpoint{ID: "hook.chat", Method: "POST", Path: "/api/hook/{harness}/chat", SSE: false, JSON: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookLive = Endpoint{ID: "hook.live", Method: "POST", Path: "/api/hook/{harness}/live", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
 var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
+var EndpointHookState = Endpoint{ID: "hook.state", Method: "POST", Path: "/api/hook/{harness}/state", SSE: false, JSON: false}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -224,13 +224,13 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
-	EndpointHookChat,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookLive,
 	EndpointHookPrompt,
 	EndpointHookReady,
 	EndpointHookRequest,
+	EndpointHookState,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -3807,8 +3807,39 @@ func (v HookReadyInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookStateVariantsItem struct {
+	ProviderId string   `json:"providerId"`
+	Id         string   `json:"id"`
+	Variants   []string `json:"variants"`
+}
+
+func (v HookStateVariantsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookStateSwitched struct {
+	SwitchId string  `json:"switchId"`
+	Failure  *string `json:"failure" vibest:"nullable"`
+}
+
+func (v HookStateSwitched) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type HookState struct {
+	Model    *SessionModel           `json:"model,omitzero"`
+	Usage    *SessionContextUsage    `json:"usage,omitzero"`
+	Commands []SessionCommand        `json:"commands,omitzero"`
+	Variants []HookStateVariantsItem `json:"variants,omitzero"`
+	Switched *HookStateSwitched      `json:"switched,omitzero"`
+}
+
+func (v HookState) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxSignalWake struct {
-	Controls []SessionChatOrder `json:"controls,omitzero"`
+	SwitchModel json.RawMessage `json:"switchModel,omitzero"`
 }
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
@@ -3858,6 +3889,25 @@ type InboxItemNotWaitingEncoded struct {
 }
 
 func (v InboxItemNotWaitingEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModelModel struct {
+	ProviderId *string `json:"providerId" vibest:"nullable"`
+	Id         string  `json:"id"`
+}
+
+func (v InboxSwitchModelModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxSwitchModel struct {
+	SwitchId string                 `json:"switchId"`
+	Model    *InboxSwitchModelModel `json:"model" vibest:"nullable"`
+	Variant  *string                `json:"variant" vibest:"nullable"`
+}
+
+func (v InboxSwitchModel) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -6121,161 +6171,6 @@ type SessionBusyEncoded struct {
 
 func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-type SessionChatCommand struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
-func (v SessionChatCommand) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatContext struct {
-	Tokens *int64 `json:"tokens" vibest:"nullable"`
-	Window int64  `json:"window"`
-}
-
-func (v SessionChatContext) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
-}
-
-func (v SessionChatControlModel) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlEffort struct {
-	Effort string `json:"effort"`
-}
-
-func (v SessionChatControlEffort) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControlCommand struct {
-	Name string `json:"name"`
-	Args string `json:"args"`
-}
-
-func (v SessionChatControlCommand) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatControl struct {
-	Model   *SessionChatControlModel
-	Effort  *SessionChatControlEffort
-	Command *SessionChatControlCommand
-}
-
-func (v SessionChatControl) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Model != nil:
-		return marshalTagged("type", "model", v.Model)
-	case v.Effort != nil:
-		return marshalTagged("type", "effort", v.Effort)
-	case v.Command != nil:
-		return marshalTagged("type", "command", v.Command)
-	}
-	return nil, emptyEnum("SessionChatControl")
-}
-
-func (v SessionChatControl) union() union {
-	return union{tag: "type", variants: []string{"model", "effort", "command"}}
-}
-
-func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatEnded struct {
-	Outcome SessionChatOutcome `json:"outcome"`
-}
-
-func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatFacts struct {
-	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort           *string              `json:"effort" vibest:"nullable"`
-	Efforts          []string             `json:"efforts" vibest:"nullable"`
-	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands         []SessionChatCommand `json:"commands"`
-	TerminalCommands []string             `json:"terminalCommands"`
-}
-
-func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatModel struct {
-	Provider *string `json:"provider" vibest:"nullable"`
-	Model    string  `json:"model"`
-}
-
-func (v SessionChatModel) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatOrder struct {
-	ControlId string             `json:"controlId"`
-	Control   SessionChatControl `json:"control"`
-}
-
-func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatOutcomeStatus string
-
-const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
-const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
-
-func (v SessionChatOutcomeStatus) union() union {
-	return union{variants: []string{"done", "failed"}}
-}
-
-func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
-type SessionChatOutcome struct {
-	ControlId string                   `json:"controlId"`
-	Status    SessionChatOutcomeStatus `json:"status"`
-	Text      *string                  `json:"text" vibest:"nullable"`
-}
-
-func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-type SessionChatReport struct {
-	SessionChatFacts *SessionChatFacts
-	SessionChatEnded *SessionChatEnded
-}
-
-func (v SessionChatReport) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.SessionChatFacts != nil:
-		return json.Marshal(v.SessionChatFacts)
-	case v.SessionChatEnded != nil:
-		return json.Marshal(v.SessionChatEnded)
-	}
-	return nil, emptyEnum("SessionChatReport")
-}
-
-func (v SessionChatReport) union() union {
-	return union{}
-}
-
-func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
 }
 
 type SessionCommand struct {
@@ -10928,8 +10823,6 @@ func (v HarnessModelsQuery) MarshalJSON() ([]byte, error) {
 
 type HarnessModelsResponse = HarnessModelPage
 
-type HookChatRequest = SessionChatReport
-
 type HookGuardResponse = json.RawMessage
 
 type HookLiveRequest = SessionTranscriptLive
@@ -10949,6 +10842,8 @@ type HookReadyRequest = HookReadyInput
 type HookReadyResponse = HookReady
 
 type HookRequestResponse = json.RawMessage
+
+type HookStateRequest = HookState
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`
@@ -11047,10 +10942,20 @@ func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type InboxTakeResponseCommand struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+func (v InboxTakeResponseCommand) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type InboxTakeResponse struct {
 	MessageIds []Float                       `json:"messageIds"`
 	Content    string                        `json:"content"`
 	Detail     []InboxTakeResponseDetailItem `json:"detail"`
+	Command    *InboxTakeResponseCommand     `json:"command,omitzero"`
 }
 
 func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
@@ -11058,9 +10963,9 @@ func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
 }
 
 type InboxWaitResponse struct {
-	Ready                bool               `json:"ready"`
-	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
-	Controls             []SessionChatOrder `json:"controls,omitzero"`
+	Ready                bool              `json:"ready"`
+	InterruptExecutionId *Float            `json:"interruptExecutionId,omitzero"`
+	SwitchModel          *InboxSwitchModel `json:"switchModel,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

@@ -156,6 +156,11 @@ export interface Context {
         readonly formID: string
         readonly answer: FormAnswer
       }) => Promise<void>
+      readonly cancel: (input: {
+        readonly sessionID: string
+        readonly formID: string
+        readonly message?: string
+      }) => Promise<void>
     }
     readonly command: (input: {
       readonly sessionID: string

@@ -1,4 +1,6 @@
+import { Command } from "@vibest/schema/command"
 import { type Actor } from "@vibest/schema/event"
+import { sessionLabel } from "@vibest/schema/id"
 import { InboxItem } from "@vibest/schema/inbox-item"
 import type { Project } from "@vibest/schema/project"
 import { type Delivery, type Session, SessionNotFound } from "@vibest/schema/session"
@@ -13,6 +15,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
 import { type Attachment, Attachments, saidIn, withFiles } from "./attachments.ts"
+import { HarnessStates } from "./harness-state.ts"
 import { SessionLocks } from "./locks.ts"
 import { SessionStore, requireSession } from "./store.ts"
 import { ROOT_FIRST_INPUT } from "./system-prompt.ts"
@@ -31,6 +34,7 @@ export const make = Effect.gen(function* () {
   const secrets = yield* Secret.Service
   const attachments = yield* Attachments.Service
   const locks = yield* SessionLocks.Service
+  const harnessStates = yield* HarnessStates.Service
 
   const send = Effect.fn("Sends.send")(function* (
     id: Session.Id,
@@ -65,6 +69,20 @@ export const make = Effect.gen(function* () {
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
     return sent.queued
+  })
+
+  const command = Effect.fn("Sends.command")(function* (
+    id: Session.Id,
+    { name, text, files, delivery }: Command.Input,
+  ) {
+    const known = harnessStates.of(id).commands.find((each) => each.name === name)
+
+    if (known === undefined) return yield* new Command.CommandNotFound({ sessionId: id, command: name })
+
+    if (known.terminal) return yield* new Command.CommandNeedsTerminal({ sessionId: id, command: name })
+    yield* send(id, `/${name} ${text}`.trim(), undefined, undefined, delivery, undefined, files).pipe(
+      Effect.catchTag("RequestConflict", Effect.die),
+    )
   })
 
   const admit = Effect.fn("Sends.admit")(function* (
@@ -156,10 +174,7 @@ export const make = Effect.gen(function* () {
 
   type Waiting = Effect.Success<ReturnType<typeof inboxStore.undeliveredTo>>[number]
 
-  const itemOf = (
-    { id, delivery, sender, enqueuedAt }: Omit<Waiting, "failed" | "recallable">,
-    failed?: string | null,
-  ) => ({
+  const itemOf = ({ id, delivery, sender, enqueuedAt }: Omit<Waiting, "failed">, failed?: string | null) => ({
     id,
     type: "user" as const,
     delivery,
@@ -185,13 +200,18 @@ export const make = Effect.gen(function* () {
     )
   })
 
+  const update = Effect.fn("Sends.update")(function* (id: Session.Id, inboxId: number, delivery: Delivery) {
+    if (!(yield* inboxStore.changeDelivery(id, inboxId, delivery)))
+      return yield* new InboxItem.InboxItemNotWaiting({ sessionId: id, inboxId })
+  })
+
   const cancel = Effect.fn("Sends.cancel")(function* (id: Session.Id, inboxId: number) {
     const session = yield* requireSession(sessionStore, id)
     const notWaiting = new InboxItem.InboxItemNotWaiting({ sessionId: id, inboxId })
 
     return yield* locks.withLock(id)(
       Effect.gen(function* () {
-        const row = (yield* inboxStore.recallable(id)).find((r) => r.id === inboxId)
+        const row = yield* inboxStore.undelivered(id, inboxId)
 
         if (row === undefined) return yield* notWaiting
         const { text, files } = yield* saidIn(attachments, session, row)
@@ -208,12 +228,19 @@ export const make = Effect.gen(function* () {
         if (dropped.length === 0) return yield* notWaiting
         yield* attachments.remove(session, inboxId)
 
+        if (row.sender.type === "session" && row.status === "pending")
+          yield* inboxStore.tellSenders(
+            id,
+            [row],
+            `A message to ${sessionLabel(session)} was not delivered: the user took it back`,
+          )
+
         return { ...itemOf(row), payload: { text, files: copies } } satisfies InboxItem.Cancelled
       }),
     )
   })
 
-  return { send, admit, relay, waiting, cancel }
+  return { send, command, admit, relay, waiting, update, cancel }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -233,5 +260,6 @@ export const node = LayerNode.make({
     Secret.node,
     Attachments.node,
     SessionLocks.node,
+    HarnessStates.node,
   ],
 })

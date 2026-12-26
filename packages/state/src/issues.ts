@@ -1,6 +1,6 @@
 import { githubPull } from "./github-pull.ts"
 import { artifactRelPath } from "./panel-data.ts"
-import type { IssuesView } from "./panel-state.ts"
+import type { IssuesView, PanelState } from "./panel-state.ts"
 import { isClosedIssue, ISSUE_ORDER, type VibestIssue, type VibestIssueStatus } from "./project-focus.ts"
 import {
   loudest,
@@ -135,11 +135,24 @@ export interface IssueFilter {
   readonly flipped: ReadonlySet<string>
 }
 
-const issueFold = (status: VibestIssueStatus, empty: boolean, filter: IssueFilter) => {
+const issueFold = (
+  status: VibestIssueStatus,
+  empty: boolean,
+  filter: Pick<IssueFilter, "view" | "flipped" | "query">,
+) => {
   const key = filter.view === "board" ? "column-" + status : status
   const folded = empty || (!filter.query.trim() && isClosedIssue(status))
 
   return { key, folded: folded !== filter.flipped.has(key) }
+}
+
+export const revealIssue = (panel: PanelState, status: VibestIssueStatus): string[] => {
+  const flipped = new Set(panel.flipped)
+  const { key, folded } = issueFold(status, false, { view: panel.issuesView, query: "", flipped })
+
+  if (folded && !flipped.delete(key)) flipped.add(key)
+
+  return [...flipped]
 }
 
 export class IssueDetails implements IssueLinks {

@@ -1,10 +1,11 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
-import { HARNESS_HEADER } from "@vibest/schema/headers"
+import { changedFacts, type Facts } from "@vibest/schema/harness-state"
 import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
-import type { EngineInterface, On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
+import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
+import { type Host, nativeHost } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
@@ -20,27 +21,11 @@ export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
 
-const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
-
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
-
-type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
-
-const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
-  source !== "builtin" || name === "compact"
-
-interface Outcome {
-  readonly status: "done" | "failed"
-  readonly text: string | null
-}
-
-interface Ended extends Outcome {
-  readonly controlId: Json | undefined
-}
 
 interface Change {
   readonly kind: string
@@ -53,60 +38,7 @@ interface Change {
 
 const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
 
-function nativeHost($: EngineInterface) {
-  return {
-    env: (name: Env) => {
-      switch (name) {
-        case "VIBEST_SESSION_ID":
-          return $.env.get("VIBEST_SESSION_ID")
-        case "VIBEST_HOME":
-          return $.env.get("VIBEST_HOME")
-        case "VIBEST_PROCESS_ID":
-          return $.env.get("VIBEST_PROCESS_ID")
-        case "HOME":
-          return $.env.get("HOME")
-      }
-    },
-    conversation: () => $.session.id(),
-    cwd: () => $.session.cwd(),
-    plugin: () => $.plugin.name,
-    fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
-      $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
-    submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
-    promptBox: async () => (await $.prompt.read()).text,
-    rateLimits: async () => (await $.session.usage()).rateLimits,
-    abort: (turnId: string) => $.turn.abort({ turnId }),
-    run: async (command: string, args: string) => plain((await $.command.run({ command, args })).text),
-    chat: async () => {
-      const [model, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
-
-      return {
-        model: { provider: null, model },
-        context: { tokens: context.tokens ?? null, window: context.window },
-        commands: commands.filter(inChat).map(({ name, description }) => ({ name, description })),
-        terminalCommands: commands.flatMap((each) => (inChat(each) ? [] : [each.name])),
-      }
-    },
-    redraw: () => $.ui.invalidate("ui.render"),
-    after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
-    status: (text: string | undefined) => $.ui.status(text),
-    askClients: async (request: string) => {
-      let answer = ""
-
-      for await (const { stream, text } of $.process.spawn({ argv: ["sh", "-c", ASK_CLIENTS], input: request }))
-        if (stream === "stdout") answer += text
-
-      return answer
-    },
-    claudeCodePid: async () => {
-      const pid = Number((await $.process.run(["sh", "-c", 'echo "$PPID"'])).stdout.trim())
-
-      return Number.isInteger(pid) && pid > 1 ? pid : undefined
-    },
-  }
-}
-
-type Host = ReturnType<typeof nativeHost>
+const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 const TOOL_CALL_RESERVED_KEYS = new Set(["tool", "tool_use_id", "consent", "agentId"])
 
@@ -135,8 +67,6 @@ const parse = (text: string): Json | undefined => {
     return undefined
   }
 }
-
-const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
 
 const isFields = (value: Json | undefined): value is { readonly [key: string]: Json } =>
   value instanceof Object && !Array.isArray(value)
@@ -195,11 +125,12 @@ export function register(on: On) {
   const subagentCalls = new Map<string, SubagentCall>()
   let live: ReturnType<typeof liveText> | undefined
   let effort: string | null = null
-  const orders: Array<Json> = []
-  let ordering = false
+  let wanted: Json | undefined
+  let switching = false
   let changing: Change | undefined
   let commandBegan = () => {}
-  let chats: Promise<void> = Promise.resolve()
+  let told: Facts = {}
+  let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
@@ -323,74 +254,91 @@ export function register(on: On) {
     await attempt(0)
   }
 
-  const reportFacts = async (host: Host, outcome: Ended | undefined) => {
+  const tellState = async (host: Host, switched?: { readonly switchId: Json; readonly failure: string | null }) => {
     if (!(await identity(host).catch(() => undefined))) return
-    const chat = await host.chat().catch(() => undefined)
-    const route = hookRoute("claude", "chat")
+    const now = await host.facts(effort).catch((): Facts => ({}))
+    const changed = changedFacts(told, now)
+    told = { ...told, ...now }
 
-    if (chat !== undefined) await report(host, route, { ...chat, effort, efforts: null })
-
-    if (outcome !== undefined) await report(host, route, { outcome })
+    if (switched !== undefined || Object.keys(changed).length > 0)
+      await report(host, hookRoute("claude", "state"), { ...changed, ...(switched !== undefined && { switched }) })
   }
 
-  const reportChat = (host: Host, outcome?: Ended) => {
-    const sent = chats.then(() => reportFacts(host, outcome))
-    chats = sent.catch(() => undefined)
+  const reportState = (host: Host, switched?: Parameters<typeof tellState>[1]) => {
+    const sent = states.then(() => tellState(host, switched))
+    states = sent.catch(() => undefined)
 
     return sent
   }
 
-  const ran = async (host: Host, control: Json | undefined): Promise<Outcome> => {
-    const kind = String(member(control, "type"))
-
-    if (kind === "command") {
-      const run = host.run(String(member(control, "name")), String(member(control, "args")))
-      const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
-
-      return { status: "done", text: (await Promise.race([began, run])) ?? null }
-    }
-
+  const change = async (host: Host, kind: "model" | "effort", to: string) => {
     const before = effort
     let heard = () => {}
 
     const row = new Promise<void>((resolve) => (heard = resolve))
 
-    const change: Change = {
-      kind,
-      to: String(member(control, kind)),
-      heard,
-      running: true,
-      made: false,
-      text: undefined,
-    }
+    const mine: Change = { kind, to, heard, running: true, made: false, text: undefined }
+    changing = mine
 
-    changing = change
-
-    const answer = await host.run(kind, change.to).finally(() => (change.running = false))
+    const answer = await host.run(kind, to).finally(() => (mine.running = false))
 
     if (answer === undefined) await timeout(row, PRINTED_MS, host.after).catch(() => undefined)
-    const text = answer ?? change.text
+    const text = answer ?? mine.text
 
     if (kind === "effort") effort = effortAfter(text, before)
-    const done = change.made || (kind === "effort" ? EFFORT_SET : MODEL_SET).test(text ?? "")
 
-    return done ? { status: "done", text: null } : { status: "failed", text: text ?? "Claude did not change it" }
+    if (!mine.made && !(kind === "effort" ? EFFORT_SET : MODEL_SET).test(text ?? ""))
+      throw new Error(text ?? "Claude did not change it")
   }
 
-  const obey = async (host: Host) => {
-    if (ordering || orders.length === 0) return
-    ordering = true
-    const order = orders.shift()
+  const switchModel = async (host: Host) => {
+    if (switching || wanted === undefined) return
+    switching = true
+    const order = wanted
+    wanted = undefined
+    const model = member(member(order, "model"), "id")
+    const variant = member(order, "variant")
 
-    const outcome = await ran(host, member(order, "control")).catch((cause: unknown): Outcome => ({
-      status: "failed",
-      text: cause instanceof Error ? cause.message : String(cause),
-    }))
+    const failure = await (async () => {
+      if (Predicate.isString(model)) await change(host, "model", model)
 
-    ordering = false
+      if (Predicate.isString(variant)) await change(host, "effort", variant)
 
-    if (orders.length > 0) host.redraw()
-    await reportChat(host, { controlId: member(order, "controlId"), ...outcome })
+      return null
+    })().catch(reasonOf)
+
+    switching = false
+    await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
+  }
+
+  const runCommand = async (host: Host, taken: Taken, { name, text }: NonNullable<Taken["command"]>) => {
+    draining = true
+    await reportTaken(host, taken)
+    const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
+
+    const ran = host.run(name, text).then(
+      (reply = "") => ({ reply }),
+      (cause: unknown) => ({ reply: "", failure: reasonOf(cause) }),
+    )
+
+    const ended = await Promise.race([began, ran])
+    draining = false
+
+    if (ended !== undefined)
+      await inOrder(() => {
+        const executionId = bound
+        bound = undefined
+        begun = undefined
+
+        return report(host, hookRoute("claude", "execution-end"), {
+          type: "execution.end",
+          own: true,
+          ...ended,
+          ...(executionId !== undefined && { executionId }),
+        })
+      })
+
+    if (queue.length > 0) host.redraw()
   }
 
   const inOrder = (send: () => Promise<void>) => {
@@ -415,7 +363,11 @@ export function register(on: On) {
 
     if (failures >= POLL_FAILURES_SHOWN) host.status(undefined)
 
-    if (failures > 0) void reportChat(host)
+    if (failures > 0) {
+      told = {}
+      void reportState(host)
+    }
+
     failures = 0
   }
 
@@ -434,10 +386,10 @@ export function register(on: On) {
       return true
     }
 
-    const controls = member(waited.body, "controls")
+    const switchTo = member(waited.body, "switchModel")
 
-    if (isList(controls)) {
-      orders.push(...controls)
+    if (switchTo !== undefined) {
+      wanted = switchTo
       host.redraw()
 
       return true
@@ -601,7 +553,7 @@ export function register(on: On) {
         return await stream.result
       })
       on("session.measure", ($, e, next) => {
-        if (e.changed.includes("context")) void reportChat(nativeHost($))
+        if (e.changed.includes("context")) void reportState(nativeHost($))
 
         return next(e)
       })
@@ -609,7 +561,7 @@ export function register(on: On) {
         printed = undefined
         const result = await next(e)
         effort = effortAfter(plain(result.text) ?? printed, effort)
-        void reportChat(nativeHost($))
+        void reportState(nativeHost($))
 
         return result
       })
@@ -617,7 +569,7 @@ export function register(on: On) {
         effort = null
 
         if (changing?.kind === "model" && e.requested_model === changing.to) changing.made = true
-        void reportChat(nativeHost($))
+        void reportState(nativeHost($))
 
         return next(e)
       })
@@ -643,7 +595,7 @@ export function register(on: On) {
 
           if (EFFORT_SET.test(text)) {
             effort = effortAfter(text, effort)
-            void reportChat(nativeHost($))
+            void reportState(nativeHost($))
           }
         }
 
@@ -689,7 +641,7 @@ export function register(on: On) {
 
     if (await identity(host).catch(() => undefined)) {
       void ask(host)
-      void reportChat(host)
+      void reportState(host)
     }
 
     return next(e)
@@ -724,11 +676,14 @@ export function register(on: On) {
   })
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
-    void obey(nativeHost($))
+    void switchModel(nativeHost($))
     const batch = queue[0]
     const steer = batch !== undefined && steers.has(batch)
 
-    if (batch !== undefined && !draining && (steer || idle())) {
+    if (batch?.command !== undefined && !draining && idle()) {
+      queue.shift()
+      void runCommand(nativeHost($), batch, batch.command)
+    } else if (batch !== undefined && !draining && (steer || idle())) {
       const host = nativeHost($)
       draining = true
       queue.shift()
@@ -805,7 +760,7 @@ export function register(on: On) {
 
         if (queue.length > 0) host.redraw()
         void ask(host)
-        void reportChat(host)
+        void reportState(host)
       }
     }
 
@@ -820,10 +775,7 @@ export function register(on: On) {
       const taken = own ? submitted : undefined
 
       if (own && taken === undefined) {
-        if (event.command !== undefined) {
-          commandBegan()
-          void reportTyped(host, event.text, "bridge")
-        }
+        if (event.command !== undefined) commandBegan()
 
         return next(event)
       }
