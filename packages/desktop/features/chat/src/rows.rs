@@ -27,8 +27,8 @@ pub enum Line {
     Item(Item, bool),
     /// What the agent is writing.
     Writes(String),
-    /// What the agent is thinking.
-    Thinks(String),
+    /// That the agent is thinking.
+    Thinks,
     /// Steps that only look at something, in one line.
     Group { title: String, is_running: bool },
     /// How the turn went, above its answer.
@@ -355,6 +355,22 @@ mod tests {
         let rows = turn_rows(&turn, |key| key == "s1/group");
         assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
         assert!(rows[3].is_inside && !rows[4].is_inside);
+    }
+
+    #[test]
+    fn only_a_question_a_plan_and_a_list_of_to_dos_open() {
+        let opens = |kind: &str, title: &str| {
+            let turn = turn(&[tool("s1", kind, title, "output-available")], None);
+            turn.items
+                .iter()
+                .any(|item| matches!(item, Item::Step(step) if step.opens()))
+        };
+        for title in ["Question", "Plan", "To-dos · Run the tests · 2 of 5"] {
+            assert!(opens("other", title), "{title}");
+        }
+        for (kind, title) in [("command", "Plan"), ("edit", "a.rs"), ("other", "github: create issue")] {
+            assert!(!opens(kind, title), "{title}");
+        }
     }
 
     #[test]

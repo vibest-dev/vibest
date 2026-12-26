@@ -1,0 +1,27 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    },
+    {
+      "t": 0.8,
+      "type": "tap",
+      "key": "chat-turn-4/worked"
+    },
+    {
+      "t": 1.5,
+      "type": "tap",
+      "key": "chat-toolu_01"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-toolu_01\" and .expanded == null)",
+    "any(.elements[]; .text == \"Run the retry test\")",
+    "[.elements[] | select(.text == \"exit 1\" or .text == \"· 5s\" or .text == \"+1\" or .text == \"· 1s\")] | length == 4",
+    "all(.elements[]; (.text // \"\") | contains(\"Unable\") or contains(\"Couldn't\") | not)"
+  ]
+}

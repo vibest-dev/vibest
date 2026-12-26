@@ -10,7 +10,6 @@ use std::sync::Arc;
 use rune::{
     Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text,
 };
-use rune_kit::diff::DiffState;
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionTranscriptPart;
 use vibest_client::store::STORE;
@@ -62,8 +61,6 @@ pub struct Chats {
     seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
-    /// In place of a diff that is gone.
-    pub none: DiffState,
 }
 
 #[derive(Default)]
@@ -284,7 +281,7 @@ impl Page {
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
                 (Line::Writes(words), Line::Item(Item::Text { text, .. }, _)) => text.starts_with(words.trim()),
-                (Line::Thinks(_), Line::Item(Item::Reasoning { .. }, _)) => true,
+                (Line::Thinks, Line::Item(Item::Reasoning { .. }, _)) => true,
                 _ => false,
             });
             if let Some(at) = became {
@@ -310,7 +307,6 @@ impl Page {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
             Line::Item(Item::Step(step), _) => Some(step.part.clone()),
-            Line::Item(Item::Reasoning { part, .. }, _) => part.clone(),
             _ => None,
         });
         let parts: HashSet<String> = parts.chain(self.questions.iter().cloned()).collect();
@@ -329,7 +325,7 @@ impl Page {
         let files = rows.flat_map(|row| match &row.line {
             Line::Item(Item::Message(message), _) => message.files.as_slice(),
             Line::Item(Item::Files { files, .. }, _) => files,
-            Line::Item(Item::Step(step), _) if self.open.contains(&row.key) => &step.files,
+            Line::Item(Item::Step(step), _) => &step.files,
             _ => &[],
         });
         let files = files.filter(|file| file.is_picture).map(|file| file.part.as_str());
@@ -369,7 +365,7 @@ fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -
     let lines = live.into_iter().filter_map(|writing| {
         let key = format!("live-{}", writing.id);
         let line = match writing.is_thought {
-            true => Line::Thinks(writing.text.clone()),
+            true => Line::Thinks,
             false => Line::Writes(writing.text.clone()),
         };
         let is_empty = !writing.is_thought && writing.text.trim().is_empty();

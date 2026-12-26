@@ -86,10 +86,11 @@ The line then says when the agent goes on, and "Don't go on" removes the automat
 "Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
 every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
-click opens the steps, and a step opens to its output or its changed lines. Where the agent asked you something, the line
-says what you chose instead, "2m · On the invoice", for the programs that write it down. An answer and its code can be
-copied. The last pictures of a turn stay with the answer, those the agent only looked at are in their steps, and a click
-shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
+click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
+one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
+invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
+with the answer, those the agent only looked at stand under their steps, and a click shows a picture over the window. Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to
 show says why: Vibest cannot read the record, the machine is away, or its Vibest is too old for the chat. The terminal
 goes on working.
 

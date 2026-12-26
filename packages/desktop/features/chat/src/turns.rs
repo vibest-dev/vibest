@@ -13,6 +13,11 @@ use vibest_api::types::{
 use vibest_state::chat::SENT;
 use vibest_state::model::millis;
 
+/// What vibestd calls the steps that are for the person, in every harness.
+const QUESTION: &str = "Question";
+const PLAN: &str = "Plan";
+pub const TODOS: &str = "To-dos";
+
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Turn {
@@ -54,10 +59,9 @@ pub enum Item {
         id: String,
         text: String,
     },
-    /// That it thought; `part` leads to what, unless the harness does not say it.
+    /// That it thought.
     Reasoning {
         id: String,
-        part: Option<String>,
     },
     Step(Step),
     /// Pictures and other files that a step brought.
@@ -110,7 +114,7 @@ pub enum Sender {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub id: String,
-    /// Leads to its whole input and output.
+    /// Leads to what it says, where it opens.
     pub part: String,
     pub state: StepState,
     pub kind: SessionStepKind,
@@ -335,9 +339,18 @@ impl Step {
         matches!(self.kind, Read | Search | Web)
     }
 
-    /// Whether it asked the person something and goes on since. vibestd gives the questions of every harness this name.
+    /// Whether it opens to what it says: only what is for the person does.
+    pub fn opens(&self) -> bool {
+        self.kind == SessionStepKind::Other && matches!(self.name(), QUESTION | PLAN | TODOS)
+    }
+
+    /// Whether it asked the person something and goes on since.
     pub fn has_asked(&self) -> bool {
-        self.state == StepState::Done && self.title.split(" · ").next() == Some("Question")
+        self.state == StepState::Done && self.name() == QUESTION
+    }
+
+    fn name(&self) -> &str {
+        self.title.split(" · ").next().unwrap_or_default()
     }
 }
 
@@ -413,12 +426,7 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
             id,
             text: text.text.clone(),
         },
-        Part::Reasoning(reasoning) => Item::Reasoning {
-            id,
-            part: Some(&reasoning.provider_metadata.vibest)
-                .filter(|vibest| vibest.size > 0)
-                .map(|vibest| vibest.ref_.clone()),
-        },
+        Part::Reasoning(_) => Item::Reasoning { id },
         Part::DataVibestNotice(notice) => Item::Note {
             id,
             text: notice.data.text.clone(),
