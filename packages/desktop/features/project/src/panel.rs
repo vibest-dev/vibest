@@ -120,6 +120,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let bar_key = named("panel-bar", id);
     let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
     let combined = movable && bar_width < 320.;
+    let bar = if combined { bar.gap(2.) } else { bar };
     let grip = if combined { 12. } else { TAB_HEIGHT };
     let room = if movable { room - grip } else { room };
     let usual = panel_tab_size(room / count.clamp(1, 3) as f32).width.max(SHORT);
