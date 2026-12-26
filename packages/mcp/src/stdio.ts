@@ -1,11 +1,8 @@
-import path from "node:path"
-
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Text } from "@vibest/schema/text"
 import {
   Cause,
-  Config,
   Duration,
   Effect,
   Fiber,
@@ -20,9 +17,12 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
+import { home, resolveCwd } from "./cwd.ts"
 import { NpxResolver } from "./npx-resolver.ts"
 
 export * as McpStdio from "./stdio.ts"
+
+export { home, resolveCwd }
 
 const CLOSE_GRACE = Duration.seconds(2)
 const FORCE_KILL_AFTER = Duration.seconds(2)
@@ -47,16 +47,6 @@ interface StdioState {
   pendingBytes: number
   stderr: string
   stderrDropped: number
-}
-
-export const home = Config.String("HOME").pipe(Effect.orDie)
-
-export const resolveCwd = (home: string, directory: string, cwd: string | undefined): string => {
-  if (!cwd) return directory
-
-  if (cwd === "~" || cwd.startsWith("~/")) return path.join(home, cwd.slice(2))
-
-  return path.resolve(directory, cwd)
 }
 
 export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
