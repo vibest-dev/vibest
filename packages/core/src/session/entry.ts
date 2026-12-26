@@ -37,6 +37,7 @@ import { type Attachment, Attachments, withFiles } from "./attachments.ts"
 import { HANDOFF_ARGUMENT_LIMIT } from "./handoff-input.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
+import { defaultSessionName } from "./name.ts"
 import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
 import { ROOT_FIRST_INPUT } from "./system-prompt.ts"
@@ -89,6 +90,9 @@ const firstTexts = (
     ? { firstInput: decided === "" ? bootstrap : decided }
     : { firstInput: bootstrap, message }
 }
+
+const titleOf = (given: string | undefined, task = "", directory: string) =>
+  given || (task.trim() === "" ? entryLabel(directory) : defaultSessionName(task))
 
 const firstStart = new SessionLaunchFailed({
   message:
@@ -465,7 +469,7 @@ const make = Effect.gen(function* () {
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
-              const title = existing?.title || input.title || entryLabel(root)
+              const title = titleOf(existing?.title || input.title, input.prompt, root)
               const said = withFiles(attachments, { projectId: id, id: sessionId }, files)
 
               const message = input.prompt === undefined && files.length === 0 ? undefined : said(input.prompt ?? "")
@@ -611,7 +615,7 @@ const make = Effect.gen(function* () {
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
         const handoff = yield* handoffTo(existing, definition, decision.provider)
-        const title = existing?.title || entryLabel(directory)
+        const title = titleOf(existing?.title, input.prompt, directory)
 
         let claimed:
           | (Effect.Success<ReturnType<typeof sessionStore.startRoot>> & { readonly runtime: string })
@@ -639,6 +643,7 @@ const make = Effect.gen(function* () {
                     pid: input.pid,
                     projectDirectory: directory,
                     agent,
+                    title,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing !== undefined && { targetSessionId: existing.id }),
                     handoff,
