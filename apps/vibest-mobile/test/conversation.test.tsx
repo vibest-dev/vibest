@@ -110,7 +110,7 @@ describe("the conversation of an agent", () => {
   it("leads from what a turn changed to all changes of the folder", async () => {
     const app = open(DEMO.chats.retry)
 
-    await userEvent.setup().click(await button(/ · 2 files \+6 −4 · /))
+    await userEvent.setup().click(await button(/^2 files \+6 −4 · /))
     expect(app.pushed).toEqual([`/changes/${DEMO_MACHINE}/${DEMO.chats.retry}`])
   })
 
