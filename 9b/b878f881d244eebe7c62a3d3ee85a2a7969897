@@ -1,0 +1,150 @@
+.gitignore
+  s_27c3506cdfedbf::t_05709cbaf9855d 8
+go/cli/project_test.go
+  s_27c3506cdfedbf::t_05709cbaf9855d 112-113
+packages/cli/test/integration/core/archive.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 8,192-213
+  s_27c3506cdfedbf::t_83915b5ed2dc19 214-216
+packages/core/src/session/store.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 28,172,273-274,280,283-285,997
+.agents/rules/packaging-and-platforms.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 9
+packages/plugin/src/public/plugin.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1,77-81,125-127
+e2e/src/scenarios/links.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 98-103
+packages/core/src/plugin/host.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 22,145,190,255
+docs/design/cli.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 93
+packages/cli/test/integration/server/machines-links.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 20,103-111,143-153,182-184
+packages/plugin-idle-stop/test/idle-stop.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 67
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 519-520
+docs/features/inbox.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 192
+packages/schema/src/generate-public.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1-72
+docs/design/architecture.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 19,65-66,189-190
+packages/cli/fakes/plugin-host.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 3,11-14,17
+packages/plugin/src/testing.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 60
+packages/schema/src/index.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 3-4
+packages/schema/src/provider-error.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1-69
+docs/features/providers.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 56-57
+packages/core/fakes/fake-git.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 26,108-122,199-200,202,204-205,207
+packages/server/src/handlers/generate.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 10
+packages/cli/fakes/session.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 27,83,183,612,628
+packages/cli/test/project-create.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 309-312,315,320,323
+packages/core/test/git.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 21,207-269
+  s_27c3506cdfedbf::t_a9e8a69cb02218 270-272
+packages/plugin/src/public/index.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1
+packages/core/test/session-needs.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 8,33
+packages/plugin/src/public/adapter.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1-2,40,42-53,142-143,217-226,238,313-318
+  s_27c3506cdfedbf::t_d0c4eb30a3f6b3 319
+packages/desktop/crates/state/src/session_archive.rs
+  s_27c3506cdfedbf::t_05709cbaf9855d 51,208
+packages/core/test/attention.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 8,36
+packages/protocol/openapi.json
+  s_27c3506cdfedbf::t_05709cbaf9855d 5923-5924
+packages/protocol/src/groups/session.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 382,384
+docs/features/plugins.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 182-189
+tools/bench/src/ls.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 8,167
+packages/core/src/session/system-prompt.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 7-8,294
+packages/plugin/src/builtin/plugin.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1,3,66-69,83
+packages/core/src/worktree/git.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 4-16,25,67-71,89-93,97,143-146,149-186,374-405,444
+go/cli/endpoints.gen.go
+  s_27c3506cdfedbf::t_05709cbaf9855d 11
+docs/features/project.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 180
+packages/core/fakes/db.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 16,32
+packages/core/src/dispatch/route.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 80-83
+packages/plugin/test/public.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 1,3,27,434-500
+  s_27c3506cdfedbf::t_c11650d5ce51d9 501-502
+packages/schema/src/provider.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 43-50
+packages/cli/test/integration/server/project-archive.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 68,98,119
+docs/design/schema.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 85
+docs/features/sessions.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 137,139-149,318-327
+packages/cli/test/integration/core/unit-db-files.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 13,66
+docs/features/desktop.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 51
+packages/core/test/generate.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 10,104,113,171-200
+  s_27c3506cdfedbf::t_cc9045b2e80c01 201
+packages/core/src/session/release.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 12,248,258-260,262-267,288
+packages/core/src/provider/generate.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 291-293
+packages/core/src/session/replies.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 77-79
+packages/core/src/session/sql-edges.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 10-13,119-124,127-175,180-181,195,202-205,209-214,253-254
+packages/plugin/README.md
+  s_27c3506cdfedbf::t_05709cbaf9855d 101-103,165,357-399,421
+packages/plugin-report-reminder/test/reminder.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 60
+packages/core/test/issue.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 6,31
+packages/desktop/features/panes/scripts/archive-asks.json
+  s_27c3506cdfedbf::t_05709cbaf9855d 32
+packages/core/test/session-sends-db.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 4,9,44-134,220,233-238
+  s_27c3506cdfedbf::t_6d7042281ff5c0 239
+e2e/test/capabilities.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 108
+packages/cli/test/integration/server/subscriptions.test.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 91
+go/cli/project.go
+  s_27c3506cdfedbf::t_05709cbaf9855d 61
+e2e/src/scenarios/sessions.ts
+  s_27c3506cdfedbf::t_05709cbaf9855d 332,358-372,374-387,391-398,401-402,416-420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9bb878f881d244eebe7c62a3d3ee85a2a7969897",
+  "prompts": {},
+  "sessions": {
+    "s_27c3506cdfedbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe9fbb-ee8d-4a19-8eed-05a501bc79a3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_05709cbaf9855d": 13
+  }
+}
