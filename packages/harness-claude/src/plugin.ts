@@ -314,6 +314,11 @@ export function register(on: On) {
     await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
   }
 
+  let traced = 0
+  const trace = ($: any, text: string) => {
+    const n = ++traced
+    void $.process.run(["sh", "-c", 'echo "$0" >> /tmp/out/claude/order.log', n + " " + text])
+  }
   const runCommand = async (host: Host, taken: Taken, { name, text }: NonNullable<Taken["command"]>) => {
     draining = true
     await reportTaken(host, taken)
@@ -585,6 +590,7 @@ export function register(on: On) {
           : answer
       })
       on("session.append", { door: ["command", "notice"] }, ($, e, next) => {
+        trace($, "append " + e.door + " " + e.message.type + " " + JSON.stringify(e.message.content).slice(0, 200))
         const row = e.message.content.map((block) => (block.type === "text" ? block.text : "")).join("")
         const text = plain(PRINTED.exec(row)?.[1])
 
@@ -662,7 +668,12 @@ export function register(on: On) {
     say(true)
 
     try {
-      return await next(e)
+      const got = await next(e)
+      trace($, "compact answered skip=" + JSON.stringify(got.skip) + " messages=" + got.messages?.length)
+      return got
+    } catch (cause) {
+      trace($, "compact rejected " + messageOf(cause))
+      throw cause
     } finally {
       say(false)
     }
@@ -703,7 +714,8 @@ export function register(on: On) {
 
     if (batch?.command !== undefined && !draining && idle()) {
       queue.shift()
-      void runCommand(nativeHost($), batch, batch.command)
+      const h0 = nativeHost($)
+      void runCommand({ ...h0, run: (a: string, b: string) => h0.run(a, b).then((t) => (trace($, "run answered " + t), t), (c) => { trace($, "run rejected " + messageOf(c)); throw c }) }, batch, batch.command)
     } else if (batch !== undefined && !draining && (steer || idle())) {
       const host = nativeHost($)
       draining = true

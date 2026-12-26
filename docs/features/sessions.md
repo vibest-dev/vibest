@@ -570,7 +570,8 @@ plan closes only with an answer: without a `message` it stays open and the call 
 | Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
 | agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
 
-OpenCode, Grok and agy run without permission prompts, and Pi has none.
+OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, when an
+`ask` rule in the person's Claude Code settings fits the call.
 
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the
