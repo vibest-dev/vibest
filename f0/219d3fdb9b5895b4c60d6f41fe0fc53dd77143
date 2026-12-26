@@ -1,0 +1,449 @@
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 225,227-230,264,267,292,466
+packages/desktop/crates/state/tests/logic/project_tabs.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 131-145
+  s_27c3506cdfedbf::t_e6db0f437e4d48 130
+packages/cli/test/integration/sessions/launcher.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 7-8,12-14,17,22-24,364-552
+  s_27c3506cdfedbf::t_cc3029615ea0a9 553
+go/cli/endpoints.gen.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,69-70,74-76,153,167
+packages/desktop/features/project/scripts/overview-goes-on-taken-back.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-152
+skills/automation/SKILL.md
+  s_27c3506cdfedbf::t_96dcf1400e4694 30
+docs/features/recovery.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 51-52
+packages/plugin-harnesses/test/adapters.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,6,15,17,189-217,220
+  s_27c3506cdfedbf::t_6a7022587a9707 218-219,221-222
+go/cli/choose_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 34,140-146,151-152,172,190-211,217,221
+packages/desktop/crates/state/src/session_archive.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-341
+packages/desktop/crates/client/tests/archive.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-246
+packages/core/test/harness-version.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,61,81-84,103-105,143-159
+  s_27c3506cdfedbf::t_2632fe421d460b 160
+packages/desktop/features/project/src/lib.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 82
+packages/server/src/environment/line.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 293
+packages/desktop/crates/client/src/model.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 6,21,24,27-28,30-33,35-36
+packages/desktop/crates/client/src/store/go_on.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-68
+packages/core/src/agent/launch.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 139
+packages/core/src/issue/sql.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 89,94-97
+packages/core/src/plugin/host.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 96-97,117-123
+packages/plugin/src/testing.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 67-68
+docs/features/entry.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 40-42,63-71
+packages/desktop/crates/client/src/store/agents.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 8-9,13,75-139
+  s_27c3506cdfedbf::t_85e769024c8aa6 140
+docs/features/sessions.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 69-75,86-88,100,145-147,178-179,186-188,347,354-356,403-406,439-442
+  s_27c3506cdfedbf::t_fb43310c5aa958 443
+packages/protocol/script/gen-go.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 631-637,650,659,704-708,715,732
+docs/features/server.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 16-19,131-132
+go/api/types.gen.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 6013,9948-9960,9976
+go/cli/runtimes.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,6,11,188-192,206-207,209,237,239,241-243,245,249,253,258-259,264-266,268
+packages/desktop/crates/state/src/focus.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 72-73,328-376
+  s_27c3506cdfedbf::t_3473603c6732c6 377
+packages/desktop/features/project/scripts/overview-waiting.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 11-12
+packages/core/src/session/archive.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 36,67-71,89-99,180,183
+packages/plugin-builtins/src/agent.ts
+  s_27c3506cdfedbf::t_5a7778053a4c08 27
+packages/core/test/harness-catalog.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 7-15,86,88,90-92,137,148,151-164,169-171,173-180,186-215
+  s_27c3506cdfedbf::t_d6115dd68b1944 216
+packages/cli/test/stop-entry.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 17,196,199-207
+docs/features/plugins.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 134-152
+packages/cli/fakes/plugin-host.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 21
+packages/cli/test/integration/sessions/agy-person-turn.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 2,12,15,19-26,28-57
+packages/desktop/features/panes/src/tabs.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 80-81
+packages/core/src/session/typed.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,9,39-41,49,72-99,104,107,116,120,162,286,298-306
+go/cli/default_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 57,60,63-71,76
+packages/core/test/git.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 10,206-223
+  s_27c3506cdfedbf::t_1ff6dd6787e718 224-225
+packages/desktop/crates/client/src/store/mod.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,14,200-201,209-210,272,277,425,440,459,533,541-542,622
+packages/desktop/features/hub/scripts/attention-form-filled.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 218,222-226,231,236,241,246,251,256,261,266,271,276,281,286
+packages/plugin/src/builtin/harness.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 18,23,83-84,106
+packages/cli/test/integration/core/archive.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 25,238-258,264,270
+e2e/src/scenarios/agy.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 237,252
+.agents/rules/turbo.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 13
+packages/core/src/project/create.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 3,154,188-193,223-226,265,275-283
+packages/desktop/crates/api/src/client/session.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 25-30
+packages/desktop/crates/state/tests/split_layout.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 164
+packages/desktop/crates/ui/src/tab_row.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 6,32-36,78-79,86,88,93-107,109,112-113,115-116,119-126,128
+packages/protocol/src/cli.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 23
+packages/server/src/handlers/session.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 202,210-212
+go/cli/output.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 48-49
+packages/desktop/crates/state/src/handoff.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,4-9,22-23,64-68,79-82,94-155
+  s_27c3506cdfedbf::t_327a013db0d090 156
+go/api/server.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 20
+go/cli/default.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 25,31,142,152-154,246
+go/cli/endpoint_types.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 40
+packages/core/src/session/launcher.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,45,47-48,51,207-241,278-292,323,333-335,599
+packages/desktop/features/pulls/src/next.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 8,12,18,29,34-56,76-78,83-92
+packages/protocol/openapi.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 2459-2469,2696-2698,2706-2708,5923-5924,5928,35535-35549,45250
+  s_27c3506cdfedbf::t_f8a31e0027fe89 2458
+packages/desktop/features/hub/scripts/attention-form-sent.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 4-31,246,250-254,259,264,271,276,286,291,296,301,311,316,326-330,336-337
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-129
+packages/desktop/crates/state/tests/logic/status.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 2,4-5,114-172
+packages/desktop/features/hub/src/attention/tests.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 79-83,148-152
+e2e/src/scenarios/plugin-sessions.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 272,287-288,290-293,304-307,310-312,314-315,319-323,325-326
+packages/harness-agy/README.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 16-20,32-33
+packages/core/test/handoff-input.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 3
+packages/plugin-harnesses/src/agy-transcript.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 5,24-25,105
+packages/plugin-harnesses/src/transcript.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 46-56
+packages/desktop/features/panes/src/peek.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 77,81-82,188-191,210
+packages/desktop/crates/state/tests/waiting.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-129
+packages/desktop/features/panes/src/tab_menu.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 6-7,10-11,14,16,18-21,24-25,32-50,224,234,237,242,245-247,314-319,321-429,431
+go/cli/testdata/argv_parity.jsonl
+  s_27c3506cdfedbf::t_caebc9c50356cf 659,690,796,798,800,802
+  s_27c3506cdfedbf::t_da0b169e552288 181
+.githooks/pre-push
+  s_27c3506cdfedbf::t_caebc9c50356cf 3-9,11
+packages/cli/src/vibestd/bun.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 13,40,211-218
+packages/core/test/execution-lifecycle.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 84-96
+packages/desktop/crates/client/tests/live.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 106-109
+packages/cli/test/integration/server/subscriptions.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 98-99
+packages/desktop/features/alerts/src/tests.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 31,87-106
+  s_27c3506cdfedbf::t_420c91f8c5828a 107-108
+packages/cli/test/integration/server/session-requests.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 3,6,10,156-192
+  s_27c3506cdfedbf::t_57887f4ae1b9be 193-195
+.agents/rules/testing.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 5
+packages/cli/test/integration/server/environment-routing.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 305-308
+packages/core/src/dispatch/handoff.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 25,209-219
+packages/core/src/issue/store.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 151-152
+packages/desktop/crates/state/src/model.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 119-129,131,343,351-352
+packages/plugin-idle-stop/test/idle-stop.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,9,24-25,43-44,47-89,91-147
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-98
+packages/core/fakes/files.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,3,15,34-65
+go/cli/spec.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 55
+packages/core/src/session/handoff-input.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-89
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 41-42,69-71,84,144,186-195
+  s_27c3506cdfedbf::t_6af2ef75a3b764 196-197
+packages/server/src/handlers/issue.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 56
+docs/features/desktop.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 28,50-53,67-69,76-77,81-82,146-151,155-163,167-168
+packages/core/src/environment/remote.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 23,193,227
+packages/plugin-harnesses/src/agy.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 2,66-82,88,137-156,212,224
+packages/desktop/crates/client/src/lib.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 23
+packages/desktop/crates/api/src/client/automation.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 6,18-23
+  s_27c3506cdfedbf::t_04996978222a5f 24-25
+packages/desktop/features/project/scripts/agent-goes-on-at-the-reset.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-176
+packages/desktop/crates/client/src/github.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 5-7,32,93,98
+packages/core/src/session/entry.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 24,31,35,334-361,452,495,594,625
+packages/desktop/crates/state/src/finish.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 8,11-12,257,284-286,293-336
+  s_27c3506cdfedbf::t_cffcebed2d55aa 337
+packages/plugin-harnesses/src/claude.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 5,147-152
+packages/schema/src/session.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 43-46
+docs/design/server.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 37,62-70
+  s_27c3506cdfedbf::t_48f0d76dae7fdb 71
+packages/desktop/crates/state/src/asked.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-86
+packages/desktop/features/panes/scripts/archive.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-127
+packages/desktop/crates/state/tests/agents.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 2,4-6,10,70,168-207
+  s_27c3506cdfedbf::t_60ed4b93007d7a 208
+packages/desktop/crates/state/src/groups.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 145,193-195
+packages/plugin-harnesses/test/transcript.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-129
+packages/desktop/crates/state/src/lib.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 13,47
+packages/core/src/harness.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 40,58,89,151,161,176-183,202,209,216,290,295,299,335-353,366,461-463,465,477-478,524,530,571-572,584-586,594-596,603
+packages/core/test/transcript-turns.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,19,40,167-201
+  s_27c3506cdfedbf::t_4af849b45c2a3a 202-203
+packages/desktop/crates/api/build.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 132
+go/cli/doctor.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 7,262-269,273
+packages/desktop/features/panes/src/handoff.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 185
+packages/core/test/login-shell.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-31
+packages/desktop/features/sidebar/src/lib.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 156-161
+packages/core/src/session/store.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 35,74-85,346,355,396,460-469,475-476,478-500,516-518,523,529,549,812-815
+packages/core/test/harness-path.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 63,109
+packages/cli/test/integration/server/machines-remote.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 818-852
+packages/desktop/features/hub/src/attention.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 5-6,19-20,23-26,71,149,152-153,156-163,200-211,280-282,291-292,345-348,352,369,372-373,377-387,394,404-408,412,463,477-480,482-518,582,585,598,608-612,614
+packages/plugin-idle-stop/src/index.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,8-9,14-17,19-21,23-26,28,31-52,57
+packages/core/src/database/rows.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,94
+go/cli/output_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 104-106
+packages/core/src/environment/link.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 45,128
+packages/desktop/features/hub/scripts/attention-to-its-session.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 218-222
+packages/core/src/session/release.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,159-161,163-165,167,169-172,174,176-187,189-195,197,199-200,202-203,205-206,208
+packages/protocol/src/groups/session.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 80,91,100-102,382,384,386
+packages/plugin-harnesses/src/claude-transcript.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,6,60-70,146,155-156,171-176,207,211-214,347
+  s_27c3506cdfedbf::t_cac1fd39c7b744 348
+packages/core/src/session/infos.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 14,80,171,249,268
+docs/features/inbox.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 185
+docs/features/update.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 53-54
+packages/core/src/session/executions.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 119,122-124,126-130,171,184
+packages/core/test/transcript.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 2,13,16,57,98,102-106,122-126,183,189-237,239
+  s_27c3506cdfedbf::t_fa682ee71f1f43 238,240
+packages/cli/test/integration/server/session-steer.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 5,50,52
+packages/core/src/session/transcript.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 5,12,30,32-34,81-85,115-139,142-144,146-186,190,202-203,223,226-247,256-262,264-267
+packages/desktop/features/panes/src/lib.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 120
+packages/plugin/src/builtin/plugin.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1,48-51,58-61
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 263
+skills/delegate/SKILL.md
+  s_27c3506cdfedbf::t_1788ea67b5ec56 22
+  s_27c3506cdfedbf::t_cb1e54463bc4bd 53
+  s_27c3506cdfedbf::t_122c571df086a8 60
+packages/cli/test/serve.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 6-7,185-221
+  s_27c3506cdfedbf::t_ab35d42f5b5079 222-225
+packages/desktop/crates/state/src/project_tabs.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 149-151,278-279,492-501,503
+packages/plugin-harnesses/test/transcript-paging.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 5,12,16,29-33,38-39,61,114,140-191
+  s_27c3506cdfedbf::t_a1d18e9be25a3d 192
+docs/design/cli.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 101
+go/cli/core_endpoint_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 434-493
+apps/vibest-herdr-app-layout/README.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 94-95
+docs/features/workflow.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 32-33
+go/cli/doctor_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 7,95,99,103-108
+packages/core/src/session/sql.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 94-95,185-188,338
+packages/desktop/crates/client/src/store/asked.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-91
+docs/design/runtime-port.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 200-203
+packages/core/src/login-shell.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-45
+packages/desktop/features/project/scripts/agent-ended.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 97-98
+packages/core/test/issue.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 46-48,51
+go/cli/endpoint.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 136,145-147,280-321,323,325-331,334,343-353,355-357,359,490,498-513,515
+packages/desktop/features/panes/scripts/handoff-root-asks.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-28
+packages/desktop/features/project/src/agents.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 208
+packages/desktop/crates/client/src/store/needs.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 3,5,9,23-34
+go/cli/short_test.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-73
+packages/desktop/features/chat/src/line.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 87
+packages/desktop/features/panes/scripts/archive-asks.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-35
+packages/desktop/features/panes/scripts/archive-waiting.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-49
+packages/cli/test/integration/sessions/sessions-archive.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 72-81
+  s_27c3506cdfedbf::t_295b7570250927 71
+packages/desktop/features/project/src/panel.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 121,145-146
+packages/desktop/crates/client/src/pulls_page.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,132-133,409,493
+packages/core/src/session/sql-reads.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 254-258,289
+packages/schema/src/entry.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 12
+packages/core/src/inbox/sql.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 546-547
+packages/core/src/project/archive.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 43
+packages/desktop/features/panes/scripts/agent-menu.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 33-34
+packages/desktop/features/project/src/overview.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 11,16,19,52,163,171-182,206
+packages/desktop/crates/state/tests/finish.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,6-7,283-287,291-317
+  s_27c3506cdfedbf::t_7bb7b260437f1c 318-319
+packages/desktop/crates/ui/src/recovery.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 4,8,12-13,15-23,25-38,40,44-49,55
+packages/plugin/test/public.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 32-33
+packages/server/src/listing.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 13,95-96,212
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-141
+skills/swarm/SKILL.md
+  s_27c3506cdfedbf::t_f03cafc1f9db07 15
+  s_27c3506cdfedbf::t_8ce15deadd43d3 20-22
+  s_27c3506cdfedbf::t_08e49a30bdae43 26-27
+  s_27c3506cdfedbf::t_322b26d96f25c9 14
+packages/desktop/crates/client/src/alerts.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 12,26-28,34-35,38-40,45-47
+  s_27c3506cdfedbf::t_274933f1d286a1 48-49
+packages/core/src/session/reconcile.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 3,6,30,37,47-67,83-84,100,105-119,193,211-214,314,324,336,441,444
+skills/bug-hunt/SKILL.md
+  s_27c3506cdfedbf::t_c09548a293b4cd 12,14-18
+  s_27c3506cdfedbf::t_74f71c37b25ef6 25-27
+  s_27c3506cdfedbf::t_0723caffb95958 32
+  s_27c3506cdfedbf::t_2cc9907a301546 22
+  s_27c3506cdfedbf::t_a9285a075de3f9 8
+go/cli/short.go
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-69
+packages/core/src/session/transcript-file.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-99
+packages/desktop/crates/client/src/store/chat.rs
+  s_27c3506cdfedbf::t_caebc9c50356cf 55,264
+packages/desktop/features/panes/scripts/tabs-stay-where-scrolled.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 1-27
+packages/plugin-report-reminder/test/reminder.test.ts
+  s_27c3506cdfedbf::t_caebc9c50356cf 89-90
+docs/features/harnesses.md
+  s_27c3506cdfedbf::t_caebc9c50356cf 19-20,31,68-69,99-101
+packages/desktop/features/alerts/scripts/asks-again.json
+  s_27c3506cdfedbf::t_caebc9c50356cf 64-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f0219d3fdb9b5895b4c60d6f41fe0fc53dd77143",
+  "prompts": {},
+  "sessions": {
+    "s_27c3506cdfedbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe9fbb-ee8d-4a19-8eed-05a501bc79a3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0723caffb95958": 12,
+    "t_08e49a30bdae43": 12,
+    "t_122c571df086a8": 12,
+    "t_1788ea67b5ec56": 12,
+    "t_2cc9907a301546": 12,
+    "t_322b26d96f25c9": 12,
+    "t_5a7778053a4c08": 12,
+    "t_74f71c37b25ef6": 12,
+    "t_89b0c844986147": 12,
+    "t_8ce15deadd43d3": 12,
+    "t_96dcf1400e4694": 12,
+    "t_a9285a075de3f9": 12,
+    "t_c09548a293b4cd": 12,
+    "t_caebc9c50356cf": 12,
+    "t_cb1e54463bc4bd": 12,
+    "t_da0b169e552288": 12,
+    "t_eea0e9a589522c": 12,
+    "t_f03cafc1f9db07": 12
+  }
+}
