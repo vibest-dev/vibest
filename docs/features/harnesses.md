@@ -100,9 +100,9 @@ within 10 seconds the turn may still be running, so the execution stays open and
 
 ## H11. agy runs on herdr-core
 
-On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
---prompt-interactive`) and completes it at `Stop`; a message sent when it is idle again is typed and completes; after
-its terminal is gone, a message resumes the same conversation with that message in the argv.
+On herdr-core, which has no state for agy, a session vibest starts gets its first message typed once agy has its
+[feature flags](../../packages/harness-agy/README.md), and completes it at `Stop`; a message sent when it is idle again is
+typed and completes; after its terminal is gone, a message resumes the same conversation and is typed the same way.
 
 ## H12. An agy root session takes messages
 

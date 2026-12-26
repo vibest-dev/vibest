@@ -270,6 +270,47 @@ const asked = (index: number, text: string) =>
     `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-25T17:02:51Z.\n</ADDITIONAL_METADATA>`,
   )
 
+describe("agy's commands in the background", () => {
+  it.effect(
+    "an older page says how one ended some turns later, and does not read on without end for one that runs",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* Transcript.Service
+        const line = (value: Schema.JsonObject) => `${JSON.stringify(value)}\n`
+
+        const started = (index: number) =>
+          line({
+            type: "PLANNER_RESPONSE",
+            tool_calls: [{ name: "run_command", args: { CommandLine: `"${index}"` } }],
+          }) + line({ step_index: index, type: "GENERIC", status: "RUNNING" })
+
+        const talk = Array.from({ length: 60 }, (_, i) => asked(0, `${i}`) + step(1, "PLANNER_RESPONSE", long)).join("")
+        const ended = `timestamp=2026-12-25T17:03:00Z Task id "c/task-2" finished with result:\nready\nLog: file:///x`
+        const beginning = asked(0, "Start both") + started(2)
+
+        const older = Effect.suspend(() =>
+          service.page("ses_a", { before: `${CONVERSATION}:${file.text.indexOf('{"step_index":0', 1)}`, limit: 2 }),
+        )
+
+        const states = (answer: T.Page) =>
+          answer.messages.flatMap(({ parts }) =>
+            parts.flatMap((part) => (part.type === "dynamic-tool" ? part.state : [])),
+          )
+
+        file.text = beginning + started(4).replace("RUNNING", "DONE") + talk + step(5, "SYSTEM_MESSAGE", ended) + talk
+        assert.deepStrictEqual(states(yield* older), ["output-available", "output-available"])
+
+        file.text = beginning + started(4) + talk.repeat(20)
+        reads.length = 0
+        assert.deepStrictEqual(states(yield* older), ["input-available", "input-available"])
+        assert.isAtMost(
+          reads.reduce((total, { from, to }) => total + to - from, 0),
+          9 * 1024 * 1024,
+        )
+      }).pipe(Effect.provide(transcriptOf(agy, () => Effect.succeed([])))),
+  )
+})
+
 describe("agy started without a task", () => {
   it.effect("the line vibest gives it first is not in its conversation, neither waiting nor read; the answer is", () =>
     Effect.gen(function* () {

@@ -121,7 +121,7 @@ const FINISHED =
 
 const SECOND = 1000
 
-export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false): ReadonlyArray<T.Read> => {
+export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false) => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
   const background = new Map<number, string>()
@@ -196,8 +196,9 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false): Rea
         const [, ended, task, exit, output = ""] = FINISHED.exec(step.content ?? "") ?? []
         const toolCallId = background.get(Number(task))
 
-        if (toolCallId !== undefined)
-          transcript.resolve(toolCallId, { output: outputOf(output) }, { at: ended, exitCode: Number(exit ?? 0) })
+        if (toolCallId === undefined) break
+        background.delete(Number(task))
+        transcript.resolve(toolCallId, { output: outputOf(output) }, { at: ended, exitCode: Number(exit ?? 0) })
         break
       }
 
@@ -213,7 +214,7 @@ export const agyTranscript = (lines: ReadonlyArray<T.Line>, isFull = false): Rea
     }
   }
 
-  return transcript.messages
+  return { messages: transcript.messages, background: [...background.values()] }
 }
 
 const FULL = "transcript_full.jsonl"
@@ -228,8 +229,6 @@ const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
       : Effect.succeed([part]),
   ).pipe(Effect.map((parts) => ({ ...message, parts: parts.flat() })))
 
-const isUnanswered = (part: T.Part) => part.type === "dynamic-tool" && part.state === "input-available"
-
 export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
   file: (source) => {
     const logs = `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs`
@@ -240,11 +239,11 @@ export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =
     )
   },
   open: (file, conversation, at) =>
-    openLines(fs, (lines) =>
-      Effect.map(Effect.forEach(agyTranscript(lines, file.endsWith(FULL)), withPictures(fs)), (messages) => ({
-        messages,
-        waits: messages.some(({ parts }) => parts.some(isUnanswered)),
-      })),
-    )(file, conversation, at),
+    openLines(fs, (lines) => {
+      const { messages, background } = agyTranscript(lines, file.endsWith(FULL))
+      const waits = background.some((id) => Number.parseInt(id.slice(conversation.length + 1), 10) <= (at ?? 0))
+
+      return Effect.map(Effect.forEach(messages, withPictures(fs)), (shown) => ({ messages: shown, waits }))
+    })(file, conversation, at),
   attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
 })

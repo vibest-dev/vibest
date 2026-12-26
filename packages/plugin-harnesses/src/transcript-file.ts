@@ -107,7 +107,8 @@ export const openLines =
 
     const stretchFrom = (opened: number, read: Lines): Effect.Effect<Harness.TranscriptStretch> =>
       Effect.map(decode(read.lines, shown), (decoded) => ({
-        ...decoded,
+        messages: decoded.messages,
+        waits: decoded.waits === true && read.to - opened < LARGEST_READ,
         from: read.from,
         ended: read.ended,
         earlier: (floor) =>

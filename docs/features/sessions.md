@@ -142,7 +142,9 @@ each reason for keeping a worktree and still finishes; the session does not come
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
-anyone. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
+anyone. `vibest archive` accepts one or more session ids (`vibest archive <id...>`), archiving them in order with the same
+flags and one result line per session; a session that cannot be archived prints its error without stopping the rest
+and makes the command exit non-zero. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
 `--yes` does. Check `S9-archived` covers both.
 
 ## S9. A limit on running harnesses
@@ -180,6 +182,9 @@ check: any process working in the worktree keeps it and is named as the reason.
 `vibest run` in a terminal that is not a session is refused with `NoCallingSession`, which says to run `vibest` to open
 a session; no worktree or pane is made. A session started by `vibest run` records the session that ran it as its creator,
 whether the creator is a root session or another session. For a remote run, `origin` records the creator’s environment, project and session.
+Every answer about such a session then has `remoteParent`, the creator’s `{ environmentId, sessionId }`, while its
+`parentSessionId` is null. The field is left out for every other session, also for one that a person started from another
+environment, and by an older vibestd.
 
 ## S83. Who acted
 
@@ -281,18 +286,18 @@ not a regular file refuses the run. For a remote run, the files travel with the 
 ## S67. Session links
 
 Sessions form a directed messaging graph (`session_edge`). By default, `vibest run` links the new session bidirectionally
-with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <json>`, `--to <json>`
-or `--with <json>` to add incoming, outgoing or mutual links to other live sessions in the project.
+with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <id>`, `--to <id>`
+or `--with <id>` to add incoming, outgoing or mutual links to other live sessions in the project.
 
-Each link endpoint is one JSON object with both full IDs, even for a local session. Use the UUID from
-`vibest environment ls` and the bare session ID. For example:
+Each link endpoint is one full session ID. vibest looks for it here first, then in each connected environment, so a session in an
+environment that is not connected is `SessionNotFound`. For example:
 
 ```sh
-vibest session link '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}' --to '{"environmentId":"00000000-0000-4000-8000-000000000002","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'
+vibest session link ses_0123456789abABCDEFGHIJKLMN --to ses_0123456789abABCDEFGHIJKLMO
 ```
 
 `vibest session link` and `vibest session unlink` print `{ edges }`. Each edge has `from` and `to` references.
-In the forms below, each of `<a>`, `<b>` and `<c>` is one such object:
+In the forms below, each of `<a>`, `<b>` and `<c>` is one such ID:
 
 - `vibest session link <a> <b> [<c>...]` adds all-to-all mutual edges between the named sessions.
 - `vibest session link <a> --to <b> --to <c>` links each positional session to each `--to` session.
@@ -416,7 +421,7 @@ its active branch (a rewound branch is left out; a compaction continues from the
 parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript_full.jsonl`, or
 `transcript.jsonl` beside it, where agy cuts long texts, when there is no full one; its tool calls carry no id, so each
-pairs with the next tool step after it, in order.
+pairs with the next tool step after it, in order. How a command in the background ended is looked for up to 8 MB on.
 
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`

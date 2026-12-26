@@ -53,10 +53,13 @@ export const textFiles = (textOf: (path: string) => string | undefined, reads: A
 
       if (text === undefined) return noFiles.stream(path)
       const from = Number(options?.offset) || 0
-      const bytes = new TextEncoder().encode(text).subarray(from)
-      const read = options?.bytesToRead === undefined ? bytes : bytes.subarray(0, Number(options.bytesToRead))
-      reads.push({ from, to: from + read.length })
 
-      return Stream.make(read)
+      return Stream.suspend(() => {
+        const bytes = new TextEncoder().encode(text).subarray(from)
+        const read = options?.bytesToRead === undefined ? bytes : bytes.subarray(0, Number(options.bytesToRead))
+        reads.push({ from, to: from + read.length })
+
+        return Stream.make(read)
+      })
     },
   })

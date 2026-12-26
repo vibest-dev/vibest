@@ -100,7 +100,7 @@ describe("transcript decoders", () => {
   })
 
   it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {
-    const messages = agyTranscript(fixture("agy-transcript.jsonl"))
+    const { messages } = agyTranscript(fixture("agy-transcript.jsonl"))
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Fix the failing test"]],
@@ -145,7 +145,7 @@ describe("transcript decoders", () => {
     const task =
       'Task id "c1/task-3" finished with result:\nDuration: 15s\nCommand exited with code 1.\n\nCommand output:\nno\r\n'
 
-    const messages = agyTranscript([
+    const { messages } = agyTranscript([
       record(0, "PLANNER_RESPONSE", call("edit_file", { Path: "a.ts", Edits: [{ Target: "a", Replacement: "b\nc" }] })),
       record(1, "GENERIC", { status: "DONE", content: `${times}Made 1 replacement` }),
       record(2, "PLANNER_RESPONSE", call("run_command", { CommandLine: "sleep 15", toolSummary: "Wait" })),
@@ -299,7 +299,7 @@ describe("transcript decoders", () => {
         .at(-1)
 
     const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").slice(0, 8)))
-    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)))
+    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)).messages)
 
     assert.deepInclude(claude, { toolName: "Edit", state: "input-available", input: { path: "/work/repo/src/sum.ts" } })
     assert.deepInclude(agy, {
@@ -336,7 +336,7 @@ describe("transcript decoders", () => {
       ...bash(2, 'vibest run --title "Refused" -- x', JSON.stringify(ack), true),
     ])
 
-    const agy = agyTranscript([
+    const { messages: agy } = agyTranscript([
       record(0, {
         type: "PLANNER_RESPONSE",
         status: "DONE",
