@@ -232,6 +232,19 @@ export interface Attached {
   readonly filename?: string | undefined
 }
 
+const MEDIA_TYPES = new Map([
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+  ["svg", "image/svg+xml"],
+  ["pdf", "application/pdf"],
+])
+
+export const mediaTypeOf = (name: string) =>
+  MEDIA_TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
+
 const bytesOf = (dataUrl: string) =>
   Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
 
