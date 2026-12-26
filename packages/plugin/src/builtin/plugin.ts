@@ -1,3 +1,4 @@
+import type { Issue } from "@vibest/schema/issue"
 import type { Workflow } from "@vibest/schema/workflow"
 import type { Cause, Effect, Scope } from "effect"
 
@@ -44,13 +45,20 @@ export interface EnvironmentDomain {
 
 export interface SessionDomain {
   readonly hook: Hooks<SessionHooks, SessionFailures>
-  readonly list: () => Effect.Effect<ReadonlyArray<Session.Info>>
+  readonly list: (options?: { readonly stopped: boolean }) => Effect.Effect<ReadonlyArray<Session.Info>>
+  readonly issuesOf: (
+    ids: ReadonlyArray<Session.Id>,
+  ) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<Pick<Issue.Info, "status" | "updatedAt">>>>
   readonly get: (id: string) => Effect.Effect<Session.Info | undefined>
   readonly status: (id: string) => Effect.Effect<Session.Status | undefined>
   readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>
   readonly workflowStatus: (id: string) => Effect.Effect<Workflow.Status | undefined>
   readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
+  readonly archive: (
+    id: Session.Id,
+    options: { readonly idleSinceAt: number },
+  ) => Effect.Effect<void, { readonly message: string }>
 }
 
 interface SubscriptionDomain {

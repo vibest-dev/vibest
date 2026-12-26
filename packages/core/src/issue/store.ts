@@ -148,14 +148,8 @@ export const make = Effect.gen(function* () {
 
       return yield* issues.resolve(undefined, ref)
     }),
-    refsOf: Effect.fn("IssueStore.refsOf")((sessionIds: ReadonlyArray<string>) =>
-      Effect.map(issues.numbersOf(sessionIds), (rows) => {
-        const refs = new Map<string, Array<string>>()
-
-        for (const row of rows) refs.set(row.session, [...(refs.get(row.session) ?? []), `I-${row.number}`])
-
-        return refs
-      }),
+    statesOf: Effect.fn("IssueStore.statesOf")((sessionIds: ReadonlyArray<string>) =>
+      Effect.map(issues.statesOf(sessionIds), (rows) => Map.groupBy(rows, (row) => row.session)),
     ),
     list: Effect.fn("IssueStore.list")((projectId: string | undefined, status?: Issue.Status, page?: PageRequest) =>
       issues.list(projectId, status, page),

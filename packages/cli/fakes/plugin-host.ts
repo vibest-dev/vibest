@@ -18,6 +18,7 @@ export const memoryPluginHost = Layer.mergeAll(
     lastStatus: () => noSessions,
     sentIn: () => Effect.succeed(0),
     workflowStatus: () => Effect.succeed(undefined),
+    issuesOf: () => Effect.succeed(new Map()),
   }),
   Layer.succeed(Sends.Service, {
     send: () => noSessions,
