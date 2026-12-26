@@ -14,6 +14,7 @@ use vibest_ui::style::{BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
+use crate::split::TERMINAL_INSET;
 use crate::tabs::SHORT_BAR;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
@@ -49,11 +50,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     let is_full = store.panel_mode().is_full();
     // In full screen it stands in the pane of the panel's tabs.
     let frame = |contents: El| {
-        if is_full {
-            contents
-        } else {
-            pane(&p).w_full().child(contents)
-        }
+        if is_full { contents } else { pane(&k, contents).w_full() }
     };
     let Some(layout) = store.shown_projects().filter(|_| store.project().is_some()) else {
         let page = col().w_full().h_full().child(first).child(without_project(store, &k));
@@ -105,12 +102,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             app[&STORE].arrange_projects(|layout| layout.place_divider(&moved.path, moved.after, to, along));
         })
     }));
-    // They reach half a gap over its edges, where nothing is to be seen of them.
     let parts = el()
         .absolute(-GAP / 2.0, -GAP / 2.0)
         .size(width + GAP, height + GAP)
         .children(parts);
-    room.clip_soft(0.0).child(parts)
+    room.child(parts)
 }
 
 /// The project has no frame of its own. Its name travels with the top left panel.
@@ -166,12 +162,15 @@ fn panels(
             line = line.pr(EDGE + HIT_BOX + INLINE_GAP_TIGHT);
         }
         let (heading, above) = tabs::view(app, cx, group, id, line, wide, ends);
-        let size = ((wide - EDGE * 2.).max(0.), (tall - above - EDGE * 2.).max(0.));
+        let size = (
+            (wide - TERMINAL_INSET * 2.).max(0.),
+            (tall - above - TERMINAL_INSET * 2.).max(0.),
+        );
         let body = if let Some(at) = store.start_in(&group.key).filter(|_| tree.focused() == id) {
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
             let active = projects.focused() == group.key && tree.focused() == id;
-            split::terminal(app, cx, key, size, active).padding(EDGE)
+            split::terminal(app, cx, key, size, active).padding(TERMINAL_INSET)
         } else {
             empty_state(
                 "No conversation is running",
@@ -187,24 +186,22 @@ fn panels(
             .shrink()
             .min_h(0.);
         let (used, selected) = (group.key.clone(), id.to_owned());
+        let contents = col().child(heading).child(body);
         let frame = if store.panel_mode().is_full() && !tree.is_split() {
-            col()
+            contents
         } else {
-            pane(&p)
+            pane(&k, contents)
         };
-        let frame = frame
-            .absolute(x, y)
-            .size(wide, tall)
-            .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+        let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
+            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 if (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !is_looking(app) {
                     app[&STORE].use_project(&used);
                     if app[&STORE].focused_row(&used) != selected {
                         app[&STORE].arrange_panes(|layout| layout.focus(&selected));
                     }
                 }
-            })
-            .child(heading)
-            .child(body);
+            },
+        );
         let frame = split::target(app, frame, &group.key, id, &p);
         parts.push(frame);
     }

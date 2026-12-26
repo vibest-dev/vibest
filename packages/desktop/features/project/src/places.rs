@@ -66,17 +66,16 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
                 .min_h(0.)
                 .child(page)
         });
-        let frame = pane(&p)
-            .on_any_press(move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+        let frame = pane(&kit, col().child(heading).children(body)).on_any_press(
+            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 if (0.0..at.w).contains(&at.x)
                     && (0.0..at.h).contains(&at.y)
                     && app[&STORE].panel().layout.tree.focused() != place
                 {
                     change_panel(app, |panel| panel.layout.tree.focus(&place));
                 }
-            })
-            .child(heading)
-            .children(body);
+            },
+        );
         let frame = destination(app, frame, id, &p);
         if single {
             return frame;

@@ -39,8 +39,8 @@ pub fn register(app: &mut Builder) {
   `app[&TABS]`. Changing a slot draws again what was drawn from it.
 - What a person can have done is a command, once: the palette, the menu bar and the keys all read that table. One without
   a button is an item of the menu bar.
-- The keys are fixed: `.keys(&["cmd+m"])` is for what every Mac app has and for what writes in a terminal, and nothing else
-  gets one. Every other key goes to the program in the terminal, and so does one whose command cannot run now.
+- The only app shortcuts are Cmd+B for the sidebar and Cmd+Shift+B for the panel. Other fixed keys are for standard
+  Mac commands and terminal editing. Unbound keys and keys whose commands cannot run go to the terminal program.
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.

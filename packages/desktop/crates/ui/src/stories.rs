@@ -22,7 +22,7 @@ use crate::parts::{
 use crate::split::shade;
 use crate::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, QUESTION,
-    RADIUS, READING, ROW_HEIGHT, TITLE,
+    READING, ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -281,10 +281,7 @@ fn dropped(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let size = (360.0, 200.0);
-    let under = |side, words| {
-        let pane = el().size(size.0, size.1).radius(RADIUS).border(1.0, p.border);
-        pane.child(shade(side, words, size, &p))
-    };
+    let under = |side, words| pane(&k, col().child(shade(side, words, size, &p))).size(size.0, size.1);
     page(vec![
         group("On a side", &k, vec![under(Some(Side::Right), "Open here")]),
         group("In the middle", &k, vec![under(None, "Change places")]),
@@ -342,7 +339,7 @@ fn list(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .scroll(ScrollSpec { stick_bottom: false })
         .child(section_label("In progress", p.muted))
         .child(rows(&k, 40));
-    page(vec![pane(&p).h(400.0).child(k.scroll_bar(list))])
+    page(vec![pane(&k, k.scroll_bar(list)).size(340., 400.)])
 }
 
 fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {

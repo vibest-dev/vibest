@@ -45,6 +45,6 @@
     "any(.elements[]; .text == \"−1\")",
     "any(.elements[]; .text == \"cards\" and (.path | contains(\"/overview-context/context-project/\")))",
     "any(.elements[]; .text == \"worktree\" and (.path | contains(\"/context-folder/\")))",
-    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 6 | fabs) < 0.1)"
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)"
   ]
 }

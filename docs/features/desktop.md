@@ -11,8 +11,9 @@ panel hide, the panel can fill the window, and a drag changes their widths. In a
 way, then the conversation and the panel, and every button stays inside. Closing the window hides it and quitting ends
 the app; both leave every terminal and agent running. The next start shows the same page, tabs, splits and widths.
 
-The app has no shortcuts of its own, and none can be set. The keys that every Mac app has work here too: copy, paste and
-select all, hide, minimize and quit, and `cmd-,` for the settings. In a terminal `alt` and `cmd` with the arrows and
+The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
+Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
+copy, paste and select all, hide, minimize and quit, and `cmd-,` for settings. In a terminal `alt` and `cmd` with the arrows and
 backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
 Escape, Tab and the arrows work inside an open list, menu, form or field.
 
@@ -103,7 +104,8 @@ answered there says so and leads to the terminal. With vibest 0.0.6 that is ever
 
 ## Panel
 
-The panel names the project in use. Each project keeps its own arrangement, also after a restart. Drag a tab to any
+Overview names the project in use above the machine and shows the folder if its name differs. Each project keeps its
+own arrangement, also after a restart. Drag a tab to any
 side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
 of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
 A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to
