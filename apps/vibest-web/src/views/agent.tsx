@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
-import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { type Message as Said, type Part, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import { senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -278,8 +279,6 @@ function AgentSummary({ card, member }: AgentProps) {
   )
 }
 
-type Part = Schema.Part
-
 interface Where {
   readonly sessionId: string
   readonly environmentId: string
@@ -397,6 +396,23 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
   switch (part.type) {
     case "text":
       return role === "user" ? <Message from="me">{part.text}</Message> : <ChatMarkdown source={part.text} />
+    case "delivered": {
+      const { text, sender, files = [] } = part.data
+
+      return (
+        <>
+          {text === "" ? null : (
+            <Message from={sender === undefined ? "me" : "agent"} meta={sender && senderHead(sender)}>
+              {text}
+            </Message>
+          )}
+          {files.map((file, i) => (
+            <PartView key={i} part={file} role={role} />
+          ))}
+        </>
+      )
+    }
+
     case "reasoning":
       return (
         <ChatLine data-kind="reasoning">
@@ -465,15 +481,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
   }
 }
 
-function MessageView({
-  message,
-  where,
-  delegation,
-}: {
-  message: Schema.Message
-  where: Where
-  delegation: Delegation
-}) {
+function MessageView({ message, where, delegation }: { message: Said; where: Where; delegation: Delegation }) {
   const { role } = message
 
   if (role === "system") return null

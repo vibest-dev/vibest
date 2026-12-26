@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { formatDelivery } from "@vibest/schema/session"
 import { afterEach, describe, expect, it } from "vitest"
 
 import {
@@ -238,6 +239,35 @@ describe("Agent view", () => {
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
     app.messagesChanged(RUNNER, 2)
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
+  })
+
+  it("shows each delivered message whole, with who sent it and its files, not the header the agent got", async () => {
+    const build = { type: "plugin", plugin: "build" } as const
+
+    const header = formatDelivery([
+      { sender: { type: "user" }, text: "Fix the login\nand the logout" },
+      { sender: build, text: "The build is red\nsince noon" },
+    ])
+
+    const delivered = [
+      {
+        messageId: 1,
+        text: "Fix the login\nand the logout",
+        files: [{ type: "file" as const, mediaType: "image/png", filename: "shot.png", url: "" }],
+      },
+      { messageId: 2, text: "The build is red\nsince noon", sender: build },
+    ]
+
+    const batch = { ...say("m3", "user", text(header)), metadata: { harness: "pi", delivered } }
+    await open([[MESSAGES, messagePage([batch], { previous: "a1" })]])
+
+    const mine = await screen.findByText(/and the logout/)
+    const other = screen.getByText(/since noon/)
+    expect(mine.closest("[data-slot=message]")?.getAttribute("data-from")).toBe("me")
+    expect(other.closest("[data-slot=message]")?.getAttribute("data-from")).toBe("agent")
+    expect(screen.getByText("Message from Vibest · build")).toBeTruthy()
+    expect(screen.getByText("shot.png")).toBeTruthy()
+    expect(screen.queryByText(/Message from User/)).toBeNull()
   })
 
   it("matches echoes only as whole messages of a batched prompt, in any order", async () => {
