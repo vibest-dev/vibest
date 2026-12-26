@@ -42,8 +42,6 @@ const TAG_INSET_X: f32 = 6.0;
 /// What the panel opens of an agent, which other features draw.
 #[derive(Clone, Copy)]
 pub struct Agents {
-    /// Looks into an agent that another session started, over the conversation.
-    pub look: fn(&mut App, &Session),
     /// Opens the menu of an agent where the pointer is in the window.
     pub menu: fn(&mut App, &Session, f32, f32),
     /// Goes to what an agent asks in Attention.
@@ -78,14 +76,6 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
     let project = app[&STORE].group().map(|group| group.key.clone());
     if let Some(project) = project {
         app[&STORE].update_panel(&project, change);
-    }
-}
-
-/// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
-fn open_session(app: &mut App, session: &Session) {
-    match app[&AGENTS].filter(|_| session.parent.is_some()) {
-        Some(agents) => (agents.look)(app, session),
-        None => app[&STORE].open_session(session.environment_id(), session.id()),
     }
 }
 

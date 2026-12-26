@@ -24,10 +24,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
 
-use crate::{
-    CARD_PART_GAP, CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, open_session,
-    scrolls,
-};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, scrolls};
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
@@ -217,10 +214,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     let session = s.clone();
     card.hover(p.hover)
         .focusable(true)
-        .on_press(move |app: &mut App| match is_there {
-            true => open_session(app, &session),
-            false => app[&STORE].open_session(session.environment_id(), session.id()),
-        })
+        .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
 }
 
 fn attribute(words: &str, p: &Palette) -> El {

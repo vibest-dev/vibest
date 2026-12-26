@@ -66,8 +66,8 @@ without ending anything. Selecting a project changes the right side to match. Re
 others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
 tabs go in the first panel.
 
-A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
-terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
+Click a helper in Agents to open its tab. To see its terminal without leaving the conversation, choose “Look into it”
+from its menu. From there it can be stopped, kept as a tab or beside the conversation, and later sent back.
 
 “Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
 they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
