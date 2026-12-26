@@ -1,13 +1,10 @@
 import { Session } from "@vibest/schema/session"
-import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FiberMap, Layer, Predicate, type Schema } from "effect"
+import { Effect, FiberMap, Predicate, type Schema } from "effect"
 
 import * as Reactor from "../reactor.ts"
 import { Delivery } from "./delivery.ts"
 import { SessionRequests } from "./requests.ts"
 import { STARTUP_DIALOG_POLL } from "./typed.ts"
-
-export * as PlanReview from "./plan-review.ts"
 
 const CALL = "plan-review"
 
@@ -59,16 +56,4 @@ export const make = Effect.gen(function* () {
   )
 
   return { watch }
-})
-
-export type Interface = Effect.Success<typeof make>
-
-export class Service extends Context.Service<Service, Interface>()("@vibest/PlanReview") {}
-
-export const layer = Layer.effect(Service, make)
-
-export const node = LayerNode.make({
-  service: Service,
-  layer,
-  deps: [Delivery.node, SessionRequests.node],
 })

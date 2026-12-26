@@ -20,6 +20,7 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Sess
 interface Watcher {
   readonly sessionId: Session.Id
   readonly queue: Queue.Queue<T.Live>
+  after: string | undefined
 }
 
 const NOTHING: T.Live = { parts: [] }
@@ -38,7 +39,6 @@ const make = Effect.gen(function* () {
   const transcript = yield* Transcript.Service
   const reactor = yield* Reactor.make
   const writing = new Map<string, T.Live>()
-  const lastTurn = new Map<string, string>()
   const watchers = new Set<Watcher>()
 
   const watching = (id: Session.Id) => [...watchers].filter((watcher) => watcher.sessionId === id)
@@ -47,13 +47,13 @@ const make = Effect.gen(function* () {
     for (const { queue } of watching(id)) Queue.offerUnsafe(queue, live)
   }
 
-  const recorded = (id: Session.Id, text: string) =>
-    Effect.suspend(() => transcript.page(id, { after: lastTurn.get(id), limit: 50 })).pipe(
-      Effect.map(({ messages, cursor, replaced }) => {
+  const recorded = (watcher: Watcher, text: string) =>
+    Effect.suspend(() => transcript.page(watcher.sessionId, { after: watcher.after, limit: 50 })).pipe(
+      Effect.map(({ messages, cursor }) => {
         if (cursor.after === null) return true
-        lastTurn.set(id, cursor.after)
+        watcher.after = cursor.after
 
-        return replaced || lastText(messages)?.trim().startsWith(text.trim()) === true
+        return lastText(messages)?.trim().startsWith(text.trim()) === true
       }),
       Effect.orElseSucceed(() => true),
       Effect.repeat({ until: (done) => done, schedule: RECORD_POLL }),
@@ -64,7 +64,9 @@ const make = Effect.gen(function* () {
     const last = writing.get(id)
     const text = last?.parts.findLast((part) => part.type === "text")?.text
 
-    if (text !== undefined && watching(id).length > 0) yield* recorded(id, text)
+    const [watcher] = watching(id)
+
+    if (text !== undefined && watcher !== undefined) yield* recorded(watcher, text)
 
     if (last === undefined || writing.get(id) !== last) return
     writing.delete(id)
@@ -95,7 +97,7 @@ const make = Effect.gen(function* () {
       Stream.unwrap(
         Effect.gen(function* () {
           const queue = yield* Queue.sliding<T.Live>(1)
-          const watcher = { sessionId: id, queue }
+          const watcher: Watcher = { sessionId: id, queue, after: undefined }
           yield* Effect.acquireRelease(
             Effect.sync(() => watchers.add(watcher)),
             () => Effect.sync(() => watchers.delete(watcher)),
