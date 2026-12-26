@@ -12,6 +12,7 @@ import { useApp, useLive } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
 import { type Attachment, type Draft, EMPTY, joined, type StoredWords, useDraft } from "./draft.ts"
 import { commandsKey, modelsKey, sessionKey, usedKey } from "./queries.ts"
+import { count } from "./rows.ts"
 
 export type ModelChoice = SessionModel.SwitchInput["model"]
 
@@ -213,9 +214,16 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
 
   const takeAll = async () => {
     const waiting = (await api.inbox(place)).filter(byPerson)
-    const taken = await Promise.all(waiting.map(({ id }) => api.takeBack({ ...place, inboxId: id })))
+    const taken = await Promise.allSettled(waiting.map(({ id }) => api.takeBack({ ...place, inboxId: id })))
+    const missed = taken.filter(({ status }) => status === "rejected").length
 
-    putBack(taken.flatMap((item) => (item === null ? [] : [draftOf(item)])).reduce(joined, EMPTY))
+    putBack(
+      taken
+        .flatMap((each) => (each.status === "fulfilled" && each.value !== null ? [draftOf(each.value)] : []))
+        .reduce(joined, EMPTY),
+    )
+
+    if (missed > 0) setProblem(`Couldn't take back ${count(missed, "waiting message")}.`)
   }
 
   const stop = useMutation({

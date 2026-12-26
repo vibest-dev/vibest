@@ -4,6 +4,7 @@ import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoHarnesses } from "@vibest/app-api/demo-data"
 import { modelsOf } from "@vibest/app-api/demo-stories"
+import type { InboxItem } from "@vibest/schema/inbox-item"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DRAFTS } from "../src/chat/drafts.ts"
@@ -26,6 +27,15 @@ const open = (sessionId: string, own?: Partial<Api>) => {
 const button = (name: string | RegExp) => screen.findByRole("button", { name })
 
 const SOON = { timeout: 5000 }
+
+const waits = (id: number, text: string): InboxItem.Info => ({
+  id,
+  type: "user",
+  payload: { text, files: [] },
+  delivery: "queue",
+  sender: { type: "user" },
+  time: { created: 1 },
+})
 
 const ANSWERED = {
   type: "permission.replied",
@@ -524,6 +534,32 @@ describe("the conversation of an agent", () => {
     })
     expect(await button("Show all 11 models")).toBeTruthy()
     expect(screen.queryByText(/^Couldn't load the models/)).toBeNull()
+  })
+
+  it("puts back what it took back before a stop, in its order, also when one of them did not come", async () => {
+    const user = userEvent.setup()
+    const all = ["Look at the docs", "Then at the tests", "This is how it looks"].map((text, n) => waits(n + 1, text))
+    const photo = { name: "photo.jpg", mediaType: "image/jpeg", size: 4, content: new Uint8Array(4) }
+
+    open(DEMO.chats.retry, {
+      inbox: async () => all,
+      takeBack: async ({ inboxId }) => {
+        const { payload, ...item } = all[inboxId - 1]!
+
+        if (inboxId === 2) throw new Error("offline")
+
+        return { ...item, payload: { text: payload.text, files: inboxId === 3 ? [photo] : [] } }
+      },
+    })
+
+    await user.click(await button("Stop"))
+    expect(await screen.findByText("Couldn't take back 1 waiting message.")).toBeTruthy()
+
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message Fix the retry test")
+
+    expect(field.value).toBe("Look at the docs\n\nThis is how it looks")
+    await user.click(await button("Remove photo.jpg"))
+    await user.clear(field)
   })
 
   it("stops an agent that works", async () => {
