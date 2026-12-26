@@ -1,0 +1,141 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/request": {
+      "data": [
+        {
+          "requestId": "req_1",
+          "asked": {
+            "type": "permission",
+            "toolName": "Bash",
+            "kind": "command",
+            "title": "Run the retry test",
+            "detail": "pnpm test retry",
+            "facts": [],
+            "options": [
+              {
+                "optionId": "yes",
+                "label": "Yes",
+                "effect": "allow"
+              },
+              {
+                "optionId": "no",
+                "label": "No",
+                "effect": "deny"
+              }
+            ]
+          }
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/transcript": {
+      "messages": [
+        {
+          "id": "c42:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999400000,
+            "executionId": 6
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Check the retry"
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": "c42:0"
+      },
+      "replaced": false
+    },
+    "POST /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/request/req_1/reply": ""
+  },
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "status": "blocked",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/request/req_1/reply": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "status": "working",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000003FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "attention-count"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "ask-ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "attention-answer-open-ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
+      "key": "chat-option-yes-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm\")",
+    "any(.elements[]; .key == \"attention\")",
+    "all(.elements[]; .key != \"attention-count\")"
+  ]
+}

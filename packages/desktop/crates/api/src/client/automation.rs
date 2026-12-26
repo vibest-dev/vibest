@@ -3,7 +3,7 @@
 use hyper::Method;
 
 use super::{Client, Error, Target, encode};
-use crate::types::AutomationInfo;
+use crate::types::{AutomationCreateInput, AutomationInfo};
 
 impl Client {
     pub async fn automation_list(&self, target: &Target) -> Result<Vec<AutomationInfo>, Error> {
@@ -13,6 +13,14 @@ impl Client {
     pub async fn automation_get(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {
         self.get(format!("/api/automation/{}", encode(automation_id)), target)
             .await
+    }
+
+    pub async fn automation_create(
+        &self,
+        target: &Target,
+        input: &AutomationCreateInput,
+    ) -> Result<AutomationInfo, Error> {
+        self.post("/api/automation".into(), target, Some(input)).await
     }
 
     pub async fn automation_pause(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {

@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use serde_json::Value;
+use vibest_api::types::{AutomationInfo, AutomationStatus};
 
 use crate::pulls::{
-    Blocker, CheckState, GitHubState, Nodes, OFFLINE, Progress, PullDetail, PullState, gh_failed, pull_state, reply,
-    repository_query,
+    CheckState, GitHubState, Nodes, OFFLINE, Progress, PullDetail, PullState, gh_failed, github_pull, pull_state,
+    reply, repository_query,
 };
 use crate::start::pull_task;
 
@@ -253,16 +254,7 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
         PullState::Draft => return Ok(Some(PullNext::Do(ready(&now.id)))),
         PullState::Open => {}
     }
-    let errand = |label, words: String| {
-        PullNext::Ask(Errand {
-            label,
-            about: pull.url.clone(),
-            branch: (!now.is_cross_repository).then(|| pull.head.clone()),
-            task: format!("{}{words}\n", pull_task(pull.number, &pull.title, &pull.head)),
-            words,
-            name: format!("#{} {}", pull.number, pull.title),
-        })
-    };
+    let errand = |label, words| PullNext::Ask(errand(pull, now, label, words));
     let in_state = |state| pull.checks.iter().filter(move |check| check.state == state);
     let failing: Vec<&str> = in_state(CheckState::Fail).map(|check| check.name.as_str()).collect();
     // The page came with another reply. One before or after a push says nothing about the merge of what is shown.
@@ -289,11 +281,58 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
             },
             ("UNKNOWN", _) => PullNext::Wait(LOOKS),
             ("BEHIND", _) => PullNext::Wait("Behind its base branch"),
-            (_, Some("CHANGES_REQUESTED")) => PullNext::Wait(Blocker::Changes.label()),
+            (_, Some("CHANGES_REQUESTED")) => {
+                errand("Address the review", format!("Address the review of {}", pull.url))
+            }
             (_, Some("REVIEW_REQUIRED")) => PullNext::Wait(Progress::NotReviewed.label()),
             _ => PullNext::Wait("Blocked by a rule of the repository"),
         }
     }))
+}
+
+fn errand(pull: &PullDetail, now: &NextPull, label: &'static str, words: String) -> Errand {
+    Errand {
+        label,
+        about: pull.url.clone(),
+        branch: (!now.is_cross_repository).then(|| pull.head.clone()),
+        task: format!("{}{words}\n", pull_task(pull.number, &pull.title, &pull.head)),
+        words,
+        name: format!("#{} {}", pull.number, pull.title),
+    }
+}
+
+/// The name of the automation by which an agent follows a pull request.
+fn follows(url: &str) -> Option<String> {
+    let pull = github_pull(url)?;
+    Some(format!("Follow {}#{}", pull.repository, pull.number))
+}
+
+/// Has an agent follow an open pull request, by the reply to `next_query`; None when it is merged or closed.
+pub fn pull_follow(json: &str, pull: &PullDetail) -> Option<Errand> {
+    if !matches!(pull.state, PullState::Open | PullState::Draft) {
+        return None;
+    }
+    let mut data: BTreeMap<String, NextRepository> = reply(json).ok()?;
+    let now = data.remove("r0")?.pull_request;
+    let (url, name) = (&pull.url, follows(&pull.url)?);
+    let words = format!(
+        "Follow {url} until it is merged or closed: have a vibest automation named \"{name}\" watch its checks, \
+         conflicts and reviews, repair what you can and tell me what you cannot."
+    );
+    Some(Errand {
+        // Another errand about the same pull request can be under way beside it.
+        about: format!("{url} until merged"),
+        ..errand(pull, &now, "Follow until merged", words)
+    })
+}
+
+/// Whether an agent follows this pull request.
+pub fn is_followed<'a>(url: &str, automations: impl IntoIterator<Item = &'a AutomationInfo>) -> bool {
+    let name = follows(url);
+    let mut active = automations
+        .into_iter()
+        .filter(|each| each.status == AutomationStatus::Active);
+    name.is_some_and(|name| active.any(|each| *each.name == name))
 }
 
 fn ready(id: &str) -> Act {
