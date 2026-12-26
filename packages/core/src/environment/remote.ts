@@ -20,6 +20,7 @@ import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { defaultSessionName } from "../session.ts"
+import type { SessionSelection } from "../session/store.ts"
 import { Git } from "../worktree/git.ts"
 import { Environments } from "./environments.ts"
 
@@ -189,7 +190,7 @@ const make = Effect.gen(function* () {
 
     list: Effect.fn("Remote.list")(function* (
       scope: ListScope,
-      stopped: boolean | undefined,
+      filter: SessionSelection,
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
       members?: ReadonlyArray<Session.Ref>,
     ) {
@@ -223,7 +224,7 @@ const make = Effect.gen(function* () {
               const got = yield* environments.ask(info.environmentId, "session.list", (link) =>
                 link.sessions(
                   {
-                    stopped,
+                    ...filter,
                     limit: wanted === undefined ? (page?.limit ?? MAX_LIMIT) : MAX_LIMIT,
                     cursor,
                   },

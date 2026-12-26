@@ -66,8 +66,13 @@ missing directory is refused.
 
 `vibest result` prints `{ session, reply }`. Before the first execution ends, `reply` is null. After that it holds the
 latest ended execution’s status and full reply text. Both `vibest result` and `vibest ls` cut the task at 500 characters.
-An execution Vibest ended as lost or on exit has no reply text. A late reply to a lost execution belongs to that
-execution, never a later one.
+An execution Vibest ended as lost or on exit has no reply text. A late reply that names a lost execution, or one that
+ended `not_started`, belongs to that execution, never a later one.
+
+When a harness reports nothing about the message it was started with within 60 seconds, that execution ends `not_started`
+and the session's creator is told so, with the last lines of its terminal: the harness may be signed out, or its hooks did
+not run. Without its hooks it may be working all the same, but Vibest does not see its turns end and does not check its
+tool calls.
 
 A prompt the user types in a subagent’s terminal starts one execution of that subagent. It ends once and `vibest result`
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
@@ -78,7 +83,9 @@ A turn Claude Code starts by itself, such as after a background helper has ended
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
-(by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
+(by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. In an agent's session both print of each session only
+`sessionId`, `parentSessionId`, `title`, `harness`, `execution` with its `outcome` and `summary`, and `state`, plus `environmentId`
+when it is on another computer; `--full` prints everything. A person, `vibest api session.list` and the apps always get everything. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
@@ -90,6 +97,7 @@ then asks git, and sends `session.status` again only when the answer differs, so
 It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
 arrives with its next tool call.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
+`session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
 
 ## S92. What a session needs from you
 
@@ -501,6 +509,11 @@ asking stays the harness's own setting.
 agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
 sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
 plan is answered in the terminal.
+
+When a session that another session started is blocked, the one that started it gets a notice with what is asked: `ses_…
+(Check the migration) waits for the user since 19:26: Bash "mkdir made-by-d". Only the user can answer, in its pane or in
+the app.` A request that vibest has not heard of within three seconds, and what stays in the terminal, is told as "is
+reported blocked by its terminal runtime", without what is asked.
 
 ## S97. Text while it is written
 
