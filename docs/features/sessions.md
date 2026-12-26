@@ -175,7 +175,8 @@ and refuses an unknown ID.
 When the session recorded its process tree and every process in it has exited, git state alone decides whether its
 worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
 worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
-check: any process working in the worktree keeps it and is named as the reason.
+check: after the pane closes, Vibest waits up to 10 seconds for the worktree to clear. Any process still working
+there keeps it and is named as the reason.
 
 ## S41. Who started a session
 

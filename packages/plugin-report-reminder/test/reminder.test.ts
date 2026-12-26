@@ -87,6 +87,8 @@ const remindersWith = (workflow?: Workflow.Status) =>
         status: () => Effect.succeed(undefined),
         sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
         workflowStatus: () => Effect.succeed(workflow),
+        issuesOf: () => Effect.succeed(new Map()),
+        archive: () => Effect.void,
         send: (id, input) => Effect.sync(() => void requests.push([id, input.requestId ?? ""])),
         stop: () => Effect.succeed(false),
       },

@@ -131,18 +131,25 @@ reloads it the same way, and `vibest doctor` lists the new plugin.
 
 ## G20. Stopping idle subagents
 
-vibest ships the plugin `vibest.idle-stop`, not loaded by default; writing `"vibest.idle-stop"` in `plugins` of
-`~/.vibest/vibest.json` turns it on, and `{ "plugin": "vibest.idle-stop", "options": { "idleMinutes": <n> } }` sets how
-long a session must be idle (30 minutes by default). It looks at the running sessions every few minutes (every
-`idleMinutes` when that is shorter) and stops, as `vibest stop` does (S66), each subagent idle that long: no
-execution open, nothing it sent or was sent still waiting. The process's end is recorded as stopped by the plugin, and
-the session that started it receives one message from the plugin: "<title> (<id>) was idle for 30 minutes and was
-stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it."
-The plugin checks again at the moment it stops a session, and a session that did anything in between, or now has an
-execution open or a message waiting, keeps running and its creator hears nothing. A root session, a session with an
-open execution, a session with an open workflow step, and a session started from another environment (its creator is not
-here) keep running. An agent whose workflow step has ended is stopped without the message ([WF2](workflow.md)). The
-plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
+Vibest ships `vibest.idle-stop`, off by default. Add `"vibest.idle-stop"` to `plugins` in `~/.vibest/vibest.json` to stop
+idle subagents as `vibest stop` does (S66). The next message resumes a stopped agent. The default is 30 minutes;
+`{ "plugin": "vibest.idle-stop", "options": { "idleMinutes": 10 } }` changes it to ten. The plugin checks every five
+minutes or every `idleMinutes` if shorter.
+
+It never archives unless you set `archiveHours` to a positive number. For example:
+
+```json
+{ "plugin": "vibest.idle-stop", "options": { "archiveHours": 24 } }
+```
+
+With this setting, a subagent, even a stopped one, is archived only if it has at least one issue and all its issues
+are done or canceled. The 24 hours start at the later of its last activity and the last issue closing. Vibest uses
+the issue's last update time, so editing a closed issue restarts the wait. An open question or attention item
+prevents archiving. The archive is permanent and follows the same worktree rules as `vibest archive` (S6).
+
+The plugin neither stops nor archives a session without a local parent, with a running or queued turn, with a message
+waiting to or from it, or with an open workflow step ([WF2](workflow.md)). It checks for activity again before acting.
+Both actions name the plugin in the log. Neither sends a message. The plugin keeps no state of its own.
 
 ## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`
 

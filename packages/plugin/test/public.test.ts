@@ -32,6 +32,8 @@ const hostWith = (
     status: () => Effect.succeed(undefined),
     sentIn: () => Effect.succeed(0),
     workflowStatus: () => Effect.succeed(undefined),
+    issuesOf: () => Effect.succeed(new Map()),
+    archive: () => Effect.void,
     send: () => Effect.void,
     stop: () => Effect.succeed(false),
   },
