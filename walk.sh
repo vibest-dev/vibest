@@ -106,7 +106,8 @@ over_ssh() {
   local code=$?; [ $code = 0 ] || echo "  [exit $code]"; return $code
 }
 bare() { echo "\$ env -i HOME USER SHELL PATH=$BARE $*"; env -i HOME="$HOME" USER="$ME" SHELL="$SH" PATH="$BARE" "$@" 2>&1; }
-login() { echo "\$ (login shell) $1"; env -i HOME="$HOME" USER="$ME" SHELL="$SH" TERM=xterm-256color PATH="$BARE" "$SH" -lic "$1" 2>&1 < /dev/null | grep -v 'job control\|terminal process group'; }
+RUNDIR=$([ -d "/run/user/$(id -u)" ] && echo "XDG_RUNTIME_DIR=/run/user/$(id -u)") # a Linux login has it, a Mac has none
+login() { echo "\$ (login shell) $1"; env -i $RUNDIR HOME="$HOME" USER="$ME" SHELL="$SH" TERM=xterm-256color PATH="$BARE" "$SH" -lic "$1" 2>&1 < /dev/null | grep -v 'job control\|terminal process group'; }
 V() { env -i HOME="$HOME" USER="$ME" SHELL="$SH" PATH="$HOME/.local/bin:$BARE" "$VIBEST" "$@"; }
 
 over_ssh 'echo "SHELL=$SHELL"; echo "PATH=$PATH"; command -v vibest pi node || echo "no vibest, pi or node on it"'
@@ -174,7 +175,7 @@ login 'hc server start'; V server stop; login 'vibest server start'
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do V doctor 2> /dev/null | grep '^- herdr-core.*online' && break; sleep 1; done
 login 'cd ~/project && vibest --harness pi --runtime hc --detach -- walk-task-root'
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$W/root.sh" ] && break; sleep 1; done
-sleep 2; cat "$W/opened.log"; sed -n 's/^export \(VIBEST_[A-Z_]*\)=.*/\1/p' "$W/root.sh" | tr '\n' ' '; echo
+sleep 2; touch "$W/opened.log" "$W/root.sh"; cat "$W/opened.log"; sed -n 's/^export \(VIBEST_[A-Z_]*\)=.*/\1/p' "$W/root.sh" | tr '\n' ' '; echo
 open_agent() { # open_agent <name>
   echo "\$ vibest run --harness pi -- walk-task-$1   (typed by the open agent)"
   ( . "$W/root.sh"; cd "$HOME/project" && "$VIBEST" run --harness pi -- "walk-task-$1" 2>&1 | cut -c1-600 | sed 's/^/  /' )
