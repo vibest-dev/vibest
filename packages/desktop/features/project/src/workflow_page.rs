@@ -263,7 +263,13 @@ impl Page<'_> {
             .gap(INLINE_GAP)
             .pl(indent)
             .py(INLINE_GAP_TIGHT)
-            .child(row().w(NAMES - indent).child(name))
+            // The smaller name stands on the middle of the first line of its value.
+            .child(
+                row()
+                    .w(NAMES - indent)
+                    .pt((TEXT_SM.line_height - TEXT_XS.line_height) / 2.0)
+                    .child(name),
+            )
             .child(value.grow(1.0).shrink().min_w(0.0))
     }
 
