@@ -166,7 +166,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
     if (transcript === null)
       return (
-        <View style={[styles.middle, { paddingTop: top }]}>
+        <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
           {failed ? (
             <EmptyState icon={ICONS.offline} title="Couldn't load this chat">
               <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
@@ -181,7 +181,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
     if (rows.length === 0)
       return (
-        <View style={[styles.middle, { paddingTop: top }]}>
+        <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
           <HarnessIcon harness={session.harness} size={56} />
           <Txt color={theme.mutedForeground} style={styles.centered}>
             Nothing has been said yet.
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   under: { position: "absolute", bottom: 0, left: 0, right: 0 },
   older: { paddingVertical: space.md },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingBottom: FIRST_HEIGHT },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md },
   centered: { textAlign: "center" },
   sticky: { position: "absolute", left: 0, right: 0, bottom: 0 },
   dock: {

@@ -20,6 +20,8 @@ export const Easing = { out: () => undefined, quad: undefined, cubic: undefined 
 
 export const useSharedValue = (value: number) => ({ value })
 
+export const useDerivedValue = (read: () => number) => ({ value: read() })
+
 export const useAnimatedStyle = () => null
 
 export const useReducedMotion = () => true

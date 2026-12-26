@@ -2,9 +2,9 @@ import { KeyboardAwareLegendList, useKeyboardScrollToEnd } from "@legendapp/list
 import type { LegendListRef } from "@legendapp/list/react-native"
 import type { Row } from "@vibest/app-api/rows"
 import { type ReactElement, type RefObject, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
-import { KeyboardEvents } from "react-native-keyboard-controller"
+import { KeyboardController, KeyboardEvents, useKeyboardHandler } from "react-native-keyboard-controller"
 import type { SharedValue } from "react-native-reanimated"
-import { useReducedMotion } from "react-native-reanimated"
+import { useDerivedValue, useReducedMotion, useSharedValue } from "react-native-reanimated"
 
 import { IOS } from "../platform.ts"
 import { RowView } from "./line.tsx"
@@ -63,6 +63,15 @@ export function ConversationList({
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef: list })
+  const openBefore = useSharedValue(Math.max(0, KeyboardController.state().height - underKeyboard))
+  const covered = useDerivedValue(() => dockHeight.value + openBefore.value)
+
+  const countedByTheList = () => {
+    "worklet"
+    openBefore.value = 0
+  }
+
+  useKeyboardHandler({ onStart: countedByTheList, onEnd: countedByTheList }, [])
 
   useImperativeHandle(ref, () => ({
     toEnd: () => {
@@ -162,7 +171,7 @@ export function ConversationList({
     <KeyboardAwareLegendList
       applyWorkaroundForContentInsetHitTestBug
       contentInsetAdjustmentBehavior="never"
-      contentInsetEndAdjustment={dockHeight}
+      contentInsetEndAdjustment={covered}
       data={rows}
       dataKey={sessionId}
       estimatedItemSize={64}
