@@ -1,0 +1,44 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
+      "_tag": "ModelNotSwitched",
+      "message": "The program has no such model"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "chat-run-Haiku 5.5"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Model and effort: Opus 5.6, High\")",
+    "any(.elements[]; .text == \"Couldn't change what the agent runs with\")",
+    "any(.elements[]; .text == \"The program has no such model\")"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": {
+      "_tag": "EndpointNotFound",
+      "message": "No GET /transcript/live"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
+      "_tag": "EndpointNotFound",
+      "message": "No GET /model"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"This conversation cannot be shown\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"is too old for the chat. The terminal still works.\"))"
+  ]
+}

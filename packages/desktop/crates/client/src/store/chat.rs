@@ -2,19 +2,27 @@
 //! where a message shows is worked out in `vibest_state::chat`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use tokio::sync::broadcast::{self, error::RecvError};
 use vibest_api::types::{
-    SessionRequestAnswer, SessionRequests, SessionSendInput, SessionTranscriptAnswer, SessionTranscriptPart,
+    SessionRequestAnswer, SessionRequests, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem,
+    SessionTranscriptAnswer, SessionTranscriptPart,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::agents::agent_status;
 use vibest_state::chat::{Chat, Doing};
-use vibest_state::model::AgentStatus;
+use vibest_state::composer::Letter;
+use vibest_state::live::Live;
+use vibest_state::model::{AgentStatus, HERE_WITHIN, environment_down, environment_place};
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::News;
 
+use super::chat_controls::Running;
+use super::chat_live::bytes_of;
 use super::{Event, Store};
 use crate::live::now;
 use crate::work::Job;
@@ -22,7 +30,7 @@ use crate::work::Job;
 /// So many conversations are kept that are not on screen.
 const KEPT: usize = 8;
 /// So long after a page the next one is asked for while the agent works: it does not say when a step ends.
-const AGAIN: Duration = Duration::from_secs(2);
+pub(super) const AGAIN: Duration = Duration::from_secs(2);
 
 /// A conversation that is read.
 #[derive(Default)]
@@ -30,9 +38,18 @@ pub(super) struct Reading {
     /// The key of its pane.
     pane: String,
     /// None until the first page came, or did not.
-    chat: Option<Chat>,
+    pub(super) chat: Option<Chat>,
+    pub(super) running: Running,
+    /// Its vibestd does not know the calls of a chat.
+    pub(super) is_old: bool,
     /// The whole steps that were opened, by the `ref` of the step.
-    parts: HashMap<String, SessionTranscriptPart>,
+    parts: HashMap<String, Arc<SessionTranscriptPart>>,
+    /// The pictures that were read, by the `ref` of their part.
+    files: HashMap<String, Arc<[u8]>>,
+    /// What the agent is writing.
+    pub(super) live: Live,
+    /// Follows that, while the conversation is on screen.
+    pub(super) writes: Option<Job<()>>,
     /// A page is under way.
     is_reading: bool,
     /// The messages that came or changed are wanted.
@@ -42,7 +59,7 @@ pub(super) struct Reading {
     /// So many messages are under way to vibestd. No page is asked for until it has them.
     sending: usize,
     /// Hears what changes, while the conversation is on screen.
-    hears: Option<Job<()>>,
+    pub(super) hears: Option<Job<()>>,
     /// It is looked at again soon.
     is_timed: bool,
     was_working: bool,
@@ -80,9 +97,34 @@ impl Store {
         self.reading(pane)?.chat.as_ref()
     }
 
+    /// Why the conversation of the session in a pane has nothing to show; None when it has something, and in a session
+    /// where nothing was said yet.
+    pub fn chat_unread(&self, pane: &str) -> Option<String> {
+        let reading = self.reading(pane)?;
+        let (state, on) = (&self.snapshot.state, environment_of(pane)?);
+        let Some(chat) = &reading.chat else {
+            return environment_down(state, on);
+        };
+        if reading.is_old && chat.messages.is_empty() {
+            let machine = environment_place(state, on).label;
+            let machine = machine.as_deref().unwrap_or(HERE_WITHIN);
+            return Some(format!(
+                "The Vibest on {machine} is too old for the chat. The terminal still works."
+            ));
+        }
+        chat.unread.clone()
+    }
+
     /// A whole step that was read, by its `ref`.
-    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&SessionTranscriptPart> {
+    pub fn chat_part(&self, pane: &str, part: &str) -> Option<&Arc<SessionTranscriptPart>> {
         self.reading(pane)?.parts.get(part)
+    }
+
+    /// The bytes of a picture that was read or is in a message that is sent now, by the `ref` of its part.
+    pub fn chat_file(&self, pane: &str, part: &str) -> Option<&Arc<[u8]>> {
+        let reading = self.reading(pane)?;
+        let sent = || reading.chat.as_ref()?.sent_file(part);
+        reading.files.get(part).or_else(sent)
     }
 
     /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
@@ -111,7 +153,9 @@ impl Store {
         if self.chat(pane).is_some() {
             self.read_requests(pane);
         }
+        self.read_runs(pane);
         self.refresh_chat(pane);
+        self.follow_live(pane);
     }
 
     /// The panes on screen that show a conversation.
@@ -124,6 +168,8 @@ impl Store {
     pub fn hide_chat(&mut self, pane: &str) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.hears = None;
+            reading.writes = None;
+            reading.live.stop();
         }
         let hidden = self.chats.iter().filter(|reading| reading.hears.is_none()).count();
         let oldest = self.chats.iter().position(|reading| reading.hears.is_none());
@@ -140,7 +186,7 @@ impl Store {
         }
     }
 
-    /// Reads a whole step, for `chat_part`.
+    /// Reads a whole step, for `chat_part`, or a picture, for `chat_file`.
     pub fn read_chat_part(&mut self, pane: &str, part: &str) {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
@@ -150,8 +196,13 @@ impl Store {
         let (pane, part) = (pane.to_string(), part.to_string());
         let take = move |store: &mut Self, answer: Result<_, Error>| match answer {
             Ok(SessionTranscriptAnswer::Variant1(content)) => {
-                if let Some(reading) = store.reading_mut(&pane) {
-                    reading.parts.insert(part, content.part);
+                let Some(reading) = store.reading_mut(&pane) else {
+                    return;
+                };
+                if let SessionTranscriptPart::File(file) = &content.part {
+                    reading.files.extend(bytes_of(&file.url).map(|bytes| (part, bytes)));
+                } else {
+                    reading.parts.insert(part, Arc::new(content.part));
                 }
             }
             Ok(SessionTranscriptAnswer::Variant0(_)) => {}
@@ -160,26 +211,24 @@ impl Store {
         self.after(answer, take).detach();
     }
 
-    /// Sends the agent a message, which shows at once. False when there is no session to send it to.
-    #[must_use = "a message that is not sent stays in the field"]
-    pub fn send_chat(&mut self, pane: &str, text: String) -> bool {
+    /// Sends the agent a message, which shows at once. It comes back when there is no session to send it to.
+    pub(super) fn send_letter(
+        &mut self,
+        pane: &str,
+        letter: Letter,
+        delivery: Option<SessionSendInputDelivery>,
+    ) -> Result<(), Letter> {
         let Some((client, target, session_id)) = self.session_call(pane) else {
-            return false;
+            return Err(letter);
         };
         let rests = !self.is_busy(pane);
         let Some(reading) = self.reading_mut(pane) else {
-            return false;
+            return Err(letter);
         };
-        let id = reading.chat.get_or_insert_default().send(text.clone(), now(), rests);
+        let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
         reading.sending += 1;
         let answer = async move {
-            let input = SessionSendInput {
-                text,
-                actor: None,
-                delivery: None,
-                files: None,
-                request_id: None,
-            };
+            let input = input_of(letter, delivery);
             client.session_send(&target, &session_id, &input).await
         };
         let pane = pane.to_string();
@@ -197,12 +246,7 @@ impl Store {
             store.refresh_chat(&pane);
         };
         self.after(answer, take).detach();
-        true
-    }
-
-    /// Takes a message that was not delivered back, for the field.
-    pub fn take_back(&mut self, pane: &str, message_id: i64) -> Option<String> {
-        self.reading_mut(pane)?.chat.as_mut()?.take_back(message_id)
+        Ok(())
     }
 
     /// Stops what the agent in a pane does. What waits for it comes next.
@@ -248,16 +292,18 @@ impl Store {
         let shown: Vec<String> = shown.map(|reading| reading.pane.clone()).collect();
         for pane in shown {
             // Its session may be listed only now.
+            self.know_runs(&pane);
             self.read_chat(&pane);
             self.pace_chat(&pane);
+            self.follow_live(&pane);
         }
     }
 
-    fn reading(&self, pane: &str) -> Option<&Reading> {
+    pub(super) fn reading(&self, pane: &str) -> Option<&Reading> {
         self.chats.iter().find(|reading| reading.pane == pane)
     }
 
-    fn reading_mut(&mut self, pane: &str) -> Option<&mut Reading> {
+    pub(super) fn reading_mut(&mut self, pane: &str) -> Option<&mut Reading> {
         self.chats.iter_mut().find(|reading| reading.pane == pane)
     }
 
@@ -274,29 +320,19 @@ impl Store {
         let pane = pane.to_string();
         self.work.start(async move {
             loop {
-                let (is_said, is_asked) = match news.recv().await {
-                    Ok(News::Said(of)) => (of == pane, false),
-                    Ok(News::Asked(of)) => (false, of == pane),
-                    Ok(News::Connected(on)) => {
-                        let is_here = environment_of(&pane) == Some(on.as_str());
-                        (is_here, is_here)
-                    }
-                    Err(RecvError::Lagged(_)) => (true, true),
+                let read: fn(&mut Self, &str) = match news.recv().await {
+                    Ok(News::Said(of)) if of == pane => Self::refresh_chat,
+                    Ok(News::Asked(of)) if of == pane => Self::read_requests,
+                    Ok(News::Model(of)) if of == pane => Self::read_model,
+                    Ok(News::Context(of)) if of == pane => Self::read_usage,
+                    Ok(News::Commands(of)) if of == pane => Self::read_commands,
+                    Ok(News::Connected(on)) if environment_of(&pane) == Some(on.as_str()) => Self::read_all,
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(_)) => Self::read_all,
                     Err(RecvError::Closed) => return,
                 };
-                if !is_said && !is_asked {
-                    continue;
-                }
                 let pane = pane.clone();
-                let read = move |store: &mut Self| {
-                    if is_said {
-                        store.refresh_chat(&pane);
-                    }
-                    if is_asked {
-                        store.read_requests(&pane);
-                    }
-                };
-                if change.send(Box::new(read)).await.is_err() {
+                if change.send(Box::new(move |store| read(store, &pane))).await.is_err() {
                     return;
                 }
                 wake();
@@ -304,8 +340,14 @@ impl Store {
         })
     }
 
+    fn read_all(&mut self, pane: &str) {
+        self.refresh_chat(pane);
+        self.read_requests(pane);
+        self.read_runs(pane);
+    }
+
     /// Reads the messages that came or changed.
-    fn refresh_chat(&mut self, pane: &str) {
+    pub(super) fn refresh_chat(&mut self, pane: &str) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.is_stale = true;
             self.read_chat(pane);
@@ -386,6 +428,22 @@ impl Store {
     }
 }
 
+/// A letter as vibestd takes it.
+pub(super) fn input_of(letter: Letter, delivery: Option<SessionSendInputDelivery>) -> SessionSendInput {
+    let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {
+        name: file.name,
+        content: STANDARD.encode(file.bytes),
+    });
+    let files: Vec<_> = files.collect();
+    SessionSendInput {
+        text: letter.text,
+        actor: None,
+        delivery,
+        files: (!files.is_empty()).then_some(files),
+        request_id: None,
+    }
+}
+
 impl Reading {
     /// The page to ask for now, if one is wanted.
     fn next(&mut self) -> Option<TranscriptQuery> {
@@ -393,6 +451,7 @@ impl Reading {
             return None;
         }
         let query = if std::mem::take(&mut self.is_stale) {
+            self.live.ask();
             self.chat.as_ref().map_or(TranscriptQuery::First, Chat::newer)
         } else if std::mem::take(&mut self.wants_older) {
             self.chat.as_ref()?.older()?
@@ -410,6 +469,7 @@ impl Reading {
     /// page cannot be read.
     fn take(&mut self, query: &TranscriptQuery, answer: Result<SessionTranscriptAnswer, Error>) -> Vec<String> {
         self.is_reading = false;
+        self.live.settle();
         match answer {
             Ok(SessionTranscriptAnswer::Variant0(page)) => {
                 let chat = self.chat.get_or_insert_default();
@@ -422,6 +482,7 @@ impl Reading {
                 parts.map(|(part, _)| part.clone()).collect()
             }
             Err(error) if *query == TranscriptQuery::First => {
+                self.is_old |= error.is_unknown_call();
                 self.chat.get_or_insert_default().unread = Some(error.message());
                 vec![]
             }

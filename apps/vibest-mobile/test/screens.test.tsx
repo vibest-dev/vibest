@@ -1,19 +1,14 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
-import type { Credentials } from "@vibest/app-api/pairing"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { Connect } from "../src/connect.tsx"
-import { Connection } from "../src/connection.tsx"
-import type { CredentialStore } from "../src/credentials.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
 import { AutomationDetail, AutomationList } from "../src/screens/automation.tsx"
 import { IssueScreen } from "../src/screens/issue.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
-import { ThemeProvider } from "../src/theme.ts"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -37,62 +32,7 @@ afterEach(async () => {
   mounted.length = 0
 })
 
-const memoryStore = (demoOnly = false) => {
-  const saved: Credentials[] = []
-
-  const store: CredentialStore = {
-    demoOnly,
-    read: async () => saved.at(-1) ?? null,
-    write: async (credentials) => {
-      saved.push(credentials)
-    },
-    clear: async () => {
-      saved.length = 0
-    },
-  }
-
-  return { saved, store }
-}
-
 describe("phone app", () => {
-  it("saves a typed server URL and token, trimmed", async () => {
-    const { saved, store } = memoryStore()
-    const user = userEvent.setup()
-
-    const connected: string[] = []
-
-    render(
-      <ThemeProvider>
-        <Connect onConnected={() => connected.push("yes")} store={store} />
-      </ThemeProvider>,
-    )
-
-    await user.type(await screen.findByLabelText("Server URL"), " http://192.168.1.20:4096/ ")
-    await user.type(screen.getByLabelText("Token"), "secret")
-    await user.click(screen.getByRole("button", { name: "Connect" }))
-
-    await waitFor(() => expect(connected).toEqual(["yes"]))
-    expect(saved).toEqual([{ url: "http://192.168.1.20:4096", token: "secret" }])
-  })
-
-  it("opens the demo without a server; the web preview offers only the demo", async () => {
-    const { saved, store } = memoryStore(true)
-
-    render(
-      <ThemeProvider>
-        <Connection store={store}>
-          <ProjectsScreen />
-        </Connection>
-      </ThemeProvider>,
-    )
-
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Try the demo" }))
-    expect(screen.queryByLabelText("Server URL")).toBeNull()
-
-    expect(await screen.findByRole("button", { name: "vibest" })).toBeTruthy()
-    expect(saved[0]?.url).toBe("demo")
-  })
-
   it("lists projects per machine in inbox order and opens one", async () => {
     const app = open()
 

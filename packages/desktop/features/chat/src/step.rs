@@ -1,10 +1,14 @@
 //! From the first client's chat, apps/vibest-desktop/crates/app/src/ui/chat/step.rs at 3b9d93d4b (desktop/chat-live);
-//! changed: Rune's elements, and the log and the diff of its kit; what a step did is read when it is opened.
+//! changed: Rune's elements, and the log of its kit; a step is its line, and only what is for the person opens.
 //!
-//! A step of the agent: one line with what it did and what came of it, which opens to the whole of it.
+//! A step of the agent: one line with what it did, how long it took and what came of it. A question, a plan and a list of
+//! to-dos open to what they say.
+
+use std::iter::once;
+use std::sync::Arc;
 
 use rune::{El, Icon, col, row, text};
-use rune_kit::diff::{DiffRowKind, DiffState, DiffView, parse};
+use rune_kit::diff::{DiffState, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use serde_json::Value;
 use vibest_api::types::{SessionStepKind as Kind, SessionTranscriptPart as Part};
@@ -20,85 +24,85 @@ use vibest_ui::parts::{status_word, themed, tone};
 use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
 use vibest_ui::theme::Palette;
 
-use crate::conversation::{CHATS, Chats, head_key};
-use crate::line::{Drawing, SOURCE, Strip, markdown};
-use crate::rows::count;
+use crate::conversation::head_key;
+use crate::line::{Drawing, SOURCE, Strip};
 use crate::turns::{Step, StepState};
 
-/// The most room an output and a diff take before they scroll.
+/// The most room a text and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
 pub const DIFF_MAX: f32 = 360.0;
-/// The kit's rows for the lines left out, and for a file without lines.
-const DIFF_GAP: f32 = 32.0;
-const DIFF_NOTE: f32 = 40.0;
-/// The lines of an output that are shown: its last ones.
-const OUTPUT_LINES: usize = 200;
 const AGENT_TILE: f32 = 22.0;
-/// A command that took less does not say so.
+/// A step that took less does not say so.
 const WORTH_SAYING: i64 = 1000;
 
 /// What an opened line shows.
 #[derive(Default)]
 pub struct Shown {
-    /// The part it was made of; null while that is read for the first time.
-    from: Value,
-    body: Body,
-}
-
-#[derive(Default)]
-enum Body {
-    #[default]
-    Nothing,
-    /// What the agent thought, as Markdown.
-    Words(String),
-    Output {
-        command: Option<String>,
-        log: AnsiLog,
-        /// How many lines came before.
-        earlier: usize,
-    },
-    Diff(Box<DiffState>),
+    /// The part it was made of; None while that is read for the first time.
+    from: Option<Arc<Part>>,
+    said: AnsiLog,
+    /// What the person chose, where it asked them.
+    pub answer: Option<String>,
 }
 
 impl Shown {
     /// Takes the part as it was read; false when it is the one that is shown.
-    pub fn take(&mut self, part: &Part) -> bool {
-        let part = serde_json::to_value(part).unwrap_or_default();
-        let is_new = part != self.from;
+    pub fn take(&mut self, part: &Arc<Part>) -> bool {
+        let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.body = body_of(&part);
-            self.from = part;
+            let whole = serde_json::to_value(&**part).unwrap_or_default();
+            (self.said, self.answer) = (AnsiLog::parse(&said(&whole)), answer_of(&whole));
+            self.from = Some(part.clone());
         }
         is_new
     }
 }
 
-/// What to show of a part, as vibestd sent it.
-fn body_of(part: &Value) -> Body {
-    if part["type"] == "reasoning" {
-        return Body::Words(words_of(&part["text"]));
-    }
+/// What a step says, as vibestd sent it. A question without its answer: what is asked.
+fn said(part: &Value) -> String {
     let output = match &part["errorText"] {
         Value::Null => words_of(&part["output"]),
-        why => without_code(&words_of(why), &part["callProviderMetadata"]["vibest"]["exitCode"]).into(),
+        why => words_of(why),
     };
-    if part["callProviderMetadata"]["vibest"]["kind"] == "edit"
-        && let Some(diff) = patch(&output)
-    {
-        return Body::Diff(Box::new(diff));
-    }
-    let (output, earlier) = last_lines(&output, OUTPUT_LINES);
-    Body::Output {
-        command: part["input"]["command"].as_str().map(String::from),
-        log: AnsiLog::parse(output),
-        earlier,
+    match output.is_empty() {
+        true => questions(&part["input"]),
+        false => output,
     }
 }
 
-/// What a failed command said, without the exit code before it: the line of the step says that.
-fn without_code<'a>(why: &'a str, exit_code: &Value) -> &'a str {
-    let said = why.strip_prefix(&format!("Exit code {exit_code}"));
-    said.map_or(why, |said| said.trim_start_matches('\n'))
+/// The questions a harness was given to ask, each with its choices under it.
+fn questions(input: &Value) -> String {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let said = |value: &Value| {
+        let words = ["question", "prompt", "label"]
+            .iter()
+            .find_map(|key| value[*key].as_str());
+        words.or(value.as_str()).unwrap_or_default().to_owned()
+    };
+    let lines = list(&input["questions"]).into_iter().flat_map(|question| {
+        let choices = list(&question["options"]).into_iter();
+        once(said(&question)).chain(choices.map(move |choice| format!("• {}", said(&choice))))
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode, Grok Build) or in a line
+/// `A1: Here` (Antigravity). The answers to several questions stand after each other.
+fn answer_of(part: &Value) -> Option<String> {
+    let output = part["output"].as_str()?;
+    let questions = part["input"]["questions"].as_array()?;
+    let answers = questions.iter().enumerate().filter_map(|(at, question)| {
+        let asked = format!("\"{}\"=\"", question["question"].as_str()?);
+        let line = format!("A{}: ", at + 1);
+        let answer = match output.split_once(&asked) {
+            Some((_, rest)) => rest.split('"').next(),
+            None => output.lines().find_map(|text| text.trim_start().strip_prefix(&line)),
+        };
+        let answer = answer?.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!matches!(answer.as_str(), "" | "Unanswered" | "User Skipped")).then_some(answer)
+    });
+    let answers = answers.collect::<Vec<_>>().join(", ");
+    (!answers.is_empty()).then_some(answers)
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -116,16 +120,6 @@ pub fn patch(text: &str) -> Option<DiffState> {
     let mut diff = DiffState::default();
     diff.set_files(files);
     (diff.row_count() > diff.files().len()).then_some(diff)
-}
-
-/// The end of a text, and how many lines come before it.
-fn last_lines(text: &str, lines: usize) -> (&str, usize) {
-    let text = text.trim_end();
-    let before = text.lines().count().saturating_sub(lines);
-    let end = before.checked_sub(1);
-    let end = end.and_then(|line| text.match_indices('\n').nth(line));
-    let start = end.map_or(0, |(at, _)| at + 1);
-    (&text[start..], before)
 }
 
 /// What a step's line says: a verb, what it did it to, and where.
@@ -148,6 +142,11 @@ fn words(step: &Step) -> Words<'_> {
         Kind::Web => (&icons::GLOBE, "Looked up", title, false, ""),
         Kind::Agent | Kind::Other => (&icons::WRENCH, "", title, false, ""),
     };
+    let verb = if title.is_empty() && verb.is_empty() {
+        "Used a tool"
+    } else {
+        verb
+    };
     Words {
         glyph,
         verb,
@@ -166,8 +165,9 @@ impl Drawing<'_> {
         let words = words(step);
         let part = |words: &str, tone| text(words).font(BODY).color(tone).truncate();
         let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { BODY });
-        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted));
-        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink().min_w(0.0));
+        // Where there is no room for all of it, the folder goes before the name is cut.
+        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted).shrink_by(0.0));
+        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink_by(1000.0));
         let strip = Strip {
             key,
             glyph: words.glyph,
@@ -180,56 +180,46 @@ impl Drawing<'_> {
                 .child(object.shrink().min_w(0.0))
                 .children(folder),
             end: self.end(step),
-            opens: true,
+            opens: step.opens(),
         };
-        self.opening(strip, || self.shown(&step.part))
+        let files = self.files(&step.files);
+        let files = files.map(|files| self.below(files.pt(INLINE_GAP_TIGHT)));
+        self.opening(strip, || self.shown(&step.part)).children(files)
     }
 
-    /// What came of a step, at the right end of its line.
+    /// What came of a step and how long it took, at the right end of its line.
     fn end(&self, step: &Step) -> Option<El> {
         let p = self.p;
         let say = |words: String, tone| text(words).font(META).color(tone);
-        let took = step
-            .started_at
-            .map(|started_at| step.ended_at.unwrap_or_else(now) - started_at)
-            .filter(|took| *took >= WORTH_SAYING);
-        let end = row().gap(INLINE_GAP_TIGHT).center_y();
-        match (step.state, step.kind) {
-            (StepState::Failed, _) => {
-                let failed = match step.exit_code {
-                    Some(code) => format!("exit {code}"),
-                    None => "failed".into(),
-                };
-                let took = took.map(|took| say(format!("· {}", duration(took)), p.muted));
-                Some(end.child(say(failed, themed(ThemeColor::Ansi1, p))).children(took))
-            }
-            (StepState::Stopped, _) => Some(end.child(say("stopped".into(), p.muted))),
-            (_, Kind::Edit) => Some(end.children(line_counts(step.lines.0, step.lines.1, p))),
-            (_, Kind::Command) => took.map(|took| end.child(say(duration(took), p.muted))),
+        let came = match (step.state, step.exit_code) {
+            (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), themed(ThemeColor::Ansi1, p))),
+            (StepState::Failed, None) => Some(say("failed".into(), themed(ThemeColor::Ansi1, p))),
+            (StepState::Stopped, _) => Some(say("stopped".into(), p.muted)),
             _ => None,
-        }
+        };
+        let came: Vec<El> = came
+            .into_iter()
+            .chain(line_counts(step.lines.0, step.lines.1, p))
+            .collect();
+        let ended_at = match step.state {
+            StepState::Running => Some(now()),
+            _ => step.ended_at,
+        };
+        let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);
+        let took = took.filter(|took| *took >= WORTH_SAYING).map(|took| {
+            let dot = if came.is_empty() { "" } else { "· " };
+            say(format!("{dot}{}", duration(took)), p.muted)
+        });
+        let has_words = !came.is_empty() || took.is_some();
+        has_words.then(|| row().gap(INLINE_GAP_TIGHT).center_y().children(came).children(took))
     }
 
     /// What an opened line shows, once it is read.
-    pub fn shown(&self, part: &str) -> El {
-        let Some(shown) = self.page.shown.get(part) else {
-            return col();
-        };
-        match &shown.body {
-            Body::Nothing => col(),
-            Body::Words(words) => {
-                let words = markdown(self.app, self.pane, part, words, self.p.muted, self.k);
-                self.below(words)
-            }
-            Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
-            Body::Diff(diff) => {
-                let [get, get_mut] = std::array::from_fn(|_| (self.pane.to_owned(), part.to_owned()));
-                let view = DiffView::new(
-                    move |app: &App| diff_of(&app[&CHATS], &get.0, &get.1),
-                    move |app: &mut App| diff_mut(&mut app[&CHATS], &get_mut.0, &get_mut.1),
-                );
-                patched(part, view, diff, self.app, self.k)
-            }
+    fn shown(&self, part: &str) -> El {
+        match self.page.shown.get(part) {
+            None | Some(Shown { from: None, .. }) => col(),
+            Some(Shown { said, .. }) if said.is_empty() => self.below(text("No output").font(META).color(self.p.muted)),
+            Some(Shown { said, .. }) => output(part, said, self.k),
         }
     }
 
@@ -273,93 +263,28 @@ impl Drawing<'_> {
     }
 }
 
-fn diff_of<'a>(chats: &'a Chats, pane: &str, part: &str) -> &'a DiffState {
-    let shown = chats.pages.get(pane).and_then(|page| page.shown.get(part));
-    match shown {
-        Some(Shown {
-            body: Body::Diff(diff), ..
-        }) => diff,
-        _ => &chats.none,
-    }
-}
-
-fn diff_mut<'a>(chats: &'a mut Chats, pane: &str, part: &str) -> &'a mut DiffState {
-    let shown = chats.pages.get_mut(pane).and_then(|page| page.shown.get_mut(part));
-    match shown {
-        Some(Shown {
-            body: Body::Diff(diff), ..
-        }) => diff,
-        _ => &mut chats.none,
-    }
-}
-
-/// How high a diff is with all its rows.
-fn height(diff: &DiffState) -> f32 {
-    let rows = (0..diff.row_count()).filter_map(|at| diff.row_meta(at));
-    rows.map(|row| match row.kind {
-        // The row of the file is not shown.
-        DiffRowKind::FileHeader => 0.0,
-        DiffRowKind::Gap(_) => DIFF_GAP,
-        DiffRowKind::FileNote => DIFF_NOTE,
-        DiffRowKind::Line => SOURCE.line_height,
-    })
-    .sum()
-}
-
-/// A diff, as high as its lines up to a limit.
-fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit) -> El {
-    let view = view
-        .key(format!("chat-diff-{name}"))
-        .header_height(0.0)
-        .focusable(true)
-        .scroll_bar(true)
-        .code_font(SOURCE)
-        .build(app, k);
-    framed(col().w_full().h(height(diff).min(DIFF_MAX)).child(view), k)
-}
-
-/// A command and its output, or text of another kind.
-pub fn output(name: &str, command: Option<&str>, log: &AnsiLog, earlier: usize, k: &Kit) -> El {
+/// What a step says or a request is about, in a frame.
+pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let command = command.map(|command| text(command).font(SOURCE).color(p.foreground).wrap().selectable(true));
-    let before = (earlier > 0).then(|| {
-        let earlier = count(earlier, "earlier line", "earlier lines");
-        text(format!("… {earlier}")).font(META).color(p.dim)
-    });
-    let log = (!log.is_empty()).then(|| {
-        let log = AnsiLogView::new(log)
-            .style(SOURCE)
-            .wrap_anywhere(true)
-            .plain()
-            .pad_x(0.0)
-            .pad_y(0.0)
-            .max_height(OUTPUT_MAX)
-            .stick_bottom(true)
-            .scroll_bar()
-            .label("Output");
-        log.build(k).key(format!("chat-output-{name}"))
-    });
-    let lines = col()
+    let said = AnsiLogView::new(said)
+        .style(SOURCE)
+        .wrap_anywhere(true)
+        .plain()
+        .pad_x(0.0)
+        .pad_y(0.0)
+        .max_height(OUTPUT_MAX)
+        .stick_bottom(true)
+        .scroll_bar()
+        .label("Output");
+    let frame = col()
         .w_full()
         .px(CARD_INSET_X)
         .py(INLINE_GAP)
-        .gap(INLINE_GAP_TIGHT)
-        .children(command)
-        .children(before)
-        .children(log);
-    framed(lines, k)
-}
-
-/// The frame of code and output.
-fn framed(code: El, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let frame = col()
-        .w_full()
         .radius(RADIUS)
         .border(1.0, p.border)
         .fill(p.canvas)
         .clip_rounded(RADIUS)
-        .child(code);
+        .child(said.build(k).key(format!("chat-output-{name}")));
     col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
 }
 
@@ -370,30 +295,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_output_shows_its_end() {
-        assert_eq!(last_lines("a\nb\nc\nd\n", 2), ("c\nd", 2));
-        assert_eq!(last_lines("a\nb", 2), ("a\nb", 0));
+    fn a_question_without_an_answer_shows_what_is_asked() {
+        let asked = |options: Value| {
+            let asked = json!({ "question": "Where should it show?", "options": options });
+            questions(&json!({ "questions": [asked] }))
+        };
+        let shown = "Where should it show?\n• In the cart\n• At the checkout";
+        assert_eq!(asked(json!(["In the cart", "At the checkout"])), shown);
+        assert_eq!(
+            asked(json!([{ "label": "In the cart" }, { "label": "At the checkout" }])),
+            shown
+        );
+        assert_eq!(questions(&Value::Null), "");
     }
 
     #[test]
-    fn a_failed_command_does_not_say_its_exit_code_again() {
-        assert_eq!(without_code("Exit code 2\n1 failed", &json!(2)), "1 failed");
-        assert_eq!(without_code("Exit code 2", &json!(2)), "");
-        assert_eq!(without_code("No such tool", &Value::Null), "No such tool");
-    }
-
-    #[test]
-    fn an_edit_shows_its_lines_and_a_text_that_is_no_patch_stays_a_text() {
-        let edit = |output: &str| {
-            body_of(&json!({ "output": output, "callProviderMetadata": { "vibest": { "kind": "edit" } } }))
+    fn an_answer_is_what_the_person_chose() {
+        let answer = |output: &str| {
+            let questions = [json!({ "question": "Where?" }), json!({ "question": "Which day?" })];
+            answer_of(&json!({ "input": { "questions": questions }, "output": output }))
         };
-        let Body::Diff(diff) = edit("--- a.rs\n+++ a.rs\n@@ -7,3 +7,3 @@\n a\n-b\n+c\n d") else {
-            panic!("no diff")
-        };
-        assert_eq!(height(&diff), DIFF_GAP + 4.0 * SOURCE.line_height);
-        let Body::Output { log, .. } = edit("The file was written.") else {
-            panic!("a diff")
-        };
-        assert_eq!(log.plain_text(), "The file was written.");
+        let said = |answers: &str| format!("User has answered your questions: {answers}. You can now continue.");
+        let both = Some("At the checkout, Friday, Monday".to_owned());
+        assert_eq!(
+            answer(&said(r#""Where?"="At the checkout", "Which day?"="Friday, Monday""#)),
+            both
+        );
+        assert_eq!(
+            answer("Q1: Where?\nA1: At the checkout\nQ2: Which day?\nA2: Friday, Monday"),
+            both
+        );
+        let one = Some("At the checkout".to_owned());
+        assert_eq!(
+            answer(&said(r#""Where?"="At the checkout", "Which day?"="Unanswered""#)),
+            one
+        );
+        assert_eq!(answer(""), None, "a harness that does not say it");
+        assert_eq!(
+            answer_of(&json!({ "input": { "command": "ls" }, "output": "A1: no" })),
+            None
+        );
     }
 }

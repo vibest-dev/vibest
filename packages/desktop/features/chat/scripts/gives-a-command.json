@@ -1,0 +1,82 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": {
+      "data": [
+        {
+          "name": "recap",
+          "description": "Say what happened since you were here",
+          "terminal": false
+        },
+        {
+          "name": "compact",
+          "description": "Clear the conversation but keep a summary of it",
+          "terminal": false
+        },
+        {
+          "name": "vibest:core",
+          "description": "How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work",
+          "terminal": false
+        },
+        {
+          "name": "context",
+          "description": "Show what fills the context",
+          "terminal": false
+        },
+        {
+          "name": "login",
+          "description": "",
+          "terminal": true
+        }
+      ]
+    },
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "/com"
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.6,
+      "type": "type",
+      "text": "keep the plan"
+    },
+    {
+      "t": 3.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"/compact keep the plan\" and .role != \"textbox\")",
+    "all(.elements[]; .key // \"\" | startswith(\"chat-commands-option-\") | not)",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+  ]
+}

@@ -191,6 +191,11 @@ impl Client {
         Ok(answer.data)
     }
 
+    /// The agent definitions of an environment, which are the roles to start an agent in.
+    pub async fn agent_list(&self, target: &Target) -> Result<Vec<AgentPageDataItem>, Error> {
+        self.list("/api/agent", &[], target).await
+    }
+
     /// Starts a session of the target's project in a terminal, or opens one again there.
     pub async fn session_launch(&self, target: &Target, input: &EntryLaunchInput) -> Result<EntryLaunched, Error> {
         self.post("/api/session/launch".into(), target, Some(input)).await

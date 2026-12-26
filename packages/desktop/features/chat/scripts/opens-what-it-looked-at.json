@@ -82,6 +82,36 @@
                   "endedAt": 1799999990000
                 }
               }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Tool",
+              "toolCallId": "r4",
+              "input": null,
+              "state": "output-available",
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:4",
+                  "size": 20,
+                  "title": "docs/retry.svg",
+                  "kind": "read",
+                  "startedAt": 1799999990000,
+                  "endedAt": 1799999990000
+                }
+              }
+            },
+            {
+              "type": "file",
+              "mediaType": "image/svg+xml",
+              "filename": "retry.svg",
+              "url": "",
+              "providerMetadata": {
+                "vibest": {
+                  "ref": "c41:5",
+                  "size": 200
+                }
+              }
             }
           ]
         }
@@ -106,6 +136,20 @@
         "after": "c41:612"
       },
       "replaced": false
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A5": {
+      "part": {
+        "type": "file",
+        "mediaType": "image/svg+xml",
+        "filename": "retry.svg",
+        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+        "providerMetadata": {
+          "vibest": {
+            "ref": "c41:5",
+            "size": 200
+          }
+        }
+      }
     }
   },
   "events": [
@@ -121,8 +165,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"Read 2 files, searched 1 time\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Read 3 files, searched 1 time\"))",
     "any(.elements[]; (.text // \"\") | contains(\"setTimeout\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"Working\"))"
+    "any(.elements[]; (.text // \"\") | contains(\"Working\"))",
+    "any(.elements[]; .path | endswith(\"/chat-picture-c41:5/#0\"))"
   ]
 }

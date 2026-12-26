@@ -13,6 +13,11 @@ use vibest_api::types::{
 use vibest_state::chat::SENT;
 use vibest_state::model::millis;
 
+/// What vibestd calls the steps that are for the person, in every harness.
+const QUESTION: &str = "Question";
+const PLAN: &str = "Plan";
+pub const TODOS: &str = "To-dos";
+
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Turn {
@@ -31,6 +36,8 @@ pub struct Turn {
 pub enum Outcome {
     #[default]
     Done,
+    /// The person said something more, and it goes on below that.
+    Continued,
     Failed,
     Stopped,
 }
@@ -52,12 +59,16 @@ pub enum Item {
         id: String,
         text: String,
     },
-    /// That it thought; `part` leads to what, unless the harness does not say it.
+    /// That it thought.
     Reasoning {
         id: String,
-        part: Option<String>,
     },
     Step(Step),
+    /// Pictures and other files that a step brought.
+    Files {
+        id: String,
+        files: Vec<File>,
+    },
     /// Something that happened to the conversation, such as a compaction.
     Note {
         id: String,
@@ -70,9 +81,20 @@ pub struct Message {
     pub id: String,
     pub from: Sender,
     pub text: String,
+    /// What was sent with it.
+    pub files: Vec<File>,
     pub sent_at: Option<i64>,
     /// It was sent from here, and the agent has not taken it yet.
     pub is_on_its_way: bool,
+}
+
+/// A picture or another file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    /// Leads to what is in it.
+    pub part: String,
+    pub name: String,
+    pub is_picture: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,18 +114,25 @@ pub enum Sender {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub id: String,
-    /// Leads to its whole input and output.
+    /// Leads to what it says, where it opens.
     pub part: String,
     pub state: StepState,
     pub kind: SessionStepKind,
+    /// The person ran it: it is no work of the agent.
+    pub is_own: bool,
+    /// What it did, or did it to; empty when it does not say.
     pub title: String,
     pub started_at: Option<i64>,
     pub ended_at: Option<i64>,
     pub exit_code: Option<i64>,
     /// The lines an edit added and took away.
     pub lines: (u64, u64),
+    /// What it looked at, where that is a picture.
+    pub files: Vec<File>,
     /// The agent it started: its machine and its session.
     pub agent: Option<(String, String)>,
+    /// What the person chose when it asked them; known once the whole step was read.
+    pub answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +151,7 @@ impl Item {
             | Item::Text { id, .. }
             | Item::Reasoning { id, .. }
             | Item::Step(Step { id, .. })
+            | Item::Files { id, .. }
             | Item::Note { id, .. } => id,
         }
     }
@@ -153,6 +183,16 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
         execution = id;
         turns.push(with(last, message, time));
     }
+    for turn in turns.iter_mut().filter(|turn| turn.outcome == Outcome::Stopped) {
+        // What the person stopped did not fail, though some harnesses end it with an error.
+        let last = turn.items.iter_mut().rev().find_map(|item| match item {
+            Item::Step(step) if !step.is_own => Some(step),
+            _ => None,
+        });
+        if let Some(step) = last.filter(|step| step.state == StepState::Failed && step.exit_code.is_none()) {
+            step.state = StepState::Stopped;
+        }
+    }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
     let is_known = execution.is_some_and(|id| facts.contains_key(&id));
     if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {
@@ -165,7 +205,55 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
             }
         }
     }
-    turns
+    turns.into_iter().flat_map(parts).collect()
+}
+
+/// A message the person sent while the agent worked starts a part of its own, so that an answer stands under what it
+/// answers. How the turn went is said below the last thing the agent did.
+fn parts(turn: Turn) -> Vec<Turn> {
+    let did = |part: &Turn| part.items.iter().any(|item| !matches!(item, Item::Message(_)));
+    let mut parts = vec![];
+    let mut part = Turn {
+        id: turn.id.clone(),
+        started_at: turn.started_at,
+        ended_at: turn.ended_at,
+        ..Turn::default()
+    };
+    for item in turn.items {
+        if let Item::Message(Message {
+            id,
+            from: Sender::Person,
+            sent_at,
+            ..
+        }) = &item
+            && did(&part)
+        {
+            // Some harnesses say when it was sent, not that the agent took it only after its step.
+            let steps = part.items.iter().filter_map(|item| match item {
+                Item::Step(step) => step.ended_at,
+                _ => None,
+            });
+            let next = Turn {
+                id: format!("{}/{id}", turn.id),
+                started_at: steps.max().max(*sent_at).unwrap_or(part.started_at),
+                ended_at: turn.ended_at,
+                ..Turn::default()
+            };
+            part.ended_at = Some(next.started_at);
+            part.outcome = Outcome::Continued;
+            parts.push(std::mem::replace(&mut part, next));
+        }
+        part.items.push(item);
+    }
+    parts.push(part);
+    let last = match turn.ended_at {
+        Some(_) => parts.iter().rposition(did).unwrap_or(0),
+        None => parts.len() - 1,
+    };
+    let last = &mut parts[last];
+    last.ended_at = turn.ended_at;
+    (last.outcome, last.error, last.result) = (turn.outcome, turn.error, turn.result);
+    parts
 }
 
 fn of(facts: &SessionTranscriptTurn) -> Turn {
@@ -202,24 +290,35 @@ fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
         true => texts(&message.parts),
         false => String::new(),
     };
-    let own = (!text.is_empty()).then(|| (message.id.clone(), Sender::Person, text));
+    let files: Vec<File> = match is_person && delivered.is_empty() {
+        true => message.parts.iter().filter_map(file).collect(),
+        false => vec![],
+    };
+    let is_own = !text.is_empty() || !files.is_empty();
+    let own = is_own.then(|| (message.id.clone(), Sender::Person, text, files));
     // What Vibest gave the agent stands in its message with a wrapper; here it is without.
     let given = delivered.iter().map(|given| {
         let id = format!("message-{}", given.message_id);
-        (id, sender(given.sender.as_ref()), given.text.clone())
+        let files = given.files.iter().map(|file| {
+            let part = &file.provider_metadata.vibest.ref_;
+            File::new(part, &file.media_type, file.filename.as_deref())
+        });
+        (id, sender(given.sender.as_ref()), given.text.clone(), files.collect())
     });
-    turn.items.extend(own.into_iter().chain(given).map(|(id, from, text)| {
-        Item::Message(Message {
-            is_on_its_way: id.starts_with(SENT),
-            id,
-            from,
-            text,
-            sent_at: time,
-        })
-    }));
+    turn.items
+        .extend(own.into_iter().chain(given).map(|(id, from, text, files)| {
+            Item::Message(Message {
+                is_on_its_way: id.starts_with(SENT),
+                id,
+                from,
+                text,
+                files,
+                sent_at: time,
+            })
+        }));
     for (at, part) in message.parts.iter().enumerate() {
-        if !(is_person && matches!(part, Part::Text(_))) {
-            add(&mut turn, format!("{}/{at}", message.id), part);
+        if !(is_person && matches!(part, Part::Text(_) | Part::File(_))) {
+            add(&mut turn, format!("{}/{at}", message.id), part, is_person);
         }
     }
     turn
@@ -231,6 +330,49 @@ fn texts(parts: &[Part]) -> String {
         _ => None,
     });
     texts.collect::<Vec<_>>().join("\n\n")
+}
+
+impl Step {
+    /// Whether it only looks at something.
+    pub fn looks(&self) -> bool {
+        use SessionStepKind::{Read, Search, Web};
+        matches!(self.kind, Read | Search | Web)
+    }
+
+    /// Whether it opens to what it says: only what is for the person does.
+    pub fn opens(&self) -> bool {
+        self.kind == SessionStepKind::Other && matches!(self.name(), QUESTION | PLAN | TODOS)
+    }
+
+    /// Whether it asked the person something and goes on since.
+    pub fn has_asked(&self) -> bool {
+        self.state == StepState::Done && self.name() == QUESTION
+    }
+
+    fn name(&self) -> &str {
+        self.title.split(" · ").next().unwrap_or_default()
+    }
+}
+
+impl File {
+    fn new(part: &str, media_type: &str, name: Option<&str>) -> Self {
+        let is_picture = media_type.starts_with("image/");
+        Self {
+            part: part.into(),
+            name: name.unwrap_or(if is_picture { "Picture" } else { "File" }).into(),
+            is_picture,
+        }
+    }
+}
+
+fn file(part: &Part) -> Option<File> {
+    match part {
+        Part::File(file) => {
+            let part = &file.provider_metadata.vibest.ref_;
+            Some(File::new(part, &file.media_type, file.filename.as_deref()))
+        }
+        _ => None,
+    }
 }
 
 /// Who a message is from. One without a sender is the person's.
@@ -254,71 +396,59 @@ pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     }
 }
 
-/// What a step or a request without words of its own is called: by its tool, and in plain words where Claude's name is
-/// not one. A tool of an MCP server, `mcp__github__create_issue`, is "github: create issue".
-pub fn named(tool: &str) -> String {
-    match tool {
-        "AskUserQuestion" => "Question".into(),
-        "ExitPlanMode" => "Plan".into(),
-        tool => match tool.strip_prefix("mcp__").and_then(|tool| tool.split_once("__")) {
-            Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
-            None => tool.into(),
-        },
-    }
-}
-
 /// The step of a tool part, whose three states are three types.
 macro_rules! step {
-    ($part:expr, $state:expr) => {{
+    ($part:expr, $is_own:expr, $state:expr) => {{
         let facts = &$part.call_provider_metadata.vibest;
         Item::Step(Step {
             id: $part.tool_call_id.clone(),
             part: facts.ref_.clone(),
             state: $state,
             kind: facts.kind.unwrap_or(SessionStepKind::Other),
-            title: match facts.title.as_str() {
-                "" => named(&$part.tool_name),
-                title => title.into(),
-            },
+            is_own: $is_own,
+            title: facts.title.clone(),
             started_at: facts.started_at,
             ended_at: facts.ended_at,
             exit_code: facts.exit_code,
             lines: (0, 0),
+            files: vec![],
             agent: None,
+            answer: None,
         })
     }};
 }
 
-/// Adds a part of a message to its turn. The facts that follow a step go into that step.
-fn add(turn: &mut Turn, id: String, part: &Part) {
+/// Adds a part of a message to its turn. The facts that follow a step go into that step. A step in a message of the
+/// person is a command they ran themselves.
+fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
     let item = match part {
         Part::Text(text) => Item::Text {
             id,
             text: text.text.clone(),
         },
-        Part::Reasoning(reasoning) => Item::Reasoning {
-            id,
-            part: Some(&reasoning.provider_metadata.vibest)
-                .filter(|vibest| vibest.size > 0)
-                .map(|vibest| vibest.ref_.clone()),
-        },
+        Part::Reasoning(_) => Item::Reasoning { id },
         Part::DataVibestNotice(notice) => Item::Note {
             id,
             text: notice.data.text.clone(),
         },
-        Part::File(file) => Item::Note {
-            id,
-            text: file.filename.clone().unwrap_or_else(|| "File".into()),
-        },
         Part::DynamicTool(step) => step!(
             step,
+            is_own,
             match turn.ended_at {
                 None => StepState::Running,
                 Some(_) => StepState::Stopped,
             }
         ),
-        Part::DynamicTool3(step) => step!(step, StepState::Done),
-        Part::DynamicTool4(step) => step!(step, StepState::Failed),
+        Part::DynamicTool3(step) => step!(step, is_own, StepState::Done),
+        Part::DynamicTool4(step) => step!(step, is_own, StepState::Failed),
+        Part::File(_) => {
+            let files = file(part).into_iter().collect::<Vec<_>>();
+            match turn.items.last_mut() {
+                Some(Item::Step(step)) if step.looks() => return step.files.extend(files),
+                Some(Item::Files { files: last, .. }) => return last.extend(files),
+                _ => Item::Files { id, files },
+            }
+        }
         Part::DataVibestEdit(edit) => {
             let data = &edit.data;
             if let Some(step) = step_of(turn, data.tool_call_id.as_deref()) {

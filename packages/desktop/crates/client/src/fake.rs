@@ -34,7 +34,8 @@ pub struct FakeData {
     /// By method and path, then the call's environment and project where the answer depends on them: `GET
     /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
     /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
-    /// refuses the call, and a text is answered as it is, for a file.
+    /// refuses the call, and a text is answered as it is, for a file. One that begins with `data: ` is a stream that stays
+    /// open, for `stream` to go on with.
     pub answers: HashMap<String, Value>,
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
@@ -43,6 +44,8 @@ pub struct FakeData {
     pub after: HashMap<String, Vec<Value>>,
     /// The stream that is open now.
     stream: Option<Sender<Bytes>>,
+    /// The other streams that are open, by method and path.
+    others: HashMap<String, Sender<Bytes>>,
     /// Every request, in order.
     pub requests: Vec<Request>,
 }
@@ -119,6 +122,12 @@ impl FakeData {
         }
         let known = calls.iter().find_map(|call| self.answers.get(*call));
         match known.or(self.otherwise.as_ref()) {
+            Some(Value::String(text)) if text.starts_with("data: ") => {
+                let (mut stream, body) = Channel::new(WAITING);
+                stream.try_send(Frame::data(text.clone().into())).ok();
+                self.others.insert(route, stream);
+                Ok(response(200, body))
+            }
             Some(known) => Ok(answer(known)),
             None => panic!(
                 "the played vibestd has no answer to {} {} for {:?}",
@@ -146,6 +155,13 @@ impl FakeVibestd {
             reason = "a call without an answer left it poisoned: that is the fault to show"
         )]
         self.0.lock().unwrap()
+    }
+
+    /// Sends one more thing on the open stream of a method and path.
+    pub fn stream(&self, of: &str, value: &Value) {
+        if let Some(stream) = self.data().others.get_mut(of) {
+            stream.try_send(written(std::slice::from_ref(value))).ok();
+        }
     }
 
     /// The requests of one method and path, such as `GET /api/issue`.
@@ -336,7 +352,7 @@ mod tests {
         }}));
         let client = vibestd.client();
         client.usage_list(&target).await.unwrap();
-        client.harness_models(&target, "pi").await.unwrap();
+        client.harness_models(&target, "pi", None).await.unwrap();
         let choice = json!({ "harness": "pi", "provider": "demo", "model": "test" });
         let input = serde_json::from_value(choice.clone()).unwrap();
         let error = client.session_handoff(&target, session, &input).await.unwrap_err();

@@ -4,27 +4,33 @@
 //! A session's conversation: the lines of its turns, and over their end what the person answers and writes with.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
 
-use rune::{Beat, Cx, El, GrowthSpec, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text};
-use rune_kit::diff::DiffState;
+use rune::{
+    Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionTranscriptPart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
+use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
 use crate::line::Drawing;
+use crate::progress::{self, Todo};
 use crate::request;
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
-use crate::turns::{Item, turns};
+use crate::turns::{Item, Turn, turns};
 
 /// The widest a line of text gets.
 const COLUMN: f32 = 760.0;
@@ -38,6 +44,8 @@ const NEAR: f32 = 800.0;
 const AWAY: f32 = 60.0;
 /// How deep the lower edge of a line that opens or folds is soft.
 const FEATHER: f32 = 10.0;
+/// So many lines past those in sight have their pictures at least.
+const AHEAD: usize = 20;
 const EMPTY_TILE: f32 = 36.0;
 const TO_END: f32 = 28.0;
 
@@ -53,19 +61,37 @@ pub struct Chats {
     seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
-    /// In place of a diff that is gone.
-    pub none: DiffState,
 }
 
 #[derive(Default)]
 pub struct Page {
+    /// What the conversation has, and after it what the agent is writing and does now.
     pub rows: Vec<Row>,
+    /// So many of them are what the conversation has.
+    told: usize,
+    /// The version of the conversation those were laid out of, and whether the agent worked; None once a line was
+    /// opened or folded, or a step was read since.
+    laid: Option<(u64, bool)>,
+    /// Goes up when the lines are other ones, for the list.
+    version: u64,
+    /// It follows the store. A story has pages of its own.
+    is_read: bool,
+    /// The lines about those in sight.
+    near: Range<usize>,
     /// The lines the person opened.
     pub open: HashSet<String>,
     /// What the opened steps show, by the part it is read from.
     pub shown: HashMap<String, Shown>,
+    /// The parts of the steps that asked the person something: they are read for the answer.
+    questions: Vec<String>,
+    /// The pictures of the lines, by the part each is read from; None until it was read.
+    pub pictures: HashMap<String, Option<Image>>,
+    /// The keys of the lines that were there before the conversation had their words, by the keys they would have now.
+    kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
+    /// The to-do the agent is at, as long as one is open.
+    pub todo: Option<Todo>,
     is_near_top: bool,
     /// The first message there was when the ones before it were asked for.
     asked: Option<String>,
@@ -91,13 +117,15 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let version = app.version(&STORE);
     if app[&CHATS].seen != Some(version) {
         app[&CHATS].seen = Some(version);
-        let panes: Vec<_> = app[&STORE].shown_chats().map(str::to_owned).collect();
-        for pane in panes {
-            is_new |= follow(app, &pane) | request::follow(app, &pane, tx);
+        let shown: Vec<String> = app[&STORE].shown_chats().map(String::from).collect();
+        for pane in &shown {
+            is_new |= follow(app, pane) | request::follow(app, pane, tx);
         }
+        let_go(app, &shown);
     }
-    let goes_on = |page: &Page| page.running.is_some();
-    if app[&STORE].visible() && app[&CHATS].pages.values().any(goes_on) {
+    let pages = &app[&CHATS].pages;
+    let goes_on = |pane: &str| pages.get(pane).is_some_and(|page| page.running.is_some());
+    if app[&STORE].visible() && app[&STORE].shown_chats().any(goes_on) {
         if app[&CHATS].tick <= now {
             app[&CHATS].tick = now + 1.0;
             is_new = true;
@@ -105,6 +133,20 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tx.wake_at_key(WAKE, app[&CHATS].tick);
     }
     is_new
+}
+
+/// Lets go of the pictures of what is off the screen, and of the pages of conversations that the store let go of.
+fn let_go(app: &mut App, shown: &[String]) {
+    let mut pages = std::mem::take(&mut app[&CHATS].pages);
+    for (_, page) in pages.iter_mut().filter(|(pane, _)| !shown.contains(pane)) {
+        page.pictures.clear();
+    }
+    let is_gone = |pane: &str, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
+    let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
+    app[&CHATS].pages = pages;
+    for (pane, _) in gone {
+        request::let_go(app, &pane);
+    }
 }
 
 /// Lays out the conversation of a pane as it is now; false when it looks as before.
@@ -115,10 +157,15 @@ fn follow(app: &mut App, pane: &str) -> bool {
     let mut page = app[&CHATS].pages.remove(pane).unwrap_or_default();
     let store = &app[&STORE];
     let Some(chat) = store.chat(pane) else { return false };
-    let is_new = page.lay(chat, store.doing(pane));
+    page.is_read = true;
+    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
     let wants_older = page.wants_older(chat);
     let unread = page.unread_parts();
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
+    if has_part {
+        // An answer stands in the line that its turn folds into.
+        page.lay(chat, store.chat_live(pane), store.doing(pane));
+    }
     app[&CHATS].pages.insert(pane.into(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
@@ -126,13 +173,72 @@ fn follow(app: &mut App, pane: &str) -> bool {
     for part in unread {
         app[&STORE].read_chat_part(pane, &part);
     }
-    is_new || has_part
+    is_new | has_part | show_pictures(app, pane)
+}
+
+/// Reads the pictures about those in sight; true when one is there now.
+fn show_pictures(app: &mut App, pane: &str) -> bool {
+    let Some(mut page) = app[&CHATS].pages.remove(pane) else {
+        return false;
+    };
+    let store = &app[&STORE];
+    let unread = page.unread_pictures(|part| store.chat_file(pane, part).is_some());
+    let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
+    app[&CHATS].pages.insert(pane.into(), page);
+    for part in unread {
+        app[&STORE].read_chat_part(pane, &part);
+    }
+    is_new
+}
+
+/// The lines that have their pictures when these are in sight. It goes in steps: not every line that scrolls by is a
+/// change.
+fn near(sight: &Range<usize>) -> Range<usize> {
+    let first = (sight.start / AHEAD).saturating_sub(1);
+    first * AHEAD..(sight.end / AHEAD + 2) * AHEAD
 }
 
 impl Page {
-    /// Lays out the turns, and what the agent does now under them; false when it looks as before.
-    pub fn lay(&mut self, chat: &Chat, doing: Option<Doing>) -> bool {
-        let turns = turns(&chat.messages, &chat.turns, doing.is_some());
+    /// Lays out the turns when they changed, and under them what the agent is writing and does now; false when it looks
+    /// as before.
+    pub fn lay<'a>(&mut self, chat: &Chat, live: impl IntoIterator<Item = &'a Writing>, doing: Option<Doing>) -> bool {
+        let last = |rows: &[Row]| rows.iter().rev().find(|row| row.key != NOW).map(|row| row.key.clone());
+        let was_last = last(&self.rows);
+        let was = self.rows.split_off(self.told);
+        let mut is_new = false;
+        let laid = Some((chat.version(), doing.is_some()));
+        if self.laid != laid {
+            let todo = self.todo.take();
+            let rows = self.told_rows(chat, doing.is_some(), &was);
+            is_new = rows != self.rows || todo != self.todo;
+            (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
+        }
+        let mut now = written_rows(live, &self.rows);
+        now.extend(doing.map(|doing| Row {
+            key: NOW.into(),
+            is_inside: false,
+            line: Line::Now(doing),
+        }));
+        let has_same_keys = now.iter().map(|row| &row.key).eq(was.iter().map(|row| &row.key));
+        if is_new || !has_same_keys {
+            self.version += 1;
+        }
+        is_new |= now != was;
+        self.rows.extend(now);
+        self.has_new |= self.is_away && last(&self.rows) != was_last;
+        is_new
+    }
+
+    /// Whether the agent works and nothing came after this line: what it thinks there goes on.
+    fn is_last(&self, at: usize) -> bool {
+        let next = self.rows.get(at + 1).map(|row| &row.line);
+        matches!(next, Some(Line::Now(Doing::Works { .. })))
+    }
+
+    /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
+    fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
+        let mut turns = turns(&chat.messages, &chat.turns, works);
+        self.take_answers(&mut turns);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
@@ -142,20 +248,53 @@ impl Page {
             self.open.insert(worked_key(&ended));
         }
         self.running = running;
+        self.todo = progress::todo(&turns);
         let is_open = |key: &str| self.open.contains(key);
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
-        rows.extend(doing.map(|doing| Row {
-            key: NOW.into(),
-            is_inside: false,
-            line: Line::Now(doing),
-        }));
-        if rows == self.rows {
-            return false;
+        self.keep_keys(&mut rows, was);
+        rows
+    }
+
+    /// Puts what the person chose into the steps that asked them.
+    fn take_answers(&mut self, turns: &mut [Turn]) {
+        let steps = turns.iter_mut().flat_map(|turn| &mut turn.items);
+        let steps = steps.filter_map(|item| match item {
+            Item::Step(step) if step.has_asked() => Some(step),
+            _ => None,
+        });
+        let questions = steps.map(|step| {
+            step.answer = self.shown.get(&step.part).and_then(|shown| shown.answer.clone());
+            step.part.clone()
+        });
+        self.questions = questions.collect();
+    }
+
+    /// A line whose words were being written goes on as the same line when the conversation has them: nothing moves.
+    fn keep_keys(&mut self, rows: &mut [Row], was: &[Row]) {
+        for row in rows.iter_mut() {
+            if let Some(key) = self.kept.get(&row.key) {
+                row.key.clone_from(key);
+            }
         }
-        let last = |rows: &[Row]| rows.iter().rev().find(|row| row.key != NOW).map(|row| row.key.clone());
-        self.has_new |= self.is_away && last(&rows) != last(&self.rows);
-        self.rows = rows;
-        true
+        let was = was.iter().filter(|was| was.key != NOW);
+        let mut was = was.peekable();
+        if was.peek().is_none() {
+            return;
+        }
+        let known: HashSet<&str> = self.rows.iter().map(|row| row.key.as_str()).collect();
+        let new = rows.iter_mut().filter(|row| !known.contains(row.key.as_str()));
+        let mut new: Vec<&mut Row> = new.collect();
+        for was in was {
+            let became = new.iter().position(|row| match (&was.line, &row.line) {
+                (Line::Writes(words), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
+                (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
+                _ => false,
+            });
+            if let Some(at) = became {
+                let key = std::mem::replace(&mut new.remove(at).key, was.key.clone());
+                self.kept.insert(key, was.key.clone());
+            }
+        }
     }
 
     /// Whether to ask for the messages before the first one, once for each first one.
@@ -168,15 +307,15 @@ impl Page {
         wants
     }
 
-    /// The parts of the opened lines that were not asked for yet. The store reads them again when they change.
+    /// The parts of the opened lines and of the questions that were not asked for yet. The store reads them again when
+    /// they change.
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
-            Line::Item(Item::Step(step), _) => Some(step.part.clone()),
-            Line::Item(Item::Reasoning { part, .. }, _) => part.clone(),
+            Line::Item(Item::Step(step)) => Some(step.part.clone()),
             _ => None,
         });
-        let parts: HashSet<String> = parts.collect();
+        let parts: HashSet<String> = parts.chain(self.questions.iter().cloned()).collect();
         self.shown.retain(|part, _| parts.contains(part));
         let unread = parts.into_iter().filter(|part| !self.shown.contains_key(part));
         let unread: Vec<String> = unread.collect();
@@ -185,24 +324,85 @@ impl Page {
         unread
     }
 
+    /// The pictures about those in sight that are still to be read. The others go: a picture takes much more room than
+    /// its file.
+    pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
+        let rows = self.rows.iter().skip(self.near.start).take(self.near.len());
+        let files = rows.flat_map(|row| match &row.line {
+            Line::Item(Item::Message(message)) => message.files.as_slice(),
+            Line::Item(Item::Files { files, .. }) => files,
+            Line::Item(Item::Step(step)) => &step.files,
+            _ => &[],
+        });
+        let files = files.filter(|file| file.is_picture).map(|file| file.part.as_str());
+        let near: HashSet<&str> = files.collect();
+        self.pictures.retain(|part, _| near.contains(part.as_str()));
+        let new = near.into_iter().filter(|part| !self.pictures.contains_key(*part));
+        let new: Vec<String> = new.map(String::from).collect();
+        self.pictures.extend(new.iter().map(|part| (part.clone(), None)));
+        new.into_iter().filter(|part| !is_read(part)).collect()
+    }
+
+    /// Takes the pictures that were read since; false when there are none.
+    pub fn take_pictures(&mut self, read: impl Fn(&str) -> Option<Image>) -> bool {
+        let mut is_new = false;
+        for (part, picture) in self.pictures.iter_mut().filter(|(_, picture)| picture.is_none()) {
+            *picture = read(part);
+            is_new |= picture.is_some();
+        }
+        is_new
+    }
+
     /// Shows what was read since; false when that is nothing.
-    pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a SessionTranscriptPart>) -> bool {
+    pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a Arc<SessionTranscriptPart>>) -> bool {
         let mut is_new = false;
         for (part, shown) in &mut self.shown {
             is_new |= read(part).is_some_and(|read| shown.take(read));
+        }
+        if is_new {
+            self.laid = None;
         }
         is_new
     }
 }
 
+/// The lines of what the agent is writing. What the conversation has already is not said twice.
+fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -> Vec<Row> {
+    let lines = live.into_iter().filter_map(|writing| {
+        let key = format!("live-{}", writing.id);
+        let line = match writing.is_thought {
+            true => Line::Thinks,
+            false => Line::Writes(writing.text.clone()),
+        };
+        let is_empty = !writing.is_thought && writing.text.trim().is_empty();
+        (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
+            key,
+            is_inside: false,
+            line,
+        })
+    });
+    lines.collect()
+}
+
 /// Opens or folds a line, whose head stays where it is.
 pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
-    let open = &mut page_of(app, pane).open;
-    if !open.remove(key) {
-        open.insert(key.into());
+    let page = page_of(app, pane);
+    if !page.open.remove(key) {
+        page.open.insert(key.into());
     }
+    page.laid = None;
     app[&CHATS].seen = None;
     tx.keep_on_screen(head_key(key));
+}
+
+/// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
+pub fn show_step(app: &mut App, pane: &str, step: &str, folded: Option<&str>, tx: &mut Tx) {
+    let page = page_of(app, pane);
+    page.open.extend([step].into_iter().chain(folded).map(String::from));
+    page.laid = None;
+    follow(app, pane);
+    tx.release_stick_bottom(list_key(pane));
+    tx.scroll_center_in(list_key(pane), step);
 }
 
 /// The key of the element that opens a line.
@@ -223,29 +423,37 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let p = k.ext::<Palette>();
     let column = COLUMN.min(width - 2.0 * SIDE);
     let dock_key = dock_key(pane);
-    // The conversation goes on under the dock, and its end stands clear of it.
+    // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
-    let dock = col().key(dock_key).w(column).child(crate::dock(app, cx, pane));
+    let dock = col()
+        .key(dock_key)
+        .w(column)
+        .gap(INLINE_GAP)
+        .children(progress::view(app, pane, &k))
+        .child(crate::dock(app, cx, pane));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
         along.justify_center().child(part)
     };
     let page = app[&CHATS].pages.get(pane).filter(|page| !page.rows.is_empty());
-    let body = match (page, app[&STORE].chat(pane)) {
-        (_, Some(Chat { unread: Some(why), .. })) => empty_state("This conversation cannot be shown", why, &p).pb(room),
-        (Some(page), _) => {
+    let body = match (app[&STORE].chat_unread(pane), page) {
+        (Some(why), _) => empty_state("This conversation cannot be shown", &why, &p).pb(room),
+        (None, Some(page)) => {
             let to_end = page
                 .is_away
                 .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
-            let lines = lines(pane, page.rows.len(), column, room, &k);
+            let above = (height - room + SIDE / 2.0).max(0.0);
+            let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
-        (None, None) => opening(column, &p),
-        (None, Some(_)) => empty(app, pane, &k, &p).pb(room),
+        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
+        (None, None) => empty(app, pane, &k, &p).pb(room),
     };
-    el().size(width, height)
+    let page = el()
+        .size(width, height)
         .child(body)
-        .child(along_the_end(SIDE / 2.0, dock))
+        .child(along_the_end(SIDE / 2.0, dock));
+    crate::attach::drops(page, pane)
 }
 
 /// The key of what scrolls.
@@ -254,18 +462,17 @@ pub fn list_key(pane: &str) -> String {
 }
 
 /// The lines of the conversation, of which only those in sight are built.
-fn lines(pane: &str, count: usize, column: f32, room: f32, k: &std::rc::Rc<Kit>) -> El {
-    let [keys, draws, near, away] = std::array::from_fn(|_| pane.to_owned());
+fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
+    let [keys, draws, sees, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
         .key(format!("chat-lines-{pane}"))
         .label("Conversation")
         .w_full()
-        .pt(SIDE / 2.0)
-        .pb(room)
+        .py(SIDE / 2.0)
         .growth(GrowthSpec::default())
         .virtual_rows(
-            count,
+            page.rows.len(),
             LINE,
             move |app: &App, at| {
                 let row = app[&CHATS].pages.get(&keys).and_then(|page| page.rows.get(at));
@@ -291,9 +498,18 @@ fn lines(pane: &str, count: usize, column: f32, room: f32, k: &std::rc::Rc<Kit>)
                     .hold_landing_width()
                     .fold_glide(Spring::new(SLOW, 0.0))
                     .fold_feather(FEATHER)
-                    .child(drawing.line(line).w(column))
+                    .child(drawing.line(line, page.is_last(at)).w(column))
             },
         )
+        .virtual_rows_version(page.version)
+        .on_visible_rows(move |app: &mut App, sight| {
+            let near = near(&sight);
+            if app[&CHATS].pages.get(&sees).is_none_or(|page| page.near == near) {
+                return false;
+            }
+            page_of(app, &sees).near = near;
+            show_pictures(app, &sees)
+        })
         .whole_rows();
     let list = col()
         .key(list_key(pane))
@@ -301,7 +517,7 @@ fn lines(pane: &str, count: usize, column: f32, room: f32, k: &std::rc::Rc<Kit>)
         .h_full()
         .scroll(ScrollSpec { stick_bottom: true })
         .on_near_top_if(NEAR, move |app: &mut App, is_near| {
-            let page = page_of(app, &near);
+            let page = page_of(app, &near_top);
             page.is_near_top = is_near;
             page.asked = None;
             app[&CHATS].seen = None;
@@ -377,4 +593,92 @@ fn opening(column: f32, p: &Palette) -> El {
         .justify_center()
         .looping(LoopSpec::sequence(Sequence::new(COMES)))
         .child(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use vibest_api::TranscriptQuery;
+
+    use super::*;
+    use crate::turns::File;
+
+    #[test]
+    fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
+        let take = |chat: &mut Chat, parts: Value| {
+            let metadata = json!({ "harness": "claude", "time": 5 });
+            let page = json!({ "messages": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }],
+                "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+            chat.take(&TranscriptQuery::First, serde_json::from_value(page).unwrap());
+        };
+        let writing = |id, is_thought, text: &str| Writing {
+            id,
+            is_thought,
+            text: text.into(),
+        };
+        let live = |words| [writing(1, true, "Hm"), writing(2, false, words)];
+        let works = Some(Doing::Works { since: None });
+        let (mut chat, mut page) = (Chat::default(), Page::default());
+        let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
+        take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
+        page.lay(&chat, &live("The")[..1], works);
+        assert!(page.is_last(1), "it thinks");
+        page.lay(&chat, &live("The"), works);
+        assert!(!page.is_last(1), "it thought, as it writes now");
+        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+        let version = page.version;
+        assert!(page.lay(&chat, &live("The wait"), works));
+        assert!(!page.lay(&chat, &live("The wait"), works));
+        assert_eq!(page.version, version, "the list has the same lines");
+
+        let thought =
+            json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "r", "size": 2 } } });
+        let said = [
+            json!({ "type": "text", "text": "I look." }),
+            thought,
+            json!({ "type": "text", "text": "The wait is in seconds." }),
+        ];
+        take(&mut chat, json!(said));
+        for live in [&live("The wait")[..], &[]] {
+            page.lay(&chat, live, works);
+            assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+        }
+        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
+        page.lay(&chat, &[writing(3, false, "Next")], works);
+        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
+    }
+
+    #[test]
+    fn a_page_has_the_pictures_about_those_in_sight_and_no_others() {
+        let row = |at: usize| {
+            let file = File {
+                part: at.to_string(),
+                name: "logo.png".into(),
+                is_picture: true,
+            };
+            let (id, files) = (format!("a/{at}"), vec![file]);
+            Row {
+                key: id.clone(),
+                is_inside: false,
+                line: Line::Item(Item::Files { id, files }),
+            }
+        };
+        let mut page = Page {
+            rows: (0..200).map(row).collect(),
+            ..Page::default()
+        };
+        let mut unread = |sight: Range<usize>| {
+            page.near = near(&sight);
+            let mut unread: Vec<usize> = page
+                .unread_pictures(|_| false)
+                .iter()
+                .map(|at| at.parse().unwrap())
+                .collect();
+            unread.sort_unstable();
+            (unread.first().copied(), unread.last().copied(), page.pictures.len())
+        };
+        assert_eq!(unread(190..200), (Some(160), Some(199), 40));
+        assert_eq!(unread(185..195), (None, None, 40), "a few lines further");
+        assert_eq!(unread(100..110), (Some(80), Some(139), 60), "the others went");
+    }
 }

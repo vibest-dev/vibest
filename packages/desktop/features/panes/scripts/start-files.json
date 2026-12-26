@@ -1,0 +1,77 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/agent": {
+      "data": [
+        {
+          "agentId": "general",
+          "description": "Does what you ask, with every tool",
+          "plugin": "vibest"
+        },
+        {
+          "agentId": "reviewer",
+          "description": "Reads a change and says what is wrong with it",
+          "plugin": "agents",
+          "harness": "pi",
+          "model": "claude-opus-5-6"
+        }
+      ],
+      "cursor": {},
+      "invalid": []
+    },
+    "GET /api/harness/pi/model": {
+      "data": [
+        {
+          "modelId": "glm-5.4",
+          "name": "GLM 5.4",
+          "default": true
+        },
+        {
+          "modelId": "claude-opus-5-6",
+          "name": "Opus 5.6",
+          "default": false
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.6,
+      "drop_files": {
+        "paths": ["AGENTS.md", "../../apps/vibest-web/public/icon-192.png"],
+        "key": "start-frame",
+        "hover": 0.1
+      }
+    },
+    {
+      "t": 2.2,
+      "type": "type",
+      "text": "Use these."
+    },
+    {
+      "t": 2.7,
+      "type": "tap",
+      "key": "start-runs"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"AGENTS.md\")",
+    "any(.elements[]; .text == \"icon-192.png\")",
+    "any(.elements[]; .key == \"chat-run-Opus 5.6\")",
+    "any(.elements[]; .key == \"start-button\" and .label == \"Send\" and (.disabled | not))"
+  ]
+}

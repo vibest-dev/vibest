@@ -1,0 +1,137 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
+      "provider": "tcpa",
+      "model": "m-0",
+      "effort": "high",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "switchable": "session"
+    },
+    "GET /api/harness/claude/model": {
+      "data": [
+        {
+          "modelId": "m-0",
+          "name": "GLM 5.4",
+          "default": true,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-1",
+          "name": "GLM 5.4 Air",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-2",
+          "name": "Kimi K3",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-3",
+          "name": "Kimi K3 Thinking",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-4",
+          "name": "Qwen 4",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-5",
+          "name": "Qwen 4 Coder",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-6",
+          "name": "DeepSeek V4",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-7",
+          "name": "DeepSeek R3",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-8",
+          "name": "MiniMax M3",
+          "default": false,
+          "provider": "tcpa"
+        },
+        {
+          "modelId": "m-9",
+          "name": "Mistral Large 4",
+          "default": false,
+          "provider": "openrouter"
+        },
+        {
+          "modelId": "m-10",
+          "name": "Devstral 3",
+          "default": false,
+          "provider": "openrouter"
+        },
+        {
+          "modelId": "m-11",
+          "name": "Llama 5",
+          "default": false,
+          "provider": "openrouter"
+        },
+        {
+          "modelId": "m-12",
+          "name": "Gemma 4",
+          "default": false,
+          "provider": "openrouter"
+        },
+        {
+          "modelId": "m-13",
+          "name": "Grok 4.7",
+          "default": false,
+          "provider": "openrouter"
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "chat-models"
+    },
+    {
+      "t": 3,
+      "type": "type",
+      "text": "grok"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Grok 4.7\")", "all(.elements[]; .text != \"Kimi K3\")"]
+}

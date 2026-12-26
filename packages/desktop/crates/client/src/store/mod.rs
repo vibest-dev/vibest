@@ -10,17 +10,21 @@
 mod agents;
 mod asked;
 mod chat;
+mod chat_controls;
+mod chat_live;
 mod errands;
 mod go_on;
 mod issues;
 mod launch;
 mod links;
 mod machine_kinds;
+mod mentions;
 mod needs;
 mod panel;
 mod project;
 mod project_colors;
 mod seen;
+mod start_page;
 mod tabs;
 mod terminals;
 
@@ -33,10 +37,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
+use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::chat::Views;
+use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
@@ -47,6 +53,7 @@ use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
+use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{News, pending_environments};
 
@@ -56,7 +63,8 @@ use crate::live::Snapshot;
 use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
-pub use launch::{Beside, Task};
+pub use launch::Beside;
+use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
@@ -161,6 +169,16 @@ pub struct Store {
     /// What brings a tab back that was put away.
     statuses: Statuses,
     start: Option<launch::Start>,
+    /// What the agents that the person starts run with, as they chose it last.
+    chosen: Chosen,
+    /// The issue, the pull request or the branch that the field of a start page was begun for, by project.
+    begun: HashMap<String, Task>,
+    /// The roles that agents can have, by machine.
+    roles: HashMap<String, Vec<AgentPageDataItem>>,
+    /// The machine and the harness whose choices the start page on screen has asked for.
+    choices_read: Option<(String, Option<String>)>,
+    /// The files beside the agent of a pane, by its key: of the one where a message named a file last.
+    files_beside: (String, Vec<String>),
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
     /// The person closed what was still to come. Until they ask for the next one.
@@ -197,6 +215,10 @@ pub struct Store {
     issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
+    /// The models that the harness of a conversation or of a start page has.
+    models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
+    /// The messages that came back and are not in their fields yet, each with its pane.
+    returned: Vec<(String, Letter)>,
     /// What the agents ask that wait in their terminals, by the key of a pane.
     asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
@@ -249,6 +271,11 @@ impl Store {
             numbers: Numbers::default(),
             statuses: Statuses::default(),
             start: None,
+            chosen: Chosen::default(),
+            begun: HashMap::new(),
+            roles: HashMap::new(),
+            choices_read: None,
+            files_beside: (String::new(), vec![]),
             opening: false,
             given_up: false,
             seats: vec![],
@@ -269,6 +296,8 @@ impl Store {
             kept: Saved::new(),
             issue: None,
             chats: vec![],
+            models: HashMap::new(),
+            returned: vec![],
             asked: HashMap::new(),
             news: broadcast::Sender::new(1),
             views: Views::default(),
@@ -373,6 +402,7 @@ impl Store {
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
         read(&mut saved, "chats", &mut self.views);
+        read(&mut saved, "start", &mut self.chosen);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
@@ -390,6 +420,7 @@ impl Store {
             "splits": self.splits,
             "terminalNumbers": self.numbers,
             "chats": self.views,
+            "start": self.chosen,
             "panels": self.panels,
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,
