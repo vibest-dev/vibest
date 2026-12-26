@@ -1,0 +1,141 @@
+docs/features/environments.md
+  s_27c3506cdfedbf::t_57a070ae0bcf98 253
+skills/delegate/SKILL.md
+  s_27c3506cdfedbf::t_36d4db35b5e57b 24
+  s_27c3506cdfedbf::t_1c47fb74fd1041 54
+go/cli/endpoint.go
+  s_27c3506cdfedbf::t_d98549e2f257f1 118
+  s_27c3506cdfedbf::t_3ebe75598439ae 213-217,219-227
+  s_27c3506cdfedbf::t_d672ae37f0046c 188-189
+go/cli/run.go
+  s_27c3506cdfedbf::t_97ff4b489fd5d5 35-37,77-79,81
+skills/bug-hunt/SKILL.md
+  s_27c3506cdfedbf::t_4b2f5ac5367383 25
+skills/swarm/SKILL.md
+  s_27c3506cdfedbf::t_4a9bc34028e9dc 30
+skills/deep-research/SKILL.md
+  s_27c3506cdfedbf::t_6079eb129f3f8b 27
+skills/core/SKILL.md
+  s_27c3506cdfedbf::t_18f56214362a1a 12
+e2e/src/scenarios/links.ts
+  s_27c3506cdfedbf::t_cb9d04c6d0812e 62,65,92,114,118
+skills/pipeline/SKILL.md
+  s_27c3506cdfedbf::t_01fd4fcf158aed 39
+  s_27c3506cdfedbf::t_aa45fc2f06b4ac 42
+packages/cli/test/wire.test.ts
+  s_27c3506cdfedbf::t_f86fd7529e2128 56,58,60,100-101,114,119,124,176,184,186,223,225,227
+go/cli/session_links.go
+  s_27c3506cdfedbf::t_b8e169ac43a70b 13
+  s_27c3506cdfedbf::t_1b79f774349de4 17-19,21-31,33-40,42,45-61,64
+  s_27c3506cdfedbf::t_61ca11017b047f 84
+  s_27c3506cdfedbf::t_db05fe456b9ac8 85
+  s_27c3506cdfedbf::t_4804c3bd6ba0d0 94-96,98,100,102
+  s_27c3506cdfedbf::t_ea2c99e52ef0ae 6-7
+  s_27c3506cdfedbf::t_e269977fa945cc 82
+packages/protocol/src/groups/issue.ts
+  s_27c3506cdfedbf::t_c1c6e7694cacc6 23
+go/cli/core_run_test.go
+  s_27c3506cdfedbf::t_e279f460d3350c 84
+  s_27c3506cdfedbf::t_25de4ec3f2a7a4 86
+  s_27c3506cdfedbf::t_19f17e0c0578b6 112
+  s_27c3506cdfedbf::t_7ebf9c823323e5 89,92-93
+  s_27c3506cdfedbf::t_6b383c6d5ed9fd 113
+go/cli/mcp_test.go
+  s_27c3506cdfedbf::t_8f59c9b9dd54bb 70
+go/cli/core_endpoint_test.go
+  s_27c3506cdfedbf::t_0327ac6da06bb4 86-87,89-91,97,100-104,106-107,110-111,117-139
+  s_27c3506cdfedbf::t_7246bd9b534ea5 14
+  s_27c3506cdfedbf::t_b6b53ce8c4a1f5 140-141
+e2e/src/scenarios/project.ts
+  s_27c3506cdfedbf::t_bfe951cd047ce0 327-328
+go/cli/testdata/argv_parity.jsonl
+  s_27c3506cdfedbf::t_7a0ae99023d607 51,145-147,171,182,234,319,330-332,679-682,805
+docs/design/multi-environment.md
+  s_27c3506cdfedbf::t_31b3ff82614d0f 65
+  s_27c3506cdfedbf::t_34c6949ab82ad4 137
+  s_27c3506cdfedbf::t_854202c1c4bec5 132-136
+docs/features/project.md
+  s_27c3506cdfedbf::t_ebe5963b64f0f7 53
+  s_27c3506cdfedbf::t_722ed4846917d5 50
+  s_27c3506cdfedbf::t_88f308f93a73d0 46-47
+docs/features/sessions.md
+  s_27c3506cdfedbf::t_bb49a004045af9 279-280
+  s_27c3506cdfedbf::t_9a015b74cd1cb0 283
+  s_27c3506cdfedbf::t_6e9f8700fea4d1 276-277
+  s_27c3506cdfedbf::t_f332a30ddcd82e 287
+docs/design/cli.md
+  s_27c3506cdfedbf::t_0bbf39f3c3059b 119-121
+  s_27c3506cdfedbf::t_ffa4735ffacf2f 116
+e2e/src/scenarios/issue-attention.ts
+  s_27c3506cdfedbf::t_493d2fa6227824 143
+go/cli/endpoints.gen.go
+  s_27c3506cdfedbf::t_7de7dbdfc91a2d 22,24
+packages/protocol/openapi.json
+  s_27c3506cdfedbf::t_557065017a332b 21044,21578,21583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "0b778d639cea267658a9e9bbab678437dd2de1e9",
+  "prompts": {},
+  "sessions": {
+    "s_27c3506cdfedbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe9fbb-ee8d-4a19-8eed-05a501bc79a3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01fd4fcf158aed": 9,
+    "t_0327ac6da06bb4": 9,
+    "t_0bbf39f3c3059b": 9,
+    "t_18f56214362a1a": 9,
+    "t_19f17e0c0578b6": 9,
+    "t_1b79f774349de4": 9,
+    "t_1c47fb74fd1041": 9,
+    "t_25de4ec3f2a7a4": 9,
+    "t_31b3ff82614d0f": 9,
+    "t_34c6949ab82ad4": 9,
+    "t_36d4db35b5e57b": 9,
+    "t_3ebe75598439ae": 9,
+    "t_46d8bf7da2fc8d": 9,
+    "t_4804c3bd6ba0d0": 9,
+    "t_4a9bc34028e9dc": 9,
+    "t_4b2f5ac5367383": 9,
+    "t_57a070ae0bcf98": 9,
+    "t_6079eb129f3f8b": 9,
+    "t_61ca11017b047f": 9,
+    "t_6b383c6d5ed9fd": 9,
+    "t_6e9f8700fea4d1": 9,
+    "t_722ed4846917d5": 9,
+    "t_7246bd9b534ea5": 9,
+    "t_7a0ae99023d607": 9,
+    "t_7ebf9c823323e5": 9,
+    "t_88f308f93a73d0": 9,
+    "t_8f59c9b9dd54bb": 9,
+    "t_97ff4b489fd5d5": 9,
+    "t_9a015b74cd1cb0": 9,
+    "t_aa45fc2f06b4ac": 9,
+    "t_b8e169ac43a70b": 9,
+    "t_bb49a004045af9": 9,
+    "t_bf62953650c795": 9,
+    "t_bfe951cd047ce0": 9,
+    "t_c1c6e7694cacc6": 9,
+    "t_ca87c2cf4a3f10": 9,
+    "t_cb9d04c6d0812e": 9,
+    "t_d672ae37f0046c": 9,
+    "t_d98549e2f257f1": 9,
+    "t_db05fe456b9ac8": 9,
+    "t_e269977fa945cc": 9,
+    "t_e279f460d3350c": 9,
+    "t_ea2c99e52ef0ae": 9,
+    "t_ebe5963b64f0f7": 9,
+    "t_f332a30ddcd82e": 9,
+    "t_f86fd7529e2128": 9,
+    "t_f8f817f9c9518f": 9,
+    "t_ffa4735ffacf2f": 9
+  }
+}
