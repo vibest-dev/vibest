@@ -83,6 +83,7 @@ pub(crate) enum MenuOf {
 #[derive(Default)]
 pub(crate) struct Panes {
     menu: MenuState,
+    refused: Option<(String, f32, f32)>,
     menu_of: Option<MenuOf>,
     /// The projects on screen, each with its tab that was last brought into view.
     shown: Vec<(String, String)>,
