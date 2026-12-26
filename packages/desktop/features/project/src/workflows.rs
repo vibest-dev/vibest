@@ -7,7 +7,7 @@ use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, session_key};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, Status, Step, StepState, counts};
@@ -47,8 +47,16 @@ pub(crate) fn toggle(app: &mut App, key: &str) {
 }
 
 pub(crate) fn agent<'s>(store: &'s Store, environment_id: &str, session_id: &str) -> Option<&'s Session> {
-    let mut sessions = store.snapshot().state.sessions.iter();
-    sessions.find(|session| session.is(environment_id, session_id))
+    let state = &store.snapshot().state;
+    let mut sessions = state.sessions.iter();
+    let live = sessions.find(|session| session.is(environment_id, session_id));
+    // An agent of a workflow is stopped once it has handed in its output.
+    live.or_else(|| {
+        state
+            .earlier
+            .get(&session_key(environment_id, session_id))
+            .map(AsRef::as_ref)
+    })
 }
 
 pub(crate) fn step_state(store: &Store, environment_id: &str, step: &Step) -> StepState {
