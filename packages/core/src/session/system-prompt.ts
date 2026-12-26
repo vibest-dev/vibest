@@ -4,6 +4,8 @@ import type { Session } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { Effect, FileSystem, Option, Path, Random } from "effect"
 
+import { linkedList } from "./replies.ts"
+
 export { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatform }
 
 const TASK = "\n\n# Task\n\n"
@@ -266,6 +268,20 @@ const directoryLine = (r: SystemPromptInput) =>
         ? `Directory: the one session ${r.earlier} started in.`
         : "Directory: a worktree that only you use."
 
+const WORKTREE_RULE =
+  "Git: you start on a detached HEAD. When the task is complete and you changed files, create one branch named after the task (<type>/<short-description>, for example fix/add-overflow; add -2 if the name exists) with `git switch -c <branch>` and commit there with a clear, descriptive message. Only stage files you actually changed — never use `git add .` or `git add -A`. If a remote named origin exists, run `git push -u origin <branch>`; if the push fails, say so in your report, do not retry and never force-push."
+
+const CHECKOUT_RULE = "Git: only read it; change no file and not the branch."
+
+const EARLIER_RULE =
+  "Git: others may be making changes in this worktree too. Never run `git switch`, `git checkout` (including `-b`), `git switch -c`, `git commit`, `git reset`, `git stash` or anything else that moves HEAD, a branch or the index."
+
+const FOLDER_RULE =
+  "No git: the user and other sessions work on its files at the same time, and nothing brings back what one of you overwrites. Change only the files your task names; when the user opened you, only those the request needs. Changes in other files are someone else's work: leave them. Read a file again right before you change it. Do not run `git init`."
+
+const directoryRule = (r: SystemPromptInput) =>
+  r.folder ? FOLDER_RULE : r.checkout ? CHECKOUT_RULE : r.earlier ? EARLIER_RULE : WORKTREE_RULE
+
 const subsection = (title: string, lines: ReadonlyArray<string>) =>
   `### ${title}\n${lines.map((line) => `- ${line}`).join("\n")}`
 
@@ -278,11 +294,12 @@ const session = (r: SystemPromptInput) =>
       ...(r.linkedTo === undefined || r.linkedTo.length === 0
         ? []
         : [
-            `Linked sessions, which you may message directly with \`vibest send [--environment <environment-id>] <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}`,
+            `Linked sessions, which you may message directly with \`vibest send [--environment <environment-id>] <id> -- '<message>'\`: ${linkedList(r.linkedTo)}`,
           ]),
     ]),
     subsection("Where you work", [
       directoryLine(r),
+      ...(r.agent === "general" ? [directoryRule(r)] : []),
       ...(r.projectDir === "" ? [] : [`Project folder: ${r.projectDir}`]),
       ...(r.scratchpadDir === undefined ? [] : [`Scratchpad: ${r.scratchpadDir}`]),
       ...(r.codemodeDir === undefined ? [] : [`Codemode folder: ${r.codemodeDir}`]),

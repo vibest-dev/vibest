@@ -11,6 +11,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { IssueStore } from "../issue/store.ts"
 import { outsideGit, workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
@@ -76,6 +77,7 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const issueStore = yield* IssueStore.Service
   const workflowStore = yield* WorkflowStore.Service
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
@@ -244,6 +246,7 @@ export const make = Effect.gen(function* () {
     statuses,
     sentIn: inboxStore.sentIn,
     workflowStatus: workflowStore.newestStatus,
+    issuesOf: issueStore.statesOf,
   }
 })
 
@@ -262,6 +265,7 @@ export const node = LayerNode.make({
     SessionLive.node,
     SessionStore.node,
     InboxStore.node,
+    IssueStore.node,
     WorkflowStore.node,
     ProjectStore.node,
     Identity.node,

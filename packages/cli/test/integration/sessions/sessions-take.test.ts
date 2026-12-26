@@ -516,9 +516,8 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* herdr.seedAgent("test/coord")
       const remoteId = Environment.Id.make("11111111-1111-4111-8111-111111111111")
       const remote = { environmentId: remoteId, sessionId: SessionId.make("ses_aaaaaaaaaaaa0000000000000A") }
-      yield* sessionStore.linkSessions([
-        { from: { environmentId: sessionStore.environmentId, sessionId: entry.sessionId }, to: remote },
-      ])
+      const local = { environmentId: sessionStore.environmentId, sessionId: entry.sessionId }
+      yield* sessionStore.linkSessions([{ from: local, to: remote }], { type: "session", ...local })
 
       assert.strictEqual(
         yield* remoteStore.receiveRemoteItem({

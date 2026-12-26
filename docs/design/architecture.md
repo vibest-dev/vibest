@@ -16,7 +16,7 @@ The daily experience, which every part of this document serves:
 2. You say what you want. The entry session decides how to split it, runs subagents with `vibest run`, and does not
    block: you keep talking while they work in panes beside it, grouped under the Project.
 3. A subagent tells the entry session what it found by sending a message when it decides to; the entry session checks it and reports. The reply of an
-   execution is not forwarded; vibest itself writes only what the agent cannot say, such as that its execution failed.
+   execution is not forwarded. Vibest reports failures and tells running agents about new messaging links.
 4. You can step into any subagent's pane, also after it finished, and keep talking to it. That exchange is an
    execution of the subagent (`vibest result` shows its reply); the entry session hears of it only when the subagent
    sends a message.
@@ -62,7 +62,8 @@ What the engine decides:
 - **One inbox per session** and one delivery path for entry sessions and subagents alike ([delivery](../features/inbox.md)).
 - **Management follows the creator, messages follow links.** The nearest living creator manages a session. A session sends
   only along its [links](../features/sessions.md#s67-session-links); the user reaches any unfinished session of the Project.
-- **vibest speaks only for an agent that cannot.** Its notices (the harness exited, an execution ended in an error or never
+- **Vibest tells a running session whom it can now message** when it gains a [link](../features/sessions.md#s67-session-links).
+  Notices about an agent that cannot speak for itself (the harness exited, an execution ended in an error or never
   started, it waits on a permission) go to the nearest living creator. A completed or interrupted execution sends
   nothing, and nothing says an agent went idle.
 
@@ -185,8 +186,8 @@ the worktree in [S6](../features/sessions.md#s6-archiving) and [S27](../features
 The decisions behind them:
 
 - **Losing work is worse than leaving a folder.** Every fact that guards a removal is asked right before it, an unknown
-  answer keeps the worktree, `git worktree remove` runs without force, and branches are never deleted. Only a directory under
-  vibest's worktrees root is removed.
+  answer keeps the worktree, and branches are never deleted. Only a directory under Vibest's worktrees root is removed.
+  Only a successful snapshot under `refs/vibest/` permits `git worktree remove --force` for a dirty worktree.
 - **vibest does not signal a process it found.** Closing the terminal ends what runs in it. The one signal to a harness is
   SIGTERM to the pid that harness reported, never its group, when vibest restarts it or moves it to another terminal.
 - **An archive marks the session first**, before anything is closed, so no send, check or resume brings it back.

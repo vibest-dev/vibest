@@ -58,7 +58,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "archive",
-				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its files and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first",
+				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (unsaved work is kept in Git for 90 days), and it leaves the project list. Its files and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first",
 				Args: []*Arg{
 					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "project", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},

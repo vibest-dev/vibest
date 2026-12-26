@@ -57,6 +57,7 @@ export const environmentHooks = (
       harness: { transform: () => Effect.succeed(registration) },
       subscription: { report: () => Effect.void },
       event: { subscribe: () => Stream.empty },
+      generate: { decisions: () => Effect.die("unused") },
       session: {
         hook: () => Effect.succeed(registration),
         list: () => Effect.succeed([]),
@@ -64,6 +65,8 @@ export const environmentHooks = (
         status: () => Effect.succeed(undefined),
         sentIn: () => Effect.succeed(0),
         workflowStatus: () => Effect.succeed(undefined),
+        issuesOf: () => Effect.succeed(new Map()),
+        archive: () => Effect.void,
         send: () => Effect.void,
         stop: () => Effect.succeed(false),
       },
