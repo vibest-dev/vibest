@@ -16,14 +16,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-          ref: 72304a38c3a61df37aa6a90230bfcc22bd6e10f8
+          ref: 5b157f2c838b51cbb79e32d5f85a5b339c64d3d6
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           path: kit
           sparse-checkout: mac-walk
       - run: |
-          test "$(git rev-parse HEAD:packages)" = 49b0b979ed6bc2df39d4282c681addf4bdac2488
+          test "$(git rev-parse HEAD:packages)" = 313c92466613f06c5756de1d2a6a2a188be8bc91
           test "$(git rev-parse HEAD:packages)" = "$(git -C kit rev-parse HEAD:packages)"
           test "$(uname -m)" = arm64
       - run: rustup toolchain install
