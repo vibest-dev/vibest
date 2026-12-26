@@ -47,6 +47,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     upgrade: () => Effect.succeed(undefined),
     seen: () => Effect.void,
     setVariants: () => Effect.void,
+    known: () => Effect.succeed([]),
   })
 
 const fakeEnvironment = (options: {
