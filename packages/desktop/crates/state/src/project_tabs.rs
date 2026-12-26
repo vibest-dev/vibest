@@ -488,8 +488,18 @@ impl ProjectTabs {
 
     /// Closes a tab, one that was put away too. When it was the selected one, gives the tab that is selected now.
     pub fn close(&mut self, project_key: &str, key: &str) -> Option<TabEntry> {
+        self.remove_matching(project_key, key, true)
+    }
+
+    /// Removes a tab unconditionally, such as when its session is archived, one that was put away too. When it was the
+    /// selected one, gives the tab that is selected now.
+    pub fn remove(&mut self, project_key: &str, key: &str) -> Option<TabEntry> {
+        self.remove_matching(project_key, key, false)
+    }
+
+    fn remove_matching(&mut self, project_key: &str, key: &str, only_closable: bool) -> Option<TabEntry> {
         let list = self.by_project.get_mut(project_key)?;
-        let goes = |entry: &TabEntry| entry.key() == key && entry.closable();
+        let goes = |entry: &TabEntry| entry.key() == key && (!only_closable || entry.closable());
         list.away.retain(|entry| !goes(entry));
         let Some(at) = list.entries.iter().position(goes) else {
             if list.is_empty() {

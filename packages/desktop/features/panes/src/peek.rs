@@ -74,11 +74,12 @@ pub fn pane(app: &App) -> Option<String> {
     })
 }
 
-/// Goes back to the page from a terminal that is gone.
+/// Goes back to the page from a terminal or archived session that is gone.
 pub fn poll(app: &mut App) -> bool {
     let is_gone = match &app[&PANES].peek {
         Some(Looked::Terminal(pane)) => app[&STORE].terminal_at(pane).is_none(),
-        _ => false,
+        Some(Looked::Session(session)) => app[&STORE].is_archived(session.environment_id(), session.id()),
+        None => false,
     };
     if is_gone {
         close(app);
