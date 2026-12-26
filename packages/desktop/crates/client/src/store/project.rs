@@ -42,7 +42,7 @@ pub struct ProjectData {
     pub problem: Option<String>,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
-    /// The helpers of the last conversation shown in this project, the newest first.
+    /// The helpers of the last root conversation shown in this project, the newest first.
     pub agents: Vec<AgentCard>,
     pub focus: Focus,
 }
@@ -95,7 +95,9 @@ pub fn project_data(
     let problem = issues_problem(snapshot, &at.0, &at.1);
     let cards = agent_cards(&group.sessions, &issues);
     let parent = session.or_else(|| session_of(group, last_agent?));
-    let under = parent.map(|s| group_agents(group, s)).unwrap_or_default();
+    let under = parent
+        .map(|s| group_agents(group, snapshot.state.root_of(s).unwrap_or(s)))
+        .unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
     ProjectData {
         directory: here

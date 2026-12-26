@@ -18,12 +18,12 @@ use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::mark::{COLORS, project_mark};
-use vibest_state::model::{project_status, status_label_of};
+use vibest_state::model::{AgentStatus, project_status, status_label_of};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
-use vibest_ui::parts::{machine_icon, status_word, tone};
+use vibest_ui::parts::{machine_icon, status_word, written};
 use vibest_ui::split::{MovedProject, between, movable};
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -477,21 +477,29 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
                 .map(|machine| name(machine, &p).font(TEXT_XS).color(p.dim)),
         );
     let state = project_status(&group.sessions, 0);
-    let dot =
-        status_label_of(state).map(|label| el().size(DOT, DOT).radius(DOT / 2.).fill(tone(state, &p)).help(label));
     let (summary, rows) = if open {
         (None, items(app, group, k, true))
     } else {
-        (
-            Some(
-                row()
-                    .center_y()
-                    .gap(INLINE_GAP_TIGHT)
-                    .children(items(app, group, k, false))
-                    .children(dot),
-            ),
-            vec![],
-        )
+        let word = status_label_of(state).map_or(0., |word| written(word, TEXT_XS) + INLINE_GAP_TIGHT);
+        let moving = if state == AgentStatus::Working {
+            INLINE_GAP + INLINE_GAP_TIGHT
+        } else {
+            0.
+        };
+        let fixed = 2. * (super::SIDE + INLINE_GAP_TIGHT + super::PAD) + TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
+        let title = written(&group.label, TEXT_SM_MEDIUM)
+            + group
+                .machine
+                .as_ref()
+                .map_or(0., |name| written(name, TEXT_XS) + INLINE_GAP_TIGHT);
+        let room = store.sidebar_width() - fixed - title - moving - word;
+        let count = (room.max(0.) / (SIZE_ICON_SM + INLINE_GAP_TIGHT)).floor() as usize;
+        let summary = row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .children(items(app, group, k, false).into_iter().take(count))
+            .children(status_word(state, &p));
+        (Some(summary), vec![])
     };
     let arrow = if open {
         &icons::CHEVRON_DOWN
@@ -504,9 +512,8 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .mx(0.)
         .key(row_key(&group.key))
         .child(mark(app, group))
-        .child(title)
+        .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
         .children(summary)
-        .child(icon(arrow, SIZE_ICON_SM).color(p.dim))
         .on_press(move |app: &mut App, _: &mut Tx| toggle(app, &opened))
         .on_secondary_press(move |app: &mut App, at, tx| {
             hover::press(app, tx);

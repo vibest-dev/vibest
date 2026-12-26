@@ -109,6 +109,31 @@
           },
           {
             "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Check the header",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t3"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
             "sessionId": "ses_000000000004FixtureFixture",
             "projectId": "prj_000000000001FixtureFixture",
             "parentSessionId": null,
@@ -235,6 +260,18 @@
           },
           {
             "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/fix-slow-session-list",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
             "sessionId": "ses_000000000004FixtureFixture",
             "status": "working",
             "git": {
@@ -301,6 +338,9 @@
   "core": [
     {
       "address": "t90",
+      "status": {
+        "state": "error"
+      },
       "state": "live",
       "created_ms": 1,
       "cwd": "/Users/me/code/vibest",
@@ -322,6 +362,7 @@
     "t1": "$ git status\r\nOn branch main\r\nNothing to commit, working tree clean\r\n$ ",
     "t2": "$ cargo check\r\n    Checking desktop\r\n    Finished in 2.1s\r\n$ ",
     "t4": "$ ls\r\napps  crates  features  scripts\r\n$ ",
-    "t90": "$ node server.js\r\nready\r\n"
+    "t90": "$ node server.js\r\nready\r\n",
+    "t3": "$ cargo fmt --check\r\n$ "
   }
 }

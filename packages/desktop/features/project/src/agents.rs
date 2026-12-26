@@ -195,9 +195,16 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     if !can_open(store, s) {
         return card.label(s.session.title.as_str());
     }
+    let selected = store.session().is_some_and(|here| here.is(s.environment_id(), s.id()));
+    let card = if selected {
+        card.fill(p.selected)
+    } else {
+        card.hover(p.accent)
+    };
     let session = s.clone();
-    card.hover(p.accent)
-        .focusable(true)
+    card.focusable(true)
+        .focus_selected(selected)
+        .a11y_selected(selected)
         .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
 }
 
