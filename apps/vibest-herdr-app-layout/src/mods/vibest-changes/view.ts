@@ -17,6 +17,7 @@ import { actionPill, chevron } from "../../shared/card.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -61,7 +62,7 @@ export interface ChangesUi {
   readonly pickerOpen: boolean
   readonly setPickerOpen: (open: boolean, cx: Context) => void
   readonly pickBranch: (key: string, cx: Context) => void
-  readonly startAgent: { readonly branch: string; readonly start: (cx: Context) => void } | null
+  readonly startAgent: (branch: string, cx: Context) => void
   readonly pickFile: (open: Selection, cx: Context) => void
   readonly toggleGroup: (kind: GroupKind, cx: Context) => void
   readonly showList: (shown: boolean, cx: Context) => void
@@ -142,24 +143,12 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
           .child(branchLabel(t, option)),
       ),
     )
-    .when(ui.startAgent !== null, (el) =>
-      el.child(
-        button("changes-start-agent", "Start an agent on", ui.startAgent!.branch)
-          .role("menu_item")
-          .flex_none()
-          .gap(INLINE_GAP)
-          .items_center()
-          .px(CONTROL_INSET_X)
-          .py(INLINE_GAP_TIGHT)
-          .rounded(RADIUS)
-          .border_t(1)
-          .border_color(t.border)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .text_size(BODY)
-          .on_click((_e, cx) => ui.startAgent!.start(cx))
+    .when(!!shown?.ref, (el) =>
+      el.child(menuSeparator(t, "changes-start-separator")).child(
+        menuRow(t, "changes-start-agent", "Start an agent on", false, true, shown!.ref!)
+          .on_click((_e, cx) => ui.startAgent(shown!.ref!, cx))
           .child(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted))
-          .child(div().min_w(0).truncate().child(`Start an agent on ${ui.startAgent!.branch}`)),
+          .child(menuLabel(`Start an agent on ${shown!.ref}`)),
       ),
     )
 

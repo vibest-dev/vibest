@@ -73,15 +73,15 @@ export default class NewIssue extends View {
       .text_color(t.foreground)
       .child(div().font_semibold().text_size(SECTION).child("New issue"))
       .child(
-        h_flex()
+        Input.new(this.title)
+          .accessibility_label("Title")
           .h(HEADING_HEIGHT)
           .flex_none()
           .px(CONTROL_INSET_X)
-          .items_center()
           .rounded(RADIUS)
           .border(1)
           .border_color(t.input)
-          .child(Input.new(this.title).accessibility_label("Title").flex_1().min_w(0).h_full().text_size(BODY)),
+          .text_size(BODY),
       )
       .child(
         h_flex()

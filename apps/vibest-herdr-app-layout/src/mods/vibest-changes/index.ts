@@ -321,21 +321,15 @@ export default class Changes extends View {
     })
   }
 
-  startAgent() {
-    const here = this.worktree()
-    const branch = here?.tree.branch
+  startAgent(branch: string, cx: Context): void {
+    const place = this.target?.place
     const { chosen } = panelProject(this.feed.state)
 
-    if (!here || !branch || !chosen) return null
+    if (!place || !chosen) return
 
-    return {
-      branch,
-      start: (cx: Context) => {
-        this.pickerOpen = false
-        startWithTask(chosen.group, branchTask(branch), here.place.environmentId)
-        cx.notify()
-      },
-    }
+    this.pickerOpen = false
+    startWithTask(chosen.group, branchTask(branch), place.environmentId)
+    cx.notify()
   }
 
   pickBranch(key: string, cx: Context): void {
@@ -564,7 +558,7 @@ export default class Changes extends View {
         cx.notify()
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
-      startAgent: this.startAgent(),
+      startAgent: (branch, cx) => this.startAgent(branch, cx),
       pickFile: (open, cx) => this.pickFile(open, cx),
       toggleGroup: (kind, cx) => {
         if (!this.folded.delete(kind)) this.folded.add(kind)
