@@ -148,7 +148,7 @@ describe("Delegated runs", () => {
           },
           { type: "GENERIC", status: "DONE", content: `started\n${ack(STUCK)}\n` },
         ]),
-      ),
+      ).messages,
     )
 
     await waitFor(() => expect(document.querySelector("[data-slot=task-card]")?.textContent).toContain("Needs you"))
