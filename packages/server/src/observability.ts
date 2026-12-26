@@ -1,4 +1,18 @@
-import { Cause, Duration, Effect, Exit, Fiber, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
+import {
+  Cause,
+  type Context,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Metric,
+  Option,
+  Predicate,
+  Queue,
+  Stream,
+  Tracer,
+} from "effect"
 
 export * as Observability from "./observability.ts"
 
@@ -18,56 +32,71 @@ type SpanOptions = ConstructorParameters<typeof Tracer.NativeSpan>[0]
 const outcomeOf = (exit: Exit.Exit<unknown, unknown>): Outcome =>
   Exit.isSuccess(exit) ? "success" : Cause.hasInterruptsOnly(exit.cause) ? "interrupt" : "failure"
 
+interface Recorder {
+  readonly record: (name: string, traceId: string, elapsed: bigint, outcome: Outcome) => void
+}
+
 class ObservedSpan extends Tracer.NativeSpan {
   constructor(
     options: SpanOptions,
-    private readonly ended: Queue.Queue<Ended, Cause.Done>,
+    private readonly recorder: Recorder,
   ) {
     super(options)
   }
 
   override end(endTime: bigint, exit: Exit.Exit<unknown, unknown>) {
     if (Predicate.isTagged(this.status, "Started"))
-      Queue.offerUnsafe(this.ended, {
-        name: this.name,
-        traceId: this.traceId,
-        duration: Duration.nanos(endTime - this.startTime),
-        outcome: outcomeOf(exit),
-      })
+      this.recorder.record(this.name, this.traceId, endTime - this.startTime, outcomeOf(exit))
 
     super.end(endTime, exit)
   }
 }
 
-const record = (slow: Duration.Duration) => (span: Ended) =>
-  Effect.gen(function* () {
-    yield* Metric.update(Metric.withAttributes(spanDuration, { span: span.name, outcome: span.outcome }), span.duration)
-
-    if (Duration.isGreaterThanOrEqualTo(span.duration, slow))
-      yield* Effect.logWarning("slow span", {
-        span: span.name,
-        "trace.id": span.traceId,
-        ms: Duration.toMillis(span.duration),
-        outcome: span.outcome,
-      })
+const warnSlow = (span: Ended) =>
+  Effect.logWarning("slow span", {
+    span: span.name,
+    "trace.id": span.traceId,
+    ms: Duration.toMillis(span.duration),
+    outcome: span.outcome,
   })
 
 export const layerWith = (slow: Duration.Duration) =>
   Layer.effect(
     Tracer.Tracer,
     Effect.gen(function* () {
-      const ended = yield* Queue.unbounded<Ended, Cause.Done>()
-      const recorder = yield* Stream.fromQueue(ended).pipe(Stream.runForEach(record(slow)), Effect.forkScoped)
+      const context: Context.Context<never> = yield* Effect.context<never>()
+      const slowNanos = Option.getOrUndefined(Duration.toNanos(slow))
+      const series = new Map<string, Metric.Metric<Duration.Duration, unknown>>()
+      const slowSpans = yield* Queue.unbounded<Ended, Cause.Done>()
+      const warner = yield* Stream.fromQueue(slowSpans).pipe(Stream.runForEach(warnSlow), Effect.forkScoped)
+
+      const recorder: Recorder = {
+        record: (name, traceId, elapsed, outcome) => {
+          const key = `${name}\0${outcome}`
+          let metric = series.get(key)
+
+          if (metric === undefined) {
+            metric = Metric.withAttributes(spanDuration, { span: name, outcome })
+            series.set(key, metric)
+          }
+
+          const duration = Duration.nanos(elapsed)
+          metric.updateUnsafe(duration, context)
+
+          if (slowNanos !== undefined && elapsed >= slowNanos)
+            Queue.offerUnsafe(slowSpans, { name, traceId, duration, outcome })
+        },
+      }
 
       yield* Effect.addFinalizer(() =>
-        Queue.end(ended).pipe(
-          Effect.andThen(Fiber.join(recorder)),
+        Queue.end(slowSpans).pipe(
+          Effect.andThen(Fiber.join(warner)),
           Effect.andThen(Metric.snapshot),
           Effect.flatMap((snapshots) => Effect.log("vibestd metrics", summary(snapshots))),
         ),
       )
 
-      return Tracer.make({ span: (options) => new ObservedSpan(options, ended) })
+      return Tracer.make({ span: (options) => new ObservedSpan(options, recorder) })
     }),
   )
 
