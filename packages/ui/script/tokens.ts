@@ -7,18 +7,20 @@ export interface Sources {
 
 type Rgba = readonly [number, number, number, number]
 
-type Scope = Readonly<Record<string, string>>
+export type Scope = Readonly<Record<string, string>>
 
 const REM = 16
 
-const declarations = (css: string, opening: string): Record<string, string> => {
+const oneLine = (value: string) => value.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim()
+
+export const declarations = (css: string, opening: string): Record<string, string> => {
   const start = css.indexOf(`${opening} {`)
 
   if (start < 0) throw new Error(`no "${opening}" block`)
 
   const body = css.slice(start, css.indexOf("\n}", start))
 
-  return Object.fromEntries([...body.matchAll(/^\s*(--[\w.-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2]?.trim()]))
+  return Object.fromEntries([...body.matchAll(/^\s*(--[\w.-]+):\s*([^;]+);/gm)].map((m) => [m[1], oneLine(m[2] ?? "")]))
 }
 
 const splitTop = (text: string): string[] => {
@@ -68,7 +70,7 @@ const hex = (text: string): Rgba => {
 
 const percent = (text: string) => Number.parseFloat(text) / 100
 
-const color = (value: string, scope: Scope): Rgba => {
+export const color = (value: string, scope: Scope): Rgba => {
   const reference = /^var\((--[\w-]+)\)$/.exec(value)
 
   if (reference) {
@@ -113,7 +115,7 @@ const color = (value: string, scope: Scope): Rgba => {
   throw new Error(`cannot resolve colour ${value}`)
 }
 
-const toHex = (rgba: Rgba) =>
+export const toHex = (rgba: Rgba) =>
   `#${rgba
     .map((c) =>
       Math.round(clip(c) * 255)
@@ -122,9 +124,9 @@ const toHex = (rgba: Rgba) =>
     )
     .join("")}`
 
-const round = (n: number) => Math.round(n * 1000) / 1000
+export const round = (n: number) => Math.round(n * 1000) / 1000
 
-const rem = (value: string) => {
+export const rem = (value: string) => {
   if (!value.endsWith("rem")) throw new Error(`${value} is not in rem`)
 
   return round(Number.parseFloat(value) * REM)
@@ -132,6 +134,19 @@ const rem = (value: string) => {
 
 const colors = (names: readonly string[], scope: Scope) =>
   Object.fromEntries(names.map((name) => [name.slice(2), toHex(color(scope[name] ?? "", scope))]))
+
+export const textSizes = (theme: Scope) =>
+  Object.fromEntries(
+    Object.keys(theme)
+      .filter((name) => /^--text-\w+$/.test(name))
+      .map((name) => {
+        const size = rem(theme[name] ?? "")
+        const leading = theme[`${name}--line-height`] ?? "1"
+        const [, top = "1", bottom = "1"] = /^calc\(([\d.]+) \/ ([\d.]+)\)$/.exec(leading) ?? [leading, leading, "1"]
+
+        return [name.slice("--text-".length), { size, lineHeight: round((size * Number(top)) / Number(bottom)) }]
+      }),
+  )
 
 const heights = (source: string, pattern: RegExp, spacing: number) =>
   Object.fromEntries([...source.matchAll(pattern)].map((m) => [m[1], round(Number(m[2]) * spacing)]))
@@ -145,16 +160,6 @@ export const render = (sources: Sources): string => {
   const names = Object.keys(root).filter((name) => name !== "--radius")
   const radius = rem(root["--radius"] ?? "")
   const spacing = rem(theme["--spacing"] ?? "")
-
-  const sizes = Object.keys(theme)
-    .filter((name) => /^--text-\w+$/.test(name))
-    .map((name) => {
-      const size = rem(theme[name] ?? "")
-      const leading = theme[`${name}--line-height`] ?? "1"
-      const [, top = "1", bottom = "1"] = /^calc\(([\d.]+) \/ ([\d.]+)\)$/.exec(leading) ?? [leading, leading, "1"]
-
-      return [name.slice("--text-".length), { size, lineHeight: round((size * Number(top)) / Number(bottom)) }]
-    })
 
   const tokens = {
     light: colors(names, light),
@@ -176,7 +181,7 @@ export const render = (sources: Sources): string => {
     font: Object.fromEntries(
       ["sans", "mono", "heading"].map((name) => [name, splitTop(inline[`--font-${name}`] ?? "")]),
     ),
-    text: Object.fromEntries(sizes),
+    text: textSizes(theme),
     controlHeight: {
       button: heights(sources.button, /^\s+(\w+): "h-[\d.]+ .*\bsm:h-([\d.]+)/gm, spacing),
       input: {
