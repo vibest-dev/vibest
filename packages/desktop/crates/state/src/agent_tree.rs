@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::find::fit;
 use crate::focus::{AgentCard, waits_for_you};
+use crate::groups::ProjectGroup;
 use crate::model::{Session, shown_status};
 
 /// The agents the person folded (true) or opened, by session key. The others are as the settings say.
@@ -36,6 +38,69 @@ pub struct AgentRow {
     pub pinned: bool,
 }
 
+#[derive(Default)]
+pub struct Earlier {
+    project: String,
+    count: usize,
+}
+
+impl Earlier {
+    const PAGE: usize = 20;
+
+    pub fn shown(&self, project: &str) -> usize {
+        if self.project == project { self.count } else { 0 }
+    }
+
+    pub fn toggle(&mut self, project: String) {
+        self.count = if self.shown(&project) == 0 { Self::PAGE } else { 0 };
+        self.project = project;
+    }
+
+    pub fn rows(&self, group: &ProjectGroup, query: &str) -> (Vec<AgentRow>, bool) {
+        let mut matches = group
+            .earlier
+            .iter()
+            .filter(|s| query.is_empty() || fit(query, &s.session.title, "").is_some());
+        let rows = matches
+            .by_ref()
+            .take(self.shown(&group.key))
+            .map(|s| AgentRow::earlier(s))
+            .collect();
+        (rows, matches.next().is_some())
+    }
+
+    pub fn first(&mut self) {
+        self.count = Self::PAGE;
+    }
+
+    pub fn more(&mut self) {
+        self.count += Self::PAGE;
+    }
+}
+
+impl AgentRow {
+    fn earlier(session: &Session) -> Self {
+        let card = AgentCard {
+            session: session.clone(),
+            role: None,
+            started_by: None,
+            issues: vec![],
+        };
+        Self::new(card, false, false)
+    }
+
+    fn new(card: AgentCard, folded: bool, pinned: bool) -> Self {
+        Self {
+            card,
+            depth: 0,
+            under: 0,
+            waiting: 0,
+            folded,
+            pinned,
+        }
+    }
+}
+
 /// The agents that are shown, from the top down. Those of one level keep the order they are given in, but first come the
 /// ones that wait for the person or have one under them that does, then the pinned ones.
 pub fn agent_tree(
@@ -43,14 +108,7 @@ pub fn agent_tree(
     is_pinned: impl Fn(&Session) -> bool,
     is_folded: impl Fn(&Session) -> bool,
 ) -> Vec<AgentRow> {
-    let alone = |card: &AgentCard| AgentRow {
-        card: card.clone(),
-        depth: 0,
-        under: 0,
-        waiting: 0,
-        folded: is_folded(&card.session),
-        pinned: is_pinned(&card.session),
-    };
+    let alone = |card: &AgentCard| AgentRow::new(card.clone(), is_folded(&card.session), is_pinned(&card.session));
     let agents: Vec<AgentRow> = agents.iter().map(alone).collect();
     let is_started = |agent: &AgentRow| agents.iter().any(|each| started(each, agent));
     level(agents.iter().filter(|agent| !is_started(agent)), 0, &agents)

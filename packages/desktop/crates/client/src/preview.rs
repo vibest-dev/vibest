@@ -76,7 +76,7 @@ impl Preview {
         self.reading = None;
         let loading = match file {
             None => "",
-            Some(file) if is_image(&file.path) => "Loading image…",
+            Some(file) if !file.as_text && is_image(&file.path) => "Loading image…",
             Some(_) => "Loading file…",
         };
         self.fill(Content::Message(loading.into()));
@@ -91,16 +91,17 @@ impl Preview {
     }
 
     fn read(&mut self, store: &Store) {
-        let Some(PanelFile { path, on, .. }) = self.file.clone() else {
+        let Some(PanelFile { path, on, as_text, .. }) = self.file.clone() else {
             return;
         };
-        let script = if is_image(&path) { READ } else { READ_START };
+        let image = !as_text && is_image(&path);
+        let script = if image { READ } else { READ_START };
         let read = store
             .exec()
             .run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
         self.reading = Some(store.work().start(async move {
             match read.await {
-                Ok(output) => content(&path, output),
+                Ok(output) => content(&path, as_text, output),
                 Err(why) => Content::Message(why),
             }
         }));
@@ -125,8 +126,8 @@ pub fn is_image(path: &str) -> bool {
     extension.is_some_and(|extension| ["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&extension.as_str()))
 }
 
-fn content(path: &str, output: Output) -> Content {
-    let why = match (output.code, is_image(path)) {
+fn content(path: &str, as_text: bool, output: Output) -> Content {
+    let why = match (output.code, !as_text && is_image(path)) {
         (Some(0), true) if !output.truncated => return Content::Image(output.stdout.into()),
         (Some(0), true) => "This image is too large to preview (8 MB or more)",
         (Some(0), false) if output.stdout.contains(&0) => "Binary file · no text preview",
@@ -171,15 +172,19 @@ mod tests {
             text: text.into(),
             document: document.map(String::from),
         };
-        assert_eq!(content("/a/main.rs", read(0, b"fn")), text("fn", None));
+        assert_eq!(content("/a/main.rs", false, read(0, b"fn")), text("fn", None));
         assert_eq!(
-            content("/a/plan.md", read(0, b"# Plan")),
+            content("/a/plan.md", false, read(0, b"# Plan")),
             text("# Plan", Some("# Plan"))
         );
-        assert_eq!(content("/a/logo.PNG", read(0, b"\0")), Content::Image([0].into()));
+        assert_eq!(
+            content("/a/logo.PNG", false, read(0, b"\0")),
+            Content::Image([0].into())
+        );
+        assert_eq!(content("/a/logo.svg", true, read(0, b"<svg/>")), text("<svg/>", None));
         let binary = Content::Message("Binary file · no text preview".into());
-        assert_eq!(content("/a/vibest", read(0, b"a\0b")), binary);
+        assert_eq!(content("/a/vibest", false, read(0, b"a\0b")), binary);
         let gone = Content::Message("This file is no longer available".into());
-        assert_eq!(content("/a/gone.md", read(MISSING, b"")), gone);
+        assert_eq!(content("/a/gone.md", false, read(MISSING, b"")), gone);
     }
 }

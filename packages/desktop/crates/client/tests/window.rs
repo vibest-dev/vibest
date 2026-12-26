@@ -28,7 +28,7 @@ use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
@@ -203,7 +203,7 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
     assert!(store.panel().md_source);
-    assert_eq!(store.take_lines(&file), Some(3..=3));
+    assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 
 #[tokio::test]
@@ -353,6 +353,98 @@ async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dra
     assert_eq!(restored(0.6), 0.6);
     // Nobody dragged it in a version that began with another width.
     assert_eq!(restored(1. / 2.4), 0.5);
+}
+
+#[tokio::test]
+async fn a_remote_search_failure_is_not_an_empty_result() {
+    use vibest_client::content_search::Search;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let programs = json!([
+        { "words": ["search", "absent"], "code": 1 },
+        { "words": ["search", "broken"], "code": 2 },
+    ]);
+    let (store, woken) = store_over(&vibestd, &programs).await;
+    let root = TreeRoot {
+        on: Some("mini".into()),
+        cwd: Some("/work".into()),
+        ..TreeRoot::default()
+    };
+    let mut empty = Search::start(&store, &root, "absent", None);
+    let mut failed = Search::start(&store, &root, "broken", None);
+    until(&woken, || empty.has_news() && failed.has_news()).await;
+    empty.poll();
+    failed.poll();
+    assert!(matches!(empty, Search::Done(Ok(found)) if found.hits.is_empty()));
+    assert!(matches!(failed, Search::Done(Err(_))));
+}
+
+#[tokio::test]
+async fn a_remote_edit_with_the_same_listing_refreshes_hits_without_blanking_them() {
+    use vibest_client::content_search::Search;
+    use vibest_client::files_page::FilesPage;
+    use vibest_state::panel_tabs::FileProject;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let searches = AtomicUsize::new(0);
+    let exec = Exec::fake(move |command| {
+        let stdout = if command.argv.last().is_some_and(|arg| arg == "/work/") {
+            "f\0notes.md\0".to_string()
+        } else if command.argv.iter().any(|arg| arg == "search") {
+            let line = searches.fetch_add(1, Ordering::Relaxed) + 1;
+            format!("notes.md\0{line}\0word\n")
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_file(
+        PanelFile {
+            on: Some("mini".into()),
+            path: "/work/notes.md".into(),
+            project: Some(FileProject {
+                directory: "/work".into(),
+                label: "work".into(),
+            }),
+            ..PanelFile::default()
+        },
+        None,
+    );
+    let mut page = FilesPage::default();
+    page.poll(&store);
+    page.search_contents(&store, "word".into());
+    let line = |page: &FilesPage| {
+        let found = page.search.as_ref()?.result()?.as_ref().ok()?;
+        Some(found.hits.first()?.line)
+    };
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(1)
+    })
+    .await;
+    // Unlike other window events, the unwatched folder's timer takes ten seconds.
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        while matches!(page.search, Some(Search::Done(_))) {
+            woken.notified().await;
+            page.poll(&store);
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(line(&page), Some(1));
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(2)
+    })
+    .await;
+    page.search_contents(&store, "different".into());
+    assert_eq!(line(&page), None);
 }
 
 #[tokio::test]

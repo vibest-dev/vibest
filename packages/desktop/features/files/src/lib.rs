@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod contents;
 mod empty;
 mod find;
 pub mod library;
@@ -29,6 +30,7 @@ use vibest_ui::style::{BODY, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
+pub use self::contents::STORIES;
 use self::menu::MenuOf;
 
 const TOOLBAR: f32 = 44.0;
