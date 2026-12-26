@@ -66,10 +66,16 @@ interface Tool {
   readonly input: Readonly<Record<string, number>>
   readonly output: (success: Fields, stored: Stored, args: Fields) => string
   readonly detail?: (success: Fields) => Schema.Json
-  readonly files?: (success: Fields, stored: Stored) => ReadonlyArray<T.Attached>
+  readonly files?: (success: Fields, pictures: Pictures) => ReadonlyArray<T.Attached>
 }
 
 type Stored = (ids: ReadonlyArray<Uint8Array>) => ReadonlyArray<Uint8Array>
+
+type Pictures = (
+  mediaType: string,
+  inline: ReadonlyArray<Uint8Array>,
+  ids: ReadonlyArray<Uint8Array>,
+) => ReadonlyArray<T.Attached>
 
 const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
 
@@ -138,14 +144,10 @@ const folderLines = (folder: Fields): ReadonlyArray<string> => [
   ...folder.inners(3).map((file) => file.text(1)),
 ]
 
-const dataUrl = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Base64.encode(bytes)}`
-
-const pictureRead = (success: Fields, stored: Stored) => {
+const pictureRead = (success: Fields, pictures: Pictures) => {
   const mediaType = T.mediaTypeOf(success.text(7))
 
-  return mediaType.startsWith("image/")
-    ? [...success.bytes(6), ...stored(success.bytes(9))].map((bytes) => ({ mediaType, url: dataUrl(mediaType, bytes) }))
-    : []
+  return mediaType.startsWith("image/") ? pictures(mediaType, success.bytes(6), success.bytes(9)) : []
 }
 
 const SHELL = 1
@@ -275,6 +277,16 @@ const valuesOf = Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
   return new Map(rows.map((row) => [row.key, row.value]))
 })
 
+const sizesOf = Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
+  const sql = yield* SqlClient.SqlClient
+
+  const rows = yield* sql<{ readonly key: string; readonly size: number }>`
+    SELECT key, length(value) AS size FROM cursorDiskKV
+    WHERE key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`
+
+  return new Map(rows.map((row) => [row.key, row.size]))
+})
+
 const NO_TURNS = { count: 0, pending: [], turnsIn: () => Effect.succeed([]) }
 
 const listed = Effect.gen(function* () {
@@ -353,7 +365,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       return value && fieldsOf(value)
     })
 
-  const show = (ref: string, step: Fields, stored: Stored) => {
+  const show = (ref: string, step: Fields, stored: Stored, pictures: Pictures) => {
     const said = step.inner(1)
     const thought = step.inner(3)
     const call = step.inner(2)
@@ -387,7 +399,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       transcript.resolve(toolCallId, resultOf(field, tool, result, stored, args), {
         at,
         detail: success && tool.detail?.(success),
-        files: (success && tool.files?.(success, stored)) ?? [],
+        files: (success && tool.files?.(success, pictures)) ?? [],
         exitCode: exitCodeOf(field, result),
       })
     } else if (tool === UNKNOWN && at !== undefined) transcript.resolve(toolCallId, { output: "" }, { at })
@@ -413,34 +425,38 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
   const readOf = (step: Fields | undefined) => step?.inner(2)?.inner(READ)?.inner(2)?.inner(1)
 
-  const attached = yield* valuesOf(
-    wanted
-      .flatMap(({ said }) => {
-        const user = blob(said?.bytes(1)[0])
+  const users = wanted.flatMap(({ said }) => blob(said?.bytes(1)[0]) ?? [])
+  const filesRead = wanted.flatMap(({ said }) => (said?.bytes(2) ?? []).flatMap((id) => readOf(blob(id)) ?? []))
 
-        return [
-          ...(user === undefined ? [] : [...user.bytes(18), ...imagesOf(user).flatMap((image) => image.bytes(1))]),
-          ...(said?.bytes(2) ?? []).flatMap((id) => {
-            const success = readOf(blob(id))
-
-            return success === undefined ? [] : [...success.bytes(9), ...success.bytes(10)]
-          }),
-        ]
-      })
-      .map(keyOf),
+  const texts = yield* valuesOf(
+    [...users.flatMap((user) => user.bytes(18)), ...filesRead.flatMap((success) => success.bytes(10))].map(keyOf),
   )
 
-  const stored: Stored = (ids) => ids.flatMap((id) => attached.get(keyOf(id)) ?? [])
+  const sizes = yield* sizesOf(
+    [
+      ...users.flatMap((user) => imagesOf(user).flatMap((image) => image.bytes(1))),
+      ...filesRead.flatMap((success) => success.bytes(9)),
+    ].map(keyOf),
+  )
+
+  const stored: Stored = (ids) => ids.flatMap((id) => texts.get(keyOf(id)) ?? [])
+
+  const pictures: Pictures = (mediaType, inline, ids) => [
+    ...inline.map((bytes) => ({ mediaType, url: `data:${mediaType};base64,${Base64.encode(bytes)}` })),
+    ...ids.map(keyOf).flatMap((url) => {
+      const size = sizes.get(url)
+
+      return size === undefined ? [] : [{ mediaType, url, size }]
+    }),
+  ]
 
   const pictureOf = (ref: string, image: Fields) => {
-    const [data] = [...image.bytes(8), ...(image.inner(9)?.bytes(2) ?? [])]
-    const [id] = image.bytes(1)
-    const bytes = data ?? (id && attached.get(keyOf(id)))
-    const mediaType = image.text(7) || "image/png"
+    const inline = [...image.bytes(8), ...(image.inner(9)?.bytes(2) ?? [])]
+    const [picture] = pictures(image.text(7) || "image/png", inline, image.bytes(1))
 
-    return bytes === undefined
+    return picture === undefined
       ? T.notice("unsupported", "a Grok image")
-      : T.file(ref, { mediaType, url: dataUrl(mediaType, bytes), filename: image.text(3) || undefined })
+      : T.file(ref, { ...picture, filename: image.text(3) || undefined })
   }
 
   const running = (from: number, { content, providerOptions }: typeof Pending.Type) => {
@@ -503,7 +519,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
           T.notice("compacted", "The conversation was compacted"),
         )
 
-      if (step !== undefined) show(T.refAt(conversation, stepAt), step, stored)
+      if (step !== undefined) show(T.refAt(conversation, stepAt), step, stored, pictures)
     })
   }
 
@@ -521,4 +537,10 @@ export const grokReader = (sqlite: SqliteFile.Interface): Harness.TranscriptRead
   file: ({ userHome, configDir, harnessSessionId }) =>
     Effect.succeed(`${configDir ?? `${userHome}/.grok`}/agent-host/sessions/${harnessSessionId}/session.sqlite`),
   open: SqliteFile.openStore(sqlite, { harness: "grok", count: 8, before, after, read }),
+  attachment: (file, url) =>
+    valuesOf([url]).pipe(
+      Effect.map((values) => values.get(url)),
+      Effect.provide(sqlite(file)),
+      Effect.orElseSucceed(() => undefined),
+    ),
 })
