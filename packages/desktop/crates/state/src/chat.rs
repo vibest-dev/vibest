@@ -220,10 +220,10 @@ impl Chat {
     }
 
     /// Shows a message that is sent now, and gives its number and its request: in the conversation when the agent rests,
-    /// else with what waits. The same message goes with the same request again: vibestd may have it already.
+    /// else with what waits. The same message, sent next, goes with the same request again: vibestd may have it already.
     pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {
         self.count += 1;
-        let again = self.again.take_if(|(was, _)| *was == letter);
+        let again = self.again.take().filter(|(was, _)| *was == letter);
         let request = again.map_or_else(|| new_request(now), |(_, request)| request);
         self.sent.push(Sent {
             id: -self.count,
@@ -634,6 +634,8 @@ mod tests {
         chat.take_back(id);
         let (_, other) = chat.send(letter("Next, please"), 12, true);
         assert_ne!(other, request, "these are other words");
+        let (_, later) = chat.send(letter("Next"), 13, true);
+        assert_ne!(later, request, "this is a new message with the words of the old one");
     }
 
     #[test]
