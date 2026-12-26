@@ -32,7 +32,7 @@ type Choice = NonNullable<ReturnType<typeof handoffChoice>>
 type Models = Awaited<ReturnType<typeof harnessModels>>
 
 type Page =
-  | { readonly kind: "wait"; readonly words: string }
+  | { readonly kind: "wait"; readonly words: string; readonly moving?: boolean }
   | { readonly kind: "programs" }
   | { readonly kind: "models"; readonly to: Destination; readonly models: Models }
   | { readonly kind: "confirm"; readonly choice: Choice; readonly name: string }
@@ -115,11 +115,12 @@ export default class Handoff extends View {
   handOff(session: VibestSession, choice: Choice, name: string, cx: Context): void {
     const { environmentId, sessionId, projectId } = session.session
     const title = session.session.title || sessionId
+    const moving = movesProgram(session)
 
-    this.show({ kind: "wait", words: `Handing off ${title} to ${name}…` }, cx)
+    this.show({ kind: "wait", words: `Handing off ${title} to ${name}…`, moving }, cx)
     this.cx.spawn(async (task) => {
       try {
-        if (movesProgram(session))
+        if (moving)
           await launch(
             projectId,
             { sessionId, harnessSession: "move", ...choice, runtime: "hc", focus: false },
@@ -214,6 +215,8 @@ export default class Handoff extends View {
     const t = themeColors()
     const session = checking() ? undefined : this.session()
 
+    const moving = this.page.kind === "wait" && this.page.moving === true
+
     const title =
       this.page.kind === "confirm" && session
         ? confirmTitle("Hand off", session.session.title || "this session")
@@ -241,7 +244,7 @@ export default class Handoff extends View {
         h_flex()
           .justify_end()
           .text_size(META)
-          .child(actionPill(t, "handoff-cancel", "Cancel", "Cancel", false, false, () => this.close())),
+          .child(actionPill(t, "handoff-cancel", "Cancel", "Cancel", false, moving, () => this.close())),
       )
   }
 }
