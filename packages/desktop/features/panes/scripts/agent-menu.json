@@ -30,6 +30,7 @@
     "any(.elements[]; .key == \"tab-menu-changes\")",
     "any(.elements[]; .text == \"Copy session ID\")",
     "any(.elements[]; .text == \"Hand off…\")",
-    "any(.elements[]; .text == \"Stop session\")"
+    "any(.elements[]; .text == \"Stop session\")",
+    "any(.elements[]; .text == \"Archive\")"
   ]
 }

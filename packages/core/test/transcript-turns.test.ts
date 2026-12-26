@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { databaseWithSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { textFilesLayer } from "@vibest/core/fakes/files"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harness as HarnessHost } from "@vibest/core/harness"
@@ -15,7 +16,7 @@ import { Attention } from "@vibest/schema/attention"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
+import { ConfigProvider, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -36,16 +37,7 @@ const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
     Layer.provideMerge(databaseWithSql(memorySqlOnly)),
     Layer.provide([
-      FileSystem.layerNoop({
-        stream: (_path, options) => {
-          const at =
-            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
-
-          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
-
-          return Stream.make(new TextEncoder().encode(text).subarray(at))
-        },
-      }),
+      textFilesLayer(() => record.map((message) => `${JSON.stringify(message)}\n`).join("")),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
@@ -170,6 +162,43 @@ describe("Transcript turns", () => {
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a page that begins or ends inside a long turn tells all the turn did", () =>
+    Effect.gen(function* () {
+      const { store, transcript, execution: first } = yield* start
+      const long = "x".repeat(50_000)
+
+      const work = (from: number) => {
+        for (let i = 0; i < 20; i++) {
+          say("user", from + i * 100, text(`Steer ${i}`))
+          say("assistant", from + i * 100 + 50, edit(`t${from}-${i}`, 1, 0), text(long))
+        }
+      }
+
+      work(100_500)
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, first, "completed")
+      yield* store.startExecution(S, 300_000)
+      work(300_500)
+
+      const whole = yield* transcript.page(S, { limit: 100 })
+      assert.lengthOf(whole.messages, 80)
+      assert.deepStrictEqual(
+        whole.turns?.map(({ files }) => files),
+        [[{ path: "src/a.ts", added: 20, removed: 0 }], [{ path: "src/a.ts", added: 20, removed: 0 }]],
+      )
+
+      const last = yield* transcript.page(S, { limit: 10 })
+      assert.deepStrictEqual(last.messages, whole.messages.slice(-10))
+      assert.deepStrictEqual(last.turns, whole.turns?.slice(-1))
+      assert.strictEqual(last.cursor.after, whole.cursor.after)
+
+      const older = yield* transcript.page(S, { before: whole.messages[30]!.id, limit: 10 })
+      assert.deepStrictEqual(older.messages, whole.messages.slice(20, 30))
+      assert.deepStrictEqual(older.turns, whole.turns?.slice(0, 1))
+      assert.strictEqual(older.cursor.after, whole.cursor.after)
+    }).pipe(Effect.provide(layer)),
   )
 
   it.effect("a step stays in its own turn when the next one follows at once, also on a page that begins there", () =>

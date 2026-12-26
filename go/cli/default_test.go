@@ -54,17 +54,26 @@ func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
 
 func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Location: "herdr w1:p1", Runtime: "herdr", Terminal: map[string]string{"id": "w1:p1"}}
-	if moved, err := resolveRunning(nil, newScriptedUI(false, "")); moved != nil || err != nil {
+	if moved, err := resolveRunning(nil, nil, newScriptedUI(false, "")); moved != nil || err != nil {
 		t.Fatalf("none: %v %v", moved, err)
 	}
-	if moved, err := resolveRunning(running, newScriptedUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
+	if moved, err := resolveRunning(running, nil, newScriptedUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
 		t.Fatalf("move: %v %v", moved, err)
+	}
+	for harness, says := range map[string]bool{"claude": false, "pi": true} {
+		ui := newScriptedUI(true, "1\n")
+		if _, err := resolveRunning(running, &harness, ui); err != nil {
+			t.Fatal(err)
+		}
+		if asked := ui.asked.String(); strings.Contains(asked, " pi continues it with this session's task, messages and replies so far.") != says {
+			t.Fatalf("%s: %q", harness, asked)
+		}
 	}
 	for _, c := range []struct {
 		interactive bool
 		input       string
 	}{{true, "2\n"}, {true, ""}, {false, "1\n"}} {
-		_, err := resolveRunning(running, newScriptedUI(c.interactive, c.input))
+		_, err := resolveRunning(running, nil, newScriptedUI(c.interactive, c.input))
 		if err == nil || !strings.Contains(err.Error(), "session sess-1 (claude) runs in herdr w1:p1") {
 			t.Fatalf("%+v: %v", c, err)
 		}
