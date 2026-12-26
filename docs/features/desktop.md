@@ -25,6 +25,7 @@ command by its name and runs it, and leaves out those that do nothing where you 
 project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
 agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
 agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
+The client asks each computer for Earlier without downloading its archived agents.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -46,7 +47,10 @@ The sessions a person started and the terminals of the open project, each in a t
 and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be shown. It is
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
-is closed.
+is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
+while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
+path, and the archived session leaves the lists and tabs.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
 chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
@@ -68,6 +72,9 @@ tabs go in the first panel.
 
 Click a helper in Agents to open its tab. To see its terminal without leaving the conversation, choose “Look into it”
 from its menu. From there it can be stopped, kept as a tab or beside the conversation, and later sent back.
+A helper started on another machine appears under its parent when both machines have the project. An older vibestd
+does not report the parent, so the helper has a tab as if you had started it. Stopping an agent stops its helpers on
+the same machine, not those on other machines.
 
 “Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
 they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
@@ -79,6 +86,8 @@ program starts a new conversation in that root session, in the same folder. It d
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
+The line then says when the agent goes on, and "Don't go on" removes the automation.
 
 ## Conversation
 
@@ -148,22 +157,29 @@ expand while the window is open. A pull request opens in a tab of its own with i
 and reviews.
 
 Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
-conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Merge" asks
-once, and merges as the repository allows: as one commit if it may, else with a merge commit, else by rebase. While it
-has to wait, for its checks or a review, the page says so. When GitHub refuses, the page says what GitHub said.
+conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Address the
+review" does so when a reviewer requested changes. "Follow until merged" beside it asks the same agent to watch the
+checks, conflicts and reviews with an automation until the pull request is merged or closed, to repair what it can and to
+tell you what it cannot; while that automation is active the page says "Followed until merged". "Merge" asks once, and
+merges as the repository allows: as one commit if it may, else with a merge commit, else by rebase. While it has to wait,
+for its checks or a review, the page says so. When GitHub refuses, the page says what GitHub said.
 
 ## Attention and Automation
 
-Attention lists every open item of every project, and beside the list the chosen one: its issue, which a click opens, the
-session that asks and its form. The field and the buttons that a form ends with stay in sight while its text scrolls. A
-button that still lacks something says what when it is pressed. An answer sent there resolves the item. One that is
-closed elsewhere while you fill it in says so, and stays with what you wrote until you go to another or leave the page.
-An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next run, and
-one can be paused, resumed or run at once.
+Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first,
+and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, a helper
+only while it asks. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the
+chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
+its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
+in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
+resolves the item. One that is closed elsewhere while you fill it in says so, and stays with what you wrote until you go
+to another or leave the page. An item of a disconnected machine stays, and takes no answer. Automation lists every
+automation with its next run, and one can be paused, resumed or run at once.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
-conversation, the buttons under the changes. A helper's news goes to the agent that started it.
+conversation, the buttons under the changes. A helper is announced only when it asks you something: that it finished
+or failed goes to the agent that started it.
 
 ## Settings
 

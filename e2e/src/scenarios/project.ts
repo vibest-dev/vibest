@@ -324,9 +324,8 @@ const checks: ReadonlyArray<Check> = [
       const projects = () => row<{ n: number }>(w, "SELECT COUNT(*) AS n FROM project")?.n ?? 0
       const before = projects()
 
-      const ref = (sessionId: string) => JSON.stringify({ environmentId: w.environmentId, sessionId })
-      const a = ref("ses_0123456789abABCDEFGHIJKLMN")
-      const b = ref("ses_0123456789abABCDEFGHIJKLMO")
+      const a = "ses_0123456789abABCDEFGHIJKLMN"
+      const b = "ses_0123456789abABCDEFGHIJKLMO"
 
       const calls: ReadonlyArray<ReadonlyArray<string>> = [
         ["issue", "create", "x"],

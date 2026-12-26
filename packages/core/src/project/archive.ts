@@ -40,7 +40,7 @@ export const make = Effect.gen(function* () {
     projectId: Project.Id,
     options: { readonly force?: boolean | undefined; readonly sweep?: boolean | undefined } = {},
   ) {
-    const unarchived = yield* sessionStore.listSessions({ projectId, unarchived: true })
+    const unarchived = yield* sessionStore.listSessions({ projectId, stopped: true, archived: false })
     const live = unarchived.filter((row) => !sessionEnded(row)).map((row) => row.id)
 
     if (live.length > 0 && options.force !== true)

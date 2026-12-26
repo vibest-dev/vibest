@@ -140,10 +140,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const entry = (await w.entryOf(repo))!
 
-        const linked = await w.json<Issue>(
-          ["issue", "update", "1", "--add-session", JSON.stringify({ environmentId, sessionId: entry })],
-          cwd,
-        )
+        const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", entry], cwd)
 
         expect(
           linked.sessions.every((s) => s.environmentId === environmentId) &&

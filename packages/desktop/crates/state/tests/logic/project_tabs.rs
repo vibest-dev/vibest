@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
+use vibest_state::places::{FIRST, TabDrop};
 use vibest_state::project_tabs::{ProjectTabs, TabEntry, out_of_sight, session_tab_key};
+use vibest_state::split_layout::Side;
 
 use crate::input::{arg, text};
 
@@ -138,6 +140,34 @@ fn closing_takes_a_tab_that_was_put_away_too() {
     tabs.put_away("shop", &helper);
     tabs.close("shop", &helper);
     assert!(tabs.by_project["shop"].entry(&helper).is_none());
+}
+
+#[test]
+fn removing_takes_a_running_main_tab_and_one_that_was_put_away() {
+    let mut tabs = three_sessions();
+    let [a, b] = ["a", "b"].map(|id| session_tab_key("mac", id));
+    assert!(tabs.close("shop", &b).is_none());
+    assert_eq!(
+        tabs.remove("shop", &b).map(|next| next.key()),
+        Some(session_tab_key("mac", "h"))
+    );
+    assert_eq!(row(&tabs), ["a", "h"]);
+    tabs.put_away("shop", &a);
+    assert!(tabs.by_project["shop"].entry(&a).is_some());
+    tabs.remove("shop", &a);
+    assert!(tabs.by_project["shop"].entry(&a).is_none());
+}
+
+#[test]
+fn archiving_the_only_tab_of_a_panel_returns_focus_to_the_surviving_row() {
+    let mut tabs = three_sessions();
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let b = list.layout.focused().active().clone();
+    list.layout.move_tab(&b, FIRST, TabDrop::Edge(Side::Down));
+    assert!(list.layout.tree.is_split());
+    assert_eq!(tabs.remove("shop", &b.key()).unwrap().label(), "h");
+    assert!(!tabs.by_project["shop"].layout.tree.is_split());
+    assert_eq!(row(&tabs), ["a", "h"]);
 }
 
 #[test]

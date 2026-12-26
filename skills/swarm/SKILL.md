@@ -27,7 +27,7 @@ vibest run --issue <n> --title 'Integrate <topic>' --file <absolute split path> 
 Link everyone at once, then send each member the team:
 
 ```
-vibest session link '<ref 1>' '<ref 2>' '<ref 3>'
+vibest session link <id 1> <id 2> <id 3>
 vibest send --steer <id> -- '<the message below>'
 ```
 

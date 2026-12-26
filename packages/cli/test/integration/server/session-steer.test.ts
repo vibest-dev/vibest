@@ -2,7 +2,7 @@ import { assert } from "@effect/vitest"
 import { asCli, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { HARNESSES, PULLING_PI } from "@vibest/core/fakes/harnesses"
-import { untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Effect, Fiber } from "effect"
@@ -47,8 +47,9 @@ test(
     yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys !== undefined))
     yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
     yield* Fiber.join(sending)
+    const sends = yield* until(herdr.callsTo("send"), (calls) => calls.length >= 2)
     assert.deepStrictEqual(
-      (yield* herdr.callsTo("send")).map((c) => c.keys ?? c.text),
+      sends.map((c) => c.keys ?? c.text),
       [["esc"], "a steer"],
     )
     assert.strictEqual((yield* sessionStore.latestReply(id))?.outcome, "interrupted")

@@ -6,10 +6,11 @@
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::session_archive::{is_archived, session_of_pane};
 use vibest_state::split_layout::{Side, terminal_of};
 use vibest_terminal::place::Place;
 
-use super::{Store, session_of};
+use super::{Event, Store, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
@@ -64,6 +65,31 @@ impl Store {
     /// Whether the session in a pane has ended.
     pub fn has_ended(&self, pane: &str) -> bool {
         has_ended(&self.snapshot.state, pane)
+    }
+
+    /// Whether a session is known to be archived on its machine.
+    pub fn is_archived(&self, environment_id: &str, session_id: &str) -> bool {
+        is_archived(&self.snapshot.state, environment_id, session_id)
+    }
+
+    /// Each pane owns a row, so removing an archived tab leaves its neighbours in place.
+    pub(super) fn drop_archived(&mut self) {
+        let mut removed = vec![];
+        for (project, list) in &self.tabs.by_project {
+            for entry in list.entries().chain(&list.away) {
+                let key = entry.key();
+                if session_of_pane(&key).is_some_and(|(machine, id)| self.is_archived(machine, id)) {
+                    removed.push((project.clone(), key));
+                }
+            }
+        }
+        let shown = self.shown_key();
+        for (project, key) in removed {
+            self.tabs.remove(&project, &key);
+            if shown.as_ref() == Some(&key) {
+                self.events.push(Event::TerminalChosen);
+            }
+        }
     }
 
     /// The session of a pane, in whichever project it is.
