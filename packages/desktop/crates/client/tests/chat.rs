@@ -14,9 +14,9 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::Target;
-use vibest_client::exec::Exec;
+use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::store::{Event, Store};
+use vibest_client::store::{Event, Page, Store};
 use vibest_state::chat::Doing;
 use vibest_state::composer::{Attached, Letter};
 
@@ -449,6 +449,32 @@ async fn a_picture_of_the_conversation_is_read_by_its_part() {
     })
     .await;
     assert_eq!(store.chat_file(&pane, "c41:7").unwrap()[..], [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn a_file_of_the_conversation_opens_in_the_panel() {
+    let mut sent = fixture();
+    sent["answers"][format!("GET {CHAT}/transcript?part=c41%3A7")] = json!({ "part": { "type": "file",
+        "mediaType": "text/markdown", "url": "data:text/markdown;base64,AQID",
+        "providerMetadata": { "vibest": { "ref": "c41:7", "size": 3 } } } });
+    let vibestd = FakeVibestd::from_state_fixture(&sent);
+    // Every path that is looked for is there.
+    let exec = Exec::fake(|command| Output {
+        code: Some(0),
+        stdout: format!("1\0text\0{}", command.argv.last().unwrap()).into(),
+        ..Output::default()
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("github.com/me/shop".into()));
+    store.open_chat_file(&format!("session:{LOCAL}:{ID}"), "c41:7", "delivery.md");
+    until(&woken, || {
+        store.poll();
+        store.panel().visible_file().is_some()
+    })
+    .await;
+    let path = &store.panel().visible_file().unwrap().path;
+    assert!(path.ends_with("/delivery.md"));
+    assert_eq!(std::fs::read(path).unwrap(), [1, 2, 3]);
 }
 
 #[tokio::test]
