@@ -11,7 +11,7 @@ describe("inbox order", () => {
       inbox({ status: "idle", needs: null }),
       inbox({ status: "working", needs: null }),
       inbox({ status: "idle", needs: "look" }),
-      inbox({ status: "idle", needs: "answer" }),
+      inbox({ status: "blocked", needs: "answer" }),
     ]
 
     expect(groups.toSorted((a, b) => inboxRank(a) - inboxRank(b))).toEqual(["needs-you", "done", "working", "idle"])
@@ -20,6 +20,13 @@ describe("inbox order", () => {
 
   it("files a finished agent as idle once it was seen, whatever its terminal still says", () => {
     expect(inbox({ status: "done", needs: null })).toBe("idle")
+  })
+
+  it("files an agent with an open attention item by what it does", () => {
+    expect([inbox({ status: "idle", needs: "answer" }), inbox({ status: "working", needs: "answer" })]).toEqual([
+      "idle",
+      "working",
+    ])
   })
 
   it("puts a failed agent with those that need you until it was seen", () => {

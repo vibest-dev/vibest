@@ -5,7 +5,8 @@ use vibest_api::types::{
 };
 
 use crate::file_meta::heading;
-use crate::model::{AgentStatus, Session, failure, shown_status};
+use crate::focus::is_asking;
+use crate::model::{Session, failure};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
@@ -18,7 +19,7 @@ pub struct Asked {
 /// What a session waits for. `request` is what vibestd says that it asks: not every harness tells it.
 pub fn asked(session: &Session, request: Option<&SessionRequest>) -> Asked {
     let (line, more) = match request.map(|request| &request.asked) {
-        _ if shown_status(session) != AgentStatus::Blocked => (
+        _ if !is_asking(session) => (
             failure(session).unwrap_or("Stopped with an error").into(),
             String::new(),
         ),
