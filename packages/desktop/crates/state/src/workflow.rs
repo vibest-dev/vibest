@@ -5,6 +5,7 @@ use std::ops::Range;
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::Value;
+use vibest_api::types::SessionState;
 
 use crate::model::{AgentStatus, Session, shown_status};
 
@@ -153,9 +154,10 @@ impl StepState {
             Status::Completed => Self::Done,
             Status::Failed => Self::Failed,
             Status::Stopped => Self::Stopped,
-            Status::Running => match agent.map(shown_status) {
+            // An agent that is still queued has not begun.
+            Status::Running => match agent.filter(|agent| agent.session.state != SessionState::Queued) {
                 None => Self::Waiting,
-                Some(AgentStatus::Blocked) => Self::NeedsYou,
+                Some(agent) if shown_status(agent) == AgentStatus::Blocked => Self::NeedsYou,
                 Some(_) => Self::Working,
             },
         }
