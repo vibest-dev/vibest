@@ -1,0 +1,20 @@
+packages/cli/src/vibestd/attention-ui.bun.ts
+  s_4e5a1fd5782d95::t_34c719619478e5 2,6,8-13,15-18,21-36,39-63,65-70,72-74
+  s_4e5a1fd5782d95::t_de47b2f57995dc 2,6,8-13,15-18,21-36,39-63,65-70,72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "786bae921a7fe37273d4bd8b2aaa09d88d497cdc",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}

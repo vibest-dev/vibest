@@ -1,0 +1,54 @@
+packages/core/fakes/files.ts
+  s_4e5a1fd5782d95::t_115b95e3694f1e 3-4,25-31,33-38
+packages/core/src/harness.ts
+  s_4e5a1fd5782d95::t_9ca858fe0d4193 20,295-308,315-334,343-347,349,351-352,355-362,366,650,652,686,691,693,776-783
+packages/cli/src/vibestd/bun.ts
+  s_4e5a1fd5782d95::t_0ef7a7143b6cd7 64
+packages/core/test/harness-path.test.ts
+  s_4e5a1fd5782d95::t_ec39cc3f17a4fc 109
+packages/cli/src/vibestd/platform.bun.ts
+  s_4e5a1fd5782d95::t_d64c534c37aaa7 35
+  s_4e5a1fd5782d95::t_9561dad45d147e 7,33-34,36-41,45
+packages/core/src/effect/platform.ts
+  s_4e5a1fd5782d95::t_8a177362028c31 15-17
+  s_4e5a1fd5782d95::t_5e2847e1ee6911 14,18-19
+packages/plugin-harnesses/test/harness-locate.test.ts
+  s_4e5a1fd5782d95::t_322473a27bc544 2,5,13-14,16-22,38
+  s_4e5a1fd5782d95::t_0ca663035d7c2b 1,15
+packages/plugin-harnesses/test/harness-models.test.ts
+  s_4e5a1fd5782d95::t_6d88c472678e9e 2,37-43
+packages/core/test/harness-setup.test.ts
+  s_4e5a1fd5782d95::t_3c3aac4bcd189f 42
+  s_4e5a1fd5782d95::t_aa00cc5479e852 7,40-41,43-48,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7ad31b7273976af0347ac370ec8ec5d055a8eeca",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ca663035d7c2b": 3,
+    "t_0ef7a7143b6cd7": 3,
+    "t_115b95e3694f1e": 3,
+    "t_322473a27bc544": 3,
+    "t_3c3aac4bcd189f": 3,
+    "t_5e2847e1ee6911": 3,
+    "t_6d88c472678e9e": 3,
+    "t_8a177362028c31": 3,
+    "t_9561dad45d147e": 3,
+    "t_9ca858fe0d4193": 3,
+    "t_aa00cc5479e852": 3,
+    "t_d64c534c37aaa7": 3,
+    "t_ec39cc3f17a4fc": 3
+  }
+}

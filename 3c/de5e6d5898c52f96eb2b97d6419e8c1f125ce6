@@ -1,0 +1,40 @@
+packages/core/src/session/live.ts
+  s_4e5a1fd5782d95::t_eee08ec7fed537 4,52,127,149-163
+packages/core/src/session/infos.ts
+  s_4e5a1fd5782d95::t_2ea714b9c2d5ed 5,91-93,95,99-106,108,111,113,133-148,152,164-171,174,178,258-262,264-312
+  s_4e5a1fd5782d95::t_be8653a0c8ddf6 151
+  s_4e5a1fd5782d95::t_68680bcefd40bf 263
+packages/core/test/session-statuses.test.ts
+  s_4e5a1fd5782d95::t_7b5e7f68b98297 154
+  s_4e5a1fd5782d95::t_e3bfd8db571302 20,121-122,142
+  s_4e5a1fd5782d95::t_28eee41a7f7920 1-19,21-68,70-115,117-119,126-141,143-153,155-158
+  s_4e5a1fd5782d95::t_8ed18b343618dd 69
+  s_4e5a1fd5782d95::t_4b1c3e99ae677e 116,120,123-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3cde5e6d5898c52f96eb2b97d6419e8c1f125ce6",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_28eee41a7f7920": 3,
+    "t_2ea714b9c2d5ed": 3,
+    "t_4b1c3e99ae677e": 3,
+    "t_68680bcefd40bf": 3,
+    "t_7b5e7f68b98297": 3,
+    "t_8ed18b343618dd": 3,
+    "t_be8653a0c8ddf6": 3,
+    "t_e3bfd8db571302": 3,
+    "t_eee08ec7fed537": 3
+  }
+}

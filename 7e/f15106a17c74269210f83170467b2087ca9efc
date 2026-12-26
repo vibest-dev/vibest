@@ -1,0 +1,65 @@
+packages/core/src/project.ts
+  s_4e5a1fd5782d95::t_b640cfa6e8a328 9,11,45-47,67,69-81,83-85,87-90,99-101,104-120,122,125-131,138-140,152,154,193
+packages/core/src/project/create.ts
+  s_4e5a1fd5782d95::t_e08a0026119a16 282-296,302,321-339,342,344,365-367,369-373,408,417
+  s_4e5a1fd5782d95::t_776a41dcd027bf 154,273-280,297-301,303-320,340,347-349,351-364,368,374-407,409-414,418-419
+  s_4e5a1fd5782d95::t_42a9eda0d5ca88 415
+packages/core/test/git.test.ts
+  s_4e5a1fd5782d95::t_d2f67c2d69f536 275,277-278,295,300,302-305,307-310,312,401-403,405-406,411-415,417,419-423,425,427-430,437-439,444,447-449,454-455
+  s_4e5a1fd5782d95::t_b181e06964215f 280-286,345
+  s_4e5a1fd5782d95::t_619e9da45292e8 301,306,311,313-344,346-370,376-382,388-400,404,431,433-435,440,442-443,445,451-452,456,458-460
+  s_4e5a1fd5782d95::t_d59c3b9093accd 371-375,383-387
+  s_4e5a1fd5782d95::t_5bf72a8efbcdcb 407-410,416,418,424,426,432,436,441,446,450,453,457
+  s_4e5a1fd5782d95::t_9a95f22a593db0 461-462
+packages/server/src/handlers/project.ts
+  s_4e5a1fd5782d95::t_e5292f11b37620 2,39,80,115
+  s_4e5a1fd5782d95::t_b5a65436d13174 6,37,41
+packages/core/src/project/identity.ts
+  s_4e5a1fd5782d95::t_a866a44cb2c888 7,39,45-49,55-59,73
+packages/server/src/handlers/caller.ts
+  s_4e5a1fd5782d95::t_b3ff958d5c7f5d 98-105,110-115
+packages/core/fakes/fake-git.ts
+  s_4e5a1fd5782d95::t_9ae8dedf0b0805 123-134
+packages/core/test/session-statuses.test.ts
+  s_4e5a1fd5782d95::t_b067f015be3310 60-65
+packages/core/src/worktree/git.ts
+  s_4e5a1fd5782d95::t_1e544ff940a214 51-56,58,194-366,368,373,375-393,395,397,419
+packages/core/src/project/info.ts
+  s_4e5a1fd5782d95::t_2b7675b54556b6 5,27-45,47-51
+  s_4e5a1fd5782d95::t_22f2f2c5abb9d4 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7ef15106a17c74269210f83170467b2087ca9efc",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1e544ff940a214": 3,
+    "t_22f2f2c5abb9d4": 3,
+    "t_2b7675b54556b6": 3,
+    "t_5bf72a8efbcdcb": 3,
+    "t_619e9da45292e8": 3,
+    "t_776a41dcd027bf": 3,
+    "t_9ae8dedf0b0805": 3,
+    "t_a866a44cb2c888": 3,
+    "t_b067f015be3310": 3,
+    "t_b181e06964215f": 3,
+    "t_b3ff958d5c7f5d": 3,
+    "t_b5a65436d13174": 3,
+    "t_b640cfa6e8a328": 3,
+    "t_d2f67c2d69f536": 3,
+    "t_d59c3b9093accd": 3,
+    "t_e08a0026119a16": 3,
+    "t_e5292f11b37620": 3
+  }
+}
