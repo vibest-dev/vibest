@@ -12,7 +12,7 @@ import {
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, nextCommand, notify, panes, spaces, window } from "herdr"
+import { checking, nextCommand, notify, panes, setBadge, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -50,6 +50,7 @@ import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
 import { markSeen, SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
@@ -79,17 +80,21 @@ export default class Topbar extends View {
   shown: ShownConversation | null = null
   page: ProjectPage
   selectedIndex = -1
+  scrolledAway = false
   feed: SharedVibestState
   owner: VibestFeed | null = null
   markedSeen: string | null = null
+  badge: number | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.badge = null
     this.hovered = null
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.shown = null
     this.page = new ProjectPage()
     this.selectedIndex = -1
+    this.scrolledAway = false
     this.feed = new SharedVibestState()
 
     if (checking() || !isKeyCopy()) return
@@ -164,12 +169,27 @@ export default class Topbar extends View {
     }
   }
 
+  showBadge(): void {
+    if (checking()) return
+
+    const { attention } = viewState.hubCounts.get()
+
+    if (attention === this.badge) return
+
+    this.badge = attention
+    setBadge(attention > 0 ? String(attention) : null)
+  }
+
   close(): void {
     this.owner?.stop()
   }
 
   render(): Element {
-    if (isKeyCopy()) return div()
+    if (isKeyCopy()) {
+      this.showBadge()
+
+      return div()
+    }
 
     const tree = liveLayout()
     const allSpaces = spaces()
@@ -233,6 +253,7 @@ export default class Topbar extends View {
     if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
       this.selectedKey = active.key
       this.selectedIndex = active.index
+      this.scrolledAway = false
 
       if (active.index >= 0) this.scroll.scroll_to_item(active.index)
     }
@@ -241,12 +262,15 @@ export default class Topbar extends View {
       hovered: this.hovered,
       scroll: this.scroll,
       reveal: (cx: Context) => {
-        if (this.selectedIndex >= 0) {
+        if (this.selectedIndex >= 0 && !this.scrolledAway) {
           this.scroll.scroll_to_item(this.selectedIndex)
           cx.notify()
         }
       },
       hover: (key) => this.hover(key),
+      scrolled: () => {
+        this.scrolledAway = true
+      },
       select: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "start" || focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)) return
 

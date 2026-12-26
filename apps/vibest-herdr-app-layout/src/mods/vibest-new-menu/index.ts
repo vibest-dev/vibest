@@ -8,7 +8,7 @@ import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, se
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import { harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
@@ -151,6 +151,14 @@ export default class VibestNewMenu extends View {
     if (menuProps.projectKey && place) {
       executeContextAction({ kind: "start-agent", projectKey: menuProps.projectKey, place, harness })
     }
+
+    this.close()
+  }
+
+  startWithTask(): void {
+    const { projectKey } = this.menuProps()
+
+    if (projectKey) executeContextAction({ kind: "start-task", projectKey, environmentId: this.environmentId })
 
     this.close()
   }
@@ -481,10 +489,13 @@ export default class VibestNewMenu extends View {
 
     const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
 
-    const items: MenuAction[] = usable.map((row) => ({
-      id: `new-menu-harness-${row.harness}`,
-      trigger: () => this.startAgent(row.harness),
-    }))
+    const items: MenuAction[] = [
+      ...usable.map((row) => ({
+        id: `new-menu-harness-${row.harness}`,
+        trigger: () => this.startAgent(row.harness),
+      })),
+      { id: "new-menu-task", trigger: () => this.startWithTask() },
+    ]
 
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
@@ -525,6 +536,16 @@ export default class VibestNewMenu extends View {
                 .child(statusLine),
             ),
           ),
+      )
+      .child(menuSeparator(t, "new-menu-task-separator"))
+      .child(
+        this.row(
+          t,
+          "new-menu-task",
+          svg(icon("square-pen")).size(16).flex_none().text_color(t.foreground),
+          "Start with a task…",
+          () => this.startWithTask(),
+        ),
       )
   }
 }

@@ -1,7 +1,9 @@
 import type { Attention } from "@vibest/schema/attention"
+import { sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { emptyState } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
-import { hubEvent, hubInventory, hubListed, NO_HUB } from "./hub-data.ts"
+import { hubCounts, hubEvent, hubInventory, hubListed, NO_HUB } from "./hub-data.ts"
 
 const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
@@ -24,6 +26,13 @@ const event = <T extends string, D>(type: T, data: D, environmentId = LOCAL) => 
   environmentId,
   type,
   data,
+})
+
+it("counts the open items and the agents that wait, each once", () => {
+  const listed = hubListed(NO_HUB, LOCAL, { attention: [ask(1, 5)], automations: [] })
+  const state = { ...emptyState(""), sessions: [sessionOf({ status: "blocked" })] }
+
+  expect(hubCounts(listed, state).attention).toBe(2)
 })
 
 it("a list read replaces only its own environment's rows and keeps attention newest first", () => {
