@@ -35,7 +35,10 @@ export const CancelledAnswer = Schema.Struct({ data: Cancelled }).annotate({
 })
 
 export const UpdateInput = Schema.Struct({
-  delivery: Delivery.annotate({ description: "steer sends it now: the agent gets it at its next step" }),
+  delivery: Delivery.annotate({
+    description:
+      "steer sends it now: the agent gets it at its next step, and is interrupted for it when its harness takes nothing mid-turn",
+  }),
 }).annotate({ identifier: "SessionInboxUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type
