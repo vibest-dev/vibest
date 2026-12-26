@@ -21,7 +21,7 @@ import { button, readable } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { peekSession, type Selected } from "../../shared/session-ui.ts"
+import { peekSession, type Selected, showAttention } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -39,7 +39,7 @@ import {
 import type { WorkContextState } from "./context.ts"
 import { paneText } from "./panel-parts.ts"
 
-const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element => {
+const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnected: boolean): Element => {
   const session = item.session?.session
   const title =
     item.kind === "session" && item.session && session && failureLine(item.session) === null
@@ -50,12 +50,14 @@ const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element =>
   const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
 
   const open =
-    target === null
-      ? null
-      : () => {
-          if (target === "issues") showPanelTab(target)
-          else peekSession(target)
-        }
+    item.kind === "attention"
+      ? () => showAttention({ environmentId, attentionId: item.id })
+      : target === null
+        ? null
+        : () => {
+            if (target === "issues") showPanelTab(target)
+            else peekSession(target)
+          }
 
   const name =
     item.session && item.kind !== "issue"
@@ -65,7 +67,7 @@ const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element =>
   return card(t, `focus-${item.id}`, name, open)
     .gap(CARD_PART_GAP)
     .child(
-      (target === null || item.kind === "session" ? readable("title", title) : div().child(title))
+      (open === null || item.kind === "session" ? readable("title", title) : div().child(title))
         .text_size(BODY)
         .text_color(unanswerable ? t.dim : t.foreground),
     )
@@ -77,13 +79,14 @@ const focusSection = (
   title: string,
   color: Color,
   items: readonly FocusItem[],
+  environmentId: string,
   disconnected: boolean,
 ): Element =>
   v_flex()
     .flex_none()
     .gap(CARD_STACK_GAP)
     .child(sectionLabel(title, color))
-    .children(items.map((item) => focusCard(t, item, disconnected)))
+    .children(items.map((item) => focusCard(t, item, environmentId, disconnected)))
 
 const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
@@ -229,10 +232,10 @@ export const overviewBody = (
       el.child(readable("attention", focus.headline).text_size(BODY).font_medium().text_color(t.foreground)),
     )
     .when(focus.needsYou.length > 0, (el) =>
-      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, disconnected)),
+      el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, member!.environmentId, disconnected)),
     )
     .when(focus.toReview.length > 0, (el) =>
-      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, disconnected)),
+      el.child(focusSection(t, "Ready to review", t.done, focus.toReview, member!.environmentId, disconnected)),
     )
     .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
 }

@@ -37,7 +37,7 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { followView, hubPage, openSessionOrStart } from "../../shared/session-ui.ts"
+import { followView, hubPage, openSessionOrStart, type HubItem, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -87,7 +87,7 @@ interface AskedIssue {
   value: AskIssue | null | "loading"
 }
 
-const askKey = (item: VibestAttention): string => `${item.environmentId}:${item.attentionId}`
+const askKey = (item: HubItem): string => `${item.environmentId}:${item.attentionId}`
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -188,7 +188,7 @@ export default class Hub extends View {
 
           return surface === null ? { state: "summary" } : mountUi(surface)
         },
-        (error: unknown): ShownUi => ({ state: "failed", why: error instanceof Error ? error.message : String(error) }),
+        (cause: unknown): ShownUi => ({ state: "failed", why: cause instanceof Error ? cause.message : String(cause) }),
       )
 
       if (this.uis.get(key) !== loading) return releaseUi(result)
@@ -544,6 +544,9 @@ export default class Hub extends View {
   }
 
   attention(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+    const requested = checking() ? null : takeHubItem()
+
+    if (requested) this.selected = askKey(requested)
     const sections = groupByProject(data.attention, groups)
 
     const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
