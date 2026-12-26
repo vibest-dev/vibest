@@ -7,7 +7,7 @@ import { ModelsDev } from "@vibest/core/provider/models-dev"
 import { Provider } from "@vibest/core/provider/provider"
 import { Secret } from "@vibest/core/secret/secret"
 import { ConfigProvider, Generate as Schemas } from "@vibest/schema/provider"
-import { ConfigProvider as Environment, Effect, Layer, Option, Schema } from "effect"
+import { ConfigProvider as Environment, Deferred, Effect, Fiber, Layer, Option, Schema } from "effect"
 import { Headers, HttpClient, HttpClientResponse } from "effect/http"
 
 const configured = Schema.decodeUnknownSync(ConfigProvider.Info)({
@@ -101,6 +101,7 @@ const generateWith = (input: {
   readonly catalog: ModelsDev.Interface["catalog"]
   readonly answer: Schema.JsonObject
   readonly sent: Array<Sent>
+  readonly hold?: Effect.Effect<never>
 }) => {
   const http = HttpClient.make((outgoing) => {
     input.sent.push({
@@ -109,7 +110,7 @@ const generateWith = (input: {
       apiKey: Option.getOrUndefined(Headers.get(outgoing.headers, "api-key")),
     })
 
-    return Effect.succeed(HttpClientResponse.fromWeb(outgoing, Response.json(input.answer)))
+    return input.hold ?? Effect.succeed(HttpClientResponse.fromWeb(outgoing, Response.json(input.answer)))
   })
 
   return Layer.effect(
@@ -166,6 +167,37 @@ describe("Generate.decisions", () => {
       ),
     )
   })
+
+  it.effect("a caller that stops waiting ends the request", () =>
+    Effect.gen(function* () {
+      const asked = yield* Deferred.make<void>()
+      const ended = yield* Deferred.make<void>()
+
+      const hold = Deferred.succeed(asked, undefined).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() => Deferred.succeed(ended, undefined)),
+      )
+
+      yield* Effect.gen(function* () {
+        const { decisions } = yield* Generate.Service
+        const asking = yield* Effect.forkChild(decisions(request("local", "judge")))
+        yield* Deferred.await(asked)
+        yield* Fiber.interrupt(asking)
+
+        assert.isTrue(yield* Deferred.isDone(ended))
+      }).pipe(
+        Effect.provide(
+          generateWith({
+            configured: { local: configured },
+            catalog: Effect.die("unused"),
+            answer: systemOneAnswer,
+            sent: [],
+            hold,
+          }),
+        ),
+      )
+    }),
+  )
 
   it.effect("with only environment variables, sends the key as the key and the account in the address", () => {
     const sent: Array<Sent> = []

@@ -5920,8 +5920,8 @@
         "x-vibest-access": "owner",
         "x-cli": {
           "command": "archive",
-          "brief": "End one or more sessions for good and remove their clean worktrees",
-          "about": "End one or more sessions for good. Closes each terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
+          "brief": "End one or more sessions for good and remove their worktrees",
+          "about": "End one or more sessions for good. Closes each terminal. Saves unsaved work in refs/vibest/<session id> for 90 days before removing the worktree. Keeps the record, its messages, replies and branch. With several ids, archives them in order with one result line each; a failure does not stop the rest and exits non-zero",
           "args": [
             "sessionId"
           ],
@@ -45247,7 +45247,7 @@
           "new",
           "move"
         ],
-        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in"
+        "description": "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in. A reopened session that changes its harness hands its task, messages and replies so far to the new one"
       },
       "EntryAttached": {
         "type": "object",

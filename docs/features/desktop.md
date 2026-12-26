@@ -49,7 +49,7 @@ and in a list. A tab shows its agent's status, its name and the machine it is on
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
 is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
-while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists and tabs.
 
@@ -83,8 +83,8 @@ they list. Unavailable programs say why and cannot be picked, including when the
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
 The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
-its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). A different
-program starts a new conversation in that root session, in the same folder. It does not get the earlier messages.
+its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
+with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.

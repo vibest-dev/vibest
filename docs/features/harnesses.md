@@ -8,7 +8,7 @@ Install the coding CLIs you want to use separately.
 `vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
-reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `harness.updated` row, not as an event of its own. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
+reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
 with `vibest harness ls --environment <environment>`. The local `environment.updated` reports a disconnection
 ([M9](environments.md#m9-listing-another-environments-harnesses-and-models)). A list covers one environment and never waits for model listing (H23).
 
@@ -28,7 +28,7 @@ listing that times out does not replace the models known before it, unless the p
 `Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
 herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
 counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line; an outdated harness's or one that needs setup's Fix is its status argv joined (`vibest harness upgrade <id>`, `vibest harness setup <id>`). When
-one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>`, and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>`, and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`; on macOS the Fix adds what to do when that harness already works in a terminal on the Mac's desktop: run `vibest server restart` in that terminal, because a vibestd started over ssh may not see that sign-in ([the macOS login session](../design/server.md#the-macos-login-session)). A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
 `✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
 command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
 (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
@@ -65,8 +65,8 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 ## H8. Every shipped harness is loaded
 
 Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
-its login shell's `PATH` is unavailable but does not block startup. Vibest reads the login shell’s `PATH` on the first
-miss and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
+its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
+([D2](server.md#d2-starting-the-server)); on the first miss Vibest reads it again and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
 install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
@@ -75,8 +75,6 @@ install works without restarting vibestd. So does bare `vibest` once before it s
 The usage list (`experimental.usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. Vibest checks agy's plugin registration (H13) but does not
 read its credentials or sign in.
-The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
-named `agy`.
 
 ## H10. An agy session runs on its reports
 
@@ -96,9 +94,9 @@ within 10 seconds the turn may still be running, so the execution stays open and
 
 ## H11. agy runs on herdr-core
 
-On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
---prompt-interactive`) and completes it at `Stop`; a message sent when it is idle again is typed and completes; after
-its terminal is gone, a message resumes the same conversation with that message in the argv.
+On herdr-core, which has no state for agy, a session vibest starts gets its first message typed once agy has its
+[feature flags](../../packages/harness-agy/README.md), and completes it at `Stop`; a message sent when it is idle again is
+typed and completes; after its terminal is gone, a message resumes the same conversation and is typed the same way.
 
 ## H12. An agy root session takes messages
 

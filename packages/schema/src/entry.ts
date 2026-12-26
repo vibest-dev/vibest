@@ -9,7 +9,7 @@ export * as Entry from "./entry.ts"
 export const HarnessSession = Schema.Literals(["continue", "new", "move"]).annotate({
   identifier: "EntryHarnessSession",
   description:
-    "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in",
+    "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in. A reopened session that changes its harness hands its task, messages and replies so far to the new one",
 })
 
 export type HarnessSession = typeof HarnessSession.Type

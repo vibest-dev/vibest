@@ -288,6 +288,9 @@ export const make = (aiLayer: AILayer) =>
     })
 
     const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
+      if (new Set(input.questions.map((question) => question.name)).size !== input.questions.length)
+        return yield* new InvalidRequest({ message: "Decision question names must be unique", field: "questions" })
+
       const model = yield* resolve(input.model)
       const { sdk, ai } = yield* loadSdk
 

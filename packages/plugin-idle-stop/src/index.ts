@@ -1,49 +1,60 @@
-import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/builtin"
+import { Plugin, type PluginOptions } from "@vibest/plugin/builtin"
 import { Clock, Duration, Effect, Predicate, Schedule } from "effect"
 
 const ID = "vibest.idle-stop"
 const DEFAULT_IDLE_MINUTES = 30
 const LONGEST_CHECK_GAP_MINUTES = 5
 
-const idleMinutesOf = (options: PluginOptions) =>
-  Predicate.isNumber(options.idleMinutes) && options.idleMinutes > 0 ? options.idleMinutes : DEFAULT_IDLE_MINUTES
-
-const idleFor = (session: Session.Info, now: number, idle: Duration.Duration) =>
-  session.parentSessionId !== null && session.state === "open" && now - session.activeAt >= Duration.toMillis(idle)
+const positive = (value: PluginOptions[string] | undefined) =>
+  Predicate.isNumber(value) && value > 0 ? value : undefined
 
 export default Plugin.define({
   id: ID,
   effect: (ctx) => {
-    const minutes = idleMinutesOf(ctx.options)
-    const idle = Duration.minutes(minutes)
+    const minutes = positive(ctx.options.idleMinutes) ?? DEFAULT_IDLE_MINUTES
+    const idle = Duration.toMillis(Duration.minutes(minutes))
+    const hours = positive(ctx.options.archiveHours)
+    const archive = hours === undefined ? undefined : Duration.toMillis(Duration.hours(hours))
 
-    const tell = (session: Session.Info) =>
-      ctx.session.send(session.parentSessionId!, {
-        text: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
-        requestId: `${ID}:${session.sessionId}:${session.activeAt}`,
-      })
-
-    const stop = (session: Session.Info) =>
-      Effect.gen(function* () {
-        const workflow = yield* ctx.session.workflowStatus(session.sessionId)
-
-        if (workflow === "running") return
-        const stopped = yield* ctx.session.stop(session.sessionId, { idleSinceAt: session.activeAt })
-
-        if (stopped && workflow === undefined) yield* tell(session)
-      }).pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
-
-    const stopIdle = Effect.gen(function* () {
+    const sweep = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      const sessions = yield* ctx.session.list()
+      const sessions = yield* ctx.session.list({ stopped: archive !== undefined })
+
+      const candidates = sessions.filter(
+        (s) =>
+          s.parentSessionId !== null && (s.state === "open" || s.state === "stopped") && s.execution?.outcome !== null,
+      )
+
+      const issues = archive === undefined ? undefined : yield* ctx.session.issuesOf(candidates.map((s) => s.sessionId))
+
       yield* Effect.forEach(
-        sessions.filter((session) => idleFor(session, now, idle)),
-        stop,
+        candidates,
+        (session) =>
+          Effect.gen(function* () {
+            const { sessionId, activeAt } = session
+            const linked = issues?.get(sessionId) ?? []
+
+            const due =
+              archive !== undefined &&
+              now - activeAt >= archive &&
+              session.needs !== "answer" &&
+              linked.length > 0 &&
+              linked.every(
+                ({ status, updatedAt }) => (status === "done" || status === "canceled") && now - updatedAt >= archive,
+              )
+
+            if (!due && (session.state !== "open" || now - activeAt < idle)) return
+
+            if ((yield* ctx.session.workflowStatus(sessionId)) === "running") return
+
+            if (due) yield* ctx.session.archive(sessionId, { idleSinceAt: activeAt })
+            else yield* ctx.session.stop(sessionId, { idleSinceAt: activeAt })
+          }).pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`))),
         { discard: true },
       )
     })
 
-    return stopIdle.pipe(
+    return sweep.pipe(
       Effect.repeat(Schedule.spaced(Duration.minutes(Math.min(minutes, LONGEST_CHECK_GAP_MINUTES)))),
       Effect.forkScoped,
       Effect.asVoid,

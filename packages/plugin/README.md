@@ -98,8 +98,9 @@ type Cleanup = () => Promise<void> | void
   ```
 
   `@vibest/plugin` also re-exports the schema namespaces a plugin needs, picked from vibest's schema package:
-  `Session` (`Session.Info`, `Session.HarnessInfo`, `Session.SendInput`, `Session.Status`) and `PluginContext` (the
-  start, agent and tool hook events). A plugin never imports a vibest schema from anywhere else.
+  `Session` (`Session.Info`, `Session.HarnessInfo`, `Session.SendInput`, `Session.Status`), `PluginContext` (the
+  start, agent and tool hook events) and `Generate` (the types of a decision call). A plugin never imports a vibest
+  schema from anywhere else.
 
 - `@vibest/plugin` names `effect` as a peer dependency at exactly the version vibestd ships, so installing
   `@vibest/plugin` installs that `effect` with it and gives an author the right types. Do not add a separate `effect`
@@ -161,6 +162,7 @@ registered is removed when it unloads.
 | `agent.hook("experimental.choose.before")` | experimental |
 | `tool.hook("experimental.execute.before")` | experimental |
 | `experimental.session.status`              | experimental |
+| `experimental.generate.decisions`          | experimental |
 
 ### Hook names
 
@@ -352,6 +354,49 @@ Experimental because tool names and inputs differ per harness and are passed thr
 `idle`, `working`, `blocked`, `done`, `error` or `unknown`. The result also includes the session and environment
 IDs and the latest Git observation. Terminal observations can change, so this method is experimental.
 
+### `experimental.generate.decisions`
+
+`decisions(request)` asks a decision model typed questions about some input and returns one answer per question, in
+order, with its probabilities. The request (`Generate.DecisionRequest`), the answer (`Generate.DecisionResult`) and the
+failures (`Generate.DecisionError`: `InvalidRequest`, `ModelNotFound`, `ModelUnsupported`, `ProviderRequestFailed`,
+`ServiceUnavailable`) are those of the HTTP operation of the same name. vibestd sends it with the key saved by
+`vibest auth login <provider>`, which the plugin never sees.
+
+```ts
+import { Plugin } from "@vibest/plugin"
+import { Effect } from "effect"
+
+export default Plugin.define({
+  id: "review-router",
+  effect: ({ session, experimental }) =>
+    session
+      .hook("start.before", (event) =>
+        experimental.generate
+          .decisions({
+            model: { providerID: "typesafe", id: "jev-1.14.0" },
+            input: [{ type: "text", text: event.prompt }],
+            questions: [{ type: "predicate", name: "review", instructions: "The task is a code review." }],
+          })
+          .pipe(
+            Effect.timeout("4 seconds"),
+            Effect.map(({ answers: [answer] }) => {
+              if (answer?.type === "predicate" && answer.probability > 0.8) event.harness = "pi"
+            }),
+            Effect.catch((error) => Effect.logWarning(error.message)),
+          ),
+      )
+      .pipe(Effect.asVoid),
+})
+```
+
+The call has no short time limit of its own: a request that never reached the provider, or that it refused as rate
+limited or overloaded, is sent up to three times more, after some seconds or as long as the provider asks. In a hook,
+set a limit as above; interrupting the Effect ends the request. The Promise form cannot end a request early. A model
+that `providers` in `vibest.json` describes in full (its `package` and `type: "decision"`) is asked without the
+models.dev catalog, which vibestd otherwise fetches again first when its copy is older than five minutes.
+
+Experimental because the request and the answer are OpenCode's and change with it.
+
 ## Errors
 
 ```ts
@@ -373,7 +418,7 @@ throw new ToolRefused({ reason: "writes outside the project are not allowed" })
 - There is no plugin API version number. `@vibest/plugin` is released with vibest, at the same version. A plugin that
   writes a field that no longer exists, or a value of the wrong type, fails loudly as described above; a read of a field
   that no longer exists is not caught.
-- The fields on this page are `@vibest/schema`'s `Session` and `PluginContext` (`Session.Info`, `Session.HarnessInfo`,
+- The fields on this page are `@vibest/schema`'s `Session`, `PluginContext` and `Generate` (`Session.Info`, `Session.HarnessInfo`,
   `Session.SendInput`, `Session.Status`, and `PluginContext.SessionStart`, `AgentChoice` and `ToolExecution`) plus the public event types. Each is a projection of the canonical schema, and the plugin API uses that same value.
 
 ## Examples

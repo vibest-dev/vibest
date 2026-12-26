@@ -5,6 +5,7 @@ dist/
 go/vibest
 .turbo/
 .cache/
+.crabbox/
 .*.bun-build
 **/test/.tmp*/
 e2e/evidence/
