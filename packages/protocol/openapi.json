@@ -17039,7 +17039,7 @@
           "fields": {
             "sessionId": {
               "name": "session",
-              "help": "Only the runs this session started (ses_…); default: your own"
+              "help": "Only the runs this session started (ses_…); an agent's default: its own"
             },
             "limit": {
               "help": "At most this many items (default 50, at most 500)",

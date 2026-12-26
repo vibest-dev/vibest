@@ -40,7 +40,7 @@ import { needsOf } from "../session/infos.ts"
 import { unwrapped } from "../session/replies.ts"
 import { requireSession, SessionStore } from "../session/store.ts"
 import { WorkflowScript } from "./script.ts"
-import type { End, KeyedStep, RunningStep, RunRow } from "./sql.ts"
+import type { End, KeyedStep, ListedStep, RunningStep, RunRow } from "./sql.ts"
 import { WorkflowStore } from "./store.ts"
 import { endMessage, type Options, optionsOf, type Task, taskOf, taskText, titleOf } from "./task.ts"
 
@@ -173,43 +173,44 @@ export const make = Effect.gen(function* () {
     },
   )
 
-  const view = Effect.fnUntraced(function* (run: RunRow, outputs: boolean) {
-    const ending = (row: Parameters<typeof endOf>[0]) => endOf(outputs ? row : { ...row, output: null })
-
-    return {
+  const view = (run: RunRow, steps: ReadonlyArray<ListedStep>) =>
+    ({
       workflowRunId: run.id,
       creatorSessionId: run.creatorSessionId,
       title: titleOf(run.code),
       status: run.status,
-      ...ending(run),
+      ...endOf(run),
       createdAt: run.timeCreated,
       updatedAt: run.timeUpdated,
-      steps: (yield* store.steps(run.id)).map((step) => ({
+      steps: steps.map((step) => ({
         workflowStepId: step.id,
         ...(step.sessionId !== null && { sessionId: step.sessionId }),
         ...(step.title !== null && { title: step.title }),
         ...(step.task !== null && { task: Text.firstLine(unwrapped(step.task), "") }),
         status: step.status,
-        ...ending(step),
+        ...endOf(step),
         createdAt: step.timeCreated,
         updatedAt: step.timeUpdated,
       })),
-    } satisfies Workflow.Run
-  })
+    }) satisfies Workflow.Run
 
   const get = Effect.fn("WorkflowEngine.get")(function* (id: string) {
     const run = yield* store.run(id)
 
     if (run === undefined) return yield* new Workflow.WorkflowRunNotFound({ workflowRunId: id })
 
-    return yield* view(run, true)
+    return view(run, yield* store.steps(id))
   })
 
   const list = Effect.fn("WorkflowEngine.list")(function* (creator: SessionId, { limit, after }: PageRequest) {
     const before = after === undefined ? undefined : String(after[0])
     const page = pageOf(yield* store.runsOf(creator, before, limit + 1), limit, (run) => [run.id])
 
-    return { ...page, data: yield* Effect.forEach(page.data, (run) => view(run, false)) }
+    const data = yield* Effect.forEach(page.data, (run) =>
+      Effect.map(store.listedSteps(run.id), (steps) => view(run, steps)),
+    )
+
+    return { ...page, data }
   })
 
   const dismiss = Effect.fnUntraced(function* (id: string) {

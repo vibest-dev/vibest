@@ -525,6 +525,17 @@ describe("vibest.sock access and endpoint coverage", () => {
   )
 
   test(
+    "WF10: a person who names no session is told to pass one",
+    Effect.gen(function* () {
+      const person = yield* asCli(yield* client, yield* makeRepository)
+      const refused = yield* Effect.flip(person["server.workflow"]["experimental.workflow.list"]({ query: {} }))
+
+      assert.strictEqual(refused._tag, "NoCallingSession")
+      assert.strictEqual("action" in refused && refused.action, "Run `vibest workflow ls --session <id>`.")
+    }),
+  )
+
+  test(
     "one socket does not keep a caller: sequential and concurrent requests stay on their own headers",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

@@ -86,7 +86,10 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
         about:
           "Experimental: the runs of workflows a session started, newest first, without their outputs; vibest workflow get shows those",
         fields: {
-          sessionId: { name: "session", help: "Only the runs this session started (ses_…); default: your own" },
+          sessionId: {
+            name: "session",
+            help: "Only the runs this session started (ses_…); an agent's default: its own",
+          },
           ...PAGE_FIELDS,
         },
       },

@@ -54,6 +54,10 @@ export const make = Effect.gen(function* () {
 
     steps: Effect.fn("WorkflowStore.steps")((run: string) => stepsOf(sql, run).pipe(Effect.orDie)),
 
+    listedSteps: Effect.fn("WorkflowStore.listedSteps")((run: string) =>
+      stepsOf(sql, run, sql`NULL AS output`).pipe(Effect.orDie),
+    ),
+
     insertStep: Effect.fn("WorkflowStore.insertStep")(function* (row: NewStep) {
       yield* insertStep(sql, row, yield* now).pipe(Effect.orDie)
     }),
@@ -88,7 +92,8 @@ export const make = Effect.gen(function* () {
     ),
 
     runsOf: Effect.fn("WorkflowStore.runsOf")((creator: string, before: string | undefined, limit: number) =>
-      sql<RunRow>`SELECT * FROM workflow_run WHERE creator_session_id = ${creator}
+      sql<RunRow>`SELECT id, creator_session_id, code, status, NULL AS output, error, time_created, time_updated
+        FROM workflow_run WHERE creator_session_id = ${creator}
         ${before === undefined ? sql`` : sql`AND id < ${before}`} ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),
     ),
 

@@ -40,12 +40,12 @@ export const WorkflowHandler = HttpApiBuilder.group(VibestApi, "server.workflow"
 
           if (given === undefined)
             return yield* new NoCallingSession({
-              message:
-                "vibest workflow ls lists the calling session's runs, and this caller is not one: pass --session",
+              message: "vibest workflow ls without --session lists the calling session's runs; this caller is none",
+              action: "Run `vibest workflow ls --session <id>`.",
             })
           const page = yield* pageRequest({ limit, cursor })
           const creator = yield* sessionStore.resolveSession(given)
-          yield* checks.inOwnProject("workflow.list", yield* sessionStore.projectOfSession(creator))
+          yield* checks.sessionInOwnProject("workflow.list", creator)
 
           return pageReply(yield* engine.list(creator, page))
         }),
