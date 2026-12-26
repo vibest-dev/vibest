@@ -6,7 +6,7 @@
 use std::iter::once;
 
 use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, over};
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -19,7 +19,9 @@ use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::style::{
+    BUTTON_ICON_XS_SIZE, RADIUS_MD, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::tab_row::{lists, scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
@@ -213,15 +215,15 @@ pub fn view(
     if stacked {
         let line = line.children(away).child(grip);
         let buttons: Vec<_> = once(add).chain(switch).chain(ends).chain(back).collect();
-        let across = (wide / HIT_BOX).floor().max(1.) as usize;
-        let height = buttons.len().div_ceil(across) as f32 * HIT_BOX;
+        let across = (wide / BUTTON_ICON_XS_SIZE).floor().max(1.) as usize;
+        let height = buttons.len().div_ceil(across) as f32 * BUTTON_ICON_XS_SIZE;
         let tools = row()
             .w_full()
             .h(height)
             .center()
             .flex_wrap()
-            .children(buttons.into_iter().map(|button| button.w(HIT_BOX)));
-        let above = BAR_HEIGHT + height;
+            .children(buttons.into_iter().map(|button| button.w(BUTTON_ICON_XS_SIZE)));
+        let above = SIZE_BAR + height;
         return (col().w_full().h(above).child(line).child(tools), above);
     }
     let line = line
@@ -231,7 +233,7 @@ pub fn view(
         .children(back)
         .children(switch)
         .children(ends);
-    (line, BAR_HEIGHT)
+    (line, SIZE_BAR)
 }
 
 pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
@@ -258,9 +260,9 @@ pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut A
         .control_size(ControlSize::Small)
         .icon(&icons::CHEVRON_LEFT)
         .help(format!("Back to {title}"))
-        .label_with(move |_, ink| text(title).font(META).color(ink).truncate().shrink().min_w(0.0))
+        .label_with(move |_, ink| text(title).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
         .on_press(move |app: &mut App| go(app));
-    button.build(k).shrink().min_w(HIT_BOX).max_w(BACK_WIDTH)
+    button.build(k).shrink().min_w(BUTTON_ICON_XS_SIZE).max_w(BACK_WIDTH)
 }
 
 /// What a tab is, for its hint and a screen reader: the harness, the title, the machine, and why it does not go on.
@@ -296,19 +298,19 @@ fn card(name: &str, about: &str, width: f32, is_on: bool, p: &Palette) -> El {
         .h(TAB_HEIGHT)
         .gap(6.0)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .hover_group();
     let card = if width < TILE_ONLY {
         card.center()
     } else {
         card.pl(8.0).pr(4.0)
     };
-    if is_on { card } else { card.hover_fill(p.hover) }
+    if is_on { card } else { card.hover_fill(p.accent) }
 }
 
 fn words(title: &str, is_on: bool, p: &Palette) -> El {
-    let tone = if is_on { p.foreground } else { p.muted };
-    let words = text(title).font(BODY).color(tone).group_color(p.foreground);
+    let tone = if is_on { p.foreground } else { p.muted_foreground };
+    let words = text(title).font(TEXT_SM).color(tone).group_color(p.foreground);
     words.truncate().grow(1.0).shrink().min_w(0.0)
 }
 
@@ -324,7 +326,7 @@ fn close_button(name: &str, press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
 
 fn start_tab(width: f32, k: &Kit, p: &Palette) -> El {
     card(START, "New session", width, true, p)
-        .child(icon(&icons::PLUS, INLINE_ICON).color(p.foreground))
+        .child(icon(&icons::PLUS, SIZE_ICON_SM).color(p.foreground))
         .children((width >= TILE_ONLY).then(|| words("New session", true, p)))
         .children((width >= TILE_ONLY).then(|| close_button(START, |app| app[&STORE].close_start(), k)))
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
@@ -338,24 +340,28 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
     let state = &store.snapshot().state;
     let (key, on) = (tab.key(), tab.environment_id());
     let name = name_of(&key);
-    let quiet = if is_on { p.muted } else { p.dim };
+    let quiet = if is_on { p.muted_foreground } else { p.dim };
     let is_down = environment_down(state, on).is_some();
     let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
     let badge = status_label_of(status).map(|_| Badge {
         state: tone(status, &p),
-        ring: if is_on { p.selected } else { p.background },
+        ring: if is_on {
+            over(p.selected, p.background)
+        } else {
+            p.background
+        },
         waits: status == AgentStatus::Blocked,
     });
     let title = words(tab.label(), is_on, &p);
     let title = match is_down || store.has_ended(&key) {
-        true => title.color(p.dim),
+        true => title.color(quiet),
         false => title,
     };
     let is_pinned = store.pinned(&key) == Some(true);
     let marks = is_pinned.then(|| icon(&icons::PIN, MARK).color(quiet));
     // A tab that can close says so under the pointer, and when it is selected, unless its machine stands there.
     let machine = environment_place(state, on).label.map(|_| {
-        let machine = icon(machine_icon(store.machine_kind(on)), INLINE_ICON).color(quiet);
+        let machine = icon(machine_icon(store.machine_kind(on)), SIZE_ICON_SM).color(quiet);
         machine.group_opacity(1.0, if tab.closable() { 0.0 } else { 1.0 })
     });
     let shows_close = is_on && machine.is_none();
@@ -433,7 +439,7 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
         let app = app_of(store, group, &key);
         let row = MenuItem::new(tab.label())
             .key(format!("listed-{key}"))
-            .lead(apps::tile(app, CHROME_ICON, None, k));
+            .lead(apps::tile(app, SIZE_ICON, None, k));
         MenuEntry::item(row.on_select(move |app: &mut App| {
             app[&STORE].select_tab(&project, &key);
             keep_in_view(app);

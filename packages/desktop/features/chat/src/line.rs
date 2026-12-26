@@ -18,8 +18,8 @@ use vibest_ui::feedback::{copies, copy_button, last_copied};
 use vibest_ui::icons;
 use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    RADIUS, ROW_HEIGHT, markdown_look,
+    CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
@@ -28,7 +28,7 @@ use crate::rows::{Line, Row, count};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
 /// The words of a conversation, which stand further apart than those of the interface.
-pub const WORDS: TextStyle = BODY.lh(22.0);
+pub const WORDS: TextStyle = TEXT_SM.lh(22.0);
 /// Code and output.
 pub const SOURCE: TextStyle = CODE.lh(20.0);
 /// The height of a line that opens.
@@ -86,9 +86,13 @@ impl Drawing<'_> {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;
                     vibest_ui::recovery::recovery(session, self.app[&STORE].at_reset(session), self.k)
                 });
-                let why = text(why.as_str()).font(BODY).color(p.muted).wrap().selectable(true);
+                let why = text(why.as_str())
+                    .font(TEXT_SM)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .selectable(true);
                 let failed = card(p).w_full().py(INLINE_GAP).border(1.0, p.blocked);
-                let failed = failed.child(text("The turn failed").font(BODY_MEDIUM).color(p.foreground));
+                let failed = failed.child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
                 col()
                     .w_full()
                     .py(INLINE_GAP_TIGHT)
@@ -126,7 +130,7 @@ impl Drawing<'_> {
                     glyph: &icons::LIGHTBULB,
                     is_running: is_last,
                     name: words.into(),
-                    words: text(words).font(BODY).color(p.muted),
+                    words: text(words).font(TEXT_SM).color(p.muted_foreground),
                     end: None,
                     opens: part.is_some(),
                 };
@@ -135,7 +139,7 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(1.0).fill(p.border);
-                let note = text(note.as_str()).font(META).color(p.dim);
+                let note = text(note.as_str()).font(TEXT_XS).color(p.dim);
                 let note = row().w_full().gap(CARD_INSET_X).center_y().child(rule()).child(note);
                 note.py(CARD_INSET_X).child(rule())
             }
@@ -149,7 +153,7 @@ impl Drawing<'_> {
             glyph,
             is_running,
             name: title.into(),
-            words: text(title).font(BODY).color(self.p.muted).truncate(),
+            words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
             end: None,
             opens: true,
         })
@@ -159,7 +163,7 @@ impl Drawing<'_> {
         let p = self.p;
         let glyph = match strip.is_running {
             true => working_mark(p),
-            false => icon(strip.glyph, INLINE_ICON).color(p.muted),
+            false => icon(strip.glyph, SIZE_ICON_SM).color(p.muted_foreground),
         };
         let line = row()
             .key(head_key(strip.key))
@@ -169,8 +173,8 @@ impl Drawing<'_> {
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .child(row().w(INLINE_ICON).center().child(glyph))
+            .radius(RADIUS_MD)
+            .child(row().w(SIZE_ICON_SM).center().child(glyph))
             .child(strip.words.shrink().min_w(0.0));
         let line = match strip.opens {
             true => {
@@ -179,7 +183,7 @@ impl Drawing<'_> {
                 line.child(chevron(is_open, p))
                     .focusable(true)
                     .expanded(is_open)
-                    .hover_fill(p.hover)
+                    .hover_fill(p.accent)
                     .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &key, tx))
             }
             false => line,
@@ -231,7 +235,7 @@ impl Drawing<'_> {
     /// When a message came: "2 minutes ago".
     fn time(&self, message: &Message) -> Option<El> {
         let time = relative_time(Some(message.sent_at?), now());
-        Some(text(time).font(META).color(self.p.dim))
+        Some(text(time).font(TEXT_XS).color(self.p.dim))
     }
 
     /// A message of another agent: who sent it leads to that session.
@@ -240,7 +244,7 @@ impl Drawing<'_> {
         let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
         let harness = session.map_or("", |session| session.session.harness.as_str());
-        let name = text(title).font(BODY_MEDIUM).color(p.foreground).truncate();
+        let name = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
         let name = match session {
             Some(session) => {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
@@ -248,8 +252,8 @@ impl Drawing<'_> {
                     .key(format!("chat-sender-{key}"))
                     .label(format!("Open {title}"))
                     .focusable(true)
-                    .radius(RADIUS)
-                    .hover_fill(p.hover)
+                    .radius(RADIUS_MD)
+                    .hover_fill(p.accent)
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
                     .child(name)
             }
@@ -261,7 +265,7 @@ impl Drawing<'_> {
             .center_y()
             .child(tile(row_of(harness), HARNESS_TILE, None, self.k))
             .child(name.shrink().min_w(0.0))
-            .child(text("to this agent").font(BODY).color(p.dim))
+            .child(text("to this agent").font(TEXT_SM).color(p.dim))
             .child(spacer())
             .children(self.time(message));
         let card = col()
@@ -269,7 +273,7 @@ impl Drawing<'_> {
             .px(CARD_INSET_X)
             .py(INLINE_GAP)
             .gap(INLINE_GAP_TIGHT)
-            .radius(RADIUS)
+            .radius(RADIUS_MD)
             .border(1.0, p.border)
             .child(head)
             .children(self.folded_text(key, &message.text, OTHER_LINES));
@@ -288,12 +292,14 @@ impl Drawing<'_> {
             key,
             glyph: &icons::LAYERS,
             is_running: false,
-            words: text(title.as_str()).font(BODY).color(self.p.dim).truncate(),
+            words: text(title.as_str()).font(TEXT_SM).color(self.p.dim).truncate(),
             name: title,
             end: None,
             opens: true,
         };
-        self.opening(strip, || self.below(words(&message.text).color(self.p.muted)))
+        self.opening(strip, || {
+            self.below(words(&message.text).color(self.p.muted_foreground))
+        })
     }
 
     /// Words that belong to a line, under it.
@@ -326,7 +332,7 @@ impl Drawing<'_> {
     /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed".
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&str>) -> El {
         let p = self.p;
-        let say = |words: String| text(words).font(META).color(p.muted);
+        let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
         let files = (result.files > 0).then(|| {
             row()
                 .gap(INLINE_GAP_TIGHT)
@@ -371,8 +377,8 @@ impl Drawing<'_> {
         let agent = session.map_or("", |session| session.session.harness.as_str());
         let words = does.words(harness_label(agent), now());
         let (mark, tone) = match does {
-            Doing::Works { .. } => (working_mark(p), p.muted),
-            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, INLINE_ICON).color(p.blocked), p.blocked),
+            Doing::Works { .. } => (working_mark(p), p.muted_foreground),
+            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON_SM).color(p.blocked), p.blocked),
         };
         let to_terminal = (does == Doing::WaitsInTerminal).then(|| {
             let pane = self.pane.to_owned();
@@ -387,8 +393,8 @@ impl Drawing<'_> {
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .child(row().w(INLINE_ICON).center().child(mark))
-            .child(text(words).font(BODY).color(tone))
+            .child(row().w(SIZE_ICON_SM).center().child(mark))
+            .child(text(words).font(TEXT_SM).color(tone))
             .children(to_terminal)
     }
 }

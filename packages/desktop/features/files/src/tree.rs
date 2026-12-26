@@ -19,7 +19,7 @@ use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, icon_button, pill};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TAB_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::menu::MenuOf;
@@ -302,8 +302,8 @@ fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let title = match tree.searching {
         false => text("workspace")
-            .font(META)
-            .color(p.muted)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
             .truncate()
             .grow(1.0)
             .shrink()
@@ -318,7 +318,7 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
                     "Filter files…"
                 })
                 .label("Search files")
-                .text_style(META)
+                .text_style(TEXT_XS)
                 .height(TAB_HEIGHT)
                 .width(None)
                 .trailing(close.build(k).key("files-filter-clear"))
@@ -369,16 +369,16 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
 
 fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
     let mut style = TreeStyle::from_kit(k)
-        .hover(p.hover)
+        .hover(p.accent)
         .gap(INLINE_GAP)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .chevron_only_folders(true)
-        .label(BODY, p.foreground, p.foreground);
+        .label(TEXT_SM, p.foreground, p.foreground);
     style.row_height = ROW;
     style.indent = INDENT;
     style.padding = INSET;
     style.guides = false;
-    style.selected = p.hover;
+    style.selected = p.accent;
     let (row_p, mark_p) = (p.clone(), p.clone());
     let tree = Tree::new(
         move |app: &App| &app[&PAGE][id].tree.model,
@@ -466,13 +466,13 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .hover_fill(p.hover)
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
             .focus_selected(at == tree.chosen)
             .child(file_glyph(path, p))
             .child(
                 text(file_name(path))
-                    .font(BODY)
+                    .font(TEXT_SM)
                     .color(p.foreground)
                     .truncate()
                     .shrink()
@@ -480,8 +480,8 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             )
             .child(
                 text(parent)
-                    .font(META)
-                    .color(p.dim)
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
                     .truncate()
                     .grow(1.0)
                     .shrink()
@@ -493,12 +493,12 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
                 app[&PAGE][id].open_menu(MenuOf::Row(clicked.clone(), at.x, at.y));
             });
         let row = match tree.open.as_ref() == Some(path) {
-            true => row.fill(p.hover),
+            true => row.fill(p.accent),
             false => row,
         };
         let row = draggable(row, folder.root().file(path));
         match at == tree.chosen {
-            true => row.outline(1.0, -1.0, p.accent),
+            true => row.outline(1.0, -1.0, p.link),
             false => row,
         }
     });

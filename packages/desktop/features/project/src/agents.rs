@@ -20,7 +20,7 @@ use vibest_state::panel_data::project_offline_environments;
 use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::parts::{card, chevron, hover_fill, pill, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS_SMALL, ROW_HEIGHT,
+    CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XS, ROW_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
@@ -54,7 +54,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             } else {
                 "Open a conversation to see its helpers."
             };
-            text(message).font(BODY).color(p.muted).wrap().w_full()
+            text(message).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * INDENT;
@@ -72,12 +72,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let offline = project_offline_environments(group, &state.environments);
         let offline = offline.into_iter().filter_map(|id| away(&state.environments, id));
         list = list.children(offline.map(|note| {
-            let note = text(note).font(META).color(p.dim).truncate();
+            let note = text(note).font(TEXT_XS).color(p.dim).truncate();
             row().px(CARD_INSET_X).child(note)
         }));
     }
     let note = (!state.note.is_empty()).then(|| {
-        let note = text(state.note.as_str()).font(META).color(p.dim).truncate();
+        let note = text(state.note.as_str()).font(TEXT_XS).color(p.dim).truncate();
         row().h(ROW_HEIGHT).px(EDGE).center_y().child(note)
     });
     col()
@@ -100,13 +100,13 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .center_y()
         .px(CARD_INSET_X)
         .gap(INLINE_GAP)
-        .radius(RADIUS_SMALL)
+        .radius(RADIUS_XS)
         .hover_fill(hover_fill(p))
         .focusable(true)
         .expanded(open)
         .child(chevron(open, p))
-        .child(text("Earlier").font(BODY_MEDIUM).color(p.foreground))
-        .child(text(group.earlier.len().to_string()).font(META).color(p.dim))
+        .child(text("Earlier").font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text(group.earlier.len().to_string()).font(TEXT_XS).color(p.dim))
         .on_press(move |app: &mut App| app[&EARLIER].toggle(key.clone()));
     if !open {
         return heading;
@@ -135,14 +135,18 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     } else {
         AgentStatus::Unknown
     };
-    let title_tone = if is_busy(status) { p.foreground } else { p.muted };
-    let title = text(s.session.title.as_str()).font(BODY_MEDIUM).color(title_tone);
+    let title_tone = if is_busy(status) {
+        p.foreground
+    } else {
+        p.muted_foreground
+    };
+    let title = text(s.session.title.as_str()).font(TEXT_SM_MEDIUM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
     let word = match status_label_of(status) {
         None if !s.is_live() => "Ended",
         word => word.unwrap_or("Idle"),
     };
-    let word = text(word).font(META).color(tone(status, p));
+    let word = text(word).font(TEXT_XS).color(tone(status, p));
     let pin = icon(&icons::PIN, TAG_ICON).color(p.dim);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -156,14 +160,16 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
         .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).child(word))
-        .child(text(since).font(META).color(p.dim));
+        .child(text(since).font(TEXT_XS).color(p.dim));
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
         let id = s.environment_id();
-        let name = text(label_of(group, id).unwrap_or(id)).font(META).color(p.muted);
-        row().px(TAG_INSET_X).radius(RADIUS_SMALL).fill(p.hover).child(name)
+        let name = text(label_of(group, id).unwrap_or(id))
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
+        row().px(TAG_INSET_X).radius(RADIUS_XS).fill(p.accent).child(name)
     });
-    let why = failure(s).map(|why| text(why).font(META).color(p.muted).truncate());
+    let why = failure(s).map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate());
     let mut second = folded_words(row_of, p);
     let on = store
         .project()
@@ -190,7 +196,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         return card.label(s.session.title.as_str());
     }
     let session = s.clone();
-    card.hover(p.hover)
+    card.hover(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
 }
@@ -201,7 +207,7 @@ pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
-    text(words).font(META).color(p.dim).truncate()
+    text(words).font(TEXT_XS).color(p.dim).truncate()
 }
 
 /// An issue the agent works on; a click opens its page.
@@ -213,11 +219,15 @@ fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, p: &Palette) -> El {
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS_SMALL)
-        .fill(p.hover)
+        .radius(RADIUS_XS)
+        .fill(p.accent)
         .hover(hover_fill(p))
         .child(status_icon(issue.status, TAG_ICON, p))
-        .child(text(format!("I-{}", issue.number)).font(META).color(p.muted))
+        .child(
+            text(format!("I-{}", issue.number))
+                .font(TEXT_XS)
+                .color(p.muted_foreground),
+        )
         .focusable(true)
         .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
@@ -254,8 +264,8 @@ fn folded_words(row: &AgentRow, p: &Palette) -> Vec<El> {
             1 => "1 needs you".to_string(),
             count => format!("{count} need you"),
         };
-        text(waiting).font(META).color(p.blocked)
+        text(waiting).font(TEXT_XS).color(p.blocked)
     });
-    let under = text(under).font(META).color(p.dim);
+    let under = text(under).font(TEXT_XS).color(p.dim);
     [under].into_iter().chain(waiting).collect()
 }

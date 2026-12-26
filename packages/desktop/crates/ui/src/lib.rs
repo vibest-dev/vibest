@@ -17,6 +17,7 @@ pub mod icons;
 pub mod look;
 pub mod messages;
 pub mod motion;
+mod palette;
 pub mod parts;
 pub mod reading;
 pub mod recovery;
@@ -26,6 +27,7 @@ pub mod style;
 pub mod tab_row;
 pub mod theme;
 pub mod tile;
+mod tokens;
 
 use vibest_kernel::{Builder, Layer};
 

@@ -64,13 +64,14 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     row()
         .gap(INLINE_GAP)
         .child(icon_button(&icons::PLUS, "New tab", false).on_press(new_tab).build(&k).key("new-tab"))
-        .child(text("Tabs").font(BODY).color(p.muted))
+        .child(text("Tabs").font(TEXT_SM).color(p.muted_foreground))
 }
 ```
 
-- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of `DESIGN.md`.
+  Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
   and the cards of harnesses and programs in `apps`.
+- Colours, sizes and text styles come from `/DESIGN.md`: change one there and run `pnpm --filter @vibest/ui design`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.

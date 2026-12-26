@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(files.mistakes(), [""; 0]);
         let p = files.dark();
         assert_eq!(
-            (p.background, p.muted, p.border, p.foreground),
+            (p.background, p.muted_foreground, p.border, p.foreground),
             (
                 Color::srgb(0x101010),
                 Color::srgba(0x80808080),

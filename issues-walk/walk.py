@@ -14,7 +14,8 @@ def rune(command, *rest):
 def events(*all, wait=0.9): rune("input", json.dumps(all)); time.sleep(wait)
 def slot(*args):
     return subprocess.run(["bun", "acceptance/src/main.ts", "exec", "issues", "repos/market", *args], capture_output=True, text=True).stdout
-def issue(n): return json.loads(slot("vibest", "issue", "get", str(n)))["issue"]
+def got(n): return json.loads(slot("vibest", "issue", "get", str(n)))
+def issue(n): return got(n)["issue"]
 def nodes():
     found = []
     def walk(node):
@@ -77,6 +78,15 @@ def group_order(status):
 def inside(a, b): return b and b[0] <= a[0] < b[0] + b[2] and b[1] <= a[1] < b[1] + b[3]
 def card(n): return next(k for k, v in page().items() if k.startswith("issue-iss_") and re.search(r"I-%d\b" % n, v.get("name") or ""))
 def wheel(key, dy): b = box(key); events({"type": "wheel", "x": b[0] + b[2] / 2, "y": b[1] + b[3] * 0.6, "dy": dy})
+def returns(scroller, room):
+    # Opens a card of a list that is scrolled, goes back, and looks whether the card is where it was.
+    top = min(box(k)[1] for k in keys("issue-iss_") if box(k)[0] >= box(scroller)[0] and box(k)[0] < box(scroller)[0] + box(scroller)[2])
+    wheel(scroller, -260); all = page(); space = box(scroller, all)
+    cards = sorted((box(k, all)[1], k) for k in keys("issue-iss_", all) if inside(box(k, all), space))
+    y, opened = next((y, k) for y, k in cards if y > space[1] + 40)
+    moved = min(box(k, all)[1] for k in keys("issue-iss_", all) if box(k, all)[0] >= space[0] and box(k, all)[0] < space[0] + space[2]) != top
+    before = box(opened, all); shot("kept-" + room + "-before", "panel"); tap(opened, 2); there = "issue-back" in page(); tap("issue-back", 2)
+    say("back to the same place of " + room, moved and there and box(opened) == before, (before, box(opened), moved)); shot("kept-" + room + "-after", "panel")
 def selected(key): return "selected" in (page().get(key, {}).get("states") or [])
 def tidy(field):
     events({"type": "key", "name": "a", "cmd": True}, {"t": 0.1, "type": "key", "name": "Backspace"})
@@ -100,6 +110,7 @@ def narrow():
     say("a row has its working agent, the count of files and the pull request", all('"%s"' % t in seen for t in ["3 files", "1 link"]) and all(t in row for t in ["Write the cart page", "#31 Open"]), now[card(CART)].get("name"))
     say("the issue whose agent failed is the first in progress", group_order("in_progress")[:1] == [PARTS], group_order("in_progress"))
     events({"type": "move", "key": card(CART)}); shot("list-hover", "panel")
+    returns("issues-list", "the list"); wheel("issues-list", 20000)
     wheel("issues-list", -500); shot("list-scrolled", "panel"); wheel("issues-list", -9000); shot("list-end", "panel")
     done = page().get("issues-done")
     say("Done stands closed at the end of the list", bool(done) and "expanded" not in (done.get("states") or []), done and done.get("states"))
@@ -167,7 +178,19 @@ def status():
     if say("the page has the same menu", to is not None): tap(to, 2); say("the page moves it back", issue(REFUND)["status"] == "in_progress")
     tap("issue-page-rename"); events({"type": "type", "text": "Refunds: the customer sees every step"}); events({"type": "key", "name": "Enter"}, wait=2)
     say("the page changes the title", issue(REFUND)["title"].endswith("every step"), issue(REFUND)["title"]); shot("page-renamed", "panel")
-    tap("issue-page-start", 2); shot("page-start-agent"); events({"type": "key", "name": "Escape"})
+    had = {s["sessionId"] for s in got(REFUND)["sessions"]}; tabs = keys("tab-session:")
+    tap("issue-page-start", 2); shot("page-start-agent"); print("start page:", {k: v.get("name") for k, v in page().items() if k.startswith("start-")}, flush=True)
+    say("the page starts an agent with the task written down", "Work on I-%d" % REFUND in words())
+    tap("start-send", 2); began = []
+    for _ in range(60):
+        began = [s for s in got(REFUND)["sessions"] if s["sessionId"] not in had]
+        if began: break
+        time.sleep(1)
+    say("the agent that starts belongs to the issue, for vibest too", len(began) == 1, began)
+    time.sleep(8); shot("page-agent-started")
+    new = [k for k in keys("tab-session:") if k not in tabs]
+    say("its conversation is in the middle", len(new) == 1 and selected(new[0]), new)
+    say("and the page of the issue lists it", bool(began) and any(began[0]["sessionId"] in k for k in keys("page-agent-")), keys("page-agent-"))
     tap("issue-back"); say("back goes to the list", "issues-list" in page())
     events({"type": "secondary-click", "key": card(REFUND)}); shot("card-menu", "panel"); events({"type": "key", "name": "Escape"})
     tap("issues-new"); events({"type": "type", "text": "Open on Sundays"}); shot("new-issue"); events({"type": "key", "name": "Enter"}, wait=3)
@@ -194,6 +217,7 @@ def wide():
 def widths():
     global own, iss, items, to
     start(NEW, "light", "1400x790", 760); shot("board-760-light", "panel"); say("760 points: three whole columns", len(keys("issues-open-")) == 3, [box(k) for k in keys("issues-open-")])
+    start(NEW, "light", "1400x480", 760); returns("issues-cards-todo", "a column")
     start(NEW, "light", "1400x790", 740); shot("list-740-light", "panel"); say("740 points: a list", "issues-list" in page())
 for part in [before, narrow, search, issue_page, search, status, dark, wide, widths]:
     print("==", part.__name__, flush=True)

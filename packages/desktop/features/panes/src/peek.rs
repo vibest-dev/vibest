@@ -15,7 +15,7 @@ use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
-use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, PANE_RADIUS, SECTION};
+use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, RADIUS_LG, SECTION, SIZE_BAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -112,13 +112,13 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
-    let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
+    let above = SIZE_BAR + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
     let inset = 2. * (EDGE + crate::split::TERMINAL_INSET);
     let inside = (width - inset, height - above - inset);
     let contents = contents(app, cx, &pane, inside);
     let page = col()
         .padding(crate::split::TERMINAL_INSET)
-        .radius(PANE_RADIUS)
+        .radius(RADIUS_LG)
         .fill(p.background)
         .child(contents);
     let sheet = col()
@@ -133,7 +133,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         });
     let sheet =
-        popover::raised(&k, sheet, PANE_RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+        popover::raised(&k, sheet, RADIUS_LG).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("peek")
         .open(true)
         .modal(true)
@@ -157,7 +157,7 @@ fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
     })?;
     let key = ask_key(ask.environment_id, ask.info);
     let words = text(one_line(&ask.info.summary))
-        .font(BODY)
+        .font(TEXT_SM)
         .color(p.foreground)
         .max_lines(2);
     let answer = pill("Answer in Attention", true).on_press(move |app: &mut App| {
@@ -292,7 +292,7 @@ fn bar(
     // As high as a pane's bar, which would move the window.
     row()
         .w_full()
-        .h(BAR_HEIGHT)
+        .h(SIZE_BAR)
         .pt(BAR_PAD)
         .px(EDGE)
         .gap(INLINE_GAP)

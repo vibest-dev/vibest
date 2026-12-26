@@ -1,0 +1,410 @@
+---
+version: alpha
+name: Vibest
+description: Quiet neutral surfaces after coss ui, with rounded panes and the terminal at the centre.
+coss: 30e2d2bc4fdfa71087dd9d14cb309323023e7fd2
+omitted:
+  - section: motion
+    reason: The times and springs of the desktop client stay in packages/desktop/crates/ui/src/motion.rs.
+colors:
+  light:
+    background: "#ffffff" # follows
+    canvas: "#fafafa" # ours
+    sidebar: "#fafafa" # follows
+    card: "#ffffff" # follows
+    popover: "#ffffff" # follows
+    raised: "#ffffff" # ours
+    accent: "#0000000a" # follows
+    selected: "#0000000f" # differs from accent: what is chosen must not look like what is under the pointer
+    border: "#00000014" # follows
+    pane_border: "#00000018" # ours
+    input: "#0000001a" # follows
+    ring: "#8f8f8f" # differs: an empty checkbox needs 3:1 on a pane
+    foreground: "#262626" # follows
+    muted_foreground: "#686868" # follows
+    dim: "#737373" # ours
+    primary: "#262626" # follows
+    primary_foreground: "#fafafa" # follows
+    destructive: "#c10007" # differs: the words on it need 4.5:1
+    destructive_foreground: "#c10007" # follows
+    link: "#0969da" # ours
+    link_foreground: "#ffffff" # ours
+    working: "#1447e6" # ours, follows info-foreground
+    blocked: "#ba3e0c" # ours, differs from warning-foreground: 4.5:1 on a chosen row too
+    done: "#007a55" # ours, follows success-foreground
+    idle: "#71717b" # ours
+    unknown: "#9f9fa9" # ours
+    issue: # ours
+      backlog: "#8a8f98"
+      todo: "#6b6f76"
+      in_progress: "#b7950b"
+      in_review: "#2f9e6a"
+      blocked: "#d64545"
+      done: "#5e6ad2"
+      canceled: "#7c8594"
+    terminal: # ours
+      foreground: "#1f2328"
+      selection: "#d1d6dd"
+      cursor: "#26384e"
+      black: "#000000"
+      red: "#cd3131"
+      green: "#107c10"
+      yellow: "#949800"
+      blue: "#0451a5"
+      magenta: "#bc05bc"
+      cyan: "#0598bc"
+      white: "#555555"
+      bright_black: "#666666"
+      bright_red: "#cd3131"
+      bright_green: "#14ce14"
+      bright_yellow: "#b5ba00"
+      bright_blue: "#0451a5"
+      bright_magenta: "#bc05bc"
+      bright_cyan: "#0598bc"
+      bright_white: "#a5a5a5"
+  dark:
+    background: "#141414" # follows
+    canvas: "#111111" # ours
+    sidebar: "#111111" # follows
+    card: "#191919" # follows
+    popover: "#1d1d1d" # follows
+    raised: "#1d1d1d" # ours
+    accent: "#ffffff0a" # follows
+    selected: "#ffffff14" # differs from accent: what is chosen must not look like what is under the pointer
+    border: "#ffffff0f" # follows
+    pane_border: "#ffffff24" # ours
+    input: "#ffffff14" # follows
+    ring: "#737373" # follows
+    foreground: "#f5f5f5" # follows
+    muted_foreground: "#999999" # differs: 4.5:1 on a chosen row too
+    dim: "#8a8a8a" # ours
+    primary: "#f5f5f5" # follows
+    primary_foreground: "#262626" # follows
+    destructive: "#ff6467" # differs: the words on it need 4.5:1
+    destructive_foreground: "#ff6467" # follows
+    link: "#2f81f7" # ours
+    link_foreground: "#ffffff" # ours
+    working: "#51a2ff" # ours, follows info-foreground
+    blocked: "#ffb86a" # ours, differs from warning-foreground: the orange of the light one, not a yellow
+    done: "#00d492" # ours, follows success-foreground
+    idle: "#a1a1a1" # ours
+    unknown: "#737373" # ours
+    issue: # ours
+      backlog: "#bec2c8"
+      todo: "#e2e2e2"
+      in_progress: "#f2c94c"
+      in_review: "#4cb782"
+      blocked: "#eb5757"
+      done: "#5e6ad2"
+      canceled: "#95a2b3"
+    terminal: # ours
+      foreground: "#e6edf3"
+      selection: "#2d3340"
+      cursor: "#b4cbff"
+      black: "#000000"
+      red: "#cd3131"
+      green: "#0dbc79"
+      yellow: "#e5e510"
+      blue: "#2472c8"
+      magenta: "#bc3fbc"
+      cyan: "#11a8cd"
+      white: "#e5e5e5"
+      bright_black: "#666666"
+      bright_red: "#f14c4c"
+      bright_green: "#23d18b"
+      bright_yellow: "#f5f543"
+      bright_blue: "#3b8eea"
+      bright_magenta: "#d670d6"
+      bright_cyan: "#29b8db"
+      bright_white: "#e5e5e5"
+typography:
+  xs: { fontFamily: Geist, fontSize: 12px, fontWeight: 400, lineHeight: 16px } # follows
+  xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
+  sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
+  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
+  base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
+  lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
+  xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
+rounded:
+  xs: 4px # follows checkbox.rounded
+  sm: 6px # follows
+  md: 8px # follows
+  lg: 10px # follows
+  xl: 14px # follows
+  2xl: 16px # follows
+spacing:
+  0.5: 2px # follows
+  1: 4px # follows
+  1.5: 6px # follows
+  2: 8px # follows
+  3: 12px # follows
+  4: 16px # follows
+  6: 24px # follows
+  size:
+    icon: 16px # follows button.icon
+    icon_sm: 14px # follows button-xs.icon
+    icon_xs: 12px # ours
+    bar: 34px # ours
+    toolbar: 36px # ours
+    dot: 6px # ours
+    tile_sm: 18px # ours
+    tile: 22px # ours
+    tile_lg: 36px # ours
+    popover: 320px # ours
+    list: 320px # ours
+    read: 760px # ours
+borders:
+  line: 1px # ours
+  pane: 0.7px # ours
+shadows:
+  pane: "0 2px 12px #00000016" # ours
+  control: "0 1px 2px #0000000d" # follows button.shadow
+  float: "0 8px 16px #0000000f" # differs from menu-popup.shadow: one layer in place of two
+opacity:
+  disabled: 0.64 # follows button.disabled
+  scrim: 0.32 # follows dialog-backdrop.scrim
+  tint_light: 0.08 # follows badge.tint-light
+  tint_dark: 0.16 # follows badge.tint-dark
+components:
+  button-xs:
+    height: 24px # follows
+    rounded: "{rounded.md}" # follows
+    padding: "{spacing.2}" # follows
+    icon: "{spacing.size.icon_sm}" # follows
+    typography: "{typography.xs_medium}" # follows
+  button-sm:
+    height: 28px # follows
+    rounded: "{rounded.lg}" # follows button.rounded
+    padding: 10px # follows
+    typography: "{typography.sm_medium}" # follows button.typography
+  button:
+    height: 32px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.3}" # follows
+    icon: "{spacing.size.icon}" # follows
+    typography: "{typography.sm_medium}" # follows
+  button-icon-xs:
+    size: 24px # follows
+    rounded: "{rounded.md}" # follows
+    icon: "{spacing.size.icon}" # differs: no words beside it say what it does
+  tab:
+    height: 28px # ours
+    maxWidth: 200px # ours
+    rounded: "{rounded.md}" # ours
+    padding: "{spacing.2}" # ours
+    typography: "{typography.sm_medium}" # ours
+  tab-close:
+    size: 20px # ours
+    rounded: "{rounded.xs}" # ours
+  segmented-control:
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.0.5}" # follows
+  segmented-control-item:
+    height: 24px # differs: it stands in a row of tabs
+    rounded: "{rounded.md}" # follows
+    padding: "{spacing.2}" # follows
+    typography: "{typography.sm_medium}" # follows
+  list-row:
+    height: 28px # ours
+    twoLines: 52px # ours
+    rounded: "{rounded.md}" # ours
+    padding: "{spacing.2}" # ours
+    typography: "{typography.sm}" # ours
+  sidebar-menu-button:
+    height: 32px # follows
+    rounded: "{rounded.md}" # differs: the corner of a tab and of a row in a list
+    padding: "{spacing.2}" # follows
+    typography: "{typography.sm}" # follows
+  menu-popup:
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.1}" # follows
+  menu-item:
+    height: 28px # follows
+    rounded: "{rounded.sm}" # follows
+    padding: "{spacing.2}" # follows
+    typography: "{typography.sm}" # follows
+  dialog-popup:
+    width: 400px # differs: ours ask one sentence
+    top: 70px # ours
+    rounded: "{rounded.2xl}" # follows
+    padding: "{spacing.4}" # differs: ours ask one sentence
+    title: "{typography.base_semibold}" # differs: ours ask one sentence
+  command-popup:
+    width: 576px # follows
+    rounded: "{rounded.2xl}" # follows
+  input:
+    height: 32px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.3}" # follows
+    typography: "{typography.sm}" # follows
+  composer:
+    height: 44px # ours
+    rounded: "{rounded.xl}" # follows
+    padding: "{spacing.2}" # follows
+  checkbox:
+    size: 16px # follows
+    rounded: "{rounded.xs}" # follows
+  radio:
+    size: 16px # follows
+  switch:
+    thumb: 16px # follows
+  card:
+    rounded: "{rounded.lg}" # differs: no card is rounder than its pane
+    padding: "{spacing.2}" # differs: a pane is narrow
+  badge:
+    height: 20px # differs: it stands beside words of 14
+    rounded: "{rounded.sm}" # follows
+    padding: "{spacing.1.5}" # differs: its icon stands at the edge
+    typography: "{typography.xs_medium}" # follows
+  toast:
+    width: 360px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.3}" # follows
+  tooltip:
+    rounded: "{rounded.md}" # follows
+    padding: "{spacing.2}" # follows
+    typography: "{typography.xs}" # follows
+---
+
+# Vibest design
+
+The one place for the look of Vibest. Every value stands once, above. The desktop client reads them; the Herdr layout, the web
+page and the phone app are to follow.
+
+- To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
+  desktop client (`tokens.rs`, `palette.rs`) and Vibest's two theme files. Never change those by hand: a test compares them.
+- The remark after a value says where it stands with [coss ui](https://coss.com/ui): `follows` has coss ui's value, `differs`
+  has its own for the reason given, `ours` has no counterpart. The counterpart has the same name, or the one the remark names.
+  Follow, unless there is a reason.
+- `coss` above is the revision the values were compared with. To compare with a newer one:
+  `pnpm --filter @vibest/ui coss <clone of cosscom/ui>`. It lists the followed values that changed, the values that differ and
+  whose counterpart changed, and the names that came and went. With `--write` it takes over the first list and
+  writes what is generated.
+
+## Overview
+
+Quiet and neutral. The terminal and the conversation carry the colour; the interface around them is grey, white and thin
+lines. Panes are rounded sheets on a slightly darker ground. A thing looks like what it does: what can be pressed has a line or
+answers to the pointer, what is chosen is filled, what floats has a shadow.
+
+## Colors
+
+| Name                            | For                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `sidebar`, `canvas`             | the window behind the panes; the ground of code in a page                            |
+| `background`                    | a pane, and the terminal in it                                                       |
+| `card`                          | a card, a field, an outlined button                                                  |
+| `raised`                        | the field that sends a message                                                       |
+| `popover`                       | what floats: menu, dialog, message, tooltip. Always opaque                           |
+| `accent`                        | a row, tab or button under the pointer; the track of a segmented control             |
+| `selected`                      | what is chosen or pressed, and nothing else                                          |
+| `border`                        | the line of a card, a float, and between two parts of a page                         |
+| `pane_border`                   | the outline of a pane, stronger than a line inside one: ground and pane are close    |
+| `input`                         | the line of a field and of an outlined button                                        |
+| `ring`                          | keyboard focus; the line of an empty checkbox; the track of a switch that is off     |
+| `foreground`                    | names, text to read                                                                  |
+| `muted_foreground`              | facts beside a name, icons, tabs and rows not chosen                                 |
+| `dim`                           | placeholders, disabled words, line numbers. Not on a chosen row: too little contrast |
+| `link`, `link_foreground`       | links and search hits only, and the words on such a fill                             |
+| `primary`, `primary_foreground` | the one button that is meant to be pressed, and its words                            |
+| `destructive_foreground`        | a failure, and the words of what deletes or ends something                           |
+| `destructive`                   | the fill of the button that deletes or ends something; its words are `background`    |
+| `blocked`, `working`, `done`    | the state of an agent. Amber is "needs you", never an error                          |
+
+- One green and one red: added lines and counts take `done`, deleted ones `destructive_foreground`. Changed files are the usual
+  case and stay `muted_foreground`. The 16 terminal colours are for the terminal and for code.
+- A tint is the colour at `opacity.tint_light` or `opacity.tint_dark`.
+- Words and state keep a contrast of 4.5:1, also on a chosen row; focus and empty boxes 3:1. The word in a badge repeats
+  its icon and may be fainter.
+
+A person's theme file for the desktop client has names of its own, which stay: `chrome` is `sidebar`, `surface` is `card`,
+`hover` is `accent`, `muted` is `muted_foreground`, `accent` is `link`, `solid` is `primary`. They are translated where the file
+is loaded. `pane_border`, `ring`, `destructive` and `destructive_foreground` are not in it: they are Vibest's under every
+theme. A theme whose `selected` equals its `background` is read as if it did not name `selected`.
+
+## Typography
+
+Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it. Two weights in a line at most.
+
+- `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
+  question an agent asks.
+- `sm_medium` for tabs, buttons that stand alone, the title of a card. It does not mark what is chosen: a name would change its
+  width.
+- `xs_medium` in `muted_foreground` is the heading of every group in a list.
+- `sm_mono` in the chat, the diff and the terminal alike.
+
+## Layout
+
+The steps of `spacing`, and nothing between them.
+
+- Panes are `2` apart and `2` from the window. What stands in a pane begins `2` from its edge; a page to read begins `4`.
+- `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
+  parts, `6` between groups of a page.
+- An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
+- What stands under each other shares its left edge: in the chat the icon of a step begins where the answer begins.
+
+## Elevation & Depth
+
+- A line is for what stands in the page: card, field, button. A shadow is for what is above it: `control` under a button and a
+  field, `float` under a float. Nothing has only a shadow.
+- Floats are opaque. A dialog dims the window by `scrim`, without blur.
+- An outlined button and a field also have a hair at an edge: `accent` at the bottom in light, `border` at the top in dark.
+- Panes keep their own thin outline (`pane_border`) and wide soft shadow, whatever coss ui does. No coloured line beside a
+  pane.
+
+## Shapes
+
+| Radius | On                                                                |
+| ------ | ----------------------------------------------------------------- |
+| `xs`   | checkbox, key, button in a tab                                    |
+| `sm`   | badge, menu row, card in a column                                 |
+| `md`   | `button-xs`, tab, row, item of a segmented control                |
+| `lg`   | `button-sm` and higher controls, field, card, menu, message, pane |
+| `xl`   | the field that sends a message, a sheet                           |
+| `2xl`  | dialog, palette                                                   |
+
+Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
+`xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the
+button: `xs`. Capsules are only the switch, and dots.
+
+## Components
+
+States, for all of them: under the pointer `accent`; pressed or chosen `selected` with `foreground`; keyboard focus a `ring`
+inside the edge in tabs and lists; disabled at `opacity.disabled`.
+
+- **Button.** `button-xs` beside text, `button-sm` or `button` when it stands alone. Kinds: solid, outlined, ghost, danger
+  (filled). One solid button in a view. Cancel is a ghost.
+- **Icon button.** A ghost in `muted_foreground`. Pressed it stays filled. An active filter is a pressed button, not a blue icon.
+- **Tab.** As wide as its icon and words, at most `maxWidth`, then the name is cut. The chosen one shows its close button; on
+  another it lies over the end of the name under the pointer. coss ui has no tabs that close.
+- **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
+  light and `selected` in dark, no line.
+- **Row of the sidebar.** `1` apart. Tile or icon, name, state word at the right.
+- **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
+  `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
+- **Menu.** Checks at the right because the left has icons, a line between groups that stops `2` from the edges, the ending
+  action last in `destructive_foreground`. coss ui has the check at the left.
+- **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right.
+- **Field.** Line `input`; focus: line `ring` and a wider faint one outside; wrong: line `destructive_foreground` and the reason
+  below in `xs`. The field of a dialog, a search, a commit and an answer are the same one.
+- **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
+- **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
+- **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other.
+- **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
+- **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
+  warning, `destructive_foreground` for a failure.
+- **Tooltip.** On `popover` with line and shadow.
+- **Empty page.** `base_semibold`, one line of `sm` in `muted_foreground`, then one button if there is something to do. Centred. A
+  list that is only filtered empty says so in one `muted_foreground` line.
+
+## Do's and Don'ts
+
+- Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width.
+- Do add a value here first when none fits, with its reason.
+- Don't mark what is chosen in any other way than by its fill.
+- Don't use colour for decoration, or `link` for a state.
+- Don't put a card in a card, or a line around something that is filled.
+- Don't blur what is behind a float.

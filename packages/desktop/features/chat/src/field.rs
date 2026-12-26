@@ -11,7 +11,7 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::attention::one_line;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, pill};
-use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
@@ -86,7 +86,10 @@ fn queue(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
 /// field.
 fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
     let id = message.message_id;
-    let words = text(one_line(&message.text)).font(BODY).color(p.muted).truncate();
+    let words = text(one_line(&message.text))
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
+        .truncate();
     let line = row()
         .w_full()
         .h(ROW_HEIGHT)
@@ -98,7 +101,7 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
         Sender::Person => None,
         Sender::Session { title, .. } | Sender::System(title) => Some(title),
     };
-    let fact = |words: String| text(words).font(META).color(p.dim);
+    let fact = |words: String| text(words).font(TEXT_XS).color(p.dim);
     let Some(why) = &message.failed else {
         let waits = from.map_or("Waiting".into(), |from| format!("{from} · Waiting"));
         return whole.child(line.child(fact(waits)));
@@ -112,7 +115,10 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
         },
         fact,
     );
-    let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked).wrap();
+    let why = text(format!("Not delivered: {why}"))
+        .font(TEXT_XS)
+        .color(p.blocked)
+        .wrap();
     whole.child(line.child(end)).child(why.w_full())
 }
 

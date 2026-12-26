@@ -10,7 +10,7 @@ use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
-use vibest_ui::style::{EDGE, GAP, HIT_BOX, INLINE_GAP_TIGHT};
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::split::TERMINAL_INSET;
@@ -141,7 +141,7 @@ fn panels(
             ends.extend(buttons(group, projects, &k));
         }
         if at_end && area.y == 0. && area.x + area.width > 0.999 {
-            line = line.pr(EDGE + HIT_BOX + INLINE_GAP_TIGHT);
+            line = line.pr(EDGE + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT);
         }
         let (heading, above) = tabs::view(app, cx, group, id, line, wide, ends);
         let size = (

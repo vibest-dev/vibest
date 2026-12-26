@@ -11,7 +11,7 @@ use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, menu_note};
-use vibest_ui::style::{BODY, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::style::{INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId, open_file, with_page};
@@ -36,10 +36,10 @@ pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
 
 fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) -> El {
     let (tone, font, width) = match crumb.is_file {
-        true => (p.foreground, BODY, 176.0),
-        false => (p.muted, META, 106.0),
+        true => (p.foreground, TEXT_SM, 176.0),
+        false => (p.muted_foreground, TEXT_XS, 106.0),
     };
-    let between = (at > 0).then(|| icon(&icons::CHEVRON_RIGHT, INLINE_ICON).color(p.dim));
+    let between = (at > 0).then(|| icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.dim));
     let button = row()
         .key(format!("file-path-part-{at}"))
         .label(crumb.label.as_str())
@@ -48,8 +48,8 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
         .h(ROW_HEIGHT)
         .px(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS)
-        .hover_fill(p.hover)
+        .radius(RADIUS_MD)
+        .hover_fill(p.accent)
         .child(
             text(crumb.label.as_str())
                 .font(font)

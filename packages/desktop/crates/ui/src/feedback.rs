@@ -10,7 +10,7 @@ use vibest_kernel::{App, Slot};
 use crate::icons;
 use crate::motion::POP;
 use crate::parts::icon_button;
-use crate::style::CHROME_ICON;
+use crate::style::SIZE_ICON;
 
 const POPS: &[Beat] = &[Beat::new(0.0).scale(0.5), Beat::new(0.24).easing(POP)];
 const SHAKES: &[Beat] = &[
@@ -23,7 +23,7 @@ const SHAKES: &[Beat] = &[
 
 /// Says that something was done: it pops in.
 pub fn tick(glyph: &'static Icon) -> El {
-    icon(glyph, CHROME_ICON).looping(LoopSpec::sequence(Sequence::new(POPS)))
+    icon(glyph, SIZE_ICON).looping(LoopSpec::sequence(Sequence::new(POPS)))
 }
 
 /// Shakes its head once it has come in, for something that did not work.

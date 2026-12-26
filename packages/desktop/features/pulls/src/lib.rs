@@ -23,7 +23,7 @@ use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
-use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 /// How high a heading of the list and a row of a page's part are.
@@ -133,6 +133,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
 
 /// Says what there is instead of pull requests.
 fn note(words: &str, p: &Palette) -> El {
-    let words = text(words).font(BODY).color(p.muted).wrap().w_full().key("prs-note");
+    let words = text(words)
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
+        .wrap()
+        .w_full()
+        .key("prs-note");
     col().w_full().padding(CONTROL_INSET_X).child(words)
 }

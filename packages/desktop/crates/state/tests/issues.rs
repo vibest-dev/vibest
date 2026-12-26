@@ -296,6 +296,20 @@ fn a_search_finds_an_issue_by_its_number_its_title_and_what_the_list_knows_of_it
 }
 
 #[test]
+fn a_search_finds_what_nobody_opened_in_columns_that_are_folded() {
+    let mut page = Page::of([
+        issue(12, "Ship login", "todo", 10, &[], &["artifacts/plan.md"]),
+        issue(4, "Login page", "done", 40, &[], &[]),
+    ]);
+    page.search
+        .toggle(vibest_api::types::IssueStatus::Todo, &mut page.panel);
+    assert!(page.shown().iter().all(Vec::is_empty));
+    assert_eq!(page.found("login"), [12, 4]);
+    assert_eq!(page.found("plan.md"), [12]);
+    assert_eq!(page.shown(), [[12]]);
+}
+
+#[test]
 fn what_needs_the_person_stays_first_in_a_search() {
     let mut page = Page::of([
         issue(12, "Ship login", "todo", 10, &[], &[]),

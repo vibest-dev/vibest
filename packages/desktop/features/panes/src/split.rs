@@ -9,7 +9,7 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::takes;
-use vibest_ui::style::PANE_RADIUS;
+use vibest_ui::style::RADIUS_LG;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
@@ -67,7 +67,7 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
     let fade = app[&FILES].settings().pane_fade as f32;
     let faded = (fade > 0. && !active).then(|| {
         el().absolute(TERMINAL_INSET, TERMINAL_INSET)
-            .radius(PANE_RADIUS)
+            .radius(RADIUS_LG)
             .size(size.0, size.1)
             .fill(p.background.alpha(fade))
             .a11y_hidden()

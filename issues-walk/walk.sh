@@ -18,7 +18,7 @@ export PATH
 # The client before the change, for the first picture.
 (
   set -e
-  git fetch -q --depth 1 origin 8ebb9b13343e10e1cc58dc212d6506d3fab1d3fe
+  git fetch -q --depth 1 origin 96d3cc921408c474afb6b72a91e23f4148cd358d
   git worktree add -q /tmp/before FETCH_HEAD
   rm -rf /tmp/before/packages/desktop/vendor/ghostty && ln -s "$PWD/packages/desktop/vendor/ghostty" /tmp/before/packages/desktop/vendor/ghostty
   export CARGO_TARGET_DIR=$PWD/packages/desktop/target

@@ -19,7 +19,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
-use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
+use vibest_ui::style::{INLINE_GAP, TEXT_SM, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -216,7 +216,7 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             .w_full()
             .px(12.0)
             .py(INLINE_GAP)
-            .child(text(message.as_str()).font(BODY).color(p.dim).wrap().w_full()),
+            .child(text(message.as_str()).font(TEXT_SM).color(p.dim).wrap().w_full()),
         Content::Image(_) => image(id, &files.preview, p),
         Content::Text {
             document: Some(document),
@@ -274,7 +274,11 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .scroll_bar(true)
                 .highlight_active_line(false)
                 .layout_handle(&shown.layout)
-                .line_fills(marked.map(|range| LineFill::new(range.start, range.end).bg(p.selection).radius(0.0)))
+                .line_fills(marked.map(|range| {
+                    LineFill::new(range.start, range.end)
+                        .bg(p.terminal_selection)
+                        .radius(0.0)
+                }))
                 .text_highlights(matches(&shown.find, p))
                 .folds(&shown.folds)
                 .on_fold_toggle(move |app: &mut App, line, _| {
@@ -295,7 +299,7 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
 }
 
 fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
-    let (this, other) = (p.accent.alpha(0.5), p.accent.alpha(0.2));
+    let (this, other) = (p.link.alpha(0.5), p.link.alpha(0.2));
     let found = find.found().iter().enumerate();
     found.map(move |(at, range)| TextHighlight::new(range.clone(), if at == find.at() { this } else { other }))
 }
