@@ -59,9 +59,10 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     let mut app = App::new(crate::PARTS);
     vibest_feature_project::join(
         &mut app,
-        vibest_feature_project::Agents {
-            menu: vibest_feature_panes::open_agent_menu,
+        vibest_feature_project::Others {
+            agent_menu: vibest_feature_panes::open_agent_menu,
             show_ask: vibest_feature_hub::show_ask,
+            pulls: vibest_feature_pulls::known,
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);

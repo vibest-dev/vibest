@@ -1,6 +1,6 @@
 use serde_json::json;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, PanelState, Panels, TabDrop, project_panel};
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_state::split_layout::Side;
 
 const AGENTS: PanelItem = PanelItem::Tab(PanelTab::Agents);
@@ -53,9 +53,15 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
 #[test]
 fn the_page_of_an_issue_is_a_tab_that_leads_back_to_issues() {
     let issue = |number| {
+        let at = IssueRef {
+            environment_id: "mini".into(),
+            project_id: "prj_1".into(),
+            issue_id: format!("iss_{number}"),
+            number,
+        };
         PanelItem::File(PanelFile {
-            path: format!("iss_{number}"),
-            issue: Some(number),
+            path: at.issue_id.clone(),
+            issue: Some(at),
             ..PanelFile::default()
         })
     };

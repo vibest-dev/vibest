@@ -17,6 +17,7 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
 use vibest_state::panel_data::project_offline_environments;
+use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::parts::{card, chevron, hover_fill, pill, status_icon, tone, working_mark};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS_SMALL, ROW_HEIGHT,
@@ -164,7 +165,10 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     });
     let why = failure(s).map(|why| text(why).font(META).color(p.muted).truncate());
     let mut second = folded_words(row_of, p);
-    second.extend(item.issues.iter().map(|issue| issue_tag(issue, &key, p)));
+    let on = store
+        .project()
+        .map_or("", |data| data.member.place.environment_id.as_str());
+    second.extend(item.issues.iter().map(|issue| issue_tag(on, issue, &key, p)));
     second.extend((!branch.is_empty()).then(|| attribute(&branch, p)));
     second.extend(machine);
     let card = card(p)
@@ -201,8 +205,8 @@ fn attribute(words: &str, p: &Palette) -> El {
 }
 
 /// An issue the agent works on; a click opens its page.
-fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
-    let shown = issue.clone();
+fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, p: &Palette) -> El {
+    let at = IssueRef::of(on, issue);
     row()
         .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .h(TAG_HEIGHT)
@@ -215,7 +219,7 @@ fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(text(format!("I-{}", issue.number)).font(META).color(p.muted))
         .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&shown))
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 /// Folds and unfolds the agents under one.

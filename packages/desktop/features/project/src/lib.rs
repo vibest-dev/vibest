@@ -1,5 +1,5 @@
 //! A project's panel: its tabs, and the pages Overview, Agents, Issues and Notes. The window draws [`tabs`] in a bar and
-//! [`page`] under it, and [`join`] brings what the pages open of an agent.
+//! [`page`] under it, and [`join`] brings what the pages need of other features.
 
 #![forbid(unsafe_code)]
 
@@ -18,7 +18,8 @@ use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState};
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_state::pulls::PullRow;
 use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
@@ -38,9 +39,15 @@ pub const STORIES: &[Story] = &[
     }),
     ("issue", |app| {
         app[&STORE].open(Page::Project("h/cards".into()));
+        let at = IssueRef {
+            environment_id: "00000000-0000-4000-8000-000000000001".into(),
+            project_id: "prj_00000000000bFixtureFixture".into(),
+            issue_id: "iss_000000000001FixtureFixture".into(),
+            number: 1,
+        };
         let page = PanelFile {
-            path: "iss_000000000001FixtureFixture".into(),
-            issue: Some(1),
+            path: at.issue_id.clone(),
+            issue: Some(at),
             ..PanelFile::default()
         };
         app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
@@ -54,23 +61,25 @@ const CARD_PART_GAP: f32 = 4.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 
-/// What the panel opens of an agent, which other features draw.
+/// What the pages need of other features.
 #[derive(Clone, Copy)]
-pub struct Agents {
+pub struct Others {
     /// Opens the menu of an agent where the pointer is in the window.
-    pub menu: fn(&mut App, &Session, f32, f32),
+    pub agent_menu: fn(&mut App, &Session, f32, f32),
     /// Goes to what an agent asks in Attention.
     pub show_ask: fn(&mut App, AskKey),
+    /// The pull requests of the project on screen that GitHub told of.
+    pub pulls: fn(&App) -> &[PullRow],
 }
 
-static AGENTS: Slot<Option<Agents>> = Slot::new();
+static OTHERS: Slot<Option<Others>> = Slot::new();
 
-pub fn join(app: &mut App, agents: Agents) {
-    app[&AGENTS] = Some(agents);
+pub fn join(app: &mut App, others: Others) {
+    app[&OTHERS] = Some(others);
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&AGENTS)
+    app.slot(&OTHERS)
         .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
@@ -95,15 +104,19 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
 }
 
 fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
-    if let Some(agents) = app[&AGENTS] {
-        (agents.menu)(app, session, x, y);
+    if let Some(others) = app[&OTHERS] {
+        (others.agent_menu)(app, session, x, y);
     }
 }
 
 fn show_ask(app: &mut App, ask: AskKey) {
-    if let Some(agents) = app[&AGENTS] {
-        (agents.show_ask)(app, ask);
+    if let Some(others) = app[&OTHERS] {
+        (others.show_ask)(app, ask);
     }
+}
+
+fn pulls(app: &App) -> &[PullRow] {
+    app[&OTHERS].map_or(&[], |others| (others.pulls)(app))
 }
 
 /// Lets a page scroll in the room that is left, with a bar beside it.

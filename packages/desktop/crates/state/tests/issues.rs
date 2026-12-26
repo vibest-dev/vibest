@@ -1,18 +1,20 @@
 //! What Issues shows of an issue, in which order, and where a search finds it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use vibest_api::types::{IssueInfo, SessionState};
 use vibest_state::issue_search::IssueSearch;
 use vibest_state::issues::{
-    FoundIn, IssueLinks, IssueResults, IssueText, PastSession, issue_parts, issue_results, whole_columns,
+    FoundIn, IssueLinks, IssueResults, IssueText, PastSession, heading_key, issue_parts, issue_results, whole_columns,
 };
 use vibest_state::model::{AgentStatus, Session, session_key};
 use vibest_state::panel_state::{IssuesView, PanelState};
 use vibest_state::pulls::{PullRow, PullState};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
+const PROJECT: &str = "prj_000000000001FixtureFixture";
 
 fn session_id(number: u64) -> String {
     format!("ses_{number:012}FixtureFixture")
@@ -22,7 +24,7 @@ fn session_id(number: u64) -> String {
 fn issue(number: u64, title: &str, status: &str, changed: u64, sessions: &[u64], artifacts: &[&str]) -> IssueInfo {
     let of = |number: &u64| json!({ "environmentId": HERE, "sessionId": session_id(*number) });
     serde_json::from_value(json!({
-        "issueId": format!("iss_{number:012}FixtureFixture"), "projectId": "prj_000000000001FixtureFixture",
+        "issueId": format!("iss_{number:012}FixtureFixture"), "projectId": PROJECT,
         "number": number, "title": title, "status": status, "artifacts": artifacts,
         "sessions": sessions.iter().map(of).collect::<Vec<_>>(), "createdAt": 0, "updatedAt": changed
     }))
@@ -36,7 +38,7 @@ fn agent(number: u64, title: &str, status: AgentStatus, active_at: u64) -> Sessi
         "running"
     };
     let info = json!({
-        "environmentId": HERE, "sessionId": session_id(number), "projectId": "prj_000000000001FixtureFixture",
+        "environmentId": HERE, "sessionId": session_id(number), "projectId": PROJECT,
         "parentSessionId": null, "title": title, "agent": "general", "harness": "pi", "provider": null, "model": null,
         "runtime": "hc", "directory": "/work", "terminal": null, "to": [], "task": null, "execution": null,
         "state": state, "createdAt": 0, "activeAt": active_at
@@ -73,6 +75,7 @@ fn marked(text: &IssueText) -> Vec<&str> {
 struct Page {
     issues: Vec<IssueInfo>,
     sessions: Vec<Session>,
+    earlier: HashMap<String, Arc<Session>>,
     past: HashMap<String, PastSession>,
     headings: HashMap<String, String>,
     pulls: Vec<PullRow>,
@@ -88,9 +91,21 @@ impl Page {
         }
     }
 
+    /// Puts each agent where the client has it: one that stopped is not among those that run.
+    fn with(&mut self, agents: impl IntoIterator<Item = Session>) {
+        for agent in agents {
+            if agent.is_live() {
+                self.sessions.push(agent);
+            } else {
+                self.earlier.insert(agent.key(), agent.into());
+            }
+        }
+    }
+
     fn links(&self) -> IssueLinks<'_> {
         IssueLinks {
             sessions: &self.sessions,
+            earlier: &self.earlier,
             past: &self.past,
             headings: &self.headings,
             pulls: &self.pulls,
@@ -127,11 +142,11 @@ fn what_needs_the_person_or_failed_comes_first_and_then_the_last_change() {
         issue(5, "Asks", "todo", 25, &[1, 3], &[]),
         issue(6, "Look at it", "in_review", 5, &[], &[]),
     ]);
-    page.sessions = vec![
+    page.with([
         agent(1, "Builder", AgentStatus::Working, 0),
         agent(2, "Tester", AgentStatus::Error, 0),
         agent(3, "Writer", AgentStatus::Blocked, 0),
-    ];
+    ]);
     assert_eq!(page.shown(), [vec![6], vec![5, 4, 2, 3, 1]]);
 }
 
@@ -150,7 +165,7 @@ fn a_card_names_the_agents_that_stand_and_counts_the_rest() {
         issue(2, "Free", "todo", 0, &[], &[]),
         issue(3, "Over", "done", 0, &[], &[]),
     ]);
-    page.sessions = vec![
+    page.with([
         agent(1, "Idle", AgentStatus::Idle, 90),
         agent(2, "Works", AgentStatus::Working, 10),
         agent(3, "Works last", AgentStatus::Working, 20),
@@ -158,7 +173,7 @@ fn a_card_names_the_agents_that_stand_and_counts_the_rest() {
         agent(5, "Failed", AgentStatus::Error, 5),
         agent(6, "Asks", AgentStatus::Blocked, 6),
         agent(7, "Finished", AgentStatus::Done, 70),
-    ];
+    ]);
     page.pulls = vec![pull(7, "Cart total", "open"), pull(9, "Newer", "merged")];
     let results = page.results(1);
     let row = &results.groups[0].rows[0];
@@ -184,10 +199,10 @@ fn the_page_of_an_issue_has_all_it_links_to() {
         &url(8),
     ];
     let mut page = Page::of([issue(1, "Cart", "todo", 0, &[1, 2, 3, 4], &artifacts)]);
-    page.sessions = vec![
+    page.with([
         agent(1, "Idle", AgentStatus::Idle, 90),
         agent(2, "Stopped", AgentStatus::Unknown, 80),
-    ];
+    ]);
     let past = PastSession {
         title: "Put away".into(),
         harness: "pi".into(),
@@ -195,7 +210,7 @@ fn the_page_of_an_issue_has_all_it_links_to() {
         active_at: 85,
     };
     page.past.insert(session_key(HERE, &session_id(3)), past);
-    page.headings.insert("plan.md".into(), "The plan".into());
+    page.headings.insert(heading_key(PROJECT, "plan.md"), "The plan".into());
     let parts = issue_parts(&page.issues[0], &page.links());
     assert_eq!(parts.agents.len(), 1);
     let ended = parts
@@ -217,7 +232,7 @@ fn the_page_of_an_issue_has_all_it_links_to() {
 }
 
 #[test]
-fn a_search_finds_an_issue_by_its_number_its_title_and_what_it_links_to() {
+fn a_search_finds_an_issue_by_its_number_its_title_and_what_the_list_knows_of_its_links() {
     let mut page = Page::of([
         issue(12, "Ship login", "todo", 10, &[], &[]),
         issue(
@@ -225,24 +240,38 @@ fn a_search_finds_an_issue_by_its_number_its_title_and_what_it_links_to() {
             "Cart",
             "todo",
             20,
-            &[1],
-            &["artifacts/login.md", "https://login.example.com", &url(1634)],
+            &[1, 2, 3],
+            &["artifacts/login.md", "artifacts/login-old.md", &url(1634)],
         ),
         issue(3, "Fix 12 bugs", "todo", 30, &[], &[]),
         issue(4, "Docs", "done", 40, &[], &[]),
     ]);
-    page.sessions = vec![agent(1, "Reviewer", AgentStatus::Idle, 0)];
-    page.headings.insert("login.md".into(), "How people sign in".into());
-    page.pulls = vec![pull(1634, "Count the discounts", "merged")];
+    page.with([
+        agent(1, "Reviewer", AgentStatus::Idle, 0),
+        agent(2, "Builder", AgentStatus::Unknown, 0),
+    ]);
     // The number itself, then one that starts with it, then a title that has it.
     assert_eq!(page.found("12"), [12, 120, 3]);
     assert_eq!(page.found(" I-12 "), [12, 120]);
     assert_eq!(page.found("LOGIN"), [12, 120]);
     assert_eq!(page.found("#1634"), [120]);
-    assert_eq!(page.found("discounts"), [120]);
     assert_eq!(page.found("reviewer"), [120]);
+    assert_eq!(page.found("builder"), [120]);
     assert_eq!(page.found("docs"), [4]);
     assert_eq!(page.found("no such words"), [0; 0]);
+    // What was read for a page that was open changes nothing.
+    let past = PastSession {
+        title: "Put away".into(),
+        harness: "pi".into(),
+        state: SessionState::Archived,
+        active_at: 85,
+    };
+    page.past.insert(session_key(HERE, &session_id(3)), past);
+    page.headings
+        .insert(heading_key(PROJECT, "login.md"), "How people sign in".into());
+    page.pulls = vec![pull(1634, "Count the discounts", "merged")];
+    let read = ["put away", "sign in", "discounts"].map(|words| page.found(words));
+    assert!(read.iter().all(Vec::is_empty));
 
     page.search.search("12");
     let results = page.results(1);
@@ -272,7 +301,7 @@ fn what_needs_the_person_stays_first_in_a_search() {
         issue(12, "Ship login", "todo", 10, &[], &[]),
         issue(3, "Fix 12 bugs", "todo", 5, &[1], &[]),
     ]);
-    page.sessions = vec![agent(1, "Asks", AgentStatus::Blocked, 0)];
+    page.with([agent(1, "Asks", AgentStatus::Blocked, 0)]);
     assert_eq!(page.found("12"), [3, 12]);
 }
 

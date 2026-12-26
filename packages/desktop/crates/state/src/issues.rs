@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use vibest_api::types::{IssueInfo, IssueStatus, SessionState};
 
@@ -35,7 +36,7 @@ impl IssueText {
     }
 }
 
-/// A session that is over.
+/// A session that is over and that no list has, as an archived one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PastSession {
     pub title: String,
@@ -48,13 +49,25 @@ pub struct PastSession {
 /// What the links of the issues point at.
 #[derive(Clone, Copy, Debug)]
 pub struct IssueLinks<'a> {
+    /// The ones that run.
     pub sessions: &'a [Session],
-    /// By session key.
+    /// The ones that stopped, by session key.
+    pub earlier: &'a HashMap<String, Arc<Session>>,
+    /// By session key. Read for the page of an issue, as the headings are.
     pub past: &'a HashMap<String, PastSession>,
-    /// The first heading of each artifact that was read, by its path.
+    /// The first heading of each artifact, by [`heading_key`].
     pub headings: &'a HashMap<String, String>,
     /// The pull requests of the project that GitHub told of.
     pub pulls: &'a [PullRow],
+}
+
+pub fn heading_key(project_id: &str, path: &str) -> String {
+    format!("{project_id}/{path}")
+}
+
+/// Whether an issue leads to a pull request, whose title and state GitHub knows.
+pub fn has_pull(issue: &IssueInfo) -> bool {
+    issue.artifacts.iter().any(|reference| github_pull(reference).is_some())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,7 +133,8 @@ pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssuePar
     for reference in &issue.artifacts {
         let reference = reference.as_str();
         if let Some(path) = artifact_rel_path(reference) {
-            let heading = links.headings.get(path).filter(|heading| !heading.is_empty());
+            let heading = links.headings.get(&heading_key(issue.project_id.as_str(), path));
+            let heading = heading.filter(|heading| !heading.is_empty());
             let title = heading.map_or(file_name(path), String::as_str);
             parts.files.push(IssueFile { path, title });
         } else if let Some(pull) = github_pull(reference) {
@@ -137,30 +151,36 @@ pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssuePar
     }
     for reference in &issue.sessions {
         let (environment_id, session_id) = (reference.environment_id.as_str(), reference.session_id.as_str());
-        let listed = links.sessions.iter().find(|s| s.is(environment_id, session_id));
-        if let Some(live) = listed.filter(|s| s.is_live()) {
+        if let Some(live) = links.sessions.iter().find(|s| s.is(environment_id, session_id)) {
             parts.agents.push(live);
             continue;
         }
-        let past = links.past.get(&session_key(environment_id, session_id));
-        let ended = EndedAgent {
+        let key = session_key(environment_id, session_id);
+        let unread = EndedAgent {
             environment_id,
             session_id,
-            title: past.map_or("", |past| &past.title),
-            harness: past.map_or("", |past| &past.harness),
-            active_at: past.map(|past| past.active_at),
-            is_archived: past.is_some_and(|past| past.state == SessionState::Archived),
-            is_listed: listed.is_some(),
+            title: "",
+            harness: "",
+            active_at: None,
+            is_archived: false,
+            is_listed: false,
         };
-        parts.ended.push(match listed {
-            Some(s) => EndedAgent {
+        parts.ended.push(match (links.earlier.get(&key), links.past.get(&key)) {
+            (Some(s), _) => EndedAgent {
                 title: &s.session.title,
                 harness: &s.session.harness,
                 active_at: Some(s.active_at() as i64),
-                is_archived: s.session.state == SessionState::Archived,
-                ..ended
+                is_listed: true,
+                ..unread
             },
-            None => ended,
+            (None, Some(past)) => EndedAgent {
+                title: &past.title,
+                harness: &past.harness,
+                active_at: Some(past.active_at),
+                is_archived: past.state == SessionState::Archived,
+                ..unread
+            },
+            (None, None) => unread,
         });
     }
     parts
@@ -174,7 +194,6 @@ pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssuePar
 pub enum FoundIn {
     File,
     Pull,
-    Link,
     Agent,
 }
 
@@ -245,7 +264,9 @@ struct Found {
     place: Option<IssueFound>,
 }
 
-/// Looks for the words in the number, else in the title, else in what the issue links to.
+/// Looks for the words in the number, else in the title, else in the paths of the files, the numbers of the pull requests
+/// and the names of the agents. What is read only for the page of an issue does not count: the answer is the same whatever
+/// was opened before.
 fn find(issue: &IssueInfo, parts: &IssueParts, needle: &str) -> Option<Found> {
     let digits = issue.number.to_string();
     let mut found = Found {
@@ -274,29 +295,15 @@ fn find(issue: &IssueInfo, parts: &IssueParts, needle: &str) -> Option<Found> {
         found.rank = Rank::Title;
         return Some(found);
     }
-    let files = parts.files.iter().filter_map(|file| {
-        let title = marked(file.title, needle);
-        let text = title.or_else(|| marked(&format!("artifacts/{}", file.path), needle));
-        Some((FoundIn::File, text?))
-    });
-    let pulls = parts.pulls.iter().filter_map(|pull| {
-        let title = pull.known.map_or("", |row| &row.title);
-        let text = marked(format!("#{} {title}", pull.number).trim_end(), needle);
-        Some((FoundIn::Pull, text?))
-    });
-    let links = parts
-        .links
-        .iter()
-        .filter_map(|link| Some((FoundIn::Link, marked(link, needle)?)));
-    let agents = parts.agents.iter().map(|s| s.session.title.to_string());
-    let ended = parts.ended.iter().map(|agent| match agent.word() {
-        Some(word) => format!("{} · {word}", agent.title),
-        None => String::new(),
-    });
-    let agents = agents
-        .chain(ended)
-        .filter_map(|name| Some((FoundIn::Agent, marked(&name, needle)?)));
-    let mut places = files.chain(pulls).chain(links).chain(agents);
+    let files = parts.files.iter().map(|file| format!("artifacts/{}", file.path));
+    let pulls = parts.pulls.iter().map(|pull| format!("#{}", pull.number));
+    let running = parts.agents.iter().map(|s| s.session.title.to_string());
+    let stopped = parts.ended.iter().filter(|agent| agent.is_listed);
+    let agents = running.chain(stopped.map(|agent| agent.title.to_string()));
+    let places = files.map(|path| (FoundIn::File, path));
+    let places = places.chain(pulls.map(|number| (FoundIn::Pull, number)));
+    let places = places.chain(agents.map(|name| (FoundIn::Agent, name)));
+    let mut places = places.filter_map(|(place, words)| Some((place, marked(&words, needle)?)));
     let (place, text) = places.next()?;
     found.place = Some(IssueFound {
         place,

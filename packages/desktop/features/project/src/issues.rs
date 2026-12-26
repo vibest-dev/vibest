@@ -3,20 +3,18 @@
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, spacer, text};
+use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState, TextInput};
-use vibest_api::types::{IssueInfo, IssueStatus};
+use vibest_api::types::IssueStatus;
 use vibest_client::issue_links::Links;
-use vibest_client::pulls_page::PullsPage;
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::focus::{ISSUE_ORDER, issue_label};
 use vibest_state::issue_search::IssueSearch;
 use vibest_state::issues::{IssueGroup, IssueLinks, IssueResults, issue_results, whole_columns};
 use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
-use vibest_state::panel_tabs::PanelTab;
-use vibest_state::pulls::github_pull;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
 use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
@@ -27,7 +25,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
 use crate::issue_card::Cards;
-use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, scrolls};
+use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, pulls, scrolls};
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
@@ -42,18 +40,18 @@ pub(crate) const TITLE: &str = "issue-title";
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MenuOf {
     Filter,
-    /// The status of the issue with this id, on its page or on its card.
+    /// The status of this issue, on its page or on its card.
     Status {
-        issue_id: String,
+        at: IssueRef,
         on_page: bool,
     },
-    /// A right-click on the card of the issue with this id.
-    Card(String, f32, f32),
+    /// A right-click on the card of this issue.
+    Card(IssueRef, f32, f32),
 }
 
 /// A title that is being changed.
 pub(crate) struct Rename {
-    pub issue_id: String,
+    pub at: IssueRef,
     /// On the page of the issue, not on its card.
     pub on_page: bool,
     pub title: TextEdit,
@@ -66,9 +64,6 @@ pub(crate) struct Issues {
     pub looked: IssueSearch,
     pub rename: Option<Rename>,
     links: Links,
-    pulls: PullsPage,
-    /// Whether an issue on screen has a pull request, whose title and state GitHub knows.
-    asks_pulls: bool,
     /// The issues whose page shows the agents that ended.
     pub ended: HashSet<String>,
     menu: MenuState,
@@ -88,28 +83,17 @@ impl Issues {
         self.menu = MenuState::with_open(!self.is_open(&of));
         self.menu_of = Some(of);
     }
-
-    pub fn links<'a>(&'a self, store: &'a Store) -> IssueLinks<'a> {
-        let pulls = self.pulls.list().and_then(|pulls| pulls.list.value.as_ref());
-        let pulls = pulls.map_or(&[][..], |list| &list.rows);
-        self.links.of(&store.snapshot().state.sessions, pulls)
-    }
-
-    fn results<'a>(&'a self, store: &'a Store, columns: usize) -> IssueResults<'a> {
-        let issues = store.project().map_or(&[][..], |data| &data.issues);
-        issue_results(issues, &self.links(store), &self.looked.filter(columns, store.panel()))
-    }
-
-    /// Reads of the pull requests only while one is on screen.
-    fn pulls_shown(&self) -> Option<&'static PanelItem> {
-        const LIST: &PanelItem = &PanelItem::Tab(PanelTab::Prs);
-        self.asks_pulls.then_some(LIST)
-    }
 }
 
-pub(crate) fn issue<'a>(store: &'a Store, issue_id: &str) -> Option<&'a IssueInfo> {
-    let mut issues = store.project()?.issues.iter();
-    issues.find(|issue| issue.issue_id.as_str() == issue_id)
+/// What the links of the issues point at.
+pub(crate) fn links(app: &App) -> IssueLinks<'_> {
+    app[&ISSUES].links.of(&app[&STORE], pulls(app))
+}
+
+fn results(app: &App, columns: usize) -> IssueResults<'_> {
+    let store = &app[&STORE];
+    let issues = store.project().map_or(&[][..], |data| &data.issues);
+    issue_results(issues, &links(app), &app[&ISSUES].looked.filter(columns, store.panel()))
 }
 
 /// The key of an issue's card.
@@ -123,16 +107,9 @@ fn fitting(width: f32) -> usize {
 }
 
 pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
-    let mut has_news = app[&ISSUES].links.has_news();
+    let has_news = app[&ISSUES].links.has_news();
     if has_news {
         app[&ISSUES].links.poll();
-    }
-    let shown = app[&ISSUES].pulls_shown();
-    if app[&ISSUES].pulls.has_news(&app[&STORE], shown) {
-        let mut pulls = std::mem::take(&mut app[&ISSUES].pulls);
-        pulls.poll(&app[&STORE], shown);
-        app[&ISSUES].pulls = pulls;
-        has_news = true;
     }
     let versions = |app: &App| (app.version(&STORE), app.version(&ISSUES));
     let mut is_other = false;
@@ -143,16 +120,13 @@ pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     has_news || is_other
 }
 
-/// Another project comes with its own search, and what the issues on screen link to is read. Whether the page looks for
-/// something else now.
+/// Another project comes with its own search, and what the issues that are open link to is read. Whether the page looks
+/// for something else now.
 fn follow(app: &mut App) -> bool {
     let store = &app[&STORE];
     let is_issues = |item: &PanelItem| item.page() == PanelTab::Issues;
     let is_shown = store.panel_visible() && store.panel().layout.visible().any(is_issues);
     let Some(data) = store.project().filter(|_| is_shown) else {
-        if app[&ISSUES].asks_pulls {
-            app[&ISSUES].asks_pulls = false;
-        }
         return false;
     };
     let environment_id = data.member.place.environment_id.clone();
@@ -164,24 +138,17 @@ fn follow(app: &mut App) -> bool {
         issues.search = TextEdit::new(issues.looked.query.as_str());
         issues.rename = None;
         issues.links = Links::default();
-        issues.pulls = PullsPage::default();
         issues.ended.clear();
     }
-    let (store, issues) = (&app[&STORE], &app[&ISSUES]);
-    let items = store.panel().layout.visible().filter_map(PanelItem::file);
-    let pages = items.filter(|file| file.issue.is_some());
-    let mut shown: Vec<IssueInfo> = pages.filter_map(|file| issue(store, &file.path)).cloned().collect();
-    if store.shows(PanelTab::Issues) {
-        let groups = issues.results(store, issues.looked.columns).groups;
-        let rows = groups.iter().flat_map(|group| &group.rows);
-        shown.extend(rows.map(|row| row.issue.clone()));
-    }
-    let mut artifacts = shown.iter().flat_map(|issue| &issue.artifacts);
-    let asks_pulls = artifacts.any(|reference| github_pull(reference).is_some());
     let mut links = std::mem::take(&mut app[&ISSUES].links);
-    links.read(&app[&STORE], &shown);
-    let issues = &mut app[&ISSUES];
-    (issues.links, issues.asks_pulls) = (links, asks_pulls);
+    let store = &app[&STORE];
+    let pages = store.panel().layout.visible().filter_map(PanelItem::file);
+    for at in pages.filter_map(|file| file.issue.as_ref()) {
+        if let Some(issue) = store.issue(at) {
+            links.read(store, &at.environment_id, issue);
+        }
+    }
+    app[&ISSUES].links = links;
     is_another
 }
 
@@ -194,39 +161,33 @@ fn look(app: &mut App, change: impl FnOnce(&mut IssueSearch, &mut PanelState)) {
 
 /// Brings the open column of a status in sight.
 fn bring(app: &mut App, status: IssueStatus) {
-    let issues = &app[&ISSUES];
-    let at = issues.results(&app[&STORE], issues.looked.columns).open_at(status);
+    let at = results(app, app[&ISSUES].looked.columns).open_at(status);
     if let Some(at) = at {
         app[&ISSUES].looked.bring(at);
     }
 }
 
-/// Scrolls to the current match.
-fn reveal(app: &mut App, tx: &mut Tx) {
-    let issues = &app[&ISSUES];
-    let results = issues.results(&app[&STORE], issues.looked.columns);
-    let Some((card, status)) = results
-        .hits
-        .get(issues.looked.hit)
-        .map(|issue| (key(issue.issue_id.as_str()), issue.status))
-    else {
+/// Stands at a match, the next or the previous one with `back`, and scrolls to it.
+fn stand(app: &mut App, back: Option<bool>, tx: &mut Tx) {
+    let looked = &app[&ISSUES].looked;
+    let results = results(app, looked.columns);
+    let hit = back.map_or(looked.hit, |back| looked.beside(back, results.hits.len()));
+    let Some(issue) = results.hits.get(hit) else {
         return;
     };
-    bring(app, status);
+    let (card, column) = (key(issue.issue_id.as_str()), results.open_at(issue.status));
+    let looked = &mut app[&ISSUES].looked;
+    looked.hit = hit;
+    if let Some(at) = column {
+        looked.bring(at);
+    }
     tx.scroll_into_view_in(PAGE, card);
 }
 
 fn searched(app: &mut App, tx: &mut Tx) {
     let issues = &mut app[&ISSUES];
     issues.looked.search(&issues.search.text);
-    reveal(app, tx);
-}
-
-fn step(app: &mut App, back: bool, tx: &mut Tx) {
-    let issues = &app[&ISSUES];
-    let hits = issues.results(&app[&STORE], issues.looked.columns).hits.len();
-    app[&ISSUES].looked.step(back, hits);
-    reveal(app, tx);
+    stand(app, None, tx);
 }
 
 fn clear_search(app: &mut App, tx: &mut Tx) {
@@ -235,10 +196,10 @@ fn clear_search(app: &mut App, tx: &mut Tx) {
     tx.focus(SEARCH, false);
 }
 
-pub(crate) fn start_rename(app: &mut App, issue_id: &str, on_page: bool, tx: &mut Tx) {
-    let title = issue(&app[&STORE], issue_id).map(|issue| issue.title.to_string());
+pub(crate) fn start_rename(app: &mut App, at: &IssueRef, on_page: bool, tx: &mut Tx) {
+    let title = app[&STORE].issue(at).map(|issue| issue.title.to_string());
     app[&ISSUES].rename = title.map(|title| Rename {
-        issue_id: issue_id.into(),
+        at: at.clone(),
         on_page,
         title: TextEdit::new(title),
     });
@@ -247,7 +208,7 @@ pub(crate) fn start_rename(app: &mut App, issue_id: &str, on_page: bool, tx: &mu
 }
 
 pub(crate) fn save_title(app: &mut App) {
-    let Some(Rename { issue_id, title, .. }) = &app[&ISSUES].rename else {
+    let Some(Rename { at, title, .. }) = &app[&ISSUES].rename else {
         return;
     };
     let title = title.text.trim().to_string();
@@ -255,8 +216,8 @@ pub(crate) fn save_title(app: &mut App) {
         return;
     }
     let store = &app[&STORE];
-    if let Some(issue) = issue(store, issue_id).filter(|issue| *issue.title != title) {
-        store.set_issue_title(issue, title);
+    if store.issue(at).is_some_and(|issue| *issue.title != title) {
+        store.set_issue_title(at.clone(), title);
     }
     app[&ISSUES].rename = None;
 }
@@ -301,10 +262,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         };
     }
     let columns = cx.layout_size(PAGE).map_or(0, |[width, _]| fitting(width));
-    let results = issues.results(store, columns);
+    let results = results(app, columns);
     let is_board = issues.looked.view(columns, store.panel()) == IssuesView::Board;
     let cards = Cards {
-        store,
+        app,
+        environment_id: &data.member.place.environment_id,
         issues,
         current: results.hits.get(issues.looked.hit).copied(),
         is_board,
@@ -382,11 +344,11 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
         .width(None)
         .on_edit(|app: &mut App| &mut app[&ISSUES].search)
         .on_change(searched)
-        .on_submit(|app: &mut App, tx: &mut Tx| step(app, false, tx))
+        .on_submit(|app: &mut App, tx: &mut Tx| stand(app, Some(false), tx))
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let is_back = event.key == Key::Enter && event.mods.shift;
             if is_back {
-                step(app, true, tx);
+                stand(app, Some(true), tx);
             }
             is_back
         });
@@ -449,7 +411,7 @@ fn named(group: &IssueGroup, p: &Palette) -> [El; 3] {
     [
         status_icon(group.status, CHROME_ICON, p),
         text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground),
-        text(group.count.to_string()).font(META).color(p.dim),
+        text(group.count.to_string()).font(META).color(p.muted),
     ]
 }
 
@@ -543,15 +505,11 @@ fn list(cards: &Cards, groups: &[IssueGroup]) -> El {
 
 /// The columns in sight share the room.
 fn column(cards: &Cards, group: &IssueGroup) -> El {
-    let scrolled = col()
-        .key(format!("issues-cards-{}", group.status))
+    let stack = col()
         .label(issue_label(group.status))
-        .w_full()
-        .shrink()
-        .min_h(0.0)
         .gap(CARD_STACK_GAP)
-        .scroll(ScrollSpec { stick_bottom: false })
         .children(rows(cards, group));
+    let name = format!("issues-cards-{}", group.status);
     col()
         .key(format!("issues-open-{}", group.status))
         .grow(1.0)
@@ -564,16 +522,16 @@ fn column(cards: &Cards, group: &IssueGroup) -> El {
         .radius(RADIUS)
         .fill(cards.p.hover)
         .child(heading(group, true, cards.p))
-        .child(scrolled)
+        .child(scrolls(cards.app, &name, stack, cards.k))
 }
 
 /// Lets a button open the menu with the statuses of an issue.
-pub(crate) fn opens_statuses(issues: &Issues, issue_id: &str, on_page: bool, button: El, k: &Kit) -> El {
+pub(crate) fn opens_statuses(issues: &Issues, at: &IssueRef, on_page: bool, button: El, k: &Kit) -> El {
     let of = MenuOf::Status {
-        issue_id: issue_id.into(),
+        at: at.clone(),
         on_page,
     };
-    Menu::new(status_menu(issue_id, on_page))
+    Menu::new(status_menu(&at.issue_id, on_page))
         .trigger(button)
         .open(issues.is_open(&of))
         .on_toggle(move |app: &mut App| app[&ISSUES].open_menu(of.clone()))
@@ -598,7 +556,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let is_chosen = issues.looked.statuses.contains(&status);
             let toggle = move |app: &mut App, tx: &mut Tx| {
                 app[&ISSUES].looked.toggle_status(status);
-                reveal(app, tx);
+                stand(app, None, tx);
             };
             menu.item(
                 MenuItem::new(issue_label(status))
@@ -606,24 +564,27 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                     .on_select_tx(toggle),
             )
         }),
-        Some(MenuOf::Status { issue_id, on_page }) => {
-            let Some(issue) = issue(&app[&STORE], issue_id) else {
+        Some(MenuOf::Status { at, on_page }) => {
+            let Some(issue) = app[&STORE].issue(at) else {
                 return;
             };
-            statuses(issue, &p)
+            statuses(at, issue.status, &p)
                 .into_iter()
-                .fold(Menu::new(status_menu(issue_id, *on_page)), Menu::item)
+                .fold(Menu::new(status_menu(&at.issue_id, *on_page)), Menu::item)
         }
-        Some(MenuOf::Card(issue_id, x, y)) => {
-            let Some(issue) = issue(&app[&STORE], issue_id) else {
+        Some(MenuOf::Card(at, x, y)) => {
+            let Some(issue) = app[&STORE].issue(at) else {
                 return;
             };
-            let entries = statuses(issue, &p).into_iter().map(MenuEntry::item).collect();
+            let entries = statuses(at, issue.status, &p)
+                .into_iter()
+                .map(MenuEntry::item)
+                .collect();
             let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
-            let renamed = issue_id.clone();
+            let renamed = at.clone();
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
             let rename = rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, false, tx));
-            let started = issue.clone();
+            let started = at.clone();
             let start = MenuItem::new("Start an agent…").key("start-agent").icon(&icons::PLUS);
             let start = start.on_select(move |app: &mut App| start_agent(app, &started));
             Menu::new("issue-menu")
@@ -638,15 +599,15 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .build_overlay(&k, over);
 }
 
-fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {
+fn statuses(at: &IssueRef, now: IssueStatus, p: &Palette) -> Vec<MenuItem> {
     let item = |status: IssueStatus| {
-        let (is_now, issue) = (issue.status == status, issue.clone());
+        let (is_now, at) = (now == status, at.clone());
         MenuItem::new(issue_label(status))
             .lead(status_icon(status, INLINE_ICON, p))
             .checked(is_now)
             .on_select(move |app: &mut App| {
                 if !is_now {
-                    app[&STORE].set_issue_status(&issue, status);
+                    app[&STORE].set_issue_status(at.clone(), status);
                 }
             })
     };
@@ -654,7 +615,12 @@ fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {
 }
 
 /// Opens the start page for an agent on this issue.
-pub(crate) fn start_agent(app: &mut App, issue: &IssueInfo) {
-    let name = format!("I-{} {}", issue.number, *issue.title);
-    app[&STORE].open_start_with(name, issue_task(issue), Some(issue));
+pub(crate) fn start_agent(app: &mut App, at: &IssueRef) {
+    let task = app[&STORE].issue(at).map(|issue| {
+        let name = format!("I-{} {}", issue.number, *issue.title);
+        (name, issue_task(issue))
+    });
+    if let Some((name, words)) = task {
+        app[&STORE].open_start_with(name, words, Some(at.clone()));
+    }
 }

@@ -22,6 +22,7 @@ use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
+use vibest_state::panel_tabs::IssueRef;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, pill, status_pill};
@@ -449,7 +450,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
-        .children(issue.map(|issue| issue_line(ask, &issue, &p)))
+        .children(issue.map(|issue| issue_line(ask, issue, &p)))
         .child(
             text(info.summary.to_string())
                 .font(QUESTION)
@@ -554,7 +555,7 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
 
 /// The issue an item is about. A click opens its page in its project.
 fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
-    let (project, shown) = (ask.group.key.clone(), issue.clone());
+    let (project, at) = (ask.group.key.clone(), IssueRef::of(ask.ask.environment_id, issue));
     let name = format!("I-{} {}", issue.number, issue.title);
     row()
         .key(format!("attention-issue-{}", ask.ask.info.attention_id.as_str()))
@@ -571,7 +572,7 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
         .focusable(true)
         .on_press(move |app: &mut App| {
             app[&STORE].open(Page::Project(project.clone()));
-            app[&STORE].show_issue(&shown);
+            app[&STORE].show_issue(&at);
         })
 }
 

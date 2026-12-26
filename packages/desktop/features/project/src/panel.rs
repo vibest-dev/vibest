@@ -88,9 +88,9 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
-    let (page, name) = match (item.page(), item.file()) {
-        (PanelTab::Issues, Some(file)) => (issue_page::view(app, cx, &file.path), file.path.as_str()),
-        (tab, _) => {
+    let (page, name) = match (item.page(), item.file().and_then(|file| file.issue.as_ref())) {
+        (_, Some(at)) => (issue_page::view(app, cx, at), at.issue_id.as_str()),
+        (tab, None) => {
             let page = match tab {
                 PanelTab::Overview => overview::view(app, cx),
                 PanelTab::Agents => agents::view(app, cx),
@@ -398,9 +398,9 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
 
 /// The name of a file, a pull request or an issue on its tab, what the tab says of it, and its sign.
 fn file_mark(file: &PanelFile, size: PanelTabSize, store: &Store, p: &Palette) -> (String, String, El) {
-    if let Some(number) = file.issue {
-        let name = format!("I-{number}");
-        return match issues::issue(store, &file.path) {
+    if let Some(at) = &file.issue {
+        let name = format!("I-{}", at.number);
+        return match store.issue(at) {
             Some(issue) => {
                 let about = format!("{name} · {}", issue.title.as_str());
                 (name, about, status_icon(issue.status, INLINE_ICON, p))

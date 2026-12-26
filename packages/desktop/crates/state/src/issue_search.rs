@@ -104,11 +104,9 @@ impl IssueSearch {
         self.first = 0;
     }
 
-    /// Goes to the next or the previous issue that was found, and round at the end.
-    pub fn step(&mut self, back: bool, hits: usize) {
-        if hits > 0 {
-            self.hit = (self.hit + if back { hits - 1 } else { 1 }) % hits;
-        }
+    /// The next or the previous of so many issues that were found, and round at the end.
+    pub fn beside(&self, back: bool, hits: usize) -> usize {
+        (self.hit + if back { hits.saturating_sub(1) } else { 1 }) % hits.max(1)
     }
 
     /// Shows twenty more of a group.

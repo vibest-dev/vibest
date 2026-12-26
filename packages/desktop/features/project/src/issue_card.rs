@@ -4,14 +4,15 @@
 
 use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
-use vibest_api::types::IssueInfo;
+use vibest_api::types::{IssueInfo, IssueStatus};
 use vibest_client::live::now;
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::automations::ago;
 use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
 use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
-use vibest_state::model::{Session, millis, relative_time, shown_status, status_label_of};
+use vibest_state::model::{Session, millis, relative_time, shown_status, status_label, status_label_of};
+use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{dot, hover_border, status_icon, tone, working_mark};
 use vibest_ui::style::{
@@ -30,7 +31,9 @@ const TITLE_LINES: usize = 3;
 
 /// What the cards of a page have in common.
 pub(crate) struct Cards<'a> {
-    pub store: &'a Store,
+    pub app: &'a App,
+    /// The machine that has the issues.
+    pub environment_id: &'a str,
     pub issues: &'a Issues,
     /// The issue the search stands at.
     pub current: Option<&'a IssueInfo>,
@@ -44,9 +47,10 @@ impl Cards<'_> {
     pub fn card(&self, row_of: &IssueRow) -> El {
         let (issue, p) = (row_of.issue, self.p);
         let issue_id = issue.issue_id.as_str();
+        let at = IssueRef::of(self.environment_id, issue);
         let is_current = self.current.is_some_and(|current| current.issue_id == issue.issue_id);
         let edited = self.issues.rename.as_ref();
-        let edited = edited.filter(|edited| !edited.on_page && edited.issue_id == issue_id);
+        let edited = edited.filter(|edited| !edited.on_page && edited.at == at);
         let tone = match is_closed_issue(issue.status) {
             true => p.muted,
             false => p.foreground,
@@ -72,7 +76,7 @@ impl Cards<'_> {
         let agents = self.agents(row_of);
         let facts = self.facts(row_of);
         let found = row_of.found.as_ref().map(|found| found_line(found, is_current, p));
-        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(issue, p));
+        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, p));
         let card = match self.is_board {
             true => col()
                 .gap(LINE_GAP)
@@ -86,7 +90,7 @@ impl Cards<'_> {
                         .h(BODY.line_height)
                         .center_y()
                         .gap(INLINE_GAP_TIGHT)
-                        .child(self.status_button(issue))
+                        .child(self.status_button(&at, issue.status))
                         .child(number)
                         .child(spacer())
                         .child(age),
@@ -112,13 +116,13 @@ impl Cards<'_> {
                     .items_start()
                     .gap(INLINE_GAP)
                     .hover_fill(p.hover)
-                    .child(self.status_button(issue))
+                    .child(self.status_button(&at, issue.status))
                     .child(words.child(title).children(below).children(found))
                     .child(end.child(number).children(self.with_age.then_some(age)));
                 if is_current { row.fill(p.hover) } else { row }
             }
         };
-        let secondary = issue_id.to_string();
+        let secondary = at.clone();
         let card = card
             .key(key(issue_id))
             .label(format!("I-{} {}", issue.number, issue.title.as_str()))
@@ -129,28 +133,26 @@ impl Cards<'_> {
             .transition(motion::fade())
             .hover_group()
             .help(about)
-            .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), at.x, at.y));
+            .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
+                app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), press.x, press.y));
             })
             .children(start);
         if edited.is_some() {
             return card;
         }
-        let shown = issue.clone();
         card.focusable(true)
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&shown))
+            .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
     }
 
-    fn status_button(&self, issue: &IssueInfo) -> El {
-        let (issue_id, status) = (issue.issue_id.as_str(), issue.status);
+    fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {
         let size = if self.is_board { INLINE_ICON } else { CHROME_ICON };
         let button = IconButton::from_el(status_icon(status, size, self.p))
             .variant(IconButtonVariant::GhostMuted)
             .help(format!("Change status: {}", issue_label(status)))
             .side(BODY.line_height)
             .build(self.k)
-            .key(format!("issue-status-button-{issue_id}"));
-        opens_statuses(self.issues, issue_id, false, button, self.k)
+            .key(format!("issue-status-button-{}", at.issue_id));
+        opens_statuses(self.issues, at, false, button, self.k)
     }
 
     /// A line for each agent that needs the person or works.
@@ -185,11 +187,11 @@ impl Cards<'_> {
             .center_y()
             .gap(INLINE_GAP_TIGHT)
             .label(title)
-            .help(format!("{title} · {}", status_label_of(status).unwrap_or("Idle")))
+            .help(format!("{title} · {}", status_label(status)))
             .child(mark)
             .child(name.truncate().shrink().min_w(0.0))
             .children(word);
-        if !can_open(self.store, s) {
+        if !can_open(&self.app[&STORE], s) {
             return line;
         }
         let (environment_id, session_id) = (s.environment_id().to_string(), s.id().to_string());
@@ -301,7 +303,6 @@ fn found_line(found: &IssueFound, is_current: bool, p: &Palette) -> El {
     let glyph = match found.place {
         FoundIn::File => &icons::FILE_TEXT,
         FoundIn::Pull => &icons::PULL_REQUEST,
-        FoundIn::Link => &icons::LINK,
         FoundIn::Agent => &icons::LAYERS,
     };
     let words = highlighted(&found.text, is_current, p).font(META).color(p.muted);
@@ -331,11 +332,11 @@ fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
 
 /// Opens the start page for an agent on the issue. It lies over the corner of the card while the pointer is over that or the
 /// keyboard is in it.
-fn start_button(issue: &IssueInfo, p: &Palette) -> El {
-    let started = issue.clone();
+fn start_button(at: &IssueRef, p: &Palette) -> El {
+    let started = at.clone();
     let button = row()
-        .key(format!("issue-start-{}", issue.issue_id.as_str()))
-        .label(format!("Start an agent on I-{}", issue.number))
+        .key(format!("issue-start-{}", at.issue_id))
+        .label(format!("Start an agent on I-{}", at.number))
         .h(HIT_BOX)
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
