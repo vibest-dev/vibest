@@ -406,17 +406,6 @@ pub fn is_busy(status: AgentStatus) -> bool {
     matches!(status, AgentStatus::Working | AgentStatus::Blocked)
 }
 
-/// `STATUS_TONE`: the colour family a status is drawn in.
-pub fn status_tone(status: AgentStatus) -> &'static str {
-    match status {
-        AgentStatus::Idle => "idle",
-        AgentStatus::Working => "working",
-        AgentStatus::Blocked | AgentStatus::Error => "blocked",
-        AgentStatus::Done => "done",
-        AgentStatus::Unknown => "unknown",
-    }
-}
-
 /// A colour of the terminal theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

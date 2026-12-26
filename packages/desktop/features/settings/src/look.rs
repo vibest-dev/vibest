@@ -7,7 +7,7 @@ use rune::text::installed_families;
 use rune_kit::Kit;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{
-    CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, Marks, OptionKey, SCROLL_SPEED, ThemeName,
+    CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED, ThemeName,
 };
 use vibest_kernel::App;
 use vibest_ui::look::{MONO, SANS};
@@ -56,14 +56,6 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
             |s| s.interface_font.clone(),
             |s, font| s.interface_font = font.into(),
         ),
-        choice(
-            app,
-            "Project marks",
-            &[(Marks::Color, "Color"), (Marks::Letter, "Letter")],
-            |s| s.project_marks,
-            |s, marks| s.project_marks = marks,
-        )
-        .about("A dot in the project's color, or its icon or letters."),
     ];
     let text = vec![
         named(

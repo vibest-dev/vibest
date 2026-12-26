@@ -69,6 +69,11 @@ const repos: readonly GitHubRepository[] = [
 const owners: readonly OwnerSession[] = [{ directory: "/trees/42", title: "Fix cart totals" }]
 const list = pullRows(JSON.stringify(listed), repos, owners)
 
+const withoutProgress = ({ rows, totals }: PullList) => ({
+  rows: rows.map((row) => ({ ...row, progress: undefined })),
+  totals,
+})
+
 const asked = answers("listQuery", (i: { repositories: readonly string[] }) => listQuery(i.repositories))
 
 const askedOne = answers("detailQuery", (i: { repository: string; number: number }) =>
@@ -78,7 +83,7 @@ const askedOne = answers("detailQuery", (i: { repository: string; number: number
 const rows = answers(
   "pullRows",
   (i: { reply: typeof listed; repositories: readonly GitHubRepository[]; owners: readonly OwnerSession[] }) =>
-    pullRows(JSON.stringify(i.reply), i.repositories, i.owners),
+    withoutProgress(pullRows(JSON.stringify(i.reply), i.repositories, i.owners)),
 )
 
 interface GroupsInput {

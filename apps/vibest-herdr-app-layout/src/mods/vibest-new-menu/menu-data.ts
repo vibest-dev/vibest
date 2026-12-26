@@ -65,7 +65,7 @@ const WORKTREE_ACTIONS = 2
 const listHeight = (rowCount: number): number => Math.max(1, rowCount) * MENU_ROW_H
 
 export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
-  const base = MENU_FRAME + HEADING + (hasMachinePicker ? MACHINE_BAR + SEPARATOR : 0)
+  const base = MENU_FRAME + HEADING + SEPARATOR + MENU_ROW_H + (hasMachinePicker ? MACHINE_BAR + SEPARATOR : 0)
 
   return Math.min(MENU_MAX_HEIGHT, base + listHeight(rowCount))
 }

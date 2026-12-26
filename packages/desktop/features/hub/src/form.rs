@@ -8,7 +8,8 @@ use std::collections::HashMap;
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{
-    Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea, TextAreaMetrics, TextInput,
+    ButtonVariant, Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea,
+    TextAreaMetrics, TextInput,
 };
 use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
@@ -175,7 +176,12 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(small(&format!("Couldn't load the form: {why}"), k).shrink().min_w(0.0))
+        .child(
+            small(&format!("Couldn't load the form: {why}"), k)
+                .color(k.ext::<Palette>().destructive_foreground)
+                .shrink()
+                .min_w(0.0),
+        )
         .child(again.build(k).key(format!("att-again-{}", ask.1)))
 }
 
@@ -443,7 +449,8 @@ impl Ui<'_> {
                     }
                     (true, _) => {
                         let chips = each.map(|(name, each)| {
-                            let chip = pill(&each.label, false).pressed(each.on);
+                            // Only the ghost kind keeps the ground of a pressed one when the pointer is gone.
+                            let chip = pill(&each.label, false).variant(ButtonVariant::Ghost).pressed(each.on);
                             chip.on_press(picks(each)).build(k).key(name)
                         });
                         let list = row().key(self.name(id)).flex_wrap().gap(INLINE_GAP);

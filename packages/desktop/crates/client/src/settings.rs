@@ -6,6 +6,7 @@ pub mod files;
 
 use std::collections::BTreeMap;
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use vibest_ui::look::{MONO, SANS};
@@ -22,14 +23,6 @@ pub enum ColorMode {
     System,
     Light,
     Dark,
-}
-
-/// How a project is marked: by a dot in its colour, or by its favicon or its letters on that colour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Marks {
-    Color,
-    Letter,
 }
 
 /// How the agents under an agent start in the list of Agents.
@@ -95,9 +88,11 @@ pub struct Settings {
     pub terminal_line_height: f64,
     pub terminal_cell_width: f64,
     pub terminal_scroll_speed: f64,
-    pub project_marks: Marks,
+    /// The setting is gone; a file that still holds it loads, and it is not written again.
+    #[serde(skip_serializing)]
+    pub project_marks: IgnoredAny,
     pub helpers: Helpers,
-    /// How much of the background lies over the panes without the keyboard.
+    /// How much of the window ground lies over the other terminal panels.
     pub pane_fade: f64,
     pub option_key: OptionKey,
     pub sounds: bool,
@@ -131,9 +126,9 @@ impl Default for Settings {
             terminal_line_height: 1.,
             terminal_cell_width: 1.,
             terminal_scroll_speed: 1.,
-            project_marks: Marks::Letter,
+            project_marks: IgnoredAny,
             helpers: Helpers::Show,
-            pane_fade: 0.,
+            pane_fade: 0.3,
             option_key: OptionKey::On,
             sounds: true,
             sound_needs_you: "Ping".into(),
@@ -230,6 +225,12 @@ mod tests {
         assert_eq!(Settings::parse(&text), Ok(settings));
         assert!(Settings::parse(r#"{ "zoom": 9 }"#).unwrap_err().contains("zoom is 9"));
         assert!(Settings::parse(r#"{ "zom": 1 }"#).is_err());
+    }
+
+    #[test]
+    fn a_file_with_a_setting_that_is_gone_keeps_the_others() {
+        let settings = Settings::parse(r#"{ "projectMarks": "color", "zoom": 1.2 }"#).unwrap();
+        assert_eq!(settings.text(), "{\n  \"zoom\": 1.2\n}\n");
     }
 
     #[test]

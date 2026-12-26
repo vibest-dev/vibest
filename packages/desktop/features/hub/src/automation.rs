@@ -207,7 +207,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let (words, tone) = match is_away {
         true => ("Disconnected".into(), p.muted_foreground),
-        false if has_failed(info, now) => (automation_now(info, now), p.blocked),
+        false if has_failed(info, now) => (automation_now(info, now), p.destructive_foreground),
         false => (automation_now(info, now), p.muted_foreground),
     };
     let how = text(words).font(TEXT_XS).color(tone);

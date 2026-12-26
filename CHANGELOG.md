@@ -3,6 +3,56 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.8
+
+### Highlights
+
+- **Long conversations open safely.** `vibest web` used to load a whole conversation into memory. Now it reads only the latest messages.
+- **Reports come three at a time.** When many agents write to a busy agent, it reads three messages per turn, and yours always go first. Change the number with `maxMessagesPerTurn`.
+- **Switch programs without starting over.** `vibest --resume <id> --harness pi` takes the conversation so far with it.
+- **Archiving keeps unsaved work.** `vibest archive` stores it in Git for 90 days, then removes the worktree.
+- **Antigravity is more reliable.** Vibest no longer misses its first reply, and a background command no longer keeps it busy.
+
+### Breaking changes
+
+- Session links take IDs instead of JSON: `vibest session link <id> <id>`. The session options of `vibest run` and `vibest issue` changed the same way.
+- Inside an agent, `vibest ls` and `vibest issue get` print shorter records. Add `--full` for every field.
+
+### Changelog
+
+**New**
+
+- Deliver up to three waiting messages per turn (#1676)
+- Take the conversation along when a main agent moves to another program (#1695)
+- Archive several sessions with one command (#1705)
+- Save unsaved work in Git before removing an archived worktree (#1717)
+- Let `vibest.idle-stop` archive agents after their issues close (#1716)
+- Tell running agents whom they can message after a new link (#1719)
+- Let plugins ask a decision model, experimental (#1718)
+- Say what a helper is asking when it needs you (#1706)
+- Shorten the built-in skills (#1720)
+- Print shorter session records for agents (#1702)
+- Link sessions by ID alone (#1703)
+- Show which session on another machine started a session (#1696)
+- List stopped sessions without archived ones over HTTP (#1698)
+
+**Fixed**
+
+- Read long conversations from the end of the file (#1712, #1714)
+- Move a session whose program reports no process (#1723)
+- List every Grok Build model (#1722)
+- Keep the last model list when a refresh fails (#1699, #1701)
+- Hold Antigravity’s first message until Vibest can see its reply (#1710)
+- Let Antigravity rest while a background command runs (#1678, #1687)
+- Read Antigravity’s reply from the end of its record (#1713)
+- Wait for a program to exit before removing its worktree (#1715)
+- Announce a waiting message once after Esc in Claude Code (#1688)
+- Stop warning that a late reply will be lost (#1694)
+- Explain why Vibest needs herdr-core, and start faster the first time (#1693, #1711)
+- Find programs on your login shell’s `PATH` (#1707)
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.7...v0.0.8
+
 ## 0.0.7
 
 You can start Vibest in a folder that is not a Git repository. And your agent can hand many similar jobs to other agents with a small script and get all the results in one message.
