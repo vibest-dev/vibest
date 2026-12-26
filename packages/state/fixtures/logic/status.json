@@ -43,7 +43,7 @@
     "answer": "idle"
   },
   {
-    "rule": "one with an open question needs an answer while it works on",
+    "rule": "one with an open attention item that works is working",
     "call": "shownStatus",
     "input": {
       "scenario": "machines",
@@ -54,7 +54,64 @@
       "status": "working",
       "needs": "answer"
     },
+    "answer": "working"
+  },
+  {
+    "rule": "one with an open attention item at rest is idle",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "idle",
+      "needs": "answer"
+    },
+    "answer": "idle"
+  },
+  {
+    "rule": "one with an open attention item that is through is idle",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "done",
+      "needs": "answer"
+    },
+    "answer": "idle"
+  },
+  {
+    "rule": "one blocked in its terminal needs the person",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "blocked",
+      "needs": "answer"
+    },
     "answer": "blocked"
+  },
+  {
+    "rule": "one with an open attention item that failed reads Error",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "idle",
+      "needs": "answer",
+      "outcome": "failed"
+    },
+    "answer": "error"
   },
   {
     "rule": "one that works again is working",

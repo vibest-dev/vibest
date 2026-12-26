@@ -8,10 +8,12 @@ import {
   type Activity,
   failureOf,
   isBusy,
+  isDisconnected,
   sameSession,
   sessionKey,
   shownStatus,
   type VibestSession,
+  type VibestState,
 } from "./vibest-model.ts"
 
 export type VibestIssueStatus = Issue.Status
@@ -99,7 +101,32 @@ export interface Focus {
 
 const issueRef = (card: AgentCard): string => card.issues.map((issue) => `I-${issue.number}`).join(" ")
 
-export const waitsForYou = (status: Activity): boolean => status === "blocked" || status === "error"
+export const waitsForYou = (status: AgentStatus): boolean => status === "blocked" || status === "error"
+
+export const isAsking = (agent: VibestSession): boolean =>
+  agent.session.needs === "answer" || agent.status === "blocked"
+
+export const waitingAgents = (state: VibestState, attention: readonly VibestAttention[]): VibestSession[] => {
+  const listed = new Set<string>()
+
+  for (const { environmentId, sessionId, resolvedAt } of attention) {
+    if (sessionId !== null && resolvedAt === null) listed.add(sessionKey({ environmentId, sessionId }))
+  }
+
+  return state.sessions.filter((agent) => {
+    const { session, parent } = agent
+
+    if (listed.has(sessionKey(session)) || isDisconnected(state, session.environmentId)) return false
+
+    if ((parent !== null || session.remoteParent) && !isAsking(agent)) return false
+
+    if (session.needs === undefined) return waitsForYou(shownStatus(agent))
+
+    if (session.needs === "look") return shownStatus(agent) === "error" || failureOf(session) !== null
+
+    return session.needs === "answer"
+  })
+}
 
 const headlineOf = (status: Activity, needsYou: number, toReview: number, working: number): string => {
   if (waitsForYou(status)) return `${needsYou} waiting for you`

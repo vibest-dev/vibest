@@ -30,6 +30,9 @@ The first beta after a stable is `beta.1`, not `beta.0`. Pass the computed versi
 
 ## 2. The version PR
 
+First run the end-to-end suites on the commit to be released, since pull requests do not run them, and go on when they pass:
+`gh workflow run ci.yml -R vibest-dev/vibest --ref main`.
+
 On a branch `chore/version-<version>` from `main`, run `pnpm bump <version>` from the repository root.
 
 - It runs bumpp in recursive mode: every workspace `package.json` that has a `version` field gets `<version>`
@@ -40,10 +43,42 @@ On a branch `chore/version-<version>` from `main`, run `pnpm bump <version>` fro
 - A newer version sorts after every release before it, so `vibest upgrade` does not offer a downgrade. Two builds of one
   version do not tell each other apart.
 - A stable release needs notes: `-f release_notes=<markdown>` or a CHANGELOG.md section `## <version>`. For
-  `/release patch`, add that section to `CHANGELOG.md` in the same commit. A beta's notes are optional.
+  `/release patch`, add that section to `CHANGELOG.md` in the same commit, as below. A beta's notes are optional.
 
-Commit `chore: version <version>`, push, and open the PR against `main`. Wait until it is merged; the version must be on
-`main` before the release starts.
+The notes (`<last>` is the last stable version):
+
+1. Give every pull request merged since `v<last>` one label:
+   - `internal`: the title starts with chore, ci, test, refactor, build or docs, or a user of the released program cannot
+     notice the change.
+   - `desktop`: it changes only `packages/desktop` and its docs. The desktop client is not released yet.
+   - `enhancement`: something new. `bug`: everything else.
+
+   The first command lists those without a label and the folders they changed, the second sets a label:
+
+   ```sh
+   gh pr list -R vibest-dev/vibest --state merged --base main -L 200 \
+     --search "merged:>$(gh release view v<last> -R vibest-dev/vibest --json createdAt --jq .createdAt) -label:internal -label:desktop -label:enhancement -label:bug" \
+     --json number,title,files --jq '.[] | "#\(.number) \(.title): \([.files[].path | split("/")[:2] | join("/")] | unique | join(" "))"'
+   gh pr edit <number> -R vibest-dev/vibest --add-label <label>
+   ```
+
+   The list is made of the titles: change one that does not read like a line for a user with
+   `gh pr edit <number> -R vibest-dev/vibest --title '<title>'`.
+
+2. Get the list. `<commit>` is the head of `main`; GitHub reads
+   [`.github/release.yml`](../../../.github/release.yml) from it. The call writes nothing on GitHub. The second line cuts each
+   entry down to its title and number:
+
+   ```sh
+   gh api -X POST repos/vibest-dev/vibest/releases/generate-notes -f tag_name=v<version> -f target_commitish=<commit> -f previous_tag_name=v<last> --jq .body |
+     perl -ne 's/ by @\S+ in \S+\/(\d+)$/ (#$1)/; s/ \(I-[^)]*\)//; s/^\* (?:[a-z]+(?:\([^)]*\))?!?: )?(.)/- \u$1/; s/^### (.*)/\n**$1**\n/; s/^\*\*Full Changelog\*\*/Full diff/; print unless /^(## |<!--)/'
+   ```
+
+3. Write the section `## <version>` in `CHANGELOG.md`, in the form of 0.0.8: `### Highlights` with at most five points written by
+   hand, `### Breaking changes` when there are any, `### Changelog` with the list.
+
+Commit `chore: version <version>`, push, and open the PR against `main`. The owner reads the highlights before it is merged.
+Wait until it is merged; the version must be on `main` before the release starts.
 
 ## 3. Start the Release workflow
 

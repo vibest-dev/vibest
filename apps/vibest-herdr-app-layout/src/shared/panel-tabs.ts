@@ -1,3 +1,4 @@
+import { githubPull } from "@vibest/state/github-pull"
 import type { PanelFile } from "@vibest/state/panel-file"
 import {
   closeItem,
@@ -72,6 +73,28 @@ const showItem = (item: PanelItem, keep = false): void => {
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
 export const showPanelFile = (file: PanelFile, keep = false): void => showItem(file, keep)
+
+export const showPanelIssue = (issueId: string): void => {
+  setShared(SIGNAL.panelIssue, issueId)
+  showPanelTab("issues")
+}
+
+export const takePanelIssue = (): string | null => {
+  const issueId = shared(SIGNAL.panelIssue)
+
+  if (!issueId) return null
+
+  setShared(SIGNAL.panelIssue, null)
+
+  return String(issueId)
+}
+
+export const showPanelPull = (url: string, on: PanelFile["on"]): void => {
+  const ref = githubPull(url)
+
+  if (ref) showPanelFile({ path: url, on, pull: { number: Number(ref.number), state: "open" } })
+}
+
 export const closePanelItem = (item: PanelItem): void => updatePanel(closeItem(readPanel(), item))
 export const closeOtherPanelItems = (item: PanelItem): void => updatePanel(keepOnly(readPanel(), item))
 

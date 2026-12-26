@@ -22,6 +22,7 @@ export interface PanelState {
   readonly issuesView: IssuesView
   readonly flipped: readonly string[]
   readonly filesTreeOpen: boolean
+  readonly changesListHidden?: boolean
   readonly mdSource: boolean
 }
 
