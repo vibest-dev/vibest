@@ -65,7 +65,7 @@ class Feed<T> {
 
 class ProjectPulls {
   readonly list = new Feed<PullList>()
-  readonly expanded = new Set<PullState>()
+  readonly expanded = new Set<PullState>(["open"])
   readonly states = new Set<string>()
   readonly blockers = new Set<string>()
   readonly agents = new Set<string>()
