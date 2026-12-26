@@ -695,9 +695,12 @@ const questions: Check = {
 
         await o.send(id, "oc-child")
         await asked.shown(consent)
-        const [request] = await asked.open()
-        const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
-        expect(strict && request?.subagent === "general", `the consent asked by a subagent: ${JSON.stringify(request)}`)
+        const [form] = await asked.open()
+        const strict = form?.fields[0]?.type === "string" && form.fields[0].custom !== true
+        expect(
+          strict && form?.metadata.subagent === "general",
+          `the consent asked by a subagent: ${JSON.stringify(form)}`,
+        )
         await asked.answer(["Disable web search"])
         await until(
           "the parent hears of its subagent",

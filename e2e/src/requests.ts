@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import type { Request } from "@vibest/schema/request"
+import type { Form } from "@vibest/schema/form"
 
 import { expect, until, type World } from "./world.ts"
 
@@ -14,8 +14,8 @@ export const askedOf = (
 
   const open = async () =>
     (
-      await w.json<{ data: ReadonlyArray<Request.Info> }>(
-        ["api", "experimental.session.requestList", "--session-id", sessionId],
+      await w.json<{ data: ReadonlyArray<Form.Info> }>(
+        ["api", "experimental.session.form.list", "--session-id", sessionId],
         at,
       )
     ).data
@@ -26,9 +26,6 @@ export const askedOf = (
 
   const note = async (step: string) => void seen.push({ step, needs: await needs(), screen: await screen() })
 
-  const questionsOf = (request: Request.Info | undefined) =>
-    request?.asked.type === "question" ? request.asked.questions : []
-
   return {
     needs,
     note,
@@ -36,7 +33,7 @@ export const askedOf = (
     shown: async (question: string) => {
       await until(
         `"${question}" listed`,
-        async () => questionsOf((await open()).at(0)).some((each) => each.question === question),
+        async () => JSON.stringify((await open()).at(0) ?? "").includes(question),
         60_000,
       )
       await until(`"${question}" on screen`, async () => (await screen()).includes(question), 20_000)
@@ -44,16 +41,21 @@ export const askedOf = (
       expect((await needs()) === "answer", `the session does not need an answer: ${await needs()}`)
     },
     answer: async (...choices: ReadonlyArray<ReadonlyArray<string>>) => {
-      const [request] = await open()
-      const reply = ["api", "experimental.session.requestReply", "--session-id", sessionId]
-      const data = JSON.stringify({ type: "choices", choices })
-      await w.ok([...reply, "--request-id", request!.requestId, "--data", data], at)
+      const [form] = await open()
+      const reply = ["api", "experimental.session.form.reply", "--session-id", sessionId]
+
+      const answer = Object.fromEntries(
+        form!.fields.map(({ key, type }, i) => [key, type === "multiselect" ? choices[i]! : choices[i]![0]!]),
+      )
+
+      const data = JSON.stringify({ answer })
+      await w.ok([...reply, "--form-id", form!.id, "--data", data], at)
       await note(`answered through the api: ${data}`)
     },
     none: async (question: string) => {
-      await until("no request left", async () => (await open()).length === 0, 30_000)
+      await until("no form left", async () => (await open()).length === 0, 30_000)
       await until(`"${question}" no longer asked`, async () => (await needs()) !== "answer", 30_000)
-      await note("no request left")
+      await note("no form left")
     },
     write: (evidence: string, id: string) =>
       w.writeEvidence(path.join(evidence, `${id}-questions.json`), JSON.stringify(seen, null, 2)),

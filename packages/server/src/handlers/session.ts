@@ -96,7 +96,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 ),
           )
 
-    const checkFiles = (method: "session.launch" | "session.send", files: SendInput["files"]) =>
+    const checkFiles = (
+      method: "session.launch" | "session.send" | "experimental.session.command",
+      files: SendInput["files"],
+    ) =>
       Effect.gen(function* () {
         if (files === undefined) return
         yield* userOnly(method, PERSONS_FILES)
@@ -124,6 +127,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const chat = yield* SessionChat.Service
 
     const { find: personSession } = yield* PersonSession.Service
+
+    const unsteerable = Effect.fnUntraced(function* (id: SessionId) {
+      const session = yield* sessionStore.getSession(id)
+
+      return session === undefined || pulls(harnesses.find(harnessIdOf(session)))
+        ? undefined
+        : yield* sessionStore.openExecution(id)
+    })
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -486,11 +497,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           p.delivery === "steer"
             ? Effect.gen(function* () {
                 const target = yield* sessionStore.resolveSession(id).pipe(Effect.option)
-                const session = Option.isSome(target) ? yield* sessionStore.getSession(target.value) : undefined
-                const running = session === undefined ? undefined : yield* sessionStore.openExecution(session.id)
+                const running = Option.isSome(target) ? yield* unsteerable(target.value) : undefined
 
-                if (session === undefined || running === undefined || pulls(harnesses.find(harnessIdOf(session))))
-                  return yield* deliver(id, "steer")
+                if (running === undefined) return yield* deliver(id, "steer")
                 const steered = yield* managed("session.interrupt", id)
                 const queued = yield* deliver(steered, "steer")
 
@@ -598,8 +607,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.map((data) => pageReply({ data })),
         ),
       )
-      .handle("experimental.session.inbox.update", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.inbox.update", id, PERSONS_MESSAGES).pipe(Effect.andThen(notBuilt)),
+      .handle("experimental.session.inbox.update", ({ params: { sessionId: id, inboxId }, payload: { delivery } }) =>
+        Effect.gen(function* () {
+          const resolved = yield* personSession("experimental.session.inbox.update", id, PERSONS_MESSAGES)
+          yield* sends.update(resolved, inboxId, delivery)
+          const running = delivery === "steer" ? yield* unsteerable(resolved) : undefined
+
+          if (running !== undefined)
+            yield* sessions.interrupt(resolved, running, yield* actor).pipe(Effect.ignore({ log: true }))
+        }),
       )
       .handle("experimental.session.inbox.cancel", ({ params: { sessionId: id, inboxId } }) =>
         personSession("experimental.session.inbox.cancel", id, PERSONS_MESSAGES).pipe(
@@ -634,11 +650,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((resolved) => requests.cancel(resolved, formId, message)),
         ),
       )
-      .handle("experimental.session.switchModel", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.switchModel", id, PERSONS_CHAT).pipe(Effect.andThen(notBuilt)),
+      .handle("experimental.session.switchModel", ({ params: { sessionId: id }, payload }) =>
+        personSession("experimental.session.switchModel", id, PERSONS_CHAT).pipe(
+          Effect.flatMap((resolved) => chat.switchModel(resolved, payload)),
+        ),
       )
-      .handle("experimental.session.command", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.command", id, PERSONS_CHAT).pipe(Effect.andThen(notBuilt)),
+      .handle("experimental.session.command", ({ params: { sessionId: id }, payload }) =>
+        Effect.gen(function* () {
+          const resolved = yield* personSession("experimental.session.command", id, PERSONS_CHAT)
+          yield* checkFiles("experimental.session.command", payload.files)
+          yield* sends.command(resolved, { ...payload, text: secrets.redact(payload.text) })
+        }),
       )
       .handle("experimental.session.contextUsage", ({ params: { sessionId: id } }) =>
         personSession("experimental.session.contextUsage", id, PERSONS_CHAT).pipe(

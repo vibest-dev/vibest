@@ -1,13 +1,12 @@
 import { Schema } from "effect"
 
-import { Chat } from "./chat.ts"
 import { Environment, EnvironmentNote } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
 import { ProjectId, RequestId } from "./id.ts"
 import { Routing } from "./plugin.ts"
 import { Id, Ref, Selector } from "./session-id.ts"
-import { ContextUsage, InUse } from "./session-model.ts"
+import { ContextUsage, InUse, Switch } from "./session-model.ts"
 import { Terminal } from "./terminal.ts"
 import { Text } from "./text.ts"
 
@@ -252,6 +251,9 @@ export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
+  command: Schema.optionalKey(Schema.Struct({ name: Schema.String, text: Schema.String })).annotateKey({
+    description: "The message is this command of the harness: run it in place of a prompt",
+  }),
 })
 
 export type Taken = typeof Taken.Type
@@ -261,9 +263,7 @@ export const Accepted = Schema.Struct({ executionId: Schema.Number })
 export const InboxSignal = Schema.Union([
   Schema.Struct({
     type: Schema.tag("wake"),
-    controls: Schema.optionalKey(Schema.Array(Chat.Order)).annotate({
-      description: "What the person changed in the chat, to do before the next take",
-    }),
+    switchModel: Schema.optionalKey(Switch).annotateKey({ description: "To do before the next take" }),
   }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
@@ -283,7 +283,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
-  controls: Schema.optionalKey(Schema.Array(Chat.Order)),
+  switchModel: Schema.optionalKey(Switch),
 })
 
 export type HarnessId = string

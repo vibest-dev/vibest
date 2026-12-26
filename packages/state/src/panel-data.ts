@@ -11,10 +11,13 @@ import {
   type VibestIssueStatus,
 } from "./project-focus.ts"
 import type { AgentRow, ProjectGroup, ProjectMember } from "./project-groups.ts"
+import { agentInbox } from "./project-status.ts"
 import {
   type HarnessList,
   type IssueUpdate,
   loginCommand,
+  sessionKey,
+  starterOf,
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
@@ -72,6 +75,64 @@ export const steadyAgents = (rows: readonly AgentRow[], issues: readonly VibestI
     ({ session: { session: a } }, { session: { session: b } }) =>
       b.createdAt - a.createdAt || a.sessionId.localeCompare(b.sessionId),
   )
+}
+
+export interface PanelAgent extends AgentCard {
+  readonly depth: number
+  readonly under: number
+  readonly waiting: number
+  readonly folded: boolean
+  readonly pinned: boolean
+}
+
+export const agentRows = (
+  top: VibestSession | null,
+  cards: readonly AgentCard[],
+  pinned: ReadonlySet<string>,
+  folded: ReadonlySet<string>,
+): PanelAgent[] => {
+  if (!top) return []
+
+  const children = new Map<string, AgentCard[]>()
+
+  for (const card of cards) {
+    const starter = starterOf(card.session)
+
+    if (!starter) continue
+    const above = sessionKey(starter)
+    const siblings = children.get(above)
+
+    if (siblings) siblings.push(card)
+    else children.set(above, [card])
+  }
+
+  const waits = (row: PanelAgent) => agentInbox(row.session) === "needs-you"
+  const priority = (row: PanelAgent) => 2 * Number(waits(row) || row.waiting > 0) + Number(row.pinned)
+
+  const level = (parent: string, depth: number): PanelAgent[] => {
+    const branches = (children.get(parent) ?? []).map((card) => {
+      const key = sessionKey(card.session.session)
+      const below = level(key, depth + 1)
+      const direct = below.filter((row) => row.depth === depth + 1)
+
+      const row: PanelAgent = {
+        ...card,
+        depth,
+        under: direct.reduce((n, child) => n + 1 + child.under, 0),
+        waiting: direct.reduce((n, child) => n + Number(waits(child)) + child.waiting, 0),
+        pinned: card.session.address !== null && pinned.has(card.session.address),
+        folded: direct.length > 0 && folded.has(key),
+      }
+
+      return { row, below }
+    })
+
+    return branches
+      .sort((a, b) => priority(b.row) - priority(a.row))
+      .flatMap(({ row, below }) => (row.folded ? [row] : [row, ...below]))
+  }
+
+  return level(sessionKey(top.session), 0)
 }
 
 export const artifactFile = (

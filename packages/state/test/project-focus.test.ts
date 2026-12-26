@@ -78,6 +78,12 @@ it("counts terminal questions and unseen failures once, leaving out failed helpe
   ])
 })
 
+it("does not count a failed helper as a root when its archived starter disappears from the tree", () => {
+  const helper = makeSession({ parentSessionId: "archived", parent: null, status: "error" })
+
+  expect(waitingAgents({ ...emptyState(""), sessions: [helper] }, [])).toEqual([])
+})
+
 describe("focusOf", () => {
   it("agrees with the project status the sidebar row shows", () => {
     const root = (status: VibestSession["status"]) =>
@@ -128,7 +134,12 @@ describe("focusOf", () => {
 
 describe("a failed agent in the Overview", () => {
   it("stopped with an error, and why, until it was seen, also with an open attention item", () => {
-    const execution = { executionId: 1, outcome: "failed", summary: "usage limit reached", endedAt: 1 } as const
+    const execution = {
+      executionId: 1,
+      outcome: "failed",
+      summary: "\nusage limit reached\nTry again later",
+      endedAt: 1,
+    } as const
 
     const lines = (needs: "answer" | "look" | null) =>
       focusOf(
@@ -137,7 +148,7 @@ describe("a failed agent in the Overview", () => {
         [],
       ).needsYou.map((item) => [item.title, item.detail])
 
-    expect(lines("look")).toEqual([["Coordinator stopped with an error", "usage limit reached"]])
+    expect(lines("look")).toEqual([["Coordinator stopped with an error", "usage limit reached…"]])
     expect(lines("answer")).toEqual(lines("look"))
     expect(lines(null)).toEqual([])
   })

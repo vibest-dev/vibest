@@ -1,7 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import type { Request } from "@vibest/schema/request"
+import type { Permission } from "@vibest/schema/permission"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, type Schema } from "effect"
@@ -516,8 +516,8 @@ const checks: ReadonlyArray<Check> = [
 
         const open = async () =>
           (
-            await w.json<{ data: ReadonlyArray<Request.Info> }>(
-              ["api", "experimental.session.requestList", "--session-id", claude],
+            await w.json<{ data: ReadonlyArray<Permission.Info> }>(
+              ["api", "experimental.session.permission.list", "--session-id", claude],
               { env },
             )
           ).data
@@ -527,11 +527,7 @@ const checks: ReadonlyArray<Check> = [
         const asks = async (name: string) => {
           const made = path.join(w.root, name)
           await model.next({ tool: "Bash", input: { command: `touch ${made}`, description: name } })
-          await until(
-            `${name} listed`,
-            async () => (await open()).some(({ asked }) => asked.type === "permission" && asked.detail.includes(made)),
-            60_000,
-          )
+          await until(`${name} listed`, async () => (await open()).some(({ detail }) => detail.includes(made)), 60_000)
           await until(`${name} asked in the terminal`, questionShown, 30_000)
 
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
@@ -542,13 +538,13 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(
           [
             "api",
-            "experimental.session.requestReply",
+            "experimental.session.permission.reply",
             "--session-id",
             claude,
             "--request-id",
-            request!.requestId,
+            request!.id,
             "--data",
-            JSON.stringify({ type: "option", optionId: "allow" }),
+            JSON.stringify({ decision: "once" }),
           ],
           { env },
         )
@@ -593,9 +589,9 @@ const checks: ReadonlyArray<Check> = [
             await live.only("(),LIVE-ANSWER")
             await live.only("")
             await live.grew("()", "(),LIVE", "(),LIVE-AN", "(),LIVE-ANSWER", "")
-            const read = ["api", "experimental.session.transcript", "--session-id", claude]
-            const page = await w.json<typeof Transcript.Page.Encoded>(read, { env })
-            const parts = page.messages.flatMap((message) => message.parts)
+            const read = ["api", "experimental.session.message.list", "--session-id", claude]
+            const page = await w.json<typeof Transcript.MessagePage.Encoded>(read, { env })
+            const parts = page.data.flatMap((message) => message.parts)
             expect(
               parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
               `the transcript has the answer; Claude wrote to ${await fs.readdir(path.join(folder, "projects"))}`,

@@ -87,8 +87,16 @@ export const markSeen = async ({ sessionId, environmentId }: SessionRef): Promis
   await call("session.markSeen", { params: { sessionId }, environmentId })
 }
 
-export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) =>
-  (await call("experimental.session.requestList", { params: { sessionId }, environmentId }))?.data ?? []
+export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) => {
+  const session = { params: { sessionId }, environmentId }
+
+  const [permissions, forms] = await Promise.all([
+    call("experimental.session.permission.list", session),
+    call("experimental.session.form.list", session),
+  ])
+
+  return [...(permissions?.data ?? []), ...(forms?.data ?? [])]
+}
 
 export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
   await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
