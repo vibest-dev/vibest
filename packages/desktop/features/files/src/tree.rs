@@ -404,6 +404,11 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             Some(folder) => draggable(drawn, folder.root().file(row.id)),
             None => drawn,
         };
+        // The keyboard stays on the tree: the row it is on has the ring, not the tree.
+        let drawn = match row.cursor {
+            true => drawn.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, mark_p.ring),
+            false => drawn,
+        };
         match row.expanded {
             Some(_) => drawn,
             None => {
