@@ -1,0 +1,25 @@
+packages/util/src/layer-node.ts
+  s_4e5a1fd5782d95::t_5892bc6da13c06 388
+  s_4e5a1fd5782d95::t_7a3568b37a77ec 362-364,366-368,370-380,382-383,385-386,389,391,393-394,396-397,399-400,402-408,410,412-426
+  s_4e5a1fd5782d95::t_17610275b48a58 427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9c1be0c8231da636fea6c241bb8d337c1879c053",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5892bc6da13c06": 1,
+    "t_7a3568b37a77ec": 1
+  }
+}
