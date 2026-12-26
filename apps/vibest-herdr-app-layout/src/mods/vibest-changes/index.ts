@@ -1,7 +1,7 @@
 import {
-  type DiffRow,
+  type Diff,
+  diffOf,
   diffRows,
-  displayColumns,
   type FileGroup,
   fileGroups,
   type GroupKind,
@@ -18,12 +18,11 @@ import {
 } from "@vibest/state/changes"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
-import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
 
 import { git, READ, readChanged } from "../../shared/git-read.ts"
-import { panelShows } from "../../shared/panel-tabs.ts"
+import { panelShows, readPanel, updatePanel } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
@@ -61,20 +60,17 @@ export default class Changes extends View {
   groups: FileGroup[] = []
   open: Selection | null = null
   base: string | null = null
-  rows: DiffRow[] = []
-  longest = 0
-  gutterChars = 4
+  diff: Diff = diffOf([])
+  folded = new Set<GroupKind>()
   loading = false
   error: string | null = null
   at = 0
   touched = false
   watched: Watched | null = null
-  diffX: ScrollHandle
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
     this.feed = new SharedVibestState()
-    this.diffX = ScrollHandle.new()
 
     if (checking()) return
 
@@ -262,12 +258,7 @@ export default class Changes extends View {
   }
 
   setLines(lines: readonly string[]): void {
-    this.rows = diffRows(lines)
-    this.longest = Math.max(0, ...this.rows.map((row) => displayColumns(row.text)))
-    this.gutterChars = Math.max(
-      3,
-      String(Math.max(0, ...this.rows.map((row) => Math.max(row.before ?? 0, row.after ?? 0)))).length,
-    )
+    this.diff = diffOf(diffRows(lines))
   }
 
   loadOwners(place: Place): void {
@@ -336,10 +327,9 @@ export default class Changes extends View {
       groups: this.groups,
       noBase: this.shown !== null && this.base === null,
       open: this.open,
-      rows: this.rows,
-      longest: this.longest,
-      gutterChars: this.gutterChars,
-      diffX: this.diffX,
+      diff: this.diff,
+      folded: this.folded,
+      listShown: readPanel().changesListHidden !== true,
       loading: this.loading,
       error: this.error,
       pickerOpen: this.pickerOpen,
@@ -349,6 +339,14 @@ export default class Changes extends View {
       },
       pickBranch: (key, cx) => this.pickBranch(key, cx),
       pickFile: (open, cx) => this.pickFile(open, cx),
+      toggleGroup: (kind, cx) => {
+        if (!this.folded.delete(kind)) this.folded.add(kind)
+        cx.notify()
+      },
+      showList: (listShown, cx) => {
+        updatePanel({ changesListHidden: !listShown })
+        cx.notify()
+      },
       refresh: (cx) => {
         this.refresh()
         cx.notify()

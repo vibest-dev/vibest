@@ -18,6 +18,11 @@ export interface DiffRow {
   readonly text: string
 }
 
+export interface Diff {
+  readonly rows: readonly DiffRow[]
+  readonly digits: number
+}
+
 export const branchOptions = (
   worktrees: readonly Worktree[],
   owners: readonly OwnerSession[],
@@ -147,12 +152,6 @@ export const keptSelection = (groups: readonly FileGroup[], previous: Selection 
 
 export const countLines = (text: string): number => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0)
 
-const WIDE =
-  /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u{1100}-\u{115f}\u{2e80}-\u{a4cf}\u{ac00}-\u{d7a3}\u{fe10}-\u{fe19}\u{fe30}-\u{fe6f}\u{ff01}-\u{ff60}\u{ffe0}-\u{ffe6}]/gu
-
-export const displayColumns = (text: string): number =>
-  text.length + (text.match(WIDE) ?? []).filter((glyph) => glyph.length === 1).length
-
 const untab = (text: string): string =>
   text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd(s.length - 1 - ((s.length - 1) % 4) + 4))
 
@@ -181,6 +180,14 @@ export const diffRows = (lines: readonly string[]): DiffRow[] => {
     return { kind: "", text: line }
   })
 }
+
+const LEAST_DIGITS = 3
+
+export const diffOf = (rows: readonly DiffRow[]): Diff => ({
+  rows,
+  digits: String(rows.reduce((most, row) => Math.max(most, row.before ?? 0, row.after ?? 0), 10 ** (LEAST_DIGITS - 1)))
+    .length,
+})
 
 const MAX_LINES = 1500
 const MAX_LINE = 4000

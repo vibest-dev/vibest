@@ -18,6 +18,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
 
+**Changes** has the files beside the diff: drag the edge to make their list wider, or hide it with the button in the
+header. A click on a group's heading folds it. Long lines wrap.
+
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
