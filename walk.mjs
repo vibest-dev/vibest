@@ -361,6 +361,30 @@ console.log("\n===== a gentle scroll of the tabs, the open one at the end of the
   await sleep(1000)
 }
 
+console.log("\n===== a picture of 1 MB that the agent looked at itself, with each program")
+for (const [harness, sessionId] of Object.entries(by)) {
+  const pane = await openTab(sessionId)
+  await tap("chat-field-" + pane)
+  await type("Look at the plants")
+  await enter()
+  await until(hasWords(/I looked at the plants/), 60, "the end of the look")
+  await sleep(1500)
+  const line = nodes().filter((n) => n.key && /[0-9]s? · 1 step|^1 step/.test(n.name ?? "")).at(-1)
+  if (line) await tap(line.key); else console.log("  NO LINE OF THE STEPS", words(nodes()).filter((w) => /step/.test(w)).slice(-5))
+  await sleep(800)
+  const step = nodes().filter((n) => n.key && /plants\.png/.test(n.name ?? "")).at(-1)
+  if (step) await tap(step.key); else console.log("  NO STEP", words(nodes()).filter((w) => /plants/.test(w)).slice(-5))
+  await sleep(3000)
+  await pic(harness + "-look-step")
+  const picture = nodes().filter((n) => /^chat-picture-/.test(n.key ?? "")).at(-1)
+  console.log("  " + harness + ": " + (picture ? [picture.role, picture.name].join(" | ") : "NO PICTURE"))
+  if (!picture) continue
+  await tap(picture.key)
+  await sleep(1500)
+  await pic(harness + "-look-picture")
+  await input({ type: "key", name: "Escape" })
+}
+
 console.log("\n===== a conversation longer than a page, with each program")
 execFileSync("bash", ["trial/long.sh"], { stdio: "ignore", env: { ...process.env, CI: "" } })
 for (const [harness, sessionId] of Object.entries(by)) {
