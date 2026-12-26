@@ -1,0 +1,308 @@
+//! The page of one issue in a tab of its own: its whole title, and all agents, files, pull requests and links that its card
+//! only counts, each to be opened from here.
+
+use rune::{Cx, El, Tx, col, icon, row, spacer, text};
+use rune_kit::{Kit, KitCx as _};
+use vibest_api::types::IssueInfo;
+use vibest_client::live::now;
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::App;
+use vibest_state::focus::issue_label;
+use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
+use vibest_state::library::full_date;
+use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::parts::{chevron, file_badge, icon_button, pane_text, pill, status_pill, status_word, themed};
+use vibest_ui::style::{
+    AGE_WIDTH, BODY, CARD_INSET_X, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM,
+    PART_GAP, RADIUS, ROW_HEIGHT, TAB_HEIGHT, TEXT_WIDTH, TITLE,
+};
+use vibest_ui::theme::Palette;
+use vibest_ui::{apps, icons};
+
+use crate::agents::{AGENT_TILE, can_open};
+use crate::issue_card::{changed, open_link, pull_mark, title_field};
+use crate::issues::{ISSUES, issue, opens_statuses, start_agent, start_rename};
+use crate::{PANEL_INSET, scrolls};
+
+pub fn view(app: &App, cx: &mut Cx<App>, issue_id: &str) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let (store, issues) = (&app[&STORE], &app[&ISSUES]);
+    let Some(issue) = issue(store, issue_id) else {
+        let problem = store.project().and_then(|data| data.problem.as_deref());
+        return pane_text(problem.unwrap_or("Loading issue…"), &p);
+    };
+    let edited = issues.rename.as_ref();
+    let title = match edited.filter(|edited| edited.on_page && edited.issue_id == issue_id) {
+        Some(edited) => title_field(edited, &k),
+        None => text(issue.title.as_str())
+            .font(TITLE)
+            .color(p.foreground)
+            .wrap_anywhere()
+            .w_full(),
+    };
+    let made = full_date(millis(&issue.created_at) as i64);
+    let when = format!("Changed {} · Made on {made}", changed(issue));
+    let head = col()
+        .w_full()
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .child(title)
+        .child(text(when).font(META).color(p.dim));
+    let parts = issue_parts(issue, &issues.links(store));
+    let mut agents: Vec<El> = parts.agents.iter().map(|s| agent(store, s, &k, &p)).collect();
+    if !parts.ended.is_empty() {
+        let is_open = issues.ended.contains(issue_id);
+        agents.push(ended_fold(issue_id, parts.ended.len(), is_open, &p));
+        if is_open {
+            agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
+        }
+    }
+    let files = parts.files.iter().map(|each| file(each, &p)).collect();
+    let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
+    let links = parts.links.iter().map(|each| link(each, &p)).collect();
+    let sections = [
+        section("Agents", None, agents, &p),
+        section("File", Some("Files"), files, &p),
+        section("Pull request", Some("Pull requests"), pulls, &p),
+        section("Link", Some("Links"), links, &p),
+    ];
+    let sections: Vec<El> = sections.into_iter().flatten().collect();
+    let empty = sections.is_empty().then(|| {
+        let words = text("No agent, file or pull request yet.").font(BODY).color(p.muted);
+        row().px(CONTROL_INSET_X).child(words)
+    });
+    let body = col()
+        .w_full()
+        .max_w(TEXT_WIDTH)
+        .gap(PART_GAP)
+        .pt(INLINE_GAP_TIGHT)
+        .pb(PART_GAP)
+        .child(head)
+        .children(sections)
+        .children(empty);
+    let name = format!("I-{} {}", issue.number, issue.title.as_str());
+    let body = scrolls(
+        app,
+        &format!("issue-page-{issue_id}"),
+        col().label(name).child(body),
+        &k,
+    );
+    col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .px(PANEL_INSET)
+        .pb(PANEL_INSET)
+        .child(header(app, issue, &k, &p))
+        .child(body)
+}
+
+fn header(app: &App, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
+    let issue_id = issue.issue_id.as_str();
+    let back = icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
+        .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
+        .build(k)
+        .key("issue-back");
+    let status = status_pill(issue.status, p)
+        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.muted))
+        .key("issue-page-status")
+        .label(format!("Change status: {}", issue_label(issue.status)))
+        .help("Change status")
+        .focusable(true);
+    let started = issue.clone();
+    let start = pill("Start an agent", false)
+        .on_press(move |app: &mut App| start_agent(app, &started))
+        .build(k)
+        .key("issue-page-start");
+    let renamed = issue_id.to_string();
+    let rename = icon_button(&icons::SQUARE_PEN, "Rename", false)
+        .on_press(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, true, tx))
+        .build(k)
+        .key("issue-page-rename");
+    row()
+        .w_full()
+        .h(TAB_HEIGHT + EDGE)
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(back)
+        .child(opens_statuses(&app[&ISSUES], issue_id, true, status, k))
+        .child(text(format!("I-{}", issue.number)).font(BODY).color(p.muted))
+        .child(spacer())
+        .child(start)
+        .child(rename)
+}
+
+/// None without rows. The heading counts them where there can be more than one.
+fn section(one: &str, more: Option<&str>, rows: Vec<El>, p: &Palette) -> Option<El> {
+    if rows.is_empty() {
+        return None;
+    }
+    let count = rows.len();
+    let name = more.filter(|_| count > 1).unwrap_or(one);
+    let count = more.filter(|_| count > 1).map(|_| count.to_string());
+    let heading = row()
+        .h(ROW_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .child(text(name).font(META_MEDIUM).color(p.muted))
+        .children(count.map(|count| text(count).font(META).color(p.dim)));
+    Some(col().w_full().child(heading).children(rows))
+}
+
+/// A line of a section: a sign, the words with something under them, and what stands at its end.
+fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Color, p: &Palette) -> El {
+    let below = below.map(|below| text(below).font(META).color(p.dim).wrap_anywhere().w_full());
+    row()
+        .key(name)
+        .label(words)
+        .w_full()
+        .px(CONTROL_INSET_X)
+        .py(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
+        .items_start()
+        .radius(RADIUS)
+        .child(row().h(BODY.line_height).center_y().child(sign))
+        .child(
+            col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .child(text(words).font(BODY).color(tone).wrap_anywhere().w_full())
+                .children(below),
+        )
+}
+
+/// The status and the age at the end of an agent's line.
+fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
+    let age = at.map(|at| {
+        let age = text(relative_time(Some(at), now())).font(META).color(p.dim);
+        row().min_w(AGE_WIDTH).justify_end().child(age)
+    });
+    row()
+        .h(BODY.line_height)
+        .center_y()
+        .gap(INLINE_GAP_TIGHT)
+        .children(word)
+        .children(age)
+}
+
+fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
+    let word = status_word(shown_status(s), p);
+    let word = word.unwrap_or_else(|| text("Idle").font(META).color(p.dim));
+    let sign = apps::tile(apps::row_of(&s.session.harness), AGENT_TILE, None, k);
+    let title = s.session.title.as_str();
+    let line = line(
+        format!("page-agent-{}", s.key()),
+        sign,
+        title,
+        failure(s),
+        p.foreground,
+        p,
+    )
+    .child(state(Some(word), Some(s.active_at() as i64), p));
+    match can_open(store, s) {
+        true => opens(line, s.environment_id(), s.id(), p),
+        false => line,
+    }
+}
+
+fn opens(line: El, environment_id: &str, session_id: &str, p: &Palette) -> El {
+    let (environment_id, session_id) = (environment_id.to_string(), session_id.to_string());
+    line.hover_fill(p.hover)
+        .focusable(true)
+        .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &session_id))
+}
+
+fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
+    let toggled = issue_id.to_string();
+    row()
+        .key("issue-ended")
+        .w_full()
+        .h(TAB_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP)
+        .center_y()
+        .radius(RADIUS)
+        .hover_fill(p.hover)
+        .expanded(is_open)
+        .focusable(true)
+        .child(chevron(is_open, p))
+        .child(text(format!("{count} ended")).font(BODY).color(p.muted))
+        .on_press(move |app: &mut App| {
+            let ended = &mut app[&ISSUES].ended;
+            if !ended.remove(&toggled) {
+                ended.insert(toggled.clone());
+            }
+        })
+}
+
+fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
+    let title = if agent.title.is_empty() { "Session" } else { agent.title };
+    let sign = apps::tile(apps::row_of(agent.harness), AGENT_TILE, None, k);
+    let word = agent.word().map(|word| text(word).font(META).color(p.dim));
+    let line = line(
+        format!("page-agent-{}", agent.session_id),
+        sign,
+        title,
+        None,
+        p.muted,
+        p,
+    )
+    .child(state(word, agent.active_at, p));
+    match agent.is_listed {
+        true => opens(line, agent.environment_id, agent.session_id, p),
+        false if agent.is_archived => line.help("This session is archived."),
+        false => line,
+    }
+}
+
+fn file(file: &IssueFile, p: &Palette) -> El {
+    let (path, below) = (file.path.to_string(), format!("artifacts/{}", file.path));
+    let name = format!("page-file-{path}");
+    line(
+        name,
+        file_badge(file.path, true, p),
+        file.title,
+        Some(&below),
+        p.foreground,
+        p,
+    )
+    .hover_fill(p.hover)
+    .focusable(true)
+    .on_press(move |app: &mut App| app[&STORE].open_artifact(&path))
+}
+
+fn pull(pull: &IssuePull, p: &Palette) -> El {
+    let title = pull.known.map_or("Pull request", |known| &known.title);
+    let words = format!("{title} #{}", pull.number);
+    let state = pull.state().map(|state| {
+        let word = text(state.label()).font(META).color(themed(state.color(), p));
+        row().h(BODY.line_height).center_y().child(word)
+    });
+    let line = line(
+        format!("page-pull-{}", pull.url),
+        pull_mark(pull, p),
+        &words,
+        None,
+        p.foreground,
+        p,
+    );
+    leads(line.children(state), pull.url, p)
+}
+
+fn link(url: &str, p: &Palette) -> El {
+    let sign = icon(&icons::LINK, INLINE_ICON).color(p.muted);
+    let line = line(format!("page-link-{url}"), sign, url, None, p.foreground, p);
+    leads(line, url, p)
+}
+
+fn leads(line: El, url: &str, p: &Palette) -> El {
+    let url = url.to_string();
+    line.hover_fill(p.hover)
+        .focusable(true)
+        .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &url, tx))
+}

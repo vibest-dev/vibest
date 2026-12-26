@@ -68,9 +68,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"issue-iss_00000000000aFixtureFixture\")",
+    "any(.elements[]; .key == \"tab-file-:iss_00000000000aFixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"page-iss_00000000000aFixtureFixture\")",
     "any(.elements[]; .text == \"Cut the film\")",
-    "all(.elements[]; .key != \"question-name\")",
-    "any(.elements[]; .key == \"issues-search\")"
+    "all(.elements[]; .key != \"question-name\")"
   ]
 }

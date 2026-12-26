@@ -28,7 +28,7 @@ use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X,
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
-const AGENT_TILE: f32 = 20.0;
+pub(crate) const AGENT_TILE: f32 = 20.0;
 const TAG_ICON: f32 = 12.0;
 /// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
@@ -182,8 +182,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
     });
-    let is_there = s.address.is_some();
-    if s.is_live() && !is_there && !store.has_place(&pane_of(s)) {
+    if !can_open(store, s) {
         return card.label(s.session.title.as_str());
     }
     let session = s.clone();
@@ -192,15 +191,20 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
 }
 
+/// Whether a click has a conversation to show: one that is starting has no terminal yet.
+pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
+    !s.is_live() || s.address.is_some() || store.has_place(&pane_of(s))
+}
+
 fn attribute(words: &str, p: &Palette) -> El {
     text(words).font(META).color(p.dim).truncate()
 }
 
-/// An issue the agent works on; a click shows it in Issues.
+/// An issue the agent works on; a click opens its page.
 fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
-    let issue_id = issue.issue_id.to_string();
+    let shown = issue.clone();
     row()
-        .key(format!("agent-issue-{agent}-{issue_id}"))
+        .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .h(TAG_HEIGHT)
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
@@ -211,7 +215,7 @@ fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(text(format!("I-{}", issue.number)).font(META).color(p.muted))
         .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&issue_id))
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&shown))
 }
 
 /// Folds and unfolds the agents under one.

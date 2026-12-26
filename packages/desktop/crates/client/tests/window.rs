@@ -138,7 +138,7 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
 }
 
 #[tokio::test]
-async fn a_new_issue_has_its_title_and_leads_to_its_card() {
+async fn a_new_issue_has_its_title_and_opens_its_page() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("h/cards".into()));
@@ -148,15 +148,18 @@ async fn a_new_issue_has_its_title_and_leads_to_its_card() {
     })
     .await;
     let mut made = json!(store.project().unwrap().issues[0]);
+    let number = made["number"].as_u64();
     made["issueId"] = "iss_00000000000aFixtureFixture".into();
     vibestd.data().answers.insert("POST /api/issue".into(), made);
     store.create_issue("Cut the film".into());
     until(&woken, || {
         store.poll();
-        store.leads_to_issue().is_some()
+        store.panel().focused().active().file().is_some()
     })
     .await;
-    assert_eq!(store.leads_to_issue(), Some("iss_00000000000aFixtureFixture"));
+    let page = store.panel().focused().active().file().unwrap();
+    assert_eq!(page.path, "iss_00000000000aFixtureFixture");
+    assert_eq!(page.issue, number);
     let asked = vibestd.asked("POST /api/issue");
     assert_eq!(asked[0].body, Some(json!({ "title": "Cut the film" })));
 }

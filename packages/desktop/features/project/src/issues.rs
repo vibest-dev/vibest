@@ -1,37 +1,36 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/issues.rs at a93791f83; changed: Rune's elements,
-//! the cards in a file of their own, and what the links point at is read by crates/client.
-//!
-//! The panel's Issues: the project's issues by status, on a board or in a list, with a search that walks its matches.
+//! The panel's Issues: the project's issues by status, in a list where one column fits, and on a board of whole columns
+//! where there is room. A search walks its matches. The page of one issue is in a file of its own.
+
+use std::collections::HashSet;
 
 use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState, TextInput};
 use vibest_api::types::{IssueInfo, IssueStatus};
 use vibest_client::issue_links::Links;
+use vibest_client::pulls_page::PullsPage;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::focus::{ISSUE_ORDER, issue_label};
 use vibest_state::issue_search::IssueSearch;
-use vibest_state::issues::{IssueGroup, IssueResults, issue_results};
+use vibest_state::issues::{IssueGroup, IssueLinks, IssueResults, issue_results, whole_columns};
 use vibest_state::panel_data::NO_PROJECT;
-use vibest_state::panel_state::{IssuesView, PanelState};
+use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::PanelTab;
+use vibest_state::pulls::github_pull;
 use vibest_state::start::issue_task;
 use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, COLUMN_MAX, COLUMN_MIN, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, LINE_GAP, META, RADIUS, SEARCH_MAX, TAB_HEIGHT,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
-use crate::issue_card::card;
-use crate::{CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, SECTION_GAP, change_panel, scrolls};
+use crate::issue_card::Cards;
+use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, scrolls};
 
-const CARD_ROW_HEIGHT: f32 = 36.0;
-const COLUMN_WIDTH: f32 = 220.0;
-/// A column of the board; a folded one has the plain width.
-const BOARD_COLUMN: f32 = COLUMN_WIDTH + 48.0;
-const LIST_GAP: f32 = 2.0;
-const SEARCH_MAX: f32 = 320.0;
+/// From so many columns on the toolbar has room for those out of sight.
+const WIDE: usize = 4;
 const PAGE: &str = "issues";
 const SEARCH: &str = "issues-search";
 const FILTER: &str = "issues-filter";
@@ -43,10 +42,21 @@ pub(crate) const TITLE: &str = "issue-title";
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MenuOf {
     Filter,
-    /// The status of the issue with this id.
-    Status(String),
+    /// The status of the issue with this id, on its page or on its card.
+    Status {
+        issue_id: String,
+        on_page: bool,
+    },
     /// A right-click on the card of the issue with this id.
     Card(String, f32, f32),
+}
+
+/// A title that is being changed.
+pub(crate) struct Rename {
+    pub issue_id: String,
+    /// On the page of the issue, not on its card.
+    pub on_page: bool,
+    pub title: TextEdit,
 }
 
 #[derive(Default)]
@@ -54,9 +64,13 @@ pub(crate) struct Issues {
     search: TextEdit,
     /// What the search looks for, and which project the rest is of.
     pub looked: IssueSearch,
-    /// The issue whose title is being changed, and the title so far.
-    pub rename: Option<(String, TextEdit)>,
-    pub links: Links,
+    pub rename: Option<Rename>,
+    links: Links,
+    pulls: PullsPage,
+    /// Whether an issue on screen has a pull request, whose title and state GitHub knows.
+    asks_pulls: bool,
+    /// The issues whose page shows the agents that ended.
+    pub ended: HashSet<String>,
     menu: MenuState,
     menu_of: Option<MenuOf>,
 }
@@ -75,14 +89,25 @@ impl Issues {
         self.menu_of = Some(of);
     }
 
-    fn results<'a>(&'a self, store: &'a Store) -> IssueResults<'a> {
+    pub fn links<'a>(&'a self, store: &'a Store) -> IssueLinks<'a> {
+        let pulls = self.pulls.list().and_then(|pulls| pulls.list.value.as_ref());
+        let pulls = pulls.map_or(&[][..], |list| &list.rows);
+        self.links.of(&store.snapshot().state.sessions, pulls)
+    }
+
+    fn results<'a>(&'a self, store: &'a Store, columns: usize) -> IssueResults<'a> {
         let issues = store.project().map_or(&[][..], |data| &data.issues);
-        let links = self.links.of(&store.snapshot().state.sessions);
-        issue_results(issues, &links, &self.looked.filter(store.panel()))
+        issue_results(issues, &self.links(store), &self.looked.filter(columns, store.panel()))
+    }
+
+    /// Reads of the pull requests only while one is on screen.
+    fn pulls_shown(&self) -> Option<&'static PanelItem> {
+        const LIST: &PanelItem = &PanelItem::Tab(PanelTab::Prs);
+        self.asks_pulls.then_some(LIST)
     }
 }
 
-fn issue<'a>(store: &'a Store, issue_id: &str) -> Option<&'a IssueInfo> {
+pub(crate) fn issue<'a>(store: &'a Store, issue_id: &str) -> Option<&'a IssueInfo> {
     let mut issues = store.project()?.issues.iter();
     issues.find(|issue| issue.issue_id.as_str() == issue_id)
 }
@@ -92,27 +117,41 @@ pub(crate) fn key(issue_id: &str) -> String {
     format!("issue-{issue_id}")
 }
 
-pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    let has_news = app[&ISSUES].links.has_news();
+/// How many whole columns a page this wide has room for.
+fn fitting(width: f32) -> usize {
+    whole_columns(width - 2.0 * PANEL_INSET, COLUMN_MIN, GAP)
+}
+
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    let mut has_news = app[&ISSUES].links.has_news();
     if has_news {
         app[&ISSUES].links.poll();
+    }
+    let shown = app[&ISSUES].pulls_shown();
+    if app[&ISSUES].pulls.has_news(&app[&STORE], shown) {
+        let mut pulls = std::mem::take(&mut app[&ISSUES].pulls);
+        pulls.poll(&app[&STORE], shown);
+        app[&ISSUES].pulls = pulls;
+        has_news = true;
     }
     let versions = |app: &App| (app.version(&STORE), app.version(&ISSUES));
     let mut is_other = false;
     if app[&FOLLOWED] != versions(app) {
-        is_other = follow(app, tx);
+        is_other = follow(app);
         app[&FOLLOWED] = versions(app);
     }
     has_news || is_other
 }
 
-/// Another project comes with its own search, something may have led to an issue, and what the issues on screen link to
-/// is read. Whether the page looks for something else now.
-fn follow(app: &mut App, tx: &mut Tx) -> bool {
+/// Another project comes with its own search, and what the issues on screen link to is read. Whether the page looks for
+/// something else now.
+fn follow(app: &mut App) -> bool {
     let store = &app[&STORE];
-    let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
-        if app[&ISSUES].looked.marked.is_some() {
-            app[&ISSUES].looked.marked = None;
+    let mut items = store.panel().layout.visible();
+    let is_shown = store.panel_visible() && items.any(|item| item.page() == PanelTab::Issues);
+    let Some(data) = store.project().filter(|_| is_shown) else {
+        if app[&ISSUES].asks_pulls {
+            app[&ISSUES].asks_pulls = false;
         }
         return false;
     };
@@ -125,26 +164,25 @@ fn follow(app: &mut App, tx: &mut Tx) -> bool {
         issues.search = TextEdit::new(issues.looked.query.as_str());
         issues.rename = None;
         issues.links = Links::default();
+        issues.pulls = PullsPage::default();
+        issues.ended.clear();
     }
-    let store = &app[&STORE];
-    let led = store.leads_to_issue().and_then(|issue_id| issue(store, issue_id));
-    let is_led = led.is_some();
-    if let Some(issue) = led.cloned() {
-        app[&STORE].issue_shown();
-        look(app, |looked, panel| looked.lead_to(&issue, panel));
-        app[&ISSUES].search = TextEdit::default();
-        reveal(app, tx);
+    let (store, issues) = (&app[&STORE], &app[&ISSUES]);
+    let items = store.panel().layout.visible().filter_map(PanelItem::file);
+    let pages = items.filter(|file| file.issue.is_some());
+    let mut shown: Vec<IssueInfo> = pages.filter_map(|file| issue(store, &file.path)).cloned().collect();
+    if store.shows(PanelTab::Issues) {
+        let groups = issues.results(store, issues.looked.columns).groups;
+        let rows = groups.iter().flat_map(|group| &group.rows);
+        shown.extend(rows.map(|row| row.issue.clone()));
     }
-    let results = app[&ISSUES].results(&app[&STORE]);
-    let open = results.groups.iter().filter(|group| !group.folded);
-    let shown: Vec<IssueInfo> = open
-        .flat_map(|group| &group.rows)
-        .map(|row| row.issue.clone())
-        .collect();
+    let mut artifacts = shown.iter().flat_map(|issue| &issue.artifacts);
+    let asks_pulls = artifacts.any(|reference| github_pull(reference).is_some());
     let mut links = std::mem::take(&mut app[&ISSUES].links);
     links.read(&app[&STORE], &shown);
-    app[&ISSUES].links = links;
-    is_another || is_led
+    let issues = &mut app[&ISSUES];
+    (issues.links, issues.asks_pulls) = (links, asks_pulls);
+    is_another
 }
 
 /// Changes what is looked for, and the panel of the project, which remembers its folds.
@@ -154,14 +192,28 @@ fn look(app: &mut App, change: impl FnOnce(&mut IssueSearch, &mut PanelState)) {
     app[&ISSUES].looked = looked;
 }
 
-/// Scrolls to the marked card, or to the current match.
-fn reveal(app: &App, tx: &mut Tx) {
+/// Brings the open column of a status in sight.
+fn bring(app: &mut App, status: IssueStatus) {
     let issues = &app[&ISSUES];
-    let results = issues.results(&app[&STORE]);
-    let hit = results.hits.get(issues.looked.hit).map(|issue| issue.issue_id.as_str());
-    if let Some(issue_id) = issues.looked.marked.as_deref().or(hit) {
-        tx.scroll_into_view_in(PAGE, key(issue_id));
+    let at = issues.results(&app[&STORE], issues.looked.columns).open_at(status);
+    if let Some(at) = at {
+        app[&ISSUES].looked.bring(at);
     }
+}
+
+/// Scrolls to the current match.
+fn reveal(app: &mut App, tx: &mut Tx) {
+    let issues = &app[&ISSUES];
+    let results = issues.results(&app[&STORE], issues.looked.columns);
+    let Some((card, status)) = results
+        .hits
+        .get(issues.looked.hit)
+        .map(|issue| (key(issue.issue_id.as_str()), issue.status))
+    else {
+        return;
+    };
+    bring(app, status);
+    tx.scroll_into_view_in(PAGE, card);
 }
 
 fn searched(app: &mut App, tx: &mut Tx) {
@@ -171,7 +223,8 @@ fn searched(app: &mut App, tx: &mut Tx) {
 }
 
 fn step(app: &mut App, back: bool, tx: &mut Tx) {
-    let hits = app[&ISSUES].results(&app[&STORE]).hits.len();
+    let issues = &app[&ISSUES];
+    let hits = issues.results(&app[&STORE], issues.looked.columns).hits.len();
     app[&ISSUES].looked.step(back, hits);
     reveal(app, tx);
 }
@@ -182,15 +235,19 @@ fn clear_search(app: &mut App, tx: &mut Tx) {
     tx.focus(SEARCH, false);
 }
 
-fn start_rename(app: &mut App, issue_id: &str, tx: &mut Tx) {
+pub(crate) fn start_rename(app: &mut App, issue_id: &str, on_page: bool, tx: &mut Tx) {
     let title = issue(&app[&STORE], issue_id).map(|issue| issue.title.to_string());
-    app[&ISSUES].rename = title.map(|title| (issue_id.to_string(), TextEdit::new(title)));
+    app[&ISSUES].rename = title.map(|title| Rename {
+        issue_id: issue_id.into(),
+        on_page,
+        title: TextEdit::new(title),
+    });
     // The menu that closes takes the keyboard along, so the field asks for it.
     tx.focus_when_shown(TITLE, false);
 }
 
 pub(crate) fn save_title(app: &mut App) {
-    let Some((issue_id, title)) = &app[&ISSUES].rename else {
+    let Some(Rename { issue_id, title, .. }) = &app[&ISSUES].rename else {
         return;
     };
     let title = title.text.trim().to_string();
@@ -220,7 +277,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_h(0.0)
         .padding(PANEL_INSET)
-        .gap(CARD_STACK_GAP);
+        .gap(CARD_STACK_GAP)
+        .on_layout(|app: &mut App, [_, _, width, _]| {
+            let columns = fitting(width);
+            if app[&ISSUES].looked.columns != columns {
+                app[&ISSUES].looked.columns = columns;
+            }
+        });
     if data.issues.is_empty() {
         return match (problem, data.loading) {
             (Some(problem), _) => body.child(problem),
@@ -237,19 +300,66 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
         };
     }
-    let results = issues.results(store);
-    let is_board = store.panel().issues_view == IssuesView::Board;
-    let content = match results.groups.iter().any(|group| group.count > 0) {
-        false => text("No matching issues").font(BODY).color(p.muted).key("issues-none"),
-        true if is_board => board(app, &results.groups, &k, &p),
-        true => list(app, &results.groups, &k, &p),
+    let columns = cx.layout_size(PAGE).map_or(0, |[width, _]| fitting(width));
+    let results = issues.results(store, columns);
+    let is_board = issues.looked.view(columns, store.panel()) == IssuesView::Board;
+    let cards = Cards {
+        store,
+        issues,
+        current: results.hits.get(issues.looked.hit).copied(),
+        is_board,
+        with_age: is_board || columns > 1,
+        k: &k,
+        p: &p,
+    };
+    let (board, away) = match is_board {
+        true => results.columns(issues.looked.first, columns),
+        false => (vec![], vec![]),
+    };
+    let away = (!away.is_empty()).then(|| {
+        row()
+            .key("issues-away")
+            .label("Columns out of sight")
+            .flex_wrap()
+            .gap(INLINE_GAP_TIGHT)
+            .children(away.into_iter().map(|group| counter(group, &p)))
+    });
+    let (beside, below) = match columns >= WIDE {
+        true => (away, None),
+        false => (None, away),
+    };
+    let content = match is_board {
+        _ if results.groups.is_empty() => col()
+            .key("issues-none")
+            .px(CONTROL_INSET_X)
+            .child(text("No matching issues").font(BODY).color(p.muted)),
+        true => row()
+            .key("issues-board")
+            .label("Issues")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .gap(GAP)
+            .items_start()
+            .children(board.into_iter().map(|group| column(&cards, group))),
+        false => scrolls(app, "issues-list", list(&cards, &results.groups), &k),
     };
     body.children(problem)
-        .child(toolbar(issues, results.hits.len(), is_board, &k, &p))
+        .child(toolbar(
+            issues,
+            results.hits.len(),
+            (columns > 1).then_some(is_board),
+            beside,
+            &k,
+            &p,
+        ))
+        .children(below)
         .child(content)
 }
 
-fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -> El {
+/// `is_board` is None where only the list fits.
+fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El>, k: &Kit, p: &Palette) -> El {
     let found = (!issues.search.text.is_empty()).then(|| {
         let found = match hits {
             0 => "0 of 0".to_string(),
@@ -268,7 +378,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(INLINE_ICON)
         .text_style(BODY)
-        .height(HEADING_HEIGHT)
+        .height(TAB_HEIGHT)
         .width(None)
         .on_edit(|app: &mut App| &mut app[&ISSUES].search)
         .on_change(searched)
@@ -296,57 +406,60 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
         .open(issues.is_open(&MenuOf::Filter))
         .on_toggle(|app: &mut App| app[&ISSUES].open_menu(MenuOf::Filter))
         .build_trigger(k);
-    let (glyph, hint) = match is_board {
-        true => (&icons::VIEW_LIST, "Show issue list"),
-        false => (&icons::VIEW_BOARD, "Show issue board"),
-    };
-    let view = icon_button(glyph, hint, false).on_press(|app: &mut App| {
-        change_panel(app, |panel| {
-            panel.issues_view = match panel.issues_view {
-                IssuesView::Board => IssuesView::List,
-                IssuesView::List => IssuesView::Board,
-            }
-        });
+    let view = is_board.map(|is_board| {
+        let (glyph, hint) = match is_board {
+            true => (&icons::VIEW_LIST, "Show issue list"),
+            false => (&icons::VIEW_BOARD, "Show issue board"),
+        };
+        icon_button(glyph, hint, false)
+            .on_press(|app: &mut App| look(app, IssueSearch::turn))
+            .build(k)
+            .key("issues-view")
     });
     let add = icon_button(&icons::PLUS, NEW, false).on_press(new_issue);
+    let search = search.build(k).key(SEARCH).grow(1.0).shrink().min_w(0.0);
     row()
         .key("issues-toolbar")
         .w_full()
-        .h(CARD_ROW_HEIGHT)
+        .h(TAB_HEIGHT + EDGE)
         .center_y()
         .gap(INLINE_GAP_TIGHT)
         .child(
-            search
-                .build(k)
-                .key(SEARCH)
+            row()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
-                .max_w(SEARCH_MAX),
-        )
-        .justify_between()
-        .child(
-            row()
                 .center_y()
                 .gap(INLINE_GAP_TIGHT)
-                .child(filter)
-                .child(view.build(k).key("issues-view"))
-                .child(add.build(k).key("issues-new")),
+                .child(search.max_w(SEARCH_MAX))
+                .children(away),
         )
+        .child(filter)
+        .children(view)
+        .child(add.build(k).key("issues-new"))
 }
 
-/// Asks for the title of a new issue. Its card shows once it is there.
+/// Asks for the title of a new issue. Its page opens once it is there.
 fn new_issue(app: &mut App) {
     dialog::create(app, NEW, |app, title, _| app[&STORE].create_issue(title));
 }
 
+/// The status and the number of a group.
+fn named(group: &IssueGroup, p: &Palette) -> [El; 3] {
+    [
+        status_icon(group.status, CHROME_ICON, p),
+        text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground),
+        text(group.count.to_string()).font(META).color(p.dim),
+    ]
+}
+
+/// Opens and folds a group of the list, and puts a column of the board away.
 fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
-    let toggled = group.key.clone();
-    let filled = !is_board || group.folded;
+    let status = group.status;
     let heading = row()
         .key(format!("issues-{}", group.key))
         .w_full()
-        .h(CARD_ROW_HEIGHT)
+        .h(TAB_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
@@ -354,85 +467,124 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
         .hover_fill(hover_fill(p))
         .expanded(!group.folded)
         .focusable(true)
-        .children((!is_board).then(|| chevron(!group.folded, p)))
-        .child(status_icon(group.status, CHROME_ICON, p))
-        .child(text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground))
-        .child(text(group.count.to_string()).font(META).color(p.dim));
-    let heading = match filled {
-        true => heading.fill(p.hover),
-        false => heading
+        .on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(status, panel)));
+    match is_board {
+        true => heading
+            .help("Put this column away")
+            .children(named(group, p))
             .child(spacer())
             .child(icon(&icons::EYE, CHROME_ICON).color(p.muted)),
-    };
-    heading.on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(&toggled, panel)))
-}
-
-fn list(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
-    let mut rows = vec![];
-    for group in groups {
-        rows.push(heading(group, false, p));
-        if !group.folded {
-            rows.extend(group.rows.iter().map(|row| card(&app[&ISSUES], row, false, k, p)));
-        }
-    }
-    scrolls(
-        app,
-        "issues-list",
-        col().label("Issues").gap(LIST_GAP).children(rows),
-        k,
-    )
-}
-
-fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
-    let (folded, open): (Vec<&IssueGroup>, Vec<&IssueGroup>) = groups.iter().partition(|group| group.folded);
-    let columns = open.into_iter().map(|group| {
-        let cards = group.rows.iter().map(|row| card(&app[&ISSUES], row, true, k, p));
-        let cards = col()
-            .key(format!("issues-cards-{}", group.status))
-            .label(issue_label(group.status))
-            .w_full()
-            .shrink()
-            .min_h(0.0)
-            .gap(CARD_STACK_GAP)
-            .scroll(ScrollSpec { stick_bottom: false })
-            .children(cards);
-        col()
-            .key(format!("issues-open-{}", group.status))
-            .w(BOARD_COLUMN)
-            .max_w_full()
-            .max_h_full()
-            .padding(CARD_STACK_GAP)
-            .radius(RADIUS)
+        false => heading
             .fill(p.hover)
-            .child(heading(group, true, p))
-            .child(cards)
-    });
-    let folded = (!folded.is_empty()).then(|| {
-        let folded = folded.into_iter().map(|group| heading(group, true, p));
-        col()
-            .key("issues-folded")
-            .w(COLUMN_WIDTH)
-            .max_w_full()
-            .gap(CARD_STACK_GAP)
-            .children(folded)
-    });
+            .child(chevron(!group.folded, p))
+            .children(named(group, p)),
+    }
+}
+
+/// A column of the board that is out of sight. A click brings it back.
+fn counter(group: &IssueGroup, p: &Palette) -> El {
+    let (status, folded) = (group.status, group.folded);
     row()
-        .key("issues-board")
-        .label("Issues")
+        .key(format!("issues-{}", group.key))
+        .h(HIT_BOX)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .radius(RADIUS)
+        .hover_group()
+        .hover_fill(p.hover)
+        .help("Show this column")
+        .label(format!("{} {}", issue_label(status), group.count))
+        .focusable(true)
+        .child(status_icon(status, INLINE_ICON, p))
+        .child(
+            text(issue_label(status))
+                .font(META)
+                .color(p.muted)
+                .group_color(p.foreground),
+        )
+        .child(text(group.count.to_string()).font(META).color(p.dim))
+        .on_press(move |app: &mut App| {
+            if folded {
+                look(app, |looked, panel| looked.toggle(status, panel));
+            }
+            bring(app, status);
+        })
+}
+
+/// The issues of an open group, and twenty more of what is over with each press.
+fn rows(cards: &Cards, group: &IssueGroup) -> Vec<El> {
+    let status = group.status;
+    let mut rows: Vec<El> = group.rows.iter().map(|row| cards.card(row)).collect();
+    if !group.folded && group.rows.len() < group.count {
+        let more = pill("Show more", false)
+            .on_press(move |app: &mut App| app[&ISSUES].looked.show_more(status))
+            .build(cards.k)
+            .key(format!("issues-more-{status}"));
+        rows.push(row().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).child(more));
+    }
+    rows
+}
+
+/// The heading of a group stays in sight while the group is.
+fn list(cards: &Cards, groups: &[IssueGroup]) -> El {
+    let groups = groups.iter().map(|group| {
+        let heading = heading(group, false, cards.p);
+        let heading = row().w_full().sticky_top(0.0).fill(cards.p.background).child(heading);
+        col()
+            .key(format!("issues-group-{}", group.status))
+            .w_full()
+            .gap(LINE_GAP)
+            .child(heading)
+            .children(rows(cards, group))
+    });
+    col().label("Issues").gap(EDGE).pb(CARD_INSET_X).children(groups)
+}
+
+/// The columns in sight share the room.
+fn column(cards: &Cards, group: &IssueGroup) -> El {
+    let scrolled = col()
+        .key(format!("issues-cards-{}", group.status))
+        .label(issue_label(group.status))
         .w_full()
-        .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .scroll_x()
-        .gap(SECTION_GAP)
-        .items_start()
-        .children(columns)
-        .children(folded)
+        .gap(CARD_STACK_GAP)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .children(rows(cards, group));
+    col()
+        .key(format!("issues-open-{}", group.status))
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .max_w(COLUMN_MAX)
+        .max_h_full()
+        .padding(CARD_STACK_GAP)
+        .gap(CARD_STACK_GAP)
+        .radius(RADIUS)
+        .fill(cards.p.hover)
+        .child(heading(group, true, cards.p))
+        .child(scrolled)
 }
 
-/// The key of the menu with an issue's statuses.
-pub(crate) fn status_menu(issue_id: &str) -> String {
-    format!("issue-status-{issue_id}")
+/// Lets a button open the menu with the statuses of an issue.
+pub(crate) fn opens_statuses(issues: &Issues, issue_id: &str, on_page: bool, button: El, k: &Kit) -> El {
+    let of = MenuOf::Status {
+        issue_id: issue_id.into(),
+        on_page,
+    };
+    Menu::new(status_menu(issue_id, on_page))
+        .trigger(button)
+        .open(issues.is_open(&of))
+        .on_toggle(move |app: &mut App| app[&ISSUES].open_menu(of.clone()))
+        .build_trigger(k)
+}
+
+fn status_menu(issue_id: &str, on_page: bool) -> String {
+    match on_page {
+        true => format!("issue-page-status-{issue_id}"),
+        false => format!("issue-status-{issue_id}"),
+    }
 }
 
 /// The open menu, over the page.
@@ -454,13 +606,13 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                     .on_select_tx(toggle),
             )
         }),
-        Some(MenuOf::Status(issue_id)) => {
+        Some(MenuOf::Status { issue_id, on_page }) => {
             let Some(issue) = issue(&app[&STORE], issue_id) else {
                 return;
             };
             statuses(issue, &p)
                 .into_iter()
-                .fold(Menu::new(status_menu(issue_id)), Menu::item)
+                .fold(Menu::new(status_menu(issue_id, *on_page)), Menu::item)
         }
         Some(MenuOf::Card(issue_id, x, y)) => {
             let Some(issue) = issue(&app[&STORE], issue_id) else {
@@ -470,6 +622,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
             let renamed = issue_id.clone();
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
+            let rename = rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, false, tx));
             let started = issue.clone();
             let start = MenuItem::new("Start an agent…").key("start-agent").icon(&icons::PLUS);
             let start = start.on_select(move |app: &mut App| start_agent(app, &started));
@@ -478,17 +631,11 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .item(start)
                 .separator()
                 .item(status.key("status").submenu_entries(entries))
-                .item(rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, tx)))
+                .item(rename)
         }
     };
     menu.open_state(&issues.menu, |app: &mut App| &mut app[&ISSUES].menu)
         .build_overlay(&k, over);
-}
-
-/// Opens the start page for an agent on this issue.
-pub(crate) fn start_agent(app: &mut App, issue: &IssueInfo) {
-    let name = format!("I-{} {}", issue.number, *issue.title);
-    app[&STORE].open_start_with(name, issue_task(issue), Some(issue));
 }
 
 fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {
@@ -504,4 +651,10 @@ fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {
             })
     };
     ISSUE_ORDER.into_iter().map(item).collect()
+}
+
+/// Opens the start page for an agent on this issue.
+pub(crate) fn start_agent(app: &mut App, issue: &IssueInfo) {
+    let name = format!("I-{} {}", issue.number, *issue.title);
+    app[&STORE].open_start_with(name, issue_task(issue), Some(issue));
 }

@@ -3,6 +3,7 @@
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
 use serde_json::json;
+use vibest_api::types::IssueInfo;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::model::Session;
@@ -222,19 +223,14 @@ impl Store {
         self.picks.insert(project, key);
     }
 
-    /// Shows this issue in Issues.
-    pub fn show_issue(&mut self, issue_id: &str) {
-        self.issue = Some(issue_id.into());
-        self.show_tab(PanelTab::Issues);
-    }
-
-    /// The issue to show, until `issue_shown`: a new one is listed a little after something led to it.
-    pub fn leads_to_issue(&self) -> Option<&str> {
-        self.issue.as_deref()
-    }
-
-    pub fn issue_shown(&mut self) {
-        self.issue = None;
+    /// Opens the page of an issue of the project on screen. One that is not kept gives way to the next.
+    pub fn show_issue(&mut self, issue: &IssueInfo) {
+        let page = PanelFile {
+            path: issue.issue_id.to_string(),
+            issue: Some(issue.number.get()),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(page), false);
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.
