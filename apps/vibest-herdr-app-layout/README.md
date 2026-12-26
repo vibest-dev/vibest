@@ -9,14 +9,18 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   shows as one project.
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
-  project's last conversation shows its start page.
-- **The middle**: the conversation's terminal, or the project start page where you pick a harness.
+  project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
+  helper started from another computer counts under its starter.
+- **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
+  in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
+
+The Dock icon shows the number beside Attention.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
@@ -101,7 +105,7 @@ a filled background. The file toolbar and explorer use one theme-coloured hairli
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
-`vibest-new-menu` and `vibest-panel-menu` are overlays the other mods open.
+`vibest-new-menu`, `vibest-panel-menu` and `vibest-handoff` are overlays the other mods open.
 
 ## Mods
 
