@@ -80,7 +80,7 @@ const sharedHub = (host: FeedHost): HubData => ({
 export class VibestFeed {
   state: WatchedState
   hub: HubData
-  written: (Published & { readonly hub: HubData }) | null = null
+  written: (Published & { readonly hub: HubData; readonly counts: string }) | null = null
   stopped = false
   order: ListOrder | null = null
 
@@ -110,7 +110,7 @@ export class VibestFeed {
   set(state: WatchedState, hub = this.hub): void {
     if (this.stopped) return
 
-    const next = { ...published(state), hub }
+    const next = { ...published(state), hub, counts: JSON.stringify(hubCounts(hub, state)) }
     const before = this.written
 
     if (next.view !== before?.view) this.host.write(STATE, next.view)
@@ -128,7 +128,7 @@ export class VibestFeed {
     if (hub.automations !== before?.hub.automations)
       this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations }))
 
-    if (hub !== before?.hub) this.host.write(VIEW.hubCounts.key, JSON.stringify(hubCounts(hub)))
+    if (next.counts !== before?.counts) this.host.write(VIEW.hubCounts.key, next.counts)
 
     this.state = state
     this.hub = hub

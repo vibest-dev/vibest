@@ -1,0 +1,247 @@
+import { confirmTitle } from "@vibest/state/confirm-text"
+import { type Destination, destination, handoffChoice, handoffWords, movesProgram } from "@vibest/state/handoff"
+import { harnessView } from "@vibest/state/harness-list"
+import { sameSession, type VibestSession } from "@vibest/state/vibest-model"
+import { h_flex, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
+import { checking, closeOverlay, knownAgents, notify, type Program, props } from "herdr"
+
+import { actionPill } from "../../shared/card.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { harnessRowIcon } from "../../shared/icon-button.ts"
+import { menuHint, menuLabel, menuRow } from "../../shared/menu.ts"
+import { BODY, META, TITLE } from "../../shared/text-size.ts"
+import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import {
+  handoffSession,
+  harnessModels,
+  launch,
+  SharedVibestState,
+  usageLimits,
+  VibestdError,
+} from "../../shared/vibest-source.ts"
+
+interface HandoffProps {
+  readonly overlay?: string
+  readonly environmentId?: string
+  readonly sessionId?: string
+}
+
+type Choice = NonNullable<ReturnType<typeof handoffChoice>>
+
+type Models = Awaited<ReturnType<typeof harnessModels>>
+
+type Page =
+  | { readonly kind: "wait"; readonly words: string }
+  | { readonly kind: "programs" }
+  | { readonly kind: "models"; readonly to: Destination; readonly models: Models }
+  | { readonly kind: "confirm"; readonly choice: Choice; readonly name: string }
+
+const given = (): HandoffProps => props() ?? {}
+
+export default class Handoff extends View {
+  feed = new SharedVibestState()
+  known: readonly Program[] = []
+  usage: Awaited<ReturnType<typeof usageLimits>> = []
+  refused = new Map<string, string>()
+  page: Page = { kind: "wait", words: "Checking accounts…" }
+  cx: AsyncContext
+
+  init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.cx = cx
+    this.feed = new SharedVibestState()
+    this.known = []
+    this.usage = []
+    this.refused = new Map()
+    this.page = { kind: "wait", words: "Checking accounts…" }
+
+    const { environmentId } = given()
+
+    if (checking() || environmentId === undefined) return
+
+    cx.spawn(async (task) => {
+      this.known = await knownAgents().catch((): Program[] => [])
+
+      try {
+        this.usage = await usageLimits(environmentId)
+        this.page = { kind: "programs" }
+      } catch (error) {
+        const why = error instanceof VibestdError ? error.message : ""
+
+        this.page = { kind: "wait", words: `Couldn't check accounts. ${why}` }
+      }
+
+      task.notify()
+    })
+  }
+
+  session(): VibestSession | undefined {
+    const { environmentId = "", sessionId = "" } = given()
+
+    return this.feed.state.sessions.find((s) => sameSession(s.session, { environmentId, sessionId }))
+  }
+
+  show(page: Page, cx: Context): void {
+    this.page = page
+    cx.notify()
+  }
+
+  close(): void {
+    const { overlay } = given()
+
+    if (overlay) closeOverlay(overlay)
+  }
+
+  pickProgram(to: Destination, session: VibestSession, cx: Context): void {
+    const name = harnessVisual(to.harness, this.known).label
+
+    this.show({ kind: "wait", words: "Loading models…" }, cx)
+    this.cx.spawn(async (task) => {
+      const models = await harnessModels(to.harness, session.session.environmentId).catch((): null => null)
+      const offered = models?.filter((model) => handoffChoice(to, model) !== null) ?? []
+      const alone = models?.length === 0 ? handoffChoice(to) : null
+
+      if (alone) this.page = { kind: "confirm", choice: alone, name }
+      else if (offered.length > 0) this.page = { kind: "models", to, models: offered }
+      else {
+        this.refused.set(to.harness, models ? "No models available for this account" : "Couldn't load models")
+        this.page = { kind: "programs" }
+      }
+
+      task.notify()
+    })
+  }
+
+  handOff(session: VibestSession, choice: Choice, name: string, cx: Context): void {
+    const { environmentId, sessionId, projectId } = session.session
+    const title = session.session.title || sessionId
+
+    this.show({ kind: "wait", words: `Handing off ${title} to ${name}…` }, cx)
+    this.cx.spawn(async (task) => {
+      try {
+        if (movesProgram(session))
+          await launch(
+            projectId,
+            { sessionId, harnessSession: "move", ...choice, runtime: "hc", focus: false },
+            environmentId,
+          )
+        else await handoffSession(session.session, choice)
+
+        notify({ title: `Handed off ${title} to ${name}`, level: "info" })
+        this.close()
+      } catch (error) {
+        const why = error instanceof VibestdError ? error.message : ""
+
+        this.page = { kind: "wait", words: `Couldn't hand off ${title}. ${why}` }
+      }
+
+      task.notify()
+    })
+  }
+
+  row(t: Theme, id: string, label: string, icon: string | null, hint: string, pick: ((cx: Context) => void) | null) {
+    return menuRow(t, id, label, false, pick !== null)
+      .when(pick !== null, (el) => el.on_click((_e, cx) => pick!(cx)))
+      .when(icon !== null, (el) => el.child(harnessRowIcon(icon!, pick !== null)))
+      .child(menuLabel(label))
+      .when(hint !== "", (el) => el.child(menuHint(t, hint)))
+  }
+
+  programs(t: Theme, session: VibestSession): Element[] {
+    const view = harnessView(this.feed.state, this.feed.harnesses, session.session.environmentId)
+
+    if (view.harnesses.length === 0) {
+      const words = view.loading
+        ? "Checking harnesses…"
+        : view.failed
+          ? "Couldn't load harnesses"
+          : "No harnesses found"
+
+      return [div().text_color(t.muted).child(words)]
+    }
+
+    return view.harnesses.map((harness) => {
+      const look = harnessVisual(harness.id, this.known)
+      const refused = this.refused.get(harness.id)
+      const offer = destination(harness, this.usage, Date.now())
+      const to = refused === undefined ? offer.to : null
+
+      return this.row(
+        t,
+        `handoff-${harness.id}`,
+        look.label,
+        look.icon,
+        refused ?? offer.why,
+        to === null ? null : (cx) => this.pickProgram(to, session, cx),
+      )
+    })
+  }
+
+  content(t: Theme, session: VibestSession): Element[] {
+    const page = this.page
+
+    if (page.kind === "wait") return [div().text_color(t.muted).child(page.words)]
+
+    if (page.kind === "programs") return this.programs(t, session)
+
+    if (page.kind === "confirm")
+      return [
+        div().text_color(t.muted).child(handoffWords(session, page.name)),
+        h_flex()
+          .justify_end()
+          .child(
+            actionPill(t, "handoff-send", "Hand off", "Hand off", true, false, (cx) =>
+              this.handOff(session, page.choice, page.name, cx),
+            ),
+          ),
+      ]
+
+    const name = harnessVisual(page.to.harness, this.known).label
+
+    return [
+      this.row(t, "handoff-back", "Back to programs", null, "", (cx) => this.show({ kind: "programs" }, cx)),
+      ...page.models.map((model, at) => {
+        const label = model.provider ? `${model.provider} / ${model.name}` : model.name
+
+        return this.row(t, `handoff-model-${at}`, label, null, model.default ? "Default" : "", (cx) =>
+          this.show({ kind: "confirm", choice: handoffChoice(page.to, model)!, name: `${name} · ${label}` }, cx),
+        )
+      }),
+    ]
+  }
+
+  render(): Element {
+    const t = themeColors()
+    const session = checking() ? undefined : this.session()
+
+    const title =
+      this.page.kind === "confirm" && session
+        ? confirmTitle("Hand off", session.session.title || "this session")
+        : "Hand off to…"
+
+    return v_flex()
+      .id("vibest-handoff")
+      .size_full()
+      .p(16)
+      .gap(12)
+      .bg(t.background)
+      .text_size(BODY)
+      .text_color(t.foreground)
+      .child(div().text_size(TITLE).font_semibold().child(title))
+      .child(
+        v_flex()
+          .id("handoff-content")
+          .flex_1()
+          .min_h(0)
+          .gap(4)
+          .overflow_y_scrollbar()
+          .children(session ? this.content(t, session) : []),
+      )
+      .child(
+        h_flex()
+          .justify_end()
+          .text_size(META)
+          .child(actionPill(t, "handoff-cancel", "Cancel", "Cancel", false, false, () => this.close())),
+      )
+  }
+}
