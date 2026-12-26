@@ -1,5 +1,5 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
-import type { StartTask } from "@vibest/state/project-page"
+import { awaitedTop, type StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
@@ -234,7 +234,9 @@ export default class Start extends View {
     return this.picker(t, "place", trigger, items)
   }
 
-  status(loading: boolean, place: EnvironmentPlace | null): string {
+  status(loading: boolean, place: EnvironmentPlace | null, awaited: boolean): string {
+    if (awaited) return "Starting…"
+
     if (this.starting !== null) return `Starting ${this.starting}…`
 
     if (loading && place !== null) return `Loading harnesses on ${placeName(place).toLowerCase()}…`
@@ -314,7 +316,8 @@ export default class Start extends View {
 
     const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
-    const status = this.status(listed?.loading === true, place)
+    const awaited = group !== undefined && awaitedTop(group, request) !== null
+    const status = this.status(listed?.loading === true, place, awaited)
     const where = place === null ? "" : shortPath(place.directory, home())
 
     const toolbar = h_flex()

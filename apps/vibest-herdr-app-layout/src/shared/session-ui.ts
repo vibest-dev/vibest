@@ -1,6 +1,7 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import {
+  awaitedTop,
   closeStartPage,
   followedTop,
   type SessionOrStart,
@@ -355,6 +356,7 @@ export const newTop = (
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
   task?: StartTask,
+  awaited?: SessionRef,
 ): void => {
   remember(group.key)
   showStart({
@@ -364,6 +366,7 @@ export const newTop = (
     places: startPlaces(group),
     environmentId,
     launched: null,
+    awaited,
     originTab: activeTab(spaces()),
     task,
   })
@@ -723,6 +726,8 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   for (const group of groups) {
     const wanted = followedTop(group, start)
 
-    if (wanted?.address) showMain(wanted.address, group, wanted, cx)
+    if (!wanted?.address) continue
+
+    if (awaitedTop(group, start) === null || paneOf(wanted.address)) showMain(wanted.address, group, wanted, cx)
   }
 }

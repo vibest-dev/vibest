@@ -25,6 +25,7 @@ export interface StartRequest {
   readonly places: readonly StartPlace[]
   readonly environmentId: string
   readonly launched: SessionRef | null
+  readonly awaited?: SessionRef
   readonly attempt?: number
   readonly task?: StartTask
   readonly originTab: string | null
@@ -36,6 +37,14 @@ export interface SessionOrStart {
   readonly fresh: boolean
 }
 
+export const awaitedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
+  if (start?.key !== group.key || start.fresh) return null
+
+  const { awaited } = start
+
+  return (awaited && group.tops.find((s) => sameSession(s.session, awaited))) ?? null
+}
+
 export const followedTop = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
   if (start?.key !== group.key) return null
 
@@ -43,7 +52,7 @@ export const followedTop = (group: ProjectGroup, start: StartRequest | null): Vi
 
   if (launched !== null) return group.tops.find((s) => sameSession(s.session, launched)) ?? null
 
-  return fresh ? null : mainSession(group.tops)
+  return fresh ? null : (awaitedTop(group, start) ?? mainSession(group.tops))
 }
 
 interface CloseActions {
@@ -70,13 +79,20 @@ export const closeStartPage = (
 export interface ShownConversation {
   readonly projectKey: string
   readonly spaceId: string
+  readonly tabId: string
   readonly session: SessionRef
+}
+
+export interface OpenSpace {
+  readonly id: string
+  readonly active: boolean
+  readonly tabs: readonly { readonly id: string }[]
 }
 
 export const projectAfterLastTab = (
   shown: ShownConversation | null,
   groups: readonly ProjectGroup[],
-  spaces: readonly { readonly id: string; readonly active: boolean }[],
+  spaces: readonly OpenSpace[],
 ): ProjectGroup | null => {
   if (shown === null) return null
   const space = spaces.find((s) => s.id === shown.spaceId)
@@ -84,7 +100,10 @@ export const projectAfterLastTab = (
   if (space && !space.active) return null
   const group = groups.find((g) => g.key === shown.projectKey)
 
-  if (!group || group.tops.some((s) => !sameSession(s.session, shown.session))) return null
+  if (!group) return null
 
-  return group.tops.length === 0 || !space ? group : null
+  if (group.tops.some((s) => sameSession(s.session, shown.session)))
+    return space?.tabs.some((t) => t.id === shown.tabId) ? null : group
+
+  return group.tops.length === 0 ? group : null
 }
