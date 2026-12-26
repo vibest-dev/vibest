@@ -28,7 +28,7 @@ async fn listed() -> Snapshot {
 }
 
 fn is_main(session: &Session) -> bool {
-    session.parent.is_none()
+    !session.is_helper()
 }
 
 fn told(before: &Snapshot, after: &Snapshot, looking: &[&str]) -> Vec<News> {
@@ -82,6 +82,28 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let pane = session_tab_key(agent.environment_id(), agent.id());
     assert_eq!(told(&works, &asks, &[&pane]), []);
     assert_eq!(told(&works, &finished, &[&pane]), []);
+}
+
+#[tokio::test]
+async fn a_helper_is_told_when_it_asks_and_not_when_it_ends() {
+    let listed = listed().await;
+    let with = |needs: Option<SessionNeeds>, outcome: &str| {
+        let mut snapshot = listed.clone();
+        let mut sessions = snapshot.state.sessions.iter_mut();
+        let session = sessions.find(|session| is_main(session)).unwrap();
+        session.parent = Some("ses_000000000099FixtureFixture".into());
+        session.session.needs = Some(needs);
+        session.status = AgentStatus::Idle;
+        let last = json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": 1 });
+        session.session.execution = serde_json::from_value(last).unwrap();
+        snapshot
+    };
+    let works = with(None, "completed");
+    let asks = with(Some(SessionNeeds::Answer), "completed");
+    assert_eq!(told(&works, &asks, &[]), [News::NeedsYou]);
+    assert_eq!(told(&asks, &works, &[]), []);
+    assert_eq!(told(&works, &with(Some(SessionNeeds::Look), "completed"), &[]), []);
+    assert_eq!(told(&works, &with(Some(SessionNeeds::Look), "failed"), &[]), []);
 }
 
 #[tokio::test]

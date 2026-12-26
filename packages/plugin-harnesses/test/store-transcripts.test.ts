@@ -7,7 +7,7 @@ import { SqlClient } from "effect/sql"
 
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
-import { conversation } from "./shown.ts"
+import { conversation, readBack, readFrom } from "./shown.ts"
 
 const TIME = Date.parse("2026-12-23T10:00:00.000Z")
 
@@ -132,7 +132,7 @@ describe("conversations read from a harness's database", () => {
 
         const reader = opencodeReader(opened(sql))
         assert.strictEqual(yield* reader.file(source), "/home/u/.local/share/opencode/opencode.db")
-        const messages = yield* reader.read("", "c1", 0)
+        const messages = yield* readFrom(reader, "", "c1", 0)
 
         assert.deepStrictEqual(conversation(messages), [
           [
@@ -159,13 +159,30 @@ describe("conversations read from a harness's database", () => {
           ["assistant", ["notice:compacted:The conversation was compacted"]],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
-        assert.deepStrictEqual(yield* reader.read("", "c1", 3), messages.slice(1))
+        assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 3), messages.slice(1))
         assert.deepInclude(messages[0]!.parts[2], { providerMetadata: { vibest: { ref: "c1:1.1", size: 4 } } })
         assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", "media:h1")), "leaf")
 
+        yield* Effect.forEach(
+          Array.from({ length: 200 }, (_, n) => n + 10),
+          (seq) => message(seq, "user", { text: `Message ${seq}` }),
+        )
+        const long = yield* readFrom(reader, "", "c1", 0)
+        const back = yield* readBack(reader, "c1")
+        assert.deepStrictEqual(
+          back.map((stretch) => stretch.messages.length),
+          [64, 192, long.length],
+        )
+
+        for (const { from, messages: read } of back) {
+          assert.deepStrictEqual(read, long.slice(-read.length))
+          assert.isAtMost(from, Number(read[0]!.id.slice("c1:".length)))
+        }
+
+        yield* sql`DELETE FROM session_message WHERE seq >= 10`
         yield* sql`UPDATE session_v2 SET revert = ${JSON.stringify({ messageID: "msg_ses_c1_3" })}`
-        assert.deepStrictEqual(yield* reader.read("", "c1", 0), messages.slice(0, 1))
-        assert.deepStrictEqual(yield* reader.read("", "c1", 3), [])
+        assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 0), messages.slice(0, 1))
+        assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 3), [])
       }).pipe(Effect.provide(memorySqlOnly)),
   )
 
@@ -199,6 +216,13 @@ describe("conversations read from a harness's database", () => {
             ],
           ],
         ]
+
+        const option = (id: string, label: string): Fields => [
+          [1, id],
+          [2, label],
+        ]
+
+        const answer = (id: string, ...given: Fields): Fields => [[1, id], ...given]
 
         const path = "/work/repo/src/sum.ts"
 
@@ -292,6 +316,7 @@ describe("conversations read from a harness's database", () => {
                 [2, blobId(15)],
                 [2, blobId(16)],
                 [2, blobId(17)],
+                [2, blobId(18)],
                 [2, blobId(9)],
               ],
             ],
@@ -368,6 +393,39 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
+          tool(
+            "t8",
+            23,
+            [
+              [
+                2,
+                [
+                  [1, "wait"],
+                  [2, "Which wait?"],
+                  [3, option("w0", "10 seconds")],
+                  [3, option("w1", "25 seconds")],
+                ],
+              ],
+              [
+                2,
+                [
+                  [1, "tell"],
+                  [2, "Whom do we tell?"],
+                  [3, option("t0", "The shop")],
+                  [3, option("t1", "The warehouse")],
+                ],
+              ],
+            ],
+            [
+              [
+                1,
+                [
+                  [1, answer("wait", [3, "40 seconds"])],
+                  [1, answer("tell", [2, "t0"], [2, "t1"])],
+                ],
+              ],
+            ],
+          ),
         ]
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
@@ -379,7 +437,7 @@ describe("conversations read from a harness's database", () => {
 
         const reader = grokReader(opened(sql))
         assert.strictEqual(yield* reader.file(source), "/home/u/.grok/agent-host/sessions/c1/session.sqlite")
-        const read = (from: number) => reader.read("", "c1", from)
+        const read = (from: number) => readFrom(reader, "", "c1", from)
         assert.deepStrictEqual(yield* read(0), [], "a session before its first message")
 
         yield* manifest(2, 21)
@@ -396,7 +454,7 @@ describe("conversations read from a harness's database", () => {
               `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:not found:/work/repo/missing.ts",
-              "tool:UpdateTodos:output-available:✓ Fix the sum\n▸ Run the tests:To-dos",
+              "tool:UpdateTodos:output-available:✓ Fix the sum\n→ Run the tests:To-dos · Run the tests · 2 of 2",
               "notice:compacted:The conversation was compacted",
             ],
           ],
@@ -409,11 +467,34 @@ describe("conversations read from a harness's database", () => {
               "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
               "file:image/png:data:image/png;base64,aGk=",
+              'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
               "text:Done.",
             ],
           ],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
+        assert.deepInclude(messages.at(-1)!.parts.at(-2), {
+          input: {
+            questions: [
+              {
+                id: "wait",
+                question: "Which wait?",
+                options: [
+                  { id: "w0", label: "10 seconds" },
+                  { id: "w1", label: "25 seconds" },
+                ],
+              },
+              {
+                id: "tell",
+                question: "Whom do we tell?",
+                options: [
+                  { id: "t0", label: "The shop" },
+                  { id: "t1", label: "The warehouse" },
+                ],
+              },
+            ],
+          },
+        })
         assert.deepStrictEqual(yield* read(2_000_001), messages.slice(-1))
 
         yield* manifest(1, 13)
@@ -436,6 +517,24 @@ describe("conversations read from a harness's database", () => {
           "assistant",
           [...conversation(messages).at(-1)![1]!, `tool:Edit:input-available::${path}`],
         ])
+
+        yield* blob(
+          25,
+          encoded([
+            ...Array.from({ length: 30 }, (): readonly [number, Value] => [8, blobId(10)]),
+            [4, JSON.stringify({ role: "assistant", content: [pending] })],
+            [8, blobId(12)],
+          ]),
+        )
+        yield* manifest(1, 25)
+        const long = yield* read(0)
+        const back = yield* readBack(reader, "c1")
+        assert.deepStrictEqual(
+          back.map((stretch) => stretch.from),
+          [23_000_000, 7_000_000, 0],
+        )
+
+        for (const { messages: some } of back) assert.deepStrictEqual(some, long.slice(-some.length))
 
         yield* manifest(9, 13)
         assert.deepStrictEqual(conversation(yield* read(0)), [

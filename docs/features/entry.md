@@ -64,8 +64,15 @@ it reads the login shell's `PATH` once more ([H8](harnesses.md#h8-every-shipped-
 installs nothing and fails naming what to install, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
-when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`), `[Y/n]` with yes as the default,
-and starts it, one is taken (`defaultVibestRuntime: hc (herdr-core, the only one found)`), several are offered as a numbered list
+when that runtime is available; otherwise it looks for runtimes. When it finds none, it asks:
+
+> vibest opens agents in terminals of herdr-core, which is not installed. Install it now? [Y/n]
+
+After Enter, vibest prints `Installing herdr-core…` on its own line before downloading the installer. It then installs
+and starts herdr-core (`hc`). On success vibest prints `herdr-core is installed and running.` with a hint on the same
+line if `hc` is not on `PATH`. If the installer fails, vibest shows its full output instead.
+
+When vibest finds one runtime it takes it (`defaultVibestRuntime: hc (herdr-core, the only one found)`); several are offered as a numbered list
 (`defaultVibestRuntime (where agent terminals open):`) in detection order (`hc (herdr-core, current terminal)` first), and the choice is saved as `defaultVibestRuntime`. herdr-core is started with
 `hc server start` when it is installed but stopped, and the session's terminal is attached into this terminal with `hc attach`.
 
