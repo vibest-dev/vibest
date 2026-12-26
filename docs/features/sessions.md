@@ -438,12 +438,12 @@ reported it.
 
 ## S89. A session's messages
 
-`experimental.session.message.list` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
-the newest message first, typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
-record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
-OpenCode, Grok and agy are read; another harness answers one `unsupported` notice. A record whose
-form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record that is
-not found, once a turn of that conversation has ended; before that the list is empty.
+`experimental.session.message.list` (the user only, as `fs.*`) reads a session's conversation as its harness recorded
+it, the newest message first, typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`).
+vibestd reads the harness's record on the machine that runs the session; a call for a session on another environment is
+forwarded there. Claude, Pi, OpenCode, Grok and agy are read; another harness answers one `unsupported` notice. A record
+whose form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record
+that is not found, once a turn of that conversation has ended; before that the list is empty.
 
 A message has these parts:
 
