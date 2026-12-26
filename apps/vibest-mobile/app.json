@@ -21,6 +21,7 @@
     "plugins": [
       "expo-secure-store",
       "expo-router",
+      "./plugins/tablet-orientation.js",
       [
         "expo-splash-screen",
         {
