@@ -11,13 +11,22 @@ echo "installed: $(readlink "$HOME/.local/bin/vibest") $(vibest --version), its 
 launchctl setenv SHELL /bin/zsh
 wrong=0
 fail() { echo "  WRONG: $*"; wrong=1; }
-double_click() { osascript -e "tell application \"Finder\" to open (POSIX file \"$1\" as alias)" > /dev/null || { echo "  (the Finder refused, opened with open)"; env -i HOME="$HOME" USER="$USER" /usr/bin/open "$1"; }; }
+# An app through the Finder, for the environment a double-click gives it. The Finder of a GitHub Mac opens only one .command.
+double_click() {
+  case $1 in *.app) osascript -e "tell application \"Finder\" to open (POSIX file \"$1\" as alias)" > /dev/null ;; *) env -i HOME="$HOME" USER="$USER" /usr/bin/open "$1" ;; esac
+}
+# "Start vibest" in the line over the empty window, in points of the screen.
+press_start() {
+  sleep 8
+  osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); ObjC.import("AppKit"); const wide = $.NSScreen.mainScreen.frame.size.width; const at = { x: wide * 0.943, y: wide * 0.0605 }; for (const kind of [5, 1, 2]) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, kind, at, 0)); delay(0.2) }; JSON.stringify(at)'
+}
 served() { plutil -extract command.0 raw -o - "$folder/data/vibest/vibestd.json" 2>&1; }
 pid() { plutil -extract pid raw -o - "$folder/data/vibest/vibestd.json" 2>&1; }
 clients() { pgrep -f "^$folder/.*Vibest Trial.app/Contents/MacOS/vibest-desktop"; }
 arrived() { ps eww -o command= -p "$1" | tr ' ' '\n' | grep -E '^(PATH|TMPDIR|SHELL|ZDOTDIR|VIBEST_HOME|HC_SESSION)=' | sed 's/^/    /'; }
 in_trial() { (cd "$folder/shop" && /bin/sh -c '. "${0%/*}/env.sh"; "$@"' "$folder/parts/x" "$@"); }
 agent() {
+  in_trial "$HOME/.local/bin/hc" server start > /dev/null
   in_trial vibest project add > /dev/null 2>&1
   in_trial vibest api session.launch --harness grok --runtime hc --prompt "Read the project" > "$OUT/launch.json" 2>&1 || { cat "$OUT/launch.json"; return 1; }
   sleep 40
@@ -35,6 +44,7 @@ export folder=$HOME/Vibest-old
 mkdir old-files && cp files/*.zip files/*.tar.gz old-files/ && cp -R showing/old/. old-files/
 sh old-files/place.sh "$folder" old-files > "$OUT/place-old.txt" 2>&1 || cat "$OUT/place-old.txt"
 double_click "$folder/Vibest Trial.app"
+press_start
 started
 echo "  served by $(served)"
 echo "  what the client got:"; arrived "$(clients | head -1)"
@@ -63,6 +73,7 @@ mkdir new-files && cp files/*.zip files/*.tar.gz new-files/ && cp -R showing/new
 sh new-files/place.sh "$folder" new-files > "$OUT/place-new.txt" 2>&1 || cat "$OUT/place-new.txt"
 tail -40 "$OUT/place-new.txt"
 double_click "$folder/parts/Vibest Trial.app"
+press_start
 started
 own
 echo "  what the client got:"; arrived "$(clients | head -1)"

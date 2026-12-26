@@ -13,7 +13,7 @@ if [ -d "$HOME/.config/git" ]; then ln -sfn "$HOME/.config/git" "$data/config/gi
 
 # The client starts vibest through a shell, and macOS keeps the PATH of an app that is opened by its icon to itself, so
 # this file alone makes that shell find the vibest of this folder and not the installed one.
-printf 'export PATH="%s"\nPROMPT="%%1~ %%# "\n' "$PATH" > "$data/zsh/.zshrc"
+printf 'export PATH="%s" TAILSCALE_BE_CLI=1\nPROMPT="%%1~ %%# "\n' "$PATH" > "$data/zsh/.zshrc"
 
 # Only herdr-core for the terminals. Antigravity would need a change of a file of yours, OpenCode is older than this Vibest needs.
 [ -f "$VIBEST_HOME/vibest.json" ] || cat > "$VIBEST_HOME/vibest.json" <<'EOF'
