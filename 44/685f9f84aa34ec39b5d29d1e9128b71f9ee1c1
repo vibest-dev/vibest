@@ -1,0 +1,22 @@
+packages/core/src/runtime/drain.ts
+  s_4e5a1fd5782d95::t_d23dbe424e35dc 18-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "44685f9f84aa34ec39b5d29d1e9128b71f9ee1c1",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_d23dbe424e35dc": 2
+  }
+}
