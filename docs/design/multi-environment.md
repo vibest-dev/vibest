@@ -90,6 +90,10 @@ can use the same label. A reuses the first connection. A target answering later 
 `unreachable`; A does not retarget old references. `vibest environment remove <environment>` stops the supervisor and
 forgets the registration, not B's sessions or its pending messages.
 
+A follows B's `runtime.status` through `event.subscribe`. Each time it answers `server.connected`, A calls
+`remote.hello` again for the runtimes: a status that changed before the subscription sends no event, and later changes
+arrive after this answer.
+
 `environment.list` returns `{ environmentId, data, guests, cursor }`. The outer ID belongs to the serving environment;
 `data` contains the peers it reaches and `guests` the ones an invite code lets in. Read the owner even if there are no peers. `experimental.environment.load` measures
 the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no destination query field.

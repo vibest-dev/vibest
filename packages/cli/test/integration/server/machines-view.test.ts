@@ -8,10 +8,12 @@ import { ENVIRONMENT_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type Environment, Plugin, Runtime } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { sessionHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
+
+import { fakeRemoteSocket } from "./remote-fixture.ts"
 
 type Side = {
   readonly id: string
@@ -251,6 +253,52 @@ describe("another environment's terminals here", () => {
           environmentId: b.id,
           target: { id: `t-${ran.sessionId}` },
         })
+      }),
+    ),
+  )
+
+  it.effect("a runtime that comes online after hello and before the status subscription is seen", () =>
+    runs(
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* repoStack(net, { plugins: [viewPlugin(side("a"))] })
+        let online = false
+
+        const remote = yield* fakeRemoteSocket({
+          generation: GENERATION,
+          version: "0.0.2-dev",
+          events: true,
+          runtimes: () => [
+            online
+              ? { runtime: "view", status: "online", link: { core: "core-b" } }
+              : { runtime: "view", status: "offline", reason: "connecting" },
+          ],
+          subscribe: (id) =>
+            Stream.suspend(() => {
+              online = true
+
+              return Stream.concat(
+                Stream.make({
+                  type: "server.connected",
+                  id: "evt_1",
+                  createdAt: 1,
+                  environmentId: id,
+                  data: { stream: "remote" },
+                }),
+                Stream.never,
+              )
+            }),
+        })
+
+        net.route("b-host", remote.socket)
+        yield* a.cli(a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("b-host") } }))
+
+        const seen = yield* until(
+          a.cli(a.raw["server.environment"]["environment.list"]({})),
+          (page) => page.data[0]?.here?.[0]?.visible === true,
+        )
+
+        assert.strictEqual(seen.data[0]!.runtimes?.[0]?.status, "online")
       }),
     ),
   )

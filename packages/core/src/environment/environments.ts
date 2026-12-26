@@ -411,8 +411,18 @@ const make = Effect.gen(function* () {
         yield* Effect.forkScoped(lock.withLock(row.environmentId)(fire(entryOf(row), "connect.after")))
       const link = opened.link
 
+      const reread = Effect.flatMap(link.report, ({ runtimes }) =>
+        Effect.forEach(runtimes ?? [], (status) => changed(row, status), { discard: true }),
+      )
+
       yield* link.events(["runtime.status"]).pipe(
-        Stream.runForEach((item) => (item.type === "runtime.status" ? changed(row, item.data) : Effect.void)),
+        Stream.runForEach((item) =>
+          Match.value(item).pipe(
+            Match.when({ type: "server.connected" }, () => reread),
+            Match.when({ type: "runtime.status" }, ({ data }) => changed(row, data)),
+            Match.orElse(() => Effect.void),
+          ),
+        ),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.failCause(cause)
