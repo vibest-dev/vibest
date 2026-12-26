@@ -359,67 +359,70 @@ export function compile<A, E>(root: Graph<A, E>, options: CompileOptions = {}): 
   const roots = resolve(root)
 
   return typedRoot<A, E>(
-    Layer.fromBuild((memoMap, scope) => {
-      const releases = options.releases ?? new Releases()
+    Layer.fromBuild((memoMap, scope) =>
+      Effect.gen(function* () {
+        const releases = options.releases ?? new Releases()
 
-      const trackRelease = <B, F, R>(name: string, nodeScope: Scope.Scope, build: () => Effect.Effect<B, F, R>) =>
-        Effect.gen(function* () {
-          let settle = () => {}
+        const trackRelease = <B, F, R>(name: string, nodeScope: Scope.Scope, build: () => Effect.Effect<B, F, R>) =>
+          Effect.gen(function* () {
+            let settle = () => {}
 
-          yield* Scope.addFinalizer(
-            nodeScope,
-            Effect.sync(() => settle()),
-          )
-          const result = yield* build()
-          yield* Scope.addFinalizer(
-            nodeScope,
-            Effect.sync(() => {
-              settle = releases[TrackTypeId](name)
-            }),
-          )
+            yield* Scope.addFinalizer(
+              nodeScope,
+              Effect.sync(() => settle()),
+            )
+            const result = yield* build()
+            yield* Scope.addFinalizer(
+              nodeScope,
+              Effect.sync(() => {
+                settle = releases[TrackTypeId](name)
+              }),
+            )
 
-          return result
-        })
+            return result
+          })
 
-      const local = shared === undefined ? memoMap : Layer.makeMemoMapUnsafe()
-      const ambient = Layer.succeed(Layer.CurrentMemoMap, memoMap)
-      const layers = new Map<Resolved, RuntimeLayer>()
+        const local = shared === undefined ? memoMap : Layer.makeMemoMapUnsafe()
+        const built = new Map<Resolved, Context.Context<never>>()
 
-      const build = (node: Resolved): RuntimeLayer => {
-        const cached = layers.get(node)
+        const buildNode = (node: Resolved): Effect.Effect<Context.Context<never>, unknown, unknown> => {
+          const cached = built.get(node)
 
-        if (cached) return cached
-        const dependencies = node.dependencies.map(build)
-        const implementation = Layer.suspend(() => node.implementation.pipe(Layer.provide([ambient, ...dependencies])))
+          if (cached !== undefined) return Effect.succeed(cached)
 
-        const layer = Layer.fromBuild((_, nodeScope) =>
-          trackRelease(node.name, nodeScope, () =>
-            buildContext(implementation, node.shared ? memoMap : local, nodeScope),
-          ),
-        )
+          return Effect.gen(function* () {
+            const depEntries = new Map<string, unknown>([[Layer.CurrentMemoMap.key, memoMap]])
 
-        layers.set(node, layer)
+            for (const dep of node.dependencies) {
+              const depCtx = yield* buildNode(dep)
 
-        return layer
-      }
+              for (const [key, value] of depCtx.mapUnsafe) depEntries.set(key, value)
+            }
 
-      return buildContext(
-        roots.map(build).reduce<RuntimeLayer>((result, layer) => layer.pipe(Layer.provideMerge(result)), Layer.empty),
-        memoMap,
-        scope,
-      )
-    }),
+            const targetMemo = node.shared ? memoMap : local
+
+            const result = yield* trackRelease(node.name, scope, () =>
+              Layer.buildWithMemoMap(node.implementation, targetMemo, scope).pipe(
+                Effect.provideContext(Context.makeUnsafe(depEntries)),
+              ),
+            )
+
+            built.set(node, result)
+
+            return result
+          })
+        }
+
+        const out = new Map<string, unknown>()
+
+        for (const rootNode of roots) {
+          const ctx = yield* buildNode(rootNode)
+
+          for (const [key, value] of ctx.mapUnsafe) out.set(key, value)
+        }
+
+        return Context.makeUnsafe(out)
+      }),
+    ),
   )
-}
-
-class BuildResult extends Context.Service<BuildResult, Context.Context<never>>()(
-  "@vibest/util/LayerNode/BuildResult",
-) {}
-
-function buildContext(layer: RuntimeLayer, memoMap: Layer.MemoMap, scope: Scope.Scope) {
-  return Layer.buildWithMemoMap(
-    layer.pipe(Layer.flatMap((context) => Layer.succeed(BuildResult, context))),
-    memoMap,
-    scope,
-  ).pipe(Effect.map(Context.get(BuildResult)))
 }
