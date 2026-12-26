@@ -28,8 +28,8 @@ fi
 
 acts_of() {
   case $1 in
-    claude) echo read everything stop queue steer photo model commands edit permission question ;;
-    pi) echo read everything stop queue steer photo model commands edit question form new ;;
+    claude) echo read everything stop queue steer photo model commands edit permission question newphoto ;;
+    pi) echo read everything stop queue steer photo model commands edit question form new newphoto ;;
     # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
     opencode) echo read everything stop queue steer photo model commands edit question ;;
     # These two tell vibest neither their models nor their commands: the chat has no list of either.
