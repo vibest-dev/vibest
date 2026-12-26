@@ -391,7 +391,7 @@
     }
   ],
   "expect": [
-    "[(\"others\", \"opened\", \"frame\") as $part | first(.elements[] | select(.key == \"chat-\\($part)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$line, $box, $field] | $line[1] + $line[3] <= $box[1] and $box[3] > 130 and $box[3] < 155 and $box[1] + $box[3] <= $field[1]",
+    "[(\"others\", \"opened\", \"waiting\", \"frame\") as $part | first(.elements[] | select(.key == \"chat-\\($part)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$line, $box, $own, $field] | $line[1] + $line[3] <= $box[1] and $box[3] > 130 and $box[3] < 155 and $box[1] + $box[3] <= $own[1] and $own[1] + $own[3] <= $field[1]",
     "any(.elements[]; .text == \"Ask the warehouse\")"
   ]
 }

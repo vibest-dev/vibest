@@ -22,7 +22,7 @@ use crate::turns::Sender;
 const WORDS_MIN: f32 = 120.0;
 /// The most of a row that is for whose message it is.
 const FROM_MAX: f32 = 0.4;
-/// So many of the person's own have a row over the field. The rest is with those of others.
+/// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
 const IN_SIGHT: f32 = 5.0;
@@ -68,20 +68,17 @@ pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p:
     let highest = IN_SIGHT * (ROW_HEIGHT + INLINE_GAP_TIGHT) - INLINE_GAP_TIGHT + 2.0 * CARD_INSET_Y;
     let opened = is_open.then(|| rows("opened", &others)).flatten();
     let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
-    let all = all.children(rows("waiting", &own)).children(line);
-    (!waiting.is_empty()).then(|| all.children(opened.map(|opened| opened.max_h(highest))))
+    let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));
+    (!waiting.is_empty()).then(|| all.children(rows("waiting", &own)))
 }
 
 /// The person's own that have a row each, and all others.
 fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionInboxItem>) {
-    let (mut own, mut others) = (vec![], vec![]);
-    for message in waiting {
-        let is_own = Sender::from(&message.sender) == Sender::Person;
-        match is_own && own.len() < OWN {
-            true => own.push(message),
-            false => others.push(message),
-        }
-    }
+    let is_own = |each: &&SessionInboxItem| Sender::from(&each.sender) == Sender::Person;
+    let mut own: Vec<_> = waiting.iter().filter(is_own).collect();
+    own.drain(..own.len().saturating_sub(OWN));
+    let is_other = |each: &&SessionInboxItem| own.iter().all(|own| own.id != each.id);
+    let others = waiting.iter().filter(is_other).collect();
     (own, others)
 }
 
@@ -105,7 +102,7 @@ fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
     whole.child(line).children(why)
 }
 
-/// What the person can do with a message of theirs. That it waits is said only where it is not theirs to change.
+/// What the person can do with a message of theirs.
 fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
     let button = |name: &str, words: &str, press: fn(&mut Store, &str, i64)| {
@@ -119,20 +116,19 @@ fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> 
             .build(k)
             .key(format!("chat-{name}-{id}"))
     };
-    let fact = |words: &str| text(words).font(META).color(p.dim);
     if message.failed.is_some() {
         return vec![button("edit", "Edit", Store::take_back)];
     }
     // One that vibestd does not have yet has a number below zero.
     if id < 0 {
-        return vec![fact("Waiting")];
+        return vec![];
     }
     let waits_for_the_end = message.delivery == SessionInboxItemDelivery::Queue;
     let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
     let back = button("back", "Take back", Store::take_back);
     // Both go below the words together.
     let buttons = row().gap(INLINE_GAP).children(now).child(back);
-    let waits = (!waits_for_the_end).then(|| fact("Waiting for the next step"));
+    let waits = (!waits_for_the_end).then(|| text("Waiting for the next step").font(META).color(p.dim));
     waits.into_iter().chain([buttons]).collect()
 }
 
@@ -157,7 +153,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn three_of_the_person_have_a_row_and_the_rest_is_with_the_others() {
+    fn the_last_three_of_the_person_have_a_row_and_the_rest_is_with_the_others() {
         let waits = |id: i64, sender| {
             let item = json!({ "id": id, "type": "user", "payload": { "text": "Go on", "files": [] },
                 "delivery": "queue", "sender": { "type": sender }, "time": { "created": 1 } });
@@ -172,7 +168,7 @@ mod tests {
         ];
         let (own, others) = split(&waiting);
         let ids = |messages: Vec<&SessionInboxItem>| messages.iter().map(|each| each.id).collect::<Vec<_>>();
-        assert_eq!((ids(own), ids(others)), (vec![2, 3, 4], vec![1, 5]));
+        assert_eq!((ids(own), ids(others)), (vec![3, 4, 5], vec![1, 2]));
     }
 
     #[test]
