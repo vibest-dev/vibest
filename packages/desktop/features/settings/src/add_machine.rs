@@ -259,6 +259,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let help = help.clone().map(|line| command(app, "install", "Install", line, &k));
         col()
             .key("machine-refusal")
+            .on_mount(|_: &mut App, tx| tx.scroll_into_view("machine-refusal"))
             .w_full()
             .gap(INLINE_GAP)
             .items_start()
@@ -276,7 +277,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         is_alert: false,
         close,
     };
-    dialog.draw(&k, over);
+    dialog.draw(cx, over);
 }
 
 #[cfg(test)]

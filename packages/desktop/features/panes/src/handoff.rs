@@ -242,7 +242,7 @@ fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &K
 fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(picker) = &app[&PICKER] else { return };
     let k = cx.kit();
-    let say = |words: &str, over: &mut Vec<El>| dialog(Some(words), vec![], &k, over);
+    let say = |words: &str, over: &mut Vec<El>| dialog(Some(words), vec![], cx, over);
     let picker = match picker {
         Page::Checking(..) => return say("Checking accounts…", over),
         Page::Models(..) => return say("Loading models…", over),
@@ -268,11 +268,11 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             Err(why) => program(&harness.id, Some(why), |_| {}, &k),
         }
     });
-    dialog(None, programs.collect(), &k, over);
+    dialog(None, programs.collect(), cx, over);
 }
 
 /// Asks which program goes on. `words` is what there is to say in place of the programs.
-fn dialog(words: Option<&str>, programs: Vec<El>, k: &Kit, over: &mut Vec<El>) {
+fn dialog(words: Option<&str>, programs: Vec<El>, cx: &Cx<App>, over: &mut Vec<El>) {
     let programs = (!programs.is_empty()).then(|| col().w_full().gap(INLINE_GAP).children(programs));
     let dialog = Dialog {
         key: "handoff",
@@ -283,7 +283,7 @@ fn dialog(words: Option<&str>, programs: Vec<El>, k: &Kit, over: &mut Vec<El>) {
         is_alert: false,
         close,
     };
-    dialog.draw(k, over);
+    dialog.draw(cx, over);
 }
 
 pub const STORIES: &[Story] = &[("handoff", |app| {
@@ -294,7 +294,7 @@ pub const STORIES: &[Story] = &[("handoff", |app| {
             program("claude", Some("Not signed in"), |_| {}, &k),
             program("agy", Some("Not installed"), |_| {}, &k),
         ];
-        dialog(None, programs.into(), &k, over);
+        dialog(None, programs.into(), cx, over);
         col()
     })
 })];

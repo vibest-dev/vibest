@@ -4,7 +4,7 @@
 //! Dialogs, and the questions the person answers in one before something is done.
 
 use rune::{Color, Cx, El, TextEdit, TextStyle, Transition, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, TextInput, headless, popover};
+use rune_kit::{Button, ButtonVariant, ControlSize, KitCx as _, TextInput, headless, popover};
 use vibest_kernel::{App, Slot};
 
 use crate::motion;
@@ -32,11 +32,21 @@ pub struct Dialog<'a> {
     pub close: fn(&mut App),
 }
 
+/// How wide and how high what opens over the window can be, so that all of it is in the window.
+pub(crate) fn room(cx: &Cx<App>) -> (f32, f32) {
+    let (width, height) = cx.window_size();
+    (width - 2.0 * SPACING_4, height - DIALOG_POPUP_TOP - SPACING_4)
+}
+
 impl Dialog<'_> {
-    pub fn draw(self, k: &Kit, over: &mut Vec<El>) {
+    /// In a low window what stands above the buttons scrolls.
+    pub fn draw(self, cx: &Cx<App>, over: &mut Vec<El>) {
+        let k = &cx.kit();
         let p = k.ext::<Palette>();
         let (key, close) = (self.key, self.close);
-        let line = |words: &str, style: TextStyle, tone: Color| text(words).font(style).color(tone).wrap().w_full();
+        let (width, height) = room(cx);
+        let line =
+            |words: &str, style: TextStyle, tone: Color| text(words).font(style).color(tone).wrap_anywhere().w_full();
         let words = self.words.map(|words| line(words, TEXT_SM, p.muted_foreground));
         let title = line(self.title, DIALOG_POPUP_TITLE, p.foreground);
         let no = large("Cancel").variant(ButtonVariant::Ghost).on_press(close);
@@ -49,12 +59,17 @@ impl Dialog<'_> {
             .gap(INLINE_GAP)
             .child(no)
             .children(self.yes);
-        let sheet = col()
-            .w(DIALOG_POPUP_WIDTH)
-            .padding(DIALOG_POPUP_PADDING)
+        let body = col()
+            .w_full()
             .gap(SPACING_4)
             .child(col().w_full().gap(INLINE_GAP).child(title).children(words))
-            .children(self.parts)
+            .children(self.parts);
+        let sheet = col()
+            .w(DIALOG_POPUP_WIDTH.min(width))
+            .max_h(height)
+            .padding(DIALOG_POPUP_PADDING)
+            .gap(SPACING_4)
+            .child(popover::fit_scroll(body))
             .child(buttons.key(format!("{key}-buttons")));
         let sheet = popover::raised(k, sheet, DIALOG_POPUP_ROUNDED)
             .transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
@@ -64,7 +79,6 @@ impl Dialog<'_> {
         };
         dialog
             .open(true)
-            .modal(true)
             .label(self.title)
             .scrim(el().fill(k.c.scrim).transition(motion::fade()))
             .layer_box(col().items_center().pt(DIALOG_POPUP_TOP))
@@ -104,10 +118,7 @@ pub fn confirm(
     yes: &'static str,
     on_yes: impl FnOnce(&mut App, &mut Tx) + 'static,
 ) {
-    ask_first(app, title, words, yes, on_yes);
-    if let Some(asked) = &mut app[&ASKED] {
-        asked.ends = true;
-    }
+    ask(app, true, title.into(), words.into(), yes, on_yes);
 }
 
 /// Asks before something else that is not easily undone, such as a merge.
@@ -118,12 +129,23 @@ pub fn ask_first(
     yes: &'static str,
     on_yes: impl FnOnce(&mut App, &mut Tx) + 'static,
 ) {
+    ask(app, false, title.into(), words.into(), yes, on_yes);
+}
+
+fn ask(
+    app: &mut App,
+    ends: bool,
+    title: String,
+    words: String,
+    yes: &'static str,
+    on_yes: impl FnOnce(&mut App, &mut Tx) + 'static,
+) {
     app[&ASKED] = Some(Asked {
-        title: title.into(),
-        text: Some(words.into()),
+        title,
+        text: Some(words),
         name: None,
         yes,
-        ends: false,
+        ends,
         answer: Box::new(|app, _, tx| on_yes(app, tx)),
     });
 }
@@ -204,5 +226,5 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         is_alert: true,
         close: cancel,
     };
-    question.draw(&k, over);
+    question.draw(cx, over);
 }
