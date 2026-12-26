@@ -149,6 +149,7 @@ impl Store {
             && let Some(session) = self.session_at(pane).cloned()
         {
             self.open_session(session.environment_id(), session.id());
+            self.show_place(to);
         }
         if let Some(tab) = self
             .tabs

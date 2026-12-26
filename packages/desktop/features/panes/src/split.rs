@@ -71,7 +71,7 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
     });
     let body = (peek::pane(app).as_deref() != Some(pane)).then(|| contents(app, cx, pane, size));
     let selected = pane.to_string();
-    el().key(format!("of-tab-{pane}"))
+    el().key(format!("pane-{pane}"))
         .children(body)
         .children(faded)
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
@@ -81,12 +81,12 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
         })
 }
 
-pub fn target(app: &App, frame: El, project: &str, id: &str, pane: &str, p: &Palette) -> El {
+pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El {
     let (project, over, onto) = (project.to_string(), id.to_string(), id.to_string());
     takes(
         app,
         frame,
-        &format!("pane-{pane}"),
+        &format!("terminal-panel-{project}-{id}"),
         p,
         move |app, moved: &Moved, side| {
             let layout = app[&STORE].terminal_layout(&project)?;

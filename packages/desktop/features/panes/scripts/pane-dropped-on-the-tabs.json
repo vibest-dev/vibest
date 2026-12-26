@@ -35,7 +35,8 @@
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
-    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
-    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\")"
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1]) as $y | any(.elements[]; .key == \"session-tabs-h/cards-1\" and .rect[1] == $y)"
   ]
 }
