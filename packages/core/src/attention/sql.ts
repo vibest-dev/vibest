@@ -27,12 +27,12 @@ type AttentionRow = {
 
 const ID_REF = /^att_[0-9A-Za-z]{1,26}$/
 
-const decodeInfo = Schema.decodeUnknownEffect(Attention.Info)
+const decodeInfoSync = Schema.decodeUnknownSync(Attention.Info)
 
-const toInfo = ({ id, uiType, uiSource, ...row }: AttentionRow) =>
-  decodeInfo({ attentionId: id, ...row, ui: uiType === null ? null : { type: uiType, source: uiSource } }).pipe(
-    Effect.orDie,
-  )
+const toInfoSync = ({ id, uiType, uiSource, ...row }: AttentionRow): Attention.Info =>
+  decodeInfoSync({ attentionId: id, ...row, ui: uiType === null ? null : { type: uiType, source: uiSource } })
+
+const toInfo = (row: AttentionRow) => Effect.sync(() => toInfoSync(row))
 
 const columns = (sql: SqlClient.SqlClient) =>
   sql`SELECT id, project_id, session_id, issue_id, summary, ui_type, ui_source, created_at, updated_at, resolved_at
@@ -67,7 +67,7 @@ export const attentionSql = (sql: SqlClient.SqlClient) => ({
       ...pageAfter(sql, page, "updated_at", "id", "<"),
     ])} ORDER BY updated_at DESC, id DESC ${pageLimit(sql, page)}`.pipe(
       Effect.orDie,
-      Effect.flatMap((rows) => Effect.forEach(rows, toInfo)),
+      Effect.map((rows) => rows.map(toInfoSync)),
     ),
 })
 

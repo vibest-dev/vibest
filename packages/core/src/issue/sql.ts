@@ -20,7 +20,7 @@ type IssueRow = {
 
 const ID_REF = /^iss_[0-9A-Za-z]{1,26}$/
 
-const decodeInfo = Schema.decodeUnknownEffect(Issue.Info)
+const decodeInfoSync = Schema.decodeUnknownSync(Issue.Info)
 
 const Member = Schema.Union([
   Session.Ref,
@@ -33,13 +33,18 @@ export const isRef = (member: typeof Member.Type): member is Session.Ref => "env
 export const contains = (refs: readonly Session.Ref[], ref: Session.Ref) =>
   refs.some((r) => r.environmentId === ref.environmentId && r.sessionId === ref.sessionId)
 
-const toInfo = ({ id, ...row }: IssueRow) =>
-  decodeInfo({
+const EMPTY_SESSIONS: ReadonlyArray<Session.Ref> = []
+const EMPTY_ARTIFACTS: ReadonlyArray<string> = []
+
+const toInfoSync = ({ id, ...row }: IssueRow): Issue.Info =>
+  decodeInfoSync({
     issueId: id,
     ...row,
-    sessions: readMembers(row.sessions).filter(isRef),
-    artifacts: JSON.parse(row.artifacts),
-  }).pipe(Effect.orDie)
+    sessions: row.sessions === "[]" ? EMPTY_SESSIONS : readMembers(row.sessions).filter(isRef),
+    artifacts: row.artifacts === "[]" ? EMPTY_ARTIFACTS : JSON.parse(row.artifacts),
+  })
+
+const toInfo = (row: IssueRow) => Effect.sync(() => toInfoSync(row))
 
 export const issueSql = (sql: SqlClient.SqlClient) => {
   const select = sql`SELECT id, project_id, number, title, status, sessions, artifacts, created_at, updated_at FROM issue`
@@ -94,7 +99,7 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
             status: Issue.Status
             updatedAt: number
           }>`SELECT j.value ->> 'sessionId' AS session, i.status, i.updated_at FROM issue i, json_each(i.sessions) j
-            WHERE j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id') AND j.value ->> 'sessionId' IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`.pipe(
+            WHERE i.sessions != '[]' AND j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id') AND j.value ->> 'sessionId' IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`.pipe(
             Effect.orDie,
           ),
 
@@ -105,7 +110,7 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
         ...pageAfter(sql, page, "project_id", "number"),
       ])} ORDER BY project_id, number ${pageLimit(sql, page)}`.pipe(
         Effect.orDie,
-        Effect.flatMap((rows) => Effect.forEach(rows, toInfo)),
+        Effect.map((rows) => rows.map(toInfoSync)),
       ),
   }
 }
