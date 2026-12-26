@@ -9,13 +9,49 @@ import { Integration } from "@vibest/core/harness/integration"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
+import { agy } from "@vibest/plugin-harnesses"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { Clock, Duration, Effect, Fiber } from "effect"
+import { Clock, Duration, Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
+const agyLog = { text: "" }
+
+const waitsForFlags = agy(
+  FileSystem.makeNoop({ readFileString: () => Effect.sync(() => agyLog.text) }),
+).takesFirstMessage!
+
+const INPUT_BOX = `${"─".repeat(60)}\n>\n${"─".repeat(60)}\n? for shortcuts`
+
 describe.concurrent("agy person turn", () => {
+  test(
+    "agy runs no hook before its feature flags are there: the first message is not in the launch argv, and is typed once agy's log says they arrived",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
+
+      const typed = Effect.map(herdr.callsTo("send"), (calls) =>
+        calls.filter((call) => call.text?.includes("do it") === true),
+      )
+
+      assert.notInclude((yield* herdr.callsTo("open")).at(-1)!.argv.join(" "), "do it")
+      yield* TestClock.adjust("5 seconds")
+      assert.lengthOf(yield* typed, 0)
+      agyLog.text = "I1226 04:03:34.978764 206 experiment_manager.go:118] Experiments refreshed after login"
+      yield* untilVirtual(typed, (calls) => calls.length > 0)
+      yield* integration.prompt(
+        { id, harness: AGY.id },
+        JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }),
+      )
+      assert.isTrue(yield* sessionStore.executionTaken(id))
+      yield* TestClock.adjust("5 seconds")
+      assert.lengthOf(yield* typed, 1)
+    }),
+    { harnesses: [{ ...AGY, takesFirstMessage: waitsForFlags }], screen: INPUT_BOX },
+  )
+
   test(
     "agy with no status: a person turn's prompt hook without text opens an execution, a queued message waits for its end hook and is then typed",
     Effect.gen(function* () {

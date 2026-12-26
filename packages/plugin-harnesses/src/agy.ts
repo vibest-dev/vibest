@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/builtin"
-import { Effect, type FileSystem, Predicate, type Schema } from "effect"
+import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema } from "effect"
 
 import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
@@ -117,6 +117,26 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
   }),
 )
 
+const FLAGS_ARRIVED = "Experiments refreshed after login"
+
+const FLAGS_WAIT = Duration.seconds(20)
+
+const INPUT_BOX = /^\s*─{8,}\s*\n\s*>[^\n]*\n\s*─{8,}/m
+
+const agyTakesFirstMessage = (fs: FileSystem.FileSystem): NonNullable<Harness.HarnessDefinition["takesFirstMessage"]> =>
+  Effect.map(
+    Clock.currentTimeMillis,
+    (started) => (pane) =>
+      Effect.gen(function* () {
+        if (!INPUT_BOX.test(yield* pane.screen)) return false
+        const log = yield* fs.readFileString(pane.logFile).pipe(Effect.orElseSucceed(() => ""))
+
+        return (
+          log.includes(FLAGS_ARRIVED) || (yield* Clock.currentTimeMillis) - started >= Duration.toMillis(FLAGS_WAIT)
+        )
+      }),
+  )
+
 const STOPPED = /^\s*⎿\s+Interrupted ·/
 
 const PROMPT = /^\s*>(\s|$)/
@@ -172,6 +192,7 @@ const agyDefinition: Harness.HarnessDefinition = {
     "--settings",
     SESSION_SETTINGS,
     ...opt("--model", i.model),
+    ...opt("--log-file", i.logFile ?? null),
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
@@ -183,6 +204,7 @@ const agyDefinition: Harness.HarnessDefinition = {
 
 export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
+  takesFirstMessage: agyTakesFirstMessage(fs),
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 
