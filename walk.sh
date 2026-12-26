@@ -11,6 +11,8 @@ pnpm --filter @vibest/protocol contract > walk-out/contract.log 2>&1; echo "cont
 git status --short | tee walk-out/changed.txt
 pnpm turbo run build typecheck lint test --continue > walk-out/check.log 2>&1; checked=$?; echo "check $checked" | tee -a walk-out/summary.txt; tail -8 walk-out/check.log
 (cd go && go vet ./... && go test ./...) > walk-out/go.log 2>&1; went=$?; echo "go $went" | tee -a walk-out/summary.txt; grep -E "FAIL|vet:" walk-out/go.log | head -20
+cp packages/core/src/session/writing.ts /tmp/new.ts; cp old-writing.txt packages/core/src/session/writing.ts
+(cd packages/core && pnpm exec vitest run test/writing.test.ts) > walk-out/old.log 2>&1; echo "test on the old code $? (1 is right)" | tee -a walk-out/summary.txt; cp /tmp/new.ts packages/core/src/session/writing.ts
 pnpm verify --no-cache --leg curl --jobs 2 S97 S97-pi S97-opencode > walk-out/verify.log 2>&1; code=$?; echo "verify $code" | tee -a walk-out/summary.txt; tail -40 walk-out/verify.log
 cp -R e2e/evidence walk-out/ 2>/dev/null
 exit $((code + checked + went))

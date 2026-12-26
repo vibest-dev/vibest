@@ -17,18 +17,22 @@ const writer = Effect.fnUntraced(function* (outgrown = false) {
       Layer.mock(Bus.Service, { subscribe: (() => PubSub.subscribe(ends)) as never }),
       Layer.mock(Transcript.Service, {
         page: (_id, { after }) =>
-          Effect.sync(() => ({
-            messages: [
-              {
-                id: "c1:0",
-                role: "assistant" as const,
-                metadata: { harness: "claude" },
-                parts: recorded.map((text) => ({ type: "text" as const, text })),
-              },
-            ],
-            cursor: { before: null, after: "c1:0" },
-            replaced: outgrown && after !== undefined,
-          })),
+          Effect.sync(() => {
+            const now = `c1:0@${recorded.length}`
+
+            const message = {
+              id: "c1:0",
+              role: "assistant" as const,
+              metadata: { harness: "claude" },
+              parts: recorded.map((text) => ({ type: "text" as const, text })),
+            }
+
+            return {
+              messages: after === now ? [] : [message],
+              cursor: { before: null, after: now },
+              replaced: outgrown && after !== undefined && after !== now,
+            }
+          }),
       }),
     ]),
   )
@@ -60,6 +64,22 @@ describe("the text a session's agent writes", () => {
       recorded.push("All tests pass.")
       yield* TestClock.adjust("200 millis")
       assert.deepStrictEqual(seen, ["", "All tests pa", ""])
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("lets the harness go on once the transcript has it, also when the end of the turn found that first", () =>
+    Effect.gen(function* () {
+      const { recorded, writing, ends, says } = yield* writer()
+      yield* writing.write(S, says("All tests pa"))
+      yield* PubSub.publish(ends, { data: { sessionId: S } })
+      yield* TestClock.adjust("1 millis")
+      const cleared = yield* Effect.forkScoped(writing.write(S, { parts: [] }))
+      yield* TestClock.adjust("300 millis")
+      assert.isUndefined(cleared.pollUnsafe())
+
+      recorded.push("All tests pass.")
+      yield* TestClock.adjust("200 millis")
+      assert.isDefined(cleared.pollUnsafe())
     }).pipe(Effect.scoped),
   )
 
