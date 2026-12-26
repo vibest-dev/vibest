@@ -28,6 +28,7 @@ import {
 } from "@vibest/protocol/middleware"
 import { Environment, type EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
+import type { Runtime } from "@vibest/schema/runtime"
 import type { Server } from "@vibest/schema/server"
 import { Iroh } from "@vibest/server/environment/iroh"
 import { CallerGuardsLive } from "@vibest/server/gates"
@@ -85,6 +86,7 @@ export const fakeRemoteSocket = (options: {
   readonly upgrade?: (input: Server.UpgradeInput) => Effect.Effect<void, EnvironmentUpgradeFailed>
   readonly hello?: Effect.Effect<void>
   readonly events?: boolean
+  readonly runtimes?: () => ReadonlyArray<Runtime.Status>
   readonly id?: string
   readonly subscribe?: (id: Environment.Id) => Stream.Stream<unknown, EventDeliveryFailed>
   readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
@@ -114,12 +116,15 @@ export const fakeRemoteSocket = (options: {
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
       handlers
         .handle("remote.hello", () =>
-          Effect.as(options.hello ?? Effect.void, {
-            environmentId: remoteId,
-            name: "legacy-box",
-            version: options.version,
-            runtimes: [],
-          }),
+          Effect.andThen(
+            options.hello ?? Effect.void,
+            Effect.sync(() => ({
+              environmentId: remoteId,
+              name: "legacy-box",
+              version: options.version,
+              runtimes: options.runtimes?.() ?? [],
+            })),
+          ),
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)

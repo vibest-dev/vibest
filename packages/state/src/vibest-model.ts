@@ -40,10 +40,14 @@ export interface VibestSession {
   readonly session: typeof Session.Info.Encoded
   readonly local: boolean
   readonly parent: string | null
+  readonly parentEnvironmentId?: string
   readonly address: string | null
   readonly status: AgentStatus
   readonly branch: string
 }
+
+export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSession): SessionRef | null =>
+  parent === null ? null : { environmentId: parentEnvironmentId ?? session.environmentId, sessionId: parent }
 
 export const failureOf = ({ execution }: VibestSession["session"]): string | null =>
   execution?.outcome === "failed" || execution?.outcome === "not_started" ? execution.summary : null

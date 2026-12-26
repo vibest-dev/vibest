@@ -274,6 +274,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -286,6 +287,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -298,6 +302,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -370,6 +375,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -382,6 +388,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -394,6 +403,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -468,6 +478,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -480,6 +491,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -492,6 +506,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -556,6 +571,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -568,6 +584,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -580,6 +599,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -648,6 +668,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -660,6 +681,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -672,6 +696,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -736,6 +761,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -748,6 +774,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -760,6 +789,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
@@ -864,6 +894,7 @@
               "conflicts",
               "changes"
             ],
+            "progress": [],
             "agent": "Fix cart totals"
           },
           {
@@ -876,6 +907,9 @@
             "deletions": 5,
             "updatedAt": 1770120000000,
             "blockers": [],
+            "progress": [
+              "approved"
+            ],
             "agent": null
           },
           {
@@ -888,6 +922,7 @@
             "deletions": 5,
             "updatedAt": 1770206400000,
             "blockers": [],
+            "progress": [],
             "agent": null
           }
         ],
