@@ -18,7 +18,7 @@ use vibest_ui::style::{BUTTON_ICON_XS_SIZE, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPH
 use vibest_ui::tab_row::{NAMED, Places, Tab, close_button, comes_back, name, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
-use crate::{agents, change_panel, issue_page, issues, notes, overview, places};
+use crate::{agents, change_panel, issue_page, issues, notes, overview, places, workflow_page};
 
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
@@ -76,6 +76,9 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
+    if let Some(at) = item.file().and_then(|file| file.workflow.as_deref()) {
+        return Some(mounted(workflow_page::view(app, cx, at), &at.run_id));
+    }
     let (page, name) = match (item.page(), item.file().and_then(|file| file.issue.as_ref())) {
         (_, Some(at)) => (issue_page::view(app, cx, at), at.issue_id.as_str()),
         (tab, None) => {
@@ -89,12 +92,14 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
             (page, tab.label())
         }
     };
+    Some(mounted(page, name))
+}
+
+fn mounted(page: El, name: &str) -> El {
     let page = col().w_full().grow(1.0).shrink().min_h(0.0).child(page);
-    Some(
-        page.mount_whole()
-            .transition(Transition::none())
-            .key(format!("page-{name}")),
-    )
+    page.mount_whole()
+        .transition(Transition::none())
+        .key(format!("page-{name}"))
 }
 
 pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: bool) -> El {
@@ -357,6 +362,10 @@ fn file_mark(file: &PanelFile, compact: bool, store: &Store, p: &Palette) -> (St
             ),
         };
         return (name, about, (SIZE_ICON, glyph));
+    }
+    if let Some(run) = &file.workflow {
+        let glyph = icon(&icons::VIEW_LIST, SIZE_ICON).color(p.muted_foreground);
+        return (run.title.clone(), run.title.clone(), (SIZE_ICON, glyph));
     }
     let about = file.path.clone();
     let Some(pull) = &file.pull else {

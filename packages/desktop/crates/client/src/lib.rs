@@ -31,7 +31,7 @@
 //!   `Store::cores` reaches herdr-core, all in such work.
 //! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings and the palettes in use, with `has_news` and `poll` as the store has
 //!   them. `change`, `zoom_by` and `use_theme` write the person's files.
-//! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`],
+//! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`], [`workflows::Workflows`],
 //!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
@@ -71,3 +71,4 @@ pub mod start;
 pub mod store;
 pub mod watch_files;
 pub mod work;
+pub mod workflows;

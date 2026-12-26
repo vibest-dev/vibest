@@ -174,6 +174,8 @@ pub fn panel_child(active: &PanelItem) -> PanelTab {
         PanelItem::Tab(_) => PanelTab::Agents,
         PanelItem::File(file) if file.pull.is_some() => PanelTab::Prs,
         PanelItem::File(file) if file.issue.is_some() => PanelTab::Issues,
+        // No tab's page works for the page of a run.
+        PanelItem::File(file) if file.workflow.is_some() => PanelTab::Overview,
         PanelItem::File(_) => PanelTab::Files,
     }
 }

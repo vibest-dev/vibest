@@ -1,0 +1,455 @@
+//! The page of one run of a workflow in a tab of its own: how it stands, what came out of it, and its steps in the groups
+//! that ran together, each of which opens in place.
+
+use rune::{Cx, El, Tx, col, row, spacer, text};
+use rune_kit::markdown::{Block, parse};
+use rune_kit::{Kit, KitCx as _, Markdown};
+use serde_json::Value;
+use vibest_client::live::now;
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::App;
+use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
+use vibest_state::workflow::{Piece, Row, Run, Status, Step, StepState, clock, groups, pieces, plain_error, records};
+use vibest_ui::dialog;
+use vibest_ui::parts::{chevron, icon_button, pane_text, pill, written};
+use vibest_ui::style::{
+    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_READ, SPACING_3, SPACING_4, TAB_HEIGHT,
+    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
+};
+use vibest_ui::theme::Palette;
+use vibest_ui::{apps, icons};
+
+use crate::agents::{AGENT_TILE, can_open};
+use crate::issue_card::open_link;
+use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, mark, run_state, step_state, toggle, tone};
+use crate::{PANEL_INSET, scrolls};
+
+/// How wide the names of a record are, and how much further in those of a part of it stand.
+const NAMES: f32 = 88.0;
+const DEEPER: f32 = 12.0;
+const SIGN: f32 = 16.0;
+const AGE: f32 = 52.0;
+/// What a column of a Markdown table takes beside its words.
+const CELL_PAD: f32 = 24.0;
+
+/// What the parts of the page have in common.
+struct Page<'a> {
+    app: &'a App,
+    at: &'a WorkflowRef,
+    /// How wide the page was drawn the last time.
+    room: f32,
+    k: &'a std::rc::Rc<Kit>,
+    p: &'a Palette,
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let body_key = format!("workflow-body-{}", at.run_id);
+    let room = cx.layout_size(&body_key).map_or(SIZE_READ, |[width, _]| width);
+    let workflows = &app[&WORKFLOWS];
+    let Some(run) = workflows.run(at) else {
+        let words = workflows.problem(at).unwrap_or("Loading workflow…");
+        let words = pane_text(words, &p);
+        return col().w_full().px(PANEL_INSET).child(bar(&k)).child(words);
+    };
+    let page = Page {
+        app,
+        at,
+        room,
+        k: &k,
+        p: &p,
+    };
+    let body = col()
+        .key(body_key)
+        .w_full()
+        .max_w(SIZE_READ)
+        .gap(SPACING_4)
+        .pt(INLINE_GAP_TIGHT)
+        .pb(SPACING_4)
+        .child(page.head(run))
+        .children(page.result(run))
+        .children((!run.steps.is_empty()).then(|| page.steps(run)));
+    let body = scrolls(
+        app,
+        &format!("workflow-page-{}", at.run_id),
+        col().label(run.title()).child(body),
+        &k,
+    );
+    col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .px(PANEL_INSET)
+        .pb(PANEL_INSET)
+        .child(header(at, run, &k, &p))
+        .child(body)
+}
+
+/// The row above the page, with the way back in it.
+fn bar(k: &Kit) -> El {
+    let back = icon_button(&icons::CHEVRON_LEFT, "Back to Overview", false)
+        .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Overview))
+        .build(k)
+        .key("workflow-back");
+    row()
+        .w_full()
+        .h(TAB_HEIGHT + EDGE)
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(back)
+}
+
+fn header(at: &WorkflowRef, run: &Run, k: &Kit, p: &Palette) -> El {
+    let state = run_state(run.status);
+    let stop = (run.status == Status::Running).then(|| {
+        let at = at.clone();
+        let working = run.steps.iter().filter(|step| step.status == Status::Running).count();
+        pill("Stop", false)
+            .on_press(move |app: &mut App| ask_to_stop(app, &at, working))
+            .build(k)
+            .key("workflow-stop")
+    });
+    bar(k)
+        .child(mark(state, p))
+        .child(text(state.word()).font(TEXT_SM_MEDIUM).color(tone(state, p)))
+        .child(text(run.took(now())).font(TEXT_XS).color(p.dim))
+        .child(spacer())
+        .children(stop)
+}
+
+fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
+    let title = match working {
+        0 => "Stop the workflow?".to_string(),
+        1 => "Stop the agent?".to_string(),
+        n => format!("Stop all {n} agents?"),
+    };
+    let at = at.clone();
+    dialog::confirm(
+        app,
+        title,
+        "The finished steps stay.",
+        "Stop",
+        move |app: &mut App, _: &mut Tx| {
+            let mut workflows = std::mem::take(&mut app[&WORKFLOWS]);
+            workflows.stop(&app[&STORE], &at);
+            app[&WORKFLOWS] = workflows;
+        },
+    );
+}
+
+fn heading(words: &str, p: &Palette) -> El {
+    text(words).font(TEXT_XS_MEDIUM).color(p.muted_foreground)
+}
+
+/// A button to the agent of a session, where it can be shown.
+fn open_agent(store: &Store, environment_id: &str, session_id: &str) -> Option<(String, String)> {
+    let session = agent(store, environment_id, session_id)?;
+    can_open(store, session).then(|| (environment_id.to_string(), session_id.to_string()))
+}
+
+impl Page<'_> {
+    fn head(&self, run: &Run) -> El {
+        let p = self.p;
+        let store = &self.app[&STORE];
+        let title = text(run.title())
+            .font(TEXT_LG_SEMIBOLD)
+            .color(p.foreground)
+            .wrap_anywhere()
+            .w_full();
+        let creator = agent(store, &self.at.environment_id, &run.creator_session_id);
+        let name = creator.map_or("Session", |session| session.session.title.as_str());
+        let tile = creator.map(|session| apps::tile(apps::row_of(&session.session.harness), AGENT_TILE, None, self.k));
+        let who = row()
+            .key("workflow-creator")
+            .label(name)
+            .shrink()
+            .min_w(0.0)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y()
+            .radius(RADIUS_MD)
+            .children(tile)
+            .child(text(name).font(TEXT_XS).color(p.foreground).truncate());
+        let who = match open_agent(store, &self.at.environment_id, &run.creator_session_id) {
+            Some((environment_id, session_id)) => who
+                .hover_fill(p.accent)
+                .focusable(true)
+                .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &session_id)),
+            None => who,
+        };
+        let started = row()
+            .w_full()
+            .gap(INLINE_GAP_TIGHT)
+            .center_y()
+            .child(text("Started by").font(TEXT_XS).color(p.dim))
+            .child(who)
+            .child(text(format!("· {}", clock(run.created_at))).font(TEXT_XS).color(p.dim));
+        col()
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP_TIGHT)
+            .child(title)
+            .child(started)
+    }
+
+    /// What came out of it, or why nothing did.
+    fn result(&self, run: &Run) -> Option<El> {
+        let p = self.p;
+        let section = col().w_full().px(CONTROL_INSET_X).gap(INLINE_GAP_TIGHT);
+        let note = |words: &str| text(words).font(TEXT_XS).color(p.dim).wrap().w_full();
+        match run.status {
+            Status::Running => None,
+            Status::Stopped => Some(
+                section.child(
+                    text("Stopped before there was a result.")
+                        .font(TEXT_SM)
+                        .color(p.muted_foreground)
+                        .wrap()
+                        .w_full(),
+                ),
+            ),
+            Status::Failed => {
+                let why = plain_error(run.error.as_deref().unwrap_or("It failed."));
+                let why = text(why).font(TEXT_SM).color(p.foreground).wrap_anywhere().w_full();
+                Some(
+                    section
+                        .child(heading("What went wrong", p))
+                        .child(why)
+                        .child(note("There is no result. What the other steps found is below.")),
+                )
+            }
+            Status::Completed => {
+                let output = run.output.as_ref().filter(|output| !output.is_null())?;
+                let section = section.key("workflow-result").child(heading("Result", p));
+                Some(section.children(self.output(&format!("result-{}", run.workflow_run_id), output, self.room)))
+            }
+        }
+    }
+
+    /// What a script or a step handed in: text as Markdown, and fields as records.
+    fn output(&self, key: &str, output: &Value, room: f32) -> Vec<El> {
+        match output {
+            Value::String(words) => self.words(key, words, room),
+            other => {
+                let records = records(other);
+                let records = records.iter().enumerate();
+                records
+                    .map(|(at, rows)| self.record(&format!("{key}-{at}"), at, rows, room))
+                    .collect()
+            }
+        }
+    }
+
+    fn record(&self, key: &str, at: usize, rows: &[Row], room: f32) -> El {
+        let rows = rows.iter().enumerate().map(|(row, field)| {
+            let indent = field.depth as f32 * DEEPER;
+            let value = self.words(&format!("{key}-{row}"), &field.value, room - NAMES - INLINE_GAP);
+            self.field(&field.name, indent, col().children(value))
+        });
+        let line = (at > 0).then(|| col().w_full().h(1.0).fill(self.p.border));
+        col().w_full().children(line).children(rows)
+    }
+
+    fn field(&self, name: &str, indent: f32, value: El) -> El {
+        let name = text(name)
+            .font(TEXT_XS)
+            .color(self.p.muted_foreground)
+            .wrap_anywhere()
+            .w_full();
+        row()
+            .w_full()
+            .items_start()
+            .gap(INLINE_GAP)
+            .pl(indent)
+            .py(INLINE_GAP_TIGHT)
+            .child(row().w(NAMES - indent).child(name))
+            .child(value.grow(1.0).shrink().min_w(0.0))
+    }
+
+    /// Text in the room it has. A table that does not fit there is drawn row by row.
+    fn words(&self, key: &str, words: &str, room: f32) -> Vec<El> {
+        let p = self.p;
+        if !words.contains(['\n', '|', '`', '*', '[']) {
+            let words = text(words).font(TEXT_SM).color(p.foreground);
+            return vec![words.wrap_anywhere().w_full()];
+        }
+        let markdown = |key: String, words: &str| {
+            Markdown::new(words.to_string())
+                .key(key)
+                .wrap_anywhere(true)
+                .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| open_link(app, url, tx))
+                .render(&markdown_look(self.k))
+        };
+        pieces(words)
+            .iter()
+            .enumerate()
+            .map(|(at, piece)| {
+                let key = format!("{key}-{at}");
+                match piece {
+                    Piece::Words(words) => markdown(key, words),
+                    Piece::Table(source) => match self.narrow_table(&key, source, room) {
+                        Some(rows) => rows,
+                        None => markdown(key, source),
+                    },
+                }
+            })
+            .collect()
+    }
+
+    /// The rows of a table as records, where its columns do not fit side by side.
+    fn narrow_table(&self, key: &str, source: &str, room: f32) -> Option<El> {
+        let blocks = parse(source);
+        let table = blocks.iter().find_map(|block| match block {
+            Block::Table(table) => Some(table),
+            _ => None,
+        })?;
+        let widest = |at: usize| {
+            let cells = table
+                .rows
+                .iter()
+                .filter_map(|row| row.get(at))
+                .chain(table.head.get(at));
+            let widths = cells.map(|cell| written(&cell.text, TEXT_SM));
+            widths.fold(0.0, f32::max) + CELL_PAD
+        };
+        if (0..table.head.len()).map(widest).sum::<f32>() <= room {
+            return None;
+        }
+        let records = table.rows.iter().enumerate().map(|(at, cells)| {
+            let rows: Vec<Row> = table
+                .head
+                .iter()
+                .zip(cells)
+                .map(|(name, value)| Row {
+                    depth: 0,
+                    name: name.text.clone(),
+                    value: value.text.clone(),
+                })
+                .collect();
+            self.record(&format!("{key}-row{at}"), at, &rows, room)
+        });
+        Some(col().w_full().children(records.collect::<Vec<_>>()))
+    }
+
+    fn steps(&self, run: &Run) -> El {
+        let p = self.p;
+        let store = &self.app[&STORE];
+        let title = row()
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(heading("Steps", p))
+            .child(counted(store, &self.at.environment_id, run, p));
+        let groups = groups(&run.steps).into_iter().map(|group| {
+            let steps = &run.steps[group];
+            let began = clock(steps[0].created_at);
+            let began = match steps.len() {
+                1 => began,
+                n => format!("{began} · {n} together"),
+            };
+            col()
+                .w_full()
+                .child(
+                    row()
+                        .px(CONTROL_INSET_X)
+                        .py(INLINE_GAP_TIGHT)
+                        .child(text(began).font(TEXT_XS).color(p.dim)),
+                )
+                .children(steps.iter().map(|step| self.step(step)).collect::<Vec<_>>())
+        });
+        let more = (run.status == Status::Running).then(|| {
+            let words = text("More steps appear here as they begin.").font(TEXT_XS).color(p.dim);
+            row().px(CONTROL_INSET_X).child(words.wrap().w_full())
+        });
+        col()
+            .w_full()
+            .gap(INLINE_GAP)
+            .child(title)
+            .children(groups.collect::<Vec<_>>())
+            .children(more)
+    }
+
+    fn step(&self, step: &Step) -> El {
+        let p = self.p;
+        let state = step_state(&self.app[&STORE], &self.at.environment_id, step);
+        let is_open = self.app[&UNFOLDED].contains(&step.workflow_step_id);
+        let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(tone(state, p)));
+        let top = row()
+            .w_full()
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(text(step.name()).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
+            .children(word)
+            .child(
+                row()
+                    .min_w(AGE)
+                    .justify_end()
+                    .child(text(step.took(now())).font(TEXT_XS).color(p.dim)),
+            )
+            .child(chevron(is_open, p));
+        let line = step.line().filter(|_| !is_open);
+        let line = line.map(|line| text(line).font(TEXT_XS).color(p.dim).w_full().truncate());
+        let toggled = step.workflow_step_id.clone();
+        let head = row()
+            .key(format!("workflow-step-{}", step.workflow_step_id))
+            .label(step.name())
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .py(INLINE_GAP_TIGHT)
+            .gap(INLINE_GAP)
+            .items_start()
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
+            .expanded(is_open)
+            .focusable(true)
+            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(mark(state, p)))
+            .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
+            .on_press(move |app: &mut App| toggle(app, &toggled));
+        let body = is_open.then(|| self.opened(step));
+        let whole = col().w_full().radius(RADIUS_MD).child(head).children(body);
+        if is_open { whole.fill(p.accent) } else { whole }
+    }
+
+    /// The task of a step, what it handed in, and the way to its agent.
+    fn opened(&self, step: &Step) -> El {
+        let p = self.p;
+        let inset = CONTROL_INSET_X + SIGN + INLINE_GAP;
+        let room = self.room - inset - SPACING_3;
+        let task = step.task.as_deref().map(|task| {
+            let task = text(task).font(TEXT_SM).color(p.muted_foreground);
+            self.field("Task", 0.0, col().child(task.wrap().max_lines(2).w_full()))
+        });
+        let problem = step.problem().map(|why| {
+            let why = text(why).font(TEXT_SM).color(p.foreground);
+            self.field("Problem", 0.0, col().child(why.wrap_anywhere().w_full()))
+        });
+        let key = format!("step-{}", step.workflow_step_id);
+        let output = step.output.as_ref().map(|output| match output {
+            Value::String(words) => {
+                let words = self.words(&key, words, room - NAMES - INLINE_GAP);
+                vec![self.field("Output", 0.0, col().children(words))]
+            }
+            other => self.output(&key, other, room),
+        });
+        let session = step.session_id.as_deref();
+        let open = session.and_then(|id| open_agent(&self.app[&STORE], &self.at.environment_id, id));
+        let open = open.map(|(environment_id, session_id)| {
+            let button = pill("Open agent", false)
+                .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &session_id))
+                .build(self.k)
+                .key(format!("workflow-agent-{}", step.workflow_step_id));
+            row().pt(INLINE_GAP).child(button)
+        });
+        col()
+            .w_full()
+            .pl(inset)
+            .pr(SPACING_3)
+            .pb(SPACING_3)
+            .children(task)
+            .children(problem)
+            .children(output.into_iter().flatten().collect::<Vec<_>>())
+            .children(open)
+    }
+}
