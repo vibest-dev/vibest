@@ -48,7 +48,13 @@ const permission = {
   always: "Yes, and always for npm",
 }
 
-const command: Harness.HarnessAsks = { type: "permission", toolName: "Bash", permission, answer: answers.answer }
+const command: Harness.HarnessAsks = {
+  type: "permission",
+  toolName: "Bash",
+  subject: "npm test",
+  permission,
+  answer: answers.answer,
+}
 
 const A_OR_B = [
   { value: "a", label: "A" },

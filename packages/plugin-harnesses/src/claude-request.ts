@@ -227,13 +227,14 @@ const stepOf = (toolName: string, input: Schema.JsonObject) => {
   return {
     toolName,
     kind,
+    subject: T.titleOf(input, CLAUDE.titleKeys),
     title: titleOf(CLAUDE, toolName, input),
     detail: command ?? (change === undefined ? JSON.stringify(input, null, 2) : patchOf(change)),
   }
 }
 
 const permission = (
-  { toolName, kind, title, ...step }: ReturnType<typeof stepOf>,
+  { toolName, kind, subject, title, ...step }: ReturnType<typeof stepOf>,
   input: Schema.JsonObject,
   suggested: Schema.Json | undefined,
   subagent: string | undefined,
@@ -244,6 +245,7 @@ const permission = (
   return {
     type: "permission",
     toolName,
+    subject,
     permission: {
       action: kind === "other" ? toolName : kind,
       title,

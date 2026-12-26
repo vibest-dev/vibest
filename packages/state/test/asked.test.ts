@@ -75,10 +75,9 @@ it("shows the path from the session folder and keeps the entire edit in a code b
   })
 })
 
-it("names a tool that is not one of the known kinds before what it is about", () => {
-  expect(asked(agent, { ...permission, action: "mcp__github__create_issue", title: "Fix it" }).line).toBe(
-    "github: create issue · Fix it",
-  )
+it("names a tool that is not one of the known kinds once, as its title does", () => {
+  const title = "github: search issues · live text"
+  expect(asked(agent, { ...permission, action: "mcp__github__search_issues", title }).line).toBe(title)
 })
 
 it("shows everything a permission or plan would allow, even without a body", () => {

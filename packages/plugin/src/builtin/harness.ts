@@ -102,6 +102,7 @@ export type HarnessAsks =
   | {
       readonly type: "permission"
       readonly toolName: string
+      readonly subject: string
       readonly permission: Omit<Permission.Info, "id">
       readonly answer: (reply: Permission.Reply) => Schema.Json
     }
@@ -109,7 +110,7 @@ export type HarnessAsks =
       readonly type: "form"
       readonly form: Omit<Form.Info, "id">
       readonly answer: (answer: Form.Answer) => Schema.Json
-      readonly cancelled: (message: string | undefined) => Schema.Json
+      readonly cancelled: (message: string | undefined) => Schema.Json | undefined
     }
 
 export interface HarnessRequest {

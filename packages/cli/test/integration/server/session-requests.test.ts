@@ -25,6 +25,7 @@ const asking: HarnessDefinition = {
       asks: {
         type: "permission",
         toolName: "bash",
+        subject: call,
         permission: { action: "command", title: call, detail: call, facts: [], always: null },
         answer: ({ decision, message = "" }) => ({ [decision]: message }),
       },
