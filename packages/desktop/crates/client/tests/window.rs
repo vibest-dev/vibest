@@ -663,6 +663,41 @@ async fn the_changes_of_a_helper_are_those_of_its_folder_until_others_are_shown(
 }
 
 #[tokio::test]
+async fn a_file_that_is_not_kept_goes_with_the_folder_of_its_agent() {
+    let mut focus = fixture("focus");
+    let sessions = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = sessions.iter_mut().find(|session| session["title"] == "Helper D");
+    helper.unwrap()["directory"] = json!("/work/trees/film");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, _) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/cards".into()));
+    let titled = |store: &Store, title: &str| {
+        let mut sessions = store.group().unwrap().sessions.iter();
+        let session = sessions.find(|session| session.session.title.as_str() == title);
+        session.unwrap().clone()
+    };
+    let (own, helper) = (store.session().unwrap().clone(), titled(&store, "Helper D"));
+    let file = |path: &str| {
+        PanelItem::File(PanelFile {
+            path: path.into(),
+            ..PanelFile::default()
+        })
+    };
+    let has = |store: &Store, path: &str| store.panel().layout.place_of(&file(path)).is_some();
+    store.open_item(file("/work/kept.md"), true);
+    store.open_item(file("/work/looked.md"), false);
+    // One beside it in the same folder leaves it.
+    let beside = titled(&store, "Helper B");
+    store.open_session(beside.environment_id(), beside.id());
+    assert!(has(&store, "/work/looked.md"));
+    store.open_session(helper.environment_id(), helper.id());
+    assert!(!has(&store, "/work/looked.md") && has(&store, "/work/kept.md"));
+    store.open_item(file("/work/trees/film/looked.md"), false);
+    store.open_session(own.environment_id(), own.id());
+    assert!(!has(&store, "/work/trees/film/looked.md") && has(&store, "/work/kept.md"));
+}
+
+#[tokio::test]
 async fn a_project_without_a_repository_has_no_pages_of_git() {
     let mut focus = fixture("focus");
     focus["steps"][2]["lists"]["projects"][0]["repositories"] = json!([]);

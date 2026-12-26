@@ -2,7 +2,7 @@
 
 use super::{Button, Drawn, TextField};
 
-/// The field and the buttons that a form ends with, the primary button last.
+/// The field and the buttons that a form ends with, in the order it was written in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dock {
     pub field: Option<TextField>,
@@ -37,8 +37,7 @@ pub fn split(mut form: Drawn) -> (Drawn, Option<Dock>) {
         children.pop();
     }
     children.extend(small);
-    let mut buttons: Vec<Button> = answers.into_iter().flat_map(buttons_of).collect();
-    buttons.sort_by_key(|button| button.primary);
+    let buttons = answers.into_iter().flat_map(buttons_of).collect();
     (form, Some(Dock { field, buttons }))
 }
 
@@ -76,19 +75,19 @@ mod tests {
         (
             "text check field row( *yes change ask ) small",
             "text check small",
-            Some("field change ask yes"),
+            Some("field yes change ask"),
         ),
         (
             "text text field column( *yes ask change ) small",
             "text text small",
-            Some("field ask change yes"),
+            Some("field yes ask change"),
         ),
         (
             "text choice choice field column( *yes change no ) small",
             "text choice choice small",
-            Some("field change no yes"),
+            Some("field yes change no"),
         ),
-        ("text field row( *yes no ask )", "text", Some("field no ask yes")),
+        ("text field row( *yes no ask )", "text", Some("field yes no ask")),
         (
             "text choice line text choice line field *yes",
             "text choice line text choice",
@@ -104,7 +103,7 @@ mod tests {
             "text choice check row( do wait )",
             Some("field mine"),
         ),
-        ("text row( *yes no ) small", "text small", Some("no yes")),
+        ("text row( *yes no ) small", "text small", Some("yes no")),
         ("text row( *yes no ) field", "text row( yes no ) field", None),
         (
             "text column( *yes no ) field small",

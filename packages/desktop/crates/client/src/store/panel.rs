@@ -11,7 +11,7 @@ use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
-use vibest_state::worktrees::{Place, ProjectPlace, place_in};
+use vibest_state::worktrees::{Place, ProjectPlace, holding, place_in};
 
 use super::{Page, PanelMode, Store, launch};
 
@@ -56,6 +56,23 @@ impl Store {
         Some(Target { terminal, ..target })
     }
 
+    /// Has the panel follow the person to another folder of the project on screen.
+    pub(super) fn follow_work_place(&mut self) {
+        let Some((project, place)) = self.group().map(|group| group.key.clone()).zip(self.work_place()) else {
+            return;
+        };
+        let member = self.member_at(&place.environment_id, &place.project_id);
+        let root = member.map(|member| member.project.project.directory.clone());
+        let folders = place.owners.iter().map(|owner| &owner.directory).chain(&root);
+        let folders: Vec<&str> = folders.map(String::as_str).collect();
+        let folder = holding(folders.iter().copied(), &place.wanted);
+        let now = (place.on.clone(), folder.map(String::from));
+        let before = self.worked_in.insert(project.clone(), now.clone());
+        if before.is_some_and(|before| before != now) {
+            self.update_panel(&project, |panel| panel.work_in(place.on.as_deref(), folder, &folders));
+        }
+    }
+
     fn terminal_place(&self) -> Option<Place> {
         let group = self.group()?;
         let pane = self.tab()?.key();
@@ -69,6 +86,14 @@ impl Store {
         let member = self.member_at(&place.environment_id, &place.project_id)?;
         let mut repositories = member.project.project.repositories.iter();
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
+    /// Has the projects on the machine of the shown one read once more.
+    pub fn read_projects(&self) {
+        if let Some(machine) = self.project_place().map(|place| place.place.environment_id) {
+            // One that waits already asks for no less.
+            self.asks.try_send(machine).ok();
+        }
     }
 
     /// The part of the project on screen that is on a machine.

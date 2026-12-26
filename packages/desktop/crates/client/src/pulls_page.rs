@@ -301,6 +301,7 @@ impl PullsPage {
 
     /// Shows the pull request the panel has open, else the list of the project.
     fn locate(&mut self, store: &Store, wanted: Option<Shown>) {
+        let is_opened = !self.is_on_screen;
         self.is_on_screen = wanted.is_some();
         let Some(shown) = wanted else {
             if matches!(self.asking, Some(Asking::Resting(_))) {
@@ -309,6 +310,10 @@ impl PullsPage {
             return;
         };
         self.shown = shown;
+        if is_opened && self.shown.project.is_none() {
+            // The person may have added a remote since.
+            store.read_projects();
+        }
         if self.asking.is_some() {
             return;
         }
