@@ -4,6 +4,11 @@ p=$HOME/pretend
 [ "$1" = build ] || exec /usr/bin/xcodebuild "$@"
 echo "xcodebuild $*" >> "$p/calls"
 if [ -s "$p/xcode-says" ]; then cat "$p/xcode-says"; exit 65; fi
+udid=00008140-000000000000001E
+if [ -e "$p/newer-ios" ]; then
+  case "$*" in *"-destination id="*) echo "xcodebuild: error: Unable to find a destination matching the provided destination specifier: { id:$udid }"; exit 70 ;; esac
+  [ "$(cat "$p/newer-ios")" = registered ] || udid=another
+fi
 for arg; do case $arg in DEVELOPMENT_TEAM=*) team=${arg#*=} ;; PRODUCT_BUNDLE_IDENTIFIER=*) id=${arg#*=} ;; esac; done
 while [ $# -gt 0 ]; do case $1 in -project) project=$2 ;; -derivedDataPath) out=$2 ;; esac; shift; done
 /usr/bin/xcodebuild build -project "$project" -scheme Vibest-Trial -configuration Release -destination generic/platform=iOS \
@@ -13,7 +18,7 @@ cat > "$p/entitlements.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.$id</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>get-task-allow</key><true/></dict></plist>
 EOF
 cat > "$p/profile.plist" << EOF
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ExpirationDate</key><date>$(date -u -v+7d +%Y-%m-%dT%H:%M:%SZ)</date><key>TeamIdentifier</key><array><string>$team</string></array></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ExpirationDate</key><date>$(date -u -v+7d +%Y-%m-%dT%H:%M:%SZ)</date><key>ProvisionedDevices</key><array><string>$udid</string></array><key>TeamIdentifier</key><array><string>$team</string></array></dict></plist>
 EOF
 /usr/bin/openssl smime -sign -nodetach -binary -outform der -signer "$p/cert.pem" -inkey "$p/key.pem" -in "$p/profile.plist" -out "$app/embedded.mobileprovision" &&
   codesign --force --sign "$(cat "$p/identity")" --entitlements "$p/entitlements.plist" "$app"

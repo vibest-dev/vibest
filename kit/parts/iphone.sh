@@ -13,6 +13,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 say() { printf '\n%s\n' "$*"; }
 stop() { say "$*"; exit 1; }
 log_has() { grep -qiE "$1" "$work/log.txt"; }
+xcode() { xcodebuild -version | sed -n 's/^Xcode //p'; }
+too_old="It needs Xcode 27 from the App Store, and that needs macOS 26.6 or later (System Settings > General > Software Update). Then double-click this again."
 
 [ -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ] || stop "Xcode is missing. Install it from the App Store, open it once, then double-click this again."
 xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || stop "Xcode was never opened on this Mac. Open it once, let it finish, then double-click this again."
@@ -100,10 +102,10 @@ while :; do
       several) say "More than one iPhone is on a cable. Leave only the one that should get Vibest." ;;
       unpaired) say "This iPhone does not trust this Mac yet. Unlock it, tap Trust and type its code." ;;
       old) stop "$name has iOS $ios. Update it first: Settings > General > Software Update." ;;
-      unsupported) stop "Xcode $(xcodebuild -version | sed -n 's/^Xcode //p') cannot work with this iPhone (iOS $ios). An iPhone with iOS 27 may need Xcode 27, and that needs macOS 26.6 or later." ;;
+      unsupported) stop "Xcode $(xcode) cannot work with this iPhone (iOS $ios). $too_old" ;;
       developer)
         open -g -a "${DEVELOPER_DIR%/Contents/Developer}" || true
-        say "Developer Mode is off on $name. On the iPhone: Settings > Privacy & Security > Developer Mode (at the very bottom) > on > Restart. After the restart unlock it and tap Turn On. This goes on by itself." ;;
+        say "Developer Mode is off on $name. On the iPhone: Settings > Privacy & Security > Developer Mode (at the very bottom) > on > Restart. After the restart unlock it, tap Enable and type its code. This goes on by itself." ;;
     esac
   fi
   [ "$state" != unpaired ] || xcrun devicectl manage pair --device "$udid" > /dev/null 2>&1 || true
@@ -153,9 +155,14 @@ for kept in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mob
   if [ -f "$kept" ] && security cms -D -i "$kept" 2> /dev/null | grep -qF "<string>$team.$id</string>"; then mv "$kept" "$work/"; fi
 done
 say "Getting a signature from Apple, up to two minutes. If macOS asks whether codesign may use a key, type the password of this Mac and choose Always Allow."
-if ! xcodebuild build -project "$empty" -scheme Vibest-Trial -configuration Release -destination "id=$udid" -destination-timeout 90 \
-  -derivedDataPath "$work/build" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  DEVELOPMENT_TEAM="$team" PRODUCT_BUNDLE_IDENTIFIER="$id" > "$work/log.txt" 2>&1; then
+build() {
+  xcodebuild build -project "$empty" -scheme Vibest-Trial -configuration Release -destination "$1" -destination-timeout 60 \
+    -derivedDataPath "$work/build" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    DEVELOPMENT_TEAM="$team" PRODUCT_BUNDLE_IDENTIFIER="$id" > "$work/log.txt" 2>&1
+}
+# For this iPhone, which registers it with Apple. An Xcode older than its iOS may not offer it as a place to build for;
+# then for any iPhone: that does too, once this one is registered.
+if ! build "id=$udid" && { ! log_has 'Unable to find a (destination|device)|Timed out waiting for all destinations' || ! build generic/platform=iOS; }; then
   if log_has 'No Account for Team|no accounts registered|Unable to log in|login details'; then
     rm -f "$work/team"
     say "Xcode is not signed in to this Apple account any more. In Xcode: Settings > Accounts, sign in again, then double-click this again."
@@ -167,9 +174,10 @@ if ! xcodebuild build -project "$empty" -scheme Vibest-Trial -configuration Rele
     say "This Apple account has too many certificates. In Xcode: Settings > Accounts > Manage Certificates, remove one of a Mac you no longer use, then double-click this again."
   elif log_has 'errSecInternalComponent|User interaction is not allowed'; then
     say "macOS did not let codesign use the key. Double-click this again, type the password of this Mac and choose Always Allow."
-  elif log_has 'destination'; then
-    say "Xcode cannot work with $name (iOS $ios) yet. Keep it unlocked and on the cable, wait two minutes, and double-click this again."
-    echo "If it stays so, this Xcode ($(xcodebuild -version | sed -n 's/^Xcode //p')) is too old for the iPhone: iOS 27 needs Xcode 27, and that needs macOS 26.6 or later."
+  elif log_has 'iOS [0-9.]+ is not installed'; then
+    say "Xcode has no support for iPhones yet. In Xcode: Settings > Components > iOS > Get. When it is there, double-click this again."
+  elif log_has 'no devices'; then
+    say "Xcode $(xcode) cannot register $name (iOS $ios) with Apple. $too_old"
   else
     say "Apple gave no signature."
   fi
@@ -180,6 +188,8 @@ if ! xcodebuild build -project "$empty" -scheme Vibest-Trial -configuration Rele
 fi
 
 made=$work/build/Build/Products/Release-iphoneos/Vibest-Trial.app
+security cms -D -i "$made/embedded.mobileprovision" > "$work/profile.plist" 2> /dev/null
+grep -qF "$udid" "$work/profile.plist" || stop "Xcode $(xcode) could not register $name (iOS $ios) with Apple. $too_old"
 rm -rf "$work/app"
 ditto -x -k "$trial/phone/vibest-unsigned.ipa" "$work/app"
 app=$work/app/Payload/Vibest.app
@@ -192,15 +202,16 @@ identity=$(shasum -a 1 "$work/certificate0" | cut -d ' ' -f 1)
 sign "$identity" "$work/entitlements.plist" || stop "The app could not be signed: $(tail -1 "$work/log.txt")"
 
 # 4. On the iPhone.
-say "Putting Vibest on $name ..."
-if ! xcrun devicectl device install app --device "$udid" "$app" > "$work/log.txt" 2>&1; then
+say "Putting Vibest on $name. Keep it unlocked ..."
+until xcrun devicectl device install app --device "$udid" "$app" > "$work/log.txt" 2>&1; do
+  if log_has 'DeviceLocked|could not be, unlocked'; then sleep 3; continue; fi
   if log_has 'maximum number of (installed )?apps|0xe8008021'; then
     stop "A free Apple account may have 3 apps of its own on an iPhone. Delete one of those from $name, then double-click this again."
   fi
   say "The iPhone did not take the app. Unlock it, look at the cable, and double-click this again. What it said:"
   grep -iE 'error|reason' "$work/log.txt" | head -5
   exit 1
-fi
+done
 
 told=
 until xcrun devicectl device process launch --terminate-existing --device "$udid" "$id" > "$work/log.txt" 2>&1; do
@@ -216,7 +227,7 @@ until xcrun devicectl device process launch --terminate-existing --device "$udid
   sleep 3
 done
 
-ends=$(security cms -D -i "$app/embedded.mobileprovision" 2> /dev/null | plutil -extract ExpirationDate raw -o - - || true)
+ends=$(plutil -extract ExpirationDate raw "$work/profile.plist" || true)
 ends=$(date -j -f %s "$(date -j -u -f %Y-%m-%dT%H:%M:%SZ "$ends" +%s 2> /dev/null)" '+%A %e %B, %H:%M' 2> /dev/null || echo "a week from now (a free account)")
 say "Done. Vibest runs on $name until $ends. To renew it, at any time: connect the cable and double-click this again; what is in the app stays."
 echo "Now, with Tailscale on, on the iPhone too: Connect my phone.command"

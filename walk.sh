@@ -53,7 +53,7 @@ teams='{ "0A-1" = ( { teamID = AAAAAAAAAA; teamName = "Walk (Personal Team)"; is
 put first 'x\n9\n1\n'; is "it ends well" 0 $?
 cat "$OUT/first.txt"
 for text in "No iPhone on the cable" "More than one iPhone" "does not trust this Mac" "Developer Mode is off" "Found Walk" "Xcode has no Apple account yet" "2) Big Company (paid)" \
-  "VPN & Device Management" "Unlock the iPhone and it opens" "Done. Vibest runs on Walk"; do says first "$text"; done
+  "VPN & Device Management" "Unlock the iPhone and it opens" "tap Enable" "Done. Vibest runs on Walk"; do says first "$text"; done
 plutil -extract CFBundleIdentifier raw "$p/installed/Info.plist"
 is "the id is the team's own" dev.vibest.mobile.trial.aaaaaaaaaa "$(plutil -extract CFBundleIdentifier raw "$p/installed/Info.plist")"
 codesign -dvv --entitlements - "$p/installed" 2>&1 | tee "$OUT/signature.txt" | head -30
@@ -77,15 +77,19 @@ fails account 'error: No Account for Team "AAAAAAAAAA". Add a new account in Acc
 fails agreement 'error: Unable to process request - PLA Update available' "accept its agreement"
 fails ids 'error: Your maximum App ID limit has been reached. You may create up to 10 App IDs every 7 days.' "10 apps in the last 7 days"
 fails key 'Vibest-Trial.app: errSecInternalComponent' "choose Always Allow"
-fails place 'xcodebuild: error: Unable to find a destination matching the provided destination specifier' "iOS 27 needs Xcode 27"
+fails platform 'xcodebuild: error: Unable to find a destination matching the provided destination specifier: iOS 26.5 is not installed. Please download and install the platform from Xcode > Settings > Components.' "Settings > Components"
+fails devices 'error: Your team has no devices from which to generate a provisioning profile.' "needs Xcode 27"
 fails other 'error: Communication with Apple failed' "Communication with Apple failed"
 : > "$p/xcode-says"
+echo "== an iPhone with an iOS newer than Xcode"
+echo registered > "$p/newer-ios"; queue install locked ok; queue launch ok; put newer ''; is "newer ends well" 0 $?; says newer "Done. Vibest runs"; cat "$OUT/newer.txt"
+echo not > "$p/newer-ios"; put unregistered ''; is "unregistered ends with 1" 1 $?; says unregistered "needs Xcode 27"; mv "$p/newer-ios" "$p/was-newer"
 queue install three; put three ''; is "three ends with 1" 1 $?; says three "may have 3 apps"
 queue install other; put lost ''; is "lost ends with 1" 1 $?; says lost "disconnected"
 queue install ok; queue launch other; put tap ''; is "tap ends well" 0 $?; says tap "Tap it there to open it"
-queue phone new; put new ''; is "new ends with 1" 1 $?; says new "may need Xcode 27"
+queue phone new; put new ''; is "new ends with 1" 1 $?; says new "needs Xcode 27"
 queue phone old; put old ''; is "old ends with 1" 1 $?; says old "Update it first"
-cat "$OUT/place.txt" > /dev/null; for f in account agreement ids key place other three lost tap new old; do echo "-- $f"; cat "$OUT/$f.txt"; done
+cat "$OUT/place.txt" > /dev/null; for f in account agreement ids key platform devices other unregistered three lost tap new old; do echo "-- $f"; cat "$OUT/$f.txt"; done
 
 echo "== the words of the real xcodebuild, without an account"
 queue phone ready
