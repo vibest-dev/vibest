@@ -3,6 +3,7 @@ import { Session } from "@vibest/schema/session"
 import { Layer } from "effect"
 
 import { Bus } from "../src/bus.ts"
+import { Config } from "../src/config.ts"
 import { Database } from "../src/database/database.ts"
 import type { NewSession } from "../src/database/rows.ts"
 import { Identity } from "../src/identity.ts"
@@ -12,6 +13,7 @@ import { Projectors } from "../src/reactor.ts"
 import { RemoteStore } from "../src/remote/store.ts"
 import { SessionLive } from "../src/session/live.ts"
 import { SessionStore } from "../src/session/store.ts"
+import { harnessesLayer } from "./harnesses.ts"
 import { fakeRandom } from "./secure-random.ts"
 
 const RUNTIME = "herdr"
@@ -27,6 +29,8 @@ const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
+    Layer.provide(harnessesLayer()),
+    Layer.provide(Config.testLayer()),
     Layer.provide(testIdentityLayer),
   )
 

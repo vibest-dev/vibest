@@ -24,9 +24,6 @@ const (
 	OutputJSON Output = iota
 	OutputTerminal
 	OutputNone
-	OutputArray
-	OutputObject
-	OutputPage
 )
 
 type Endpoint struct {
@@ -40,6 +37,7 @@ type Endpoint struct {
 	HasBody   bool
 	RequestID bool
 	Preflight bool
+	Repeat    string
 	Aliases   []string
 	Body      []string
 	Params    []Param

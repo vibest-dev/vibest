@@ -1,9 +1,13 @@
 package update
 
-import "testing"
+import (
+	"crypto/sha256"
+	"fmt"
+	"testing"
+)
 
 func TestParsesGNUAndBareChecksumFiles(t *testing.T) {
-	digest := SHA256Bytes([]byte("hello vibest"))
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("hello vibest")))
 	multi := digest + "  github/vibest-darwin-arm64.tar.gz\n" + digest + " *vibest-linux-x64.tar.gz\n"
 	for _, asset := range []string{"vibest-darwin-arm64.tar.gz", "vibest-linux-x64.tar.gz"} {
 		if got, err := FindExpectedChecksum(multi, asset, "SHA256SUMS"); err != nil || got != digest {

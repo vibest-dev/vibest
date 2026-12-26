@@ -168,7 +168,6 @@ impl FakeVibestd {
             ("GET /api/issue".into(), none.clone()),
             ("GET /api/attention".into(), none.clone()),
             ("GET /api/automation".into(), none.clone()),
-            ("GET /api/experimental/usage".into(), none.clone()),
             ("POST /api/attention/resolve".into(), none.clone()),
         ]);
         let mut events = vec![];
@@ -248,8 +247,9 @@ fn text(id: &Value) -> &str {
 const FIXTURE_NOW: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
 
-/// Moves a fixture's times (every `…At` field, and the `time` of a message) so that it reads as written just now: the fixtures' now becomes `now`,
-/// and the small ordinals some fixtures use for old times (1, 2, …) become minutes within the last three hours.
+/// Moves a fixture's times (every `…At` field, and the `time` of a message) so that it reads as written just now: the
+/// fixtures' now becomes `now`, and the small ordinals some fixtures use for old times (1, 2, …) become minutes within
+/// the last three hours.
 pub fn as_of(fixture: &mut Value, now: i64) {
     match fixture {
         Value::Array(items) => items.iter_mut().for_each(|item| as_of(item, now)),
@@ -322,6 +322,27 @@ mod tests {
         assert_eq!(json!(events.next().await.unwrap().unwrap())["data"]["stream"], "first");
         client.harness_list(&Target::default()).await.unwrap();
         assert_eq!(json!(events.next().await.unwrap().unwrap())["data"]["stream"], "second");
+    }
+
+    #[tokio::test]
+    async fn a_handoff_checks_accounts_and_models_and_sends_the_choice_on_the_sessions_machine() {
+        let target = Target::environment("00000000-0000-4000-8000-000000000001");
+        let session = "ses_000000000001FixtureFixture";
+        let path = format!("POST /api/session/{session}/handoff");
+        let vibestd = FakeVibestd::from_state_fixture(&json!({ "answers": {
+            "GET /api/experimental/usage": page(&json!([])),
+            "GET /api/harness/pi/model": page(&json!([])),
+            &path: { "_tag": "HandoffRefused", "message": "a handoff is in progress" }
+        }}));
+        let client = vibestd.client();
+        client.usage_list(&target).await.unwrap();
+        client.harness_models(&target, "pi").await.unwrap();
+        let choice = json!({ "harness": "pi", "provider": "demo", "model": "test" });
+        let input = serde_json::from_value(choice.clone()).unwrap();
+        let error = client.session_handoff(&target, session, &input).await.unwrap_err();
+        assert_eq!(error.message(), "a handoff is in progress");
+        assert!(vibestd.data().requests.iter().all(|request| request.target == target));
+        assert_eq!(vibestd.asked(&path)[0].body, Some(choice));
     }
 
     #[test]

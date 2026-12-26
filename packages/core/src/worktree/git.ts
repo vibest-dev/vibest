@@ -1,7 +1,19 @@
 import { Host } from "@vibest/plugin/host"
 import { NotInRepository } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path, type PlatformError, Schema, Semaphore, Stream } from "effect"
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  type PlatformError,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { PlatformNode } from "../effect/platform.ts"
@@ -10,6 +22,7 @@ import { parseRemote, projectRemotes, rankedRemotes } from "../project/repositor
 export * as Git from "./git.ts"
 
 export const GIT_CONCURRENCY = 16
+export const ARCHIVE_DAYS = 90
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   args: Schema.Array(Schema.String),
@@ -51,6 +64,11 @@ export interface Interface {
   readonly startCommit: (root: string, base: string) => Effect.Effect<string, GitError>
   readonly hasCommit: (dir: string, commit: string) => Effect.Effect<boolean>
   readonly removeWorktree: (root: string, path: string) => Effect.Effect<void, GitError>
+  readonly archiveWorktree: (
+    root: string,
+    path: string,
+    sessionId: string,
+  ) => Effect.Effect<string | undefined, GitError>
   readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly includedFiles: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError | PlatformError.PlatformError>
   readonly ignored: (cwd: string, paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitError>
@@ -68,11 +86,15 @@ export const layer = Layer.effect(
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
 
-    const gitRaw = (cwd: string, args: ReadonlyArray<string>, input?: string, ok: ReadonlyArray<number> = [0]) =>
+    const gitRaw = (
+      cwd: string,
+      args: ReadonlyArray<string>,
+      { input, ok = [0], index }: { input?: string; ok?: ReadonlyArray<number>; index?: string } = {},
+    ) =>
       gitSemaphore.withPermits(1)(
         Host.capture("git", ["--no-optional-locks", ...args], {
           cwd,
-          env: { GIT_TERMINAL_PROMPT: "0" },
+          env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
           extendEnv: true,
           ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
         }).pipe(
@@ -118,10 +140,49 @@ export const layer = Layer.effect(
     const ignored = Effect.fn("Git.ignored")((cwd: string, paths: ReadonlyArray<string>) =>
       paths.length === 0
         ? Effect.succeed([])
-        : gitRaw(cwd, ["check-ignore", "-z", "--stdin"], paths.map((f) => `${f}\0`).join(""), [0, 1]).pipe(
-            Effect.map(nul),
-          ),
+        : gitRaw(cwd, ["check-ignore", "-z", "--stdin"], {
+            input: paths.map((f) => `${f}\0`).join(""),
+            ok: [0, 1],
+          }).pipe(Effect.map(nul)),
     )
+
+    const noHooks = ["-c", "core.hooksPath=/dev/null"]
+
+    const containingBranch = (worktree: string) =>
+      git(worktree, "for-each-ref", "--count=1", "--contains", "HEAD", "refs/heads", "refs/remotes")
+
+    const snapshot = (worktree: string, sessionId: string) =>
+      Effect.gen(function* () {
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "vibest-archive-" })
+        const index = path.join(directory, "index")
+        const stage = (...args: string[]) => gitRaw(worktree, [...noHooks, ...args], { index })
+        yield* stage("read-tree", "HEAD")
+        yield* stage("add", "-A")
+        const changes = yield* stage("diff-index", "--raw", "--no-renames", "--ignore-submodules=none", "HEAD", "--")
+
+        if (/^:\d+ 160000 /m.test(changes))
+          return yield* new GitError({ args: ["add", "-A"], message: "a nested Git repository cannot be saved" })
+
+        const tree = (yield* stage("write-tree")).trim()
+        const identity = yield* tryGit(worktree, "-c", "user.useConfigOnly=true", "var", "GIT_AUTHOR_IDENT")
+        const fallback = identity ? [] : ["-c", "user.name=Vibest", "-c", "user.email=vibest@localhost"]
+
+        return yield* git(
+          worktree,
+          ...noHooks,
+          ...fallback,
+          "commit-tree",
+          "--no-gpg-sign",
+          tree,
+          "-p",
+          "HEAD",
+          "-m",
+          `Archive ${sessionId}`,
+        )
+      }).pipe(
+        Effect.scoped,
+        Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args: ["read-tree"], message: e.message }))),
+      )
 
     return Service.of({
       mainCheckout: Effect.fn("Git.mainCheckout")(function* (dir) {
@@ -136,7 +197,17 @@ export const layer = Layer.effect(
           "--show-toplevel",
           "--git-dir",
           "--git-common-dir",
-        ).pipe(Effect.mapError(() => new NotInRepository({ path: dir })))
+        ).pipe(
+          Effect.mapError(
+            (e) =>
+              new NotInRepository({
+                path: dir,
+                ...(!e.message.startsWith("fatal: not a git repository") && {
+                  action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
+                }),
+              }),
+          ),
+        )
 
         const [top = "", gitDir, common = ""] = out.split("\n")
 
@@ -300,6 +371,38 @@ export const layer = Layer.effect(
       removeWorktree: Effect.fn("Git.removeWorktree")((root, worktree) =>
         git(root, "worktree", "remove", worktree).pipe(Effect.asVoid, oneWorktreeChangeAtATime(root)),
       ),
+      archiveWorktree: Effect.fn("Git.archiveWorktree")((root, worktree, sessionId) =>
+        Effect.gen(function* () {
+          const dirty = yield* git(
+            worktree,
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=none",
+          )
+
+          const ref = dirty || !(yield* containingBranch(worktree)) ? `refs/vibest/${sessionId}` : undefined
+
+          if (ref) {
+            const commit = yield* snapshot(worktree, sessionId)
+            yield* git(worktree, ...noHooks, "update-ref", "--no-deref", ref, commit)
+          }
+
+          const cutoff = (yield* Clock.currentTimeMillis) - Duration.toMillis(Duration.days(ARCHIVE_DAYS))
+          const refs = yield* git(root, "for-each-ref", "--format=%(committerdate:unix) %(refname)", "refs/vibest/")
+
+          for (const line of refs.split("\n")) {
+            const [date, name] = line.split(" ")
+
+            if (name && Number(date) * 1000 < cutoff)
+              yield* git(root, ...noHooks, "update-ref", "--no-deref", "-d", name)
+          }
+
+          yield* git(root, ...noHooks, "worktree", "remove", ...(dirty ? ["--force"] : []), worktree)
+
+          return ref
+        }).pipe(oneWorktreeChangeAtATime(root)),
+      ),
       linkedWorktrees: Effect.fn("Git.linkedWorktrees")((root) =>
         git(root, "worktree", "list", "--porcelain").pipe(
           oneWorktreeChangeAtATime(root),
@@ -338,8 +441,7 @@ export const layer = Layer.effect(
         const branch = head === undefined || head === "(detached)" ? "" : head
         const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
 
-        const contained =
-          !!branch || !!(yield* tryGit(worktree, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"))
+        const contained = !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
 
         const pushed = header("ab")?.startsWith("+0 ") === true
         const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""

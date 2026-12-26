@@ -1,7 +1,10 @@
 //! panel-tabs.ts and panel-file.ts: the pages and files of the side panel, and their tab strip.
 
+use std::ops::RangeInclusive;
+
 use serde::{Deserialize, Serialize};
 
+use crate::content_search::Hit;
 use crate::pulls::PullState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -43,6 +46,11 @@ impl PanelTab {
             PanelTab::Changes => "Changes",
             PanelTab::Prs => "PRs",
         }
+    }
+
+    /// Whether all that the page shows is of a repository.
+    pub fn needs_repository(self) -> bool {
+        matches!(self, PanelTab::Changes | PanelTab::Prs)
     }
 
     fn name(self) -> String {
@@ -109,11 +117,29 @@ pub struct FilePull {
     pub state: PullState,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum FileMark {
+    Lines(RangeInclusive<usize>),
+    Hit(Hit),
+}
+
+impl FileMark {
+    pub fn lines(&self) -> RangeInclusive<usize> {
+        match self {
+            Self::Lines(lines) => lines.clone(),
+            Self::Hit(hit) => hit.line..=hit.line,
+        }
+    }
+}
+
 /// A file or a pull request that is open in the panel. For a pull request `path` is its link.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PanelFile {
     pub path: String,
+    /// An image opened at a source line, only for this visit.
+    #[serde(skip)]
+    pub as_text: bool,
     /// The hc machine the file is on; None for this one.
     pub on: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -20,7 +20,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::tab_menu::{self, keep_label, open_label};
-use crate::{PANES, tabs, terminal};
+use crate::{PANES, contents, tabs};
 
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
@@ -74,11 +74,12 @@ pub fn pane(app: &App) -> Option<String> {
     })
 }
 
-/// Goes back to the page from a terminal that is gone.
+/// Goes back to the page from a terminal or archived session that is gone.
 pub fn poll(app: &mut App) -> bool {
     let is_gone = match &app[&PANES].peek {
         Some(Looked::Terminal(pane)) => app[&STORE].terminal_at(pane).is_none(),
-        _ => false,
+        Some(Looked::Session(session)) => app[&STORE].is_archived(session.environment_id(), session.id()),
+        None => false,
     };
     if is_gone {
         close(app);
@@ -113,18 +114,13 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
     let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
     let inside = (width - 4.0 * EDGE, height - above - 4.0 * EDGE);
-    let terminal = terminal(app, cx, &pane, inside);
-    let terminal = el().size(inside.0, inside.1).children(terminal);
-    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
+    let contents = contents(app, cx, &pane, inside);
+    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(contents);
     let sheet = col()
         .size(width, height)
         .child(bar)
         .children(question)
         .child(col().padding(EDGE).child(page))
-        .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
-            close(app);
-            true
-        })
         .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
             let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
             if !is_inside {
@@ -189,9 +185,10 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
             if is_shown {
                 return;
             }
-            match to.parent {
-                Some(_) => look(app, &to),
-                None => app[&STORE].open_session(to.environment_id(), to.id()),
+            if to.is_helper() {
+                look(app, &to);
+            } else {
+                app[&STORE].open_session(to.environment_id(), to.id());
             }
         });
         back.key("peek-back")
@@ -210,7 +207,7 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
             keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
         ]
     });
-    let changes = (runs && session.parent.is_some() && store.has_changes_of(session)).then(|| {
+    let changes = (runs && session.is_helper() && store.has_changes_of(session)).then(|| {
         let of = session.clone();
         let button = icon_button(&icons::GIT_COMPARE, "Changes", false).on_press(move |app: &mut App| {
             close(app);

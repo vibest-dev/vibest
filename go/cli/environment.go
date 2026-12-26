@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -128,7 +127,7 @@ func environmentCommand() *Command {
 	return &Command{
 		Name:      "environment",
 		About:     "Environments vibestd reaches over ssh or by an invite code",
-		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment <environment> can run agents there",
+		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment <environment> can run agents there. vibest environment ls gives this computer's environmentId and lists the others in data; choose by id, since names can repeat. Pass --environment <id> to vibest run to start an agent there, in its checkout of this repository at this commit, and to send, result, read, interrupt, stop, archive and handoff for a session that lives there. A message from there carries its <environment-id>; answer with it. The issue of such an agent stays here, and you keep its status, not the agent. Keep --worktree, --split, --env and --runtime-session for this computer. vibest session link needs only a session's full id; it finds the computer. A notice that starts with \"<session> on <environment-id> (<name>):\" is about a session there.",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
@@ -323,7 +322,7 @@ func environmentAdd(m *Matches) int {
 		}
 		var answer api.EnvironmentAdded
 		var page api.EnvironmentPage
-		if json.Unmarshal(added, &answer) != nil || client.GetJSON(api.EndpointEnvironmentList.Path, &page) != nil {
+		if api.Decode(added, &answer) != nil || client.GetJSON(api.EndpointEnvironmentList.Path, &page) != nil {
 			return 0, nil
 		}
 		for _, listed := range page.Data {

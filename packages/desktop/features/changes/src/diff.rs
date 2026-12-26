@@ -1,27 +1,32 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/mod.rs at c1ba40413 and 09dd61352; changed:
 //! the diff of Rune's kit, and only the open file is here.
 //!
-//! The open file: its state, its path and its diff.
+//! The open file: its state, its path and its diff, or the picture it is.
 
 use std::collections::HashSet;
 use std::rc::Rc;
 
 use rune::{El, col, row, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, DiffView, parse};
+use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
+use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
-use vibest_ui::changed::{code_font, status_color};
+use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
 use vibest_ui::parts::icon_button;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, META_MEDIUM};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture_page;
 
 use crate::list::ROW;
 use crate::{CHANGES, comments, unreadable, with_page};
+
+/// The lines of the open file.
+pub const LINES: &str = "diff-lines";
 
 /// The diff on screen.
 #[derive(Default)]
@@ -69,7 +74,13 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         FileStatus::Deleted => "Deleted",
         FileStatus::Conflicted => "Unmerged",
     };
-    let words = if page.is_loading() {
+    let picture = page.picture().map(|picture| match picture.content() {
+        Content::Message(words) => words.as_str(),
+        _ => "",
+    });
+    let words = if let Some(words) = picture {
+        (!words.is_empty()).then(|| words.to_string())
+    } else if page.is_loading() {
         Some("Loading this diff…".to_string())
     } else if let Some(problem) = page.unread() {
         Some(unreadable("this diff", problem))
@@ -90,28 +101,41 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(text(state).font(META).color(status_color(file.status, p)))
-        .child(path.truncate().grow(1.0).shrink().min_w(0.0))
+        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
-    let diff = DiffView::new(
-        |app: &App| &app[&CHANGES].diff.diff,
-        |app: &mut App| &mut app[&CHANGES].diff.diff,
-    )
-    .key(format!("diff-{:?}-{}", open.group, open.path))
-    .header_height(0.0)
-    .focusable(true)
-    .scroll_bar(true)
-    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
-    // The lines after a diff that is cut off are not unchanged.
-    let diff = match shown.more {
-        0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
-        _ => diff,
+    let lines = match picture {
+        Some(_) => picture_page(app[&CHANGES].picture.1.as_ref(), p).key("changes-picture"),
+        None => diff_view(
+            app,
+            k,
+            |app| &app[&CHANGES].diff.diff,
+            |app| &mut app[&CHANGES].diff.diff,
+            |view| {
+                let diff = view
+                    .key(format!("diff-{:?}-{}", open.group, open.path))
+                    .header_height(0.0)
+                    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
+                // The lines after a diff that is cut off are not unchanged.
+                let diff = match shown.more {
+                    0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
+                    _ => diff,
+                };
+                comments::on_lines(diff, shown, k)
+            },
+        ),
     };
-    let diff = comments::on_lines(diff, shown, k).build(app, k);
+    let words = words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note"));
+    // It ends the lines, or stands in their place.
+    let (instead, after) = match shown.diff.files().is_empty() {
+        true => (words, None),
+        false => (None, words),
+    };
     part()
         .child(header)
-        .child(part().key("diff-lines").child(diff))
-        .children(words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note")))
+        .children(instead)
+        .child(part().key(LINES).child(lines))
+        .children(after)
 }
 
 fn part() -> El {

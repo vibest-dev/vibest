@@ -3,42 +3,65 @@ package cli
 import (
 	"errors"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-const sessionRefHelp = `One JSON object per reference, e.g. '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`
+const sessionRefHelp = "A full session id (ses_…), here or on a connected computer: vibest finds which"
 
 var fullSessionID = regexp.MustCompile(sock.SessionIDPattern)
 
-func parseSessionRef(raw string) (api.SessionRef, error) {
-	value, err := sock.ParseJSON([]byte(raw))
-	object, ok := value.(*sock.Object)
-	if err != nil || !ok || object.Len() != 2 {
-		return api.SessionRef{}, errors.New("expected a JSON object with environmentId and sessionId")
+func sessionIDValue(text string) error {
+	if !fullSessionID.MatchString(text) {
+		return errors.New("expected a full session id alone, such as ses_0123456789abABCDEFGHIJKLMN; vibest finds its computer")
 	}
-	id, _ := member(object, "environmentId").(string)
-	if err := environmentIDValue(id); err != nil {
-		return api.SessionRef{}, err
-	}
-	sessionID, _ := member(object, "sessionId").(string)
-	if !fullSessionID.MatchString(sessionID) {
-		return api.SessionRef{}, errors.New("expected a full sessionId (ses_…)")
-	}
-	return api.SessionRef{EnvironmentID: id, SessionId: sessionID}, nil
+	return nil
 }
 
-func sessionRefs(values []string) ([]api.SessionRef, error) {
-	var refs []api.SessionRef
-	for _, raw := range values {
-		ref, err := parseSessionRef(raw)
-		if err != nil {
-			return nil, err
+func sessionRefs(caller CallerContext, lists ...[]string) ([][]api.SessionRef, error) {
+	refs := make([][]api.SessionRef, len(lists))
+	if len(slices.Concat(lists...)) == 0 {
+		return refs, nil
+	}
+	known, err := caller.environments()
+	if err != nil {
+		return nil, err
+	}
+	for i, ids := range lists {
+		for _, id := range ids {
+			environmentID, err := environmentOf(caller, id, known)
+			if err != nil {
+				return nil, err
+			}
+			refs[i] = append(refs[i], api.SessionRef{EnvironmentID: environmentID, SessionId: id})
 		}
-		refs = append(refs, ref)
 	}
 	return refs, nil
+}
+
+func environmentOf(caller CallerContext, id string, known api.EnvironmentListResponse) (string, error) {
+	if len(known.Data) == 0 {
+		return known.EnvironmentID, nil
+	}
+	caller.Minimal = false
+	route := strings.Replace(api.EndpointSessionGet.Path, "{sessionId}", id, 1)
+	caller.EnvironmentID = nil
+	if _, err := requestAt(caller, "GET", route); err == nil {
+		return known.EnvironmentID, nil
+	}
+	for _, each := range known.Data {
+		if each.Status != api.EnvironmentInfoStatusConnected {
+			continue
+		}
+		caller.EnvironmentID = &each.EnvironmentID
+		if _, err := requestAt(caller, "GET", route); err == nil {
+			return each.EnvironmentID, nil
+		}
+	}
+	return "", bridgeError(guidance("SessionNotFound", "no session "+id+" here or on a connected computer", "Run `vibest ls --stopped` and use a listed session id.", "caller"))
 }
 
 func sessionCommand() *Command {
@@ -56,10 +79,10 @@ func sessionCommand() *Command {
 func linkCommand(name, verb string, endpoint api.Endpoint) *Command {
 	return &Command{
 		Name:  name,
-		About: verb + " messaging links between sessions: positional references for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
+		About: verb + " messaging links between sessions: positional sessions for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
 		Args: []*Arg{
-			{ID: "refs", Help: sessionRefHelp, ValueName: "json", Action: Append, Min: 1, Max: Unbounded, Required: true},
-			{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session. Repeat for each JSON reference", ValueName: "json", Action: Append},
+			{ID: "refs", Help: sessionRefHelp, ValueName: "session", Action: Append, Min: 1, Max: Unbounded, Required: true, Validate: sessionIDValue},
+			{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session. Repeat for each session", ValueName: "session", Action: Append, Validate: sessionIDValue},
 			{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: first -> second -> third", Action: SetTrue, Conflicts: []string{"to"}},
 		},
 		Run:     func(m *Matches) int { return sessionLinks(endpoint, m) },
@@ -68,14 +91,15 @@ func linkCommand(name, verb string, endpoint api.Endpoint) *Command {
 }
 
 func sessionLinks(endpoint api.Endpoint, m *Matches) int {
-	refs, err := sessionRefs(m.Values("refs"))
-	if err != nil {
-		return invalidInput(m, err.Error())
+	caller, ok := callerOf(m)
+	if !ok {
+		return exitText(noCurrentDir)
 	}
-	to, err := sessionRefs(m.Values("to"))
+	found, err := sessionRefs(caller, m.Values("refs"), m.Values("to"))
 	if err != nil {
-		return invalidInput(m, "--to: "+err.Error())
+		return exitWith(err)
 	}
+	refs, to := found[0], found[1]
 	var spec api.SessionLinkInputSpec
 	switch {
 	case m.Flag("chain"):

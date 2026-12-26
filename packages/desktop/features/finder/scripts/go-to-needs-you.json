@@ -3,9 +3,7 @@
   "events": [
     {
       "t": 0.1,
-      "type": "key",
-      "name": "p",
-      "logo": true
+      "menu": "go-to.open"
     }
   ],
   "expect": [

@@ -11,7 +11,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
-- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes, PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -91,7 +91,8 @@ the view that shows switches the stack (`followView`); a view that does not show
 Projects list also takes the queued project actions.
 
 Closing a tab does not delete the session. To reopen a stopped local root conversation, run
-`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. To read its latest
+`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
+`--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
 
 The terminal area and right panel are separate rounded cards with a 4 px gap. The native layout follows
@@ -162,9 +163,13 @@ The Changes picker reads Git's worktree list. For detached worktrees it also ask
 project's recorded owners (`worktree.list`), so stopped and archived sessions can still supply a title. An unowned
 worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
 has checked out follow the worktrees and show only their commits. The list groups a checkout's changes into Staged,
-Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
-branch, else `origin/main`; without any of them the panel says the comparison is unavailable. While files change in a
+Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
+`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
+
+A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch
+row in Overview, no "Show changes" in Files and no worktree actions in the new menu of a space in its folder. A project
+that is not listed yet counts as one with a repository.
 
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
 (`panelShows` in `panel-tabs.ts`); Spaces reads git and the machines only while the window is visible, and notes which

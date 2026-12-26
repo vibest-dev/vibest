@@ -1,7 +1,7 @@
 //! harness-list.ts.
 
 use serde::Deserialize;
-use vibest_api::types::{HarnessInfo, HarnessStatus};
+use vibest_api::types::{HarnessInfo, HarnessListing, HarnessStatus};
 
 use crate::model::{Watched, cannot_watch, is_connected};
 use crate::watch::{List, why_unread};
@@ -44,6 +44,7 @@ pub struct Harness {
     pub id: String,
     pub availability: Availability,
     pub fix: Option<Vec<String>>,
+    pub model_retry_at: Option<i64>,
 }
 
 impl Harness {
@@ -76,6 +77,10 @@ fn harness_of(info: &HarnessInfo) -> Harness {
         id: info.harness_id.clone(),
         availability,
         fix,
+        model_retry_at: match &info.listing {
+            HarnessListing::Failed(failure) => Some(failure.retry_at),
+            _ => None,
+        },
     }
 }
 

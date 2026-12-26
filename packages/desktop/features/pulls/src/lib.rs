@@ -8,6 +8,7 @@
 mod card;
 mod filter;
 mod list;
+mod next;
 mod page;
 
 use rune::{Cx, El, TextEdit, Transition, Tx, col, text};
@@ -35,7 +36,6 @@ pub(crate) struct Pulls {
     /// The diff of the open pull request, and the text it is made of.
     diff: DiffState,
     patch: String,
-    card: card::Card,
 }
 
 pub(crate) static PULLS: Slot<Pulls> = Slot::new();
@@ -43,7 +43,6 @@ pub(crate) static PULLS: Slot<Pulls> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
         .on_poll(poll)
-        .on_poll(card::poll)
         .layer(Layer::Menu, filter::menu)
         .layer(Layer::Menu, card::view);
 }
@@ -90,7 +89,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = &app[&PULLS].page;
     let shown = match (page.project(), page.pull()) {
         (None, _) => note(&no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()), &p),
-        (Some(_), Some(pull)) => page::view(app, pull, &k, &p),
+        (Some(_), Some(pull)) => page::view(app, cx, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, github.repositories.len() > 1, &k, &p),
     };
     col()

@@ -86,14 +86,15 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
         Effect.flatMap((rows) => toInfo(rows[0]!)),
       ),
 
-    numbersOf: (sessionIds: ReadonlyArray<string>) =>
+    statesOf: (sessionIds: ReadonlyArray<string>) =>
       sessionIds.length === 0
         ? Effect.succeed([])
         : sql<{
             session: string
-            number: number
-          }>`SELECT j.value ->> 'sessionId' AS session, i.number FROM issue i, json_each(i.sessions) j
-            WHERE j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id') AND j.value ->> 'sessionId' IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)})) ORDER BY i.number`.pipe(
+            status: Issue.Status
+            updatedAt: number
+          }>`SELECT j.value ->> 'sessionId' AS session, i.status, i.updated_at FROM issue i, json_each(i.sessions) j
+            WHERE j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id') AND j.value ->> 'sessionId' IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`.pipe(
             Effect.orDie,
           ),
 

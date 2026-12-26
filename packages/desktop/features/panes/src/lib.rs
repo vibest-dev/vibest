@@ -1,9 +1,10 @@
-//! The conversation of a project: the tabs of its sessions and terminals, the panes of a tab side by side, what opens,
-//! moves and closes them, and the start page.
+//! The conversation of a project: the tabs of its sessions and terminals, the panes of a tab side by side, which show a
+//! terminal or what was said in it, what opens, moves and closes them, and the start page.
 
 #![forbid(unsafe_code)]
 
 mod commands;
+mod handoff;
 mod new_menu;
 mod pane_head;
 mod peek;
@@ -12,24 +13,28 @@ mod start;
 mod tab_menu;
 mod tabs;
 
-use rune::{Cx, El, Transition, Tx, col};
-use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
+use rune::{Cx, El, Transition, Tx, col, el};
+use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState, SegmentedControl, SegmentedMetrics};
 use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::split_layout::Side;
+use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
-use vibest_ui::style::INLINE_GAP;
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
+pub use handoff::{STORIES, open as handoff};
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
+
+/// The control "Terminal | Chat".
+const SWITCH_HEIGHT: f32 = 20.0;
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -44,6 +49,15 @@ pub struct Terminals {
     pub wait: fn(&mut App, &mut Tx),
     /// Whether it still waits for one.
     pub is_waiting: fn(&App) -> bool,
+}
+
+/// The conversations of sessions, which another part of the app draws in the panes of their terminals.
+#[derive(Clone, Copy)]
+pub struct Chats {
+    /// The conversation of the session in a pane, in a place of this size.
+    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
+    /// Gives the keyboard to its field, as soon as that is drawn.
+    pub choose: fn(&str, &mut Tx),
 }
 
 /// What the open menu is of.
@@ -79,6 +93,9 @@ pub(crate) struct Panes {
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
+    chats: Option<Chats>,
+    /// The panes on screen that show a conversation.
+    chatting: Vec<String>,
     /// Shows an item on the page Attention.
     show_ask: Option<fn(&mut App, AskKey)>,
     branches: Branches,
@@ -99,11 +116,14 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, menus)
         .on_poll(poll);
     commands::register(app);
+    handoff::register(app);
+    tab_menu::register(app);
 }
 
-/// Hands over the terminals and the way to an item of Attention, before the window opens.
-pub fn join(app: &mut App, terminals: Terminals, show_ask: fn(&mut App, AskKey)) {
+/// Hands over what panes show and the way to an item of Attention, before the window opens.
+pub fn join(app: &mut App, terminals: Terminals, chats: Chats, show_ask: fn(&mut App, AskKey)) {
     app[&PANES].terminals = Some(terminals);
+    app[&PANES].chats = Some(chats);
     app[&PANES].show_ask = Some(show_ask);
 }
 
@@ -184,22 +204,85 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
         (terminals.wait)(app, tx);
     } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
-    } else if let Some((terminals, pane)) = app[&PANES].terminals.zip(typed_into(app)) {
-        (terminals.choose)(app, &pane, tx);
+    } else if let Some(pane) = typed_into(app) {
+        match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
+            Some(chats) => (chats.choose)(&pane, tx),
+            None => {
+                if let Some(terminals) = terminals {
+                    (terminals.choose)(app, &pane, tx);
+                }
+            }
+        }
     }
 }
 
-/// The pane whose terminal takes the keyboard on this page.
-fn typed_into(app: &App) -> Option<String> {
+/// The pane whose terminal or conversation takes the keyboard on this page.
+pub(crate) fn typed_into(app: &App) -> Option<String> {
     let of_tab = || Some(app[&STORE].shown_layout()?.focused().to_string());
     peek::pane(app).or_else(of_tab)
 }
 
-/// The terminal of a pane, in a place of this size.
-fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> Option<El> {
-    app[&PANES]
-        .terminals
-        .map(|terminals| (terminals.view)(app, cx, pane, size))
+/// What a pane shows in a place of this size: its terminal, or the conversation of its session. The terminal stays
+/// attached behind that, in its size, so that it is there at once.
+fn contents(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
+    let Panes { terminals, chats, .. } = &app[&PANES];
+    let chats = chats.filter(|_| app[&STORE].is_chat(pane));
+    let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
+    let terminal = terminal.map(|terminal| match chats {
+        Some(_) => terminal.opacity(0.0).inert().a11y_hidden(),
+        None => terminal,
+    });
+    let chat = chats.map(|chats| (chats.view)(app, cx, pane, size).absolute(0.0, 0.0));
+    el().size(size.0, size.1).children(terminal).children(chat)
+}
+
+/// The control that shows the terminal of a session or its conversation; None where there is no session.
+fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+    let store = &app[&STORE];
+    let shown = pane.to_string();
+    let control = SegmentedControl::new(&["Terminal", "Chat"], Some(usize::from(store.is_chat(pane))))
+        .key(format!("pane-view-{pane}"))
+        .segment_key(0, format!("pane-terminal-{pane}"))
+        .segment_key(1, format!("pane-chat-{pane}"))
+        .label("View")
+        .fit()
+        .on_pick(move |app: &mut App, at, _: &mut Tx| app[&STORE].switch_chat(&shown, at == 1));
+    // As small as the words of the line it stands in.
+    let mut k = k.clone();
+    k.ty.ui = META;
+    k.metrics.segmented = Some(SegmentedMetrics {
+        height: SWITCH_HEIGHT,
+        padding_x: CONTROL_INSET_X,
+        ..SegmentedMetrics::kit(&k)
+    });
+    store.has_chat(pane).then(|| control.build(&k))
+}
+
+/// Has the store follow the conversations on screen, and no others.
+fn follow_chats(app: &mut App) -> bool {
+    let store = &app[&STORE];
+    let layout = store.shown_layout();
+    let panes = layout
+        .iter()
+        .flat_map(SplitLayout::shown)
+        .map(|(pane, _)| pane.to_string());
+    let mut shown: Vec<String> = panes
+        .chain(peek::pane(app))
+        .filter(|pane| store.is_chat(pane))
+        .collect();
+    shown.sort();
+    shown.dedup();
+    if app[&PANES].chatting == shown {
+        return false;
+    }
+    let before = std::mem::replace(&mut app[&PANES].chatting, shown.clone());
+    for pane in before.iter().filter(|pane| !shown.contains(pane)) {
+        app[&STORE].hide_chat(pane);
+    }
+    for pane in shown.iter().filter(|pane| !before.contains(pane)) {
+        app[&STORE].show_chat(pane);
+    }
+    true
 }
 
 /// Asks for the name of a tab or of a pane.
@@ -217,6 +300,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tabs::poll(app, tx),
         pane_head::poll(app, now, tx),
         peek::poll(app),
+        follow_chats(app),
     ];
     // Another terminal takes the keyboard when nothing else on the page has it, also from one that is waited for and
     // closed before it was there, and one that is looked into always.
@@ -294,8 +378,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuEntry::Label(words) => menu.group_label(words),
         MenuEntry::Custom(el) => menu.custom(el),
     });
-    menu.show_access_keys(false)
-        .open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
+    menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
         .build_overlay(&k, over);
 }
 

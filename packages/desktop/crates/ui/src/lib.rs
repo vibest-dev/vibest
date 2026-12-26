@@ -6,16 +6,19 @@
 #![forbid(unsafe_code)]
 
 pub mod apps;
+pub mod beside;
 pub mod changed;
 pub mod choose;
 pub mod dialog;
 pub mod drag;
 pub mod feedback;
+pub mod hover;
 pub mod icons;
 pub mod look;
 pub mod messages;
 pub mod motion;
 pub mod parts;
+pub mod recovery;
 pub mod stories;
 pub mod style;
 pub mod tab_row;
@@ -30,7 +33,10 @@ pub fn register(app: &mut Builder) {
         .slot(&dialog::ASKED)
         .slot(&choose::CHOOSING)
         .slot(&messages::MESSAGES)
+        .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
+        .slot(&hover::CARD)
+        .on_poll(hover::poll)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))

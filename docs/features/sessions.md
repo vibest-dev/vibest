@@ -66,25 +66,38 @@ missing directory is refused.
 
 `vibest result` prints `{ session, reply }`. Before the first execution ends, `reply` is null. After that it holds the
 latest ended execution’s status and full reply text. Both `vibest result` and `vibest ls` cut the task at 500 characters.
-An execution Vibest ended as lost or on exit has no reply text. A late reply to a lost execution belongs to that
-execution, never a later one.
+An execution Vibest ended as lost or on exit has no reply text. A late reply that names a lost execution, or one that
+ended `not_started`, belongs to that execution, never a later one.
+
+When a harness reports nothing about the message it was started with within 60 seconds, that execution ends `not_started`
+and the session's creator is told so, with the last lines of its terminal: the harness may be signed out, or its hooks did
+not run. Without its hooks it may be working all the same, but Vibest does not see its turns end and does not check its
+tool calls.
 
 A prompt the user types in a subagent’s terminal starts one execution of that subagent. It ends once and `vibest result`
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
+A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+`vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
+
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
-(by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
+(by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. In an agent's session both print of each session only
+`sessionId`, `parentSessionId`, `title`, `harness`, `execution` with its `outcome` and `summary`, and `state`, plus `environmentId`
+when it is on another computer; `--full` prints everything. A person, `vibest api session.list` and the apps always get everything. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+A command that agy left running in its background does not make it `working`: its terminal goes on saying so, but once its turn has
+ended `session.status` says `idle`, until its next turn starts.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
 arrives with its next tool call.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
+`session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
 
 ## S92. What a session needs from you
 
@@ -104,7 +117,8 @@ vibestd stores on each session whether it finished unseen, so the web UI, the ph
 - an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
   interrupted or is lost leaves `needs` as it was;
 - in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
-  starter's to read, so it needs a look only after an execution that you alone wrote to.
+  starter's to read, so it needs a look only after an execution that you alone wrote to. A turn a subagent starts by
+  itself is its starter's to read too.
 
 It is seen, on every client at once, when:
 
@@ -120,15 +134,25 @@ its sessions by their observed status.
 
 ## S6. Archiving
 
-`vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live
+`vibest archive` closes the pane and ends the harness. It removes a Vibest-managed worktree once no other live
 session uses it and the process checks in S27 allow removal. After the pane closes, the recorded harness, its children
-and the shell that started it have up to 10 seconds to exit. Uncommitted changes, commits on no branch or
-`--keep-worktree` keep the worktree. A branch preserves its commits even if they have not been pushed. Archive names
-each reason for keeping a worktree and still finishes; the session does not come back.
+and the shell that started it have up to 10 seconds to exit. `--keep-worktree` keeps the directory.
+
+Before removal, Vibest saves changed, deleted and new files in a local commit on top of `HEAD` under
+`refs/vibest/<session id>` in each affected repository. It uses a temporary index, skips ignored files, runs no
+hooks and does not sign. A branch preserves its commits even if they have not been pushed. If only detached commits
+are at risk, Vibest makes an empty commit on top of `HEAD` so the 90 days start at archive time. Each archive clears
+saved refs whose snapshots are older than 90 days. Restore the files with `git worktree add <folder> refs/vibest/<session id>`.
+
+Archive names the ref or the reason it kept the directory, including a nested Git repository or a failed save.
+The session does not come back. Archiving it again retries saving and removing any worktree it kept.
+
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
-anyone. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
+anyone. `vibest archive` accepts one or more session ids (`vibest archive <id...>`), archiving them in order with the same
+flags and one result line per session; a session that cannot be archived prints its error without stopping the rest
+and makes the command exit non-zero. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
 `--yes` does. Check `S9-archived` covers both.
 
 ## S9. A limit on running harnesses
@@ -159,13 +183,17 @@ and refuses an unknown ID.
 When the session recorded its process tree and every process in it has exited, git state alone decides whether its
 worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
 worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
-check: any process working in the worktree keeps it and is named as the reason.
+check: after the pane closes, Vibest waits up to 10 seconds for the worktree to clear. Any process still working
+there keeps it and is named as the reason.
 
 ## S41. Who started a session
 
 `vibest run` in a terminal that is not a session is refused with `NoCallingSession`, which says to run `vibest` to open
 a session; no worktree or pane is made. A session started by `vibest run` records the session that ran it as its creator,
 whether the creator is a root session or another session. For a remote run, `origin` records the creator’s environment, project and session.
+Every answer about such a session then has `remoteParent`, the creator’s `{ environmentId, sessionId }`, while its
+`parentSessionId` is null. The field is left out for every other session, also for one that a person started from another
+environment, and by an older vibestd.
 
 ## S83. Who acted
 
@@ -267,18 +295,18 @@ not a regular file refuses the run. For a remote run, the files travel with the 
 ## S67. Session links
 
 Sessions form a directed messaging graph (`session_edge`). By default, `vibest run` links the new session bidirectionally
-with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <json>`, `--to <json>`
-or `--with <json>` to add incoming, outgoing or mutual links to other live sessions in the project.
+with its creator (`parent <-> child`), and siblings cannot message each other. Repeat `--from <id>`, `--to <id>`
+or `--with <id>` to add incoming, outgoing or mutual links to other live sessions in the project.
 
-Each link endpoint is one JSON object with both full IDs, even for a local session. Use the UUID from
-`vibest environment ls` and the bare session ID. For example:
+Each link endpoint is one full session ID. vibest looks for it here first, then in each connected environment, so a session in an
+environment that is not connected is `SessionNotFound`. For example:
 
 ```sh
-vibest session link '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}' --to '{"environmentId":"00000000-0000-4000-8000-000000000002","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'
+vibest session link ses_0123456789abABCDEFGHIJKLMN --to ses_0123456789abABCDEFGHIJKLMO
 ```
 
 `vibest session link` and `vibest session unlink` print `{ edges }`. Each edge has `from` and `to` references.
-In the forms below, each of `<a>`, `<b>` and `<c>` is one such object:
+In the forms below, each of `<a>`, `<b>` and `<c>` is one such ID:
 
 - `vibest session link <a> <b> [<c>...]` adds all-to-all mutual edges between the named sessions.
 - `vibest session link <a> --to <b> --to <c>` links each positional session to each `--to` session.
@@ -287,8 +315,16 @@ In the forms below, each of `<a>`, `<b>` and `<c>` is one such object:
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
 From a git repository that is no Project, `vibest session link` and `unlink` answer `ProjectNotFound` and record nothing (P14).
-A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
-directly with `vibest send`.
+A session’s opening instructions list whom it can message directly with `vibest send`, with its creator named separately.
+
+When `vibest session link` or `vibest run` adds outgoing links to a running session, Vibest sends it one notice per
+command. For example, linking a, b and c tells a `You can now message: ses_b (agent Write part 2), ses_c (agent Review)`.
+A one-way link tells only the sender. Each environment tells its own sessions, naming a remote partner as
+`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts a helper.
+Existing links and unlinks send nothing. Waiting and stopped sessions read the list at launch; a notice never starts them.
+
+A busy Claude Code, Pi or OpenCode session gets the notice as a [steer](inbox.md#s85-a-steer-reaches-a-working-session-between-tool-calls).
+Antigravity and Grok Build get it after the turn, without interruption. An idle session takes an ordinary turn.
 
 ## S66. Stopping a session
 
@@ -324,14 +360,16 @@ the reason, the event log ends the new process as `launch_failed` with that reas
 execution untouched. Once the new harness is ready, one switch records `session.handoff.done` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
-issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
+issues the session is on, the messages it received and sent, what a person typed in its terminal, each execution's reply or failure, a note naming the
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
 history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
 receives its `<vibest>` block, those instructions included, in that handoff input, once. A stopped session only has its choice
 switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
+--harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
+new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
+30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness.
 
@@ -378,8 +416,10 @@ a page of new messages, or a last turn no longer on the active branch (a Claude 
 (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no
 reasoning text, tool input beyond its path, tool output or error text (a failed step says only `failed`); `part=<ref>`
 answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
-`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. The
-first page and `before` decode the whole file; `after` and `part` read from their byte offset on.
+`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
+read costs what it answers, however long the file: a page is read backwards from the end or from `before` until the turns
+it shows are complete, `after` from its byte offset on, and `part` from its line to its result. Lines that are no part of a
+conversation (Claude's file history snapshots) are passed over unread.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
@@ -391,7 +431,9 @@ so each pairs with the next tool step after it, in order. A harness definition's
 ## S96. Answering what Claude asks
 
 What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
-its plans, also those of its own subagents. The terminal and a client show the same request, and the first answer counts.
+its plans, and the permission dialogs of its own subagents. The terminal and a client show the same request, and the first
+answer counts. After a client's yes to a subagent, the terminal's dialog stays until the call has ended, and an answer there
+changes nothing.
 `experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
 stream says when to read it again, and `experimental.session.requestReply` answers one:
 
@@ -405,22 +447,28 @@ stream says when to read it again, and `experimental.session.requestReply` answe
 
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. A "No" takes the
-person's words with it, and Claude goes on with them; without words it stops, as in its terminal. An answer that the
+person's words with it, and Claude goes on with them; without words it stops, as in its terminal, while a subagent goes on. An answer that the
 request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no request and answers
 none itself: a request is open only while Claude waits. After a restart of vibestd the waiting hook asks again, and the
 request is back. What may run without asking stays Claude's own setting.
+
+When a session that another session started is blocked, the one that started it gets a notice with what is asked: `ses_…
+(Check the migration) waits for the user since 19:26: Bash "mkdir made-by-d". Only the user can answer, in its pane or in
+the app.` A request that vibest has not heard of within three seconds, and any other harness's, is told as "is reported
+blocked by its terminal runtime", without what is asked.
 
 These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
 whatever another harness asks.
 
 ## S97. Text while it is written
 
-`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent is writing
-and the transcript does not have yet. The first item comes at once, so a client that opens the session midway gets what
-is there. Each item holds all of it and takes the place of the last one, about five times a second. An item without parts
-says that the transcript has the text now: the client reads on and drops what it showed. A harness may write its record a
-moment after it says it is done, so vibestd reads the transcript first and sends that item once the text is there, after
-two seconds at the latest. A turn that ends in any other way, such as a closed terminal, empties it too.
+`experimental.session.live` (the user only) follows one session: a stream of the text its agent is writing and the
+transcript does not have yet. A `reasoning` part says that the agent thinks: its `text` is empty, and thinking on sends no
+new item. The first item comes at once, so a client that opens the session midway gets what is there. Each item holds all
+of it and takes the place of the last one, about five times a second. An item without parts says that the transcript has
+the text now: the client reads on and drops what it showed. A harness may write its record a moment after it says it is
+done, so vibestd reads the transcript first and sends that item once the text is there, after two seconds at the latest. A
+turn that ends in any other way, such as a closed terminal, empties it too.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
 only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds

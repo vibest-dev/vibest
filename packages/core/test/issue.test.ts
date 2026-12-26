@@ -3,6 +3,7 @@ import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { IssueStore } from "@vibest/core/issue/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -27,6 +28,7 @@ const memory = () =>
     Layer.provide(Projectors.layer),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
+    Layer.provide(harnessesLayer()),
     Layer.provide(testIdentityLayer),
     Layer.provideMerge(memorySqlite),
   )
@@ -43,10 +45,12 @@ describe("IssueStore", () => {
       const peer = { environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), sessionId: WORKER }
       const issue = yield* issues.create(project, { title: "ship", sessions: [worker, peer] }, USER)
       assert.deepStrictEqual(issue.sessions, [worker, peer])
-      assert.deepStrictEqual((yield* issues.refsOf([WORKER])).get(WORKER), ["I-1"])
+      assert.deepStrictEqual((yield* issues.statesOf([WORKER])).get(WORKER), [
+        { session: WORKER, status: "todo", updatedAt: issue.updatedAt },
+      ])
       const updated = yield* issues.update(project, issue.issueId, { removeSessions: [worker] }, USER)
       assert.deepStrictEqual(updated.sessions, [peer])
-      assert.isFalse((yield* issues.refsOf([WORKER])).has(WORKER))
+      assert.isFalse((yield* issues.statesOf([WORKER])).has(WORKER))
       assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
     }).pipe(Effect.provide(memory())),
   )

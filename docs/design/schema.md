@@ -63,9 +63,11 @@ appending facts.
 A Project is found by realpath, never by a remote or a key. `projectRoot` of the working directory is a main checkout,
 or the parent directory of a multi-repository project (a plain directory whose direct children are repositories). The
 project is the one whose `directory` is that realpath, else the one with a repository at that path (a repository of
-a multi-repository project belongs to it). Not found: a new project, with an id that never changes. Two clones of one
-remote are two projects. A repository's `url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
-with no project is a new project, always. A checkout that moved is moved only by the user's command
+a multi-repository project belongs to it). Outside Git it is the project whose `directory` is that realpath or the
+nearest unarchived one above it, never the home folder. Such a folder project has no `project_repository` row, which is all that
+marks it. Not found: a new project, with an id that never changes. Two clones of one
+remote are two projects. A repository's `url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. Opening a directory
+with no project makes a new project, always, except the home folder and `/`, which are refused. A checkout that moved is moved only by the user's command
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
@@ -80,8 +82,8 @@ git's own repair would rewrite every worktree of the repository, the user's incl
 A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by
 vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
-unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
-`--force` archives live sessions too. The refusal keeps its message and carries `reason`: the live session ids, or the one session whose archive failed. `reason` may be absent, so a newer caller still reads a refusal from an older peer of the same generation. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
+unarchived sessions first (saving changes as in [S6](../features/sessions.md#s6-archiving)); without `--force` a live session refuses it, while
+`--force` archives live sessions too. The refusal keeps its message and carries `reason`: the live session ids, or the one session whose archive failed. `reason` may be absent, so a newer caller still reads a refusal from an older peer of the same generation. The project's directory and `projects/<project id>/` are never touched. An archived project leaves the project list
 and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`), `vibest project add`, creating an issue, or opening an attention item records `project.unarchived`, as does `vibest project move`. A read does not. Its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its

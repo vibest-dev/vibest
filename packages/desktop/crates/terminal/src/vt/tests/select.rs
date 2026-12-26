@@ -3,49 +3,6 @@
 use super::*;
 
 #[test]
-fn keyboard_selection_tracks_history_while_output_arrives() {
-    let mut vt = engine(20, 4);
-    for line in 0..12 {
-        vt.write(format!("line {line:02}\r\n").as_bytes());
-    }
-    assert_eq!(vt.cursor_position(), Some(CellPosition { row: 12, col: 0 }));
-    vt.select_at(None, "cell").unwrap();
-    vt.adjust_selection("left").unwrap();
-    assert_eq!(
-        vt.selection_positions().unwrap(),
-        SelectionPositions {
-            start: CellPosition { row: 12, col: 0 },
-            end: CellPosition { row: 11, col: 6 },
-        }
-    );
-    vt.adjust_selection("up").unwrap();
-    vt.write(b"more output\r\n");
-    vt.adjust_selection("page_up").unwrap();
-    let selected = vt.selection_positions().unwrap();
-    assert_eq!(selected.start, CellPosition { row: 12, col: 0 });
-    assert_eq!(selected.end, CellPosition { row: 6, col: 6 });
-    assert!(u64::from(selected.end.row) >= vt.scrollbar().offset);
-    assert!(u64::from(selected.end.row) < vt.scrollbar().offset + vt.scrollbar().len);
-    assert_eq!(
-        vt.selection_text().as_deref(),
-        Some("6\nline 07\nline 08\nline 09\nline 10\nline 11\nm")
-    );
-    vt.adjust_selection("page_down").unwrap();
-    vt.adjust_selection("down").unwrap();
-    vt.adjust_selection("line_start").unwrap();
-    assert_eq!(vt.selection_positions().unwrap().end, CellPosition { row: 11, col: 0 });
-    vt.adjust_selection("line_end").unwrap();
-    assert_eq!(vt.selection_positions().unwrap().end, CellPosition { row: 11, col: 19 });
-    vt.adjust_selection("home").unwrap();
-    assert_eq!(vt.selection_positions().unwrap().end, CellPosition { row: 0, col: 0 });
-    vt.adjust_selection("end").unwrap();
-    assert_eq!(vt.selection_positions().unwrap().end, CellPosition { row: 12, col: 19 });
-    vt.clear_selection();
-    assert_eq!(vt.selection_positions(), None);
-    assert!(vt.adjust_selection("left").unwrap_err().contains("Nothing is selected"));
-}
-
-#[test]
 fn shift_click_extends_the_selection_from_its_start() {
     let mut vt = engine(20, 3);
     vt.write(b"first line\r\nsecond line\r\nthird");
@@ -69,7 +26,7 @@ fn shift_click_extends_the_selection_from_its_start() {
 }
 
 #[test]
-fn keyboard_selection_matches_mouse_words_lines_and_highlights() {
+fn a_selection_at_a_cell_matches_mouse_words_lines_and_highlights() {
     let mut vt = engine(30, 3);
     vt.write("hello 日本語\r\nsecond line".as_bytes());
     let at = Some(CellPosition { row: 0, col: 1 });
@@ -88,7 +45,7 @@ fn keyboard_selection_matches_mouse_words_lines_and_highlights() {
     vt.select(Select::Release, 1, 0, 14.0, 5.0, 10.0, 60.0);
     assert_eq!(vt.selection_positions(), line);
     vt.select_at(Some(CellPosition { row: 1, col: 0 }), "cell").unwrap();
-    vt.adjust_selection("right").unwrap();
+    assert!(vt.extend_selection(1, 1));
     assert_eq!(vt.selection_text().as_deref(), Some("se"));
     let frame = vt.frame();
     assert_eq!(frame.rows[1][0].painted_bg(), Some(theme().selection_bg));
@@ -97,13 +54,11 @@ fn keyboard_selection_matches_mouse_words_lines_and_highlights() {
     let selected = vt.selection_positions();
     assert!(vt.select_at(Some(CellPosition { row: 100, col: 0 }), "cell").is_err());
     assert!(vt.select_at(at, "invalid").is_err());
-    assert!(vt.adjust_selection("word").is_err());
     assert_eq!(vt.selection_positions(), selected);
     vt.write(b"\x1b[?1049h\x1b[H");
     assert_eq!(vt.cursor_position().unwrap().row, 0);
     assert_eq!(vt.selection_positions(), None);
     vt.select_at(None, "cell").unwrap();
-    vt.adjust_selection("home").unwrap();
     assert_eq!(vt.selection_positions().unwrap().end.row, 0);
 }
 

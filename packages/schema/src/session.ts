@@ -40,6 +40,10 @@ export const Info = Schema.Struct({
   ...Ref.fields,
   projectId: ProjectId,
   parentSessionId: Schema.NullOr(Id),
+  remoteParent: Schema.optional(Ref).annotateKey({
+    description:
+      "The session on another environment that started this one, whose `parentSessionId` is then null. Left out when no session of another environment did, and by a vibestd that does not say it",
+  }),
   title: Schema.String,
   agent: Schema.String,
   harness: Schema.String,
@@ -248,7 +252,7 @@ export const InboxTakeInput = Schema.Struct({
   }),
   wake: Schema.optionalKey(Schema.String).annotate({
     description:
-      "The id in the wake line vibestd typed after a refused submit: take everything pending for the turn it starts",
+      "The id in the wake line vibestd typed after a refused submit: take the next batch for the turn it starts",
   }),
 })
 

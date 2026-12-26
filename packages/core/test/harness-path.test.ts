@@ -43,7 +43,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer(definitions)),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
-    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
     Layer.provide(
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/usr/bin:/bin", SHELL: "/bin/zsh" })),
@@ -60,6 +60,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
       login.other = `${line}\n`
     },
     shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
+    lookups: () => spawner.calls.filter((call) => call.command === "/bin/sh" && call.args.at(-1) === "late").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
   }
 }
@@ -105,6 +106,7 @@ describe("harness lookup", () => {
     return Effect.gen(function* () {
       yield* harnessList
       assert.strictEqual(w.shells(), 1)
+      assert.strictEqual(w.lookups(), 2)
 
       yield* harnessList
       yield* harnessList

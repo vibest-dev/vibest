@@ -29,8 +29,8 @@ The session that started the workflow receives none of the notices it would get 
 not start, failed or is blocked, or that its task did not arrive. This stays so after the step has ended. Another session
 whose own message did not reach the agent still hears about that.
 
-The plugins `vibest.report-reminder` ([G18](plugins.md)) and `vibest.idle-stop` ([G20](plugins.md)) say nothing about such an
-agent either, and `vibest.idle-stop` does not stop it while its step is open.
+The plugin `vibest.report-reminder` ([G18](plugins.md)) sends no reminder about such an agent. While its step is open,
+`vibest.idle-stop` ([G20](plugins.md)) neither stops nor archives it.
 
 ## WF3. An agent runs a script that gives tasks to agents
 
@@ -65,9 +65,10 @@ seconds without waiting for an agent fails.
 ## WF7. A run can be read and stopped
 
 `vibest workflow get <run>` prints the run with its steps, their outputs and errors, for the user and for a session of
-the same project. `vibest workflow stop <run>` ends the script and stops the agents that still work; their sessions
-stay, a task that has not reached its agent is taken back, and a second stop changes nothing. The user may stop any run,
-a session only its own. The session that started the run hears of a stop by the user, and archiving it stops its runs.
+the same project. The steps are in the order in which the script gave the tasks. `vibest workflow stop <run>` ends the
+script and stops the agents that still work; their sessions stay, a task that has not reached its agent is taken back,
+and a second stop changes nothing. The user may stop any run, a session only its own. The session that started the run
+hears of a stop by the user, and archiving it stops its runs.
 
 ## WF8. An agent with nothing more to do is stopped
 

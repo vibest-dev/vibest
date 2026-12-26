@@ -29,7 +29,11 @@ export const followingText = async (
   const lines = async () => (await Bun.file(written).text()).split("\n").slice(0, -1)
 
   const states = async () =>
-    (await lines()).map((line) => (JSON.parse(line) as Transcript.Live).parts.map((part) => part.text).join())
+    (await lines()).map((line) =>
+      (JSON.parse(line) as Transcript.Live).parts
+        .map(({ type, text }) => (type === "reasoning" ? `(${text})` : text))
+        .join(),
+    )
 
   try {
     await body({

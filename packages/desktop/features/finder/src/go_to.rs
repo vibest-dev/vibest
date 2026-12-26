@@ -5,23 +5,24 @@
 //! person is, and lists the sessions that need them first.
 
 use rune::{El, Tx, icon, row, text};
+use vibest_client::live::now;
+use vibest_client::model::label_of;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::focus::rank_of;
-use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, shown_status, status_label_of};
+use vibest_state::groups::{ProjectGroup, earlier_agents};
+use vibest_state::model::{HERE, Session, relative_time, shown_status, status_label_of};
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
-use vibest_ui::dialog::confirm;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
 use vibest_ui::style::{CHROME_ICON, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{GO_TO, LISTS};
+use crate::GO_TO;
 
 const TILE: f32 = 18.0;
 
@@ -55,19 +56,19 @@ pub fn choices(app: &App) -> Choices {
         };
         Choice::new(name, label, run).lead(move |_, k| icon(glyph, CHROME_ICON).color(k.ext::<Palette>().muted))
     });
+    let earlier = earlier_agents(store.groups())
+        .into_iter()
+        .map(|(group, of)| session(store, group, of));
     let sections = vec![
         ("Projects".into(), projects),
         ("Sessions".into(), sessions.into_iter().map(|(_, row)| row).collect()),
         ("Terminals".into(), terminals),
         ("New".into(), more.collect()),
+        ("Earlier".into(), earlier.collect()),
     ];
     Choices {
         own: GO_TO,
-        heard: LISTS,
-        asks: match cfg!(target_os = "macos") {
-            true => "Go to a project, a session or a terminal; ⌃D closes its tab",
-            false => "Go to a project, a session or a terminal; Ctrl+D closes its tab",
-        },
+        asks: "Go to a project, a session or a terminal",
         sections,
     }
 }
@@ -102,34 +103,40 @@ fn project(store: &Store, group: &ProjectGroup) -> Choice {
 }
 
 fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
-    let (status, project) = (shown_status(of), group.full_name());
     let (at, on) = (of.environment_id().to_string(), of.id().to_string());
     let tab = session_tab_key(&at, &on);
     let harness = row_of(&of.session.harness);
-    let words = format!("{project} {}", status_label_of(status).unwrap_or_default());
     let choice = Choice::new(&tab, &of.session.title, move |app, _| {
         app[&STORE].open_session(&at, &on)
     })
-    .words(words)
-    .here(is_here(store, group, Some(&tab)))
-    .lead(move |_, k| {
-        let p = k.ext::<Palette>();
-        let badge = status_label_of(status).map(|_| Badge {
-            state: tone(status, &p),
-            ring: p.popover,
-            waits: false,
-        });
-        apps::tile(harness, TILE, badge, k)
-    })
-    .end(move |_, k| {
-        let p = k.ext::<Palette>();
-        let end = row().center_y().gap(INLINE_GAP);
-        end.children(status_word(status, &p)).child(place(&project, &p))
-    });
-    match store.tabs(&group.key).iter().find(|entry| entry.key() == tab) {
-        Some(entry) => closes(choice, group, entry),
-        None => choice,
+    .here(is_here(store, group, Some(&tab)));
+    if !of.is_live() {
+        let machine = label_of(group, of.environment_id()).unwrap_or(HERE);
+        let since = relative_time(Some(of.active_at() as i64), now());
+        let about = format!("{} · {machine} · {since}", group.label);
+        return choice
+            .words(&about)
+            .lead(move |_, k| apps::tile(harness, TILE, None, k))
+            .end(move |_, k| place(&about, &k.ext::<Palette>()));
     }
+    let (status, project) = (shown_status(of), group.full_name());
+    let words = format!("{project} {}", status_label_of(status).unwrap_or_default());
+    choice
+        .words(words)
+        .lead(move |_, k| {
+            let p = k.ext::<Palette>();
+            let badge = status_label_of(status).map(|_| Badge {
+                state: tone(status, &p),
+                ring: p.popover,
+                waits: false,
+            });
+            apps::tile(harness, TILE, badge, k)
+        })
+        .end(move |_, k| {
+            let p = k.ext::<Palette>();
+            let end = row().center_y().gap(INLINE_GAP);
+            end.children(status_word(status, &p)).child(place(&project, &p))
+        })
 }
 
 /// The terminals in the panes of a tab. The first pane has the tab's name.
@@ -155,24 +162,7 @@ fn in_tab(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Choice> {
             .here(is_shown && layout.focused() == pane)
             .lead(move |_, k| apps::tile(runs, TILE, None, k))
             .end(move |_, k| place(&name, &k.ext::<Palette>()));
-        Some(match opens_tab {
-            true => closes(choice, group, tab),
-            false => choice,
-        })
+        Some(choice)
     });
     panes.collect()
-}
-
-/// Lets Ctrl-D close the tab of a row, once the person said yes when there is something to ask first.
-fn closes(choice: Choice, group: &ProjectGroup, tab: &TabEntry) -> Choice {
-    if !tab.closable() {
-        return choice;
-    }
-    let (project, tab) = (group.key.clone(), tab.key());
-    choice.on_close(move |app, _| {
-        if let Some(closing) = app[&STORE].close_tabs(&project, &[tab]) {
-            let (title, words) = (closing.title.clone(), closing.text.clone());
-            confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
-        }
-    })
 }

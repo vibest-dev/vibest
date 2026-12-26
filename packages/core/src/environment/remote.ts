@@ -20,6 +20,7 @@ import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { defaultSessionName } from "../session.ts"
+import type { SessionSelection } from "../session/store.ts"
 import { Git } from "../worktree/git.ts"
 import { Environments } from "./environments.ts"
 
@@ -134,7 +135,8 @@ const make = Effect.gen(function* () {
             : folders === undefined && repositories.length === 1 && only !== undefined
               ? yield* pinned(only.path, yield* git.remoteUrl(only.path))
               : yield* new EnvironmentFailed({
-                  message: "the project has no repository another environment can run in",
+                  message:
+                    "this project is not a git repository, so another environment has no copy of it; leave --environment out",
                 })
 
       return sent satisfies SessionStart
@@ -166,7 +168,7 @@ const make = Effect.gen(function* () {
           const failed = (e: { readonly message: string }) =>
             new ProjectCloneFailed({ message: `git clone ${input.url}: ${e.message}` })
 
-          const added = locateProject(dest).pipe(
+          const added = locateProject(projectStore, dest).pipe(
             provided,
             Effect.flatMap((at) => resolveProject(projectStore, at)),
             Effect.map((project) => ({ projectId: project.id, directory: project.directory })),
@@ -188,7 +190,7 @@ const make = Effect.gen(function* () {
 
     list: Effect.fn("Remote.list")(function* (
       scope: ListScope,
-      stopped: boolean | undefined,
+      filter: SessionSelection,
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
       members?: ReadonlyArray<Session.Ref>,
     ) {
@@ -222,7 +224,7 @@ const make = Effect.gen(function* () {
               const got = yield* environments.ask(info.environmentId, "session.list", (link) =>
                 link.sessions(
                   {
-                    stopped,
+                    ...filter,
                     limit: wanted === undefined ? (page?.limit ?? MAX_LIMIT) : MAX_LIMIT,
                     cursor,
                   },

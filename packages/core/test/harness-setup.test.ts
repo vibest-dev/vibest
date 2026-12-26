@@ -47,9 +47,7 @@ const world = () => {
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([marked])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
-    Layer.provideMerge(
-      Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
-    ),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped }))),
     Layer.provideMerge(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, locateSh)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: "/bin" }))),
   )

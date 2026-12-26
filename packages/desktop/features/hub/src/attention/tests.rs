@@ -9,7 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
-use vibest_client::a2ui::{Drawn, fields_of};
+use vibest_client::a2ui::{Drawn, fields_of, split};
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::{FakeVibestd, page};
@@ -76,7 +76,11 @@ async fn asking(vibestd: &FakeVibestd, asks: &Value) -> (Store, Arc<Notify>) {
 fn focus() -> FakeVibestd {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../state/fixtures/focus.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    FakeVibestd::from_state_fixture(&fixture)
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    // None of its agents waits in its terminal.
+    let statuses = format!("GET /api/session/status {HERE}");
+    vibestd.data().answers.insert(statuses, json!({}));
+    vibestd
 }
 
 fn ask(id: &str) -> Value {
@@ -95,7 +99,7 @@ async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &Ask
     })
     .await;
     match fields_of(&drawn(shown, key)).as_slice() {
-        [Drawn::Field { id, .. }] => id.clone(),
+        [field] => field.id.clone(),
         other => panic!("{other:?}"),
     }
 }
@@ -109,13 +113,9 @@ fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
 
 /// What its button sends.
 fn reply(shown: &Attention, key: &AskKey) -> String {
-    match drawn(shown, key) {
-        Drawn::Stack { children, .. } => match &children[1] {
-            Drawn::Button { reply: Some(reply), .. } => reply.clone(),
-            other => panic!("{other:?}"),
-        },
-        other => panic!("{other:?}"),
-    }
+    let (_, dock) = split(drawn(shown, key));
+    let dock = dock.expect("the form ends with its button");
+    dock.buttons[0].reply.clone().unwrap()
 }
 
 #[tokio::test]
@@ -145,7 +145,56 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let vibestd = focus();
     let (store, _woken) = asking(&vibestd, &json!([ask(newer), ask(first)])).await;
     shown.follow(&store);
-    let open = store.open_asks();
-    assert_eq!(chosen(&open, shown.selected.as_ref()).map(key_of), Some(key.clone()));
+    let open = store.waiting();
+    assert_eq!(
+        chosen(&open, shown.selected.as_ref()).map(waiting_key),
+        Some(key.clone())
+    );
     assert_eq!(reply(&shown, &key), "Use main.");
+}
+
+#[tokio::test]
+async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let (before, after) = (focus(), focus());
+    let (open, woken) = asking(&before, &json!([ask(first)])).await;
+    let (closed, _woken) = asking(&after, &json!([ask(newer)])).await;
+
+    let mut shown = Attention::default();
+    let field = written(&mut shown, &open, &woken, &key).await;
+    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+    assert!(shown.kept(&open).is_none());
+    shown.follow(&closed);
+    assert_eq!(shown.kept(&closed).as_ref().map(key_of), Some(key.clone()));
+    assert_eq!(reply(&shown, &key), "Use main.");
+    shown.select(other.clone());
+    shown.follow(&closed);
+    assert!(shown.kept(&closed).is_none() && !shown.forms.contains_key(&key));
+
+    let mut shown = Attention::default();
+    written(&mut shown, &open, &woken, &key).await;
+    shown.follow(&closed);
+    assert_eq!(shown.selected, Some(other));
+}
+
+#[tokio::test]
+async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let (before, after) = (focus(), focus());
+    let (open, woken) = asking(&before, &json!([ask(first)])).await;
+    let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
+    let mut shown = Attention::default();
+    let field = written(&mut shown, &open, &woken, &key).await;
+    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+
+    // It is closed while the person is on another page, so they are told once they are back.
+    for selected in [key, other] {
+        closed.open(Page::Home);
+        shown.follow(&closed);
+        closed.open(Page::Attention);
+        shown.follow(&closed);
+        assert_eq!(shown.selected, Some(selected));
+    }
 }

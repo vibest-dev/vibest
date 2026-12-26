@@ -1,7 +1,9 @@
 //! vibest-model.ts and project-status.ts.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
     EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionExecutionOutcome,
@@ -29,6 +31,12 @@ pub const HERE_WITHIN: &str = if cfg!(target_os = "macos") {
 } else {
     "this computer"
 };
+
+pub(crate) fn local_time(at: Timestamp) -> String {
+    at.to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
 
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
@@ -65,6 +73,7 @@ impl Project {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub session: SessionInfo,
+    pub limit: Option<crate::handoff::UsageLimit>,
     pub local: bool,
     pub parent: Option<String>,
     pub address: Option<String>,
@@ -89,22 +98,52 @@ impl Session {
         self.environment_id() == environment_id && self.id() == session_id
     }
 
+    pub fn is_live(&self) -> bool {
+        let s = &self.session;
+        // A session setting up its folder for a first task has no terminal yet.
+        let works = s
+            .execution
+            .as_ref()
+            .map_or(s.task.is_some(), |last| last.outcome.is_none());
+        match s.state {
+            SessionState::Stopped | SessionState::Archived => false,
+            SessionState::Open => s.terminal.is_some() || works,
+            _ => true,
+        }
+    }
+
     pub fn active_at(&self) -> f64 {
         millis(&self.session.active_at)
     }
 
+    /// The machine and the id of the session that started this one; None when the person did.
+    pub fn started_by(&self) -> Option<(&str, &str)> {
+        let here = self.parent.as_deref().map(|id| (self.environment_id(), id));
+        let elsewhere = self.session.remote_parent.as_ref();
+        here.or_else(|| elsewhere.map(|by| (by.environment_id.as_str(), by.session_id.as_str())))
+    }
+
+    pub fn is_helper(&self) -> bool {
+        self.started_by().is_some()
+    }
+
     pub fn started(&self, other: &Session) -> bool {
-        self.environment_id() == other.environment_id() && other.parent.as_deref() == Some(self.id())
+        other.started_by() == Some((self.environment_id(), self.id()))
+    }
+}
+
+/// What the agent of a session does, as its terminal says.
+pub fn live_status(s: &Session) -> AgentStatus {
+    match s.status {
+        AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
+        status => status,
     }
 }
 
 /// What a session needs from the person comes before what its terminal says, and an error nobody has looked at is no
 /// "Done". A vibestd that does not keep it leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
-    let live = match s.status {
-        AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
-        status => status,
-    };
+    let live = live_status(s);
     match s.session.needs {
         None => live,
         Some(Some(SessionNeeds::Answer)) => AgentStatus::Blocked,
@@ -158,6 +197,7 @@ pub struct IssueUpdate {
 pub struct Watched {
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
+    pub earlier: HashMap<String, Arc<Session>>,
     pub local_environment_id: Option<String>,
     pub environments: Vec<EnvironmentInfo>,
     pub local_kind: Option<EnvironmentInfoKind>,
@@ -171,6 +211,11 @@ pub struct Watched {
 }
 
 impl Watched {
+    pub(crate) fn keep_sessions(&mut self, keep: impl Fn(&Session) -> bool) {
+        self.sessions.retain(&keep);
+        self.earlier.retain(|_, s| keep(s));
+    }
+
     /// The session that started this one; None once it is archived.
     pub fn starter(&self, session: &Session) -> Option<&Session> {
         self.sessions.iter().find(|each| each.started(session))
@@ -295,7 +340,7 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()
 }
 
-/// The agents a session started that run in herdr-core, those further down first.
+/// The agents a session started on its own machine that run in herdr-core, those further down first.
 pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
     let runs = |s: &Session| {
         s.session
@@ -303,7 +348,8 @@ pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a 
             .as_ref()
             .is_some_and(|terminal| terminal.runtime.as_str() == "hc")
     };
-    let own = sessions.iter().filter(|s| parent.started(s));
+    let here = |s: &&Session| s.environment_id() == parent.environment_id();
+    let own = sessions.iter().filter(here).filter(|s| parent.started(s));
     own.flat_map(|s| {
         let further = running_agents(sessions, s).into_iter();
         further.chain(Some(s).filter(|s| runs(s)))

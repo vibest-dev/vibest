@@ -12,7 +12,8 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"project-github.com/acme/vibest\")",
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
-    "first(.elements[] | select(.key == \"hide-sidebar\") | .rect[0]) * 1.5 >= 70"
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected and .rect[2] >= 96)",
+    "any(.elements[]; .text == \"Agents\" and .rect[2] > 0)",
+    "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[0]) * 1.5 >= 70"
   ]
 }

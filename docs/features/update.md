@@ -50,7 +50,8 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset
 less than 24 hours away. That is Claude Code's own setting, "Continue automatically at usage limit" in its `/config`, on
-by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset.
+by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset;
+a person can ask for one in the [desktop client](desktop.md).
 
 ## U6. Restarting agents onto another vibest
 
@@ -87,7 +88,7 @@ release use this checkout built as `99.0.0`.
 
 `install.sh` installs the newest stable release; when there is none it installs nothing and its message names
 `--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. A first
-install ends with `Run vibest in a Git repository to start.`; one that replaces a version does not print it. While its
+install ends with `Run vibest in the folder you want to work in.`; one that replaces a version does not print it. While its
 bin folder is not on `PATH`, it prints the line that adds it for the person's zsh, bash or fish and says to open a new
 terminal; it never writes a shell file itself. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.

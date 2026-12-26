@@ -5,7 +5,7 @@
 //! that are open, and after them the files and pull requests. In full screen the tabs stand over the whole page, with
 //! one that leads back to the conversation.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerPress, Span, Transition, Tx, col, icon, rich, row, text};
+use rune::{Cx, Drag, El, Icon, Phase, PointerPress, Span, Transition, Tx, col, el, icon, rich, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
@@ -17,15 +17,20 @@ use vibest_state::pulls::PullState;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, scrolls, tab_width};
+use vibest_ui::tab_row::{Unseen, scrolls, short_tabs};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview};
 
-const CLOSE_SLOT: f32 = 16.0;
+const TAB_LEFT: f32 = 6.0;
+const TAB_GAP: f32 = 3.0;
+/// Leave the label at least 24 points beside even a file badge and a separate close button.
+const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + HIT_BOX;
 /// A narrower tab has no room for its name.
 const NAMED: f32 = 72.0;
 const STRIP: &str = "panel-tab-strip";
+/// The place of the row, with what its tabs leave free.
+const ROOM: &str = "panel-tab-room";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
 const CHAT: &str = "tab-chat";
@@ -93,10 +98,10 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let (mode, panel) = (store.panel_mode(), store.panel());
     let (is_chat, is_full) = (mode == PanelMode::Chat, mode.is_full());
     // Until the row was drawn once its tabs are as wide as they get.
-    let room = cx.layout_size(STRIP).map_or(f32::INFINITY, |[room, _]| room);
-    let tabs = items(panel);
+    let room = cx.layout_size(ROOM).map_or(f32::INFINITY, |[room, _]| room);
+    let tabs = items(store);
     let count = tabs.len() + usize::from(is_full);
-    let width = tab_width(room, count, panel_tab_size(f32::INFINITY).width);
+    let (width, wide) = short_tabs(room, count, panel_tab_size(f32::INFINITY).width);
     let size = PanelTabSize {
         width,
         compact: width < NAMED,
@@ -113,8 +118,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         true => Some(0),
         false => tabs.iter().position(|item| is_shown(item, panel)),
     };
+    let selected = selected.map(|at| if is_full && !is_chat { at + 1 } else { at });
     let mark = selected.map(|at| {
-        let at = if is_full && !is_chat { at + 1 } else { at };
         let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
         // Tabs of another width have their mark in place at once.
         let name = format!("panel-tab-mark-{project}-{}", size.width);
@@ -128,7 +133,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .label("Panel tabs")
         .focus_group()
         .no_focus_follows()
-        .grow(1.0)
+        .w(wide)
         .shrink()
         .min_w(0.0)
         .h(TAB_HEIGHT)
@@ -137,7 +142,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(conversation)
         .children(tabs);
     let stride = size.width + PANEL_TAB_GAP;
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, Some(chosen(store)));
+    let chosen = selected.map(|at| (chosen(store), at));
+    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, chosen);
     let [before, after] = app[&UNSEEN].buttons("panel-tabs", &k);
     let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, MenuOf::After, button, &k));
@@ -146,20 +152,18 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         false => ("panel-full", &icons::MAXIMIZE, "Enter full screen", PanelMode::Panel),
     };
     let grow = icon_button(glyph, hint, false).on_press(move |app: &mut App| app[&STORE].set_panel_mode(next));
-    let hide = icon_button(&icons::PANEL_RIGHT, "Hide panel", false)
-        .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Hidden));
-    let can_add = ALL_TABS.iter().any(|tab| !panel.open.contains(tab));
-    let add = can_add.then(|| {
+    let add = closed(store).next().map(|_| {
         let button = icon_button(&icons::PLUS, "Add panel tab", false).build(&k);
         opens(app, MenuOf::Add, button.key("panel-add-button"), &k)
     });
     bar.child(overview)
         .children(before)
-        .child(strip)
+        .child(row().key(ROOM).grow(1.0).shrink().min_w(0.0).child(strip))
         .children(after)
         .children(add)
         .child(grow.build(&k).key(name))
-        .child(hide.build(&k).key("hide-panel"))
+        // The button that hides the panel stands there, in the window.
+        .child(el().size(HIT_BOX, HIT_BOX))
 }
 
 /// A menu and the button that opens it have the same name.
@@ -205,12 +209,24 @@ fn glyph(tab: PanelTab) -> &'static Icon {
     }
 }
 
-/// The pages and files of the row. Overview stands before it.
-fn items(panel: &PanelState) -> Vec<PanelItem> {
-    let tabs = panel.open.iter().filter(|tab| **tab != PanelTab::Overview);
-    let tabs = tabs.map(|tab| PanelItem::Tab(*tab));
-    let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
-    tabs.chain(files).collect()
+/// The pages of the row. Overview stands before it.
+fn pages(store: &Store) -> impl Iterator<Item = PanelTab> {
+    let open = store.panel().open.iter().copied();
+    open.filter(move |tab| *tab != PanelTab::Overview && store.offers(*tab))
+}
+
+/// The pages that can be added to the row.
+fn closed(store: &Store) -> impl Iterator<Item = PanelTab> {
+    let open = &store.panel().open;
+    ALL_TABS
+        .into_iter()
+        .filter(move |tab| !open.contains(tab) && store.offers(*tab))
+}
+
+/// The pages and files of the row.
+fn items(store: &Store) -> Vec<PanelItem> {
+    let files = store.panel().files.iter().map(|file| PanelItem::File(file.clone()));
+    pages(store).map(PanelItem::Tab).chain(files).collect()
 }
 
 /// The key of the tab that is selected.
@@ -321,9 +337,15 @@ fn is_shown(item: &PanelItem, panel: &PanelState) -> bool {
 fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
     let (left, right) = match size.compact {
         true => (2.0, 2.0),
-        false => (6.0, (HIT_BOX - CLOSE_SLOT) / 2.0),
+        false => (TAB_LEFT, 0.0),
     };
-    let tab = row().w(size.width).h(TAB_HEIGHT).pl(left).pr(right).gap(3.0).center_y();
+    let tab = row()
+        .w(size.width)
+        .h(TAB_HEIGHT)
+        .pl(left)
+        .pr(right)
+        .gap(TAB_GAP)
+        .center_y();
     look(tab, is_on, p).key(name).label(about).help(about)
 }
 
@@ -353,22 +375,23 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
                 true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
                 false => text(label.title.as_str()),
             };
-            let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
-            // One line high: the word wraps out of sight when the name takes the room. The name is as high as the line, so
-            // that it stands the same with and without the word.
-            let words = row()
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .h(HIT_BOX)
-                .flex_wrap()
-                .center_y()
-                .gap(INLINE_GAP)
-                .clip_soft(0.0)
-                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), is_on, p))
-                .children(preview);
-            body.child(words)
-                .child(close_slot(&item, &name, label.count, label.closable, k, p))
+            let title = ink(title.font(BODY.lh(HIT_BOX)).truncate(), is_on, p);
+            let line = row().grow(1.0).shrink().min_w(0.0).h(HIT_BOX).center_y();
+            let words = if label.count > 0 {
+                line.gap(TAB_GAP)
+                    .child(title.shrink().min_w(0.0))
+                    .child(text(label.count.to_string()).font(META).color(p.dim))
+            } else {
+                // Preview wraps out of sight when the name takes the room.
+                let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
+                line.flex_wrap()
+                    .gap(INLINE_GAP)
+                    .clip_soft(0.0)
+                    .child(title.max_w_full())
+                    .children(preview)
+            };
+            let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
+            body.child(words).children(close)
         }
     };
     let (shown, kept, clicked) = (item.clone(), item.clone(), item.clone());
@@ -402,8 +425,7 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
 
 /// The dragged tab takes this place among the pages of the row.
 fn drag_to(app: &mut App, tab: PanelTab, place: f32) {
-    let open = app[&STORE].panel().open.iter();
-    let row: Vec<PanelTab> = open.copied().filter(|tab| *tab != PanelTab::Overview).collect();
+    let row: Vec<PanelTab> = pages(&app[&STORE]).collect();
     let place = (place.round().max(0.0) as usize).min(row.len().saturating_sub(1));
     let onto = row.get(place).copied().filter(|onto| *onto != tab);
     if let Some(onto) = onto {
@@ -411,33 +433,18 @@ fn drag_to(app: &mut App, tab: PanelTab, place: f32) {
     }
 }
 
-/// The number of a tab, which gives way to the button that closes it.
-fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Kit, p: &Palette) -> El {
+fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
     let hint = match item {
         PanelItem::Tab(_) => "Close tab",
         PanelItem::File(_) => "Close file",
     };
-    let hovered = if closable { 0.0 } else { 1.0 };
-    let count = (count > 0).then(|| {
-        let count = text(count.to_string()).font(META).color(p.dim);
-        count.group_opacity(1.0, hovered)
-    });
     let closed = item.clone();
-    let close = closable.then(|| {
-        icon_button(&icons::X, hint, false)
-            .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
-            .build(k)
-            .key(format!("{name}-close"))
-            .focus_group_item(false)
-            .group_opacity(0.0, 1.0)
-            .absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)
-    });
-    row()
-        .min_w(CLOSE_SLOT)
-        .h(HIT_BOX)
-        .center_y()
-        .children(count)
-        .children(close)
+    icon_button(&icons::X, hint, false)
+        .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
+        .build(k)
+        .key(format!("{name}-close"))
+        .focus_group_item(false)
+        .group_opacity(0.0, 1.0)
 }
 
 /// Lists the tabs that do not show in the row, to choose one. The conversation is the first tab of full screen.
@@ -445,7 +452,7 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let conversation = store.panel_mode().is_full().then_some(None);
-    let tabs = items(store.panel()).into_iter().map(Some);
+    let tabs = items(store).into_iter().map(Some);
     let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
     let tabs = match of {
         MenuOf::Before => app[&UNSEEN].before(&tabs),
@@ -492,13 +499,10 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let panel = app[&STORE].panel();
     let menu = match of {
-        MenuOf::Add => {
-            let closed = ALL_TABS.into_iter().filter(|tab| !panel.open.contains(tab));
-            closed.fold(menu(of), |menu, tab| {
-                let item = MenuItem::new(tab.label()).icon(glyph(tab));
-                menu.item(item.on_select(move |app: &mut App| app[&STORE].show_tab(tab)))
-            })
-        }
+        MenuOf::Add => closed(&app[&STORE]).fold(menu(of), |menu, tab| {
+            let item = MenuItem::new(tab.label()).icon(glyph(tab));
+            menu.item(item.on_select(move |app: &mut App| app[&STORE].show_tab(tab)))
+        }),
         MenuOf::Before | MenuOf::After => listed(app, of, &k).into_iter().fold(menu(of), Menu::item),
         MenuOf::Tab(item, ..) => {
             let closable = match item {

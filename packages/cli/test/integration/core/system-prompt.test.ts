@@ -89,6 +89,14 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.notInclude(prompt, "Started by")
   })
 
+  it("a session in a project without git is told that it shares the directory", () => {
+    const line =
+      "- Directory: the project's own directory, shared with the user and the other sessions; it is not a git repository.\n"
+
+    assert.include(facts({ checkout: true, folder: true, earlier: "ses_e123456789ab4cde8f01234567" }), line)
+    assert.notInclude(facts({ checkout: true }), line)
+  })
+
   it("names the creator with the exact send command for the report", () => {
     const prompt = facts({
       id: "ses_756c38b6101c4da9b8bab6339a",
@@ -137,6 +145,24 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     assert.include(prompt, "- Directory: the one session ses_e123456789ab4cde8f01234567 started in.\n")
   })
 
+  it("tells the general agent only the git rule of its own directory, and other roles none", () => {
+    const rules = {
+      "- Git: you start on a detached HEAD.": {},
+      "- Git: only read it; change no file and not the branch.": { checkout: true },
+      "- Git: others may be making changes in this worktree too.": { earlier: "ses_e123456789ab4cde8f01234567" },
+      "- No git: the user and other sessions work on its files at the same time": { checkout: true, folder: true },
+    }
+
+    for (const [rule, directory] of Object.entries(rules)) {
+      const prompt = facts(directory)
+      assert.deepStrictEqual(
+        Object.keys(rules).filter((other) => prompt.includes(other)),
+        [rule],
+      )
+      assert.notInclude(facts({ ...directory, agent: "reviewer" }), rule)
+    }
+  })
+
   it("names the paths and the envelopes, keeps the consent rule, and leaves lists and how-to prose to the skills", () => {
     const prompt = facts({ scratchpadDir: "/tmp/s", codemodeDir: "/p/sessions/a/codemode" })
     assert.include(prompt, "- Project folder: /p\n- Scratchpad: /tmp/s\n- Codemode folder: /p/sessions/a/codemode\n")
@@ -165,6 +191,7 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     const id = "ses_756c38b6101c4da9b8bab6339a"
 
     const prompt = facts({
+      agent: "reviewer",
       system: "",
       id,
       projectDir: "/Users/someone/.vibest/projects/prj_19b91561900165990f3198d1d6",

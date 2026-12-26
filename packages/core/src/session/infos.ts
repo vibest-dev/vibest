@@ -6,11 +6,13 @@ import { Context, Effect, Equal, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
 import { Bus, SessionGitChanged } from "../bus.ts"
-import { archived, exitedAt, type SessionRow, terminalOf } from "../database/rows.ts"
+import { archived, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { workspaceGit } from "../project/create.ts"
+import { IssueStore } from "../issue/store.ts"
+import { outsideGit, workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { WorkflowStore } from "../workflow/store.ts"
@@ -71,9 +73,11 @@ export const needsOf = (row: SessionRow): SessionSchema.Needs | null => {
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
+  const harnesses = yield* Harnesses.Service
   const sessionLive = yield* SessionLive.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const issueStore = yield* IssueStore.Service
   const workflowStore = yield* WorkflowStore.Service
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
@@ -110,6 +114,8 @@ export const make = Effect.gen(function* () {
         })
       }
 
+      if (yield* outsideGit(worktree)) return null
+
       return knownGit(yield* gitState(worktree))
     }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
 
@@ -127,7 +133,7 @@ export const make = Effect.gen(function* () {
   const statusOf = (row: SessionRow, sessionGit: SessionSchema.Git | null): SessionSchema.Status => ({
     sessionId: row.id,
     environmentId: self.id,
-    status: row.status,
+    status: SessionLive.afterTurn(harnesses.find(harnessIdOf(row)), row, row.status),
     git: sessionGit,
   })
 
@@ -162,6 +168,7 @@ export const make = Effect.gen(function* () {
                 environmentId: self.id,
                 projectId: row.projectId,
                 parentSessionId: row.parentSessionId,
+                ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
                 title: row.title,
                 agent: row.agent,
                 harness: row.choice.harness,
@@ -239,6 +246,7 @@ export const make = Effect.gen(function* () {
     statuses,
     sentIn: inboxStore.sentIn,
     workflowStatus: workflowStore.newestStatus,
+    issuesOf: issueStore.statesOf,
   }
 })
 
@@ -253,9 +261,11 @@ export const node = LayerNode.make({
   layer,
   deps: [
     Bus.node,
+    Harnesses.node,
     SessionLive.node,
     SessionStore.node,
     InboxStore.node,
+    IssueStore.node,
     WorkflowStore.node,
     ProjectStore.node,
     Identity.node,

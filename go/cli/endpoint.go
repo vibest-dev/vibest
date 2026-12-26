@@ -16,7 +16,7 @@ import (
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
 	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
-	"workflow":  {"Scripts that give tasks to agents", "Workflows: a script you write gives tasks to agents. Vibest runs it, waits for the agents and sends you one message with the result. Each agent submits the output of its step"},
+	"workflow":  {"Experimental: scripts that give tasks to agents", "Experimental: a script you write gives tasks to agents. Vibest runs it, waits for the agents and sends you one message with the result. Each agent submits the output of its step"},
 }
 
 const maxSafeInteger = 9007199254740991.0
@@ -96,15 +96,6 @@ func (m *Matches) Int(id string) (int64, bool) {
 	return number, err == nil
 }
 
-func findEndpoint(path []string) *Endpoint {
-	for i := range Endpoints {
-		if strings.Join(Endpoints[i].Command, " ") == strings.Join(path, " ") {
-			return &Endpoints[i]
-		}
-	}
-	return nil
-}
-
 func endpointArg(param Param) *Arg {
 	arg := &Arg{ID: param.Field, Help: param.Help, Required: param.Required}
 	if param.Index >= 0 {
@@ -124,11 +115,7 @@ func endpointArg(param Param) *Arg {
 	}
 	switch {
 	case param.Kind == KindJSON:
-		arg.ValueName = "json"
-		arg.Validate = func(raw string) error {
-			_, err := parseSessionRef(raw)
-			return err
-		}
+		arg.Validate, arg.ValueName = sessionIDValue, "session"
 	case param.Kind == KindInt:
 		arg.Validate, arg.ValueName = integerValue, "integer"
 	case len(param.Choices) > 0:
@@ -146,6 +133,7 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		LongAbout: endpoint.About,
 		Aliases:   endpoint.Aliases,
 		Returns:   []string{endpoint.Operation},
+		Repeat:    endpoint.Repeat != "",
 		Run: func(m *Matches) int {
 			return endpointRun(endpoint, m)
 		},
@@ -153,6 +141,9 @@ func endpointCommand(endpoint *Endpoint) *Command {
 	switch endpoint.Output {
 	case OutputTerminal:
 		cmd.Returns, cmd.Prints = nil, "the terminal's last lines as plain text, not JSON; a note on where the terminal is, when it is in another place, goes to stderr"
+	}
+	if shortenedRows[endpoint.Operation] != "" {
+		cmd.Prints = shortHelp
 	}
 	for _, param := range endpoint.Params {
 		cmd.Args = append(cmd.Args, endpointArg(param))
@@ -198,6 +189,8 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 	case param.Kind == KindInt:
 		number, ok := m.Int(param.Field)
 		return json.Number(strconv.FormatInt(number, 10)), ok, true
+	case param.Kind == KindJSON:
+		return sessionsValue(m, m.Values(param.Field))
 	case param.List:
 		raws := m.Values(param.Field)
 		if len(raws) == 0 {
@@ -221,10 +214,21 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 	return value, true, ok
 }
 
-func textValue(param Param, raw string) (any, bool) {
-	if param.Kind == KindJSON {
-		return json.RawMessage(raw), true
+func sessionsValue(m *Matches, ids []string) (any, bool, bool) {
+	caller, ok := callerOf(m)
+	if !ok {
+		exitText(noCurrentDir)
+		return nil, false, false
 	}
+	refs, err := sessionRefs(caller, ids)
+	if err != nil {
+		exitWith(err)
+		return nil, false, false
+	}
+	return refs[0], len(ids) > 0, true
+}
+
+func textValue(param Param, raw string) (any, bool) {
 	if param.File {
 		return fileValue(param, raw)
 	}
@@ -251,7 +255,7 @@ func fileValue(param Param, raw string) (any, bool) {
 			exitText(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
 			return nil, false
 		}
-		text = lossyString(data)
+		text = sock.LossyUTF8(data)
 	}
 	content, err := readTextInput(text, param.Name)
 	if err != nil {
@@ -273,15 +277,61 @@ func queryText(value any) string {
 	return sock.JSON(value)
 }
 
-func buildRequest(endpoint *Endpoint, m *Matches) (endpointRequest, bool) {
-	request := endpointRequest{method: endpoint.Method, path: endpoint.Path}
-	if endpoint.HasBody {
-		request.body = sock.NewObject()
+func singleValue(param Param, raw string) (any, bool) {
+	if param.Kind == KindInt {
+		number, err := integer(raw)
+		return json.Number(strconv.FormatInt(number, 10)), err == nil
 	}
-	for _, param := range endpoint.Params {
+	return textValue(param, raw)
+}
+
+func (r endpointRequest) clone() endpointRequest {
+	out := r
+	if r.body != nil {
+		out.body = ordered(r.body.Keys(), r.body)
+	}
+	return out
+}
+
+func applyParam(request *endpointRequest, param Param, value any) {
+	switch param.Place {
+	case PlacePath:
+		request.path = strings.ReplaceAll(request.path, "{"+param.Field+"}", sock.EncodeURIComponent(queryText(value)))
+	case PlaceQuery:
+		items, isList := value.([]any)
+		if !isList {
+			items = []any{value}
+		}
+		for _, item := range items {
+			if request.query == "" {
+				request.query = "?"
+			} else {
+				request.query += "&"
+			}
+			request.query += param.Field + "=" + sock.EncodeURIComponent(queryText(item))
+		}
+	case PlaceBody:
+		if request.body != nil {
+			request.body.Set(param.Field, value)
+		}
+	}
+}
+
+func buildRequests(endpoint *Endpoint, m *Matches) ([]endpointRequest, bool) {
+	base := endpointRequest{method: endpoint.Method, path: endpoint.Path}
+	if endpoint.HasBody {
+		base.body = sock.NewObject()
+	}
+	var repeated *Param
+	for i := range endpoint.Params {
+		param := endpoint.Params[i]
+		if endpoint.Repeat != "" && param.Field == endpoint.Repeat {
+			repeated = &endpoint.Params[i]
+			continue
+		}
 		value, present, ok := paramValue(param, m)
 		if !ok {
-			return request, false
+			return nil, false
 		}
 		if !present && param.Default != nil {
 			value, _ = sock.ParseJSON([]byte(*param.Default))
@@ -290,29 +340,23 @@ func buildRequest(endpoint *Endpoint, m *Matches) (endpointRequest, bool) {
 		if !present {
 			continue
 		}
-		switch param.Place {
-		case PlacePath:
-			request.path = strings.ReplaceAll(request.path, "{"+param.Field+"}", sock.EncodeURIComponent(queryText(value)))
-		case PlaceQuery:
-			items, isList := value.([]any)
-			if !isList {
-				items = []any{value}
-			}
-			for _, item := range items {
-				if request.query == "" {
-					request.query = "?"
-				} else {
-					request.query += "&"
-				}
-				request.query += param.Field + "=" + sock.EncodeURIComponent(queryText(item))
-			}
-		case PlaceBody:
-			if request.body != nil {
-				request.body.Set(param.Field, value)
-			}
-		}
+		applyParam(&base, param, value)
 	}
-	return request, true
+	if repeated == nil {
+		return []endpointRequest{base}, true
+	}
+	raws := m.Values(repeated.Field)
+	requests := make([]endpointRequest, 0, len(raws))
+	for _, raw := range raws {
+		value, ok := singleValue(*repeated, raw)
+		if !ok {
+			return nil, false
+		}
+		request := base.clone()
+		applyParam(&request, *repeated, value)
+		requests = append(requests, request)
+	}
+	return requests, true
 }
 
 func ordered(order []string, body *sock.Object) *sock.Object {
@@ -443,7 +487,7 @@ func isString(value any) bool {
 }
 
 func endpointRun(endpoint *Endpoint, m *Matches) int {
-	request, ok := buildRequest(endpoint, m)
+	requests, ok := buildRequests(endpoint, m)
 	if !ok {
 		return 1
 	}
@@ -451,11 +495,24 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	got, ok := endpointCall(endpoint, request, caller)
-	if !ok {
-		return 1
+	code := 0
+	for _, request := range requests {
+		got, ok := endpointCall(endpoint, request, caller)
+		if !ok {
+			code = 1
+			continue
+		}
+		short, err := shortened(caller, endpoint.Operation, got.data)
+		if err != nil {
+			exitWith(err)
+			code = 1
+			continue
+		}
+		if printEndpoint(endpoint, request, m, callAnswer{short}) != 0 {
+			code = 1
+		}
 	}
-	return printEndpoint(endpoint, request, m, got)
+	return code
 }
 
 func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerContext) (callAnswer, bool) {

@@ -2,7 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { rootOfProject, test } from "@vibest/cli/fakes/sessions-helpers"
 import { WorkflowRuntime } from "@vibest/codemode/workflow"
 import { Admission } from "@vibest/core/dispatch/admission"
-import { joinVirtual, processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { joinVirtual, processEnds, settled, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
@@ -12,6 +12,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
 import type { Workflow as WorkflowSchema } from "@vibest/schema/workflow"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Digest } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -151,6 +152,29 @@ describe.concurrent("a run of a workflow", () => {
   )
 
   test(
+    "lists its steps in the order in which the script gave the tasks, also when the first is slow to begin",
+    Effect.gen(function* () {
+      const { lead, working } = yield* setup
+      const digest = yield* Digest.Digest
+      let calls = 0
+
+      const slowFirst = Digest.Digest.of({
+        ...digest,
+        digestHex: (algorithm, data) =>
+          Effect.andThen(calls++ === 0 ? yieldToIo : Effect.void, digest.digestHex(algorithm, data)),
+      })
+
+      const { engine } = yield* engineOf.pipe(Effect.provideService(Digest.Digest, slowFirst))
+      const { workflowRunId: run } = yield* engine.run(lead, "review.js", REVIEWS)
+      yield* working(run, 3, engine)
+      assert.deepStrictEqual(
+        (yield* engine.get(run)).steps.map((step) => step.title),
+        ["Review 1", "Review 2", "Review 3"],
+      )
+    }),
+  )
+
+  test(
     "goes on after a restart with the stored outputs: no agent starts twice, and still eight work at most",
     Effect.gen(function* () {
       const { lead, working, submit, messages, sessionCount } = yield* setup
@@ -236,7 +260,7 @@ describe.concurrent("a run of a workflow", () => {
       const { workflowRunId: run } = yield* engine.run(lead, "review.js", 'return await agent("Do", { harness: "pi" })')
       const done = yield* untilVirtual(engine.get(run), ({ status }) => status !== "running", "1 second")
       assert.strictEqual(done.status, "failed")
-      assert.match(done.error!, /did not start working on its first message \(pi may be signed out/)
+      assert.match(done.error!, /reported nothing to vibest within 60 s: pi may be signed out/)
       assert.isBelow(done.updatedAt - done.createdAt, 600_000)
       assert.lengthOf(yield* messages, 1)
 

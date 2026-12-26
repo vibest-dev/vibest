@@ -5,23 +5,24 @@
 //! agents and issues.
 
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
-use rune_kit::KitCx as _;
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
-use vibest_client::store::{ProjectData, STORE};
+use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::groups::ProjectMember;
-use vibest_state::model::{HERE, is_disconnected};
+use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, open_session, scrolls};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, open_session, scrolls, show_ask};
 
 const DETAIL_ROW: f32 = 28.0;
 
@@ -44,10 +45,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Some(data) = store.project().filter(|data| !data.loading) else {
         return pane_text(LOADING, &p);
     };
-    let disconnected = is_disconnected(&store.snapshot().state, &data.member.place.environment_id);
+    let environment_id = data.member.place.environment_id.as_str();
+    let disconnected = is_disconnected(&store.snapshot().state, environment_id);
     let focus = &data.focus;
     let cards = |items: &[FocusItem]| -> Vec<El> {
-        let card = |item: &FocusItem| focus_card(item, disconnected, &p);
+        let card = |item: &FocusItem| focus_card(store, item, environment_id, disconnected, &k);
         items.iter().map(card).collect()
     };
     let problem = data.problem.as_ref();
@@ -77,7 +79,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     scrolls(page, &k)
 }
 
-/// Where the open conversation or terminal works: its machine, its folder and its branch, and what is changed there.
+/// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
+/// and what is changed there.
 fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
     let store = &app[&STORE];
     let place = store.work_place();
@@ -102,7 +105,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
         None => (&icons::MONITOR, HERE),
     };
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
-    let own = *directory == data.directory && directory != root;
+    let own = store.has_repositories() && *directory == data.directory && directory != root;
     let worktree = own.then(|| "worktree".to_string());
     let folder = short_folder(directory, root);
     raised(col(), p)
@@ -111,7 +114,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
         .padding(CARD_PART_GAP)
         .child(detail_row("machine", glyph, machine, vec![], p))
         .child(detail_row("folder", &icons::FOLDER, &folder, said_of(worktree, p), p))
-        .children(branch.map(|branch| {
+        .children(branch.filter(|_| store.has_repositories()).map(|branch| {
             let sync = said_of(work.map(sync_label), p);
             detail_row("branch", &icons::GIT_BRANCH, &branch, sync, p)
         }))
@@ -156,14 +159,27 @@ fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p
         .children(details)
 }
 
-fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
+/// A click opens an item of Attention there, and an agent that asks in its terminal or its chat, in its tab.
+fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnected: bool, k: &Kit) -> El {
+    let p = &k.ext::<Palette>();
     let unanswerable = disconnected && item.kind == FocusKind::Attention;
     let detail = match (unanswerable, item.detail.as_str()) {
         (true, "") => "disconnected".to_string(),
         (true, detail) => format!("disconnected · {detail}"),
         (false, detail) => detail.to_string(),
     };
-    let title = text(item.title.as_str()).font(BODY).wrap().w_full();
+    let title = match &item.session {
+        // The heading says already that it waits; this says who.
+        Some(waiting) if item.kind == FocusKind::Session && failure(waiting).is_none() => {
+            format!(
+                "{} · {}",
+                harness_label(&waiting.session.harness),
+                waiting.session.title
+            )
+        }
+        _ => item.title.clone(),
+    };
+    let title = text(title).font(BODY).wrap().w_full();
     let detail = (!detail.is_empty()).then(|| text(detail).font(META).color(p.dim).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
@@ -172,6 +188,11 @@ fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
         .transition(motion::fade())
         .child(title.color(if unanswerable { p.dim } else { p.foreground }))
         .children(detail);
+    if item.kind == FocusKind::Attention {
+        let ask = (environment_id.to_string(), item.id.clone());
+        let card = card.hover_fill(p.hover).focusable(true);
+        return card.on_press(move |app: &mut App| show_ask(app, ask.clone()));
+    }
     let Some(target) = focus_card_target(item) else {
         return card;
     };
@@ -179,7 +200,12 @@ fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
         FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
-    card.hover_fill(p.hover)
+    let recovery = session
+        .as_ref()
+        .filter(|_| item.kind == FocusKind::Session)
+        .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
+    card.children(recovery)
+        .hover_fill(p.hover)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
             Some(session) => open_session(app, session),

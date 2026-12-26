@@ -19,6 +19,10 @@ const acceptedBody = (body: Schema.JsonObject) => JSON.stringify({ type: "accept
 
 const typedBody = (text: string) => JSON.stringify({ type: "input", text })
 
+const STARTED = JSON.stringify({ type: "started" })
+
+const ownEnd = (end: Schema.JsonObject) => JSON.stringify({ type: "execution.end", own: true, ...end })
+
 const repliesSince = (id: string, from: number) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
@@ -141,6 +145,30 @@ describe("observed execution end", () => {
         { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
       ])
       assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
+    "a turn Claude starts by itself is its own execution, and its reply is the latest one; no message is sent when it ends, also when it fails",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const integration = yield* Integration.Service
+      const { id, sessionStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+      const messages = Effect.map(sql<{ n: number }>`SELECT count(*) AS n FROM inbox`, (rows) => rows[0]?.n)
+      const asked = (yield* sessionStore.openExecution(id))!
+      yield* integration.executionEnd(who, executionComplete("waiting for the helper", asked))
+      const before = yield* messages
+      const own = (yield* integration.prompt(who, STARTED))!.executionId
+      assert.isAbove(own, asked)
+      assert.strictEqual(yield* sessionStore.openExecution(id), own)
+      yield* integration.executionEnd(who, ownEnd({ reply: "the last word", executionId: own }))
+      assert.strictEqual(yield* replyOf(id), "the last word")
+      const failed = (yield* integration.prompt(who, STARTED))!.executionId
+      yield* integration.executionEnd(who, ownEnd({ reply: "", failure: "error: an API error", executionId: failed }))
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
+      assert.strictEqual(yield* messages, before)
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
   )

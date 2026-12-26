@@ -1,27 +1,20 @@
 import childProcess from "node:child_process"
 
 import { assert, describe, it } from "@effect/vitest"
+import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { Harness } from "@vibest/plugin/builtin"
-import { Effect, FileSystem, type Schema } from "effect"
+import { Effect, type Schema } from "effect"
 
-import { agy as agyWith, agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const transcripts = new Map<string, string>()
-const noFiles = FileSystem.makeNoop({})
+const reads: Array<ReadRange> = []
 
-const agy = agyWith(
-  FileSystem.makeNoop({
-    readFileString: (file) => {
-      const text = transcripts.get(file)
-
-      return text === undefined ? noFiles.readFileString(file) : Effect.succeed(text)
-    },
-  }),
-)
+const agy = agyWith(textFiles((file) => transcripts.get(file), reads))
 
 const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
   Effect.runSync(end(event))
@@ -193,6 +186,40 @@ describe("HarnessAdapter", () => {
     }
   })
 
+  it("agy's reply is read from the end of its record back to the last user input, not the whole record", () => {
+    const transcript = "/agy/long/transcript_full.jsonl"
+
+    const recorded = (turns: number, answer: string) =>
+      Array.from({ length: turns }, (_, n) => [
+        JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: `ask ${n}` }),
+        JSON.stringify({ source: "MODEL", type: "GENERIC", status: "DONE", content: "x".repeat(10_000) }),
+        JSON.stringify({ source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: answer }),
+      ])
+        .flat()
+        .join("\n")
+        .concat("\n")
+
+    const reply = (text: string) => {
+      transcripts.set(transcript, text)
+      reads.length = 0
+
+      return run(agy.executionEnd!)({ hookEventName: "Stop", conversationId: "c1", transcriptPath: transcript })?.reply
+    }
+
+    const long = "every price is right. ".repeat(20_000)
+
+    try {
+      assert.strictEqual(reply(recorded(1000, "short")), "short")
+      assert.deepStrictEqual(
+        reads.map(({ from, to }) => to - from),
+        [256 * 1024],
+      )
+      assert.strictEqual(reply(recorded(3, long)), long)
+    } finally {
+      transcripts.delete(transcript)
+    }
+  })
+
   it("agy's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
     const call = (name: string, args: Schema.JsonObject) => agy.guardCall!({ cwd: "/w", toolCall: { name, args } })
 
@@ -331,6 +358,30 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
   })
 
+  it("agy's screen shows a stopped turn; a running one, an earlier turn's stop, or an answer with the same words, is not one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts"]
+
+    const stop = [
+      "● Ran (sleep 120) (ctrl+o to expand)",
+      "",
+      "  ⎿  Interrupted · What should Antigravity CLI do instead?",
+    ]
+
+    const turn = (prompt: string, ...rest: ReadonlyArray<string>) => [rule, `> ${prompt}`, ...rest]
+    const stopped = (...lines: ReadonlyArray<string>) => agyStopped([...lines, ...box].join("\n"))
+    const first = turn("Watch the server.", ...stop)
+
+    assert.isTrue(stopped(...first))
+    assert.isTrue(stopped(...first, ...turn("Watch it again.", ...stop)))
+    assert.isTrue(
+      agyStopped([...first, ...box.slice(0, 3), "  ● [19:27:36] npm run dev running", ...box.slice(2)].join("\n")),
+    )
+    assert.isFalse(stopped(...turn("Watch the server.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...first, ...turn("Watch it again.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",
@@ -426,11 +477,21 @@ describe("HarnessAdapter", () => {
 
 describe("harness output", () => {
   it("claude startup menus: Down until the accept option is under ❯, then Enter, once", () => {
-    const trustDialog = "Do you trust the files in this folder?\n\n ❯ 1. No, exit\n   2. Yes, I trust this folder\n"
-    const moved = "Do you trust the files in this folder?\n\n   1. No, exit\n ❯ 2. Yes, I trust this folder\n"
-    assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
-    assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
-    assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    for (const [question, place] of [
+      ["Accessing workspace:\n\n /r\n\n Quick safety check: Is this a project you created or one you trust?", "folder"],
+      ["Trust this folder?\n\n /r\n\n Files here can run code without asking.", "folder"],
+      [
+        "Trust this repository?\n\n /r\n Opened from /worktrees/r\n\n Files here can run code without asking.",
+        "repository",
+      ],
+    ] as const) {
+      const trustDialog = ` ${question}\n\n ❯ No, exit\n   Yes, I trust this ${place}\n`
+      const moved = ` ${question}\n\n   No, exit\n ❯ Yes, I trust this ${place}\n`
+      assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
+      assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
+      assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    }
+
     assert.strictEqual(claudeMenuKey("❯ ready", []), undefined)
   })
 

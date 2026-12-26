@@ -15,18 +15,18 @@
 //!     `close_awaited` closes what was asked for and is not there yet.
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
 //!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
-//!   - Conversations: `show_chat` reads the one of a session, `chat` is what was read, `read_older_chat`, `read_chat_part` for
-//!     `chat_part`, and `reply` to what the agent asks.
-//!   - The panel: `panel`, `update_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`, `shows`, `work_place`,
-//!     `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
+//!   - Conversations: `show_chat` reads the one of a session, `shown_chats`, `chat` is what was read, `read_older_chat`,
+//!     `read_chat_part` for `chat_part`, and `reply` to what the agent asks.
+//!   - The panel: `panel`, `update_panel`, `change_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`,
+//!     `shows`, `work_place`, `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
 //!   - Issues: `set_issue_status`, `set_issue_title`, `open_artifact`.
-//!   - What needs the person next: `go_to_next_needed`.
+//!   - What needs the person: `waiting`, with `asked` for what `read_asked` read, and `go_to_next_needed`.
 //!   - What a view keeps over a restart: `keep` and `kept`, under a name of its own.
 //! - [`work::Work`], from `Store::work`, runs a call and gives a [`work::Job`]: keep it in the feature's state and `take`
 //!   its answer in a later tick. `Store::client` calls vibestd, `Store::exec` runs git and programs where a project is,
 //!   `Store::cores` reaches herdr-core, all in such work.
-//! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
-//!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
+//! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings and the palettes in use, with `has_news` and `poll` as the store has
+//!   them. `change`, `zoom_by` and `use_theme` write the person's files.
 //! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`],
 //!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
@@ -43,7 +43,9 @@ pub mod alerts;
 pub mod changes;
 pub mod changes_page;
 pub mod checkout;
+pub mod content_search;
 pub mod cores;
+pub mod editors;
 pub mod exec;
 pub mod fake;
 pub mod files_page;

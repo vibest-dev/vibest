@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use vibest_api::types::SessionNeeds;
+use vibest_api::types::{AttentionInfo, SessionNeeds};
 use vibest_state::focus::needs;
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{Session, Watched};
+use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
@@ -23,19 +23,28 @@ pub enum News {
     Finished,
 }
 
-/// The news between two states. A session that was not there before is none, so the first listing is silent; a subagent
-/// reports to the session that started it. One the person has in front of them, by the key of its pane, is none either.
-pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(News, &'a Session)> {
+/// The news between two states. A session that was not there before is none, so the first listing is silent. A helper
+/// tells the person only what it asks them: that it finished or failed, it tells the session that started it. One the
+/// person has in front of them, by the key of its pane, is none either.
+pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
-        let mut known = before.sessions.iter();
+        let mut known = before.state.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
-        Some((news_of(was, session)?, session))
+        let another = || asks_another(before, after, session).then_some(News::NeedsYou);
+        let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
+        Some((news.or_else(another)?, session))
     };
-    let main = after.sessions.iter().filter(|session| session.parent.is_none());
     let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
-    main.filter(|session| !looking.contains(&pane(session).as_str()))
+    let sessions = after.state.sessions.iter();
+    sessions
+        .filter(|session| !looking.contains(&pane(session).as_str()))
         .filter_map(told)
         .collect()
+}
+
+/// A session that failed needs an answer too, but asks nothing.
+fn is_question(news: News, session: &Session) -> bool {
+    news == News::NeedsYou && shown_status(session) == AgentStatus::Blocked
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {
@@ -44,6 +53,19 @@ fn news_of(was: &Session, is: &Session) -> Option<News> {
         SessionNeeds::Look => News::Finished,
         SessionNeeds::Answer => News::NeedsYou,
     })
+}
+
+/// Whether a session with an open attention item has opened one more. Its first one is told by what the session needs, which
+/// can come before the item or after it.
+fn asks_another(before: &Snapshot, after: &Snapshot, session: &Session) -> bool {
+    let was = open_items(before, session);
+    !was.is_empty() && open_items(after, session).iter().any(|id| !was.contains(id))
+}
+
+fn open_items<'a>(snapshot: &'a Snapshot, session: &Session) -> Vec<&'a str> {
+    let items = snapshot.attention.get(session.environment_id()).into_iter().flatten();
+    let asked = |item: &&AttentionInfo| item.session_id.as_ref().is_some_and(|id| id.as_str() == session.id());
+    items.filter(asked).map(|item| item.attention_id.as_str()).collect()
 }
 
 /// A message for the person.
@@ -88,7 +110,7 @@ impl Alerts {
         let before = std::mem::replace(&mut self.before, store.snapshot().clone());
         let after = store.snapshot();
         let looking: Vec<&str> = store.looked_at(has_focus).into_iter().map(|(_, pane)| pane).collect();
-        let news = news(&before.state, &after.state, &looking);
+        let news = news(&before, after, &looking);
         let sounds: [(News, sound::Which); 2] = [
             (News::NeedsYou, |settings| &settings.sound_needs_you),
             (News::Finished, |settings| &settings.sound_finished),

@@ -3,11 +3,27 @@ import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
+import { executionStateOf, type SessionRow } from "../database/rows.ts"
+import type { HarnessDefinition } from "../plugin/domains.ts"
+import type { AgentSeen } from "../runtime/registry.ts"
+
 export * as SessionLive from "./live.ts"
+
+const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
+
+export const afterTurn = <Seen extends AgentSeen>(
+  definition: HarnessDefinition | undefined,
+  session: SessionRow,
+  seen: Seen,
+) =>
+  seen === "working" && definition?.promptStartsTurn === true && TURN_ENDS.has(executionStateOf(session))
+    ? ("idle" as const)
+    : seen
 
 export interface Tracked {
   readonly blockedNotified: Ref.Ref<number | undefined>
-  readonly prompting: Ref.Ref<boolean>
+  readonly blockedAt: Ref.Ref<number>
+  readonly typing: Ref.Ref<string | undefined>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
@@ -16,7 +32,8 @@ export interface Tracked {
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
   blockedNotified: Ref.make<number | undefined>(undefined),
-  prompting: Ref.make(false),
+  blockedAt: Ref.make(0),
+  typing: Ref.make<string | undefined>(undefined),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
@@ -57,7 +74,7 @@ export const make = Effect.gen(function* () {
 
         if (r === undefined) return map
 
-        if ((yield* Ref.get(r.stopping)) || (yield* Ref.get(r.prompting))) {
+        if ((yield* Ref.get(r.stopping)) || (yield* Ref.get(r.typing)) !== undefined) {
           yield* Ref.set(r.forgetOnRelease, true)
 
           return map
@@ -77,7 +94,7 @@ export const make = Effect.gen(function* () {
         yield* Ref.set(r.stopping, false)
         const done = ended || (yield* Ref.get(r.forgetOnRelease))
 
-        return done && !(yield* Ref.get(r.prompting)) ? HashMap.remove(map, id) : map
+        return done && (yield* Ref.get(r.typing)) === undefined ? HashMap.remove(map, id) : map
       }),
     ),
   )
@@ -135,12 +152,12 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-  const isPrompting = (id: string) =>
+  const isTyping = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
         Option.match(HashMap.get(map, id), {
           onNone: () => Effect.succeed(false),
-          onSome: (r) => Ref.get(r.prompting),
+          onSome: (r) => Effect.map(Ref.get(r.typing), (text) => text !== undefined),
         }),
       ),
     )
@@ -172,7 +189,7 @@ export const make = Effect.gen(function* () {
   return {
     track,
     interruption,
-    isPrompting,
+    isTyping,
     stop,
     forget,
     release,

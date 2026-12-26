@@ -70,6 +70,11 @@ pub fn github_pull(url: &str) -> Option<GitHubPull> {
 
 const GITHUB: &str = "github.com/";
 
+/// `owner/name` of a remote that is on GitHub.
+pub fn github_name(remote: &str) -> Option<&str> {
+    remote.strip_prefix(GITHUB)
+}
+
 /// A repository of the project that is on GitHub.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct GitHubFolder {
@@ -84,7 +89,7 @@ pub fn github_repositories(repositories: &[ProjectRepository]) -> Vec<GitHubFold
         .filter_map(|repository| {
             Some(GitHubFolder {
                 path: repository.path.clone(),
-                name: repository.identity.as_ref()?.strip_prefix(GITHUB)?.into(),
+                name: github_name(repository.identity.as_ref()?)?.into(),
             })
         })
         .collect()
@@ -140,7 +145,7 @@ const ROW: &str = "fragment Row on PullRequest {
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }";
 
-fn repository_query(name: &str, index: usize, fields: &str) -> String {
+pub(crate) fn repository_query(name: &str, index: usize, fields: &str) -> String {
     let (owner, name) = name.split_once('/').unwrap_or((name, ""));
     let (owner, name) = (Value::from(owner), Value::from(name));
     format!("r{index}: repository(owner: {owner}, name: {name}) {{ {fields} }}")
@@ -180,7 +185,7 @@ const DETAIL: &str = "{
     }";
 
 /// The data of a reply, or the message of its first error.
-fn reply<T: DeserializeOwned>(json: &str) -> Result<T, String> {
+pub(crate) fn reply<T: DeserializeOwned>(json: &str) -> Result<T, String> {
     let mut reply: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
     if let Some(message) = reply["errors"][0]["message"].as_str() {
         return Err(message.into());
@@ -195,21 +200,21 @@ fn time(text: &str) -> i64 {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Nodes<T> {
+pub(crate) struct Nodes<T> {
     #[serde(default)]
     total_count: usize,
-    nodes: Vec<T>,
+    pub nodes: Vec<T>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
-enum GitHubState {
+pub(crate) enum GitHubState {
     Open,
     Merged,
     Closed,
 }
 
-fn pull_state(state: GitHubState, draft: bool) -> PullState {
+pub(crate) fn pull_state(state: GitHubState, draft: bool) -> PullState {
     match state {
         GitHubState::Merged => PullState::Merged,
         GitHubState::Closed => PullState::Closed,
@@ -422,11 +427,20 @@ impl PullFilter {
     }
 }
 
-/// The groups a click opened, and those it folded in a search, which opens all of them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The expanded groups, and those folded in a search, which opens all of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folds {
     pub expanded: HashSet<PullState>,
     pub search: HashSet<PullState>,
+}
+
+impl Default for Folds {
+    fn default() -> Self {
+        Self {
+            expanded: HashSet::from([PullState::Open]),
+            search: HashSet::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -701,7 +715,7 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
     })
 }
 
-const OFFLINE: &str = "Offline";
+pub(crate) const OFFLINE: &str = "Offline";
 
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))

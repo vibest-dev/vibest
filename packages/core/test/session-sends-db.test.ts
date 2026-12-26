@@ -1,10 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { databaseWithSql, place, session, testIdentity } from "@vibest/core/fakes/db"
 import { rootPending, projectOf } from "@vibest/core/fakes/directory"
+import { AGY, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
+import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
 import { Environment } from "@vibest/schema/environment"
@@ -37,6 +39,97 @@ const setup = Effect.gen(function* () {
   yield* db.session.insertSession(session(A), project, { cwd: "/w", task: "a", parentSessionId: entry.sessionId })
 
   return { db, project, entryId: entry.sessionId }
+})
+
+const linkNotice = (partners: string) => noticeEnvelope(`You can now message: ${partners}`)
+
+describe("session link notices", () => {
+  it.effect("a working Pi takes its notice during the turn; Antigravity takes its notice afterwards", () =>
+    memory(
+      Effect.gen(function* () {
+        const store = yield* SessionStore.Service
+        const inbox = yield* InboxStore.Service
+        const project = yield* projectOf("r")
+        yield* store.insertSession(session(A, { name: "Write part 1", harnessId: PULLING_PI.id }), project)
+        yield* store.insertSession(session(B, { name: "Write part 2", harnessId: AGY.id }), project)
+
+        for (const id of [A, B]) {
+          const { execution } = yield* store.startExecution(id, 1)
+          yield* store.acceptExecution(id, execution)
+        }
+
+        const edges = [
+          { from: local(A), to: local(B) },
+          { from: local(B), to: local(A) },
+        ]
+
+        yield* store.linkSessions(edges)
+        yield* store.linkSessions(edges)
+        yield* store.unlinkSessions(edges)
+
+        const turn = yield* inbox.takeInbox(A, undefined, "turn")
+        assert.deepStrictEqual(
+          turn?.rows.map((row) => row.text),
+          [linkNotice(`${B} (agent Write part 2)`)],
+        )
+        assert.isUndefined(yield* inbox.takeInbox(B, undefined, "turn"))
+        const busy = yield* store.openExecution(B)
+        assert.isDefined(busy)
+        yield* store.closeExecution(B, busy!, "completed")
+        const next = yield* inbox.takeInbox(B, undefined)
+        assert.deepStrictEqual(
+          next?.rows.map((row) => row.text),
+          [linkNotice(`${A} (agent Write part 1)`)],
+        )
+      }),
+    ),
+  )
+
+  it.effect("three idle sessions get one list each, except the session that linked them", () =>
+    memory(
+      Effect.gen(function* () {
+        const { db, project } = yield* setup
+        yield* db.session.insertSession(session(B, { name: "Build" }), project)
+        yield* db.session.insertSession(session(X, { name: "Review" }), project)
+        const all = [A, B, X].map(local)
+        const edges = all.flatMap((from) => all.flatMap((to) => (from === to ? [] : [{ from, to }])))
+        yield* db.session.linkSessions(edges, { type: "session", ...local(X) })
+
+        assert.isEmpty(yield* db.inbox.pendingInbox(X))
+        const rows = yield* db.inbox.pendingInbox(A)
+        assert.lengthOf(rows, 1)
+        assert.deepInclude(rows[0]!, {
+          sender: { type: "vibest" },
+          delivery: "queue",
+          text: linkNotice(`${B} (agent Build), ${X} (agent Review)`),
+        })
+        assert.deepStrictEqual(
+          (yield* db.inbox.pendingInbox(B)).map((row) => row.text),
+          [linkNotice(`${A} (agent n), ${X} (agent Review)`)],
+        )
+      }),
+    ),
+  )
+
+  it.effect("stopped and waiting sessions learn their links at launch, without a wake-up", () =>
+    memory(
+      Effect.gen(function* () {
+        const { db, project } = yield* setup
+        yield* db.session.insertSession(session(B), project)
+        yield* db.session.stopProcess(B, { type: "user" })
+        yield* db.session.insertSession(session(X, { terminal: null }), project)
+        yield* db.session.linkSessions([B, X].map((id) => ({ from: local(id), to: local(A) })))
+
+        assert.isEmpty(yield* db.inbox.pendingInbox(A))
+
+        for (const id of [B, X]) {
+          assert.isEmpty(yield* db.inbox.pendingInbox(id))
+          assert.isEmpty(yield* db.session.waitQueue(id))
+          assert.deepStrictEqual(yield* db.session.linkedTargets(id), [{ id: A, label: "agent n" }])
+        }
+      }),
+    ),
+  )
 })
 
 describe("sends from sessions", () => {
@@ -124,6 +217,7 @@ describe("sends from sessions", () => {
           )
           assert.isTrue(yield* db.inbox.maySend(A, B))
           assert.isFalse(yield* db.inbox.maySend(B, A))
+          assert.isEmpty(yield* db.inbox.pendingInbox(B))
 
           assert.isTrue(
             yield* db.session.insertSession(session(X), project, {
@@ -135,6 +229,13 @@ describe("sends from sessions", () => {
           assert.isFalse(yield* db.inbox.maySend(B, X))
           assert.isTrue(yield* db.inbox.maySend(A, X))
           assert.isTrue(yield* db.inbox.maySend(X, A))
+
+          assert.deepStrictEqual(
+            (yield* db.inbox.pendingInbox(A)).map((row) => row.text),
+            [linkNotice(`${B} (agent n)`), linkNotice(`${X} (agent n)`)],
+          )
+
+          for (const id of [entryId, B, X]) assert.isEmpty(yield* db.inbox.pendingInbox(id))
 
           const targets = yield* db.session.linkedTargets(X, { id: entryId })
           assert.deepStrictEqual(targets.map((t) => t.id).sort(), [A, B].sort())

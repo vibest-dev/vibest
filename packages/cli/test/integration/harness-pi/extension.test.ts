@@ -690,7 +690,7 @@ describe("pi-vibest", () => {
       yield* sessionStore.closeExecution(id2, initial, "lost", { failure: { message: "gone" } })
       const inboxStore = yield* InboxStore.Service
       yield* inboxStore.sendOnce(id2, "pulled question")
-      const claimed = (yield* inboxStore.takeInbox(id2, undefined))!.map((row) => row.id)
+      const claimed = (yield* inboxStore.takeInbox(id2, undefined))!.rows.map((row) => row.id)
       const process2 = (yield* sessionStore.currentProcessId(id2))!
       yield* sessionStore.patchLive(id2, { ready: 1 })
 
@@ -727,7 +727,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "the text Pi writes is live until its turn ends, also when a message sent meanwhile keeps Pi going",
+    "the text Pi writes is live until its turn ends, also when a message sent meanwhile keeps Pi going; its thinking is live without the words",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const id = Session.Id.make("ses_ffffffffffff0000000000000F")
@@ -741,13 +741,21 @@ describe("pi-vibest", () => {
       )
       const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
       const count = Effect.sync(() => seen.length)
-      const message = { role: "assistant", content: [{ type: "text", text: "the first answer" }] }
+      const text = { type: "text", text: "the first answer" } as const
+      const thinks = { type: "reasoning", text: "" } as const
 
-      yield* s.emit("message_update", { message }, tuiStart)
+      const message = (thinking: string, ...content: ReadonlyArray<typeof text>) => ({
+        message: { role: "assistant", content: [{ type: "thinking", thinking }, ...content] },
+      })
+
+      yield* s.emit("message_update", message("Look"), tuiStart)
       yield* until(count, (n) => n === 2)
-      yield* s.emit("turn_end", { message, toolResults: [] }, tuiStart)
+      yield* s.emit("message_update", message("Look first"), tuiStart)
+      yield* s.emit("message_update", message("Look first", text), tuiStart)
       yield* until(count, (n) => n === 3)
-      assert.deepStrictEqual(seen, [[], [{ type: "text", text: "the first answer" }], []])
+      yield* s.emit("turn_end", { ...message("Look first", text), toolResults: [] }, tuiStart)
+      yield* until(count, (n) => n === 4)
+      assert.deepStrictEqual(seen, [[], [thinks], [thinks, text], []])
     }),
   )
 

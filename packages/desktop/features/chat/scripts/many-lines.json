@@ -1,0 +1,52 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Then three things:"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Enter",
+      "shift": true
+    },
+    {
+      "t": 3,
+      "type": "type",
+      "text": "the release notes, with a line for each change that a person can see"
+    },
+    {
+      "t": 6,
+      "type": "key",
+      "name": "Enter",
+      "shift": true
+    },
+    {
+      "t": 6.4,
+      "type": "type",
+      "text": "and the tag"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 80",
+    "any(.elements[]; .role == \"textbox\" and .text == \"Then three things:\\nthe release notes, with a line for each change that a person can see\\nand the tag\")"
+  ]
+}

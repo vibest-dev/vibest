@@ -22,6 +22,7 @@ import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
+import { holds } from "./spill.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -80,10 +81,9 @@ export const undeliveredTo = Effect.fnUntraced(function* (
 
   const rows = yield* inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending'
-      OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
+    sql`m.recipient_session_id = ${sessionId} AND (m.status IN ('pending', 'delivering')
       OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
-      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND ended_at IS NULL))`,
+      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND owner = 1))`,
   )
 
   const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
@@ -232,6 +232,29 @@ export const linkTask = (
         { sessionId, messageId: task.id, executionId: execution },
         { at },
       )
+  })
+
+export const linkLate = (
+  sql: SqlClient.SqlClient,
+  publish: Bus.Interface["publish"],
+  sessionId: string,
+  execution: number,
+  prompt: string,
+  at: number,
+) =>
+  Effect.gen(function* () {
+    const batch = yield* inboxWhere(
+      sql,
+      sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = (
+        SELECT missed.id FROM execution missed JOIN execution e ON e.session_id = missed.session_id
+          AND e.process_id = missed.process_id AND missed.id = e.id - 1
+        WHERE e.session_id = ${sessionId} AND e.id = ${execution} AND missed.outcome = 'not_started')`,
+    )
+
+    if (!holds(prompt, batch)) return
+
+    for (const { id } of batch)
+      yield* publish(SessionEvent.InboxDeliveryStarted, { sessionId, messageId: id, executionId: execution }, { at })
   })
 
 export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>
@@ -520,7 +543,8 @@ export const confirmTask = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessio
     sql,
     bus,
     sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
-      AND id = (SELECT message_id FROM session WHERE id = ${sessionId})`,
+      AND (id = (SELECT message_id FROM session WHERE id = ${sessionId})
+        OR id IN (SELECT m.id FROM inbox m WHERE m.recipient_session_id = ${sessionId} AND ${handoffNotice(sql)}))`,
     "delivered",
     { execution },
   )

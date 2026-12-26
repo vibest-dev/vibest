@@ -1,6 +1,6 @@
 import { inside } from "@vibest/schema/layout"
 import { ProjectCreateFailed } from "@vibest/schema/project"
-import { Effect, Exit, FileSystem, Option, Path, type PlatformError } from "effect"
+import { Effect, Exit, FileSystem, Option, Path, type PlatformError, Result } from "effect"
 
 import { safeRepositoryDirectory, sameWorktreeBucket } from "../paths.ts"
 import { Git, type GitState } from "../worktree/git.ts"
@@ -151,7 +151,7 @@ const ownGitCheckout = (dir: string) =>
     return (yield* fs.realPath(top.value)) === (yield* fs.realPath(dir))
   })
 
-export const listProjectRepositories = Effect.fn("Project.listProjectRepositories")(function* (directory: string) {
+const childRepositories = Effect.fn("Project.childRepositories")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -161,9 +161,6 @@ export const listProjectRepositories = Effect.fn("Project.listProjectRepositorie
   const info = yield* goneIsUndefined(fs.stat(directory))
 
   if (info === undefined || info.type !== "Directory") return undefined
-  const git = yield* Git.Service
-
-  if (yield* git.insideWorkTree(directory)) return undefined
   const names = yield* goneIsUndefined(fs.readDirectory(directory))
 
   if (names === undefined) return undefined
@@ -188,10 +185,45 @@ export const listProjectRepositories = Effect.fn("Project.listProjectRepositorie
   return found.length > 0 ? found : undefined
 })
 
+export const listProjectRepositories = Effect.fn("Project.listProjectRepositories")(function* (directory: string) {
+  const git = yield* Git.Service
+
+  return (yield* git.insideWorkTree(directory)) ? undefined : yield* childRepositories(directory)
+})
+
+const upwards = (path: Path.Path, directory: string): ReadonlyArray<string> => {
+  const parent = path.dirname(directory)
+
+  return parent === directory ? [directory] : [directory, ...upwards(path, parent)]
+}
+
+export const outsideGit = Effect.fn("Project.outsideGit")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const git = yield* Git.Service
+
+  if (yield* git.insideWorkTree(directory)) return false
+  const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => undefined))
+
+  if (names === undefined) return false
+  const children = names.filter(safeRepositoryDirectory).map((name) => path.join(directory, name))
+
+  const repositories = yield* Effect.filter(
+    [...upwards(path, directory), ...children],
+    (place) => fs.exists(path.join(place, ".git")).pipe(Effect.orElseSucceed(() => false)),
+    { concurrency: REPO_CONCURRENCY },
+  )
+
+  return repositories.length === 0
+})
+
 const isMainCheckout = (dir: string) => Git.Service.use((git) => git.isMainCheckout(dir))
 
 export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory: string) {
-  const children = yield* listProjectRepositories(directory)
+  const checkout = yield* Effect.result(mainCheckout(directory))
+
+  if (Result.isSuccess(checkout)) return { root: checkout.success }
+  const children = yield* childRepositories(directory)
 
   if (children) {
     const path = yield* Path.Path
@@ -230,7 +262,7 @@ export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory
     }
   }
 
-  return { root: yield* mainCheckout(directory) }
+  return yield* checkout.failure
 })
 
 export interface RepositoryPlace {
@@ -240,11 +272,15 @@ export interface RepositoryPlace {
 
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem
-  const children = yield* listProjectRepositories(root)
 
-  const checkouts = children
-    ? yield* Effect.forEach(children, (child) => mainCheckout(child.path), { concurrency: REPO_CONCURRENCY })
-    : [yield* mainCheckout(root)]
+  const checkouts = yield* mainCheckout(root).pipe(
+    Effect.map((checkout): ReadonlyArray<string> => [checkout]),
+    Effect.catchTag("NotInRepository", () =>
+      Effect.flatMap(childRepositories(root), (children = []) =>
+        Effect.forEach(children, (child) => mainCheckout(child.path), { concurrency: REPO_CONCURRENCY }),
+      ),
+    ),
+  )
 
   const realPaths = yield* Effect.forEach(checkouts, (checkout) => fs.realPath(checkout), {
     concurrency: REPO_CONCURRENCY,

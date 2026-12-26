@@ -21,16 +21,18 @@ import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schem
 import * as Launch from "../agent/launch.ts"
 import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
-import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
+import { archived, executionStateOf, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness, harnessList, startable } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
+import type { HarnessDefinition } from "../plugin/domains.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
+import { HANDOFF_ARGUMENT_LIMIT } from "./handoff-input.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { stopAgent } from "./release.ts"
@@ -329,6 +331,34 @@ const make = Effect.gen(function* () {
         })
     })
 
+  const handoffTo = (existing: SessionRow | undefined, definition: HarnessDefinition, provider: string | undefined) =>
+    Effect.gen(function* () {
+      if (
+        existing === undefined ||
+        existing.process === null ||
+        harnessIdOf(existing) === definition.id ||
+        executionStateOf(existing) === "none"
+      )
+        return undefined
+      const earlier = yield* sessionStore.conversationOf(existing.id, definition.id, provider || null)
+
+      const resumed =
+        earlier !== undefined && (yield* sessionStore.canResumeConversation(existing.id, earlier.conversation))
+          ? earlier
+          : undefined
+
+      const atLaunch = definition.delivery === "typed"
+
+      const text = yield* launcher.handoffNotice(existing, {
+        actor: { type: "user" },
+        interrupted: existing.openExecution !== null,
+        resumedAfter: resumed?.lastExecution,
+        limit: atLaunch ? HANDOFF_ARGUMENT_LIMIT : undefined,
+      })
+
+      return text === undefined ? undefined : { text, resume: resumed?.conversation, atLaunch }
+    })
+
   const launch = Effect.fn("SessionLaunch.launch")(function* (input: {
     readonly projectId: Project.Id
     readonly root: string
@@ -411,6 +441,7 @@ const make = Effect.gen(function* () {
           harness: chosen,
           agent,
           projectId: id,
+          folder: yield* launcher.plainFolder(root),
           ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
           provider: decision.provider ?? null,
           model: decision.model ?? null,
@@ -418,6 +449,7 @@ const make = Effect.gen(function* () {
             Effect.gen(function* () {
               const existing = current === undefined ? undefined : yield* resumable(id, current.id)
               yield* ensureNotRunning(existing, undefined, input.harnessSession === "move")
+              const handoff = yield* handoffTo(existing, definition, decision.provider)
 
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
@@ -460,6 +492,7 @@ const make = Effect.gen(function* () {
                     agent,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing === undefined ? { sessionId } : { targetSessionId: existing.id }),
+                    handoff,
                   },
                 )
                 .pipe(
@@ -558,6 +591,7 @@ const make = Effect.gen(function* () {
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
+        const handoff = yield* handoffTo(existing, definition, decision.provider)
         const title = existing?.title || entryLabel(directory)
 
         let claimed:
@@ -569,6 +603,7 @@ const make = Effect.gen(function* () {
             harness: chosenHarness,
             agent,
             projectId,
+            folder: yield* launcher.plainFolder(directory),
             ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
             provider: decision.provider ?? null,
             model: decision.model ?? null,
@@ -587,6 +622,7 @@ const make = Effect.gen(function* () {
                     agent,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),
                     ...(existing !== undefined && { targetSessionId: existing.id }),
+                    handoff,
                   },
                 ),
               )

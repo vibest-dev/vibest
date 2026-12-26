@@ -27,7 +27,7 @@ An automation is a deferred `vibest send` (`--send-to`) or a deferred `vibest ru
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`); `args` is the `--code-args` value.
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
   - Return `{ state?, done?, send: { prompt, target? } }` (`target`: `{ type: "send", sessionId }` or `{ type: "run", agent }`) to wake the target session with a message (set `done: true` to mark the automation finished).
-- **Waiting for CI, a pull request or any long external result**: create a code automation and end your execution; it wakes you. Never block or poll in your shell (`gh pr checks --watch`, `gh run watch`, `sleep` loops, background polling). The gate reads state through the read-only GitHub MCP server (`vibest mcp types github` for the exact tool names), stays silent while work is pending, and returns `done: true` with `send` on a result: all green, a failure, a closed PR or a moved head. Always pass `--expires`. Example, not shipped code; write your own for each wait:
+- **Waiting for CI, a pull request or any long external result**: create a code automation and end your execution; it wakes you. Never block or poll in your shell (`gh pr checks --watch`, `gh run watch`, `sleep` loops, background polling). The gate reads state through the read-only GitHub MCP server (`vibest mcp types github` for the exact tool names), stays silent while work is pending, and returns `done: true` with `send` on a result: all green, a failure, a closed PR or a moved head. Always pass `--expires`. Example. Keep the file and reuse it with other `--code-args`:
 
   ```js
   // pr-gate.js; args: { owner, repo, n, head }

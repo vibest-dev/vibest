@@ -9,12 +9,13 @@ use vibest_api::types::{
     SessionRequestAnswer, SessionRequests, SessionSendInput, SessionTranscriptAnswer, SessionTranscriptPart,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
+use vibest_state::agents::agent_status;
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::model::AgentStatus;
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::News;
 
-use super::Store;
+use super::{Event, Store};
 use crate::live::now;
 use crate::work::Job;
 
@@ -51,6 +52,7 @@ impl Store {
     /// Where what changes of the conversations is told.
     pub fn follow_news(&mut self, news: broadcast::Sender<News>) {
         self.news = news;
+        self.hear_asked();
     }
 
     /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches.
@@ -63,10 +65,13 @@ impl Store {
         terminal_of(pane).is_none()
     }
 
-    /// Shows the conversation of the session in a pane, or its terminal. The next one that is opened shows it again.
+    /// Shows the conversation of the session in a pane, or its terminal, and gives it the keyboard. It is shown again
+    /// after a restart.
     pub fn switch_chat(&mut self, pane: &str, is_chat: bool) {
         if self.has_chat(pane) {
             self.views.show(pane, is_chat);
+            self.arrange_panes(|layout| layout.focus(pane));
+            self.events.push(Event::TerminalChosen);
         }
     }
 
@@ -80,9 +85,17 @@ impl Store {
         self.reading(pane)?.parts.get(part)
     }
 
+    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
+    pub fn is_busy(&self, pane: &str) -> bool {
+        matches!(
+            agent_status(&self.groups, pane),
+            Some(AgentStatus::Working | AgentStatus::Blocked)
+        )
+    }
+
     /// What the agent in a pane does, for the line at the end of its conversation.
     pub fn doing(&self, pane: &str) -> Option<Doing> {
-        self.chat(pane)?.doing(self.status_of(pane)?)
+        self.chat(pane)?.doing(agent_status(&self.groups, pane)?)
     }
 
     /// Reads the conversation of the session in a pane, and follows it until `hide_chat`.
@@ -99,6 +112,12 @@ impl Store {
             self.read_requests(pane);
         }
         self.refresh_chat(pane);
+    }
+
+    /// The panes on screen that show a conversation.
+    pub fn shown_chats(&self) -> impl Iterator<Item = &str> {
+        let shown = self.chats.iter().filter(|reading| reading.hears.is_some());
+        shown.map(|reading| reading.pane.as_str())
     }
 
     /// Follows a conversation no more: it went off the screen.
@@ -147,7 +166,7 @@ impl Store {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return false;
         };
-        let rests = !matches!(self.status_of(pane), Some(AgentStatus::Working | AgentStatus::Blocked));
+        let rests = !self.is_busy(pane);
         let Some(reading) = self.reading_mut(pane) else {
             return false;
         };
@@ -164,6 +183,9 @@ impl Store {
         };
         let pane = pane.to_string();
         let take = move |store: &mut Self, answer: Result<_, Error>| {
+            if answer.is_err() {
+                store.forget_errand(&pane);
+            }
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
             };
@@ -239,7 +261,7 @@ impl Store {
     }
 
     /// Where the calls about the session in a pane go.
-    fn session_call(&self, pane: &str) -> Option<(Client, Target, String)> {
+    pub(super) fn session_call(&self, pane: &str) -> Option<(Client, Target, String)> {
         let session = self.session_at(pane)?;
         let target = Target::environment(session.environment_id());
         Some((self.client.clone(), target, session.id().into()))
@@ -320,7 +342,7 @@ impl Store {
 
     /// Looks again soon while the agent works and the person sees it.
     fn pace_chat(&mut self, pane: &str) {
-        let works = self.status_of(pane) == Some(AgentStatus::Working);
+        let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
         let is_seen = self.visible;
         let Some(reading) = self.reading_mut(pane) else {
             return;
@@ -342,7 +364,7 @@ impl Store {
                 store.refresh_chat(&pane);
             }
         };
-        self.after(tokio::time::sleep(AGAIN), look).detach();
+        self.after(async { tokio::time::sleep(AGAIN).await }, look).detach();
     }
 
     fn read_requests(&mut self, pane: &str) {

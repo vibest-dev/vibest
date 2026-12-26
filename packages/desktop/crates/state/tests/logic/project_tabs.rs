@@ -20,7 +20,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
         }
         "previousProjectTab" => json!(tabs.previous("shop")),
         "lastActiveProjectTab" => json!(tabs.last_active("shop")),
-        "projectTabAtIndex" => json!(tabs.at("shop", arg(input, "index"))),
         "findProjectForSession" => {
             let TabEntry::Session {
                 environment_id,
@@ -126,6 +125,22 @@ fn closing_takes_a_tab_that_was_put_away_too() {
     tabs.put_away("shop", &helper);
     tabs.close("shop", &helper);
     assert!(tabs.by_project["shop"].entry(&helper).is_none());
+}
+
+#[test]
+fn removing_takes_a_running_main_tab_and_one_that_was_put_away() {
+    let mut tabs = three_sessions();
+    let [a, b] = ["a", "b"].map(|id| session_tab_key("mac", id));
+    assert!(tabs.close("shop", &b).is_none());
+    assert_eq!(
+        tabs.remove("shop", &b).map(|next| next.key()),
+        Some(session_tab_key("mac", "h"))
+    );
+    assert_eq!(row(&tabs), ["a", "h"]);
+    tabs.put_away("shop", &a);
+    assert!(tabs.by_project["shop"].entry(&a).is_some());
+    tabs.remove("shop", &a);
+    assert!(tabs.by_project["shop"].entry(&a).is_none());
 }
 
 #[test]

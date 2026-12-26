@@ -1,15 +1,13 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/mod.rs at 281337fb5; changed: Rune's elements,
 //! and the project on screen is scrolled to by a tick.
 //!
-//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, the used
-//! limits and the settings button. The project switcher is here too.
+//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, and the
+//! settings button.
 
 #![forbid(unsafe_code)]
 
-mod limits;
 mod machines;
 mod projects;
-mod switcher;
 
 use rune::{Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
@@ -19,10 +17,8 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{corner_bar, icon_button};
-use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, META_MEDIUM, RADIUS, SECTION, SIDEBAR_FOOTER,
-};
+use vibest_ui::parts::{bar, icon_button};
+use vibest_ui::style::{BODY, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, SECTION_MEDIUM, SIDEBAR_FOOTER};
 use vibest_ui::theme::Palette;
 
 const ROW: f32 = 32.0;
@@ -34,10 +30,6 @@ const BOTTOM: f32 = 16.0;
 
 #[derive(Default)]
 struct Sidebar {
-    /// The project under the pointer, and since when.
-    hovered: Option<(String, f64)>,
-    /// The project whose card is open.
-    card: Option<String>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -46,10 +38,6 @@ struct Sidebar {
     /// The project that was just added, until the lists have it.
     added: Option<String>,
     archiving: Vec<projects::Archiving>,
-    /// Since when Control is held.
-    control: Option<f64>,
-    /// Control was held long enough: the projects show the numbers that open them.
-    is_numbered: bool,
     /// The project that the list was last scrolled to.
     shown: Option<String>,
 }
@@ -61,10 +49,8 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, projects::draw_card)
         .layer(Layer::Menu, projects::draw_menu)
         .layer(Layer::Menu, draw_list_menu)
-        .on_poll(projects::tick)
-        .on_modifiers(projects::control);
+        .on_poll(projects::tick);
     projects::register(app);
-    switcher::register(app);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -82,7 +68,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .filter(|_| is_connected)
         .flat_map(|list| unread_lines(state, list))
         .collect();
-    let none = is_connected && store.groups().is_empty() && unread.is_empty() && !is_reading(state, &List::Projects);
+    let none = matches!(store.page(), Page::Attention | Page::Automation | Page::Settings)
+        && is_connected
+        && store.groups().is_empty()
+        && unread.is_empty()
+        && !is_reading(state, &List::Projects);
     let empty = none.then(|| {
         text("No vibest projects yet.")
             .font(BODY)
@@ -91,10 +81,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let rows = store.groups().iter().enumerate();
-    let rows: Vec<El> = rows
-        .map(|(at, group)| projects::project_row(app, at, group, &k))
-        .collect();
+    let groups = store.groups().iter();
+    let rows: Vec<El> = groups.map(|group| projects::project_row(app, group, &k)).collect();
     let links = match is_connected {
         true => machine_link_rows(&state.environments),
         false => vec![],
@@ -119,10 +107,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     col()
         .w_full()
         .h_full()
-        .child(col().w_full().pt(EDGE).window_drag().child(corner_bar(cx, true)))
+        // The button that hides it stands over it, in the window.
+        .child(col().w_full().pt(EDGE).window_drag().child(bar()))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
-        .children(limits::limits(app, &k))
         .child(footer(&k))
 }
 
@@ -146,7 +134,7 @@ fn line(on: bool, p: &Palette) -> El {
 
 fn name(words: &str, p: &Palette) -> El {
     text(words)
-        .font(BODY_MEDIUM)
+        .font(BODY)
         .color(p.foreground)
         .truncate()
         .shrink()
@@ -161,11 +149,16 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
         _ => ("automation", &icons::AUTOMATION),
     };
     // What waits in Attention waits for the person.
-    let (font, tone) = match page {
-        Page::Attention => (META_MEDIUM, p.foreground),
-        _ => (META, p.dim),
+    let tone = match page {
+        Page::Attention => p.foreground,
+        _ => p.dim,
     };
-    let count = (count > 0).then(|| text(count.to_string()).font(font).color(tone));
+    let count = (count > 0).then(|| {
+        text(count.to_string())
+            .key(format!("{key}-count"))
+            .font(META)
+            .color(tone)
+    });
     line(on, p)
         .key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
@@ -185,7 +178,7 @@ fn heading(note: &str, k: &Kit) -> El {
         .pr(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .child(text("Projects").font(SECTION).color(p.muted))
+        .child(text("Projects").font(SECTION_MEDIUM).color(p.muted))
         .child(
             row()
                 .grow(1.0)
@@ -223,7 +216,6 @@ fn draw_list_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(|app: &mut App| app[&SIDEBAR].list_menu = None)
         .item(item("Add project…", "project.add"))
         .separator()
-        .item(item("Keyboard shortcuts", "shortcuts.open"))
         .item(item("Settings", "settings.open"))
         .build_overlay(&cx.kit(), over);
 }

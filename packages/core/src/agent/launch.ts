@@ -66,6 +66,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   readonly harness: HarnessId
   readonly agent: string
   readonly projectId: string
+  readonly folder: boolean
   readonly systemPrompt?: string | undefined
   readonly provider: string | null
   readonly model: string | null
@@ -108,6 +109,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         system: definition.system,
         id: saved.sessionId,
         checkout: true,
+        folder: input.folder,
         projectDir: layout.project(saved.projectId),
         scratchpadDir,
         codemodeDir,
@@ -134,7 +136,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     input.message ??
     (saved.firstInput === undefined
       ? undefined
-      : adapter.systemPromptInPrompt
+      : adapter.systemPromptInPrompt && saved.harnessSessionId === null
         ? withTask(promptText, saved.firstInput)
         : saved.firstInput)
 
