@@ -51,8 +51,7 @@
           "execution": null,
           "state": "running",
           "createdAt": 1799999400000,
-          "activeAt": 1799999400000,
-          "needs": "answer"
+          "activeAt": 1799999400000
         },
         {
           "environmentId": "00000000-0000-4000-8000-000000000001",
@@ -317,6 +316,26 @@
         "after": "c41:4096"
       },
       "replaced": false
+    },
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {
+      "ses_2ab7c0315001Qm4RtY8uIoPaSd": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+        "status": "working",
+        "git": {
+          "type": "known",
+          "branch": "fix/retry",
+          "pushed": false,
+          "saved": true,
+          "why": ""
+        }
+      },
+      "ses_2ab7c01f4001Kq8ZtW3nXcVbLm": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+        "status": "blocked",
+        "git": null
+      }
     }
   },
   "events": [
