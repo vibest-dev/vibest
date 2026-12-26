@@ -81,6 +81,19 @@ describe("execution lifecycle", () => {
     }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
+  it.effect("a late end that names an execution given up as not started still brings its reply", () =>
+    Effect.gen(function* () {
+      const db = yield* withSession
+      const first = (yield* db.session.startExecution(S, 10)).execution
+      yield* db.session.closeExecution(S, first, "not_started", { failure: { message: "did not start" } })
+      yield* db.session.endObserved(S, harnessEnd("completed", 20, "late reply", first))
+      const reply = yield* db.session.latestReply(S)
+      assert.strictEqual(reply?.outcome, "completed")
+      assert.strictEqual(reply?.text, "late reply")
+      assert.isNull(reply?.failure)
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
+  )
+
   it.effect("a stop that is not confirmed is not an interrupt, and a late report stays on the earlier execution", () =>
     Effect.gen(function* () {
       const db = yield* withSession

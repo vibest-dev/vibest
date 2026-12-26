@@ -142,7 +142,7 @@ fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
 
 /// The session a project opens with: one that is shown, here, used last.
 pub fn main_session<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Option<&'a Session> {
-    sessions.into_iter().filter(|s| s.parent.is_none()).min_by(|a, b| {
+    sessions.into_iter().filter(|s| !s.is_helper()).min_by(|a, b| {
         let shown = |s: &Session| s.address.is_some();
         shown(b)
             .cmp(&shown(a))
@@ -190,7 +190,9 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                     .cmp(&here(a))
                     .then_with(|| locale_compare(&a.place.environment_id, &b.place.environment_id))
             });
-            let mut tops: Vec<Session> = sessions.iter().filter(|s| !started_by_listed(s)).cloned().collect();
+            // One started from another machine stands under its starter only where the two share the project.
+            let is_under = |s: &&Session| started_by_listed(s) || sessions.iter().any(|by| by.started(s));
+            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
             tops.sort_by(steady);
             sessions.sort_by(by_recent);
             let mut earlier: Vec<_> = state

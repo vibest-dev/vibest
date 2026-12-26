@@ -3,7 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { readFile } from "./transcript-file.ts"
+import { type Decode, openLines, readOnce } from "./transcript-file.ts"
 import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
@@ -59,6 +59,17 @@ type ClaudeRecord = typeof ClaudeRecord.Type
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeRecord))
 
 const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
+
+interface Read {
+  readonly link: Link | undefined
+  readonly record: ClaudeRecord | undefined
+}
+
+const recordIn = readOnce((text): Read => {
+  const record = Option.getOrUndefined(decodeRecord(text))
+
+  return { link: record ?? Option.getOrUndefined(decodeLink(text)), record }
+})
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
@@ -150,13 +161,18 @@ const attachedOf = (block: Block | Schema.Json): T.Attached | undefined =>
 const filesOf = (content: Schema.Json | undefined) =>
   Array.isArray(content) ? content.flatMap((block) => attachedOf(block) ?? []) : []
 
-const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
+const activeRecords = (
+  links: ReadonlyArray<Link | undefined>,
+  records: ReadonlyArray<ClaudeRecord | undefined>,
+  shown: string | undefined,
+) => {
   const active = activeBranch(
     links.flatMap((link) =>
       link?.uuid === undefined
         ? []
         : [{ id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
     ),
+    shown,
   )
 
   const messages = new Set(
@@ -188,13 +204,16 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-export const claudeTranscript: T.Decode = (lines) => {
+const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
+
+export const claudeTranscript: Decode = (lines, shownRef) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
-  const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
-  const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
-  const active = activeRecords(links, records)
+  const read = shown.map(recordIn)
+  const links = read.map(({ link }) => link)
+  const records = read.map(({ record }) => record)
+  const active = activeRecords(links, records, links[shown.findIndex(({ ref }) => ref === shownRef)]?.uuid)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
@@ -224,6 +243,7 @@ export const claudeTranscript: T.Decode = (lines) => {
         return
       case "command-name":
       case "command-message": {
+        if (SHOWN_ELSEWHERE.has(within(text, "command-name"))) return
         const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
 
         return transcript.user(ref, at, [{ type: "text", text: command }])
@@ -298,7 +318,7 @@ export const claudeTranscript: T.Decode = (lines) => {
       const link = links[i]
 
       if (link === undefined || (MESSAGE_TYPES.has(String(link.type)) && active.has(link.uuid ?? "")))
-        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line vibest cannot read"))
+        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line Vibest cannot read"))
 
       return
     }
@@ -340,8 +360,10 @@ export const claudeTranscriptPath = (source: {
 }) =>
   `${source.configDir ?? `${source.userHome}/.claude`}/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
 
+const SKIPPED = ['{"type":"file-history-snapshot"']
+
 export const claudeReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
   configDirEnv: "CLAUDE_CONFIG_DIR",
   file: (source) => Effect.succeed(claudeTranscriptPath(source)),
-  read: readFile(fs, claudeTranscript),
+  open: openLines(fs, (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })), SKIPPED),
 })

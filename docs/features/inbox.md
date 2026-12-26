@@ -182,6 +182,7 @@ notice that carries the failure, typed into the root session once.
 A subagent's first task is in its harness's launch arguments, multi-line and with shell characters as written: its
 execution is booked before its process is placed, the model is asked it once, and it completes. A runtime plugin sees that
 text as `launch.prompt` and the system prompt inside `launch.argv` (or the harness's env), not as paths inside a shell wrapper.
+agy is the exception: its first message is typed ([H11](harnesses.md#h11-agy-runs-on-herdr-core)).
 
 ## S55. A message says who it is from
 

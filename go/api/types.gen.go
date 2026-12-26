@@ -6330,6 +6330,7 @@ type SessionInfo struct {
 	SessionId       string               `json:"sessionId"`
 	ProjectId       string               `json:"projectId"`
 	ParentSessionId *string              `json:"parentSessionId" vibest:"nullable"`
+	RemoteParent    *SessionRef          `json:"remoteParent,omitzero"`
 	Title           string               `json:"title"`
 	Agent           string               `json:"agent"`
 	Harness         string               `json:"harness"`
@@ -10359,6 +10360,19 @@ func (v *SessionListQueryStopped) UnmarshalJSON(data []byte) error {
 	return Decode(data, v)
 }
 
+type SessionListQueryArchived string
+
+const SessionListQueryArchivedTrue SessionListQueryArchived = "true"
+const SessionListQueryArchivedFalse SessionListQueryArchived = "false"
+
+func (v SessionListQueryArchived) union() union {
+	return union{variants: []string{"true", "false"}}
+}
+
+func (v *SessionListQueryArchived) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
 type SessionListQueryAllProjects string
 
 const SessionListQueryAllProjectsTrue SessionListQueryAllProjects = "true"
@@ -10374,6 +10388,7 @@ func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
 
 type SessionListQuery struct {
 	Stopped     *SessionListQueryStopped     `json:"stopped,omitzero"`
+	Archived    *SessionListQueryArchived    `json:"archived,omitzero"`
 	AllProjects *SessionListQueryAllProjects `json:"allProjects,omitzero"`
 	Limit       *string                      `json:"limit,omitzero"`
 	Cursor      *string                      `json:"cursor,omitzero"`

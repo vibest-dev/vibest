@@ -8,7 +8,8 @@
     }
   ],
   "expect": [
-    "[.elements[].text // \"\" | select(test(\"waiting for you$\"; \"i\"))] | sort == [\"2 waiting for you\", \"Stuck is waiting for you\"]",
+    "[.elements[].text // \"\" | select(test(\"waiting for you$\"; \"i\"))] == [\"2 waiting for you\"]",
+    "any(.elements[]; .text == \"Pi · Stuck\")",
     "any(.elements[]; .text == \"Which branch?\")"
   ]
 }

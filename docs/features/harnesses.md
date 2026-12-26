@@ -16,7 +16,8 @@ with `vibest harness ls --environment <environment>`. The local `environment.upd
 
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
-after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
+after a failure) and lists again when someone asks after that: a reader gets a kept list at once while the new listing runs in the background, and waits for the new listing after a failure. A
+listing that times out does not replace the models known before it, unless the program was replaced since.
 `vibest harness models <harness> --environment <environment>` lists another environment's models
 ([M9](environments.md#m9-listing-another-environments-harnesses-and-models)).
 
@@ -87,7 +88,11 @@ handling the hook, on the machine where agy wrote it. The reply is empty, and th
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
 text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
-with `agy --conversation`.
+with `agy --conversation`. After `/clear` the session follows the new conversation from its first prompt.
+
+agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
+as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
+within 10 seconds the turn may still be running, so the execution stays open and the command says so.
 
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
@@ -95,9 +100,9 @@ within 10 seconds the turn may still be running, so the execution stays open and
 
 ## H11. agy runs on herdr-core
 
-On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
---prompt-interactive`) and completes it at `Stop`; a message sent when it is idle again is typed and completes; after
-its terminal is gone, a message resumes the same conversation with that message in the argv.
+On herdr-core, which has no state for agy, a session vibest starts gets its first message typed once agy has its
+[feature flags](../../packages/harness-agy/README.md), and completes it at `Stop`; a message sent when it is idle again is
+typed and completes; after its terminal is gone, a message resumes the same conversation and is typed the same way.
 
 ## H12. An agy root session takes messages
 
