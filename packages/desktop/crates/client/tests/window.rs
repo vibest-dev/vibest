@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::checkout::Checkout;
@@ -23,7 +22,7 @@ use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::Pages;
 use vibest_client::pulls_page::{Patch, PullsPage, Section};
-use vibest_client::store::{Event, Page, STORE, Store};
+use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
@@ -31,7 +30,6 @@ use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
 use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -53,112 +51,6 @@ async fn store() -> Store {
 /// The store over a played vibestd and these programs, once its projects are there, and what wakes it.
 async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Notify>) {
     store_running(vibestd, Exec::played(programs)).await
-}
-
-#[tokio::test]
-async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/cards".into()));
-    until(&woken, || {
-        store.poll();
-        store.project().is_some_and(|project| !project.issues.is_empty())
-    })
-    .await;
-    let issue = store.project().unwrap().issues[0].clone();
-    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
-    vibestd.data().answers.insert(change.clone(), json!(issue));
-    store.set_issue_status(&issue, IssueStatus::InReview);
-    until(&woken, || vibestd.asked(&change).len() == 1).await;
-    vibestd.data().answers.remove(&change);
-    store.set_issue_title(&issue, "Cut the film".into());
-    until(&woken, || {
-        store.poll();
-        store
-            .take_events()
-            .iter()
-            .any(|event| matches!(event, Event::Failed { .. }))
-    })
-    .await;
-    let bodies: Vec<Value> = vibestd
-        .asked(&change)
-        .into_iter()
-        .filter_map(|asked| asked.body)
-        .collect();
-    assert_eq!(
-        bodies,
-        [json!({ "status": "in_review" }), json!({ "title": "Cut the film" })]
-    );
-}
-
-#[tokio::test]
-async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/cards".into()));
-    until(&woken, || {
-        store.poll();
-        store.project().is_some_and(|project| !project.issues.is_empty())
-    })
-    .await;
-    let issue = store.project().unwrap().issues[0].clone();
-    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
-    vibestd.data().answers.insert(change.clone(), json!(issue));
-    // The new session is one that is listed already.
-    let started = store.group().unwrap().tops[1].id().to_string();
-    let launched = json!({
-        "sessionId": started,
-        "projectId": issue.project_id,
-        "runtime": "hc",
-        "terminal": { "address": "t99" },
-        "location": "t99",
-        "attach": null,
-    });
-    vibestd
-        .data()
-        .answers
-        .insert("POST /api/session/launch".into(), launched);
-    store.open_start_with("I-1 Cut the film".into(), "Work on it".into(), Some(&issue));
-    let task = store.take_task().unwrap();
-    assert_eq!(task.words, "Work on it");
-    let on = store.start().unwrap().environment_id.clone();
-    let job = store.launch("h/cards", &on, "pi", "Work on it", Some(task));
-    until(&woken, || {
-        store.poll();
-        !vibestd.asked(&change).is_empty()
-    })
-    .await;
-    assert!(job.is_some());
-    assert_eq!(store.tab().map(TabEntry::label), Some("I-1 Cut the film"));
-    let session = json!({ "environmentId": on, "sessionId": started });
-    assert_eq!(
-        vibestd.asked(&change)[0].body,
-        Some(json!({ "addSessions": [session] }))
-    );
-}
-
-#[tokio::test]
-async fn a_new_issue_has_its_title_and_leads_to_its_card() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/cards".into()));
-    until(&woken, || {
-        store.poll();
-        store.project().is_some_and(|project| !project.issues.is_empty())
-    })
-    .await;
-    let mut made = json!(store.project().unwrap().issues[0]);
-    made["issueId"] = "iss_00000000000aFixtureFixture".into();
-    vibestd.data().answers.insert("POST /api/issue".into(), made);
-    store.create_issue("Cut the film".into());
-    until(&woken, || {
-        store.poll();
-        store.leads_to_issue().is_some()
-    })
-    .await;
-    assert_eq!(store.leads_to_issue(), Some("iss_00000000000aFixtureFixture"));
-    let asked = vibestd.asked("POST /api/issue");
-    assert_eq!(asked[0].body, Some(json!({ "title": "Cut the film" })));
 }
 
 #[tokio::test]
@@ -291,6 +183,30 @@ async fn two_open_files_keep_their_own_views_across_projects() {
     Pages::sync(&mut app, &FILES, PanelTab::Files);
     assert_eq!(app[&FILES][app[&FILES].id(&a).unwrap()], "find type");
     assert_eq!(app[&FILES][app[&FILES].id(&b).unwrap()], "find enum");
+}
+
+#[tokio::test]
+async fn a_page_works_for_another_tab_that_shows_what_it_knows() {
+    static LISTS: Slot<Pages<String>> = Slot::new();
+    const LIST: PanelItem = PanelItem::Tab(PanelTab::Prs);
+    let mut app = App::new(&[|builder| {
+        builder.slot(&LISTS);
+    }]);
+    app.put(&STORE, store().await);
+    let sync = |app: &mut App| Pages::sync_for(app, &LISTS, PanelTab::Prs, |_, item| item.page() == PanelTab::Issues);
+    app[&STORE].open(Page::Project("h/cards".into()));
+    app[&STORE].change_panel(|panel| panel.close_item(&LIST));
+    app[&STORE].show_tab(PanelTab::Issues);
+    let list = sync(&mut app)[0];
+    assert_eq!(app[&LISTS].shown(list), Some(&LIST));
+    app[&LISTS][list] = "read".into();
+    // It stays, and rests, while the other tab is not in front.
+    app[&STORE].show_tab(PanelTab::Overview);
+    sync(&mut app);
+    assert_eq!((app[&LISTS].shown(list), app[&LISTS][list].as_str()), (None, "read"));
+    app[&STORE].show_tab(PanelTab::Prs);
+    assert!(sync(&mut app) == [list]);
+    assert_eq!(app[&LISTS].shown(list), Some(&LIST));
 }
 
 #[tokio::test]

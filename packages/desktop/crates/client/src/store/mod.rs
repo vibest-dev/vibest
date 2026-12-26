@@ -193,8 +193,6 @@ pub struct Store {
     covers: Vec<PaneId>,
     /// What the views keep in state.json, by name.
     kept: Saved,
-    /// The issue that Issues shows next, when something led to it.
-    issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
     /// What the agents ask that wait in their terminals, by the key of a pane.
@@ -266,7 +264,6 @@ impl Store {
             pictures: HashMap::new(),
             covers: vec![],
             kept: Saved::new(),
-            issue: None,
             chats: vec![],
             asked: HashMap::new(),
             news: broadcast::Sender::new(1),

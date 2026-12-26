@@ -1,203 +1,337 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/issues.rs at a93791f83; changed: Rune's elements,
-//! and the cards in a file of their own.
-//!
-//! The card of an issue: its status, its number, its title, and what it links to; a click opens the first of that. The
-//! status and the title are changed here, and an issue without an agent gets one.
+//! The card of an issue on the board and its row in the list: its status, its number, its title, who is at it now, and how
+//! much there is to look at. A click opens the page of the issue. The status and the title are changed here too, and an
+//! issue without an agent gets one.
 
-use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, Menu, TextInput};
-use vibest_api::types::IssueInfo;
+use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, spacer, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
+use vibest_api::types::{IssueInfo, IssueStatus};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::focus::{is_closed_issue, issue_label};
-use vibest_state::issues::{IssueChip, IssueRow, IssueTarget, IssueText};
-use vibest_state::model::{Session, millis, relative_time, shown_status};
-use vibest_ui::parts::{status_icon, tone};
+use vibest_state::automations::ago;
+use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
+use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
+use vibest_state::model::{Session, millis, relative_time, shown_status, status_label, status_label_of};
+use vibest_state::panel_tabs::IssueRef;
+use vibest_ui::changed::pull_icon;
+use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
-    TEXT_XS,
+    BUTTON_XS_ROUNDED, CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, RADIUS_SM,
+    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, TAB_HEIGHT, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
-use crate::issues::{ISSUES, Issues, MenuOf, TITLE, key, save_title, start_agent, status_menu};
-use crate::{HEADING_HEIGHT, TAG_INSET_X};
+use crate::agents::can_open;
+use crate::issues::{ISSUES, Issues, MenuOf, Rename, TITLE, key, opens_statuses, save_title, start_agent};
 
-/// How high a card is at least, with and without a line under its title.
-const TALL: f32 = 58.0;
-const LOW: f32 = 42.0;
+/// A longer title is cut; the page of the issue shows it whole.
+const TITLE_LINES: usize = 3;
+/// The room of an age such as "12d" at the end of a row, so that what is before it stands in line.
+pub(crate) const AGE_WIDTH: f32 = 28.0;
 
-/// What a click on a card or a chip opens.
-#[derive(Clone)]
-enum Open {
-    /// An artifact, by its path in the folder of artifacts.
-    File(String),
-    Pull(String),
-    Url(String),
-    Session(Box<Session>),
+/// What the cards of a page have in common.
+pub(crate) struct Cards<'a> {
+    pub app: &'a App,
+    /// The machine that has the issues.
+    pub environment_id: &'a str,
+    pub issues: &'a Issues,
+    /// The issue the search stands at.
+    pub current: Option<&'a IssueInfo>,
+    pub is_board: bool,
+    pub with_age: bool,
+    pub k: &'a Kit,
+    pub p: &'a Palette,
 }
 
-fn opens(target: &IssueTarget) -> Option<Open> {
-    match target {
-        IssueTarget::File(path) => Some(Open::File(path.to_string())),
-        IssueTarget::Pull(url) => Some(Open::Pull(url.to_string())),
-        IssueTarget::Url(url) => Some(Open::Url(url.to_string())),
-        IssueTarget::Session(session) => {
-            let session = session.filter(|session| session.address.is_some())?;
-            Some(Open::Session(Box::new(session.clone())))
-        }
-    }
-}
-
-fn open(app: &mut App, target: &Open, tx: &mut Tx) {
-    match target {
-        Open::File(path) => app[&STORE].open_artifact(path),
-        Open::Session(session) => app[&STORE].open_session(session.environment_id(), session.id()),
-        Open::Pull(url) if app[&STORE].open_pull(url) => {}
-        Open::Pull(url) | Open::Url(url) => {
-            if let Err(error) = tx.open_url(url) {
-                messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+impl Cards<'_> {
+    pub fn card(&self, row_of: &IssueRow) -> El {
+        let (issue, p) = (row_of.issue, self.p);
+        let issue_id = issue.issue_id.as_str();
+        let at = IssueRef::of(self.environment_id, issue);
+        let is_current = self.current.is_some_and(|current| current.issue_id == issue.issue_id);
+        let edited = self.issues.rename.as_ref();
+        let edited = edited.filter(|edited| !edited.on_page && edited.at == at);
+        let tone = match is_closed_issue(issue.status) {
+            true => p.muted_foreground,
+            false => p.foreground,
+        };
+        let title = match edited {
+            Some(edited) => title_field(edited, self.k),
+            None => highlighted(&row_of.title, is_current, p)
+                .font(TEXT_SM)
+                .color(tone)
+                .wrap_anywhere()
+                .max_lines(TITLE_LINES)
+                .w_full(),
+        };
+        let age = relative_time(Some(millis(&issue.updated_at) as i64), now());
+        let about = format!(
+            "I-{} · {} · changed {}",
+            issue.number,
+            issue.title.as_str(),
+            changed(issue)
+        );
+        let number = highlighted(&row_of.number, is_current, p)
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
+        let age = text(age).font(TEXT_XS).color(p.muted_foreground);
+        let agents = self.agents(row_of);
+        let facts = self.facts(row_of);
+        let found = row_of.found.as_ref().map(|found| found_line(found, is_current, p));
+        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, self.k, p));
+        let card = match self.is_board {
+            true => raised(col(), p)
+                .radius(RADIUS_SM)
+                .gap(SPACING_0_5)
+                .child(
+                    // The icon stands above the first letter of the title, not the button around it.
+                    row()
+                        .ml((SIZE_ICON_SM - TEXT_SM.line_height) / 2.0)
+                        .h(TEXT_SM.line_height)
+                        .center_y()
+                        .gap(INLINE_GAP_TIGHT)
+                        .child(self.status_button(&at, issue.status))
+                        .child(number)
+                        .child(spacer())
+                        .child(age),
+                )
+                .child(title)
+                .children(agents)
+                .children(facts)
+                .children(found),
+            false => {
+                let below = (!agents.is_empty() || facts.is_some()).then(|| {
+                    row()
+                        .w_full()
+                        .flex_wrap()
+                        .gaps(SPACING_0_5, CARD_INSET_X)
+                        .center_y()
+                        .children(agents)
+                        .children(facts)
+                });
+                let words = col().grow(1.0).shrink().min_w(0.0).gap(SPACING_0_5);
+                let end = row().h(TEXT_SM.line_height).center_y().gap(INLINE_GAP_TIGHT);
+                let age = row().w(AGE_WIDTH).justify_end().child(age);
+                row()
+                    .items_start()
+                    .radius(RADIUS_MD)
+                    .gap(INLINE_GAP)
+                    .child(self.status_button(&at, issue.status))
+                    .child(words.child(title).children(below).children(found))
+                    .child(end.child(number).children(self.with_age.then_some(age)))
             }
+        };
+        let card = if is_current { card.fill(p.selected) } else { card };
+        let secondary = at.clone();
+        let card = card
+            .key(key(issue_id))
+            .label(format!("I-{} {}", issue.number, issue.title.as_str()))
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .py(CARD_INSET_Y)
+            .hover(p.accent)
+            .transition(motion::fade())
+            .hover_group()
+            .help(about)
+            .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
+                app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), press.x, press.y));
+            })
+            .children(start);
+        if edited.is_some() {
+            return card;
         }
+        card.focusable(true)
+            .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
+    }
+
+    fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {
+        let size = if self.is_board { SIZE_ICON_SM } else { SIZE_ICON };
+        let button = IconButton::from_el(status_icon(status, size, self.p))
+            .variant(IconButtonVariant::GhostMuted)
+            .help(format!("Change status: {}", issue_label(status)))
+            .side(TEXT_SM.line_height)
+            .build(self.k)
+            .key(format!("issue-status-button-{}", at.issue_id));
+        opens_statuses(self.issues, at, false, button, self.k)
+    }
+
+    /// A line for each agent that needs the person or works.
+    fn agents(&self, row_of: &IssueRow) -> Vec<El> {
+        let issue_id = row_of.issue.issue_id.as_str();
+        let agents = row_of.agents.iter().map(|s| self.agent(issue_id, s));
+        let more = (row_of.more_agents > 0).then(|| {
+            text(format!("{} more", row_of.more_agents))
+                .font(TEXT_XS)
+                .color(self.p.muted_foreground)
+        });
+        agents.chain(more).collect()
+    }
+
+    fn agent(&self, issue_id: &str, s: &Session) -> El {
+        let (status, p) = (shown_status(s), self.p);
+        let waits = waits_for_you(status);
+        let dot = el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0);
+        let (mark, ink) = match waits {
+            true => (dot.fill(tone(status, p)), p.foreground),
+            false => (working_mark(p), p.muted_foreground),
+        };
+        let word = status_label_of(status).filter(|_| waits);
+        let word = word.map(|word| text(word).font(TEXT_XS).color(tone(status, p)));
+        let title = s.session.title.as_str();
+        let name = text(title).font(TEXT_XS).color(ink).group_color(p.foreground);
+        let line = row()
+            .key(format!("issue-agent-{issue_id}-{}", s.key()))
+            .h(TEXT_SM.line_height)
+            .max_w_full()
+            .min_w(0.0)
+            .self_start()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .label(title)
+            .help(format!("{title} · {}", status_label(status)))
+            .child(mark)
+            .child(name.truncate().shrink().min_w(0.0))
+            .children(word);
+        if !can_open(&self.app[&STORE], s) {
+            return line;
+        }
+        let (environment_id, session_id) = (s.environment_id().to_string(), s.id().to_string());
+        line.hover_group()
+            .focusable(true)
+            .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &session_id))
+    }
+
+    /// How many files and links there are, and a pull request with its state.
+    fn facts(&self, row_of: &IssueRow) -> Option<El> {
+        let fact = |words: String| text(words).font(TEXT_XS).color(self.p.muted_foreground);
+        let some = |count: usize, one: &str| match count {
+            0 => None,
+            1 => Some(fact(format!("1 {one}"))),
+            _ => Some(fact(format!("{count} {one}s"))),
+        };
+        let pull = row_of.pull.as_ref().map(|pull| {
+            let more = (row_of.more_pulls > 0).then(|| fact(format!("+{}", row_of.more_pulls)));
+            row()
+                .center_y()
+                .gap(INLINE_GAP_TIGHT)
+                .child(self.pull(row_of.issue.issue_id.as_str(), pull))
+                .children(more)
+        });
+        let facts = [some(row_of.files, "file"), some(row_of.links, "link"), pull];
+        let facts: Vec<El> = facts.into_iter().flatten().collect();
+        (!facts.is_empty()).then(|| {
+            row()
+                .min_h(TEXT_SM.line_height)
+                .flex_wrap()
+                .gaps(SPACING_0_5, CARD_INSET_X)
+                .center_y()
+                .children(facts)
+        })
+    }
+
+    fn pull(&self, issue_id: &str, pull: &IssuePull) -> El {
+        let p = self.p;
+        let name = match pull.state() {
+            Some(state) => format!("#{} {}", pull.number, state.label()),
+            None => format!("#{}", pull.number),
+        };
+        let title = pull.known.map_or(pull.url, |known| &known.title);
+        let url = pull.url.to_string();
+        row()
+            .key(format!("issue-pull-{issue_id}"))
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .hover_group()
+            .label(name.as_str())
+            .help(title)
+            .child(pull_mark(pull, p))
+            .child(
+                text(name)
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .group_color(p.foreground),
+            )
+            .focusable(true)
+            .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &url, tx))
     }
 }
 
-pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Palette) -> El {
-    let issue = row_of.issue;
-    let issue_id = issue.issue_id.to_string();
-    let current = issues.looked.hit;
-    let is_closed = is_closed_issue(issue.status);
-    let edited = issues.rename.as_ref().filter(|(edited, _)| *edited == issue_id);
-    let chips = (edited.is_none() && !row_of.chips.is_empty()).then(|| {
-        let chips = row_of.chips.iter().enumerate();
-        let chips = chips.map(|(at, link)| chip(format!("issue-chip-{issue_id}-{at}"), link, current, p));
-        row()
-            .key("issue-chips")
-            .min_w(0.0)
-            .flex_wrap()
-            .gap(INLINE_GAP_TIGHT)
-            .children(chips)
-    });
-    // An agent says how it is itself.
-    let is_said = |chip: &IssueChip| chip.label.value.starts_with(&format!("{} · ", row_of.subtitle));
-    let subtitle = Some(row_of.subtitle).filter(|words| !words.is_empty() && !row_of.chips.iter().any(is_said));
-    let (below, beside) = match is_board {
-        true => (chips, None),
-        false => (None, chips.map(|chips| chips.max_w_frac(0.6).justify_end())),
+/// The state of a pull request as an icon, a plain one where GitHub did not tell of it.
+pub(crate) fn pull_mark(pull: &IssuePull, p: &Palette) -> El {
+    match pull.state() {
+        Some(state) => pull_icon(state, p),
+        None => icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(p.muted_foreground),
+    }
+}
+
+/// Opens a pull request in the panel, and any other link in the browser.
+pub(crate) fn open_link(app: &mut App, url: &str, tx: &mut Tx) {
+    if app[&STORE].open_pull(url) {
+        return;
+    }
+    if let Err(error) = tx.open_url(url) {
+        messages::failed(app, "Couldn't open the link", error.to_string(), tx);
+    }
+}
+
+/// How long ago an issue changed, within a sentence.
+pub(crate) fn changed(issue: &IssueInfo) -> String {
+    match ago(millis(&issue.updated_at) as i64, now()) {
+        words if words == "now" => "just now".into(),
+        words => words,
+    }
+}
+
+/// The field for another title. Enter keeps it; Escape or a click elsewhere leaves the old one.
+pub(crate) fn title_field(edited: &Rename, k: &Kit) -> El {
+    TextInput::new(&edited.title)
+        .label("Title")
+        .text_style(TEXT_SM)
+        .height(TAB_HEIGHT)
+        .width(None)
+        .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|edited| &mut edited.title))
+        .on_submit(|app: &mut App, _: &mut Tx| save_title(app))
+        .on_blur(|app: &mut App, _: &mut Tx| app[&ISSUES].rename = None)
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let is_escape = event.key == Key::Escape;
+            if is_escape {
+                app[&ISSUES].rename = None;
+            }
+            is_escape
+        })
+        .select_all_on_focus(true)
+        .build(k)
+        .key(TITLE)
+}
+
+/// Where the search found the issue, when neither its number nor its title has the words.
+fn found_line(found: &IssueFound, is_current: bool, p: &Palette) -> El {
+    let glyph = match found.place {
+        FoundIn::File => &icons::FILE_TEXT,
+        FoundIn::Pull => &icons::PULL_REQUEST,
+        FoundIn::Agent => &icons::LAYERS,
     };
-    let number = text(format!("I-{}", issue.number))
+    let words = highlighted(&found.text, is_current, p)
         .font(TEXT_XS)
         .color(p.muted_foreground);
-    let named = row().w_full().center_y().gap(INLINE_GAP_TIGHT).child(number);
-    let title = match edited {
-        Some((_, title)) => {
-            let field = TextInput::new(title)
-                .label("Title")
-                .text_style(TEXT_SM)
-                .height(HEADING_HEIGHT)
-                .width(None)
-                .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|(_, title)| title))
-                .on_submit(|app: &mut App, _: &mut Tx| save_title(app))
-                .on_blur(|app: &mut App, _: &mut Tx| app[&ISSUES].rename = None)
-                .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                    let is_escape = event.key == Key::Escape;
-                    if is_escape {
-                        app[&ISSUES].rename = None;
-                    }
-                    is_escape
-                })
-                .select_all_on_focus(true)
-                .build(k)
-                .key(TITLE);
-            named.child(field.grow(1.0).shrink().min_w(0.0))
-        }
-        None => {
-            let tone = if is_closed { p.muted_foreground } else { p.foreground };
-            let title = highlighted(&row_of.title, current, p).font(TEXT_SM).color(tone);
-            let title = match is_closed {
-                true => title.strike(0, row_of.title.value.len(), None),
-                false => title,
-            };
-            let subtitle = subtitle.map(|words| text(words).font(TEXT_XS).color(p.muted_foreground));
-            let has_none = issue.sessions.is_empty() && !is_closed;
-            col()
-                .min_h(BUTTON_ICON_XS_SIZE)
-                .justify_center()
-                .child(named.child(title.truncate().shrink().min_w(0.0)))
-                .children(subtitle)
-                .children(has_none.then(|| start_button(issue, p)))
-        }
-    };
-    let about = format!(
-        "I-{} · {} · {}",
-        issue.number,
-        *issue.title,
-        relative_time(Some(millis(&issue.updated_at) as i64), now())
-    );
-    let first = row()
+    let more = (found.more > 0).then(|| text(format!("+{}", found.more)).font(TEXT_XS).color(p.muted_foreground));
+    row()
+        .key("issue-found")
         .w_full()
-        .center_y()
+        .py(SPACING_0_5)
         .gap(INLINE_GAP_TIGHT)
-        .child(status_button(issues, row_of, k, p))
-        .child(title.grow(1.0).shrink().min_w(0.0))
-        .children(beside);
-    let secondary = issue_id.clone();
-    let card = col()
-        .key(key(&issue_id))
-        .w_full()
-        .min_h(if subtitle.is_none() { LOW } else { TALL })
-        .justify_center()
-        .gap(INLINE_GAP_TIGHT)
-        .px(CONTROL_INSET_X)
-        .py(CARD_INSET_Y)
-        .radius(RADIUS_MD)
-        .transition(motion::fade())
-        .hover_group()
-        .help(about)
-        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), at.x, at.y));
-        })
-        .child(first)
-        .children(below);
-    let card = if is_board { card.border(1.0, p.border) } else { card };
-    let is_marked = issues.looked.marked.as_ref() == Some(&issue_id);
-    let card = match (is_marked, is_board) {
-        (true, _) => card.fill(p.selected),
-        (false, true) => card.fill(p.background),
-        (false, false) => card,
-    };
-    match row_of.opens().as_ref().and_then(opens).filter(|_| edited.is_none()) {
-        Some(target) => card
-            .hover_fill(if is_board { p.selected } else { p.accent })
-            .focusable(true)
-            .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
-        // Nothing to click, so it does not look like it; its menu still opens.
-        None => card.label(issue.title.as_str()),
-    }
+        .items_start()
+        .child(icon(glyph, SIZE_ICON_SM).color(p.muted_foreground))
+        .child(words.wrap_anywhere().shrink().min_w(0.0))
+        .children(more)
 }
 
-fn status_button(issues: &Issues, row: &IssueRow, k: &Kit, p: &Palette) -> El {
-    let (issue_id, status) = (row.issue.issue_id.as_str(), row.issue.status);
-    let of = MenuOf::Status(issue_id.into());
-    let is_open = issues.is_open(&of);
-    let button = IconButton::from_el(status_icon(status, SIZE_ICON, p))
-        .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Change status: {}", issue_label(status)))
-        .build(k)
-        .key(format!("issue-status-button-{issue_id}"));
-    Menu::new(status_menu(issue_id))
-        .trigger(button)
-        .open(is_open)
-        .on_toggle(move |app: &mut App| app[&ISSUES].open_menu(of.clone()))
-        .build_trigger(k)
-}
-
-/// A text with the matches of the search marked, the current one in the accent.
-fn highlighted(words: &IssueText, current: usize, p: &Palette) -> El {
+/// A text with what the search found marked, on blue at the issue it stands at.
+fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
     let marks = words.matches.iter().map(|found| {
         let mark = Span::new(found.start, found.end);
-        match found.index == current {
+        match is_current {
             true => mark.bg(p.link, 0.0).color(p.link_foreground),
             false => mark.bg(p.terminal_selection, 0.0),
         }
@@ -205,68 +339,18 @@ fn highlighted(words: &IssueText, current: usize, p: &Palette) -> El {
     rich(words.value.as_str(), marks.collect())
 }
 
-/// Opens the start page for an agent on the issue. It lies over the end of the title while the pointer is over the card or
-/// the keyboard is in it.
-fn start_button(issue: &IssueInfo, p: &Palette) -> El {
-    let started = issue.clone();
-    let button = tag(
-        format!("issue-start-{}", issue.issue_id.as_str()),
-        icon(&icons::PLUS, SIZE_ICON_SM).color(p.muted_foreground),
-        text("Start an agent").font(TEXT_XS).color(p.muted_foreground),
-        p,
-    )
-    .label(format!("Start an agent on I-{}", issue.number))
-    .hover_fill(p.selected)
-    .focusable(true)
-    .on_press(move |app: &mut App| start_agent(app, &started));
+/// Opens the start page for an agent on the issue. It lies over the corner of the card while the pointer is over that or the
+/// keyboard is in it.
+fn start_button(at: &IssueRef, k: &Kit, p: &Palette) -> El {
+    let started = at.clone();
+    let button = pill("Start an agent", false)
+        .icon(&icons::PLUS)
+        .on_press(move |app: &mut App| start_agent(app, &started))
+        .build(k)
+        .key(format!("issue-start-{}", at.issue_id))
+        .label(format!("Start an agent on I-{}", at.number));
     row()
-        .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .center_y()
+        .pin(None, Some(INLINE_GAP_TIGHT), Some(CONTROL_INSET_X), None)
         .group_opacity(0.0, 1.0)
-        .child(el().radius(BUTTON_ICON_XS_SIZE / 2.0).fill(p.background).child(button))
-}
-
-/// Something an issue links to; a click opens it.
-fn chip(name: String, chip: &IssueChip, current: usize, p: &Palette) -> El {
-    let mark = match chip.target {
-        IssueTarget::Session(session) => {
-            let tone = session.map_or(p.dim, |session| tone(shown_status(session), p));
-            el().size(6.0, 6.0).radius(3.0).fill(tone)
-        }
-        IssueTarget::Pull(_) => icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(p.muted_foreground),
-        _ => icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground),
-    };
-    let about = match chip.note {
-        Some(note) => format!("{} · {note}", chip.label.value),
-        None => chip.label.value.clone(),
-    };
-    let label = highlighted(&chip.label, current, p)
-        .font(TEXT_XS)
-        .color(p.muted_foreground);
-    let link = tag(name, mark, label, p).help(about);
-    match opens(&chip.target) {
-        Some(target) => link
-            .label(chip.name.as_str())
-            .hover_fill(p.selected)
-            .focusable(true)
-            .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
-        // A click on it is not one on the card.
-        None => link.on_background_press(|_: &mut App| {}),
-    }
-}
-
-/// A small button in the row below a title.
-fn tag(name: String, mark: El, label: El, p: &Palette) -> El {
-    row()
-        .key(name)
-        .h(BUTTON_ICON_XS_SIZE)
-        .px(TAG_INSET_X)
-        .gap(INLINE_GAP_TIGHT)
-        .min_w(0.0)
-        .max_w_full()
-        .center_y()
-        .radius(BUTTON_ICON_XS_SIZE / 2.0)
-        .border(1.0, p.border)
-        .child(mark)
-        .child(label.truncate())
+        .child(el().radius(BUTTON_XS_ROUNDED).fill(p.card).child(button))
 }

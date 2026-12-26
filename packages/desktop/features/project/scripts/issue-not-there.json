@@ -1,0 +1,18 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "issue",
+  "answers": {
+    "GET /api/issue 00000000-0000-4000-8000-000000000001 prj_00000000000bFixtureFixture": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "issue-back"
+    }
+  ],
+  "expect": ["all(.elements[]; .key != \"issue-back\")", "any(.elements[]; .text == \"Nothing to track yet\")"]
+}
