@@ -115,32 +115,32 @@ it("a text with a slash is a command only when its first word names one the prog
   assert.isUndefined(ran("/unknown the plan"))
 })
 
-it.effect("Send now changes the message where it waits, and an agent learns that its message was taken back", () =>
-  Effect.gen(function* () {
-    const inbox = yield* InboxStore.Service
-    const sends = yield* Sends.Service
-    const store = yield* SessionStore.Service
-    const project = yield* projectOf("r")
-    yield* store.insertSession(session(S, { name: "Build" }), project)
-    yield* store.insertSession(session(HELPER), project)
-    yield* sends.send(S, "First this")
-    yield* sends.send(S, "Then push", { type: "session", sessionId: HELPER, environmentId: testIdentity.id })
-    const [, push] = yield* sends.waiting(S)
+it.effect(
+  "Send now changes the message where it waits, and an agent hears nothing of a message the person took back",
+  () =>
+    Effect.gen(function* () {
+      const inbox = yield* InboxStore.Service
+      const sends = yield* Sends.Service
+      const store = yield* SessionStore.Service
+      const project = yield* projectOf("r")
+      yield* store.insertSession(session(S, { name: "Build" }), project)
+      yield* store.insertSession(session(HELPER), project)
+      yield* sends.send(S, "First this")
+      yield* sends.send(S, "Then push", { type: "session", sessionId: HELPER, environmentId: testIdentity.id })
+      const [, push] = yield* sends.waiting(S)
 
-    yield* sends.update(S, push!.id, "steer")
-    assert.deepStrictEqual(
-      (yield* sends.waiting(S)).map(({ id, delivery }) => [id, delivery]),
-      [
-        [push!.id - 1, "queue"],
-        [push!.id, "steer"],
-      ],
-    )
+      yield* sends.update(S, push!.id, "steer")
+      assert.deepStrictEqual(
+        (yield* sends.waiting(S)).map(({ id, delivery }) => [id, delivery]),
+        [
+          [push!.id - 1, "queue"],
+          [push!.id, "steer"],
+        ],
+      )
 
-    yield* sends.cancel(S, push!.id)
-    assert.strictEqual((yield* Effect.flip(sends.update(S, push!.id, "queue")))._tag, "InboxItemNotWaiting")
-    assert.lengthOf(yield* sends.waiting(S), 1)
-    const [notice] = yield* inbox.pendingInbox(HELPER)
-    assert.include(notice?.text, "was not delivered: the user took it back")
-    assert.include(notice?.text, "Then push")
-  }).pipe(Effect.provide(layer)),
+      yield* sends.cancel(S, push!.id)
+      assert.strictEqual((yield* Effect.flip(sends.update(S, push!.id, "queue")))._tag, "InboxItemNotWaiting")
+      assert.lengthOf(yield* sends.waiting(S), 1)
+      assert.isEmpty(yield* inbox.pendingInbox(HELPER))
+    }).pipe(Effect.provide(layer)),
 )
