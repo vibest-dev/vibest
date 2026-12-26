@@ -470,6 +470,30 @@ pub enum News {
     Asked(String),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
+    /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
+    Runs {
+        environment_id: String,
+        creator_session_id: String,
+        /// The agent that changed; None for a message.
+        session_id: Option<String>,
+    },
+}
+
+/// What an event says of workflow runs, which vibestd does not announce.
+pub fn runs_news_of(event: &Event) -> Option<News> {
+    match event {
+        Event::SessionUpdated(e) => Some(News::Runs {
+            environment_id: e.data.session.environment_id.to_string(),
+            creator_session_id: e.data.session.parent_session_id.as_deref()?.to_string(),
+            session_id: Some(e.data.session.session_id.to_string()),
+        }),
+        Event::SessionInboxEnqueued(e) => Some(News::Runs {
+            environment_id: environment_of(event).to_string(),
+            creator_session_id: e.data.session_id.to_string(),
+            session_id: None,
+        }),
+        _ => None,
+    }
 }
 
 /// What an event says of the conversations.

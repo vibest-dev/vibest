@@ -5,13 +5,16 @@ use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::markdown::{Block, parse};
 use rune_kit::{Kit, KitCx as _, Markdown};
 use serde_json::Value;
-use vibest_client::live::now;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
+use vibest_state::model::{environment_down, is_disconnected, millis};
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
-use vibest_state::workflow::{Piece, Row, Run, Status, Step, StepState, clock, groups, pieces, plain_error, records};
+use vibest_state::workflow::{
+    Piece, Row, Run, RunWords as _, Status, Step, StepState, StepWords as _, clock, groups, pieces, plain_error,
+    records,
+};
 use vibest_ui::dialog;
-use vibest_ui::parts::{chevron, icon_button, pane_text, pill, written};
+use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone, written};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_READ, SPACING_3, SPACING_4, TAB_HEIGHT,
     TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
@@ -21,7 +24,7 @@ use vibest_ui::{apps, icons};
 
 use crate::agents::{AGENT_TILE, can_open};
 use crate::issue_card::open_link;
-use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, mark, run_state, step_state, toggle, tone};
+use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, run_state, step_state, toggle};
 use crate::{PANEL_INSET, scrolls};
 
 /// How wide the names of a record are, and how much further in those of a part of it stand.
@@ -38,6 +41,8 @@ struct Page<'a> {
     at: &'a WorkflowRef,
     /// How wide the page was drawn the last time.
     room: f32,
+    /// Until when the times go.
+    now: i64,
     k: &'a std::rc::Rc<Kit>,
     p: &'a Palette,
 }
@@ -57,6 +62,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         app,
         at,
         room,
+        now: workflows.time_on(&at.environment_id),
         k: &k,
         p: &p,
     };
@@ -73,7 +79,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let body = scrolls(
         app,
         &format!("workflow-page-{}", at.run_id),
-        col().label(run.title()).child(body),
+        col().label(run.heading()).child(body),
         &k,
     );
     col()
@@ -83,7 +89,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         .min_h(0.0)
         .px(PANEL_INSET)
         .pb(PANEL_INSET)
-        .child(header(at, run, &k, &p))
+        .child(page.header(run))
+        .children(page.away().map(|away| away.key("workflow-away")))
         .child(body)
 }
 
@@ -101,29 +108,11 @@ fn bar(k: &Kit) -> El {
         .child(back)
 }
 
-fn header(at: &WorkflowRef, run: &Run, k: &Kit, p: &Palette) -> El {
-    let state = run_state(run.status);
-    let stop = (run.status == Status::Running).then(|| {
-        let at = at.clone();
-        let working = run.steps.iter().filter(|step| step.status == Status::Running).count();
-        pill("Stop", false)
-            .on_press(move |app: &mut App| ask_to_stop(app, &at, working))
-            .build(k)
-            .key("workflow-stop")
-    });
-    bar(k)
-        .child(mark(state, p))
-        .child(text(state.word()).font(TEXT_SM_MEDIUM).color(tone(state, p)))
-        .child(text(run.took(now())).font(TEXT_XS).color(p.dim))
-        .child(spacer())
-        .children(stop)
-}
-
 fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
     let title = match working {
         0 => "Stop the workflow?".to_string(),
-        1 => "Stop the agent?".to_string(),
-        n => format!("Stop all {n} agents?"),
+        1 => "Stop 1 agent?".to_string(),
+        n => format!("Stop {n} agents?"),
     };
     let at = at.clone();
     dialog::confirm(
@@ -150,10 +139,39 @@ fn open_agent(store: &Store, environment_id: &str, session_id: &str) -> Option<(
 }
 
 impl Page<'_> {
+    fn header(&self, run: &Run) -> El {
+        let (k, p) = (self.k, self.p);
+        let state = run_state(run.status);
+        let is_running = run.status == Status::Running;
+        let is_here = !is_disconnected(&self.app[&STORE].snapshot().state, &self.at.environment_id);
+        let stop = (is_running && is_here).then(|| {
+            let at = self.at.clone();
+            let working = run.steps.iter().filter(|step| step.status == Status::Running).count();
+            pill("Stop", false)
+                .on_press(move |app: &mut App| ask_to_stop(app, &at, working))
+                .build(k)
+                .key("workflow-stop")
+        });
+        bar(k)
+            .child(step_mark(state, p))
+            .child(text(state.word()).font(TEXT_SM_MEDIUM).color(step_tone(state, p)))
+            .child(text(run.took(self.now)).font(TEXT_XS).color(p.dim))
+            .child(spacer())
+            .children(stop)
+    }
+
+    /// Why what stands here is not how it is now: its machine is gone, or it could not be read.
+    fn away(&self) -> Option<El> {
+        let down = environment_down(&self.app[&STORE].snapshot().state, &self.at.environment_id);
+        let why = down.or_else(|| self.app[&WORKFLOWS].problem(self.at).map(String::from))?;
+        let why = text(why).font(TEXT_XS).color(self.p.muted_foreground).wrap().w_full();
+        Some(row().w_full().px(CONTROL_INSET_X).pb(INLINE_GAP_TIGHT).child(why))
+    }
+
     fn head(&self, run: &Run) -> El {
         let p = self.p;
         let store = &self.app[&STORE];
-        let title = text(run.title())
+        let title = text(run.heading())
             .font(TEXT_LG_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
@@ -184,7 +202,11 @@ impl Page<'_> {
             .center_y()
             .child(text("Started by").font(TEXT_XS).color(p.dim))
             .child(who)
-            .child(text(format!("· {}", clock(run.created_at))).font(TEXT_XS).color(p.dim));
+            .child(
+                text(format!("· {}", clock(millis(&run.created_at))))
+                    .font(TEXT_XS)
+                    .color(p.dim),
+            );
         col()
             .w_full()
             .px(CONTROL_INSET_X)
@@ -350,7 +372,7 @@ impl Page<'_> {
             .child(counted(store, &self.at.environment_id, run, p));
         let groups = groups(&run.steps).into_iter().map(|group| {
             let steps = &run.steps[group];
-            let began = clock(steps[0].created_at);
+            let began = clock(millis(&steps[0].created_at));
             let began = match steps.len() {
                 1 => began,
                 n => format!("{began} · {n} together"),
@@ -383,7 +405,7 @@ impl Page<'_> {
         let p = self.p;
         let state = step_state(&self.app[&STORE], &self.at.environment_id, step);
         let is_open = self.app[&UNFOLDED].contains(&step.workflow_step_id);
-        let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(tone(state, p)));
+        let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(step_tone(state, p)));
         let word = word.map(|word| word.key("word"));
         let top = row()
             .w_full()
@@ -395,7 +417,7 @@ impl Page<'_> {
                 row()
                     .min_w(AGE)
                     .justify_end()
-                    .child(text(step.took(now())).font(TEXT_XS).color(p.dim)),
+                    .child(text(step.took(self.now)).font(TEXT_XS).color(p.dim)),
             )
             .child(chevron(is_open, p));
         let line = step.line().filter(|_| !is_open);
@@ -413,7 +435,7 @@ impl Page<'_> {
             .hover_fill(p.accent)
             .expanded(is_open)
             .focusable(true)
-            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(mark(state, p)))
+            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(step_mark(state, p)))
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));

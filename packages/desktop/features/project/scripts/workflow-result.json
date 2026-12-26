@@ -53,38 +53,6 @@
       ],
       "cursor": {}
     },
-    "GET /api/experimental/workflow/wfr_1": {
-      "workflowRunId": "wfr_1",
-      "creatorSessionId": "ses_000000000016FixtureFixture",
-      "title": "Review two pull requests",
-      "status": "running",
-      "createdAt": 1000,
-      "updatedAt": 289000,
-      "steps": [
-        {
-          "workflowStepId": "wfs_1",
-          "sessionId": "ses_000000000015FixtureFixture",
-          "title": "Review #1728",
-          "task": "Review pull request #1728 of vibest-dev/vibest.",
-          "status": "running",
-          "createdAt": 1000,
-          "updatedAt": 289000
-        },
-        {
-          "workflowStepId": "wfs_2",
-          "sessionId": "ses_000000000017FixtureFixture",
-          "title": "Review #1730",
-          "task": "Review pull request #1730 of vibest-dev/vibest.",
-          "status": "completed",
-          "createdAt": 1000,
-          "updatedAt": 289000,
-          "output": {
-            "bugs": [],
-            "pr": 1730
-          }
-        }
-      ]
-    },
     "GET /api/experimental/workflow/wfr_2": {
       "workflowRunId": "wfr_2",
       "creatorSessionId": "ses_000000000016FixtureFixture",
@@ -108,38 +76,6 @@
         }
       ],
       "output": "Both pull requests are **fine**."
-    },
-    "POST /api/experimental/workflow/wfr_1/stop": {
-      "workflowRunId": "wfr_1",
-      "creatorSessionId": "ses_000000000016FixtureFixture",
-      "title": "Review two pull requests",
-      "status": "stopped",
-      "createdAt": 1000,
-      "updatedAt": 289000,
-      "steps": [
-        {
-          "workflowStepId": "wfs_1",
-          "sessionId": "ses_000000000015FixtureFixture",
-          "title": "Review #1728",
-          "task": "Review pull request #1728 of vibest-dev/vibest.",
-          "status": "stopped",
-          "createdAt": 1000,
-          "updatedAt": 289000
-        },
-        {
-          "workflowStepId": "wfs_2",
-          "sessionId": "ses_000000000017FixtureFixture",
-          "title": "Review #1730",
-          "task": "Review pull request #1730 of vibest-dev/vibest.",
-          "status": "completed",
-          "createdAt": 1000,
-          "updatedAt": 289000,
-          "output": {
-            "bugs": [],
-            "pr": 1730
-          }
-        }
-      ]
     }
   },
   "events": [

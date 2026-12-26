@@ -2,19 +2,18 @@
 
 use std::collections::HashSet;
 
-use rune::{Color, El, Tx, col, icon, row, text};
-use vibest_client::live::now;
+use rune::{El, Tx, col, row, text};
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
 use vibest_state::model::{Session, session_key};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
-use vibest_state::workflow::{Run, Status, Step, StepState, counts};
-use vibest_ui::parts::{raised, section_label, working_mark};
+use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
+use vibest_ui::messages;
+use vibest_ui::parts::{raised, section_label, step_mark, step_tone};
 use vibest_ui::style::{INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, messages};
 
 use crate::{CARD_PART_GAP, CARD_STACK_GAP};
 
@@ -73,28 +72,6 @@ pub(crate) fn run_state(status: Status) -> StepState {
     }
 }
 
-pub(crate) fn tone(state: StepState, p: &Palette) -> Color {
-    match state {
-        StepState::Done => p.done,
-        StepState::Failed => p.destructive,
-        StepState::NeedsYou => p.blocked,
-        StepState::Working => p.working,
-        StepState::Stopped | StepState::Waiting => p.muted_foreground,
-    }
-}
-
-pub(crate) fn mark(state: StepState, p: &Palette) -> El {
-    let glyph = match state {
-        StepState::Working => return working_mark(p),
-        StepState::Done => &icons::CIRCLE_CHECK,
-        StepState::Failed => &icons::STATUS_CANCELED,
-        StepState::NeedsYou => &icons::ATTENTION,
-        StepState::Stopped => &icons::MINUS,
-        StepState::Waiting => &icons::STATUS_TODO,
-    };
-    icon(glyph, SIZE_ICON_SM).color(tone(state, p))
-}
-
 /// How many steps of a run stand how, each count in its colour where it asks for a look.
 pub(crate) fn counted(store: &Store, environment_id: &str, run: &Run, p: &Palette) -> El {
     let states: Vec<StepState> = run
@@ -107,7 +84,7 @@ pub(crate) fn counted(store: &Store, environment_id: &str, run: &Run, p: &Palett
         .enumerate()
         .flat_map(|(at, (state, words))| {
             let color = match state {
-                StepState::Failed | StepState::NeedsYou => tone(state, p),
+                StepState::Failed | StepState::NeedsYou => step_tone(state, p),
                 _ => p.dim,
             };
             let dot = (at > 0).then(|| text("·").font(TEXT_XS).color(p.dim).key(format!("dot-{state:?}")));
@@ -141,7 +118,8 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
         true => runs.len(),
         false => runs.len().min(FIRST_RUNS),
     };
-    let rows = runs[..shown].iter().map(|run| line(store, environment_id, run, p));
+    let now = app[&WORKFLOWS].time_on(environment_id);
+    let rows = runs[..shown].iter().map(|run| line(store, environment_id, run, now, p));
     let hidden = runs.len() - shown;
     let more = (hidden > 0).then(|| {
         row()
@@ -171,23 +149,29 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
     )
 }
 
-fn line(store: &Store, environment_id: &str, run: &Run, p: &Palette) -> El {
+fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -> El {
     let state = run_state(run.status);
     let at = WorkflowRef {
         environment_id: environment_id.to_string(),
         run_id: run.workflow_run_id.clone(),
-        creator_session_id: run.creator_session_id.clone(),
-        title: run.title().to_string(),
+        creator_session_id: run.creator_session_id.to_string(),
+        title: run.heading().to_string(),
     };
     let head = row()
         .w_full()
         .h(ROW)
         .gap(INLINE_GAP)
         .center_y()
-        .child(mark(state, p))
-        .child(text(run.title()).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
-        .child(text(state.word()).font(TEXT_XS).color(tone(state, p)))
-        .child(text(run.took(now())).font(TEXT_XS).color(p.dim));
+        .child(step_mark(state, p))
+        .child(
+            text(run.heading())
+                .font(TEXT_SM)
+                .color(p.foreground)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(text(state.word()).font(TEXT_XS).color(step_tone(state, p)))
+        .child(text(run.took(now)).font(TEXT_XS).color(p.dim));
     let below = (run.status == Status::Running && !run.steps.is_empty()).then(|| {
         row()
             .w_full()
@@ -197,7 +181,7 @@ fn line(store: &Store, environment_id: &str, run: &Run, p: &Palette) -> El {
     });
     col()
         .key(format!("overview-workflow-{}", run.workflow_run_id))
-        .label(run.title())
+        .label(run.heading())
         .w_full()
         .px(INLINE_GAP)
         .radius(RADIUS_XS)

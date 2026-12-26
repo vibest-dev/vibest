@@ -1,5 +1,9 @@
 use serde_json::json;
-use vibest_state::workflow::{Piece, Row, Run, StepState, counts, groups, pieces, plain_error, records, sort, summary};
+use vibest_state::model::{AgentStatus, Session};
+use vibest_state::workflow::{
+    Piece, Row, Run, RunWords as _, Status, StepState, StepWords as _, counts, groups, pieces, plain_error, records,
+    sort, summary,
+};
 
 fn run(id: &str, status: &str, created_at: u64) -> Run {
     let step = |id: &str, at: u64| {
@@ -7,7 +11,7 @@ fn run(id: &str, status: &str, created_at: u64) -> Run {
             "error": "Review #1731 (ses_000000000016FixtureFixture) exited before it submitted its output" })
     };
     serde_json::from_value(json!({
-        "workflowRunId": id, "creatorSessionId": "ses_1", "title": null, "status": status,
+        "workflowRunId": id, "creatorSessionId": "ses_000000000016FixtureFixture", "title": null, "status": status,
         "createdAt": created_at, "updatedAt": created_at + 292_000,
         "steps": [step("a", 1000), step("b", 3000), step("c", 300_000)],
     }))
@@ -39,6 +43,28 @@ fn says_how_a_run_and_its_steps_went() {
     let said = counts(&[StepState::Working, StepState::Done, StepState::Working]);
     let said: Vec<&str> = said.iter().map(|(_, words)| words.as_str()).collect();
     assert_eq!(said, ["1 done", "2 working"]);
+}
+
+#[test]
+fn a_step_whose_agent_is_queued_waits() {
+    let info = json!({
+        "environmentId": "00000000-0000-4000-8000-000000000001", "sessionId": "ses_000000000015FixtureFixture",
+        "projectId": "prj_000000000001FixtureFixture", "parentSessionId": null, "title": "Agent", "agent": "general",
+        "harness": "pi", "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": null,
+        "to": [], "task": null, "execution": null, "state": "queued", "createdAt": 0, "activeAt": 0
+    });
+    let agent = Session {
+        session: serde_json::from_value(info).unwrap(),
+        limit: None,
+        local: true,
+        parent: None,
+        address: None,
+        status: AgentStatus::Unknown,
+        branch: String::new(),
+    };
+    let mut step = run("a", "running", 1).steps.remove(0);
+    step.status = Status::Running;
+    assert_eq!(StepState::of(&step, Some(&agent)), StepState::Waiting);
 }
 
 #[test]

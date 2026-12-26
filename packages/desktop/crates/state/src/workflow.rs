@@ -3,84 +3,54 @@
 use std::ops::Range;
 
 use jiff::{Timestamp, tz::TimeZone};
-use serde::Deserialize;
 use serde_json::Value;
+use vibest_api::types::SessionState;
 
-use crate::model::{AgentStatus, Session, shown_status};
+use crate::chat::duration;
+use crate::model::{AgentStatus, Session, millis, shown_status, status_label};
 
 /// Steps that began within this of the first of a group ran together.
 const TOGETHER_MS: f64 = 10_000.0;
 /// A longer text is not repeated in the one line under a step: its name stands there alone.
 const SHORT: usize = 40;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    Running,
-    Completed,
-    Failed,
-    Stopped,
+pub use vibest_api::types::{WorkflowRun as Run, WorkflowStatus as Status, WorkflowStep as Step};
+
+pub trait RunWords {
+    fn heading(&self) -> &str;
+    /// How long it took, or has taken until now.
+    fn took(&self, now: i64) -> String;
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Step {
-    pub workflow_step_id: String,
-    #[serde(default)]
-    pub session_id: Option<String>,
-    #[serde(default)]
-    pub title: Option<String>,
-    /// The first line of its task.
-    #[serde(default)]
-    pub task: Option<String>,
-    pub status: Status,
-    #[serde(default)]
-    pub output: Option<Value>,
-    #[serde(default)]
-    pub error: Option<String>,
-    pub created_at: f64,
-    pub updated_at: f64,
+pub trait StepWords {
+    fn name(&self) -> &str;
+    fn took(&self, now: i64) -> String;
+    /// Why it failed, without what only the programs need and without its own name in front.
+    fn problem(&self) -> Option<String>;
+    /// The line under it once it is over or while it works.
+    fn line(&self) -> Option<String>;
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Run {
-    pub workflow_run_id: String,
-    pub creator_session_id: String,
-    #[serde(default)]
-    pub title: Option<String>,
-    pub status: Status,
-    #[serde(default)]
-    pub output: Option<Value>,
-    #[serde(default)]
-    pub error: Option<String>,
-    pub created_at: f64,
-    pub updated_at: f64,
-    pub steps: Vec<Step>,
-}
-
-impl Run {
-    pub fn title(&self) -> &str {
+impl RunWords for Run {
+    fn heading(&self) -> &str {
         self.title.as_deref().unwrap_or("Workflow")
     }
 
-    /// How long it took, or has taken until now.
-    pub fn took(&self, now: i64) -> String {
-        took(self.status, self.created_at, self.updated_at, now)
+    fn took(&self, now: i64) -> String {
+        took(self.status, millis(&self.created_at), millis(&self.updated_at), now)
     }
 }
 
-impl Step {
-    pub fn name(&self) -> &str {
+impl StepWords for Step {
+    fn name(&self) -> &str {
         self.title.as_deref().or(self.task.as_deref()).unwrap_or("Agent")
     }
 
-    pub fn took(&self, now: i64) -> String {
-        took(self.status, self.created_at, self.updated_at, now)
+    fn took(&self, now: i64) -> String {
+        took(self.status, millis(&self.created_at), millis(&self.updated_at), now)
     }
 
-    /// Why it failed, without what only the programs need and without its own name in front.
-    pub fn problem(&self) -> Option<String> {
+    fn problem(&self) -> Option<String> {
         let error = plain_error(self.error.as_deref()?);
         let rest = error.strip_prefix(self.name()).map_or(error.as_str(), str::trim_start);
         let mut letters = rest.chars();
@@ -88,8 +58,7 @@ impl Step {
         Some(first.to_uppercase().chain(letters).collect())
     }
 
-    /// The line under it once it is over or while it works.
-    pub fn line(&self) -> Option<String> {
+    fn line(&self) -> Option<String> {
         let said = match self.status {
             Status::Failed => self.problem(),
             Status::Completed => self.output.as_ref().map(summary),
@@ -101,12 +70,7 @@ impl Step {
 
 fn took(status: Status, from: f64, to: f64, now: i64) -> String {
     let to = if status == Status::Running { now as f64 } else { to };
-    let seconds = ((to - from).max(0.0) / 1000.0) as u64;
-    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
-        (0, 0, s) => format!("{s}s"),
-        (0, m, s) => format!("{m}m {s}s"),
-        (h, m, _) => format!("{h}h {m}m"),
-    }
+    duration((to - from) as i64)
 }
 
 /// The time of day of a moment, here.
@@ -121,7 +85,7 @@ pub fn sort(runs: &mut [Run]) {
     runs.sort_by(|a, b| {
         let running = |run: &Run| run.status == Status::Running;
         let order = running(b).cmp(&running(a));
-        order.then(b.created_at.total_cmp(&a.created_at))
+        order.then(millis(&b.created_at).total_cmp(&millis(&a.created_at)))
     });
 }
 
@@ -153,22 +117,31 @@ impl StepState {
             Status::Completed => Self::Done,
             Status::Failed => Self::Failed,
             Status::Stopped => Self::Stopped,
-            Status::Running => match agent.map(shown_status) {
+            // An agent that is still queued has not begun.
+            Status::Running => match agent.filter(|agent| agent.session.state != SessionState::Queued) {
                 None => Self::Waiting,
-                Some(AgentStatus::Blocked) => Self::NeedsYou,
+                Some(agent) if shown_status(agent) == AgentStatus::Blocked => Self::NeedsYou,
                 Some(_) => Self::Working,
             },
         }
     }
 
     pub fn word(self) -> &'static str {
+        match self.agent() {
+            Some(status) => status_label(status),
+            None if self == Self::Failed => "Failed",
+            None if self == Self::Stopped => "Stopped",
+            None => "Waiting",
+        }
+    }
+
+    /// What an agent is called that stands so, where one can.
+    pub fn agent(self) -> Option<AgentStatus> {
         match self {
-            Self::Done => "Done",
-            Self::Failed => "Failed",
-            Self::NeedsYou => "Needs you",
-            Self::Stopped => "Stopped",
-            Self::Working => "Working",
-            Self::Waiting => "Waiting",
+            Self::Done => Some(AgentStatus::Done),
+            Self::NeedsYou => Some(AgentStatus::Blocked),
+            Self::Working => Some(AgentStatus::Working),
+            Self::Failed | Self::Stopped | Self::Waiting => None,
         }
     }
 }
@@ -192,7 +165,9 @@ pub fn groups(steps: &[Step]) -> Vec<Range<usize>> {
     let mut groups: Vec<Range<usize>> = vec![];
     for (at, step) in steps.iter().enumerate() {
         match groups.last_mut() {
-            Some(group) if step.created_at - steps[group.start].created_at <= TOGETHER_MS => group.end = at + 1,
+            Some(group) if millis(&step.created_at) - millis(&steps[group.start].created_at) <= TOGETHER_MS => {
+                group.end = at + 1
+            }
             _ => groups.push(at..at + 1),
         }
     }

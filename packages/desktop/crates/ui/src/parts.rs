@@ -16,6 +16,7 @@ use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
+use vibest_state::workflow::StepState;
 
 use crate::icons;
 use crate::look::tint;
@@ -204,6 +205,29 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
             .children(mark)
             .child(text(label).font(TEXT_XS).color(tone(status, p))),
     )
+}
+
+/// Every sign takes the place of an icon: the moving dots are narrower by themselves. A step stands as its agent does,
+/// or as only a step can.
+pub fn step_mark(state: StepState, p: &Palette) -> El {
+    let place = row().w(SIZE_ICON_SM).center();
+    let glyph = match state {
+        StepState::Working => return place.child(working_mark(p)),
+        StepState::Done => &icons::CIRCLE_CHECK,
+        StepState::Failed => &icons::STATUS_CANCELED,
+        StepState::NeedsYou => &icons::ATTENTION,
+        StepState::Stopped => &icons::MINUS,
+        StepState::Waiting => &icons::STATUS_TODO,
+    };
+    place.child(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
+}
+
+pub fn step_tone(state: StepState, p: &Palette) -> Color {
+    match state.agent() {
+        Some(status) => tone(status, p),
+        None if state == StepState::Failed => p.destructive,
+        None => p.muted_foreground,
+    }
 }
 
 /// A page with nothing to show: what it is, and what to do about it.

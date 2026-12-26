@@ -276,6 +276,7 @@ impl Store {
                 let (is_said, is_asked) = match news.recv().await {
                     Ok(News::Said(of)) => (of == pane, false),
                     Ok(News::Asked(of)) => (false, of == pane),
+                    Ok(News::Runs { .. }) => continue,
                     Ok(News::Connected(on)) => {
                         let is_here = environment_of(&pane) == Some(on.as_str());
                         (is_here, is_here)
