@@ -73,7 +73,10 @@ export const make = Effect.gen(function* () {
       ),
 
     insertRun: Effect.fn("WorkflowStore.insertRun")(function* (row: Pick<RunRow, "id" | "creatorSessionId" | "code">) {
-      yield* insertRun(sql, row, yield* now).pipe(Effect.orDie)
+      const at = yield* now
+      yield* insertRun(sql, row, at).pipe(Effect.orDie)
+
+      return at
     }),
 
     endRun: Effect.fn("WorkflowStore.endRun")(function* (id: string, how: End) {

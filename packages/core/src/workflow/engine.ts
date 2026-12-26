@@ -379,7 +379,8 @@ export const make = Effect.gen(function* () {
     )
   }, Effect.scoped)
 
-  const go = (id: string) => FiberMap.run(runs, id, execute(id).pipe(Reactor.logFailure(`workflow ${id}`)))
+  const go = (id: string) =>
+    FiberMap.run(runs, id, execute(id).pipe(Reactor.logFailure(`workflow ${id}`)), { startImmediately: false })
 
   const run = Effect.fn("WorkflowEngine.run")(function* (creator: SessionId, codeFile: string, code: string) {
     const above = yield* store.runAbove(creator)
@@ -395,8 +396,18 @@ export const make = Effect.gen(function* () {
     if (problem !== undefined)
       return yield* new Workflow.InvalidWorkflow({ codeFile, message: `${codeFile}: ${problem}` })
     const id = yield* newId("wfr")
-    yield* store.insertRun({ id, creatorSessionId: creator, code })
-    const started = yield* get(id).pipe(Effect.orDie)
+    const at = yield* store.insertRun({ id, creatorSessionId: creator, code })
+
+    const started: Workflow.Run = {
+      workflowRunId: id,
+      creatorSessionId: creator,
+      title: titleOf(code),
+      status: "running",
+      createdAt: at,
+      updatedAt: at,
+      steps: [],
+    }
+
     yield* go(id)
 
     return started
