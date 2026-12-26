@@ -110,6 +110,43 @@ const pressable = (el: Box, onPress: (cx: Context) => void): Box =>
       onPress(cx)
     })
 
+const trials = (t: Theme, state: InputState): Element[] => {
+  const frame = () =>
+    div()
+      .px(CONTROL_INSET_X)
+      .rounded(RADIUS)
+      .border(1)
+      .border_color(t.input)
+      .bg(t.background)
+      .text_size(BODY)
+      .text_color(t.foreground)
+
+  const row = () => frame().h(FIELD_HEIGHT).flex().items_center()
+
+  const shown: [string, Element][] = [
+    ["A present code", row().child(Input.new(state).h_full())],
+    ["B frame flex_none", row().flex_none().child(Input.new(state).h_full())],
+    ["C Input without h_full", row().child(Input.new(state))],
+    ["D frame without flex and items_center", frame().h(FIELD_HEIGHT).child(Input.new(state).h_full())],
+    ["E as the long field: size_full", frame().py(INLINE_GAP).h(FIELD_HEIGHT).child(Input.new(state).size_full())],
+    ["F Input flex_1 in the row", row().child(Input.new(state).flex_1().min_w(0).h_full())],
+    [
+      "G as New issue",
+      Input.new(state)
+        .h(FIELD_HEIGHT)
+        .flex_none()
+        .px(CONTROL_INSET_X)
+        .rounded(RADIUS)
+        .border(1)
+        .border_color(t.input)
+        .text_size(BODY),
+    ],
+    ["H frame with no Input", row().child("no input here")],
+  ]
+
+  return shown.map(([name, el]) => v_flex().flex_none().child(div().text_size(META).child(name)).child(el))
+}
+
 export const drawnUi = (
   t: Theme,
   item: VibestAttention,
@@ -219,7 +256,7 @@ export const drawnUi = (
                   .child(TextView.markdown(at(d.id + "-draft"), fenced(fieldValue(field))).selectable(true))
               : "area" in field
                 ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
-                : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
+                : v_flex().gap(INLINE_GAP).children(trials(t, field.input)),
           )
           .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
       }
