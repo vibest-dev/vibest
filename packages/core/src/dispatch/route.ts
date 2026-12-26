@@ -77,7 +77,10 @@ const make = Effect.gen(function* () {
     )
 
     const ref = { environmentId, sessionId: ran.sessionId }
-    yield* sessionStore.linkSessions([{ from: { environmentId: self.id, sessionId: parent.sessionId }, to: ref }])
+    yield* sessionStore.linkSessions(
+      [{ from: { environmentId: self.id, sessionId: parent.sessionId }, to: ref }],
+      actor,
+    )
     yield* edges.linkRun(ref, ends, actor)
 
     if (bound !== undefined)
