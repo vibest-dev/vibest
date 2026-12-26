@@ -469,7 +469,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* Ref.set(busy, false)
           yield* takeNext
           yield* reportState()
-        })
+        }).pipe(Effect.provideService(Scope.Scope, scope))
 
       const ended = (event: ExecutionEvent) =>
         Effect.gen(function* () {

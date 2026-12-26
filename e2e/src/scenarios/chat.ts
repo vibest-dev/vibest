@@ -75,7 +75,7 @@ const photo = (side: number) => {
   ])
 }
 
-const namesOf = (message: Transcript.Delivered | undefined) =>
+const namesOf = (message: typeof Transcript.Delivered.Encoded | undefined) =>
   (message?.files ?? []).map(({ filename }) => filename).join()
 
 const inboxOf = async (w: World, id: string, at: Parameters<World["json"]>[1]) =>
