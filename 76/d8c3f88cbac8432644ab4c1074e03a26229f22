@@ -1,0 +1,36 @@
+packages/cli/test/integration/sessions/launcher.test.ts
+  s_cac2e2437fe935::t_9edbec6a61e1ea 8
+  s_cac2e2437fe935::t_71cc955a1ee334 447-523,526-552
+  s_cac2e2437fe935::t_1c88beebbb1808 12-14
+  s_cac2e2437fe935::t_cdd8deb0df8684 524-525
+packages/core/src/session/store.ts
+  s_cac2e2437fe935::t_b93814b9224fea 460-469
+  s_cac2e2437fe935::t_19748da13105ce 813-815
+  s_cac2e2437fe935::t_f25b508105b35a 812
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "76d8c3f88cbac8432644ab4c1074e03a26229f22",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_19748da13105ce": 4,
+    "t_1c88beebbb1808": 4,
+    "t_21153f976c0901": 4,
+    "t_71cc955a1ee334": 4,
+    "t_9edbec6a61e1ea": 4,
+    "t_b7310564ab3f3e": 4,
+    "t_b93814b9224fea": 4,
+    "t_cdd8deb0df8684": 4
+  }
+}
