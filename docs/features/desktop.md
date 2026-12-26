@@ -90,7 +90,8 @@ that is done folds to one line, "2m · 6 steps", above its answer, which is all 
 click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
 one second on. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
-invoice", for the programs that write it down. An answer and its code can be copied. The last pictures of a turn stay
+invoice", for the programs that write it down. A turn that failed says why, also one that left nothing else, as a
+`/compact` with nothing to compact. An answer and its code can be copied. The last pictures of a turn stay
 with the answer, those of its steps stand under them, and small in one row under the line the steps are folded into; "+12"
 at its end opens the steps. A picture that the agent names in its words, as `![The page](docs/page.png)`, shows there when
 it is a file of its folder, and is a link when it is not. A click shows a picture over the window.
