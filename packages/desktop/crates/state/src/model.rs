@@ -220,6 +220,15 @@ impl Watched {
     pub fn starter(&self, session: &Session) -> Option<&Session> {
         self.sessions.iter().find(|each| each.started(session))
     }
+
+    /// The conversation at the head of this helper's Agents list, if it has a starter.
+    pub fn root_of(&self, session: &Session) -> Option<&Session> {
+        let mut root = self.starter(session)?;
+        while let Some(parent) = self.starter(root) {
+            root = parent;
+        }
+        Some(root)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
