@@ -294,6 +294,7 @@ const opensThePicture = (harness: LoadedHarness, lines: ReadonlyArray<Schema.Jso
     file.text = lines.map((line) => `${JSON.stringify(line)}\n`).join("")
 
     const page = yield* service.page("ses_a", { limit: 50 })
+
     const refs = page.messages.flatMap(({ parts }) =>
       parts.flatMap((part) => (part.type === "file" ? T.refOf(part) : [])),
     )
