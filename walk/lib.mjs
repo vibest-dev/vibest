@@ -107,7 +107,7 @@ export const reply = (id, cwd) => { const r = json("vibest result " + id, { cwd 
 
 // The number of a program in the list vibest prints.
 const choose = (program) => (seen) => [seen.match(new RegExp("(\\d+)\\. " + program + "\\b"))?.[1] ?? "1", "Enter"]
-export const READY = { claude: /Claude Code[\s\S]*❯/, pi: /\(local\) local/, grok: /\bLocal\b/, opencode: /\bLocal\b/, agy: /\? for shortcuts/i }
+export const READY = { claude: /Claude Code[\s\S]*❯|❯[\s\S]*\? for shortcuts/, pi: /\(local\) local/, grok: /\bLocal\b/, opencode: /\bLocal\b/, agy: /\? for shortcuts/i }
 
 // "vibest" typed in a new project, through every question, to the open program.
 export const firstStart = async (window, program, line = "vibest") => {
@@ -153,7 +153,8 @@ export const install = (from) => {
 // The installed 0.0.7 asks this computer for newer releases, as install.sh --releases would have told it.
 export const offer = (where = "releases") => fs.writeFileSync(HOME + "/.local/share/vibest/releases", "http://127.0.0.1:8765/" + where + "\n")
 export const byTitle = (cwd, title) => sessions(cwd).find((s) => s.title === title)
-export const mainOf = (cwd) => sessions(cwd).find((s) => s.parentSessionId === null)
+// An idle agent that vibest restarted has no process until its next message; "vibest ls" shows it only with --stopped.
+export const mainOf = (cwd) => sessions(cwd, "--stopped").find((s) => s.parentSessionId === null)
 export const settled = (id, cwd, ms = 90000) => until("the turn of " + id.slice(0, 10) + " ended", () => { const s = sessions(cwd, "--stopped").find((s) => s.sessionId === id); return s?.execution?.outcome ? s : undefined }, ms)
 // The main agent starts a helper when the person asks for one, in its terminal or (by its id) with vibest send.
 export const helper = async (window, cwd, program, title, task) => {

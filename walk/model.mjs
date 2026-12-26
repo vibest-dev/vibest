@@ -122,16 +122,20 @@ const fill = (schema, step, cwd) => {
   return out
 }
 
+// The conversation that vibest hands to another program holds every sentence of before; none of them is a new wish.
+const RECORD = /is handed (over|back) to you from/
+
 const kindOf = (step) => Object.keys(TOOLS).find((k) => step[k] !== undefined)
 
 const next = ({ items, tools, system, all, once }) => {
   const users = items.filter((i) => i.type === "user")
   const last = users.at(-1)?.text ?? ""
   if (tools.length === 0) return { say: "The shop" }
-  const latest = items.findLastIndex((i) => i.type === "user" && SCRIPTS.some((s) => s.on.test(i.text)))
+  if (RECORD.test(last)) return { say: "I have read what was said before." }
+  const latest = items.findLastIndex((i) => i.type === "user" && !RECORD.test(i.text) && SCRIPTS.some((s) => s.on.test(i.text)))
   if (latest < 0) return { say: "Hello. Tell me what to do in the shop." }
   const script = SCRIPTS.find((s) => s.on.test(items[latest].text))
-  const at = once ? items.findIndex((i) => i.type === "user" && script.on.test(i.text)) : latest
+  const at = once ? items.findIndex((i) => i.type === "user" && !RECORD.test(i.text) && script.on.test(i.text)) : latest
   const done = items.slice(at).filter((i) => i.type === "result").length
   const cwd = process.env.PROJECT
   const before = system + "\n" + items.map((i) => i.text ?? "").join("\n") + "\n" + (all ?? "")

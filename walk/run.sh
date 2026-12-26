@@ -36,7 +36,7 @@ export PATH="$H/.local/bin:$NODE:/usr/local/bin:\$PATH"
 export PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 GROK_DISABLE_AUTOUPDATER=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 OPENCODE_DISABLE_AUTOUPDATE=1
 export GEMINI_API_KEY=none GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8931
 END
-cp "$H/.bash_profile" "$H/.zprofile"
+cp "$H/.bash_profile" "$H/.zprofile"; touch "$H/.zshrc"
 echo '{"providers":{"local":{"baseUrl":"http://127.0.0.1:8931/v1","apiKey":"none","api":"openai-completions","models":[{"id":"local","contextWindow":200000,"maxTokens":8000,"input":["text","image"],"reasoning":true}]}}}' > "$H/.pi/agent/models.json"
 echo '{"defaultProvider":"local","defaultModel":"local","quietStartup":true}' > "$H/.pi/agent/settings.json"
 echo '{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"http://127.0.0.1:8931/v1","apiKey":"none"},"models":{"local":{"name":"Local"}}}},"model":"local/local"}' > "$H/.config/opencode/opencode.json"

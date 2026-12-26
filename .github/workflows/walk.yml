@@ -12,7 +12,7 @@ concurrency:
 env:
   TURBO_CONCURRENCY: 100%
   # The commit of main that is packed.
-  PACKED: 626ade8d263b1e6f5a01fea27bc6c56ab44acc5e
+  PACKED: 1529c936bde06359bed7030f3e98bf53862f02f6
 jobs:
   pack:
     runs-on: ${{ matrix.runner }}
@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: linux-x64, runner: ubuntu-latest }
+        # The Macs join when the commit says "on the Macs", after the walk played through on Linux.
+        include: ${{ fromJSON(contains(github.event.head_commit.message, 'on the Macs') && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"}]' || '[{"target":"linux-x64","runner":"ubuntu-latest"}]') }}
     steps:
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -97,5 +97,50 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: walk-linux-${{ matrix.name || matrix.act }}
+          path: walk-out/
+          if-no-files-found: ignore
+  mac:
+    needs: pack
+    if: contains(github.event.head_commit.message, 'on the Macs')
+    name: ${{ matrix.mac.target }} · ${{ matrix.act.name || matrix.act.act }}
+    runs-on: ${{ matrix.mac.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        act:
+          - { act: chat, SIZES: "1100" }
+          - { act: upgrade, name: upgrade-claude, MAIN: claude, HELPERS: "pi opencode" }
+          - { act: upgrade, name: upgrade-pi, MAIN: pi, HELPERS: "grok agy", HOLD: "1" }
+          - { act: ssh }
+          - { act: behaviour }
+          - { act: clean, name: clean-claude, FIRST: claude }
+          - { act: clean, name: clean-grok, FIRST: grok }
+          - { act: rollback }
+        mac:
+          # The small Apple silicon runner has 7 GB, so 0.0.7 is stopped earlier there.
+          - { target: darwin-arm64, runner: macos-26, LIMIT: "4" }
+          - { target: darwin-x64, runner: macos-26-intel, LIMIT: "6" }
+    env:
+      MAIN: ${{ matrix.act.MAIN }}
+      HELPERS: ${{ matrix.act.HELPERS || 'pi opencode' }}
+      HOLD: ${{ matrix.act.HOLD }}
+      FIRST: ${{ matrix.act.FIRST || 'claude' }}
+      SIZES: ${{ matrix.act.SIZES || '1100' }}
+      LIMIT: ${{ matrix.mac.LIMIT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pack-${{ matrix.mac.target }}
+          path: pack
+      - run: bash walk/run.sh ${{ matrix.act.act }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-${{ matrix.mac.target }}-${{ matrix.act.name || matrix.act.act }}
           path: walk-out/
           if-no-files-found: ignore

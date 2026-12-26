@@ -1,5 +1,5 @@
 // Act 4: a very long conversation of Claude Code with a large picture in its newest messages, opened in the browser from
-// "vibest web", scrolled back twice; on 0.0.7 (vibestd is stopped at 6 GB) and on 0.0.8.
+// "vibest web", scrolled back twice; on 0.0.7 (vibestd is stopped at $LIMIT GB, 6 unless said) and on 0.0.8.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -8,7 +8,7 @@ import { grow } from "./big.mjs"
 import { check, cmd, end, firstStart, HOME, install, json, mainOf, MAC, offer, OUT, say, settled, sleep, terminal, title } from "./lib.mjs"
 
 const shop = HOME + "/shop"
-const LIMIT = 6 * 1024
+const LIMIT = Number(process.env.LIMIT ?? 6) * 1024
 const SIZES = (process.env.SIZES ?? "1100 2200").split(" ").map(Number)
 const NEWEST = "Your garden is full of colours."
 const table = []
@@ -18,17 +18,27 @@ const memory = (pid) => {
   try { return Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync("/proc/" + pid + "/status", "utf8"))?.[1] ?? 0) / 1024 } catch { return 0 }
 }
 
+// vibestd starts anew for every measurement; the agent keeps running, so the browser lists it.
+let starts = 0
+const startAnew = async () => {
+  const window = terminal("restart-" + ++starts, shop)
+  await window.type("vibest server restart")
+  await window.through([[/Restart \d+ agents?\?/, "n", "Enter"], [/\[Y\/n\]/, "Enter"]], /No agent was restarted|No agent is running/, 60000)
+  window.close()
+}
+
 const look = async (version, megabytes) => {
   const name = version + "-" + megabytes
   title("act 4: " + version + " opens the conversation of " + megabytes + " MB")
-  cmd("vibest server restart --yes > /dev/null; vibest --version", { cwd: shop })
-  await sleep(6000)
+  await startAnew()
+  cmd("vibest --version", { cwd: shop })
+  await sleep(4000)
   const pid = json("vibest status", { cwd: shop })?.server?.pid
   let peak = 0, stopped = false
   const watch = setInterval(() => {
     const now = memory(pid)
     peak = Math.max(peak, now)
-    if (now > LIMIT && !stopped) { stopped = true; say("vibestd is over 6 GB: " + Math.round(now) + " MB, it is stopped now"); process.kill(pid, "SIGKILL") }
+    if (now > LIMIT && !stopped) { stopped = true; say("vibestd is over the limit: " + Math.round(now) + " MB, it is stopped now"); process.kill(pid, "SIGKILL") }
   }, 100)
   const mb = () => Math.round(memory(pid)) + " MB"
   const row = { version, size: megabytes + " MB", before: mb() }
@@ -112,9 +122,14 @@ if (OLD) {
   await look("0.0.7", 0)
   for (const size of SIZES) { make(size); await look("0.0.7", size) }
   title("vibest upgrade")
+  fs.copyFileSync("/tmp/real.jsonl", file)
   offer()
   cmd("vibest upgrade --yes", { cwd: shop })
   await sleep(8000)
+  cmd("vibest send " + id + " -- 'Say hello from the shed.'", { cwd: shop })
+  await settled(id, shop)
+  await sleep(3000)
+  fs.copyFileSync(file, "/tmp/real.jsonl")
 }
 for (const size of SIZES.toReversed()) {
   make(size)

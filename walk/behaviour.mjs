@@ -1,5 +1,6 @@
 // Act 5: what is new in 0.0.8.
-import { byTitle, brief, check, cmd, end, firstStart, heard, helper, HOME, install, json, mainOf, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
+import fs from "node:fs"
+import { byTitle, brief, check, cmd, end, firstStart, heard, helper, HOME, install, json, mainOf, READY, reply, say, sessions, settled, setUpAgy, sleep, terminal, title, until } from "./lib.mjs"
 
 const shop = HOME + "/shop"
 title("0.0.8 on a new computer, a main agent on Pi")
@@ -61,34 +62,44 @@ if (pond) {
   cmd("ls -d " + pond.directory + "; git -C " + shop + " worktree list", { cwd: shop })
 }
 
-title("act 5: vibest handoff of the main agent from Pi to Grok Build")
-cmd("vibest handoff " + main + " --harness grok", { cwd: shop })
-await until("the main agent is on Grok Build", () => mainOf(shop)?.harness === "grok")
-await sleep(8000)
-one.shot("after-handoff-same-terminal")
-await settled(main, shop)
-cmd("vibest ls | head -c 900", { cwd: shop })
-await one.type("What did we talk about?")
-await sleep(8000)
-one.shot("asked-in-the-terminal")
-let told = reply(main, shop)
-if (!/We talked about this/.test(told)) { cmd("vibest send " + main + " -- 'What did we talk about?'", { cwd: shop }); await settled(main, shop); await sleep(3000); told = reply(main, shop); one.shot("asked-with-send") }
-check("Grok Build knows what was said to Pi", /12 euro/.test(told) && /Ines/.test(told), told)
-cmd("vibest result " + main, { cwd: shop })
-heard().slice(-3).forEach((h) => say("asked:", JSON.stringify(h.said)))
+title("act 5: an agent whose worktree holds work that is not in Git is archived")
+const shed = await helper(one, shop, "pi", "Shed", "Say hello from the potting bench.")
+if (shed) {
+  fs.writeFileSync(shed.directory + "/plan.md", "Paint the shed green.\n")
+  cmd("vibest archive " + shed.sessionId, { cwd: shop })
+  cmd("git worktree list; git branch -a; git log --all --oneline -4", { cwd: shop })
+}
 
-title("the same with vibest --resume <id> --harness opencode in another terminal")
-const three = terminal("second", shop)
-await three.type("vibest --resume " + main + " --harness opencode")
-await sleep(5000)
-three.shot("resume-asks")
-three.key("Enter")
-await until("the main agent is on OpenCode", () => mainOf(shop)?.harness === "opencode", 60000)
-await sleep(8000)
-three.shot("on-opencode")
+title("act 5: vibest handoff of the main agent from Pi to Grok Build")
+const refused = cmd("vibest handoff " + main + " --harness grok", { cwd: shop })
+say("vibest handoff takes the main agent:", refused.code === 0 ? "yes" : "no, it names the command for it")
+const other = terminal("second", shop)
+const goOn = async (window, program) => {
+  await window.type("clear")
+  await sleep(1000)
+  await window.type("vibest --resume " + main + " --harness " + program)
+  await window.through([[/Move it to this terminal/, "Enter"]], READY[program], 60000)
+  await until("the main agent is on " + program, () => mainOf(shop)?.harness === program, 30000)
+  await sleep(6000)
+  window.shot("on-" + program)
+  if (/What's new/.test(window.screen())) { window.key("Escape"); await sleep(1000) }
+  await window.type("What did we talk about?")
+  await window.wait(program + " knows what was said before", /We talked about this: the Boston fern costs 12 euro, and Ines/, 40000)
+  window.shot(program + "-knows")
+  await settled(main, shop)
+}
+await goOn(other, "grok")
 one.shot("the-first-terminal")
-await three.type("What did we talk about?")
-await three.wait("OpenCode knows it too", /We talked about this/, 40000)
-three.shot("opencode-knows")
-sessions(shop).forEach((s) => say(brief(s)))
+cmd("vibest result " + main, { cwd: shop })
+
+title("back in the first terminal, on OpenCode")
+await goOn(one, "opencode")
+
+title("vibest handoff of a helper from Pi to Grok Build")
+cmd("vibest handoff " + notes + " --harness grok", { cwd: shop })
+await until("Notes is on Grok Build", () => byTitle(shop, "Notes")?.harness === "grok", 60000)
+await sleep(6000)
+cmd("vibest send " + notes + " -- 'Say hello from the greenhouse.'", { cwd: shop })
+await until("Notes answers on Grok Build", () => /Hello from the greenhouse/.test(reply(notes, shop)), 60000)
+sessions(shop, "--stopped").forEach((s) => say(brief(s)))
 end()
