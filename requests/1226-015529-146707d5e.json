@@ -1,0 +1,16 @@
+{
+  "ref": "146707d5eeef68c1e8a6ce844da169cf174b2ebe",
+  "pages": [
+    "again"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "again.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: again-first\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000021DemoDemoDemoDe\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: again-other\n- extendedWaitUntil:\n    visible: \"Fix the retry test.*\"\n    timeout: 20000\n- repeat:\n    times: 12\n    while:\n      notVisible: \"Vibest: Check the three callers.*\"\n    commands:\n      - swipe:\n          start: 15%,30%\n          end: 15%,55%\n- takeScreenshot: notice-folded\n- tapOn: \"Vibest: Check the three callers.*\"\n- waitForAnimationToEnd:\n    timeout: 2000\n- takeScreenshot: notice-open\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- extendedWaitUntil:\n    visible: \"Speed up the checkout.*\"\n    timeout: 20000\n- takeScreenshot: again-at-once\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: again-rested\n- tapOn:\n    id: message\n- inputText: Write 250 by 50\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"Done: Write 250.*\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 2000\n- takeScreenshot: again-answer\n"
+  }
+}
