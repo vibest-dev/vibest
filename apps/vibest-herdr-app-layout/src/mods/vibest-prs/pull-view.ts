@@ -1,3 +1,4 @@
+import type { Diff } from "@vibest/state/changes"
 import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
 import { type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
@@ -6,6 +7,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
+import { diffView } from "../../shared/diff-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -25,6 +27,11 @@ import { lineCounts, pullIcon } from "./view.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"
 
+export interface PullPatch {
+  readonly reading: boolean
+  readonly diff: Diff | null
+}
+
 export interface PullUi {
   readonly now: number
   readonly url: string
@@ -33,6 +40,7 @@ export interface PullUi {
   readonly detail: PullDetail | null
   readonly notice: string
   readonly section: PullSection
+  readonly patch: PullPatch
   readonly select: (section: PullSection, cx: Context) => void
   readonly refresh: (cx: Context) => void
 }
@@ -141,7 +149,10 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
     .child(sectionTab(t, ui, "reviews", "Reviews", detail.reviewCount ? count(String(detail.reviewCount)) : undefined))
 }
 
-const markdown = (id: string, text: string): Element => TextView.markdown(id, text).selectable(true)
+const markdown = (id: string, text: string): Element =>
+  TextView.markdown(id, text)
+    .selectable(true)
+    .on_link_click((url, cx) => cx.open_url(url))
 
 const listRow = (t: Theme, id: string) =>
   h_flex().id(id).min_w(0).min_h(HEADING_HEIGHT).px(CONTROL_INSET_X).gap(INLINE_GAP).items_center()
@@ -169,7 +180,11 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
     case "description":
       return [detail.body.trim() ? markdown("pull-body", detail.body) : empty(t, "No description provided.")]
     case "changes":
-      return detail.files.length ? fileRows(t, detail, "pull-file") : [empty(t, "No changed files.")]
+      if (ui.patch.reading) return [empty(t, "Loading changes…")]
+
+      return detail.files.length
+        ? [empty(t, "Cannot preview this diff"), ...fileRows(t, detail, "pull-file")]
+        : [empty(t, "No changed files.")]
     case "commits":
       return detail.commits.length
         ? detail.commits.map((commit) =>
@@ -221,6 +236,19 @@ const sectionBody = (t: Theme, ui: PullUi, detail: PullDetail): Element[] => {
         : [empty(t, "No reviews yet.")]
   }
 }
+
+const sectionPart = (t: Theme, ui: PullUi, detail: PullDetail): Element =>
+  ui.section === "changes" && ui.patch.diff !== null
+    ? diffView(t, `pull-diff-${ui.url}`, ui.patch.diff)
+    : v_flex()
+        .id("pull-section-body")
+        .flex_1()
+        .min_h(0)
+        .gap(INLINE_GAP_TIGHT)
+        .px(CONTROL_INSET_X)
+        .overflow_y_scrollbar()
+        .children(sectionBody(t, ui, detail))
+        .map(partial(t, "pull-more", sectionNote(ui.section, detail)))
 
 export const pullView = (t: Theme, ui: PullUi): Element => {
   const { detail } = ui
@@ -296,15 +324,5 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
       el.child(readable("pull-note", ui.notice).px(CONTROL_INSET_X).text_size(META).text_color(t.muted)),
     )
     .child(sections(t, ui, detail))
-    .child(
-      v_flex()
-        .id("pull-section-body")
-        .flex_1()
-        .min_h(0)
-        .gap(INLINE_GAP_TIGHT)
-        .px(CONTROL_INSET_X)
-        .overflow_y_scrollbar()
-        .children(sectionBody(t, ui, detail))
-        .map(partial(t, "pull-more", sectionNote(ui.section, detail))),
-    )
+    .child(sectionPart(t, ui, detail))
 }

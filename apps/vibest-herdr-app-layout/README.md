@@ -26,8 +26,10 @@ An environment that is connecting, needs a login or runs another vibest version 
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 
 **PRs** lists the project's GitHub pull requests in Open, Draft, Merged and Closed groups, read with the project
-machine's GitHub CLI (`gh`) while the tab is visible. Click a row to open the pull request in a panel tab. The layout
-never asks for a token or changes a pull request. The interface never shows vibest's raw error text.
+machine's GitHub CLI (`gh`) while the tab is visible. Open starts expanded. A row says how far the checks and the review
+are, what blocks the merge and which agent works on the branch. Click a row to open the pull request in a panel tab,
+where Changes shows its diff. The layout never asks for a token or changes a pull request. The interface never shows
+vibest's raw error text.
 
 ## Keyboard shortcuts (macOS)
 

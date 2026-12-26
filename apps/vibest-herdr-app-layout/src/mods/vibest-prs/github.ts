@@ -32,12 +32,16 @@ export class GitHub {
     }
   }
 
-  private async graphql(place: GitHubPlace, query: string): Promise<string> {
-    const result = await this.exec(place, "gh", ["api", "graphql", "--hostname", "github.com", "-f", `query=${query}`])
+  private async api(place: GitHubPlace, ...args: string[]): Promise<string> {
+    const result = await this.exec(place, "gh", ["api", ...args, "--hostname", "github.com"])
 
     if (result.code === 0) return result.stdout
 
     throw new GitHubNotice(ghFailed(result.code, result.stderr, place.on))
+  }
+
+  private graphql(place: GitHubPlace, query: string): Promise<string> {
+    return this.api(place, "graphql", "-f", `query=${query}`)
   }
 
   async list(place: GitHubPlace) {
@@ -54,5 +58,9 @@ export class GitHub {
 
   async detail(place: GitHubPlace, repository: string, number: number) {
     return pullDetail(await this.graphql(place, detailQuery(repository, number)))
+  }
+
+  diff(place: GitHubPlace, repository: string, number: number): Promise<string> {
+    return this.api(place, `repos/${repository}/pulls/${number}`, "-H", "Accept: application/vnd.github.v3.diff")
   }
 }

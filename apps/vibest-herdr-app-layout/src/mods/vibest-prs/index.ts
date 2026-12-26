@@ -1,3 +1,4 @@
+import { diffOf, patchRows } from "@vibest/state/changes"
 import { githubPull, type PullState } from "@vibest/state/github-pull"
 import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
@@ -20,7 +21,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
-import { type PullSection, pullView } from "./pull-view.ts"
+import { type PullPatch, type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 
 const CHILD = "prs"
@@ -71,10 +72,16 @@ class ProjectPulls {
   readonly agents = new Set<string>()
 }
 
+const READING: PullPatch = { reading: true, diff: null }
+
 class PullPage {
   readonly feed = new Feed<PullDetail>()
   section: PullSection = "description"
+  patch: PullPatch | null = null
 }
+
+const pushed = (detail: PullDetail | null): string =>
+  JSON.stringify([detail?.commitCount, detail?.commits.at(-1)?.oid, detail?.additions, detail?.deletions])
 
 const toggle = <T>(set: Set<T>, value: T): void => {
   if (!set.delete(value)) set.add(value)
@@ -138,11 +145,18 @@ export default class PullRequests extends View {
       const page = this.pages.get(doc.path) ?? new PullPage()
 
       this.pages.set(doc.path, page)
+      const before = page.feed.value
+
+      if (page.section === "changes" && page.patch === null)
+        this.readPatch(page, github, ref.repository, doc.pull.number)
+
       page.feed.load(
         this.cx,
         () => this.github.detail(github, ref.repository, doc.pull!.number),
         (detail) => {
           if (detail) updatePanel(withPullStates(readPanel(), new Map([[detail.url, detail.state]])))
+
+          if (detail && before && pushed(detail) !== pushed(before)) page.patch = null
           this.schedule()
         },
       )
@@ -155,11 +169,15 @@ export default class PullRequests extends View {
         detail: page.feed.value,
         notice: page.feed.notice,
         section: page.section,
+        patch: page.patch ?? READING,
         select: (section, cx) => {
           page.section = section
           cx.notify()
         },
-        refresh: (cx) => page.feed.refresh(cx),
+        refresh: (cx) => {
+          if (page.patch !== READING && page.patch?.diff === null) page.patch = null
+          page.feed.refresh(cx)
+        },
       })
     }
 
@@ -184,6 +202,16 @@ export default class PullRequests extends View {
       manyRepositories: place.github.length > 1,
       open: (row, keep) =>
         showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
+    })
+  }
+
+  readPatch(page: PullPage, github: GitHubPlace, repository: string, number: number): void {
+    page.patch = READING
+    this.cx.spawn(async (task) => {
+      const rows = patchRows(await this.github.diff(github, repository, number).catch(() => ""))
+
+      page.patch = { reading: false, diff: rows.length ? diffOf(rows) : null }
+      task.notify()
     })
   }
 

@@ -5,7 +5,7 @@ import { type Color, div, type Element, list } from "gpui-kit"
 import { button, readable } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { INLINE_GAP } from "./tokens.ts"
+import { CONTROL_INSET_X, INLINE_GAP } from "./tokens.ts"
 
 const LINE_HEIGHT = 1.8
 const DIGIT_WIDTH = 0.64
@@ -34,6 +34,16 @@ const wrappedLine = (row: DiffRow): Element =>
     .child(div().flex_1().min_w(0).whitespace_normal().child(row.text))
 
 const diffRow = (t: Theme, row: DiffRow, numbers: number): Element => {
+  if (row.kind === "file")
+    return readable("file", row.text)
+      .w_full()
+      .px(CONTROL_INSET_X)
+      .line_height(LINE_HEIGHT)
+      .truncate()
+      .bg(t.selected)
+      .font_medium()
+      .text_color(t.foreground)
+
   if (row.kind === "@")
     return readable("hunk", row.text)
       .w_full()

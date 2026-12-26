@@ -10,6 +10,7 @@ import {
   keptSelection,
   newFileLines,
   nextTarget,
+  patchRows,
   repositoryOptions,
   shownBranch,
   shownLines,
@@ -182,6 +183,29 @@ describe("diff rows", () => {
     expect(newFileLines("a\nb\n")).toEqual(["@@ -0,0 +1,2 @@", "+a", "+b"])
     expect(newFileLines("PNG\0")).toEqual(["Binary file · no text diff"])
     expect(newFileLines(null)).toEqual(["Cannot preview this file (binary, too large, or unreadable)"])
+  })
+
+  it("names each file of a patch above its lines", () => {
+    const patch = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1 +1 @@",
+      "-gone",
+      "+came",
+      "diff --git a/logo.png b/logo.png",
+      "Binary files a/logo.png and b/logo.png differ",
+      "",
+    ].join("\n")
+
+    expect(patchRows(patch).map((row) => [row.kind, row.text])).toEqual([
+      ["file", "src/a.ts"],
+      ["@", "@@ -1 +1 @@"],
+      ["-", "gone"],
+      ["+", "came"],
+      ["file", "logo.png"],
+      ["", "Binary file changed"],
+    ])
   })
 
   it("ends a long diff with how many lines are left out", () => {

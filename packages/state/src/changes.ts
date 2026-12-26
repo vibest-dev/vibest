@@ -12,7 +12,7 @@ export interface BranchOption {
 }
 
 export interface DiffRow {
-  readonly kind: "@" | "+" | "-" | " " | ""
+  readonly kind: "file" | "@" | "+" | "-" | " " | ""
   readonly before?: number
   readonly after?: number
   readonly text: string
@@ -224,3 +224,12 @@ export const shownLines = (lines: readonly string[]): string[] => {
 
   return [...shown.map((line) => Text.cut(line, MAX_LINE)), ...(more > 0 ? [`… ${more} more lines`] : [])]
 }
+
+export const patchRows = (patch: string): DiffRow[] =>
+  patch
+    .split(/^(?=diff --git )/m)
+    .filter((part) => part.startsWith("diff --git "))
+    .flatMap((part) => [
+      { kind: "file" as const, text: /^diff --git .* "?b\/(.*?)"?$/m.exec(part)?.[1] ?? "" },
+      ...diffRows(shownLines(hunkLines(part, /^Binary files /m.test(part)))),
+    ])
