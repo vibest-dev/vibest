@@ -18,7 +18,7 @@ use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
-use vibest_ui::style::{CHROME_ICON, INLINE_GAP, META};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -54,7 +54,8 @@ pub fn choices(app: &App) -> Choices {
         let run = move |app: &mut App, tx: &mut Tx| {
             app.run(name, tx);
         };
-        Choice::new(name, label, run).lead(move |_, k| icon(glyph, CHROME_ICON).color(k.ext::<Palette>().muted))
+        Choice::new(name, label, run)
+            .lead(move |_, k| icon(glyph, SIZE_ICON).color(k.ext::<Palette>().muted_foreground))
     });
     let earlier = earlier_agents(store.groups())
         .into_iter()
@@ -75,7 +76,7 @@ pub fn choices(app: &App) -> Choices {
 
 /// The project or the machine a row is of, at its end.
 fn place(name: &str, p: &Palette) -> El {
-    text(name).font(META).color(p.dim)
+    text(name).font(TEXT_XS).color(p.dim)
 }
 
 /// Whether the window shows this tab, or this project without one.

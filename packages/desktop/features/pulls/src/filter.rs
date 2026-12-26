@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::pulls::{BLOCKERS, PULL_STATES, PullFilter, pull_agents};
 use vibest_ui::icons;
 use vibest_ui::parts::menu_note;
-use vibest_ui::style::CHROME_ICON;
+use vibest_ui::style::SIZE_ICON;
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId};
@@ -22,7 +22,7 @@ const WIDTH: f32 = 208.0;
 
 pub fn button(id: PageId, menu: &MenuState, filter: &PullFilter, k: &Kit, p: &Palette) -> El {
     let is_on = !(filter.states.is_empty() && filter.blockers.is_empty() && filter.agents.is_empty());
-    let glyph = icon(&icons::FILTER, CHROME_ICON).color(if is_on { p.accent } else { p.muted });
+    let glyph = icon(&icons::FILTER, SIZE_ICON).color(if is_on { p.link } else { p.muted_foreground });
     let button = IconButton::from_el(glyph)
         .variant(IconButtonVariant::GhostMuted)
         .help("Filter");

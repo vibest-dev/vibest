@@ -21,8 +21,8 @@ use vibest_state::automations::{
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
-use vibest_ui::parts::{icon_button, pill, raised};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, SECTION};
+use vibest_ui::parts::{icon_button, picked, pill};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SECTION, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
@@ -158,9 +158,9 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             .key(format!("automation-fold-{}", title.to_lowercase()))
             .px(CARD_INSET_X)
             .py(ROW_PAD)
-            .radius(RADIUS)
-            .hover_fill(p.hover)
-            .child(text(words).font(META).color(p.muted))
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
+            .child(text(words).font(TEXT_XS).color(p.muted_foreground))
             .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;
@@ -207,8 +207,8 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         false if has_failed(info, now) => (automation_now(info, now), p.blocked),
         false => (automation_now(info, now), p.dim),
     };
-    let how = text(words).font(META).color(tone);
-    let name = text(info.name.to_string()).font(BODY);
+    let how = text(words).font(TEXT_XS).color(tone);
+    let name = text(info.name.to_string()).font(TEXT_SM);
     let name = name.color(if is_away { p.dim } else { p.foreground }).truncate();
     let names = col()
         .grow(1.0)
@@ -228,8 +228,11 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .child(names)
         .child(row().shrink_by(0.0).child(how));
     let row = match is_on {
-        true => raised(row, &p),
-        false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+        true => picked(row, &p),
+        false => row
+            .radius(RADIUS_MD)
+            .border(1.0, Color::TRANSPARENT)
+            .hover_fill(p.accent),
     };
     row.focusable(true)
         .on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))

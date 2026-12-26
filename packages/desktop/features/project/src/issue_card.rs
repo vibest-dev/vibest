@@ -15,7 +15,8 @@ use vibest_state::issues::{IssueChip, IssueRow, IssueTarget, IssueText};
 use vibest_state::model::{Session, millis, relative_time, shown_status};
 use vibest_ui::parts::{status_icon, tone};
 use vibest_ui::style::{
-    BODY, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, HIT_BOX, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    BUTTON_ICON_XS_SIZE, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -85,13 +86,15 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         true => (chips, None),
         false => (None, chips.map(|chips| chips.max_w_frac(0.6).justify_end())),
     };
-    let number = text(format!("I-{}", issue.number)).font(META).color(p.muted);
+    let number = text(format!("I-{}", issue.number))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     let named = row().w_full().center_y().gap(INLINE_GAP_TIGHT).child(number);
     let title = match edited {
         Some((_, title)) => {
             let field = TextInput::new(title)
                 .label("Title")
-                .text_style(BODY)
+                .text_style(TEXT_SM)
                 .height(HEADING_HEIGHT)
                 .width(None)
                 .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|(_, title)| title))
@@ -110,16 +113,16 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
             named.child(field.grow(1.0).shrink().min_w(0.0))
         }
         None => {
-            let tone = if is_closed { p.muted } else { p.foreground };
-            let title = highlighted(&row_of.title, current, p).font(BODY).color(tone);
+            let tone = if is_closed { p.muted_foreground } else { p.foreground };
+            let title = highlighted(&row_of.title, current, p).font(TEXT_SM).color(tone);
             let title = match is_closed {
                 true => title.strike(0, row_of.title.value.len(), None),
                 false => title,
             };
-            let subtitle = subtitle.map(|words| text(words).font(META).color(p.muted));
+            let subtitle = subtitle.map(|words| text(words).font(TEXT_XS).color(p.muted_foreground));
             let has_none = issue.sessions.is_empty() && !is_closed;
             col()
-                .min_h(HIT_BOX)
+                .min_h(BUTTON_ICON_XS_SIZE)
                 .justify_center()
                 .child(named.child(title.truncate().shrink().min_w(0.0)))
                 .children(subtitle)
@@ -148,7 +151,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         .gap(INLINE_GAP_TIGHT)
         .px(CONTROL_INSET_X)
         .py(CARD_INSET_Y)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .transition(motion::fade())
         .hover_group()
         .help(about)
@@ -166,7 +169,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
     };
     match row_of.opens().as_ref().and_then(opens).filter(|_| edited.is_none()) {
         Some(target) => card
-            .hover_fill(if is_board { p.selected } else { p.hover })
+            .hover_fill(if is_board { p.selected } else { p.accent })
             .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
         // Nothing to click, so it does not look like it; its menu still opens.
@@ -178,7 +181,7 @@ fn status_button(issues: &Issues, row: &IssueRow, k: &Kit, p: &Palette) -> El {
     let (issue_id, status) = (row.issue.issue_id.as_str(), row.issue.status);
     let of = MenuOf::Status(issue_id.into());
     let is_open = issues.is_open(&of);
-    let button = IconButton::from_el(status_icon(status, CHROME_ICON, p))
+    let button = IconButton::from_el(status_icon(status, SIZE_ICON, p))
         .variant(IconButtonVariant::GhostMuted)
         .help(format!("Change status: {}", issue_label(status)))
         .build(k)
@@ -195,8 +198,8 @@ fn highlighted(words: &IssueText, current: usize, p: &Palette) -> El {
     let marks = words.matches.iter().map(|found| {
         let mark = Span::new(found.start, found.end);
         match found.index == current {
-            true => mark.bg(p.accent, 0.0).color(p.accent_foreground),
-            false => mark.bg(p.selection, 0.0),
+            true => mark.bg(p.link, 0.0).color(p.link_foreground),
+            false => mark.bg(p.terminal_selection, 0.0),
         }
     });
     rich(words.value.as_str(), marks.collect())
@@ -208,8 +211,8 @@ fn start_button(issue: &IssueInfo, p: &Palette) -> El {
     let started = issue.clone();
     let button = tag(
         format!("issue-start-{}", issue.issue_id.as_str()),
-        icon(&icons::PLUS, INLINE_ICON).color(p.muted),
-        text("Start an agent").font(META).color(p.muted),
+        icon(&icons::PLUS, SIZE_ICON_SM).color(p.muted_foreground),
+        text("Start an agent").font(TEXT_XS).color(p.muted_foreground),
         p,
     )
     .label(format!("Start an agent on I-{}", issue.number))
@@ -220,7 +223,7 @@ fn start_button(issue: &IssueInfo, p: &Palette) -> El {
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .center_y()
         .group_opacity(0.0, 1.0)
-        .child(el().radius(HIT_BOX / 2.0).fill(p.background).child(button))
+        .child(el().radius(BUTTON_ICON_XS_SIZE / 2.0).fill(p.background).child(button))
 }
 
 /// Something an issue links to; a click opens it.
@@ -230,14 +233,16 @@ fn chip(name: String, chip: &IssueChip, current: usize, p: &Palette) -> El {
             let tone = session.map_or(p.dim, |session| tone(shown_status(session), p));
             el().size(6.0, 6.0).radius(3.0).fill(tone)
         }
-        IssueTarget::Pull(_) => icon(&icons::PULL_REQUEST, INLINE_ICON).color(p.muted),
-        _ => icon(&icons::FILE_TEXT, INLINE_ICON).color(p.muted),
+        IssueTarget::Pull(_) => icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(p.muted_foreground),
+        _ => icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground),
     };
     let about = match chip.note {
         Some(note) => format!("{} · {note}", chip.label.value),
         None => chip.label.value.clone(),
     };
-    let label = highlighted(&chip.label, current, p).font(META).color(p.muted);
+    let label = highlighted(&chip.label, current, p)
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     let link = tag(name, mark, label, p).help(about);
     match opens(&chip.target) {
         Some(target) => link
@@ -254,13 +259,13 @@ fn chip(name: String, chip: &IssueChip, current: usize, p: &Palette) -> El {
 fn tag(name: String, mark: El, label: El, p: &Palette) -> El {
     row()
         .key(name)
-        .h(HIT_BOX)
+        .h(BUTTON_ICON_XS_SIZE)
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .min_w(0.0)
         .max_w_full()
         .center_y()
-        .radius(HIT_BOX / 2.0)
+        .radius(BUTTON_ICON_XS_SIZE / 2.0)
         .border(1.0, p.border)
         .child(mark)
         .child(label.truncate())

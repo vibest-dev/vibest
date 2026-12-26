@@ -25,7 +25,7 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{icon_button, machine_icon, status_word};
 use vibest_ui::split::{MovedProject, movable};
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
@@ -340,11 +340,11 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
-            .child(text(place.machine).font(META).color(p.foreground))
+            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.dim))
+            .child(text(place.machine).font(TEXT_XS).color(p.foreground))
             .child(
                 text(place.folder)
-                    .font(META)
+                    .font(TEXT_XS)
                     .color(p.dim)
                     .truncate()
                     .shrink()
@@ -359,7 +359,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
-    let agents = text(agents.join(" · ")).font(META).color(p.dim).wrap();
+    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.dim).wrap();
     let body = col()
         .w_full()
         .padding(CARD_PAD)
@@ -432,7 +432,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     };
     // The machine stands after the name while another machine has a project of that name.
     let machine = group.machine.as_ref();
-    let machine = machine.map(|machine| text(machine).font(META).color(p.dim).truncate().shrink().min_w(0.0));
+    let machine = machine.map(|machine| text(machine).font(TEXT_XS).color(p.dim).truncate().shrink().min_w(0.0));
     let words = row()
         .grow(1.0)
         .shrink()
@@ -443,7 +443,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .children(machine);
     let (opened, asked) = (group.key.clone(), group.key.clone());
     let line = match is_shown && !on {
-        true => line(false, &p).fill(p.hover),
+        true => line(false, &p).fill(p.accent),
         false => line(on, &p),
     };
     let row = line

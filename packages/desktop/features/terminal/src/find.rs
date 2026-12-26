@@ -12,7 +12,7 @@ use vibest_kernel::App;
 use vibest_terminal::session::Command;
 use vibest_terminal::vt::SearchProgress;
 use vibest_ui::icons;
-use vibest_ui::style::{BODY, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{TERMINALS, key, send};
@@ -106,7 +106,7 @@ fn count(progress: SearchProgress) -> String {
 pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p: &Palette, k: &Kit) -> El {
     let ids: [String; 4] = std::array::from_fn(|_| id.to_owned());
     let [edits, changes, types, closes] = ids;
-    let field = text_input(&find.field, BODY)
+    let field = text_input(&find.field, TEXT_SM)
         .key(field_key(id))
         .single_line()
         .spellcheck(false)
@@ -115,7 +115,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
         .min_w(48.0)
         .color(p.foreground)
         .placeholder(LABEL, p.dim)
-        .caret(p.foreground, p.selection)
+        .caret(p.foreground, p.terminal_selection)
         .label(LABEL)
         .on_edit_opt(move |app: &mut App| {
             let pane = app[&TERMINALS].open.get_mut(&edits)?;
@@ -124,7 +124,10 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
         .on_input_change(move |app: &mut App, _: &mut Tx| search(app, &changes))
         .on_input_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx));
     let count = (!find.field.text.is_empty()).then(|| {
-        let count = text(count(progress)).key("count").font(META).color(p.muted);
+        let count = text(count(progress))
+            .key("count")
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
         count.truncate().shrink().min_w(0.0)
     });
     let step = |older: bool| {
@@ -133,7 +136,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
             false => ("Newer match", 0.0, "newer"),
         };
         let id = id.to_owned();
-        IconButton::from_el_with(move |ink| icon(&icons::CHEVRON_DOWN, CHROME_ICON).color(ink).icon_rotation(turn))
+        IconButton::from_el_with(move |ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON).color(ink).icon_rotation(turn))
             .variant(IconButtonVariant::GhostMuted)
             .help(label)
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -169,7 +172,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
                 .child(step(false))
                 .child(done),
         );
-    popover::raised(k, bar, RADIUS)
+    popover::raised(k, bar, RADIUS_MD)
 }
 
 #[cfg(test)]

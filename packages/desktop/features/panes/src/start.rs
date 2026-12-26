@@ -21,7 +21,9 @@ use vibest_state::start::{chosen_harness, first_prompt, names, short_path, with_
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, working_mark};
-use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, TITLE};
+use vibest_ui::style::{
+    CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_LG_SEMIBOLD, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -193,7 +195,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         None => (status, p.dim),
     };
     let says = says.map(|says| {
-        let says = text(says).font(META).color(tone).wrap().w_full();
+        let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
         says.key("start-says")
     });
     let (edited, submitted, sent) = (group.key.clone(), group.key.clone(), group.key.clone());
@@ -223,7 +225,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
         .py(CARD_INSET_Y)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, p.border)
         .child(task.key(TASK).grow(1.0).shrink().min_w(0.0))
         .child(arrow.key("start-send"));
@@ -251,7 +253,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let here = members.find(|member| member.place.environment_id == at.environment_id);
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
-    let quiet = |words: &str| text(words).font(META).color(p.dim).truncate();
+    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.dim).truncate();
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
@@ -264,7 +266,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
             store.favicon(group),
             TILE,
         ))
-        .child(text(group.label.as_str()).font(TITLE).color(p.foreground))
+        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
         .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)))
 }
@@ -290,7 +292,7 @@ fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit
     let name = chosen.map_or("Choose a program", harness_label);
     let button = Button::new(name);
     let button = match chosen {
-        Some(harness) => button.leading(apps::tile(row_of(harness), CHROME_ICON, None, k)),
+        Some(harness) => button.leading(apps::tile(row_of(harness), SIZE_ICON, None, k)),
         None => button,
     };
     let label = format!("Choose harness: {name}");

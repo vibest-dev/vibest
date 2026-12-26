@@ -18,7 +18,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_state::start::issue_task;
 use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
@@ -212,7 +212,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return pane_text(NO_PROJECT, &p);
     };
     let problem = data.problem.as_deref();
-    let problem = problem.map(|problem| text(problem).font(META).color(p.muted).wrap().w_full());
+    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
     let body = col()
         .key(PAGE)
         .w_full()
@@ -224,14 +224,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if data.issues.is_empty() {
         return match (problem, data.loading) {
             (Some(problem), _) => body.child(problem),
-            (None, true) => body.child(text("Loading issues…").font(BODY).color(p.muted)),
+            (None, true) => body.child(text("Loading issues…").font(TEXT_SM).color(p.muted_foreground)),
             (None, false) => body
                 .center()
-                .child(text("Nothing to track yet").font(BODY_MEDIUM).color(p.foreground))
+                .child(text("Nothing to track yet").font(TEXT_SM_MEDIUM).color(p.foreground))
                 .child(
                     text("Ask your agent to create an issue and track its progress here.")
-                        .font(BODY)
-                        .color(p.muted)
+                        .font(TEXT_SM)
+                        .color(p.muted_foreground)
                         .wrap(),
                 )
                 .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
@@ -240,7 +240,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let results = issues.results(store);
     let is_board = store.panel().issues_view == IssuesView::Board;
     let content = match results.groups.iter().any(|group| group.count > 0) {
-        false => text("No matching issues").font(BODY).color(p.muted).key("issues-none"),
+        false => text("No matching issues")
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .key("issues-none"),
         true if is_board => board(app, &results.groups, &k, &p),
         true => list(app, &results.groups, &k, &p),
     };
@@ -259,15 +262,15 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
         row()
             .center_y()
             .gap(INLINE_GAP_TIGHT)
-            .child(text(found).font(META).color(p.muted).key("issues-found"))
+            .child(text(found).font(TEXT_XS).color(p.muted_foreground).key("issues-found"))
             .child(clear.build(k).key("issues-clear"))
     });
     let search = TextInput::new(&issues.search)
         .placeholder("Search issues")
         .label("Search issues")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(INLINE_ICON)
-        .text_style(BODY)
+        .leading_icon_size(SIZE_ICON_SM)
+        .text_style(TEXT_SM)
         .height(HEADING_HEIGHT)
         .width(None)
         .on_edit(|app: &mut App| &mut app[&ISSUES].search)
@@ -284,12 +287,12 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
         Some(found) => search.trailing(found),
         None => search,
     };
-    let filter = IconButton::from_el(icon(&icons::FILTER, CHROME_ICON).color(
-        match issues.looked.statuses.is_empty() {
-            true => p.muted,
-            false => p.accent,
-        },
-    ));
+    let filter = IconButton::from_el(
+        icon(&icons::FILTER, SIZE_ICON).color(match issues.looked.statuses.is_empty() {
+            true => p.muted_foreground,
+            false => p.link,
+        }),
+    );
     let filter = filter.variant(IconButtonVariant::GhostMuted).help("Filter by status");
     let filter = Menu::new(FILTER)
         .trigger(filter.build(k).key("issues-filter-button"))
@@ -350,19 +353,19 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .hover_fill(hover_fill(p))
         .expanded(!group.folded)
         .focusable(true)
         .children((!is_board).then(|| chevron(!group.folded, p)))
-        .child(status_icon(group.status, CHROME_ICON, p))
-        .child(text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground))
-        .child(text(group.count.to_string()).font(META).color(p.dim));
+        .child(status_icon(group.status, SIZE_ICON, p))
+        .child(text(issue_label(group.status)).font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text(group.count.to_string()).font(TEXT_XS).color(p.dim));
     let heading = match filled {
-        true => heading.fill(p.hover),
+        true => heading.fill(p.accent),
         false => heading
             .child(spacer())
-            .child(icon(&icons::EYE, CHROME_ICON).color(p.muted)),
+            .child(icon(&icons::EYE, SIZE_ICON).color(p.muted_foreground)),
     };
     heading.on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(&toggled, panel)))
 }
@@ -402,8 +405,8 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
             .max_w_full()
             .max_h_full()
             .padding(CARD_STACK_GAP)
-            .radius(RADIUS)
-            .fill(p.hover)
+            .radius(RADIUS_MD)
+            .fill(p.accent)
             .child(heading(group, true, p))
             .child(cards)
     });
@@ -467,7 +470,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 return;
             };
             let entries = statuses(issue, &p).into_iter().map(MenuEntry::item).collect();
-            let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
+            let status = MenuItem::new("Status").lead(status_icon(issue.status, SIZE_ICON_SM, &p));
             let renamed = issue_id.clone();
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
             let started = issue.clone();
@@ -495,7 +498,7 @@ fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {
     let item = |status: IssueStatus| {
         let (is_now, issue) = (issue.status == status, issue.clone());
         MenuItem::new(issue_label(status))
-            .lead(status_icon(status, INLINE_ICON, p))
+            .lead(status_icon(status, SIZE_ICON_SM, p))
             .checked(is_now)
             .on_select(move |app: &mut App| {
                 if !is_now {

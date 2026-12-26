@@ -9,7 +9,7 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
-use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, META};
+use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::PULLS;
@@ -35,7 +35,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let title = text("Changed Files").font(META).color(p.muted);
+    let title = text("Changed Files").font(TEXT_XS).color(p.muted_foreground);
     let files = col()
         .key("pull-files-card")
         .w_full()

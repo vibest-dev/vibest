@@ -20,7 +20,7 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, icon_button, pill};
-use vibest_ui::style::{BODY, CHROME_ICON, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META};
+use vibest_ui::style::{EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::diff::Shown;
@@ -180,7 +180,7 @@ fn old_lines(app: &App, comment: &Comment, p: &Palette) -> Option<El> {
     Some(
         col()
             .w_full()
-            .children(lines.map(|line| text(line).font(font).color(p.muted).truncate())),
+            .children(lines.map(|line| text(line).font(font).color(p.muted_foreground).truncate())),
     )
 }
 
@@ -210,7 +210,7 @@ fn editor(app: &App, comment: &Comment, k: &Kit) -> El {
         .key(EDITOR)
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(text(about).font(META).color(p.dim).truncate())
+        .child(text(about).font(TEXT_XS).color(p.dim).truncate())
         .children(old_lines(app, comment, &p))
         .child(words.key(WORDS).w_full())
         .child(
@@ -234,12 +234,12 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
         true => format!("{}, {lines}", comment.file.path),
         false => lines,
     };
-    let sent = (!comment.is_unsent()).then(|| text("Sent").font(META).color(p.dim).key(name("sent")));
+    let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.dim).key(name("sent")));
     let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
         .on_press(move |app: &mut App, tx: &mut Tx| edit(app, number, tx));
     let removes = icon_button(&icons::X, "Remove", false)
         .on_press(move |app: &mut App| with_page(app, |page, _| page.remove_comment(number)));
-    let about = text(lines.as_str()).font(META).color(p.dim).key(name("lines"));
+    let about = text(lines.as_str()).font(TEXT_XS).color(p.dim).key(name("lines"));
     let head = row()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
@@ -255,7 +255,7 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
         .children(old_lines(app, comment, &p))
         .child(
             text(comment.text.as_str())
-                .font(BODY)
+                .font(TEXT_SM)
                 .color(p.foreground)
                 .wrap()
                 .w_full(),
@@ -266,7 +266,7 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
     drawn
         .label(format!("{lines}: {}", comment.text))
         .focusable(true)
-        .hover_fill(p.hover)
+        .hover_fill(p.accent)
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, number, tx))
 }
 
@@ -301,7 +301,7 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
         let folds = Button::new(folds)
             .variant(ButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
-            .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(ink))
+            .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
             .on_press(|app: &mut App| {
                 let comments = &mut app[&CHANGES].comments;
                 comments.unfolded = !comments.unfolded;
@@ -359,8 +359,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
     let button = Button::new(words.clone())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(ink))
-        .label_with(move |_, ink| text(words).font(META).color(ink).truncate().shrink().min_w(0.0))
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+        .label_with(move |_, ink| text(words).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
         .build(k)
         .key("comments-agent")
         .label(format!("Send to: {}", said.join(", ")))
@@ -398,7 +398,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         });
         let item = MenuItem::new(name)
             .key(format!("agent-{key}"))
-            .lead(tile(row_of(&session.session.harness), CHROME_ICON, None, &k))
+            .lead(tile(row_of(&session.session.harness), SIZE_ICON, None, &k))
             .checked(chosen.as_ref() == Some(&key))
             .on_select(move |app: &mut App| with_page(app, |page, _| page.choose_agent(key.clone())));
         menu = menu.item(match hint {
