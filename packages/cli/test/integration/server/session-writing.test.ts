@@ -1,21 +1,23 @@
 import { assert } from "@effect/vitest"
-import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
+import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { withHeaders } from "@vibest/client/unix-http"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import type { Transcript } from "@vibest/schema/transcript"
+import { EventStream } from "@vibest/schema/event-stream"
+import type { Session } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 
+const WRITTEN: ReadonlySet<string> = new Set(EventStream.WritingEvents.map(({ type }) => type))
+
 test(
-  "a client that shows a session follows what its agent writes; one that shows another session does not",
+  "the user who follows a session gets the text its agent writes; who follows another, follows all or is an agent does not",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id } = yield* runWorking(repo)
     const other = yield* runWorking(repo)
     const api = yield* client
-    const user = (yield* asCli(api, repo))["server.session"]
 
     const write = (sessionId: string, ...texts: ReadonlyArray<string>) =>
       withHeaders(
@@ -26,31 +28,47 @@ test(
         sessionHeaders({ sessionId }),
       )
 
+    const following = (as: Effect.Success<ReturnType<typeof asCli>>, sessionId?: Session.Id) =>
+      Effect.gen(function* () {
+        const seen: Array<EventStream.Item> = []
+        const stream = yield* as["server.event"]["event.subscribe"]({ query: { sessionId } })
+        yield* stream.pipe(
+          Stream.runForEach((event) => Effect.sync(() => seen.push(event))),
+          Effect.forkScoped,
+        )
+        const written = Effect.sync(() => seen.filter(({ type }) => WRITTEN.has(type)))
+        yield* until(
+          Effect.sync(() => seen.length),
+          (n) => n > 0,
+        )
+
+        return { seen, written }
+      })
+
+    const user = yield* asCli(api, repo)
     assert.deepStrictEqual(yield* write(id, "I am"), { watched: false })
+    const everything = yield* following(user)
+    const agent = yield* following(yield* asSession(api, other.id), id)
+    assert.deepStrictEqual(yield* write(id, "I am d"), { watched: false })
 
-    const seen: Array<Transcript.Live> = []
-    const stream = yield* user["experimental.session.live"]({ params: { sessionId: id } })
-    yield* stream.pipe(
-      Stream.runForEach((live) => Effect.sync(() => seen.push(live))),
-      Effect.forkScoped,
-    )
-    const count = Effect.sync(() => seen.length)
-    yield* until(count, (n) => n === 1)
-
+    const followed = yield* following(user, id)
+    yield* until(followed.written, (events) => events.length === 2)
     assert.deepStrictEqual(yield* write(other.id, "Something else"), { watched: false })
     assert.deepStrictEqual(yield* write(id, "I am done"), { watched: true })
-    yield* until(count, (n) => n === 2)
     yield* write(id)
-    yield* until(count, (n) => n === 3)
-    assert.deepStrictEqual(
-      seen.map(({ parts }) => parts.map((part) => part.text)),
-      [["I am"], ["I am done"], []],
-    )
+    const written = yield* until(followed.written, (events) => events.length === 4)
 
-    const agent = (yield* asSession(api, id))["server.session"]
-    assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.live"]({ params: { sessionId: id } }))),
-      "Forbidden",
+    assert.strictEqual(followed.seen[0]?.type, "server.connected")
+    assert.deepStrictEqual(
+      written.map(({ type, data }) => ({ type, data })),
+      [
+        { type: "session.text.started", data: { sessionId: id, ordinal: 0 } },
+        { type: "session.text.delta", data: { sessionId: id, ordinal: 0, delta: "I am d" } },
+        { type: "session.text.delta", data: { sessionId: id, ordinal: 0, delta: "one" } },
+        { type: "session.text.ended", data: { sessionId: id, ordinal: 0 } },
+      ],
     )
+    assert.deepStrictEqual(yield* everything.written, [])
+    assert.deepStrictEqual(yield* agent.written, [])
   }),
 )
