@@ -39,6 +39,8 @@ const parseRef = (ref: string) => {
   return match === null ? undefined : { key: match[1]!, offset: Number(match[2]) }
 }
 
+const FILE_OF_CALL = /\.file\d+$/
+
 const offsetOf = (ref: string) => parseRef(ref)?.offset ?? 0
 
 const relativeTo = (directory: string) => {
@@ -215,6 +217,8 @@ export const layer = Layer.effect(
     })
 
     const whole = Effect.fnUntraced(function* (part: T.Part, reader: PluginHarness.TranscriptReader, file: string) {
+      if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.size === 0) return undefined
+
       if (part.type !== "file" || reader.attachment === undefined || part.url.startsWith("data:")) return part
       const bytes = yield* reader.attachment(file, part.url)
 
@@ -318,21 +322,25 @@ export const layer = Layer.effect(
         if (at === undefined || reader === undefined || file === undefined || at.key !== file.key)
           return yield* new T.PartNotFound({ part: ref })
 
+        const call = ref.replace(FILE_OF_CALL, "")
         let stretch = yield* reader.open(file.path, file.key, at.offset)
 
         while (true) {
           stretch = yield* stretch.later
           const messages = readIn(file, stretch)
-          const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === ref))
-          const found = messages[holder]?.parts.find((p) => T.refOf(p) === ref)
+          const holder = messages.findIndex(({ parts }) => parts.some((part) => T.refOf(part) === call))
+          const parts = messages[holder]?.parts ?? []
+          const made = parts.find((p) => T.refOf(p) === call)
 
           if (
-            found !== undefined &&
+            made !== undefined &&
             !stretch.ended &&
-            !answered(found) &&
+            !answered(made) &&
             (stretch.waits || holder === messages.length - 1)
           )
             continue
+
+          const found = parts.find((p) => T.refOf(p) === ref)
 
           const part = found && (yield* whole(found, reader, file.path))
 

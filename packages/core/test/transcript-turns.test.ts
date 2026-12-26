@@ -64,11 +64,8 @@ const layer = layerWith(pi)
 
 const text = (value: string): T.Part => ({ type: "text", text: value })
 
-const command = (toolCallId: string, result: T.Result): T.Part =>
-  T.toolResult(
-    T.toolCall({ ref: toolCallId, toolCallId, toolName: "bash", kind: "command", title: "", input: {} }),
-    result,
-  )
+const command = (toolCallId: string, failed = false): T.Part =>
+  T.toolResult(T.toolCall({ ref: toolCallId, toolCallId, toolName: "bash", kind: "command", title: "" }), { failed })
 
 const edit = (toolCallId: string, added: number, removed: number): T.Part => ({
   type: "data-vibest-edit",
@@ -122,7 +119,7 @@ describe("Transcript turns", () => {
         yield* deliver([task.id, steer.id])
 
         say("user", 100_500, text("You are general.\n\n# Task\n\nFix the test"))
-        say("assistant", 101_000, command("t1", { error: "1 failed" }), edit("t2", 1, 1), command("t3", { output: "" }))
+        say("assistant", 101_000, command("t1", true), edit("t2", 1, 1), command("t3"))
         say("user", 150_000, text(`Steer: arrived while you worked.\n\n${steer.text}`))
         say("assistant", 151_000, edit("t4", 2, 0), text("Done."))
         yield* TestClock.setTime(200_000)
@@ -178,10 +175,10 @@ describe("Transcript turns", () => {
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
 
-        say("assistant", 302_000, command("t5", { error: "Command aborted" }))
+        say("assistant", 302_000, command("t5", true))
         yield* TestClock.setTime(310_000)
         yield* store.closeExecution(S, second, "interrupted")
-        say("user", 305_000, text("!git status"), command("t6", { output: "clean" }))
+        say("user", 305_000, text("!git status"), command("t6"))
         const stopped = yield* transcript.page(S, { limit: 50 })
         assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
         assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
@@ -257,7 +254,7 @@ describe("Transcript turns", () => {
     Effect.gen(function* () {
       const { store, transcript, execution: first } = yield* start
       say("user", 100_500, text("One"))
-      say("assistant", 195_000, command("t1", { output: "" }))
+      say("assistant", 195_000, command("t1"))
       yield* TestClock.setTime(200_000)
       yield* store.closeExecution(S, first, "completed")
       const { execution: second } = yield* store.startExecution(S, 200_010)

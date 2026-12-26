@@ -423,16 +423,16 @@ not found, once a turn of that conversation has ended; before that the page is e
 
 A message has these parts:
 
-- text, and collapsed reasoning.
+- text, and that the agent thought, without its words.
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
-  each: `✓` done, `→` at it, `○` to do, `✕` cancelled. While a to-do is open its title is `To-dos · <current to-do> · 2 of 5`: the
-  first one at it, else the first to do, and its place in the list; else `To-dos`. A question's output is what the person
-  answered. A command the person ran themselves
-  (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
-  its own.
+  about, and is empty when the harness did not say. While a to-do is open the title of the list is
+  `To-dos · <current to-do> · 2 of 5`: the first one at it, else the first to do, and its place in the list; else `To-dos`.
+  A command the person ran themselves (`!git status`) is their message, with the command as a step; a background task that
+  ended is a step of its own. A step carries no input, output or error text (`null`; a failed one says only `failed`),
+  except a to-do list, a plan and a question, whose content `part=<ref>` answers: the list one line each (`✓` done, `→` at
+  it, `○` to do, `✕` cancelled), and what the person answered.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started.
 - a picture or a document the person added or a tool returned: its type, name and size in bytes. A page carries an empty
@@ -459,9 +459,9 @@ The first page is the last 50 messages; `before` reads older ones, `after` reads
 came since, because a tool's result lands in the message that called it and a turn's facts change until it ends. More than
 a page of new messages, or a last turn no longer on the active branch (a Claude rewind), answers the latest page with
 `replaced: true`, and the view starts over from it. A partial last line is left out until it ends. A new harness session id
-(Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no
-reasoning text, tool input beyond its path, tool output or error text (a failed step says only `failed`); `part=<ref>`
-answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
+(Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`.
+A part's `size` says how much `part=<ref>` answers for it; at 0 there is nothing to read, and `part` answers
+`TranscriptPartNotFound`. Each accepted hook report (a prompt, a tool call, a turn end) emits
 `session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
 read costs what it answers, however long the file: a page is read backwards from the end or from `before` until the turns
 it shows are complete, `after` from its byte offset on, and `part` from its line to its result. Lines that are no part of a

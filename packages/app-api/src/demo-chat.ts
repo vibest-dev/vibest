@@ -107,7 +107,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const known = full.get(part.callProviderMetadata.vibest.ref)
 
     return known?.type === "dynamic-tool"
-      ? tell.remember(Transcript.toolResult(known, { output: "Done" }, { endedAt: Date.now(), exitCode: 0 }))
+      ? tell.remember(Transcript.toolResult(known, { failed: false, endedAt: Date.now(), exitCode: 0 }))
       : part
   }
 

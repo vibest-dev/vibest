@@ -1,6 +1,4 @@
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@vibest/ui/components/collapsible"
-import { cn } from "@vibest/ui/lib/utils"
-import { ArrowDownIcon, CheckIcon, ChevronRightIcon, LoaderIcon } from "lucide-react"
+import { ArrowDownIcon, CheckIcon, LoaderIcon } from "lucide-react"
 import * as React from "react"
 
 import { MarkdownView } from "./markdown-view.tsx"
@@ -144,39 +142,5 @@ export function ChatLine({ children, ...props }: React.ComponentProps<"div">): R
     <div className="flex min-h-8 min-w-0 items-center gap-1.5 px-1.5 sm:min-h-7" data-slot="chat-line" {...props}>
       {children}
     </div>
-  )
-}
-
-export function ChatFold({
-  label,
-  children,
-}: {
-  label: React.ReactNode
-  children: React.ReactNode
-}): React.ReactElement {
-  return (
-    <Collapsible className="flex flex-col gap-1" data-slot="chat-fold">
-      <CollapsibleTrigger className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-sm hover:bg-accent sm:min-h-7 data-panel-open:[&>[data-chevron]]:rotate-90">
-        {label}
-        <ChevronRightIcon
-          className="ms-auto size-4 shrink-0 sm:size-3.5 text-muted-foreground transition-transform"
-          data-chevron
-        />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="flex flex-col gap-1 ps-7">{children}</CollapsiblePanel>
-    </Collapsible>
-  )
-}
-
-export function CodeBlock({ className, ...props }: React.ComponentProps<"pre">): React.ReactElement {
-  return (
-    <pre
-      className={cn(
-        "max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 font-mono text-xs",
-        className,
-      )}
-      data-slot="code-block"
-      {...props}
-    />
   )
 }
