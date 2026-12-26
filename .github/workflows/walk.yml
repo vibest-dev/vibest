@@ -1,0 +1,64 @@
+# The desktop client with vibestd, herdr-core and four agents, operated as a person would; never merged (I-659)
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ${{ startsWith(github.ref_name, 'walk/mac') && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        walk: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["mac"]' || '["panels"]') }}
+        who: ${{ fromJSON(startsWith(github.ref_name, 'walk/mac') && '["claude"]' || '["claude pi"]') }}
+    env:
+      ZIG_VERSION: 0.16.0
+      WHO: ${{ matrix.who }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev optipng
+      - uses: ./.github/actions/setup
+      - run: bash trial/programs.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - run: bash scripts/rune.sh && cargo build --locked -p vibest-desktop
+        working-directory: packages/desktop
+      - run: |
+          rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --quiet --debug --git https://github.com/anomalyco/rune --rev "$rune" rune-cli --root "$RUNNER_TEMP/rune"
+          echo "$RUNNER_TEMP/rune/bin" >> "$GITHUB_PATH"
+        working-directory: packages/desktop
+      - run: bash walk.sh ${{ matrix.walk }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.walk }} ${{ matrix.who }}
+          path: walk-out/
+          if-no-files-found: ignore
