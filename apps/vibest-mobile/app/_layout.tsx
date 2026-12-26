@@ -33,6 +33,7 @@ function Navigation() {
             name="agent/[environmentId]/[projectId]/[sessionId]"
             options={{ ...chatStack(theme), title: "Agent" }}
           />
+          <Stack.Screen name="changes/[environmentId]/[sessionId]" options={{ title: "Changes" }} />
           <Stack.Screen name="issue/[environmentId]/[projectId]/[issueId]" options={{ title: "" }} />
           <Stack.Screen name="automations/[environmentId]/[automationId]" options={{ title: "" }} />
           <Stack.Screen name="ask/[environmentId]/[projectId]/[attentionId]" options={{ title: "Answer" }} />

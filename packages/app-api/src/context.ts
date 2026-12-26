@@ -34,11 +34,18 @@ export const useLive = <T>(select: (state: WatchedState) => T): T => {
   return useSyncExternalStore(live.subscribe, () => select(live.getSnapshot()))
 }
 
-export const newQueryClient = (log: (error: Error) => void = () => {}) =>
-  new QueryClient({
+export const TRANSCRIPTS = "transcripts"
+
+export const newQueryClient = (log: (error: Error) => void = () => {}) => {
+  const queryClient = new QueryClient({
     mutationCache: new MutationCache({ onError: (error) => log(error) }),
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } },
   })
+
+  queryClient.setQueryDefaults([TRANSCRIPTS], { gcTime: Number.POSITIVE_INFINITY })
+
+  return queryClient
+}
 
 export function AppProvider({
   services,

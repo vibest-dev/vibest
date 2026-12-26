@@ -274,13 +274,13 @@ function Blocks({ nodes, color }: { nodes: readonly Node[]; color: ColorValue })
   return nodes.map((node, n) => <Block color={color} key={n} node={node} />)
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, quiet = false }: { text: string; quiet?: boolean }) {
   const theme = useTheme()
   const nodes = useMemo(() => treeOf(parser.parse(text, {})), [text])
 
   return (
     <View style={styles.blocks}>
-      <Blocks color={theme.foreground} nodes={nodes} />
+      <Blocks color={quiet ? theme.mutedForeground : theme.foreground} nodes={nodes} />
     </View>
   )
 })

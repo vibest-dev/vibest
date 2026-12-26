@@ -7,12 +7,14 @@ when it counts as working. How it is built and tried is in its [README](../../ap
 
 It shows the agents of all paired computers in this order: who needs the person, who works, what is finished and not
 opened yet, then earlier ones. An agent stands on one row with its last words, its project and its computer; its helpers
-are counted there and get a row of their own only while they need the person. An open request without an agent stands
-under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on every client.
+are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
+words stand in the row after _Draft:_, here and in the project, unless the agent needs the person. An open request
+without an agent stands under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on
+every client. VoiceOver and TalkBack read a row out with its title, its state, its project and its last words.
 
 With more than one computer a line above the list names each with its state. A computer that is away has a section of its
-own with what was last seen there. While the app is open, a banner says when an agent begins to need the person and
-leads to it; the app sends no push messages.
+own with what was last seen there; the only computer is named once, above what was last seen. While the app is open, a
+banner says when an agent begins to need the person and leads to it; the app sends no push messages.
 
 ## Attention
 
@@ -24,9 +26,9 @@ so. The conversation of the agent shows its open requests above the message fiel
 
 ## New agent
 
-A task, photos and files, the agent program, a role and the project. Only computers that are connected and programs that
-can run there are offered. The program and the project of the last start are chosen at the next one. The conversation of
-the new agent opens.
+A task, photos and files, the agent program, a role and the project. The photos and files go with the first task, and one
+alone is a task too. Only computers that are connected and programs that can run there are offered. The program and the
+project of the last start are chosen at the next one. The conversation of the new agent opens.
 
 ## Projects, issues and automations
 
@@ -55,7 +57,9 @@ A finished turn is one line with its time and its number of steps, then the answ
 the steps, and a step to its output or its changed lines; a long one opens in a sheet. A message from another agent
 carries its name and leads to it, and so does the line of a helper the agent started. Text shows while it is written
 ([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any other
-file opens in the phone's own viewer. While Git has work of the last turn that is not committed or pushed, _Commit, push
+file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's folder against
+the main branch, committed or not, one file under the other, each to be folded. The details of the agent lead there too. It
+is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit, push
 and open a pull request_ stands under that turn and sends the agent these words.
 
 A permission, a question or a plan stands over the message field. The buttons are the harness's own choices, and the
@@ -68,6 +72,10 @@ after the app was closed. One button sends, and stops the agent
 while the field is empty. A message for an agent that works waits above the field: it can be taken back to change it, or
 sent now into the running turn. Below the text stand the model with its effort, which open a sheet to change them, and a
 ring that shows how full the context is, with the number from 70 %.
+
+While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
+helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the
+agent itself takes its place.
 
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
 and has a light and a dark look. The demo shows each of these states without a computer.

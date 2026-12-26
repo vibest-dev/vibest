@@ -41,7 +41,7 @@ export interface Home {
 
 const MARKS = /[*`]|^#+\s|^[-*]\s/g
 
-const firstLine = (text: string | null | undefined): string =>
+export const firstLine = (text: string | null | undefined): string =>
   (text ?? "")
     .split("\n")
     .map((line) => line.replace(MARKS, "").trim())
@@ -79,7 +79,12 @@ export const placeIn = (state: WatchedState, group: ProjectGroup, environmentId:
   return computer === null ? group.label : `${group.label} · ${computer}`
 }
 
-export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], open: readonly OpenAsk[]): Home => {
+export const homeOf = (
+  state: WatchedState,
+  groups: readonly ProjectGroup[],
+  open: readonly OpenAsk[],
+  unsent: ReadonlySet<string>,
+): Home => {
   const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
   const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
   const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
@@ -117,12 +122,15 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
     }),
   )
 
+  const isUnsent = ({ session }: AgentLine): boolean => unsent.has(session.session.sessionId)
+  const isShown = (line: AgentLine): boolean => parentOf(line.session) === undefined || isUnsent(line)
+  const unsentFirst = (a: AgentLine, b: AgentLine): number => Number(isUnsent(b)) - Number(isUnsent(a)) || recent(a, b)
   const here = lines.filter(({ session }) => !awayIds.has(session.session.environmentId)).sort(recent)
-  const tops = here.filter(({ session }) => parentOf(session) === undefined)
+  const shown = here.filter(isShown)
   const asking = ({ session }: AgentLine): boolean => asks.has(sessionKey(session.session))
 
   const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
-    tops.filter((line) => !asking(line) && inboxOf(line) === inbox)
+    shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
   const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
   const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
@@ -135,13 +143,13 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
     loose: live.filter(({ ask }) => !listed.has(askKey(ask))),
     working: quiet("working"),
     finished: quiet("done"),
-    earlier: quiet("idle"),
+    earlier: [...quiet("idle")].sort(unsentFirst),
     away: away.map((environment) => ({
       environment,
       agents: lines
         .filter(({ session }) => session.session.environmentId === environment.environmentId)
-        .filter(({ session }) => parentOf(session) === undefined)
-        .sort(recent),
+        .filter(isShown)
+        .sort(unsentFirst),
       asks: newest.filter(({ ask }) => ask.environmentId === environment.environmentId),
     })),
   }

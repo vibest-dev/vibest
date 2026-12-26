@@ -1,17 +1,17 @@
 import { type Actor } from "@vibest/schema/event"
 import type { Project } from "@vibest/schema/project"
-import { type Delivery, type Session, SessionNotFound } from "@vibest/schema/session"
+import { type Delivery, MessageNotWaiting, type Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
 import { archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import type { Answered } from "../inbox/sql.ts"
+import { type Answered, TAKEN_BACK } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
-import { type Attachment, Attachments } from "./attachments.ts"
-import { withAttachments } from "./replies.ts"
+import { type Attachment, Attachments, withFiles } from "./attachments.ts"
+import { SessionLocks } from "./locks.ts"
 import { SessionStore, requireSession } from "./store.ts"
 
 export * as Sends from "./sends.ts"
@@ -27,6 +27,7 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const secrets = yield* Secret.Service
   const attachments = yield* Attachments.Service
+  const locks = yield* SessionLocks.Service
 
   const send = Effect.fn("Sends.send")(function* (
     id: Session.Id,
@@ -47,17 +48,10 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const said = secrets.redact(text)
-
-    const withFiles = (messageId: number) =>
-      attachments.add(session, files, messageId).pipe(
-        Effect.map((paths) => withAttachments(said, paths)),
-        Effect.orDie,
-      )
 
     const sent = yield* inboxStore.sendOnce(
       id,
-      files.length === 0 ? said : withFiles,
+      withFiles(attachments, session, files)(secrets.redact(text)),
       sender,
       request,
       delivery,
@@ -157,7 +151,32 @@ export const make = Effect.gen(function* () {
     return { sessionId: heir.local }
   })
 
-  return { send, admit, relay }
+  const takeBack = Effect.fn("Sends.takeBack")(function* (id: Session.Id, messageId: number) {
+    const session = yield* requireSession(sessionStore, id)
+    const notWaiting = new MessageNotWaiting({ sessionId: id, messageId })
+
+    return yield* locks.withLock(id)(
+      Effect.gen(function* () {
+        const row = (yield* inboxStore.recallable(id)).find((r) => r.id === messageId)
+
+        if (row === undefined) return yield* notWaiting
+        const { text, files } = yield* attachments.shown(session, row)
+
+        const copies = yield* Effect.forEach(files, ({ name }) =>
+          Effect.orDie(attachments.read(session, messageId, name)),
+        )
+
+        const dropped = yield* inboxStore.setInboxStatus(id, [messageId], "dropped", row.status, undefined, TAKEN_BACK)
+
+        if (dropped.length === 0) return yield* notWaiting
+        yield* attachments.remove(session, messageId)
+
+        return { text, files: copies }
+      }),
+    )
+  })
+
+  return { send, admit, relay, takeBack }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -169,5 +188,13 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, RemoteStore.node, PlatformNode.fileSystem, Secret.node, Attachments.node],
+  deps: [
+    SessionStore.node,
+    InboxStore.node,
+    RemoteStore.node,
+    PlatformNode.fileSystem,
+    Secret.node,
+    Attachments.node,
+    SessionLocks.node,
+  ],
 })

@@ -2,11 +2,12 @@ import { Chat } from "@vibest/schema/chat"
 import { Request } from "@vibest/schema/request"
 import type { AgentStatus, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
-import { Schema, Struct } from "effect"
+import type { Vcs } from "@vibest/schema/vcs"
+import { Predicate, Schema, Struct } from "effect"
 
-import { mediaTypeOf } from "./chat.ts"
 import { modelsOf } from "./demo-stories.ts"
 import { type Delivered, type Part, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
+import { diffOf } from "./diff.ts"
 
 type ChatEvent = "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
 
@@ -28,13 +29,13 @@ const TAKES = 1500
 
 const WORD_TAKES = 60
 
-const File = Schema.Struct({ name: Schema.String, content: Schema.String })
+export const GivenFiles = Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.String }))
 
 const decodeSent = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       text: Schema.optionalKey(Schema.String),
-      files: Schema.optionalKey(Schema.Array(File)),
+      files: Schema.optionalKey(GivenFiles),
       delivery: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
     }),
   ),
@@ -62,7 +63,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
   const chats = new Map<string, Chat.Info>()
   const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
   const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
-  const contents = new Map<string, readonly (typeof File.Type)[]>()
+  const contents = new Map<string, typeof GivenFiles.Type>()
   const answers = new Map<string, number>()
   let count = 100
 
@@ -201,28 +202,32 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     )
   }
 
-  const deliver = (sessionId: string, text: string) => {
-    const story = stories.find(({ info }) => info.sessionId === sessionId)
-
-    if (story !== undefined) begin(story, [{ messageId: nextId(), text }])
-  }
-
-  const send = (story: Story, body: string): Answered => {
-    const { text = "", files = [], delivery = "queue" } = decodeSent(body)
-    const { sessionId } = story.info
+  const messageOf = (sessionId: string, text: string, files: typeof GivenFiles.Type = []): Delivered => {
     const messageId = nextId()
 
-    const message: Delivered = {
+    contents.set(`${sessionId}/${messageId}`, files)
+
+    return {
       messageId,
       text,
       ...(files.length > 0 && {
         files: files.flatMap(({ name, content }) =>
-          tell.file(name, mediaTypeOf(name), `data:${mediaTypeOf(name)};base64,${content}`),
+          tell.file(name, Transcript.mediaTypeOf(name), `data:${Transcript.mediaTypeOf(name)};base64,${content}`),
         ),
       }),
     }
+  }
 
-    contents.set(`${sessionId}/${messageId}`, files)
+  const deliver = (sessionId: string, text: string, files?: typeof GivenFiles.Type) => {
+    const story = stories.find(({ info }) => info.sessionId === sessionId)
+
+    if (story !== undefined) begin(story, [messageOf(sessionId, text, files)])
+  }
+
+  const send = (story: Story, body: string): Answered => {
+    const { text = "", files, delivery = "queue" } = decodeSent(body)
+    const { sessionId } = story.info
+    const message = messageOf(sessionId, text, files)
 
     if (!busy(story)) begin(story, [message])
     else if (delivery === "steer") {
@@ -322,7 +327,33 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     ]
   }
 
+  const changesOf = ({ messages }: Story): readonly Vcs.FileDiff[] => {
+    const files = new Map<string, Vcs.FileDiff>()
+
+    for (const part of messages.flatMap(({ parts }) => parts)) {
+      if (part.type !== "dynamic-tool" || part.callProviderMetadata.vibest.kind !== "edit") continue
+      const read = full.get(part.callProviderMetadata.vibest.ref)
+
+      if (read?.type !== "dynamic-tool" || read.state !== "output-available" || !Predicate.isString(read.output))
+        continue
+
+      for (const { path, added, removed } of diffOf(read.output))
+        files.set(path, { file: path, patch: read.output, additions: added, deletions: removed, status: "modified" })
+    }
+
+    return [...files.values()]
+  }
+
   const route = (method: string, path: string, query: URLSearchParams, body: string): Answered | null => {
+    if (path === "/api/vcs/diff") {
+      const asked = stories.find(({ info }) => info.sessionId === query.get("location[session]"))
+
+      if (asked === undefined) return [404, {}]
+      const { sessionId, directory } = asked.info
+
+      return [200, { location: { type: "session", sessionId, directory }, data: changesOf(asked), cursor: {} }]
+    }
+
     const [, sessionId = "", action = "", key = ""] =
       /^\/api\/(?:experimental\/)?session\/([^/]+)\/([^/]+)(?:\/([^/]+))?/.exec(path) ?? []
 

@@ -118,6 +118,12 @@ const unknown = ({ id, metadata: { time = 0 } }: Schema.Message): Draft => ({
   items: [],
 })
 
+export const noticeLine = (text: string): string => {
+  const [first = ""] = text.split("\n")
+
+  return first.replace(/ses_\w+ \((.+?)\)(?: \([a-z]+\))?(?=[ :])/g, "$1")
+}
+
 export const shownActor = (sender: Schema.InboxMessage["sender"]): ShownActor => {
   if (sender === undefined) return { type: "person" }
 

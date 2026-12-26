@@ -4,7 +4,7 @@ import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Clock, Effect, Match, Schema } from "effect"
+import { Clock, Effect, Match, Predicate, Schema } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
@@ -184,6 +184,11 @@ export const moveInbox = (
 export const nextMessageId = (sql: SqlClient.SqlClient, sessionId: string) =>
   sql<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id FROM inbox
     WHERE recipient_session_id = ${sessionId}`.pipe(Effect.map((rows) => rows[0]?.id ?? 1))
+
+export type Said = string | ((messageId: number) => Effect.Effect<string>)
+
+export const textOf = (sql: SqlClient.SqlClient, recipient: string, said: Said) =>
+  Predicate.isString(said) ? Effect.succeed(said) : Effect.flatMap(nextMessageId(sql, recipient), said)
 
 export const queueInbox = (
   sql: SqlClient.SqlClient,

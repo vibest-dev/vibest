@@ -28,10 +28,12 @@ const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
 /// The kit's inset of a text and one line of it leave this above and below.
 const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
-/// The lines of the field on the start page, which is about a task. They stand over the buttons.
+/// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 2;
 /// The least of the field that is for the words: what the agent runs with gives way to them.
 const WORDS_MIN: f32 = 1.0 / 3.0;
+/// In a narrower field the words stand over the buttons, as on the start page.
+const NARROW: f32 = 380.0;
 /// The files stand clear of the round corners.
 const FILES_INSET: f32 = 6.0;
 
@@ -204,13 +206,14 @@ fn can_go(app: &App, pane: &str) -> bool {
 /// The field for the task of an agent that is still to start.
 pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
-    field(app, pane, &k, &k.ext::<Palette>())
+    field(app, pane, true, &k, &k.ext::<Palette>())
 }
 
 /// What the agent asks, the messages that wait and the field to write in, as wide as the conversation.
 pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     col()
         .w_full()
         .gap(INLINE_GAP)
@@ -221,12 +224,13 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, pane, &k, &p))
+                .child(field(app, pane, is_narrow.unwrap_or_default(), &k, &p))
                 .children(model::context(app, pane, &k, &p)),
         )
 }
 
-fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
+/// The words stand over the buttons where it is stacked, else between them.
+fn field(app: &App, pane: &str, is_stacked: bool, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let fresh = Draft::default();
     let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
@@ -302,19 +306,25 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
     let button = button.radius(BUTTON / 2.0).key(name("button", pane));
     let words = el().key("words").py(TEXT_INSET).child(area);
-    let (over, beside) = match is_start(pane) {
-        true => (Some(words.w_full()), el().key("between").grow(1.0)),
-        false => (None, words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
-    };
     let runs = model::button(app, pane, k, p);
-    let line = row()
-        .w_full()
-        .items_end()
-        .gap(INLINE_GAP_TIGHT)
-        .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
-        .child(beside)
-        .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
-        .child(el().key("go").py(BUTTON_INSET).child(button));
+    let line = |beside: El| {
+        row()
+            .w_full()
+            .items_end()
+            .gap(INLINE_GAP_TIGHT)
+            .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
+            .child(beside)
+            .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
+            .child(el().key("go").py(BUTTON_INSET).child(button))
+    };
+    // The words are below the same keys in both, so that they keep the keyboard when the pane gets narrow.
+    let body = match is_stacked {
+        true => col()
+            .w_full()
+            .child(words.w_full())
+            .child(line(el().key("between").grow(1.0)).key("buttons")),
+        false => line(words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+    };
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
         .key(name("frame", pane))
@@ -324,8 +334,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .border(1.0, if draft.is_over { p.accent } else { p.border })
         .fill(p.raised)
         .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
-        .children(over)
-        .child(line);
+        .child(body.key("body"));
     k.elevate(field, &k.elevation.raised)
 }
 

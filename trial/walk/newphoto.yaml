@@ -1,0 +1,53 @@
+appId: dev.vibest.mobile
+---
+# Two new agents: one with words and a photo, one with a photo alone.
+- addMedia:
+    - plant.png
+- launchApp
+- extendedWaitUntil:
+    visible: New agent
+    timeout: 60000
+- tapOn: New agent
+- tapOn:
+    id: program
+- waitForAnimationToEnd
+- tapOn:
+    text: ${NAME}
+    index: 0
+- tapOn:
+    id: task
+- inputText: What is in the picture
+- hideKeyboard:
+    optional: true
+- runFlow: common/pick-photo.yaml
+- takeScreenshot: ${WHO}-newphoto
+- tapOn:
+    id: start-agent
+- extendedWaitUntil:
+    visible: ".*picture came with your message.*"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-newphoto-started
+- assertVisible: "A picture came.*"
+- launchApp
+- extendedWaitUntil:
+    visible: New agent
+    timeout: 60000
+- takeScreenshot: ${WHO}-newphoto-home
+- tapOn: New agent
+- runFlow: common/pick-photo.yaml
+- takeScreenshot: ${WHO}-newphoto-alone
+- tapOn:
+    id: start-agent
+- extendedWaitUntil:
+    visible: ".*Understood.*"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-newphoto-alone-started
+- launchApp
+- extendedWaitUntil:
+    visible: New agent
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${WHO}-newphoto-alone-home

@@ -1,14 +1,14 @@
 import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
-import { type AgentStatus, NoRuntime, type Session } from "@vibest/schema/session"
+import { type AgentStatus, type HarnessInfo, NoRuntime, type Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import { applyLists, emptyState } from "@vibest/state/watch-state"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { type AppServices, clientLayer, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
-import { demoChat } from "./demo-chat.ts"
+import { demoChat, GivenFiles } from "./demo-chat.ts"
 import {
   DEMO,
   DEMO_ASLEEP,
@@ -22,14 +22,14 @@ import {
   demoAskUi,
   demoAutomations,
   demoHarnesses,
-  demoId,
   demoIssues,
   demoOn,
   demoProjects,
+  SHOP,
 } from "./demo-data.ts"
 import { chatOf, storyOf, tellStories } from "./demo-stories.ts"
-import { type Part, type Story, storyteller } from "./demo-story.ts"
-import { demoSession, demoWork } from "./demo-work.ts"
+import { demoId, demoSession, type Part, type Story, storyteller } from "./demo-story.ts"
+import { demoWork } from "./demo-work.ts"
 import type { FleetLink, LastSeen } from "./fleet.ts"
 import { CONNECTING } from "./live.ts"
 
@@ -45,6 +45,8 @@ const Body = Schema.Struct({
   attentionId: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
   prompt: Schema.optionalKey(Schema.String),
+  title: Schema.optionalKey(Schema.String),
+  files: Schema.optionalKey(GivenFiles),
   harness: Schema.optionalKey(Schema.String),
   agent: Schema.optionalKey(Schema.String),
   provider: Schema.optionalKey(Schema.String),
@@ -60,6 +62,7 @@ type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
   | { readonly type: "attention.updated"; readonly data: { readonly attention: DemoAsk } }
+  | { readonly type: "harness.updated"; readonly data: { readonly harness: typeof HarnessInfo.Encoded } }
   | {
       readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
       readonly data: { readonly sessionId: string }
@@ -83,10 +86,7 @@ export const makeDemo = () => {
   const full = new Map<string, Part>()
   const tell = storyteller(full)
 
-  const stories: Story[] = [
-    ...demoWork(tell, now),
-    ...tellStories(tell, { environmentId: DEMO_MACHINE, projectId: DEMO.shop, now }),
-  ]
+  const stories: Story[] = [...demoWork(tell, now), ...tellStories(tell, SHOP, now)]
 
   const statuses = new Map<string, AgentStatus>(stories.map(({ info, status }) => [info.sessionId, status]))
   const infoOf = (sessionId: string) => stories.find(({ info }) => info.sessionId === sessionId)?.info
@@ -158,7 +158,7 @@ export const makeDemo = () => {
     const sessionId = demoId("ses", 100 + stories.length)
     const prompt = body.prompt ?? ""
 
-    const started = demoSession(sessionId, place, prompt === "" ? "New agent" : firstWords(prompt), {
+    const started = demoSession(sessionId, place, body.title ?? firstWords(prompt), {
       harness: body.harness ?? "claude",
       agent: body.agent ?? "general",
     })
@@ -171,7 +171,7 @@ export const makeDemo = () => {
     statuses.set(sessionId, "idle")
     push(place.environmentId, { type: "session.updated", data: { session: { ...started } } })
 
-    if (prompt !== "") chat.deliver(sessionId, prompt)
+    chat.deliver(sessionId, prompt, body.files)
 
     return [
       200,

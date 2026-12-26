@@ -34,7 +34,6 @@ describe("the live connection", () => {
 
         return untilAborted(signal)
       }),
-      () => undefined,
       60_000,
     )
 
@@ -62,7 +61,6 @@ describe("the live connection", () => {
 
         return Promise.reject(new Error("The request timed out."))
       }),
-      () => undefined,
       10,
       undefined,
       undefined,
@@ -88,21 +86,18 @@ describe("the live connection", () => {
   it("reads the lists again when the person pulls the page down", async () => {
     let read = 0
 
-    const live = new LiveStore(
-      {
-        ...apiOf((each, signal) => {
-          each(connected)
+    const live = new LiveStore({
+      ...apiOf((each, signal) => {
+        each(connected)
 
-          return untilAborted(signal)
-        }),
-        lists: async () => {
-          read += 1
+        return untilAborted(signal)
+      }),
+      lists: async () => {
+        read += 1
 
-          return { projects: [], sessions: [], statuses: [], harnesses: [] }
-        },
+        return { projects: [], sessions: [], statuses: [], harnesses: [] }
       },
-      () => undefined,
-    )
+    })
 
     void live.start()
     await settle()
@@ -122,7 +117,6 @@ describe("the live connection", () => {
 
         return untilAborted(signal)
       }),
-      () => undefined,
       1,
       undefined,
       (failure) => problemOf(failure, place),

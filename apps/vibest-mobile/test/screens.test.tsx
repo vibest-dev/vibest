@@ -104,7 +104,7 @@ describe("phone app", () => {
     expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.flags}`])
     home.unmount()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.flags} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.flags} />)
     await user.type(await screen.findByTestId("message"), "Also rename them in the README")
     await user.click(await button("Send"))
     await screen.findByText("Also rename them in the README")
@@ -133,7 +133,7 @@ describe("phone app", () => {
     expect(await screen.findByText("Answer sent")).toBeTruthy()
     ask.unmount()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.specWriter} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.specWriter} />)
     expect(
       await screen.findByText("Not yet. Change this first: Shorten the part on live state", undefined, {
         timeout: 5000,
@@ -145,9 +145,7 @@ describe("phone app", () => {
     const app = open()
     const user = userEvent.setup()
 
-    const conversation = app.show(
-      <AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.infra} sessionId={DEMO.backups} />,
-    )
+    const conversation = app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.backups} />)
 
     await user.click(await button("Answer: Where should the nightly backups go?"))
     expect(app.pushed).toEqual([`/ask/${DEMO_SERVER}/${DEMO.infra}/${DEMO.backupAsk}`])
@@ -160,7 +158,7 @@ describe("phone app", () => {
     await screen.findByText("Answer sent")
     cleanup()
 
-    app.show(<AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.infra} sessionId={DEMO.backups} />)
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.backups} />)
     expect(
       await screen.findByText(/^Set it up: place=.*same.*, keep .*90.* days, alert=true/, undefined, { timeout: 5000 }),
     ).toBeTruthy()
@@ -208,7 +206,7 @@ describe("phone app", () => {
     expect([environmentId, projectId]).toEqual([DEMO_MACHINE, DEMO.website])
     cleanup()
 
-    app.show(<AgentScreen environmentId={environmentId!} projectId={projectId!} sessionId={sessionId!} />)
+    app.show(<AgentScreen environmentId={environmentId!} sessionId={sessionId!} />)
     expect(await screen.findByText("Make the first page faster")).toBeTruthy()
   })
 
@@ -269,20 +267,22 @@ describe("phone app", () => {
       },
     })
 
-    app.show(<AgentScreen environmentId={DEMO_SERVER} projectId={DEMO.vibestOnServer} sessionId={DEMO.flaky} />)
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.flaky} />)
     await screen.findByTestId("message")
     expect(seen).toEqual([])
     await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 3000 })
   })
 
-  it("sends the task again to the agent that started, and starts no second one", async () => {
-    const sent: string[] = []
+  it("starts an agent with its photo, and keeps the photo when that fails", async () => {
+    const launches: LaunchRequest[] = []
 
     const app = open({
-      sendToSession: async ({ sessionId }) => {
-        sent.push(sessionId)
+      launch: async (request) => {
+        launches.push(request)
 
-        if (sent.length === 1) throw new Error("The request timed out.")
+        if (launches.length === 1) throw new Error("The request timed out.")
+
+        return DEMO.bench
       },
     })
 
@@ -294,13 +294,15 @@ describe("phone app", () => {
     await user.click(await button("Choose photos"))
     await user.click(await button("Start agent"))
 
-    await screen.findByText("The agent started, but your task did not reach it")
-    expect((await button("Project: website")).getAttribute("aria-disabled")).toBe("true")
-    await user.click(await button("Remove photo.jpg"))
-    await user.click(await button("Send the task"))
+    await screen.findByText("Couldn't start the agent")
+    await user.clear(await screen.findByLabelText("Task"))
+    await user.click(await button("Start agent"))
 
-    await waitFor(() => expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.website}/${sent[0]}`]))
-    expect(sent[1]).toBe(sent[0])
+    await waitFor(() => expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.website}/${DEMO.bench}`]))
+    expect(launches.map(({ title, prompt, files }) => [title, prompt, files?.map(({ name }) => name)])).toEqual([
+      [undefined, "Make the first page faster", ["photo.jpg"]],
+      ["Photo", undefined, ["photo.jpg"]],
+    ])
   })
 
   it("takes the program of a role, and lets the person choose another one", async () => {
@@ -365,6 +367,70 @@ describe("phone app", () => {
       ["claude", "claude-haiku-5-5"],
       ["grok", undefined],
     ])
+  })
+
+  it("says that the models could not be read, and starts without one", async () => {
+    const app = open({ models: async () => Promise.reject(new Error("no answer in 15 s")) })
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Read the last change")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Claude Code"))
+    await screen.findByText("Couldn't load the models of Claude Code. Trying again soon.", undefined, { timeout: 3000 })
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(app.pushed).toHaveLength(1))
+  })
+
+  it("keeps an agent with unsent words on the first page, a helper too, and shows the words in its row", async () => {
+    const app = open()
+    const user = userEvent.setup()
+    const reviewer = <AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.reviewer} />
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Benchmarks")
+    expect(screen.queryByText("Reviewer")).toBeNull()
+    cleanup()
+
+    app.show(reviewer)
+    await user.type(await screen.findByTestId("message"), "Also look at the")
+    cleanup()
+
+    app.show(<HomeScreen />)
+    expect((await button("Reviewer")).textContent).toContain("Draft: Also look at the")
+    cleanup()
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    expect((await button("Reviewer")).textContent).toContain("Draft: Also look at the")
+    cleanup()
+
+    app.show(reviewer)
+    await user.click(await button("Send"))
+    cleanup()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Benchmarks")
+    expect(screen.queryByText("Reviewer")).toBeNull()
+  })
+
+  it("says once that the only computer is away", async () => {
+    const app = open({}, DEMO_LAPTOP)
+
+    app.show(<HomeScreen />)
+    await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")
+    expect(screen.getAllByTestId(/^agent-/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("heading", { name: "MacBook Pro" })).toBeNull()
+    expect(screen.queryByText(/^Offline/)).toBeNull()
+  })
+
+  it("reads a row out with its state, its project and the last words", async () => {
+    const app = open()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Approve the web UI spec?")
+    expect((await button("Spec writer")).getAttribute("aria-valuetext")).toBe(
+      "Needs you, vibest · Mac mini, Approve the web UI spec?",
+    )
   })
 
   it("does not count what a sleeping computer asked before", async () => {
@@ -449,7 +515,7 @@ describe("phone app", () => {
   it("reads older messages when the person scrolls up", async () => {
     const app = open()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.long} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.long} />)
     await screen.findByText(/^Round 60: measure/)
     expect(screen.queryByText(/^Round 20: measure/)).toBeNull()
 

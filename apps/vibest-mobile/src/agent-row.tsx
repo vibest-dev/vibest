@@ -1,10 +1,12 @@
+import { useUnsentText } from "@vibest/app-api/draft"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
-import { relativeTime, shownStatus } from "@vibest/state/vibest-model"
+import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 
-import type { AgentLine } from "./home.ts"
+import { DRAFTS } from "./chat/drafts.ts"
+import { type AgentLine, firstLine } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
 import { HarnessIcon, harnessName, toneOf } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
@@ -27,6 +29,8 @@ export function LineRow({
   at,
   now,
   text,
+  draft = false,
+  state,
   tone,
   facts,
   label = title,
@@ -39,6 +43,8 @@ export function LineRow({
   at: number | null
   now: number
   text: string
+  draft?: boolean
+  state?: string
   tone: ToneName | null
   facts: string
   label?: string
@@ -48,7 +54,12 @@ export function LineRow({
   const theme = useTheme()
 
   return (
-    <RowPress label={label} onPress={onPress} testID={testID}>
+    <RowPress
+      label={label}
+      onPress={onPress}
+      says={[state, facts, draft ? `Draft: ${text}` : label === text ? title : text]}
+      testID={testID}
+    >
       {before}
       {icon}
       <View style={styles.text}>
@@ -65,6 +76,11 @@ export function LineRow({
           kind="subhead"
           numberOfLines={tone === null ? 2 : 3}
         >
+          {draft ? (
+            <Txt color={theme.foreground} kind="subhead">
+              {"Draft: "}
+            </Txt>
+          ) : null}
           {text}
         </Txt>
         {facts === "" ? null : (
@@ -99,6 +115,8 @@ export function AgentRow({
   const status = shownStatus(session)
   const tone = old ? "idle" : toneOf(status)
   const waits = !old && agentInbox(session) === "needs-you"
+  const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
+  const draft = !waits && unsent !== ""
 
   const facts = [
     ...(place ? [line.place] : [harnessName(harness)]),
@@ -115,12 +133,14 @@ export function AgentRow({
           </View>
         )
       }
+      draft={draft}
       facts={facts}
       icon={<HarnessIcon harness={harness} size={depth === 0 ? 36 : 30} tone={tone} />}
       now={now}
       onPress={() => router.push(agentHref(environmentId, projectId, sessionId))}
+      state={old ? undefined : statusLabel(status)}
       testID={`agent-${title}`}
-      text={text}
+      text={draft ? unsent : text}
       title={title}
       tone={waits ? tone : null}
     />

@@ -108,9 +108,10 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
   if (options.dropUnused)
     queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, gcTime: 0 } })
 
-  const live = new LiveStore(api, invalidateFor(queryClient), 10)
+  const live = new LiveStore(api, 10)
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
 
+  live.hear(invalidateFor(queryClient))
   void live.start()
 
   const view = render(<App queryClient={queryClient} router={router} services={{ api, live, notify: toasts }} />)

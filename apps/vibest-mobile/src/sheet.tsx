@@ -19,7 +19,7 @@ export function Sheet({
 }: {
   open: boolean
   onClose: () => void
-  title?: string
+  title: string
   tall?: boolean | "whole"
   children: ReactNode
 }) {
@@ -39,15 +39,14 @@ export function Sheet({
     onClose()
   }
 
-  const head =
-    title === undefined ? null : (
-      <View style={styles.head}>
-        <Txt accessibilityRole="header" kind="headline" style={styles.title}>
-          {title}
-        </Txt>
-        <IconButton label="Close" name={ICONS.close} onPress={onClose} />
-      </View>
-    )
+  const head = (
+    <View style={styles.head}>
+      <Txt accessibilityRole="header" kind="headline" style={styles.title}>
+        {title}
+      </Txt>
+      <IconButton label="Close" name={ICONS.close} onPress={onClose} />
+    </View>
+  )
 
   return (
     <BottomSheet
@@ -60,7 +59,11 @@ export function Sheet({
       {scrolls ? (
         <View style={styles.tall}>
           <View style={styles.tallHead}>{head}</View>
-          <BottomSheetScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">
+          <BottomSheetScrollView
+            contentContainerStyle={content}
+            keyboardShouldPersistTaps="handled"
+            scrollsChildToFocus={false}
+          >
             {children}
           </BottomSheetScrollView>
         </View>

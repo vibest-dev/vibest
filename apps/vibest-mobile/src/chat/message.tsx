@@ -1,4 +1,4 @@
-import type { Said } from "@vibest/app-api/turns"
+import { noticeLine, type Said } from "@vibest/app-api/turns"
 import { oneLine } from "@vibest/state/attention"
 import { useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
@@ -113,17 +113,17 @@ function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], 
 function SystemMessage({ said, name }: { said: Said; name: string }) {
   const { open, toggle } = useChatPlace()
   const opened = open.has(said.id)
-  const [first = ""] = said.text.split("\n")
+  const line = oneLine(noticeLine(said.text))
 
   return (
     <View>
       <Fold
         icon={ICONS.answered}
-        label={`${name}: ${oneLine(first)}`}
+        label={`${name}: ${line}`}
         onPress={() => toggle(said.id)}
         open={opened}
-      >{`${name} · ${oneLine(first)}`}</Fold>
-      {opened ? <Markdown text={said.text} /> : null}
+      >{`${name} · ${line}`}</Fold>
+      {opened ? <Markdown quiet text={said.text} /> : null}
     </View>
   )
 }

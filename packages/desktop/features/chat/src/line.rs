@@ -24,7 +24,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{Page, head_key, toggle};
-use crate::rows::{Line, Row, count};
+use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
 /// The words of a conversation, which stand further apart than those of the interface.
@@ -315,8 +315,7 @@ impl Drawing<'_> {
 
     /// A message of Vibest or a plugin: one quiet line that opens.
     fn system_message(&self, key: &str, message: &Message, name: &str) -> El {
-        let first = message.text.lines().next().unwrap_or_default();
-        let title = format!("{name} · {first}");
+        let title = format!("{name} · {}", notice_title(&message.text));
         let strip = Strip {
             key,
             glyph: &icons::LAYERS,

@@ -357,17 +357,7 @@ const keysOf = (path: string): string[] =>
 
 const emptyTable = (): Data => Object.create(null)
 
-const tableOf = (value: Json): Json => {
-  if (isList(value)) return value.map(tableOf)
-
-  if (!isData(value)) return value
-
-  const table = emptyTable()
-
-  for (const [key, each] of Object.entries(value)) table[key] = tableOf(each)
-
-  return table
-}
+const tableOf = (value: Json): Json => (isList(value) ? value.map(tableOf) : isData(value) ? copyData(value) : value)
 
 export const copyData = (data: Data): Data => {
   const table = emptyTable()

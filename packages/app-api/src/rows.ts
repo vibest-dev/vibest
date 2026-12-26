@@ -20,7 +20,7 @@ export type Line =
       readonly answer: string | null
     }
   | { readonly type: "publish" }
-  | { readonly type: "now"; readonly doing: Doing }
+  | { readonly type: "now"; readonly since: number | null }
 
 export interface Row {
   readonly key: string
