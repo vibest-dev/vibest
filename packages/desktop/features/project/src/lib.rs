@@ -32,16 +32,18 @@ pub const STORIES: &[Story] = &[
     }),
     ("issues", |app| {
         app[&STORE].open(Page::Project("h/cards".into()));
-        app[&STORE].show_tab(PanelTab::Issues);
+        app[&STORE].update_panel("h/cards", |panel| {
+            panel.open_item(PanelItem::Tab(PanelTab::Issues), true)
+        });
     }),
     ("issue", |app| {
         app[&STORE].open(Page::Project("h/cards".into()));
         let page = PanelFile {
-            path: "iss_000000000002FixtureFixture".into(),
-            issue: Some(2),
+            path: "iss_000000000001FixtureFixture".into(),
+            issue: Some(1),
             ..PanelFile::default()
         };
-        app[&STORE].open_item(PanelItem::File(page), true);
+        app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
     }),
 ];
 
