@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: client, app: Vibest.app, who: "claude pi opencode grok" }
+          - { part: client, app: Vibest.app, who: "claude pi opencode grok agy" }
           - { part: phone, app: iphone-simulator, who: "pi claude" }
     env:
       WHO: ${{ matrix.who }}
