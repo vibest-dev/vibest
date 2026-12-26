@@ -23,7 +23,6 @@ import { isDisconnected, sessionKey, STATUS_LABEL, type WatchedState } from "../
 import {
   applyEvent,
   emptyState,
-  type Item,
   ListOrder,
   type ListRead,
   type Lists,
@@ -274,6 +273,8 @@ const SETUP: WireHarnessStatus = {
   message: "claude needs a sign-in",
   setup: ["vibest", "harness", "setup", "claude"],
 }
+
+type Item = typeof EventStream.Item.Encoded
 
 type Body = Item extends infer Each
   ? Each extends Item
