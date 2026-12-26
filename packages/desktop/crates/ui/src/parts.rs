@@ -15,7 +15,7 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
-use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
+use vibest_state::model::{AgentStatus, ThemeColor, status_label_of};
 
 use crate::icons;
 use crate::look::tint;
@@ -184,12 +184,13 @@ pub fn working_mark(p: &Palette) -> El {
 
 /// The colour a status is drawn in.
 pub fn tone(status: AgentStatus, p: &Palette) -> Color {
-    match status_tone(status) {
-        "working" => p.working,
-        "blocked" => p.blocked,
-        "done" => p.done,
-        "idle" => p.idle,
-        _ => p.unknown,
+    match status {
+        AgentStatus::Working => p.working,
+        AgentStatus::Blocked => p.blocked,
+        AgentStatus::Error => p.destructive_foreground,
+        AgentStatus::Done => p.done,
+        AgentStatus::Idle => p.idle,
+        AgentStatus::Unknown => p.unknown,
     }
 }
 
