@@ -1,7 +1,7 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
-import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { demoHarnesses } from "@vibest/app-api/demo-data"
 import { modelsOf } from "@vibest/app-api/demo-stories"
 import type { InboxItem } from "@vibest/schema/inbox-item"
@@ -227,6 +227,18 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("The release notes are ready for your part.")).toBeTruthy()
     expect(screen.getByText("Read the callers finished")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "Send the waiting message now" })).toHaveLength(1)
+  })
+
+  it("switches off what a waiting message offers while the computer is away", async () => {
+    const app = mount({
+      messages: async () => ({ data: [], cursor: {} }),
+      inbox: async () => [waits(1, "Then the pictures")],
+    })
+
+    mounted.push(app)
+    app.show(<AgentScreen environmentId={DEMO_LAPTOP} sessionId={DEMO.notesSync} />)
+    expect((await button("Edit the waiting message")).getAttribute("aria-disabled")).toBe("true")
+    expect((await button("Send the waiting message now")).getAttribute("aria-disabled")).toBe("true")
   })
 
   it("reads the conversation again when its last read failed and nothing more is heard", async () => {

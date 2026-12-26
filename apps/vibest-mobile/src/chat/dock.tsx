@@ -114,7 +114,7 @@ export function Dock({
       {ask !== undefined || agent.status === "blocked" ? null : (
         <Progress agent={agent} onPress={onDetails} todo={conversation.todo} />
       )}
-      {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} />}
+      {open ? null : <Waiting disabled={!connected} messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} />}
       {conversation.asksUnread && agent.status === "blocked" ? (
         <View style={[styles.says, { backgroundColor: theme.raised }]}>
           <Txt kind="subhead" style={styles.words}>

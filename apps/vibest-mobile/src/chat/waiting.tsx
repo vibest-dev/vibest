@@ -17,11 +17,12 @@ const FIVE_ROWS = 5 * 60
 const UNDELIVERED = "Edit the message that was not delivered"
 
 export interface WaitingActions {
+  readonly disabled: boolean
   readonly onEdit: (inboxId: number) => void
   readonly onNow: (inboxId: number) => void
 }
 
-function WaitingMessage({ message, onEdit, onNow }: WaitingActions & { message: WaitingItem }) {
+function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & { message: WaitingItem }) {
   const theme = useTheme()
   const large = useWindowDimensions().fontScale > LARGE_TYPE
   const { id, text, files, delivery, failed } = message
@@ -50,6 +51,7 @@ function WaitingMessage({ message, onEdit, onNow }: WaitingActions & { message: 
       {id > 0 && from === null ? (
         <View style={styles.actions}>
           <Button
+            disabled={disabled}
             kind="plain"
             label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
             onPress={() => onEdit(id)}
@@ -58,7 +60,13 @@ function WaitingMessage({ message, onEdit, onNow }: WaitingActions & { message: 
             Edit
           </Button>
           {delivery === "queue" && failed === undefined ? (
-            <Button kind="secondary" label="Send the waiting message now" onPress={() => onNow(id)} small>
+            <Button
+              disabled={disabled}
+              kind="secondary"
+              label="Send the waiting message now"
+              onPress={() => onNow(id)}
+              small
+            >
               Send now
             </Button>
           ) : null}
