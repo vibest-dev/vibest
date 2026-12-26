@@ -8,7 +8,8 @@ use rune::{Color, ColorScheme, Cx, El, Spring, Tx};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, FieldMetrics, FocusRingMetrics, IconButtonLook,
     IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus, PaletteSeed,
-    PopupBackdrop, PopupRowMetrics, RadioLook, StateColors, SwitchLook, TooltipAppearance, TooltipStyle,
+    PopoverMetrics, PopupBackdrop, PopupRowMetrics, RadioLook, StateColors, SwitchLook, TooltipAppearance,
+    TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
@@ -225,6 +226,10 @@ fn kit(p: &Palette, cover: f32) -> Kit {
         border_color: Some(p.border),
         ..MenuMetrics::kit(&k)
     };
+    let popover = PopoverMetrics {
+        border_color: Some(p.border),
+        ..PopoverMetrics::kit(&k)
+    };
     let keybind = KeybindMetrics {
         height: 18.0,
         padding_x: 4.0,
@@ -249,7 +254,7 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     }
     let m = &mut k.metrics;
     (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
-    (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
+    (m.menu, m.popover, m.keybind, m.badge) = (Some(menu), Some(popover), Some(keybind), Some(badge));
     k.extensions.insert(p.clone());
     k
 }
@@ -258,7 +263,7 @@ fn colors(k: &mut Kit, p: &Palette) {
     let dark = k.dark;
     let c = &mut k.c;
     (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, p.sidebar, p.background, p.background);
-    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.border);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.input);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);
     (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) =
@@ -274,7 +279,7 @@ fn colors(k: &mut Kit, p: &Palette) {
         (p.primary_foreground, p.primary_foreground, p.primary_foreground);
     (c.submit_fg, c.submit_icon) = (p.primary_foreground, p.primary_foreground);
     (c.text_accent, c.icon_accent, c.border_focus) = (p.link, p.link, p.link);
-    (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.border, p.border, p.dim, p.border);
+    (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.input, p.border, p.dim, p.border);
     (c.hover, c.pressed) = (p.accent, p.selected);
     (c.knob, c.knob_on) = (p.background, p.primary_foreground);
     c.scrim = match dark {
