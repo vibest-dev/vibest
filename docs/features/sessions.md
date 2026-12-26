@@ -426,5 +426,10 @@ request does not offer, or for a request that is closed, answers `RequestNotOpen
 none itself: a request is open only while Claude waits. After a restart of vibestd the waiting hook asks again, and the
 request is back. What may run without asking stays Claude's own setting.
 
+When a session that another session started is blocked, the one that started it gets a notice with what is asked: `ses_…
+(Check the migration) waits for the user since 19:26: Bash "mkdir made-by-d". Only the user can answer, in its pane or in
+the app.` A request that vibest has not heard of within three seconds, and any other harness's, is told as "is reported
+blocked by its terminal runtime", without what is asked.
+
 These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
 whatever another harness asks.

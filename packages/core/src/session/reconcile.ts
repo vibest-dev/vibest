@@ -1,7 +1,9 @@
 import { sessionLabel, SessionId } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
+import type { Request } from "@vibest/schema/request"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget } from "@vibest/schema/terminal"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref, Schema } from "effect"
 
@@ -25,12 +27,14 @@ import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
 import { agentState, alive, Runtimes, stateOf } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import { SessionRequests } from "./requests.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
@@ -39,6 +43,27 @@ import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
 export * as Reconcile from "./reconcile.ts"
 
 export const START_TIMEOUT = Duration.seconds(120)
+
+const REQUEST_GRACE = Duration.seconds(3)
+
+const ASKED_MAX = 200
+
+const quoted = (what: string, text: string) => {
+  const line = text.replace(/\s+/g, " ").trim()
+
+  return line === "" ? what : `${what} "${Text.cut(line, ASKED_MAX)}"`
+}
+
+const askedLine = (asked: Request.Asked, redact: (text: string) => string) => {
+  switch (asked.type) {
+    case "permission":
+      return quoted(asked.toolName, redact(asked.kind === "command" ? asked.detail : asked.title))
+    case "question":
+      return quoted("question", redact(asked.questions[0]?.question ?? ""))
+    case "plan":
+      return "a yes to its plan"
+  }
+}
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -55,6 +80,8 @@ export const make = Effect.gen(function* () {
   const delivery = yield* Delivery.Service
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
+  const requests = yield* SessionRequests.Service
+  const secrets = yield* Secret.Service
   const { finishArchive } = yield* Archive.Service
   const { notice, closeWithNotice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
@@ -70,9 +97,25 @@ export const make = Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
         yield* reactor.cancel(`miss:${id}`)
         yield* reactor.cancel(`claim:${id}`)
+        yield* reactor.cancel(`blocked:${id}`)
         yield* sessionLive.forget(id)
       }),
     )
+
+  const tellBlocked = (id: SessionId, execution: number | undefined, since: string) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session?.status !== "blocked" || (yield* sessionStore.openExecution(id)) !== execution) return
+      const [request] = yield* requests.list(id)
+
+      yield* notice(
+        session,
+        request === undefined
+          ? `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}`
+          : `${sessionLabel(session)} waits for the user since ${since}: ${askedLine(request.asked, secrets.redact)}. Only the user can answer, in its pane or in the app.`,
+      )
+    })
 
   const check = Effect.fn("Reconcile.check")(function* (id: SessionId, bound?: number) {
     const session = yield* sessionStore.getSession(id)
@@ -165,10 +208,10 @@ export const make = Effect.gen(function* () {
     ) {
       const since = new Date(yield* Clock.currentTimeMillis)
       const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
-      yield* notice(
-        session,
-        `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
-      )
+      const tell = tellBlocked(id, execution, hhmm)
+
+      if (adapter.request === undefined || (yield* requests.list(id)).length > 0) yield* tell
+      else yield* reactor.arm(`blocked:${id}`, REQUEST_GRACE, locked(id)(tell))
     }
   })
 
@@ -395,7 +438,9 @@ export const node = LayerNode.make({
     Processes.node,
     Runtimes.node,
     Screen.node,
+    Secret.node,
     SessionLive.node,
     SessionLocks.node,
+    SessionRequests.node,
   ],
 })
