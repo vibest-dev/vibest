@@ -9,6 +9,7 @@ mod field;
 mod file;
 mod line;
 mod model;
+mod progress;
 mod request;
 mod rows;
 mod step;

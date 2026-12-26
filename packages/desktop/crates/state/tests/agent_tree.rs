@@ -1,6 +1,7 @@
 use serde_json::json;
-use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree};
+use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree, helpers_at_work};
 use vibest_state::focus::AgentCard;
+use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
@@ -98,6 +99,34 @@ fn an_agent_that_waits_for_the_person_stands_on_top_with_the_one_that_started_it
     let expected = [(1, 0, 3, 1), (2, 1, 1, 1), (3, 2, 0, 0), (4, 1, 0, 0)];
     assert_eq!(shown(&[], &[]), expected);
     assert_eq!(shown(&[4], &[]), expected);
+}
+
+#[test]
+fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
+    use AgentStatus::{Blocked, Done, Error, Idle, Working};
+    let said = |statuses: [AgentStatus; 3]| {
+        let [main, helpers @ ..] = agents();
+        let helpers = helpers.iter().zip(statuses);
+        let group = ProjectGroup {
+            key: "shop".into(),
+            label: "shop".into(),
+            name: "shop".into(),
+            machine: None,
+            members: vec![],
+            tops: vec![main.session.clone()],
+            sessions: helpers.map(|(card, status)| agent_of(card, status).session).collect(),
+            earlier: vec![],
+        };
+        helpers_at_work(&group, &main.session)
+    };
+    let needs = |words: &str, needs: Option<&str>| Some((words.to_string(), needs.map(String::from)));
+    assert_eq!(
+        said([Working, Blocked, Working]),
+        needs("3 helpers · 2 working", Some("1 needs you"))
+    );
+    assert_eq!(said([Error, Blocked, Idle]), needs("3 helpers", Some("2 need you")));
+    assert_eq!(said([Working, Done, Idle]), needs("3 helpers · 1 working", None));
+    assert_eq!(said([Idle, Done, Idle]), None);
 }
 
 #[test]

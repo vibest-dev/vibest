@@ -27,6 +27,7 @@ use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
 use crate::line::Drawing;
+use crate::progress::{self, Todo};
 use crate::request;
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
@@ -90,6 +91,8 @@ pub struct Page {
     kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
+    /// The to-do the agent is at, as long as one is open.
+    pub todo: Option<Todo>,
     is_near_top: bool,
     /// The first message there was when the ones before it were asked for.
     asked: Option<String>,
@@ -202,8 +205,9 @@ impl Page {
         let mut is_new = false;
         let laid = Some((chat.version(), doing.is_some()));
         if self.laid != laid {
+            let todo = self.todo.take();
             let rows = self.told_rows(chat, doing.is_some(), &was);
-            is_new = rows != self.rows;
+            is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
         let mut now = written_rows(live, &self.rows);
@@ -234,6 +238,7 @@ impl Page {
             self.open.insert(worked_key(&ended));
         }
         self.running = running;
+        self.todo = progress::todo(&turns);
         let is_open = |key: &str| self.open.contains(key);
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
         self.keep_keys(&mut rows, was);
@@ -363,6 +368,16 @@ pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
     tx.keep_on_screen(head_key(key));
 }
 
+/// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
+pub fn show_step(app: &mut App, pane: &str, step: &str, folded: Option<&str>, tx: &mut Tx) {
+    let page = page_of(app, pane);
+    page.open.extend([step].into_iter().chain(folded).map(String::from));
+    page.laid = None;
+    follow(app, pane);
+    tx.release_stick_bottom(list_key(pane));
+    tx.scroll_center_in(list_key(pane), step);
+}
+
 /// The key of the element that opens a line.
 pub fn head_key(line: &str) -> String {
     format!("chat-{line}")
@@ -383,7 +398,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
-    let dock = col().key(dock_key).w(column).child(crate::dock(app, cx, pane));
+    let dock = col()
+        .key(dock_key)
+        .w(column)
+        .gap(INLINE_GAP)
+        .children(progress::view(app, pane, &k))
+        .child(crate::dock(app, cx, pane));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
         along.justify_center().child(part)

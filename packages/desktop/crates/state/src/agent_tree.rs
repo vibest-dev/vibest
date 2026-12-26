@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::find::fit;
 use crate::focus::{AgentCard, waits_for_you};
 use crate::groups::ProjectGroup;
-use crate::model::{Session, shown_status};
+use crate::model::{AgentStatus, Session, shown_status};
 
 /// The agents the person folded (true) or opened, by session key. The others are as the settings say.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -99,6 +99,43 @@ impl AgentRow {
             pinned,
         }
     }
+}
+
+/// "1 needs you", "2 need you".
+pub fn need_you(count: usize) -> String {
+    match count {
+        1 => "1 needs you".into(),
+        count => format!("{count} need you"),
+    }
+}
+
+/// What the helpers of a main agent do, "3 helpers · 2 working", and after it how many of them need the person. None
+/// while all of them rest.
+pub fn helpers_at_work(group: &ProjectGroup, main: &Session) -> Option<(String, Option<String>)> {
+    let [all, working, waiting] = tally(group, main);
+    let mut words = match all {
+        1 => "1 helper".to_string(),
+        all => format!("{all} helpers"),
+    };
+    if working > 0 {
+        words += &format!(" · {working} working");
+    }
+    (working + waiting > 0).then(|| (words, (waiting > 0).then(|| need_you(waiting))))
+}
+
+/// How many agents stand under one, and how many of those work and wait for the person.
+fn tally(group: &ProjectGroup, agent: &Session) -> [usize; 3] {
+    let own = group.sessions.iter().filter(|each| agent.started(each));
+    own.fold([0; 3], |[all, working, waiting], each| {
+        let (status, under) = (shown_status(each), tally(group, each));
+        let works = usize::from(status == AgentStatus::Working);
+        let waits = usize::from(waits_for_you(status));
+        [
+            all + 1 + under[0],
+            working + works + under[1],
+            waiting + waits + under[2],
+        ]
+    })
 }
 
 /// The agents that are shown, from the top down. Those of one level keep the order they are given in, but first come the
