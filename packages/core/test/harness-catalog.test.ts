@@ -4,7 +4,15 @@ import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
-import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "@vibest/core/harness"
+import {
+  FAILED_MODELS_TTL,
+  Harness,
+  harnessGet,
+  harnessList,
+  harnessModels,
+  MODELS_TTL,
+  preflight,
+} from "@vibest/core/harness"
 import { MODELS_TIMEOUT } from "@vibest/core/harness/models"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
@@ -75,11 +83,13 @@ const world = () => {
 
   const probes = (id: string) => counted.get(id) ?? 0
 
-  const started = (id: string): Effect.Effect<void> =>
+  const started = (id: string, times = 1): Effect.Effect<void> =>
     Effect.suspend(() =>
-      probes(id) > 0
+      probes(id) >= times
         ? Effect.void
-        : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(started(id))),
+        : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(
+            Effect.andThen(started(id, times)),
+          ),
     )
 
   const signIn = () => {
@@ -124,7 +134,7 @@ describe("harness availability and models", () => {
   })
 
   it.effect(
-    "remembers a failed listing: later reads answer at once with the same problem, and a background retry clears it once the harness is fixed",
+    "remembers a failed listing: until its retry time, later reads answer at once with the same problem",
     () => {
       const w = world()
 
@@ -135,25 +145,74 @@ describe("harness availability and models", () => {
         const failed = (yield* Fiber.join(first)).failure?.message
         assert.include(failed, "hang did not list its models")
 
+        w.signIn()
         assert.strictEqual((yield* models("hang")).failure?.message, failed)
         assert.strictEqual(w.probes("hang"), 1)
+      }).pipe(Effect.provide(w.layer))
+    },
+  )
+
+  it.effect(
+    "past the retry time of a failed listing, a start and a models call wait for one new listing and answer with its result",
+    () => {
+      const w = world()
+
+      return Effect.gen(function* () {
+        const first = yield* Effect.forkChild(models("hang"))
+        yield* w.started("hang")
+        yield* TestClock.adjust(MODELS_TIMEOUT)
+        assert.include((yield* Fiber.join(first)).failure?.message, "hang did not list its models")
 
         w.signIn()
         yield* TestClock.adjust(FAILED_MODELS_TTL)
-        assert.strictEqual((yield* models("hang")).failure?.message, failed)
 
-        const fixed = (): Effect.Effect<ReadonlyArray<string>, never, Harness.Service> =>
-          Effect.flatMap(models("hang"), (listing) =>
-            listing.failure === null
-              ? Effect.succeed(listing.models.map((m) => m.model))
-              : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(fixed())),
-          )
+        const [startable, listed] = yield* Effect.all([preflight("hang", null, null), harnessModels("hang", null)], {
+          concurrency: "unbounded",
+        })
 
-        assert.deepStrictEqual(yield* fixed(), ["hang-model"])
+        assert.deepStrictEqual(
+          startable.map((m) => m.model),
+          ["hang-model"],
+        )
+        assert.deepStrictEqual(
+          listed.map((m) => m.modelId),
+          ["hang-model"],
+        )
         assert.strictEqual(w.probes("hang"), 2)
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("keeps the models it knows when a later listing takes too long, and lists again after 30 seconds", () => {
+    const w = world()
+    const busy = { now: false }
+    w.install("quick", () => ({ stdout: busy.now ? Stream.never : "quick-model\n" }))
+
+    return Effect.gen(function* () {
+      yield* models("quick")
+      const { listing } = yield* harnessGet("quick")
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+
+      busy.now = true
+      yield* TestClock.adjust(MODELS_TTL)
+      yield* models("quick")
+      yield* w.started("quick", 2)
+      yield* TestClock.adjust(MODELS_TIMEOUT)
+      yield* PubSub.take(changes)
+
+      assert.deepStrictEqual((yield* harnessGet("quick")).listing, listing)
+      const known = yield* models("quick")
+      assert.isNull(known.failure)
+      assert.deepStrictEqual(
+        known.models.map((m) => m.model),
+        ["quick-model"],
+      )
+
+      yield* TestClock.adjust(FAILED_MODELS_TTL)
+      yield* models("quick")
+      yield* w.started("quick", 3)
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect(
     "lists again at once when the binary is replaced: the read that sees it announces the row as pending, the end of the listing announces it again",
