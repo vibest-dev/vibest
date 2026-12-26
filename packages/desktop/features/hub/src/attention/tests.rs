@@ -76,7 +76,11 @@ async fn asking(vibestd: &FakeVibestd, asks: &Value) -> (Store, Arc<Notify>) {
 fn focus() -> FakeVibestd {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../state/fixtures/focus.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    FakeVibestd::from_state_fixture(&fixture)
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    // None of its agents waits in its terminal.
+    let statuses = format!("GET /api/session/status {HERE}");
+    vibestd.data().answers.insert(statuses, json!({}));
+    vibestd
 }
 
 fn ask(id: &str) -> Value {
@@ -141,8 +145,11 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let vibestd = focus();
     let (store, _woken) = asking(&vibestd, &json!([ask(newer), ask(first)])).await;
     shown.follow(&store);
-    let open = store.open_asks();
-    assert_eq!(chosen(&open, shown.selected.as_ref()).map(key_of), Some(key.clone()));
+    let open = store.waiting();
+    assert_eq!(
+        chosen(&open, shown.selected.as_ref()).map(waiting_key),
+        Some(key.clone())
+    );
     assert_eq!(reply(&shown, &key), "Use main.");
 }
 
