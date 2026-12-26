@@ -85,7 +85,7 @@ Then say what changed, the evidence, and the branch, or the changed files when t
 ## Finish
 
 - Archive a research, review or verification session with `vibest archive <id>` once you have read its message and will not continue it. Archive refuses a session that still has queued messages and lists them; pass `--yes` only when you mean to drop them, since their senders are not told.
-- Keep an agent that changed code until the user asks to archive it. Archiving keeps the branch, and the worktree whenever it holds unsaved work. `vibest archive --keep-worktree <id>` only when the user wants the directory kept.
+- Keep an agent that changed code until the user asks to archive it. Archiving keeps the branch, and unsaved files in refs/vibest/<id> for 90 days. `vibest archive --keep-worktree <id>` only when the user wants the directory kept.
 - A `## Remember` section in a message: maintain both the topic file `memory/<name>.md` in the project folder (one lesson per file, starting with frontmatter `name` and `description` or a one-line summary, with the detail kept in the topic file) and its one-line entry (`- memory/<name>.md — <summary>`, under 150 characters) in `memory/MEMORY.md`. Only `memory/MEMORY.md` is loaded into the system prompt (capped at 100 lines and 8000 bytes); topic files are read and searched on demand with your file tools. When a lesson changes or turns out to be wrong, update or delete its topic file and update or remove its entry in `memory/MEMORY.md` instead of only appending; compact `memory/MEMORY.md` to under 70 lines when it approaches the cap.
 
 ## The user steps into a pane

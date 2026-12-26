@@ -24,6 +24,7 @@ import { Hooks } from "@vibest/core/plugin/hooks"
 import * as PluginContexts from "@vibest/core/plugin/host"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
+import { Generate } from "@vibest/core/provider/generate"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Processes } from "@vibest/core/runtime/processes"
@@ -81,6 +82,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { platformNode } from "../src/vibestd/bun.ts"
 import { services as platformServices } from "../src/vibestd/platform.bun.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime } from "./layers.ts"
+import { noDecisions } from "./plugin-host.ts"
 
 export const runtimeNode = fakeRuntime()
 
@@ -180,6 +182,7 @@ export const pluginsHost = (
       Agents.node,
       Archive.node,
       Bus.node,
+      Generate.node,
       Database.node,
       ProjectStore.node,
       SessionStore.node,
@@ -617,6 +620,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
         Subscriptions.node,
         Agents.node,
         Bus.node,
+        Generate.node,
         Sends.node,
         Archive.node,
         Infos.node,
@@ -632,6 +636,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     const held = [
       ...(yield* heldServices),
       runtimeNode.replace(Layer.succeed(FakeRuntime, fake)),
+      Generate.node.replace(noDecisions),
       Runtimes.hostEnvNode.replace(noHostEnv),
       Runtimes.node.replace(emptyRuntimes),
       Plugins.activationNode.replace(activation),

@@ -109,8 +109,8 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "archive", "prj_12345678", "--force"}, "200 OK",
-		`{"projectId":"prj_12345678","archivedSessionIds":[],"keptWorktrees":[{"sessionId":"ses_1","path":"/wt/dirty","reasons":["worktree kept: uncommitted changes"]}],"pausedAutomationIds":[]}`)
-	if out.Code != 0 || out.Stderr != "/wt/dirty: worktree kept: uncommitted changes; once that is resolved, run vibest archive ses_1 again to remove it\n" {
+		`{"projectId":"prj_12345678","archivedSessionIds":[],"keptWorktrees":[{"sessionId":"ses_1","path":"/wt/dirty","reasons":["worktree kept: git refused: cannot write ref"]}],"pausedAutomationIds":[]}`)
+	if out.Code != 0 || out.Stderr != "/wt/dirty: worktree kept: git refused: cannot write ref; once that is resolved, run vibest archive ses_1 again to remove it\n" {
 		t.Fatalf("archive %+v", out)
 	}
 	if req.Method != "POST" || req.Route != "/api/project/prj_12345678/archive" || req.Body != `{"force":true}` {
