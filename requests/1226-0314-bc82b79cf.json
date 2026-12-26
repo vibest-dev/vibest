@@ -1,0 +1,15 @@
+{
+  "ref": "bc82b79cfdecb8e79dadf93830c8bb55ff5f7e98",
+  "pages": [
+    "changes",
+    "drafts"
+  ],
+  "devices": [
+    "iphone-small",
+    "iphone-large"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ]
+}
