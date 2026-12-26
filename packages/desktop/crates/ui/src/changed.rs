@@ -9,26 +9,19 @@ use rune_kit::diff::{DiffRowKind, DiffState, DiffView};
 use rune_kit::{Kit, ScrollBarStyle};
 use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
-use vibest_state::model::ThemeColor;
 use vibest_state::pulls::PullState;
 
 use crate::icons;
-use crate::parts::themed;
-use crate::style::{SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS};
+use crate::style::{SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
 use crate::theme::Palette;
 
-const LETTER: TextStyle = TextStyle::new(12.0, 600.0).lh(16.0);
-
+/// Only what came and what went has a colour: most files are modified.
 pub fn status_color(status: FileStatus, p: &Palette) -> Color {
-    let tone = match status {
-        FileStatus::Added => ThemeColor::Ansi2,
-        FileStatus::Modified if p.background.luminance() > p.foreground.luminance() => {
-            return p.ansi[3].mix(p.foreground, 0.55);
-        }
-        FileStatus::Modified => ThemeColor::Ansi3,
-        FileStatus::Deleted | FileStatus::Conflicted => ThemeColor::Ansi1,
-    };
-    themed(tone, p)
+    match status {
+        FileStatus::Added => p.done,
+        FileStatus::Modified => p.muted_foreground,
+        FileStatus::Deleted | FileStatus::Conflicted => p.destructive_foreground,
+    }
 }
 
 pub fn status_letter(status: FileStatus, p: &Palette) -> El {
@@ -38,7 +31,7 @@ pub fn status_letter(status: FileStatus, p: &Palette) -> El {
         FileStatus::Deleted => "D",
         FileStatus::Conflicted => "U",
     };
-    text(letter).font(LETTER).color(status_color(status, p))
+    text(letter).font(TEXT_XS_MEDIUM).color(status_color(status, p))
 }
 
 /// "+3" and "−1"; a file without either shows neither.
@@ -53,6 +46,16 @@ pub fn line_count_words(add: u64, del: u64, p: &Palette) -> impl Iterator<Item =
     added.into_iter().chain(removed)
 }
 
+/// The colour of the state of a pull request. The purple of a merged one is nowhere else, so it has no name in DESIGN.md.
+pub fn pull_color(state: PullState, p: &Palette) -> Color {
+    match state {
+        PullState::Open => p.done,
+        PullState::Draft => p.muted_foreground,
+        PullState::Merged => p.ansi[5],
+        PullState::Closed => p.destructive_foreground,
+    }
+}
+
 /// The state of a pull request as an icon.
 pub fn pull_icon(state: PullState, p: &Palette) -> El {
     let glyph = match state {
@@ -61,7 +64,7 @@ pub fn pull_icon(state: PullState, p: &Palette) -> El {
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    icon(glyph, SIZE_ICON_SM).color(themed(state.color(), p))
+    icon(glyph, SIZE_ICON_SM).color(pull_color(state, p))
 }
 
 /// The text of a file and of its changes: the terminal's font, as large as the person has it there.
