@@ -1,0 +1,64 @@
+packages/mcp/src/service.ts
+  s_4e5a1fd5782d95::t_1cce2274036a56 1-28,30-636
+  s_4e5a1fd5782d95::t_e0bf11f71f7b54 29
+packages/core/src/codemode.ts
+  s_4e5a1fd5782d95::t_7905b06baaf210 3
+  s_4e5a1fd5782d95::t_9d4d60c6b8acec 142-143,174-175,187
+  s_4e5a1fd5782d95::t_399b2234a015bc 92-93
+packages/core/src/workflow/engine.ts
+  s_4e5a1fd5782d95::t_de2380fa0f8d99 393
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_4e5a1fd5782d95::t_1e50ff7ac9702d 52-59
+packages/mcp/src/cwd.ts
+  s_4e5a1fd5782d95::t_85ad80d93618bf 1-13
+packages/mcp/src/index.ts
+  s_4e5a1fd5782d95::t_0ed379a505cc07 21,23
+packages/plugin-builtins/src/agent-files.ts
+  s_4e5a1fd5782d95::t_cfb224dfb5b6a7 5-9,45,53,55,59-63,67,69-74,76
+  s_4e5a1fd5782d95::t_3482bd9441e1d1 50-51
+packages/mcp/src/stdio.ts
+  s_4e5a1fd5782d95::t_6324dfd2dbd1c2 20,25-26
+packages/mcp/src/entry.ts
+  s_4e5a1fd5782d95::t_a6f49f9941950c 15,74,205,257
+packages/cli/src/vibestd/bun.ts
+  s_4e5a1fd5782d95::t_43e0eab02064c8 19,144-150,152-162
+packages/mcp/src/connection.ts
+  s_4e5a1fd5782d95::t_45adfcd70d0fea 11,181
+  s_4e5a1fd5782d95::t_623ac2083d2bd4 182
+packages/core/src/workflow/script.ts
+  s_4e5a1fd5782d95::t_e41647947c4ba4 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e05ef37c8f2cea7267164fcf449689b74bad30f5",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ed379a505cc07": 1,
+    "t_1cce2274036a56": 1,
+    "t_1e50ff7ac9702d": 1,
+    "t_3482bd9441e1d1": 1,
+    "t_399b2234a015bc": 1,
+    "t_43e0eab02064c8": 1,
+    "t_45adfcd70d0fea": 1,
+    "t_6324dfd2dbd1c2": 1,
+    "t_7905b06baaf210": 1,
+    "t_85ad80d93618bf": 1,
+    "t_9d4d60c6b8acec": 1,
+    "t_a6f49f9941950c": 1,
+    "t_cfb224dfb5b6a7": 1,
+    "t_de2380fa0f8d99": 1,
+    "t_e0bf11f71f7b54": 1,
+    "t_e41647947c4ba4": 1
+  }
+}
