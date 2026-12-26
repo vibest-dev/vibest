@@ -14,7 +14,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { handoffOf } from "./system-prompt.ts"
-import { deliveredIn, inTurns, isRootFirstInput, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -66,17 +66,19 @@ const sentFile = (messageId: number, name: string, size: number, url = ""): type
   providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
 })
 
-const unsupported = (harness: string): T.Page => ({
+const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
+
+const unsupported = (harness: string, why: string, replaced: boolean): T.Page => ({
   messages: [
     {
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [T.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      parts: [T.notice("unsupported", why)],
     },
   ],
   cursor: { before: null, after: null },
-  replaced: false,
+  replaced,
 })
 
 type Messages = ReadonlyArray<T.Read>
@@ -126,9 +128,11 @@ export const layer = Layer.effect(
       const configured = configDir === undefined ? undefined : yield* written({ ...at, configDir })
       const path = configured ?? (yield* written(at))
 
-      const file = path === undefined ? undefined : { key, path, directory: row.directory }
+      if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
+      const since = yield* sessionStore.conversationSince(sessionId, key)
+      const turns = yield* sessionStore.executionsSince(sessionId, since)
 
-      return { harness, session: row, reader, file }
+      return { harness, session: row, reader, file: undefined, missing: turns.some(({ endedAt }) => endedAt !== null) }
     })
 
     const shownTo = <R extends InboxRow & { readonly handoff: boolean }>(
@@ -173,7 +177,7 @@ export const layer = Layer.effect(
       { start, end, latest, replaced }: { start: number; end: number; latest: boolean; replaced: boolean },
     ) {
       const since = all.find((m) => m.metadata.time !== undefined)?.metadata.time
-      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
+      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since - ROUNDED_UP)
       const placed = inTurns(all, executions)
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
@@ -209,13 +213,18 @@ export const layer = Layer.effect(
         const cursor = given === undefined ? undefined : parseRef(given)
 
         if (given !== undefined && cursor === undefined) return yield* new InvalidCursor({ cursor: given })
-        const { harness, session, reader, file } = yield* source(sessionId)
+        const { harness, session, reader, file, missing } = yield* source(sessionId)
 
-        if (reader === undefined) {
+        if (reader === undefined || missing) {
           const undelivered = yield* inboxStore.undeliveredTo(sessionId)
           const waiting = undelivered.filter(({ status }) => status !== "delivered")
 
-          return { ...unsupported(harness), waiting: waitingIn(yield* shownTo(session, waiting), []) }
+          const why = missing ? NOT_FOUND : `Vibest cannot read ${harness} transcripts yet`
+
+          return {
+            ...unsupported(harness, why, query.after !== undefined),
+            waiting: waitingIn(yield* shownTo(session, waiting), []),
+          }
         }
 
         const from = cursor?.key === file?.key ? cursor?.offset : undefined
