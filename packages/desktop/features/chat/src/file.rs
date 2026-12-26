@@ -1,6 +1,6 @@
 //! The pictures and other files of the conversation.
 
-use rune::{El, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{El, Image, SurfaceFit, Tx, col, el, icon, row, text};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
