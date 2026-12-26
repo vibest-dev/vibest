@@ -3,14 +3,14 @@ import { sessionLabel } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, Layer, Option, Ref } from "effect"
+import { Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
-import { alive, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { agentState, alive, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
@@ -19,6 +19,8 @@ import { notReadyMessage, Pickup, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } fr
 export * as Executions from "./executions.ts"
 
 export const STOP_WAIT = Duration.seconds(10)
+
+const QUESTION_POLL = Schedule.spaced("200 millis")
 
 const sameTerminal = (a: Terminal, b: Terminal) => canonicalTarget(a) === canonicalTarget(b)
 
@@ -64,6 +66,19 @@ export const make = Effect.gen(function* () {
             Effect.forkScoped,
           )
 
+    const stopPastQuestion = (execution: number) =>
+      session.status !== "blocked" || interrupt === undefined || interrupt === "integration"
+        ? Effect.void
+        : agentState(h, terminal).pipe(
+            Effect.repeat({ until: (seen) => seen !== "blocked", schedule: QUESTION_POLL }),
+            Effect.flatMap((seen) =>
+              seen === "working" ? sessionStore.openExecution(session.id) : Effect.succeed(undefined),
+            ),
+            Effect.flatMap((now) => (now === execution ? stop : Effect.void)),
+            Effect.ignore,
+            Effect.forkScoped,
+          )
+
     const open = yield* sessionStore.openExecution(session.id)
 
     if (actor !== undefined && open !== undefined)
@@ -88,6 +103,7 @@ export const make = Effect.gen(function* () {
 
     const stopped = yield* awaitEvent(
       stop.pipe(
+        Effect.andThen(stopPastQuestion(open)),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),

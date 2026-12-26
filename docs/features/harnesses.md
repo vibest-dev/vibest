@@ -90,7 +90,8 @@ with `agy --conversation`. After `/clear` the session follows the new conversati
 
 agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
-within 10 seconds the turn may still be running, so the execution stays open and the command says so.
+within 10 seconds the turn may still be running, so the execution stays open and the command says so. While agy asks
+something in its terminal, Esc only skips the question; Vibest then presses it once more, if the same turn still runs.
 
 When agy's turn left a plan to review, a message the person wrote is typed as their answer to it: `vibest send` from their
 own terminal, a client, or an answer to the listed question ([S96](sessions.md#s96-answering-what-an-agent-asks)). A
@@ -149,7 +150,7 @@ prompt as `--rules` and the plugin directory as `--plugin-dir`. The task is the 
 none. Grok refuses `--add-dir`, so no other folder is added. See [I16](integrations.md#i16-grok-build-runs-vibests-plugin-for-the-process-only)
 for plugin loading and trust. The execution completes at grok's `Stop` with its last reply, fails
 at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
-`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution and the box is not cleared first (`Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read); interrupt, a steered send, stop, and archive call that interrupt, and the keys can erase a draft typed during that execution. An unobserved stop sends no keys; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft unsent: the runtime may submit it with the message. When its
+`Ctrl+C`, and once more when the first one only took a question of grok's away and the same turn still runs). A `vibest send` while it is idle is typed as the next execution and the box is not cleared first (`Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (that execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read); interrupt, a steered send, stop, and archive call that interrupt, and the keys can erase a draft typed during that execution. An unobserved stop sends no keys; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft unsent: the runtime may submit it with the message. When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
 
