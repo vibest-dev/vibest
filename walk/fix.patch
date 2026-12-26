@@ -1,0 +1,416 @@
+diff --git a/packages/cli/test/integration/sessions/agy-person-turn.test.ts b/packages/cli/test/integration/sessions/agy-person-turn.test.ts
+index 5fc4ed577..a3a6020b2 100644
+--- a/packages/cli/test/integration/sessions/agy-person-turn.test.ts
++++ b/packages/cli/test/integration/sessions/agy-person-turn.test.ts
+@@ -9,13 +9,49 @@ import { Integration } from "@vibest/core/harness/integration"
+ import { Session } from "@vibest/core/session"
+ import { SessionStore } from "@vibest/core/session/store"
+ import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
++import { agy } from "@vibest/plugin-harnesses"
+ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+ import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+-import { Clock, Duration, Effect, Fiber } from "effect"
++import { Clock, Duration, Effect, Fiber, FileSystem } from "effect"
+ import { SqlClient } from "effect/sql"
+ import { TestClock } from "effect/testing"
+ 
++const agyLog = { text: "" }
++
++const waitsForFlags = agy(
++  FileSystem.makeNoop({ readFileString: () => Effect.sync(() => agyLog.text) }),
++).takesFirstMessage!
++
++const INPUT_BOX = `${"─".repeat(60)}\n>\n${"─".repeat(60)}\n? for shortcuts`
++
+ describe.concurrent("agy person turn", () => {
++  test(
++    "agy runs no hook before its feature flags are there: the first message is not in the launch argv, and is typed once agy's log says they arrived",
++    Effect.gen(function* () {
++      const herdr = yield* FakeRuntime
++      const integration = yield* Integration.Service
++      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
++
++      const typed = Effect.map(herdr.callsTo("send"), (calls) =>
++        calls.filter((call) => call.text?.includes("do it") === true),
++      )
++
++      assert.notInclude((yield* herdr.callsTo("open")).at(-1)!.argv.join(" "), "do it")
++      yield* TestClock.adjust("5 seconds")
++      assert.lengthOf(yield* typed, 0)
++      agyLog.text = "I1226 04:03:34.978764 206 experiment_manager.go:118] Experiments refreshed after login"
++      yield* untilVirtual(typed, (calls) => calls.length > 0)
++      yield* integration.prompt(
++        { id, harness: AGY.id },
++        JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }),
++      )
++      assert.isTrue(yield* sessionStore.executionTaken(id))
++      yield* TestClock.adjust("5 seconds")
++      assert.lengthOf(yield* typed, 1)
++    }),
++    { harnesses: [{ ...AGY, takesFirstMessage: waitsForFlags }], screen: INPUT_BOX },
++  )
++
+   test(
+     "agy with no status: a person turn's prompt hook without text opens an execution, a queued message waits for its end hook and is then typed",
+     Effect.gen(function* () {
+diff --git a/packages/core/src/session/executions.ts b/packages/core/src/session/executions.ts
+index 5bea29328..8f4883b20 100644
+--- a/packages/core/src/session/executions.ts
++++ b/packages/core/src/session/executions.ts
+@@ -116,17 +116,18 @@ export const make = Effect.gen(function* () {
+     session: SessionRow,
+     terminal: Terminal,
+     execution: number,
++    first: string,
+   ) {
+     const adapter = yield* harnesses.get(harnessIdOf(session))
+-    const step = adapter.startup ? yield* adapter.startup : undefined
++    const process = (yield* sessionStore.getSession(session.id))?.process?.id
++    const { answer, takesFirstMessage } = yield* typed.startup(h, terminal, adapter, session.id, process)
++    const typedFirst = yield* Ref.make(takesFirstMessage === undefined)
+ 
+-    const answer =
+-      step === undefined
+-        ? Effect.void
+-        : step({
+-            screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
+-            sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
+-          })
++    const typeFirst = Effect.gen(function* () {
++      if ((yield* Ref.get(typedFirst)) || takesFirstMessage === undefined || !(yield* takesFirstMessage)) return
++      yield* Ref.set(typedFirst, true)
++      yield* typed.type(h, session.id, terminal, first)
++    })
+ 
+     const taken = Effect.gen(function* () {
+       if (yield* sessionStore.executionTaken(session.id)) return true
+@@ -134,7 +135,6 @@ export const make = Effect.gen(function* () {
+       return (yield* sessionStore.openExecution(session.id)) !== execution
+     })
+ 
+-    const process = (yield* sessionStore.getSession(session.id))?.process?.id
+     const seenRunning = yield* Ref.make(false)
+ 
+     const running = Effect.tap(alive(h, terminal), (up) => (up ? Ref.set(seenRunning, true) : Effect.void))
+@@ -168,7 +168,7 @@ export const make = Effect.gen(function* () {
+     ).pipe(Effect.tap(() => signalExit))
+ 
+     const took = yield* taken.pipe(
+-      Effect.tap((done) => (done ? Effect.void : Effect.andThen(answer, running))),
++      Effect.tap((done) => (done ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }))),
+       Effect.repeat({ until: (done) => done, schedule: STARTUP_DIALOG_POLL }),
+       Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(false) }),
+       Effect.map((done) => (done ? Pickup.Taken() : undefined)),
+diff --git a/packages/core/src/session/launcher.ts b/packages/core/src/session/launcher.ts
+index 6c46c37b5..b8897d444 100644
+--- a/packages/core/src/session/launcher.ts
++++ b/packages/core/src/session/launcher.ts
+@@ -45,7 +45,7 @@ import { SessionLocks, terminalLock } from "./locks.ts"
+ import { isUsageLimitError } from "./replies.ts"
+ import { processKey, SessionStore } from "./store.ts"
+ import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
+-import { Pickup, Typed } from "./typed.ts"
++import { launchLog, Pickup, Typed } from "./typed.ts"
+ 
+ export * as Launcher from "./launcher.ts"
+ 
+@@ -237,12 +237,21 @@ export const make = Effect.gen(function* () {
+       env,
+     }
+ 
+-    const launch = {
+-      harness: adapter.id,
+-      argv: PluginHarness.harnessArgv(adapter, launchInput, first),
+-      ...(first !== undefined && { prompt: first }),
+-      ...PluginHarness.harnessEnv(adapter, launchInput, caller),
+-    } satisfies Launch
++    const inArgv = adapter.takesFirstMessage === undefined ? first : undefined
++
++    const launch = (process: number | undefined): Launch => {
++      const logFile = launchLog(layout.scratchRoot, session.id, process)
++
++      return withProcess(
++        {
++          harness: adapter.id,
++          argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, inArgv),
++          ...(inArgv !== undefined && { prompt: inArgv }),
++          ...PluginHarness.harnessEnv(adapter, launchInput, caller),
++        },
++        process,
++      )
++    }
+ 
+     return { launch, conversation: id }
+   }, provided)
+@@ -273,9 +282,8 @@ export const make = Effect.gen(function* () {
+     first?: FirstInput,
+     caller?: Readonly<Record<string, string>>,
+   ) {
+-    const { launch: base, conversation } = yield* launchOf(session, first?.text, caller)
++    const { launch, conversation } = yield* launchOf(session, first?.text, caller)
+     const execution = yield* Ref.make<number | undefined>(undefined)
+-    const launch = (process: number | undefined) => withProcess(base, process)
+ 
+     const beforeStart =
+       first === undefined
+@@ -284,7 +292,9 @@ export const make = Effect.gen(function* () {
+ 
+     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
+       Effect.flatMap(Ref.get(execution), (opened) =>
+-        opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened),
++        opened === undefined || first === undefined
++          ? Effect.succeed(Pickup.Taken())
++          : launched(h, row, terminal, opened, first.text),
+       )
+ 
+     const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
+diff --git a/packages/core/src/session/typed.ts b/packages/core/src/session/typed.ts
+index 1fe9cbc81..c72d7f8e7 100644
+--- a/packages/core/src/session/typed.ts
++++ b/packages/core/src/session/typed.ts
+@@ -1,3 +1,4 @@
++import { Layout } from "@vibest/schema/layout"
+ import { NotReady, type Session } from "@vibest/schema/session"
+ import { SessionEvent } from "@vibest/schema/session-event"
+ import { LayerNode } from "@vibest/util/layer-node"
+@@ -5,6 +6,7 @@ import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule
+ 
+ import { Bus } from "../bus.ts"
+ import { type SessionRow, harnessIdOf } from "../database/rows.ts"
++import { PlatformNode } from "../effect/platform.ts"
+ import { Harnesses, pulls } from "../harness/registry.ts"
+ import { Inbox } from "../inbox.ts"
+ import { InboxStore } from "../inbox/store.ts"
+@@ -34,6 +36,9 @@ export const confirmLeft = (since: number, now: number) => Duration.toMillis(CON
+ export const notReadyMessage = (definition: HarnessDefinition) =>
+   `did not become ready in ${Duration.format(READY_TIMEOUT)} (${definition.binary} may be signed out: sign in with ${definition.binary}; or a startup dialog vibest could not answer: open ${definition.binary} once in the repository and accept it)`
+ 
++export const launchLog = (scratchRoot: string, id: string, process: number | undefined) =>
++  `${scratchRoot}/${id}-${process}.log`
++
+ export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<Pickup, E>
+ 
+ export const make = Effect.gen(function* () {
+@@ -41,6 +46,7 @@ export const make = Effect.gen(function* () {
+   const inboxStore = yield* InboxStore.Service
+   const harnesses = yield* Harnesses.Service
+   const inbox = yield* Inbox.Service
++  const layout = yield* Layout
+   const { track } = yield* SessionLive.Service
+   const reactor = yield* Reactor.make
+   const typedByVibest = new Map<string, number>()
+@@ -63,14 +69,42 @@ export const make = Effect.gen(function* () {
+     return SessionLive.afterTurn(harnesses.find(harnessIdOf(session)), session, yield* agentState(h, terminal))
+   })
+ 
++  const startup = Effect.fn("Typed.startup")(function* (
++    h: Runtime,
++    terminal: Terminal,
++    adapter: HarnessDefinition,
++    id: string,
++    process: number | undefined,
++  ) {
++    const pane = {
++      screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
++      logFile: launchLog(layout.scratchRoot, id, process),
++      sendKeys: (keys: ReadonlyArray<string>) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
++    }
++
++    return {
++      answer: adapter.startup === undefined ? Effect.void : (yield* adapter.startup)(pane),
++      takesFirstMessage: adapter.takesFirstMessage === undefined ? undefined : (yield* adapter.takesFirstMessage)(pane),
++    }
++  })
++
++  const type = Effect.fn("Typed.type")(function* (h: Runtime, id: string, terminal: Terminal, text: string) {
++    const { typing } = yield* track(id)
++
++    yield* Ref.set(typing, text).pipe(
++      Effect.andThen(h.send(terminal, { text })),
++      Effect.ensuring(Ref.set(typing, undefined)),
++    )
++  })
++
+   const awaitReady = Effect.fn("Typed.awaitReady")(
+     (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: Session.Id, candidate?: number) =>
+       Effect.gen(function* () {
+         const reports = pulls(adapter)
+-        const step = adapter.startup ? yield* adapter.startup : undefined
+-        const screen = h.read(terminal, 0).pipe(Effect.orElseSucceed(() => ""))
++        const { answer, takesFirstMessage } = yield* startup(h, terminal, adapter, id, candidate)
+ 
+         const look = Effect.gen(function* () {
++          if (candidate !== undefined && takesFirstMessage !== undefined) return { ready: yield* takesFirstMessage }
+           const session = candidate === undefined ? yield* sessionStore.getSession(id) : undefined
+           const seen = yield* session === undefined ? agentState(h, terminal) : agentSeen(h, terminal, session)
+           const turned = (session?.lastExecution ?? null) !== null
+@@ -79,18 +113,11 @@ export const make = Effect.gen(function* () {
+             (yield* sessionStore.readyAt(id, candidate)) !== undefined ||
+             (!reports && (atRest(seen) || (seen === "unknown" && turned)))
+ 
+-          return { seen, ready }
++          return { ready }
+         })
+ 
+         return yield* look.pipe(
+-          Effect.flatMap((now) => {
+-            if (now.ready || step === undefined) return Effect.succeed(now)
+-
+-            return step({
+-              screen,
+-              sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
+-            }).pipe(Effect.as(now))
+-          }),
++          Effect.tap((now) => (now.ready ? Effect.void : answer)),
+           Effect.repeat({ until: (now) => now.ready, schedule: STARTUP_DIALOG_POLL }),
+           Effect.timeoutOrElse({
+             duration: READY_TIMEOUT,
+@@ -127,18 +154,12 @@ export const make = Effect.gen(function* () {
+     )
+ 
+     yield* onHandover
+-    const r = yield* track(session.id)
+ 
+     const missed = sessionStore.closeExecution(session.id, execution, "not_started")
+ 
+     typedByVibest.set(session.id, execution)
+ 
+-    const send = Ref.set(r.typing, text).pipe(
+-      Effect.andThen(h.send(terminal, { text })),
+-      Effect.ensuring(Ref.set(r.typing, undefined)),
+-    )
+-
+-    yield* send.pipe(
++    yield* type(h, session.id, terminal, text).pipe(
+       Effect.catchTag("RuntimeError", (error) =>
+         Effect.gen(function* () {
+           if (already) return
+@@ -262,7 +283,7 @@ export const make = Effect.gen(function* () {
+       )
+     })
+ 
+-  return { agentSeen, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
++  return { agentSeen, startup, type, awaitReady, prepare, openFirst, clearAfterInterrupt, hand }
+ })
+ 
+ export type Interface = Effect.Success<typeof make>
+@@ -274,5 +295,13 @@ export const layer = Layer.effect(Service, make)
+ export const node = LayerNode.make({
+   service: Service,
+   layer,
+-  deps: [Bus.node, SessionStore.node, InboxStore.node, Harnesses.node, Inbox.node, SessionLive.node],
++  deps: [
++    Bus.node,
++    SessionStore.node,
++    InboxStore.node,
++    Harnesses.node,
++    Inbox.node,
++    SessionLive.node,
++    PlatformNode.layout,
++  ],
+ })
+diff --git a/packages/harness-agy/README.md b/packages/harness-agy/README.md
+index 9d7b416c1..4635caf39 100644
+--- a/packages/harness-agy/README.md
++++ b/packages/harness-agy/README.md
+@@ -13,7 +13,11 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
+   reply), and `vibest read` still shows the terminal.
+ - **the tool guard**: `PreToolUse` posts to `POST /api/hook/agy/guard`; vibestd answers in agy's shape and
+   a refused call does not run. When the post fails, `hook.sh` answers `deny` itself, with the reason (`vibestd unreachable`, an HTTP status, or why `$VIBEST_CLI_PATH` could not run).
+-- **first message**: Vibest supplies `agy --prompt-interactive <message>` on launch, including a resume in a new terminal.
++- **first message**: agy runs no hook before its feature flags have arrived from Google. It waits 3 seconds for them (a new
++  conversation twice), then sends a first message from its arguments without them, and that turn runs unseen and
++  unguarded. So Vibest starts agy without the message, new or resumed, and types it once agy shows its input box and its
++  log (`--log-file`, in Vibest's scratch folder) says `Experiments refreshed after login`, or after 20 seconds. A root
++  session's first input is still `agy --prompt-interactive <message>`.
+ - **typed messages**: Vibest types later messages without clearing the box. A draft may be sent with the message.
+   After an observed stop, `Ctrl+E` and 40 `Ctrl+U` presses can erase a draft. See [typed delivery](../../docs/features/inbox.md#s80-a-typed-message-does-not-clear-the-box-first).
+ - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
+@@ -25,7 +29,7 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
+   screen (`⎿ Interrupted ·` below the last prompt), which ends the execution as interrupted. When the screen shows none within 10 seconds, the
+   execution stays open. An Esc the person presses in the terminal also leaves it open; the next prompt ends it as
+   interrupted and opens another (`promptStartsTurn`).
+-- When agy works without running the hooks, Vibest says after 60 seconds that nothing was reported and ends the execution
++- When Google refuses the feature flags, agy runs no hook at all. When agy works without running the hooks, Vibest says after 60 seconds that nothing was reported and ends the execution
+   as `not_started`; it then sees no end of a turn and checks no tool call.
+ - The launcher passes `--dangerously-skip-permissions`. The hook has a 30-second timeout; a guard that agy skips
+   cannot block a tool call.
+diff --git a/packages/plugin-harnesses/src/agy.ts b/packages/plugin-harnesses/src/agy.ts
+index bee6ff822..68b072915 100644
+--- a/packages/plugin-harnesses/src/agy.ts
++++ b/packages/plugin-harnesses/src/agy.ts
+@@ -1,5 +1,5 @@
+ import type { Harness } from "@vibest/plugin/builtin"
+-import { Effect, type FileSystem, Predicate, type Schema } from "effect"
++import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema } from "effect"
+ 
+ import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
+ import { noProvider, opt } from "./models.ts"
+@@ -117,6 +117,26 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
+   }),
+ )
+ 
++const FLAGS_ARRIVED = "Experiments refreshed after login"
++
++const FLAGS_WAIT = Duration.seconds(20)
++
++const INPUT_BOX = /^\s*─{8,}\s*\n\s*>[^\n]*\n\s*─{8,}/m
++
++const agyTakesFirstMessage = (fs: FileSystem.FileSystem): NonNullable<Harness.HarnessDefinition["takesFirstMessage"]> =>
++  Effect.map(
++    Clock.currentTimeMillis,
++    (started) => (pane) =>
++      Effect.gen(function* () {
++        if (!INPUT_BOX.test(yield* pane.screen)) return false
++        const log = yield* fs.readFileString(pane.logFile).pipe(Effect.orElseSucceed(() => ""))
++
++        return (
++          log.includes(FLAGS_ARRIVED) || (yield* Clock.currentTimeMillis) - started >= Duration.toMillis(FLAGS_WAIT)
++        )
++      }),
++  )
++
+ const STOPPED = /^\s*⎿\s+Interrupted ·/
+ 
+ const PROMPT = /^\s*>(\s|$)/
+@@ -172,6 +192,7 @@ const agyDefinition: Harness.HarnessDefinition = {
+     "--settings",
+     SESSION_SETTINGS,
+     ...opt("--model", i.model),
++    ...opt("--log-file", i.logFile ?? null),
+   ],
+   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
+   harnessSessionIdOf: agyConversation,
+@@ -183,6 +204,7 @@ const agyDefinition: Harness.HarnessDefinition = {
+ 
+ export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
+   ...agyDefinition,
++  takesFirstMessage: agyTakesFirstMessage(fs),
+   executionEnd: (event) => {
+     const end = agyExecutionEnd(event)
+ 
+diff --git a/packages/plugin/src/builtin/harness.ts b/packages/plugin/src/builtin/harness.ts
+index b305660cd..f0b71d64b 100644
+--- a/packages/plugin/src/builtin/harness.ts
++++ b/packages/plugin/src/builtin/harness.ts
+@@ -15,10 +15,12 @@ export interface LaunchInput {
+   readonly resume: boolean
+   readonly pluginDir: string
+   readonly env: Readonly<Record<string, string>>
++  readonly logFile?: string | undefined
+ }
+ 
+ interface StartupPane {
+   readonly screen: Effect.Effect<string>
++  readonly logFile: string
+   readonly sendKeys: (keys: ReadonlyArray<string>) => Effect.Effect<void>
+ }
+ 
+@@ -100,6 +102,7 @@ export interface HarnessDefinition {
+   readonly clearKeys?: ReadonlyArray<string>
+   readonly promptArgs: ReadonlyArray<string>
+   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
++  readonly takesFirstMessage?: Effect.Effect<(pane: StartupPane) => Effect.Effect<boolean>>
+   readonly checkProvider?: (provider: string | null) => string | undefined
+   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
+   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>

@@ -1,0 +1,312 @@
+// A model without an account, for walking through Vibest with the real programs: it does what the last message of the
+// person says, in the words of ASKS. It speaks the protocol of Claude Code, the one of Pi, OpenCode and Grok Build, and
+// the one of Antigravity. GET /link answers the link to sign a phone in with.
+import childProcess from "node:child_process"
+import fs from "node:fs"
+import http from "node:http"
+
+const LOG = process.env.MODEL_LOG ?? "/tmp/model.log"
+const PORT = Number(process.env.MODEL_PORT ?? 8931)
+
+const SAMPLE = `The checkout asks for the stock of **one plant at a time**. Three things change:
+
+1. Ask for all of them at once
+2. Keep the session of the payment
+3. Send the email after the answer
+
+\`\`\`js
+const stock = await stockOf(cart.map((plant) => plant.id))
+\`\`\`
+
+| Step | Before | After |
+| --- | --- | --- |
+| Stock | 3.0 s | 0.3 s |
+| Payment | 1.2 s | 0.4 s |
+
+> The tests in \`test/cart.test.js\` still pass. 结账现在快了十倍。
+
+More in [the notes](https://example.com/notes).`
+
+const LONG = Array.from({ length: 120 }, (_, n) => `${n + 1}. The cart asks for plant ${n + 1} and waits for its answer before it goes on.`).join("\n")
+
+const QUESTION = {
+  question: "Where should the delivery day show?",
+  header: "Delivery day",
+  multiSelect: false,
+  options: [
+    { label: "In the cart", description: "People see it early" },
+    { label: "At the checkout", description: "People see it before they pay" },
+  ],
+}
+
+const FORM = `<a2ui>
+surface("main")
+$/words = ""
+root = Column([
+  Text("The sign-in page is ready. How many days should somebody stay signed in?"),
+  TextField("Your own words", $/words, variant="longText"),
+  Row([
+    Button(Text("One day"), "primary", action=Event("reply", userMessage="Keep people signed in for one day")),
+    Button(Text("30 days"), action=Event("reply", userMessage="Keep people signed in for 30 days"))
+  ])
+])
+</a2ui>`
+
+const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
+
+// Each has the words of the person, then what the model does after 0, 1, 2 … finished steps.
+const ASKS = [
+  [/read the project/i, [{ think: "I look at the files first.", shell: "cat README.md package.json" }, { shell: "ls src test" }, { say: "It is a small shop: a cart, a payment and a checkout, with two tests." }]],
+  [/change a file/i, [{ write: ["notes.md", "# Notes\n\n- Ask for all stock at once\n- Keep the session\n"] }, { say: "I wrote notes.md with the two decisions." }]],
+  [/ask me a question/i, [{ question: QUESTION }, { say: "Thank you, I go on with that." }]],
+  [/ask for permission/i, [{ shell: "mkdir -p build && date > build/stamp.txt" }, { say: "The build folder is there." }]],
+  [/write a long answer/i, [{ say: LONG, slow: true }]],
+  [/show me everything/i, [{ think: "A list, code and a table show it best.", say: SAMPLE }]],
+  [/what is in the picture/i, [{ say: "" }]],
+  [/open a form/i, [{ shell: `printf %s ${quote(FORM)} > /tmp/form.a2ui && vibest attention open 'How long should somebody stay signed in?' --ui /tmp/form.a2ui` }, { say: "I wait for your answer in Attention." }]],
+  [/start a helper/i, [{ shell: "vibest run --title 'Read the project' -- 'Read the project'" }, { say: "A helper reads the project now." }]],
+  [/wait a while/i, [{ shell: "node wait.mjs" }, { say: "The warehouse answered." }]],
+]
+
+const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
+const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
+// What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
+const own = (m) => {
+  const plain = text(m).replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
+  const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
+
+  return (given?.[1] ?? plain).trim()
+}
+const isResult = (b) => b.type === "tool_result"
+const pictures = (m) => blocks(m).filter((b) => b.type === "image" || b.type === "image_url")
+
+const next = (all) => {
+  // Claude Code hands on a message that was sent while it worked with the next result, not as a message of its own.
+  const midway = /Steer: arrived while you worked\.\s+([\s\S]+)$/.exec(text(all.at(-1)))
+
+  if (midway) return { say: `Understood: "${midway[1].trim().slice(0, 80)}"` }
+  // Antigravity lets a command go on in the background after a while, and says with a message of its own how it ended.
+  if (/<SYSTEM_MESSAGE>[\s\S]*finished with result/.test(text(all.at(-1)))) return { say: "The warehouse answered." }
+  let at = all.length - 1
+  while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
+  const later = all.slice(at + 1)
+  // Something else was said since: the older words are done with.
+  const newer = later.filter((m) => m.role === "user" && !blocks(m).some(isResult) && pictures(m).length === 0 && own(m) !== "")
+  if (at < 0 || newer.length > 0) return { say: `Understood: "${own(newer.at(-1) ?? all.findLast((m) => m.role === "user")).split("\n").at(-1).slice(0, 80)}"` }
+  const done = later.reduce((n, m) => n + (m.role === "tool" ? 1 : blocks(m).filter(isResult).length), 0)
+  const [words, steps] = ASKS.findLast(([w]) => w.test(text(all[at])))
+  if (words.test("what is in the picture")) {
+    // vibest gives the file of a message as a path, the program opens it with its own tool.
+    const file = /<attachment>(.+?)<\/attachment>/.exec(text(all[at]))?.[1]
+
+    if (file && done === 0) return { read: file }
+    return { say: /"(image|image_url|inlineData)"|Read image file/.test(JSON.stringify(all.slice(at))) ? "A picture came with your message, and I can see it." : "No picture came with your message." }
+  }
+
+  return steps[Math.min(done, steps.length - 1)]
+}
+
+const known = (tools) =>
+  tools.flatMap((t) => t.functionDeclarations ?? t.function_declarations ?? [t]).map((t) => {
+    const f = t.function ?? t
+    const schema = f.parameters ?? f.input_schema ?? f.parametersJsonSchema ?? f.parameters_json_schema ?? {}
+
+    return { name: f.name, fields: schema.properties ?? {}, required: schema.required ?? [] }
+  })
+const filled = (tool, given) =>
+  Object.fromEntries(
+    [...new Set([...Object.keys(given), ...tool.required])].map((name) => {
+      const type = String(tool.fields[name]?.type).toLowerCase()
+
+      if (/^cwd$/i.test(name)) return [name, given[name] ?? process.env.PROJECT ?? process.cwd()]
+
+      return [name, given[name] ?? (type === "boolean" ? false : type === "number" || type === "integer" ? 60000 : type === "array" ? [] : "Run a command")]
+    }),
+  )
+const field = (tool, pattern) => Object.keys(tool.fields).find((name) => pattern.test(name))
+const command = (tool) => field(tool, /^command(_?line)?$/i)
+
+// The question in the words of the program's own tool.
+const asked = (tool) => {
+  const wanted = tool.fields.questions?.items?.properties ?? {}
+  const all = { ...QUESTION, id: "day", prompt: QUESTION.question, multiple: false, allow_multiple: false, options: QUESTION.options.map((option, n) => ({ id: `option-${n + 1}`, ...option })) }
+  const options = wanted.options?.items?.properties
+  const words = /^string$/i.test(wanted.options?.items?.type ?? "")
+  const pick = (given, fields) => Object.fromEntries(Object.entries(given).filter(([name]) => fields[name]))
+
+  if (Object.keys(wanted).length === 0) return QUESTION
+  return { ...pick(all, wanted), options: all.options.map((option) => (words ? option.label : pick(option, options ?? option))) }
+}
+
+// The call of the program's own tool for a step, whatever the program calls it.
+const callOf = (step, tools) => {
+  const able = known(tools)
+
+  if (step.shell !== undefined) {
+    const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
+
+    // A command that takes longer than this goes to the background, in Grok Build, or is ended.
+    const patience = Object.fromEntries(Object.keys(tool?.fields ?? {}).filter((name) => /^(block_until_ms|timeout|WaitMsBeforeAsync)$/.test(name)).map((name) => [name, 240000]))
+
+    return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell, ...patience }) }
+  }
+  if (step.write !== undefined) {
+    const tool = able.find((t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i))
+
+    if (tool === undefined) return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}` }, tools)
+    const absolute = process.env.PROJECT ? `${process.env.PROJECT}/${step.write[0]}` : step.write[0]
+
+    return { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: absolute, [field(tool, /content/i)]: step.write[1] }) }
+  }
+  if (step.read !== undefined) {
+    const tool = able.find((t) => /^(read|read_file|view_file)$/i.test(t.name))
+
+    return tool && { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: step.read }) }
+  }
+  if (step.question !== undefined) {
+    const tool = able.find((t) => /question/i.test(t.name) && t.fields.questions)
+    const own = able.find((t) => t.name === "ask_person")
+
+    return tool ? { name: tool.name, input: { questions: [asked(tool)] } } : own && { name: own.name, input: {} }
+  }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const words = (say) => say.match(/\S+\s*/g) ?? []
+const usage = { input: 14200, output: 180 }
+
+const openai = async (response, body, step, call) => {
+  const id = `call_${body.messages.length}`
+  const calls = call && [{ index: 0, id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.input) } }]
+  const base = { id: "x", created: 1, model: body.model ?? "local" }
+  const used = { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output }
+  const finish = call ? "tool_calls" : "stop"
+
+  if (!body.stream) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: step.say ?? "", ...(calls && { tool_calls: calls }) }, finish_reason: finish }], usage: used }))
+    return
+  }
+
+  const line = (delta, reason = null, more = {}) =>
+    response.write(`data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: reason }], ...more })}\n\n`)
+  response.writeHead(200, { "content-type": "text/event-stream" })
+  line({ role: "assistant", content: "" })
+  for (const part of words(step.think ?? "")) { line({ reasoning_content: part }); await sleep(20) }
+  for (const part of words(step.say ?? "")) {
+    if (response.destroyed) return
+    line({ content: part })
+    await sleep(step.slow ? 60 : 15)
+  }
+  if (calls) line({ tool_calls: calls })
+  line({}, finish, { usage: used })
+  response.end("data: [DONE]\n\n")
+}
+
+const anthropic = async (response, body, step, call) => {
+  const content = [
+    ...(step.think && body.thinking && body.thinking.type !== "disabled" ? [{ type: "thinking", thinking: step.think, signature: "scripted" }] : []),
+    ...(step.say ? [{ type: "text", text: step.say }] : []),
+    ...(call ? [{ type: "tool_use", id: `toolu_${body.messages.length}`, name: call.name, input: call.input }] : []),
+  ]
+  const stop = call ? "tool_use" : "end_turn"
+  const message = { id: `msg_${Date.now()}`, type: "message", role: "assistant", model: body.model, content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: usage.input, output_tokens: usage.output } }
+
+  if (!body.stream) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify(message))
+    return
+  }
+
+  const event = (type, data = {}) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
+  response.writeHead(200, { "content-type": "text/event-stream" })
+  event("message_start", { message: { ...message, content: [], stop_reason: null } })
+  for (const [index, block] of content.entries()) {
+    const empty = { text: { type: "text", text: "" }, thinking: { type: "thinking", thinking: "", signature: "" }, tool_use: { ...block, input: {} } }[block.type]
+    event("content_block_start", { index, content_block: empty })
+    if (block.type === "tool_use") event("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } })
+    for (const part of words(block.text ?? block.thinking ?? "")) {
+      if (response.destroyed) return
+      event("content_block_delta", { index, delta: block.type === "text" ? { type: "text_delta", text: part } : { type: "thinking_delta", thinking: part } })
+      await sleep(step.slow ? 60 : 15)
+    }
+    if (block.type === "thinking") event("content_block_delta", { index, delta: { type: "signature_delta", signature: "scripted" } })
+    event("content_block_stop", { index })
+  }
+  event("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: usage.output } })
+  event("message_stop")
+  response.end()
+}
+
+const gemini = async (response, step, call, stream) => {
+  const answer = (parts, more = {}) => ({ candidates: [{ index: 0, content: { role: "model", parts }, ...more }], usageMetadata: { promptTokenCount: usage.input, candidatesTokenCount: usage.output, totalTokenCount: usage.input + usage.output }, modelVersion: "local" })
+  const last = call ? [{ functionCall: { id: `call_${Date.now()}`, name: call.name, args: call.input }, thoughtSignature: "c2ln" }] : []
+
+  if (!stream) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify(answer([{ text: step.say ?? "" }, ...last], { finishReason: "STOP" })))
+    return
+  }
+
+  const line = (...given) => response.write(`data: ${JSON.stringify(answer(...given))}\n\n`)
+  response.writeHead(200, { "content-type": "text/event-stream" })
+  if (step.think) line([{ text: step.think, thought: true }])
+  for (const part of words(step.say ?? "")) {
+    if (response.destroyed) return
+    line([{ text: part }])
+    await sleep(step.slow ? 60 : 15)
+  }
+  line(last.length > 0 ? last : [{ text: "" }], { finishReason: "STOP" })
+  response.end()
+}
+
+const ofGemini = ({ role, parts = [] }) => ({
+  role: role === "model" ? "assistant" : "user",
+  content: parts.map((part) => (part.functionResponse ? { type: "tool_result", content: part.functionResponse } : part.inlineData ? { type: "image" } : { type: "text", text: part.text ?? "" })),
+})
+
+const offered = new Set()
+const noteTools = (tools) => {
+  const names = known(tools).map((t) => t.name).join()
+
+  if (offered.has(names)) return
+  offered.add(names)
+  fs.writeFileSync(`${LOG}.tools-${offered.size}.json`, JSON.stringify(tools, null, 1))
+}
+
+http
+  .createServer(async (request, response) => {
+    let raw = ""
+    for await (const part of request) raw += part
+    const url = new URL(request.url, "http://x")
+    const json = (value) => {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify(value))
+    }
+
+    if (url.pathname === "/link") {
+      // The app signs in on this computer with the bearer that vibestd wrote down for it.
+      const { http } = JSON.parse(fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.json`, "utf8"))
+      const { data } = JSON.parse(childProcess.execFileSync("vibest", ["ls"], { encoding: "utf8" }))
+
+      return json({ link: `${http.url}/auth/enter?token=${data[0].environmentId}.${http.token}` })
+    }
+    if (request.method !== "POST") return json({ object: "list", data: ["local", "local-large"].map((id) => ({ id, object: "model" })) })
+    if (url.pathname.endsWith("/count_tokens")) return json({ input_tokens: usage.input })
+    if (url.pathname.endsWith(":countTokens")) return json({ totalTokens: usage.input })
+
+    const body = JSON.parse(raw || "{}")
+    const { tools = [] } = body
+    const messages = body.messages ?? (body.contents ?? []).map(ofGemini)
+    noteTools(tools)
+    // A request without a shell tool is a side question, such as a title for the conversation.
+    const side = !known(tools).some(command)
+    const step = side ? { say: "Work on the shop" } : next(messages)
+    const call = side ? undefined : callOf(step, tools)
+    const said = call === undefined && step.say === undefined ? { say: "This program has no way to do that." } : step
+    fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), path: url.pathname, model: body.model, tools: known(tools).map((t) => t.name), last: messages.at(-1)?.role, length: text(messages.at(-1)).length, head: text(messages.at(-1)).slice(0, 160), text: text(messages.at(-1)).slice(-6000), step: said, call }) + "\n")
+    await sleep(300)
+    if (body.contents) return gemini(response, said, call, url.pathname.endsWith(":streamGenerateContent"))
+    await (url.pathname.endsWith("/messages") ? anthropic : openai)(response, body, said, call)
+  })
+  .listen(PORT, "127.0.0.1", () => console.log(`model on 127.0.0.1:${PORT}`))
