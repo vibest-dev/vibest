@@ -14,13 +14,9 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, show_step};
 use crate::rows::worked_key;
-use crate::turns::{Item, Message, Sender, StepState, Turn};
+use crate::turns::{Item, Message, Sender, StepState, TODOS, Turn};
 
-/// What vibestd calls a step in which an agent writes its to-dos down. While one of them is open, "Run the tests · 2 of 5"
-/// follows.
-const TODOS: &str = "To-dos";
-
-/// The to-do an agent is at.
+/// The to-do an agent is at: "Run the tests · 2 of 5" follows the name of the step while one is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
     what: String,
