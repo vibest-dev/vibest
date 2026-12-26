@@ -1,0 +1,25 @@
+packages/state/test/panel-data.test.ts
+  s_d8cf4e104e0cca::t_606ae1e261c040 320-321,328
+  s_d8cf4e104e0cca::t_a4cf90c2a76b26 325,345
+packages/state/src/project-focus.ts
+  s_d8cf4e104e0cca::t_bfb5238b18f583 72-78
+  s_d8cf4e104e0cca::t_a81a67b762b95f 15,68-71,79-80
+packages/state/src/panel-data.ts
+  s_d8cf4e104e0cca::t_f1bf6f35eeb25c 22,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4304a57995f95d34cfc59cd5270201d205fecd97",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
