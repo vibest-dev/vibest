@@ -31,7 +31,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
     let Some(issue) = store.issue(at) else {
         let problem = store.issue_problem(at);
-        return pane_text(problem.as_deref().unwrap_or("Loading issue…"), &p);
+        let words = pane_text(problem.as_deref().unwrap_or("Loading issue…"), &p);
+        return col().w_full().px(PANEL_INSET).child(bar(&k)).child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
@@ -102,11 +103,21 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
         .child(body)
 }
 
-fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -> El {
+/// The row above the page, with the way back in it.
+fn bar(k: &Kit) -> El {
     let back = icon_button(&icons::CHEVRON_LEFT, "Back to Issues", false)
         .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Issues))
         .build(k)
         .key("issue-back");
+    row()
+        .w_full()
+        .h(TAB_HEIGHT + EDGE)
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(back)
+}
+
+fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -> El {
     let status = status_pill(status, p)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground))
         .key("issue-page-status")
@@ -123,12 +134,7 @@ fn header(app: &App, at: &IssueRef, status: IssueStatus, k: &Kit, p: &Palette) -
         .on_press(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, true, tx))
         .build(k)
         .key("issue-page-rename");
-    row()
-        .w_full()
-        .h(TAB_HEIGHT + EDGE)
-        .center_y()
-        .gap(INLINE_GAP)
-        .child(back)
+    bar(k)
         .child(opens_statuses(&app[&ISSUES], at, true, status, k))
         .child(text(format!("I-{}", at.number)).font(TEXT_SM).color(p.muted_foreground))
         .child(spacer())
