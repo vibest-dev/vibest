@@ -131,7 +131,19 @@ if sys.argv[1:] == ["looks"]:
         else: events({"type": "tap", "x": point[0], "y": point[1]})
     def pages(): all = page(); return [k for k in all if k.startswith("tab-") and "tab" == all[k].get("role") and ":" not in k]
     def add(name): tap("panel-add-button"); item = named(name, "menu"); item and mouse(at(item)); time.sleep(0.5)
-    tap("project-" + SHOP); add("Files"); start = at(bounds("panel-edge")); drag(start, (start[0] + 500, start[1])); old = pages()
+    tap("project-" + SHOP)
+    for width in (None, 480, 364):
+        if width:
+            start = at(bounds("panel-edge"))
+            drag(start, (start[0] + bounds("panel-bar")[2] - width - 1, start[1]))
+        a = page(); bar = bounds("panel-bar", a); first = bounds("tab-overview", a)
+        tell("Overview first, project named once in its card at " + str(width or "normal"),
+             lambda: (not width or abs(bar[2]-width)<=1) and first[0]==bar[0]+6
+             and bounds("context-project",a)[1]<bounds("context-machine",a)[1]
+             and any(n.get("name")==ONE for n in a["context-project"]["children"])
+             and "context-folder" not in a, str(bar))
+        shot("overview-" + str(width or "normal"))
+    add("Files"); old = pages()
     tell("the right side at its narrowest has its tabs", lambda: {"tab-agents", "tab-issues", "tab-files"} <= set(old), str({k: bounds(k) for k in old}))
     def in_strip(key):
         strip, r = bounds("panel-tab-strip"), bounds(key)
@@ -219,8 +231,10 @@ tell('Open below on an only tab starts another terminal',lambda:over(S2,S4,panes
 tap('new-session-1');tap('new-terminal');time.sleep(1);S5=next(k for k in panes() if k not in LINE+[S4]);names[S5]='plus'
 tell('plus of middle panel opens a tab only in it',lambda:over(S1,S5,panes()) and over(S5,S4,panes()) and keyboard()==S5)
 tap('toggle-panel');drag(sidebar(DOCS),at(projects()[ONE],.94,.5));D=next(k for k in panes() if k not in LINE+[S4,S5]);names[D]='D'
-tell('two projects and four terminals; right side follows new project',lambda: len(rows())==4 and right()==[TWO])
-click(panes()[S5]);tell('click into a panel changes projects and keyboard',lambda:right()==[ONE] and keyboard()==S5)
+def overview_of(name): return any(n.get('name')==name for n in page()['context-project']['children'])
+tell('two projects and four terminals; Overview follows new project',lambda: len(rows())==4 and right()==[TWO] and overview_of(TWO))
+shot_tree('overview-second-project')
+click(panes()[S5]);tell('click into a panel changes Overview and keyboard',lambda:right()==[ONE] and keyboard()==S5 and overview_of(ONE))
 shot_tree('four-terminals-dark')
 for zone,dest in [('side',side(D,'right')),('middle',side(D,'middle')),('row',at(bounds('tab-'+D),.35))]:
     old=panes(); seen=drag(tab(S5),dest,False,'refused-'+zone)
