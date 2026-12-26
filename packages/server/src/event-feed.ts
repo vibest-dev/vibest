@@ -13,13 +13,14 @@ import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
 import { RunCoordinator } from "@vibest/core/session/run-coordinator"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
 import { Form } from "@vibest/schema/form"
 import { Permission } from "@vibest/schema/permission"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import { Session } from "@vibest/schema/session"
+import type { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
 
@@ -64,18 +65,7 @@ interface Subscriber {
   queued: number
 }
 
-const WRITTEN: ReadonlySet<string> = new Set(
-  [
-    Session.Event.TextStarted,
-    Session.Event.TextDelta,
-    Session.Event.TextEnded,
-    Session.Event.ReasoningStarted,
-    Session.Event.ReasoningEnded,
-  ].map(({ type }) => type),
-)
-
 const PERSONS: ReadonlySet<string> = new Set([
-  ...WRITTEN,
   Permission.Event.Asked.type,
   Form.Event.Created.type,
   Form.Event.Replied.type,
@@ -86,12 +76,12 @@ const selected = (subscriber: Subscriber, type: string) => subscriber.types === 
 const receives = (subscriber: Subscriber, item: EventStream.Item) =>
   selected(subscriber, item.type) &&
   (subscriber.project === undefined || !PERSONS.has(item.type)) &&
-  (subscriber.sessionId === undefined ? !WRITTEN.has(item.type) : subscriber.sessionId === EventStream.sessionOf(item))
+  (subscriber.sessionId === undefined || subscriber.sessionId === EventStream.sessionOf(item))
 
 export interface SubscribeInput {
   readonly types?: ReadonlyArray<string> | undefined
   readonly project?: string | undefined
-  readonly sessionId?: string | undefined
+  readonly sessionId?: Session.Id | undefined
 }
 
 export interface Interface {
@@ -110,6 +100,7 @@ export const layer = Layer.effect(
     const self = yield* Identity.Service
     const listing = yield* Listing.Service
     const sessionStore = yield* SessionStore.Service
+    const writing = yield* SessionWriting.Service
     const subscribers = new Set<Subscriber>()
     const nextId = yield* identifierSequence("ascending")
 
@@ -261,6 +252,14 @@ export const layer = Layer.effect(
           subscribers.add(subscriber)
         })
 
+        if (input.sessionId !== undefined && input.project === undefined)
+          yield* writing.watch(input.sessionId).pipe(
+            Stream.filter(({ type }) => selected(subscriber, type)),
+            Stream.mapEffect(item),
+            Stream.runForEach((row) => Effect.sync(() => offer(subscriber, frame(row)))),
+            Effect.forkScoped,
+          )
+
         return Stream.fromQueue(subscriber.queue).pipe(
           Stream.tap((text) => Effect.sync(() => (subscriber.queued -= text.length))),
         )
@@ -273,5 +272,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, PlatformNode.secureRandom],
+  deps: [Bus.node, Identity.node, Listing.node, SessionStore.node, SessionWriting.node, PlatformNode.secureRandom],
 })

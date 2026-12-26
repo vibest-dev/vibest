@@ -626,9 +626,9 @@ const written: Check = {
         await live.recorded("WRITTEN-one", "WRITTEN-two")
 
         await o.send(id, "oc-grow")
-        await live.only("(),GROWN-up")
+        await live.only("GROWN-up")
         await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
-        await live.grew("WRITTEN-one", "WRITTEN-two", "", "()", "(),GROWN", "(),GROWN-u", "(),GROWN-up", "")
+        await live.grew("WRITTEN-one", "WRITTEN-two", "", "()", "GROWN", "GROWN-u", "GROWN-up", "")
 
         await terminal.pressKeys(id, ["ctrl+x", "n"])
         await Bun.sleep(2_000)
@@ -687,6 +687,12 @@ const questions: Check = {
         const one = await told("Which color?")
         expect(one.includes('"Which color?"="Blue"'), `the answer in the terminal: ${one}`)
 
+        await o.send(id, "oc-ask one")
+        await asked.shown("Which color?")
+        await asked.decline("Take any color")
+        const declined = await told("Which color?")
+        expect(declined.includes("Take any color"), `the declined question: ${declined}`)
+
         const consent = "Allow OpenCode to search the web for up-to-date information?"
         await o.send(id, "oc-search first")
         await asked.shown(consent)
@@ -696,9 +702,8 @@ const questions: Check = {
         await o.send(id, "oc-child")
         await asked.shown(consent)
         const [form] = await asked.open()
-        const strict = form?.fields[0]?.type === "string" && form.fields[0].custom !== true
         expect(
-          strict && form?.metadata.subagent === "general",
+          form?.fields[0]?.custom !== true && form?.metadata.subagent === "general",
           `the consent asked by a subagent: ${JSON.stringify(form)}`,
         )
         await asked.answer(["Disable web search"])

@@ -47,6 +47,7 @@ export const carrierSql = (
           request: `${HANDOFF_REQUEST}${at}`,
           at,
         })
+      yield* session.returnTaken(id, at)
       yield* bus.afterCommit(sessionLive.forgetProcess(id))
 
       return { old: row.current }
