@@ -3,11 +3,13 @@ import { NotInRepository } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
+  Config,
   Context,
   Duration,
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
   type PlatformError,
   Schema,
@@ -31,6 +33,84 @@ export class GitError extends Schema.TaggedError<GitError>()("GitError", {
 }) {}
 
 const SHA = /^[0-9a-f]{7,64}$/
+const GLOBAL_REMOTE_RISK = /^\s*\[(url|remote|include|includeif)\b|insteadof/im
+const SECTION_HEADER = /^\[([a-z0-9-]+)(?:\s+"([^"\\]+)")?\]$/i
+
+const SYSTEM_GITCONFIGS = [
+  "/etc/gitconfig",
+  "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig",
+  "/opt/homebrew/etc/gitconfig",
+]
+
+interface ParsedLocalGitConfig {
+  readonly configText: string
+  readonly urls: ReadonlyMap<string, string>
+}
+
+const stripGitComment = (raw: string): string => {
+  const hash = raw.indexOf("#")
+  const semi = raw.indexOf(";")
+  const cut = hash === -1 ? semi : semi === -1 ? hash : Math.min(hash, semi)
+
+  return (cut === -1 ? raw : raw.slice(0, cut)).trim()
+}
+
+const parseLocalGitConfig = (text: string): ParsedLocalGitConfig | undefined => {
+  let section = ""
+  let subsection: string | undefined
+  const lines: Array<string> = []
+  const urls = new Map<string, string>()
+
+  for (const rawLine of text.split("\n")) {
+    const trimmed = rawLine.trim()
+
+    if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith(";")) continue
+
+    if (trimmed.endsWith("\\")) return undefined
+
+    if (trimmed.startsWith("[")) {
+      const header = stripGitComment(trimmed)
+      const match = SECTION_HEADER.exec(header)
+
+      if (match === null) return undefined
+      section = match[1]!.toLowerCase()
+      subsection = match[2]
+
+      if (section === "include" || section === "includeif" || section === "url") return undefined
+      continue
+    }
+
+    const eq = trimmed.indexOf("=")
+    const key = (eq === -1 ? stripGitComment(trimmed) : trimmed.slice(0, eq).trim()).toLowerCase()
+
+    if (key.includes("insteadof")) return undefined
+    const rawValue = eq === -1 ? "" : trimmed.slice(eq + 1)
+
+    if (rawValue.includes('"') || rawValue.includes("\\")) return undefined
+    const value = stripGitComment(rawValue)
+
+    if (section === "core" && subsection === undefined) {
+      if (key === "worktree") return undefined
+
+      if (key === "bare" && (eq === -1 || /^(true|yes|on|1)$/i.test(value))) return undefined
+      continue
+    }
+
+    if (section === "remote" && subsection !== undefined) {
+      if (/\s/.test(subsection)) return undefined
+
+      if (key === "url") {
+        if (urls.has(subsection)) return undefined
+        urls.set(subsection, value)
+        lines.push(`remote.${subsection}.url ${value}`)
+      } else if (key === "gh-resolved") {
+        lines.push(`remote.${subsection}.gh-resolved ${value}`)
+      }
+    }
+  }
+
+  return { configText: lines.join("\n"), urls }
+}
 
 export interface GitState {
   readonly branch: string
@@ -119,6 +199,105 @@ export const layer = Layer.effect(
         Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
       )
 
+    const envValue = (name: string) =>
+      Config.option(Config.String(name)).pipe(
+        Effect.map((opt) => (Option.isSome(opt) && opt.value !== "" ? opt.value : undefined)),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+    let hasGitDirOverride = false
+
+    for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_ALTERNATE_OBJECT_DIRECTORIES"]) {
+      if ((yield* envValue(name)) !== undefined) {
+        hasGitDirOverride = true
+        break
+      }
+    }
+
+    const hasConfigParamOverride =
+      (yield* envValue("GIT_CONFIG_PARAMETERS")) !== undefined || (yield* envValue("GIT_CONFIG_COUNT")) !== undefined
+
+    const remoteConfigFiles: Array<string> = []
+
+    if (!hasConfigParamOverride) {
+      const noSystem = yield* envValue("GIT_CONFIG_NOSYSTEM")
+
+      if (noSystem === undefined || /^(0|false|no|off)$/i.test(noSystem)) {
+        const system = yield* envValue("GIT_CONFIG_SYSTEM")
+        remoteConfigFiles.push(...(system !== undefined ? [system] : SYSTEM_GITCONFIGS))
+      }
+
+      const globalCfg = yield* envValue("GIT_CONFIG_GLOBAL")
+
+      if (globalCfg !== undefined) {
+        if (globalCfg !== "/dev/null") remoteConfigFiles.push(globalCfg)
+      } else {
+        const home = yield* envValue("HOME")
+        const xdg = yield* envValue("XDG_CONFIG_HOME")
+
+        if (home !== undefined) remoteConfigFiles.push(path.join(home, ".gitconfig"))
+
+        if (xdg !== undefined) remoteConfigFiles.push(path.join(xdg, "git", "config"))
+        else if (home !== undefined) remoteConfigFiles.push(path.join(home, ".config", "git", "config"))
+      }
+    }
+
+    const globalConfigCache = new Map<
+      string,
+      { readonly mtimeMs: number; readonly size: bigint; readonly safe: boolean }
+    >()
+
+    const configFileSafe = (file: string) =>
+      Effect.gen(function* () {
+        const info = yield* fs.stat(file).pipe(Effect.option)
+
+        if (Option.isNone(info) || info.value.type !== "File") return true
+        const mtimeMs = Option.isSome(info.value.mtime) ? info.value.mtime.value.getTime() : -1
+        const size = BigInt(info.value.size)
+        const cached = globalConfigCache.get(file)
+
+        if (cached !== undefined && cached.mtimeMs === mtimeMs && cached.size === size) return cached.safe
+        const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
+
+        if (text === undefined) return false
+        const safe = !GLOBAL_REMOTE_RISK.test(text)
+        globalConfigCache.set(file, { mtimeMs, size, safe })
+
+        return safe
+      })
+
+    const globalConfigSafeForRemotes = Effect.gen(function* () {
+      if (hasConfigParamOverride) return false
+
+      for (const file of remoteConfigFiles) {
+        if (!(yield* configFileSafe(file))) return false
+      }
+
+      return true
+    })
+
+    const localMainRepo = (dir: string) =>
+      Effect.gen(function* () {
+        if (hasGitDirOverride) return undefined
+        const gitDir = path.join(dir, ".git")
+        const gitStat = yield* fs.stat(gitDir).pipe(Effect.option)
+
+        if (Option.isNone(gitStat) || gitStat.value.type !== "Directory") return undefined
+        const headStat = yield* fs.stat(path.join(gitDir, "HEAD")).pipe(Effect.option)
+
+        if (Option.isNone(headStat) || headStat.value.type !== "File") return undefined
+
+        if (yield* fs.exists(path.join(gitDir, "commondir")).pipe(Effect.orElseSucceed(() => true))) return undefined
+
+        const configText = yield* fs
+          .readFileString(path.join(gitDir, "config"))
+          .pipe(Effect.orElseSucceed(() => undefined))
+
+        if (configText === undefined) return undefined
+
+        return parseLocalGitConfig(configText)
+      })
+
     const oneWorktreeChangeAtATime =
       (root: string) =>
       <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -190,6 +369,12 @@ export const layer = Layer.effect(
 
         if (cwd === undefined) return yield* new NotInRepository({ path: dir })
 
+        if ((yield* localMainRepo(dir)) !== undefined) {
+          const real = yield* fs.realPath(dir).pipe(Effect.option)
+
+          if (Option.isSome(real)) return real.value
+        }
+
         const out = yield* git(
           dir,
           "rev-parse",
@@ -213,27 +398,59 @@ export const layer = Layer.effect(
 
         return gitDir === common ? top : path.dirname(common)
       }),
-      topLevel: Effect.fn("Git.topLevel")((dir) => git(dir, "rev-parse", "--show-toplevel")),
-      insideWorkTree: Effect.fn("Git.insideWorkTree")((dir) =>
-        git(dir, "rev-parse", "--is-inside-work-tree").pipe(
+      topLevel: Effect.fn("Git.topLevel")(function* (dir) {
+        if ((yield* localMainRepo(dir)) !== undefined) {
+          const real = yield* fs.realPath(dir).pipe(Effect.option)
+
+          if (Option.isSome(real)) return real.value
+        }
+
+        return yield* git(dir, "rev-parse", "--show-toplevel")
+      }),
+      insideWorkTree: Effect.fn("Git.insideWorkTree")(function* (dir) {
+        if ((yield* localMainRepo(dir)) !== undefined) return true
+
+        return yield* git(dir, "rev-parse", "--is-inside-work-tree").pipe(
           Effect.map((out) => out === "true"),
           Effect.orElseSucceed(() => false),
-        ),
-      ),
-      isMainCheckout: Effect.fn("Git.isMainCheckout")((dir) =>
-        git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").pipe(
+        )
+      }),
+      isMainCheckout: Effect.fn("Git.isMainCheckout")(function* (dir) {
+        if ((yield* localMainRepo(dir)) !== undefined) return true
+
+        return yield* git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").pipe(
           Effect.map((out) => {
             const [gitDir, common = ""] = out.split("\n")
 
             return gitDir !== "" && gitDir === common
           }),
           Effect.orElseSucceed(() => false),
-        ),
-      ),
-      originUrl: Effect.fn("Git.originUrl")((dir) =>
-        tryGit(dir, "config", "--get", "remote.origin.url").pipe(Effect.map((url) => url || undefined)),
-      ),
+        )
+      }),
+      originUrl: Effect.fn("Git.originUrl")(function* (dir) {
+        const local = yield* localMainRepo(dir)
+
+        if (local !== undefined && (yield* globalConfigSafeForRemotes)) {
+          return local.urls.get("origin") || undefined
+        }
+
+        return yield* tryGit(dir, "config", "--get", "remote.origin.url").pipe(Effect.map((url) => url || undefined))
+      }),
       remoteUrl: Effect.fn("Git.remoteUrl")(function* (dir, order = "ranked") {
+        const local = yield* localMainRepo(dir)
+
+        if (local !== undefined && (yield* globalConfigSafeForRemotes)) {
+          const names = order === "project" ? projectRemotes(local.configText) : rankedRemotes(local.configText)
+
+          for (const name of names) {
+            const url = local.urls.get(name)
+
+            if (url !== undefined && parseRemote(url) !== undefined) return url
+          }
+
+          return undefined
+        }
+
         const config = yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")
         const names = order === "project" ? projectRemotes(config ?? "") : rankedRemotes(config ?? "")
 

@@ -16,7 +16,7 @@ import { copyIncluded } from "@vibest/core/worktree"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { Layout } from "@vibest/schema/layout"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
+import { ConfigProvider, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -430,4 +430,82 @@ it.effect("Git.startCommit fetches a branch of a remote first and reads a local 
       "has no branch or commit feat/x; name a branch of a remote with the remote, such as origin/feat/x",
     )
   }).pipe(Effect.provide(files), Effect.scoped),
+)
+
+it.effect(
+  "Git.layer reads plain .git/config in-process and falls back to git for bare, include, or global insteadOf",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* tempDirectory("vibest-local-git-")
+      const plain = path.join(root, "plain")
+      const bare = path.join(root, "bare")
+      const withInclude = path.join(root, "included")
+      const linked = path.join(root, "linked")
+      const globalCfg = path.join(root, "gitconfig")
+
+      for (const dir of [plain, bare, withInclude, linked]) {
+        yield* fs.makeDirectory(path.join(dir, ".git"), { recursive: true })
+        yield* fs.writeFileString(path.join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+      }
+
+      yield* fs.writeFileString(
+        path.join(plain, ".git", "config"),
+        [
+          "[core]",
+          "\tbare = false",
+          '[remote "origin"]',
+          "\turl = https://github.com/fork/repo.git",
+          '[remote "upstream"]',
+          "\turl = https://github.com/org/repo.git",
+          "\tgh-resolved = base",
+          "",
+        ].join("\n"),
+      )
+      yield* fs.writeFileString(path.join(bare, ".git", "config"), "[core]\n\tbare = true\n")
+      yield* fs.writeFileString(
+        path.join(withInclude, ".git", "config"),
+        '[include]\n\tpath = extra\n[remote "origin"]\n\turl = https://github.com/org/repo.git\n',
+      )
+      yield* fs.writeFileString(path.join(linked, ".git", "config"), "[core]\n\tbare = false\n")
+      yield* fs.writeFileString(path.join(linked, ".git", "commondir"), "../main/.git\n")
+
+      const fake = FakeSpawner.make((call) => {
+        if (call.args[1] === "rev-parse") return { stdout: `${call.cwd}\n${call.cwd}/.git\n${call.cwd}/.git\n` }
+
+        if (call.args[1] === "config") return { stdout: "remote.origin.url https://fallback.example/org/repo.git\n" }
+
+        if (call.args[1] === "remote") return { stdout: "https://fallback.example/org/repo.git\n" }
+
+        return { exitCode: 1 }
+      })
+
+      const runWith = (env: Record<string, string>) =>
+        Git.Service.pipe(
+          Effect.provide(Git.layer),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+        )
+
+      const git = yield* runWith({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" })
+      const realPlain = yield* fs.realPath(plain)
+      assert.strictEqual(yield* git.mainCheckout(plain), realPlain)
+      assert.isTrue(yield* git.insideWorkTree(plain))
+      assert.isTrue(yield* git.isMainCheckout(plain))
+      assert.strictEqual(yield* git.remoteUrl(plain, "project"), "https://github.com/fork/repo.git")
+      assert.strictEqual(yield* git.remoteUrl(plain, "ranked"), "https://github.com/org/repo.git")
+      assert.lengthOf(fake.calls, 0)
+
+      yield* git.mainCheckout(bare)
+      yield* git.mainCheckout(linked)
+      assert.strictEqual(yield* git.remoteUrl(withInclude, "project"), "https://fallback.example/org/repo.git")
+      assert.isAtLeast(fake.calls.length, 4)
+
+      yield* fs.writeFileString(globalCfg, '[url "ssh://git@github.com/"]\n\tinsteadOf = https://github.com/\n')
+      const beforeGlobal = fake.calls.length
+      const gitWithRewrite = yield* runWith({ GIT_CONFIG_GLOBAL: globalCfg, GIT_CONFIG_NOSYSTEM: "1" })
+      assert.strictEqual(yield* gitWithRewrite.remoteUrl(plain, "project"), "https://fallback.example/org/repo.git")
+      assert.isAbove(fake.calls.length, beforeGlobal)
+    }).pipe(Effect.provide(files), Effect.scoped),
 )
