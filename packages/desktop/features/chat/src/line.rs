@@ -88,7 +88,7 @@ impl Drawing<'_> {
             Line::Thinks => self.thought(key, is_last),
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
-            Line::Pictures { fold, files } => self.small_pictures(fold, files),
+            Line::Pictures { fold, groups, files } => self.small_pictures(fold, groups, files),
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
                     session.limit.filter(|limit| limit.execution_id == *id as u64)?;

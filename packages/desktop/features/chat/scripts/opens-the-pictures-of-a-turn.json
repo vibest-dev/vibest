@@ -773,12 +773,6 @@
       "type": "tap",
       "key": "chat-more-turn-4/worked",
       "wait_s": 2
-    },
-    {
-      "t": 1.4,
-      "type": "tap",
-      "key": "chat-more-r1/group",
-      "wait_s": 2
     }
   ],
   "expect": [

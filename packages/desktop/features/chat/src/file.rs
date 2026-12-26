@@ -6,7 +6,7 @@ use vibest_kernel::App;
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
 use vibest_ui::{icons, picture};
 
-use crate::conversation::toggle;
+use crate::conversation::open_all;
 use crate::line::{Drawing, INSIDE};
 use crate::turns::File;
 
@@ -32,8 +32,8 @@ impl Drawing<'_> {
     }
 
     /// The pictures of what is folded into a line, as many as there is room for. The last place says how many more there
-    /// are, and opens the line.
-    pub fn small_pictures(&self, fold: &str, files: &[File]) -> El {
+    /// are, and opens the line with its groups: each then stands under its step.
+    pub fn small_pictures(&self, fold: &str, groups: &[String], files: &[File]) -> El {
         let room = small_in(self.width);
         let shown = match files.len() > room {
             true => room.saturating_sub(1),
@@ -41,13 +41,13 @@ impl Drawing<'_> {
         };
         let pictures = files[..shown].iter().map(|file| self.picture(file, true));
         let more = (shown < files.len()).then(|| {
-            let (pane, of) = (self.pane.to_owned(), fold.to_owned());
+            let (pane, of, groups) = (self.pane.to_owned(), fold.to_owned(), groups.to_vec());
             self.frame(format!("chat-more-{fold}"), SMALL)
                 .label(format!("Show all {} pictures", files.len()))
                 .role("button")
                 .focusable(true)
                 .hover_fill(self.p.hover)
-                .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
+                .on_press(move |app: &mut App, tx: &mut Tx| open_all(app, &pane, &of, &groups, tx))
                 .child(text(format!("+{}", files.len() - shown)).font(META).color(self.p.muted))
         });
         self.below(row().gap(INLINE_GAP_TIGHT).children(pictures).children(more))

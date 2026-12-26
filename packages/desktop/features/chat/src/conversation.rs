@@ -144,7 +144,10 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 /// Lets go of the pictures of what is off the screen, and of the pages of conversations that the store let go of.
 fn let_go(app: &mut App, shown: &[String]) {
     let mut pages = std::mem::take(&mut app[&CHATS].pages);
-    for (_, page) in pages.iter_mut().filter(|(pane, _)| !shown.contains(pane)) {
+    for (_, page) in pages
+        .iter_mut()
+        .filter(|(pane, page)| page.is_read && !shown.contains(pane))
+    {
         page.pictures.clear();
     }
     let is_gone = |pane: &str, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
@@ -438,6 +441,12 @@ pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
     tx.keep_on_screen(head_key(key));
 }
 
+/// Opens a line, and the groups in it.
+pub fn open_all(app: &mut App, pane: &str, key: &str, groups: &[String], tx: &mut Tx) {
+    toggle(app, pane, key, tx);
+    page_of(app, pane).open.extend(groups.iter().cloned());
+}
+
 /// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
 pub fn show_step(app: &mut App, pane: &str, step: &str, folded: Option<&str>, tx: &mut Tx) {
     let page = page_of(app, pane);
@@ -709,6 +718,7 @@ mod tests {
         };
         let pictures = Line::Pictures {
             fold: "a/worked".into(),
+            groups: vec![],
             files: (0..40).map(file).collect(),
         };
         let words = Line::Item(Item::Text {

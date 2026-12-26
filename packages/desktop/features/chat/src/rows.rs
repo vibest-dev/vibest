@@ -35,9 +35,10 @@ pub enum Line {
     },
     /// How the turn went, above its answer.
     Worked(String),
-    /// The pictures of what is folded into the line above, by its key.
+    /// The pictures of what is folded into the line above, by its key, and the keys of the groups they may be in.
     Pictures {
         fold: String,
+        groups: Vec<String>,
         files: Vec<File>,
     },
     /// Why the turn failed.
@@ -139,7 +140,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         at += together.len();
         let mut is_shown = true;
         if looks > 0 {
-            let key = format!("{}/group", together[0].id());
+            let key = group_key(&together[0]);
             is_shown = open(&key);
             let is_running = together
                 .iter()
@@ -187,20 +188,31 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
 
 /// The line with the pictures of what is folded into another, in their order; None when it has none.
 fn pictures<'a>(fold: &str, items: impl IntoIterator<Item = &'a Item>) -> Option<Row> {
-    let files = items.into_iter().flat_map(|item| match item {
-        Item::Step(step) => step.files.as_slice(),
-        Item::Files { files, .. } => files,
-        _ => &[],
-    });
-    let files: Vec<File> = files.filter(|file| file.is_picture).cloned().collect();
+    let (mut files, mut groups) = (vec![], vec![]);
+    for item in items {
+        let brought = match item {
+            Item::Step(step) => &step.files,
+            Item::Files { files, .. } => files,
+            _ => continue,
+        };
+        let pictures = brought.iter().filter(|file| file.is_picture).cloned();
+        files.extend(pictures);
+        groups.push(group_key(item));
+    }
     (!files.is_empty()).then(|| Row {
         key: format!("{fold}/pictures"),
         is_inside: false,
         line: Line::Pictures {
             fold: fold.into(),
+            groups,
             files,
         },
     })
+}
+
+/// The key of the group that begins with this item.
+fn group_key(first: &Item) -> String {
+    format!("{}/group", first.id())
 }
 
 /// The step when it only looks at something; several of them are one line. One that failed keeps its own.
@@ -634,7 +646,7 @@ mod tests {
         );
         assert_eq!(
             keys(&turn_rows(asked, |_| false)),
-            ["b", "b/worked", "c/5", "c/7", "b/end"]
+            ["b", "b/worked", "b/worked/pictures", "c/5", "c/7", "b/end"]
         );
         let (Item::Step(look), Item::Files { files, .. }) = (&asked.items[1], &asked.items[5]) else {
             panic!("{:?}", asked.items)
