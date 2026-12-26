@@ -272,11 +272,18 @@ it.effect("archive protects a nested repository and removes only refs older than
 
 it.effect("a repository's root and its place are each one git call, without asking first whether it is one", () =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
     const repo = yield* tempDirectory("vibest-root-")
+    yield* fs.makeDirectory(`${repo}/.git`)
+    yield* fs.writeFileString(`${repo}/.git/HEAD`, "ref: refs/heads/main\n")
 
-    const fake = FakeSpawner.make((call) =>
-      call.args[1] === "rev-parse" ? { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` } : { exitCode: 1 },
-    )
+    const fake = FakeSpawner.make((call) => {
+      if (call.args[1] === "rev-parse") return { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` }
+
+      if (call.args[1] === "config") return { stdout: "local\0file:.git/config\0core.repositoryformatversion\n0\0" }
+
+      return { exitCode: 1 }
+    })
 
     yield* Effect.gen(function* () {
       assert.deepStrictEqual(yield* projectRoot(repo), { root: repo })
@@ -285,9 +292,172 @@ it.effect("a repository's root and its place are each one git call, without aski
     }).pipe(Effect.provide(Git.layer), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner))
     assert.deepStrictEqual(
       fake.calls.map((call) => call.args[1]),
-      ["rev-parse", "rev-parse", "config"],
+      ["rev-parse", "config"],
     )
   }).pipe(Effect.provide(files), Effect.scoped),
+)
+
+it.effect(
+  "Git.inspect resolves main checkout, linked worktree, include.path, insteadOf, worktreeConfig, and separate-git-dir via git",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const base = yield* fs.realPath(yield* tempDirectory("vibest-inspect-"))
+      const repo = path.join(base, "repo")
+      const wt = path.join(base, "wt")
+      const sub = path.join(repo, "sub")
+      const sepWork = path.join(base, "sep-work")
+      const sepGit = path.join(base, "sep", ".git")
+
+      yield* fs.makeDirectory(path.join(repo, ".git", "worktrees", "wt"), { recursive: true })
+      yield* fs.writeFileString(path.join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+      yield* fs.makeDirectory(sub, { recursive: true })
+      yield* fs.makeDirectory(wt, { recursive: true })
+      yield* fs.writeFileString(path.join(wt, ".git"), `gitdir: ${path.join(repo, ".git", "worktrees", "wt")}\n`)
+      yield* fs.makeDirectory(sepGit, { recursive: true })
+      yield* fs.makeDirectory(sepWork, { recursive: true })
+      yield* fs.writeFileString(path.join(sepWork, ".git"), `gitdir: ${sepGit}\n`)
+
+      const z = (...triples: ReadonlyArray<readonly [string, string, string]>) =>
+        triples.map(([scope, origin, kv]) => `${scope}\0${origin}\0${kv}\0`).join("")
+
+      let mode: "plain" | "worktreeConfig" | "insteadOf" = "plain"
+
+      const fake = FakeSpawner.make((call) => {
+        const verb = call.args[1]
+
+        if (verb === "rev-parse") {
+          if (call.cwd === sepWork) return { stdout: `${sepWork}\n${sepGit}\n${sepGit}\n` }
+
+          return { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` }
+        }
+
+        if (verb === "remote" && call.args[2] === "get-url") {
+          if (call.args[3] === "origin" && mode === "insteadOf")
+            return { stdout: "https://github.com/rewritten/repo.git\n" }
+
+          return { exitCode: 1 }
+        }
+
+        if (verb === "config") {
+          const withOrigin = call.args.includes("--show-origin")
+
+          const record = (scope: string, origin: string, kv: string) =>
+            withOrigin ? `${scope}\0${origin}\0${kv}\0` : `${scope}\0${kv}\0`
+
+          if (call.cwd === sepWork)
+            return { stdout: record("local", `file:${sepGit}/config`, "core.repositoryformatversion\n0") }
+
+          const cfgOrigin = call.cwd === wt ? `file:${repo}/.git/config` : "file:.git/config"
+
+          if (mode === "plain") {
+            return {
+              stdout: z(
+                ["local", cfgOrigin, "core.repositoryformatversion\n0"],
+                ["local", cfgOrigin, "core.bare\nfalse"],
+                ["local", cfgOrigin, "remote.origin.url\nhttps://github.com/fork/repo.git"],
+                ["local", `file:${base}/inc.conf`, "remote.upstream.url\ngit@github.com:org/repo.git"],
+              ),
+            }
+          }
+
+          if (mode === "worktreeConfig") {
+            if (call.cwd === wt) {
+              return {
+                stdout:
+                  record("local", cfgOrigin, "core.repositoryformatversion\n0") +
+                  record("local", cfgOrigin, "extensions.worktreeconfig\ntrue") +
+                  record(
+                    "worktree",
+                    `file:${repo}/.git/worktrees/wt/config.worktree`,
+                    "remote.wtonly.url\nhttps://github.com/wt/only.git",
+                  ),
+              }
+            }
+
+            return {
+              stdout:
+                record("local", cfgOrigin, "core.repositoryformatversion\n0") +
+                record("local", cfgOrigin, "extensions.worktreeconfig\ntrue") +
+                record(
+                  "worktree",
+                  `file:${repo}/.git/config.worktree`,
+                  "remote.mainonly.url\nhttps://github.com/main/only.git",
+                ),
+            }
+          }
+
+          return {
+            stdout:
+              record("local", cfgOrigin, "core.repositoryformatversion\n0") +
+              record("local", cfgOrigin, "remote.origin.url\ngh:rewritten/repo.git") +
+              record("global", "file:/etc/gitconfig", "url.https://github.com/.insteadof\ngh:"),
+          }
+        }
+
+        return { exitCode: 1 }
+      })
+
+      const git = yield* Git.Service.pipe(
+        Effect.provide(Git.layer),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner),
+      )
+
+      let mark = 0
+      const recent = () => fake.calls.slice(mark)
+
+      mark = fake.calls.length
+      const mainInfo = yield* git.inspect(repo)
+      assert.strictEqual(mainInfo.mainCheckout, repo)
+      assert.isTrue(mainInfo.isMainCheckout)
+      assert.strictEqual(yield* mainInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.strictEqual(yield* mainInfo.remoteUrl("project"), "https://github.com/fork/repo.git")
+      assert.lengthOf(recent(), 1)
+
+      mark = fake.calls.length
+      const wtInfo = yield* git.inspect(wt)
+      assert.strictEqual(wtInfo.mainCheckout, repo)
+      assert.isFalse(wtInfo.isMainCheckout)
+      assert.strictEqual(yield* wtInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.strictEqual(yield* wtInfo.remoteUrl("project"), "https://github.com/fork/repo.git")
+      assert.lengthOf(recent(), 1)
+
+      mark = fake.calls.length
+      const subInfo = yield* git.inspect(sub)
+      assert.strictEqual(subInfo.mainCheckout, repo)
+      assert.isTrue(subInfo.isMainCheckout)
+      assert.strictEqual(yield* subInfo.remoteUrl("project"), "https://github.com/fork/repo.git")
+      assert.deepStrictEqual(
+        recent().map((c) => c.args[1]),
+        ["config", "rev-parse"],
+      )
+
+      mark = fake.calls.length
+      const sepInfo = yield* git.inspect(sepWork)
+      assert.strictEqual(sepInfo.mainCheckout, sepWork)
+      assert.isTrue(sepInfo.isMainCheckout)
+      assert.deepStrictEqual(
+        recent().map((c) => c.args[1]),
+        ["config", "rev-parse"],
+      )
+
+      mode = "worktreeConfig"
+      mark = fake.calls.length
+      const wtCfgInfo = yield* git.inspect(wt)
+      assert.strictEqual(wtCfgInfo.mainCheckout, repo)
+      assert.strictEqual(yield* wtCfgInfo.remoteUrl("project"), "https://github.com/main/only.git")
+      assert.strictEqual(recent().at(-1)?.cwd, repo)
+
+      mode = "insteadOf"
+      mark = fake.calls.length
+      const rewriteInfo = yield* git.inspect(repo)
+      assert.strictEqual(yield* rewriteInfo.remoteUrl("project"), "https://github.com/rewritten/repo.git")
+      assert.deepStrictEqual(
+        recent().map((c) => c.args[1]),
+        ["config", "remote"],
+      )
+    }).pipe(Effect.provide(files), Effect.scoped),
 )
 
 it.effect("Git.mainCheckout names what git said when git itself fails", () =>

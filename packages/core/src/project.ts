@@ -6,9 +6,9 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
-import { listProjectRepositories } from "./project/create.ts"
+import { childRepositories } from "./project/create.ts"
 import { RepositoryUrl, repositoryIdentity } from "./project/repository-url.ts"
-import { Git } from "./worktree/git.ts"
+import { Git, GIT_CONCURRENCY } from "./worktree/git.ts"
 
 export * as Project from "./project.ts"
 
@@ -42,6 +42,9 @@ export interface Interface {
     directory: string | null,
     recorded?: ReadonlyArray<RecordedRepository>,
   ) => Effect.Effect<ReadonlyArray<RepositoryIdentityEntry>>
+  readonly repositoryIdentities: (
+    entries: ReadonlyArray<RecordedRepository>,
+  ) => Effect.Effect<ReadonlyArray<RepositoryIdentityEntry>>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Project") {}
@@ -61,16 +64,30 @@ export const layer = Layer.effect(
     const identityOf = (url: string) =>
       repositoryIdentity(url).pipe(Effect.provideService(RepositoryUrl.Service, repositoryUrl))
 
-    const livePaths = (directory: string) =>
+    const identityEntry = (repoPath: string, url: string | null | undefined) =>
       Effect.gen(function* () {
-        const root = yield* git.mainCheckout(directory).pipe(
-          Effect.flatMap(real),
-          Effect.orElseSucceed(() => undefined),
-        )
+        const identity = url === null || url === undefined ? undefined : yield* identityOf(url)
 
-        if (root !== undefined) return [root]
+        return { path: repoPath, identity: identity ?? null } satisfies RepositoryIdentityEntry
+      })
 
-        const children = yield* listProjectRepositories(directory).pipe(
+    const repositoryIdentities = Effect.fn("Project.repositoryIdentities")(
+      (entries: ReadonlyArray<RecordedRepository>) =>
+        Effect.forEach(entries, (entry) => identityEntry(entry.path, entry.url), { concurrency: GIT_CONCURRENCY }),
+    )
+
+    const liveRepositories = (directory: string) =>
+      Effect.gen(function* () {
+        const inspected = yield* git.inspect(directory).pipe(Effect.orElseSucceed(() => undefined))
+
+        if (inspected !== undefined) {
+          const repoPath = yield* real(inspected.mainCheckout)
+          const url = yield* inspected.remoteUrl("project")
+
+          return [yield* identityEntry(repoPath, url)]
+        }
+
+        const children = yield* childRepositories(directory).pipe(
           Effect.provideService(Git.Service, git),
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
@@ -79,38 +96,48 @@ export const layer = Layer.effect(
 
         if (children === undefined || children.length === 0) return undefined
 
-        const paths = yield* Effect.forEach(
+        const byPath = new Map<string, string | undefined>()
+
+        const entries = yield* Effect.forEach(
           children,
           (child) =>
-            git.mainCheckout(child.path).pipe(
-              Effect.flatMap(real),
-              Effect.catch(() => real(child.path)),
+            git.inspect(child.path).pipe(
+              Effect.flatMap((info) =>
+                Effect.gen(function* () {
+                  const repoPath = yield* real(info.mainCheckout)
+                  const url = yield* info.remoteUrl("project")
+
+                  return { path: repoPath, url }
+                }),
+              ),
+              Effect.catch(() =>
+                Effect.gen(function* () {
+                  const repoPath = yield* real(child.path)
+                  const url = yield* git.remoteUrl(repoPath, "project")
+
+                  return { path: repoPath, url }
+                }),
+              ),
             ),
-          { concurrency: 8 },
+          { concurrency: GIT_CONCURRENCY },
         )
 
-        return [...new Set(paths)].sort()
+        for (const entry of entries) if (!byPath.has(entry.path)) byPath.set(entry.path, entry.url)
+
+        const sorted = [...byPath.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+
+        return yield* Effect.forEach(sorted, ([repoPath, url]) => identityEntry(repoPath, url), {
+          concurrency: GIT_CONCURRENCY,
+        })
       })
 
     const repositories = Effect.fn("Project.repositories")(function* (
       directory: string | null,
       recorded: ReadonlyArray<RecordedRepository> = [],
     ) {
-      const paths = directory === null ? undefined : yield* livePaths(directory)
+      const live = directory === null ? undefined : yield* liveRepositories(directory)
 
-      if (paths !== undefined) {
-        return yield* Effect.forEach(
-          paths,
-          (repoPath) =>
-            Effect.gen(function* () {
-              const url = yield* git.remoteUrl(repoPath, "project")
-              const identity = url === undefined ? undefined : yield* identityOf(url)
-
-              return { path: repoPath, identity: identity ?? null } satisfies RepositoryIdentityEntry
-            }),
-          { concurrency: 8 },
-        )
-      }
+      if (live !== undefined) return live
 
       return yield* Effect.forEach(
         recorded,
@@ -121,11 +148,10 @@ export const layer = Layer.effect(
             if (stored !== undefined) return { path: entry.path, identity: stored } satisfies RepositoryIdentityEntry
 
             const url = yield* git.remoteUrl(entry.path, "project")
-            const identity = url === undefined ? undefined : yield* identityOf(url)
 
-            return { path: entry.path, identity: identity ?? null } satisfies RepositoryIdentityEntry
+            return yield* identityEntry(entry.path, url)
           }),
-        { concurrency: 8 },
+        { concurrency: GIT_CONCURRENCY },
       )
     })
 
@@ -164,7 +190,7 @@ export const layer = Layer.effect(
       return hits
     })
 
-    return Service.of({ folder, search, repositories })
+    return Service.of({ folder, search, repositories, repositoryIdentities })
   }),
 )
 

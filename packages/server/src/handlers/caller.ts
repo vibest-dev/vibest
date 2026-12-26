@@ -95,12 +95,24 @@ export const make = Effect.gen(function* () {
     provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
   const openAt = (directory: string) =>
-    folderAt(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
+    folderAt(directory).pipe(
+      Effect.flatMap((at) =>
+        Effect.map(resolveProject(projectStore, at), (resolved) => ({
+          ...resolved,
+          projectRepositories: at.projectRepositories,
+        })),
+      ),
+    )
 
   const knownAt = (directory: string) =>
     provided(locateProject(projectStore, directory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
-      Effect.flatMap((at) => knownProject(projectStore, at)),
+      Effect.flatMap((at) =>
+        Effect.map(knownProject(projectStore, at), (known) => ({
+          ...known,
+          projectRepositories: at.projectRepositories,
+        })),
+      ),
     )
 
   const callProject = Effect.flatMap(Caller, (c) => {

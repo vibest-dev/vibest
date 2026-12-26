@@ -57,6 +57,12 @@ describe("SessionInfos.statuses", () => {
         const gitLayer = Layer.succeed(
           Git.Service,
           Git.Service.of({
+            inspect: (dir) =>
+              Effect.succeed({
+                mainCheckout: dir,
+                isMainCheckout: true,
+                remoteUrl: () => Effect.succeed(undefined),
+              }),
             mainCheckout: (dir) => Effect.succeed(dir),
             topLevel: (dir) => Effect.succeed(dir),
             insideWorkTree: () => Effect.succeed(true),
