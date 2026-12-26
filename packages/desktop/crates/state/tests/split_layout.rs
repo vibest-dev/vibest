@@ -246,6 +246,22 @@ fn a_row_joins_another_or_stands_beside_it_and_disappears_with_its_last_tab() {
 }
 
 #[test]
+fn dropping_a_hidden_choice_on_the_left_keeps_the_conversation_on_the_right() {
+    let mut tabs = ProjectTabs::default();
+    follow(&mut tabs, live(&["t1", "t2"]));
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let right = list.entry(&terminal_tab_key("e1", "t2")).unwrap().clone();
+    list.layout.move_tab(&right, "0", TabDrop::Edge(Side::Right));
+    assert_eq!(list.layout.tree.focused(), "1");
+    assert_eq!(list.layout.places["0"].active().key(), SESSION);
+    let hidden = terminal_tab_key("e1", "t1");
+    list.select(hidden.clone(), Some("0"));
+    assert_eq!(list.layout.tree.focused(), "0");
+    assert_eq!(list.layout.places["0"].active().key(), hidden);
+    assert_eq!(list.layout.places["1"].active(), &right);
+}
+
+#[test]
 fn a_sidebar_choice_uses_the_current_panel_unless_another_one_already_shows_it() {
     let mut tabs = ProjectTabs::default();
     follow(&mut tabs, live(&["t1", "t2"]));

@@ -273,16 +273,18 @@ impl ProjectTabList {
             self.layout.focused_mut().choose(key);
         }
     }
-    /// A saved row still holds its other tabs for older clients. They are sidebar choices here, not tied to a panel.
-    fn select(&mut self, key: String) {
-        if let Some(from) = self.place(&key)
-            && from != self.layout.tree.focused()
-            && let Some(tab) = self.layout.places[from].tabs.iter().find(|tab| tab.key() == key)
-            && self.layout.places[from].current() != Some(tab)
+    /// A drop chooses its panel. A click keeps a visible conversation in place and puts a hidden one in the current panel.
+    pub fn select(&mut self, key: String, target: Option<&str>) {
+        let Some(from) = self.place(&key) else { return };
+        let row = &self.layout.places[from];
+        let visible = row.current().is_some_and(|tab| tab.key() == key);
+        let target = target.unwrap_or(if visible { from } else { self.layout.tree.focused() });
+        if from != target
+            && let Some(tab) = self.entry(&key).cloned()
         {
-            let (tab, target) = (tab.clone(), self.layout.tree.focused().to_owned());
-            self.layout
-                .move_tab(&tab, &target, TabDrop::Row(self.layout.focused().tabs.len()));
+            let target = target.to_owned();
+            let at = self.layout.places[&target].tabs.len();
+            self.layout.move_tab(&tab, &target, TabDrop::Row(at));
         }
         self.reveal(&key);
         self.mru.retain(|used| *used != key);
@@ -620,7 +622,7 @@ impl ProjectTabs {
         } else {
             list.layout.focused_mut().tabs.push(entry);
         }
-        list.select(key);
+        list.select(key, None);
         list.layout.focused_mut().tops_first();
         list.cap(max);
     }
@@ -630,20 +632,6 @@ impl ProjectTabs {
             && let Some(tab) = list.entries_mut().find(|tab| tab.key() == key)
         {
             *tab.names().1 = to;
-        }
-    }
-
-    pub fn place(&mut self, project: &str, key: &str, to: usize) {
-        let Some(list) = self.by_project.get_mut(project) else {
-            return;
-        };
-        let row = list.layout.focused_mut();
-        if let Some(from) = row.tabs.iter().position(|tab| tab.key() == key) {
-            let selected = row.active().key();
-            let tab = row.tabs.remove(from);
-            row.tabs.insert(to.min(row.tabs.len()), tab);
-            row.options.arranged = true;
-            row.choose(&selected);
         }
     }
 
@@ -691,7 +679,7 @@ impl ProjectTabs {
             .current()
             .filter(|tab| shown && tab.key() != key)?
             .clone();
-        list.select(next.key());
+        list.select(next.key(), None);
         Some(next)
     }
 
