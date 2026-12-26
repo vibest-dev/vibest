@@ -216,11 +216,19 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
 
 fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
     let is_over = matches!(pull.state, PullState::Merged | PullState::Closed);
-    let number = match many {
-        true => format!("{} #{}", pull.repository, pull.number),
-        false => format!("#{}", pull.number),
+    // In a narrow row the repository and the agent give way first, then the last state. The number keeps its room.
+    let number = text(format!("#{}", pull.number))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
+    let gives_way = |words: String| {
+        text(words)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .truncate()
+            .shrink_by(20.0)
     };
-    let about: Vec<String> = std::iter::once(number).chain(pull.agent.clone()).collect();
+    let repository = many.then(|| gives_way(pull.repository.clone()));
+    let agent = pull.agent.as_ref().map(|agent| gives_way(format!("· {agent}")));
     let blockers = pull
         .blockers
         .iter()
@@ -229,30 +237,26 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         let tone = if at.is_done() { p.done } else { p.blocked };
         (at.label(), tone)
     });
-    let states = blockers.chain(progress);
-    let states = states.map(|(label, tone)| text(label).font(TEXT_XS).color(tone).truncate().max_w_full());
+    let states = blockers
+        .chain(progress)
+        .map(|(label, tone)| text(label).font(TEXT_XS).color(tone));
+    let mut states: Vec<El> = states.collect();
+    let last = states.pop().map(El::truncate);
     let title = text(pull.title.as_str()).font(TEXT_SM).truncate().max_w_full();
     let title = match is_over {
         true => title.color(p.muted_foreground).strike(0, pull.title.len(), None),
         false => title.color(p.foreground),
     };
-    let about = text(about.join(" · ")).font(TEXT_XS).color(p.muted_foreground);
-    let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(
-        row()
-            .w_full()
-            .gap(INLINE_GAP)
-            .clip_soft(0.0)
-            .child(about.truncate().shrink().min_w(0.0))
-            .child(
-                row()
-                    .h(TEXT_XS.line_height)
-                    .max_w_full()
-                    .gap(INLINE_GAP)
-                    .flex_wrap()
-                    .clip_soft(0.)
-                    .children(states),
-            ),
-    );
+    let facts = row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .clip_soft(0.0)
+        .children(repository)
+        .child(number)
+        .children(agent)
+        .children(states)
+        .children(last);
+    let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(facts);
     let age = text(relative_time(Some(pull.updated_at), now()))
         .font(TEXT_SM)
         .color(p.muted_foreground);
