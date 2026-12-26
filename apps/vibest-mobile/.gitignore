@@ -1,3 +1,4 @@
-ios/
-android/
-build/
+/ios/
+/android/
+/build/
+/modules/*/ios/iroh/
