@@ -47,6 +47,7 @@
     "@opencode/ai": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/a2ui": "workspace:*",
+    "@vibest/app-api": "workspace:*",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",

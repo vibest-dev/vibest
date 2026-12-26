@@ -708,6 +708,9 @@ importers:
       '@vibest/a2ui':
         specifier: workspace:*
         version: link:../a2ui
+      '@vibest/app-api':
+        specifier: workspace:*
+        version: link:../app-api
       '@vibest/client':
         specifier: workspace:*
         version: link:../client

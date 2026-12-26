@@ -1,4 +1,4 @@
-import type { Line } from "@vibest/app-api/line"
+import type { Line } from "../modules/vibest-iroh/index.ts"
 
 interface Asked {
   readonly protocol: string
@@ -22,7 +22,7 @@ export const VibestIroh = {
     _relay: string,
     _addresses: readonly string[],
     protocol: string,
-  ): Promise<Line> => {
+  ): Promise<Pick<Line, "read" | "write" | "closed" | "close" | "paths">> => {
     if (COMPUTER_THERE.offline) throw new Error("timed out")
     const end = Promise.withResolvers<string>()
     const asked = Promise.withResolvers<void>()
@@ -41,6 +41,7 @@ export const VibestIroh = {
       },
       closed: () => end.promise,
       close: () => end.resolve("closed"),
+      paths: () => [],
     }
   },
 }

@@ -47,10 +47,10 @@ private actor Door {
     }
   }
 
-  func shut() async {
+  func shut() {
     let held = opening
     opening = nil
-    try? await held?.value.close()
+    Task { try? await held?.value.close() }
   }
 }
 

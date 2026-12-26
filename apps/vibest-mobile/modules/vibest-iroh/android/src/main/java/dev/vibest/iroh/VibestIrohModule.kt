@@ -91,7 +91,8 @@ class VibestIrohModule : Module() {
 
     AsyncFunction("shut") Coroutine { ->
       val held = lock.withLock { endpoint.also { endpoint = null } }
-      held?.shutdown()
+
+      if (held != null) appContext.backgroundCoroutineScope.launch { runCatching { held.shutdown() } }
     }
 
     Class(Line::class) {
