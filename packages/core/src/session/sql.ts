@@ -91,6 +91,8 @@ export type SessionColumns = {
   readonly readyAt: number | null
   readonly pEnded: number | null
   readonly parentSessionId: string | null
+  readonly originEnvironmentId: string | null
+  readonly originSessionId: string | null
   readonly pEndReason: string | null
   readonly oId: number | null
   readonly oProcess: number | null
@@ -180,6 +182,10 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   lastActiveAt: row.activeAt ?? row.createdAt,
   endedAt: row.endedAt,
   parentSessionId: row.parentSessionId,
+  remoteParent:
+    row.originEnvironmentId === null || row.originSessionId === null
+      ? null
+      : { environmentId: row.originEnvironmentId, sessionId: row.originSessionId },
   choice: {
     harness: row.cHarness,
     provider: row.cProvider,
@@ -329,6 +335,7 @@ export const sessionSql = (
   ) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
+        s.origin_environment_id, s.origin_session_id,
         EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
         p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,

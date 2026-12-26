@@ -161,6 +161,7 @@ fn live(terminals: &[&str]) -> LiveSessions {
             is_top: true,
             running: true,
             parent_id: None,
+            parent_environment_id: None,
         }],
         terminals: Some(
             terminals

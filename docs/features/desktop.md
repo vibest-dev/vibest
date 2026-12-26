@@ -47,7 +47,10 @@ The sessions a person started and the terminals of the open project, each in a t
 and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be shown. It is
 moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
 is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
-is closed.
+is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
+while its messages stay readable, its branch is kept and its own worktree is removed only when nothing in it is unsaved;
+helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
+path, and the archived session leaves the lists and tabs.
 
 The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
 chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
@@ -61,6 +64,9 @@ branch and status.
 
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
+This is also so for one that an agent on another machine started, where both machines have the project; a machine with an
+older vibestd does not say it, and the helper then has a tab as if you had started it. Stopping an agent stops the
+helpers on its own machine with it, and not those on others.
 
 “Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
 they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all

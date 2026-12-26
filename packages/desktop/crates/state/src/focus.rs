@@ -69,9 +69,8 @@ pub fn agent_cards(sessions: &[Session], issues: &[IssueInfo]) -> AgentCards {
             AgentCard {
                 session: session.clone(),
                 started_by: session
-                    .parent
-                    .as_ref()
-                    .and_then(|parent| title_of(session.environment_id(), parent)),
+                    .started_by()
+                    .and_then(|(environment, id)| title_of(environment, id)),
                 role: (!agent.is_empty() && agent.to_lowercase() != session.session.title.to_lowercase())
                     .then(|| agent.clone()),
                 issues: issues
@@ -368,7 +367,7 @@ pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[Open
         .flat_map(|group| group.sessions.iter().map(move |session| (session, group)));
     let agents = agents
         .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))
-        .filter(|(session, _)| session.parent.is_none() || shown_status(session) == AgentStatus::Blocked)
+        .filter(|(session, _)| !session.is_helper() || shown_status(session) == AgentStatus::Blocked)
         .filter(|(session, _)| !has_item(session) && !is_disconnected(state, session.environment_id()))
         .map(|(session, group)| Waiting::Agent { session, group });
     let mut all: Vec<Waiting> = asks.iter().copied().map(Waiting::Item).chain(agents).collect();

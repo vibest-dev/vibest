@@ -456,6 +456,7 @@ impl Store {
         let sessions = live.sessions.iter();
         self.titles
             .extend(sessions.map(|session| (session.key(), session.title.clone())));
+        self.drop_archived(&live);
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
         self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
@@ -529,6 +530,7 @@ impl Store {
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
             for session in group.tops.iter().chain(others) {
+                let (parent_environment_id, parent_id) = session.started_by().unzip();
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
@@ -536,7 +538,8 @@ impl Store {
                     title: session.session.title.clone(),
                     is_top: is_top(session),
                     running: true,
-                    parent_id: session.parent.clone(),
+                    parent_id: parent_id.map(String::from),
+                    parent_environment_id: parent_environment_id.map(String::from),
                 });
             }
         }

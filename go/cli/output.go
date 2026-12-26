@@ -45,6 +45,8 @@ func returnedHelp(spec *Command, name string) string {
 		text = "nothing; exit status 0 means it was done (" + op.ID + " answers no body)"
 	case op.Stream:
 		text = "one JSON line per event, until interrupted; each event of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
+	case spec.Repeat:
+		text = "one line of JSON per argument, the answer of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
 	default:
 		text = "one line of JSON, the answer of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
 	}
