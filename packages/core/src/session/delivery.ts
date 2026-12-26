@@ -121,7 +121,7 @@ export const make = Effect.gen(function* () {
       )
 
       if (Cause.hasInterruptsOnly(cause) || transient) return
-      const stuck = (yield* inboxStore.pendingInbox(id)).filter((r) => rows.has(r.id))
+      const stuck = yield* inboxStore.pendingInboxIds(id, [...rows])
       const session = yield* sessionStore.getSession(id)
 
       if (stuck.length > 0 && session !== undefined) yield* inbox.undelivered(session, stuck, errorMessage(cause))
@@ -133,7 +133,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (wake.queued && (yield* inboxStore.hasQueued(id))) return true
 
-      return wake.rows.size > 0 && (yield* inboxStore.pendingInbox(id)).some((r) => wake.rows.has(r.id))
+      return wake.rows.size > 0 && (yield* inboxStore.hasPendingSend(id, [...wake.rows]))
     })
 
   const deliverWoken = (id: Session.Id, wake: Wake) =>

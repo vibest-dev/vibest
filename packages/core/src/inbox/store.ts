@@ -170,6 +170,29 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    hasPendingSend: Effect.fn("InboxStore.hasPendingSend")((sessionId: string, ids?: ReadonlyArray<number>) =>
+      ids !== undefined && ids.length === 0
+        ? Effect.succeed(false)
+        : sql<{ id: number }>`SELECT m.id FROM inbox m
+            WHERE m.recipient_session_id = ${sessionId} AND m.status = 'pending'
+              ${ids === undefined ? sql`` : sql`AND ${sql.in("m.id", ids)}`}
+              AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)
+            LIMIT 1`.pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orDie,
+          ),
+    ),
+
+    pendingInboxIds: Effect.fn("InboxStore.pendingInboxIds")((sessionId: string, ids: ReadonlyArray<number>) =>
+      ids.length === 0
+        ? Effect.succeed([])
+        : inboxWhere(
+            sql,
+            sql`m.recipient_session_id = ${sessionId} AND m.status = 'pending' AND ${sql.in("m.id", ids)}
+              AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
+          ).pipe(Effect.orDie),
+    ),
+
     nextPending: Effect.fn("InboxStore.nextPending")(function* (sessionId: string) {
       const { maxMessagesPerTurn } = yield* config.current
 

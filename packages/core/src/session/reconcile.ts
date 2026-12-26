@@ -375,7 +375,7 @@ export const make = Effect.gen(function* () {
       if (session === undefined || executionStateOf(session) !== "open" || (yield* sessionStore.executionTaken(id)))
         return
 
-      if ((yield* inboxStore.pendingInbox(id)).length === 0) return
+      if (!(yield* inboxStore.hasPendingSend(id))) return
 
       const left = confirmLeft(executionStartedAt(session), yield* Clock.currentTimeMillis)
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
