@@ -69,6 +69,7 @@ export const grok: Harness.HarnessDefinition = {
   systemPromptInPrompt: false,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
+  unreported: ["/compact"],
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   selfUpdate: { args: ["update"], paths: ["/.grok/"] },

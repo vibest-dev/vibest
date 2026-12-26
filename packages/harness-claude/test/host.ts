@@ -18,6 +18,7 @@ type Plugin = {
   ) => void
   RETRY_MS: number
   QUEUED_START_MS: number
+  LAUNCH_START_MS: number
   POLL_FAILURES_SHOWN: number
   GUARD_BACKOFF_MS: ReadonlyArray<number>
   UNREACHABLE: string

@@ -5,6 +5,7 @@ import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
 import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
+import { openOverlay } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
@@ -303,27 +304,14 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
     )
 }
 
-const newIssue = (t: Theme, { issues }: InspectorUi): void => {
-  issues.title.set_value("")
-  window.open_dialog(() =>
-    v_flex()
-      .w(360)
-      .p(PANEL_INSET)
-      .gap(INLINE_GAP)
-      .rounded(RADIUS)
-      .bg(t.background)
-      .text_color(t.foreground)
-      .child(div().font_semibold().text_size(SECTION).child("New issue"))
-      .child(Input.new(issues.title).accessibility_label("Title").h(HEADING_HEIGHT).text_size(BODY))
-      .child(
-        h_flex()
-          .justify_end()
-          .gap(INLINE_GAP)
-          .child(actionPill(t, "issue-cancel", "Cancel", "Cancel", false, false, () => window.close_dialog()))
-          .child(actionPill(t, "issue-create", "Create", "Create", true, false, () => issues.create())),
-      ),
-  )
-  issues.title.focus()
+const newIssue = ({ issues: { projectId, environmentId } }: InspectorUi): void => {
+  openOverlay({
+    mod: "vibest-new-issue",
+    kind: "dialog",
+    width: 360,
+    height: 104,
+    props: { projectId, environmentId },
+  })
 }
 
 const toolbar = (t: Theme, ui: InspectorUi): Element => {
@@ -388,7 +376,7 @@ const toolbar = (t: Theme, ui: InspectorUi): Element => {
         (cx) => ui.toggleIssuesView(cx),
       ),
     )
-    .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(t, ui)))
+    .child(iconButton(t, "issues-new", "plus", "New issue", () => newIssue(ui)))
 }
 
 export const issuesBody = (
@@ -433,7 +421,7 @@ export const issuesBody = (
           .px(CARD_INSET_X)
           .text_center(),
       )
-      .child(actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(t, ui)))
+      .child(actionPill(t, "issues-new", "New issue", "New issue", true, false, () => newIssue(ui)))
   }
 
   body.child(toolbar(t, ui))

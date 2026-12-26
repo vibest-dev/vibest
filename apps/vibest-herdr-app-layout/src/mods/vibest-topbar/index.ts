@@ -35,8 +35,8 @@ import {
   focusProjectTab,
   followMain,
   followView,
+  holdConversation,
   type MenuAnchor,
-  newTop,
   openProjectNewMenu,
   openSpaceNewMenu,
   selectTabIndex,
@@ -199,10 +199,10 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
 
     if (!checking() && page === null && live.note === "") {
-      const emptied = projectAfterLastTab(this.shown, groups, allSpaces)
+      const left = projectAfterLastTab(this.shown, groups, allSpaces)
 
-      if (emptied) {
-        newTop(emptied, emptied.tops.length > 0)
+      if (left && this.shown) {
+        holdConversation(left, this.shown.session)
         page = syncProjectPage(this.page, allSpaces)
       }
     }
@@ -222,12 +222,15 @@ export default class Topbar extends View {
 
     const { key: activeProjectKey, group: activeGroup } = activeProject(page?.key ?? null, synced, groups)
 
-    const spaceId = allSpaces.find((s) => s.active)?.id
+    const space = allSpaces.find((s) => s.active)
+    const tabId = space?.tabs.find((tab) => tab.active)?.id
 
-    if (page || !spaceId || !isProjectSpace(spaceId)) this.shown = null
-    else if (synced.focused)
-      this.shown = { projectKey: synced.focused.group.key, session: synced.focused.session.session, spaceId }
-    else if (this.shown?.spaceId !== spaceId) this.shown = null
+    if (page || !space || !isProjectSpace(space.id)) this.shown = null
+    else if (synced.focused && tabId) {
+      const { group, session } = synced.focused
+
+      this.shown = { projectKey: group.key, session: session.session, spaceId: space.id, tabId }
+    } else if (this.shown?.spaceId !== space.id) this.shown = null
 
     const lookedAt = page === null && window()?.active ? synced.focused?.session.session : undefined
     const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null

@@ -370,7 +370,7 @@ second handoff while one runs is refused ("a handoff is in progress"); a root se
 --harness <h>` switches it, recorded the same way, with the same handoff input; there the old harness is stopped before the
 new one starts, and a harness that takes no messages by itself, agy or Grok Build, gets the input as its first prompt, at most
 30,000 characters long); a handoff stays on the session's owning environment ([M20](environments.md#m20-a-handoff-stays-in-the-owning-environment)). A
-vibestd restart during a handoff ends the unfinished new process and
+vibestd restart during a handoff, or a caller that goes away before the switch, ends the unfinished new process and
 the session stays on its old harness.
 
 ## S73. Handing a session back
@@ -403,8 +403,8 @@ is a client's "Send now", and stops the turn of a harness that reads nothing whi
 its text and files, to change and send again. An agent whose message the person cancelled hears nothing. A message that is
 being handed to the agent or was handed to it answers `InboxItemNotWaiting`. So does one typed into a terminal whose agent did not report it: it may have
 been read, and stays in the list until the agent reports it, or, when it is not the person's, until a later message is
-delivered. What Grok Build does itself, such as `/compact`, it never reports: that leaves the list 8 seconds after it was
-typed. When the person stops a turn, a client first cancels what waits from the person and gives it back to them:
+delivered. Grok Build never reports its own `/compact`: that leaves the list 8 seconds after it was typed, as done. When
+the person stops a turn, a client first cancels what waits from the person and gives it back to them:
 `session.interrupt` leaves the inbox as it is.
 
 The `session.inbox` events on the event stream (`enqueued`, `delivery.changed`, `delivered`, `dropped`) say when to read

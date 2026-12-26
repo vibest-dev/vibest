@@ -173,7 +173,7 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
-    "a command the harness does itself is never reported: it leaves the list with the confirm timeout, and nothing has failed",
+    "a command the harness does without a report leaves the list with the confirm timeout; any other text with a slash in front still waits",
     Effect.gen(function* () {
       const grok = yield* idleGrok
       yield* grok.take("/compact")
@@ -183,10 +183,10 @@ describe.concurrent("a message typed into a harness", () => {
       assert.deepStrictEqual(yield* grok.handed, [["/compact", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, [])
 
-      yield* grok.take("NEXT")
-      yield* grok.reports("NEXT")
-      yield* grok.ends("did NEXT")
-      assert.strictEqual(yield* grok.reply, "did NEXT")
+      yield* grok.take("/tmp is full")
+      yield* grok.confirmTimeout
+      assert.strictEqual(yield* grok.state, "not_started")
+      assert.deepStrictEqual(yield* grok.waiting, ["/tmp is full"])
     }),
     { hooked: ["grok"] },
   )

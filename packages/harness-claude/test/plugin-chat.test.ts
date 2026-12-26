@@ -264,7 +264,8 @@ describe("Claude plugin chat", () => {
     const { h, prints, reports, models, switchTo } = await chatting(async () => ({}))
 
     const effort = async (text?: string) => {
-      await h.hooks["command.run"]!(h.$, { command: "effort", args: "" }, async () => ({ text }))
+      const run = { command: "effort", args: "", origin: { kind: "composer" } }
+      await h.hooks["command.run"]!(h.$, run, async () => ({ text }))
       await settle()
 
       return models().at(-1)!.variant

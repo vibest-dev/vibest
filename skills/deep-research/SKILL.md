@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: Several agents research one large question at the same time, then check each other's findings before you write the answer. Use when the answer is spread over many places and a wrong answer is costly ("research this thoroughly", "deep research", "compare the options and verify the facts", "check the sources, this has to be right", "深入调研一下", "多找几个 agent 查，互相核对", "/deep-research"). For a simple lookup start one `explorer`.
+description: Several agents research one large question at the same time, then check each other's findings before you write the answer. Use when the answer is spread over many places and a wrong answer is costly ("research this thoroughly", "deep research", "compare the options and verify the facts", "check the sources, this has to be right", "深入调研一下", "多找几个 agent 查，互相核对", "/deep-research").
 ---
 
 # Deep research

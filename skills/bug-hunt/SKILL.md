@@ -1,6 +1,6 @@
 ---
 name: bug-hunt
-description: Several agents each follow a different possible cause of one hard bug and tell each other what they find. Use when the cause is unknown and one agent has not found it, or when several causes are likely ("nobody can find the root cause", "we keep failing to fix this bug", "it only fails sometimes and nobody knows why", "put several agents on this bug", "这个 bug 一直找不到原因", "多找几个 agent 一起查这个 bug", "/bug-hunt"). For a bug with one likely cause start one `general`.
+description: Several agents each follow a different possible cause of one hard bug and tell each other what they find. Use when the cause is unknown and one agent has not found it, or when several causes are likely ("nobody can find the root cause", "we keep failing to fix this bug", "it only fails sometimes and nobody knows why", "put several agents on this bug", "这个 bug 一直找不到原因", "多找几个 agent 一起查这个 bug", "/bug-hunt").
 ---
 
 # Bug hunt

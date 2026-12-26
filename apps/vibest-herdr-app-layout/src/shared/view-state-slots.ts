@@ -111,4 +111,5 @@ export const SIGNAL = {
   hubPage: "vibest.hub-page",
   hubItem: "vibest.hub-item",
   panelIssue: "vibest.environment.panel-issue",
+  homeEnvironment: "vibest.environment.home-environment",
 } as const

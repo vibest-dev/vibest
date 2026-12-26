@@ -10,7 +10,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
-  helper started from another computer counts under its starter.
+  conversation handed to another program stays selected, and the middle says "Starting…" until that program's terminal
+  opens. A helper started from another computer counts under its starter.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
@@ -117,7 +118,7 @@ a filled background. The file toolbar and explorer use one theme-coloured hairli
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
-`vibest-new-menu`, `vibest-panel-menu` and `vibest-handoff` are overlays the other mods open.
+`vibest-new-menu`, `vibest-panel-menu`, `vibest-new-issue` and `vibest-handoff` are overlays the other mods open.
 
 ## Mods
 
@@ -180,7 +181,7 @@ project's recorded owners (`worktree.list`), so stopped and archived sessions ca
 worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
 has checked out follow the worktrees and show only their commits. The list groups a checkout's changes into Staged,
 Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
-`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. While files change in a
+`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. In a narrow panel the file list gives way first, and folds away when the diff would be under 240; `Show files` opens it until the panel is wide again. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
 
 A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch
@@ -206,7 +207,7 @@ shown project changes, one of the panel's own tabs is opened, the project itself
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
 open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
-**New issue** to create one from a title. Issue links in Attention, Overview and Agents reveal the card, and a pull
+**New issue** to create one from a title; right-click an issue to start an agent on it, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
 request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
