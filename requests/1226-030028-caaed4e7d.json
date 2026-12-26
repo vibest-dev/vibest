@@ -1,0 +1,15 @@
+{
+  "ref": "caaed4e7dfad9003f87ca5ce6325b7157d96627a",
+  "pages": [
+    "chat-progress",
+    "chat-more"
+  ],
+  "devices": [
+    "iphone-large",
+    "iphone-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
