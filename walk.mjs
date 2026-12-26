@@ -341,7 +341,7 @@ if (by.grok) {
 console.log("\n===== a gentle scroll of the tabs, the open one at the end of the row")
 {
   const tabs = () => nodes().filter((n) => /^tab-session/.test(n.key ?? "")).map((n) => ({ key: n.key, x: Math.round(n.bounds[0]), open: (n.states ?? []).join(" ") }))
-  const row = (what) => console.log("  " + what + ":", tabs().map((t) => t.x + (/select/i.test(t.open) ? "*" : "")).join(" "))
+  const row = (what) => console.log("  " + what + ":", tabs().map((t) => t.x + (/(^| )selected/.test(t.open) ? "*" : "")).join(" "))
   if (!nodes().some((n) => /^panel-tab/.test(n.key ?? ""))) await input({ menu: "panel.toggle" })
   await sleep(1000)
   const last = tabs().at(-1)
