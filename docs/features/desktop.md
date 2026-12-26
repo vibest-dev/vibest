@@ -191,7 +191,8 @@ keyboard. The files stand beside the change, as in Files: a drag on the edge mak
 it. Long lines wrap here and in a pull request. When the pane is too narrow for code beside the line numbers, a scroll
 bar shows how far the lines go to the right. A change shows its lines with colours, hidden ones open with a click, and a
 file can be marked as seen. A picture shows as it is now. What is staged is committed with a message. Comments on lines
-go in one message to the agent whose changes are open. When git refuses something, the page says what git said.
+go in one message to the agent whose changes are open; once sent, their list folds to one line with their number. When git
+refuses something, the page says what git said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
 "Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the

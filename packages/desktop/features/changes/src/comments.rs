@@ -52,6 +52,11 @@ impl Comments {
         &self.words.text
     }
 
+    /// Leaves one line of the list, which a click opens again.
+    pub fn fold(&mut self) {
+        self.unfolded = false;
+    }
+
     /// Goes on with the comment that is in the editor now.
     pub fn follow(&mut self, page: &ChangesPage) {
         if self.turn != page.turn() {
@@ -293,9 +298,9 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
             .children(comments.iter().map(|comment| drawn(app, comment, true, k)))
     });
     let foot = (!comments.is_empty()).then(|| {
-        // How many the next message takes along.
+        // How many the next message takes along, or went with the last ones.
         let folds = match unsent {
-            0 => "Comments".into(),
+            0 => format!("{} sent", plural(comments.len())),
             count => plural(count),
         };
         let folds = Button::new(folds)

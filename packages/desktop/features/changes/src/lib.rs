@@ -105,6 +105,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 }
                 messages::done(app, "Committed", tx);
             }
+            News::Sent => app[&CHANGES].comments.fold(),
             News::NotSent(why) => {
                 failed(app, "Couldn't send the comments", why, tx);
             }

@@ -55,7 +55,9 @@ enum Following {
 pub enum News {
     /// A commit was made, with this message.
     Committed(String),
-    /// Why the comments did not go to the agent.
+    /// The comments went to the agent.
+    Sent,
+    /// Why they did not.
     NotSent(String),
     /// The whole of the open file, or why it could not be read.
     Whole(Result<String, String>),
@@ -178,7 +180,10 @@ impl ChangesPage {
             self.comments.sending = None;
             self.refresh(store);
             match sent {
-                Ok((branch, went)) => self.comments.change(&branch, |review| review.sent(&went)),
+                Ok((branch, went)) => {
+                    self.comments.change(&branch, |review| review.sent(&went));
+                    news.push(News::Sent);
+                }
                 Err(why) => news.push(News::NotSent(why)),
             }
         }
