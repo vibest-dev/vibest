@@ -570,14 +570,23 @@ describe("a command agy started in one turn that ends in the next", () => {
 })
 
 describe("agy, whose times are whole seconds", () => {
-  it.effect("an answer of the second its turn began in has the same turn alone as in the list", () =>
+  it.effect("a turn that begins in the second the one before it ended has its messages, in a list and alone", () =>
     Effect.gen(function* () {
-      ranTurns("2026-12-25T17:02")
-      turns[0] = { ...turns[0]!, allocatedAt: Date.parse("2026-12-25T17:02:51.400Z") }
-      file.text = asked(1, "Hello") + step(1, "PLANNER_RESPONSE", "Hello.")
-      const answer = (yield* list()).messages[1]!
-      assert.strictEqual(answer.metadata.executionId, 1)
-      assert.strictEqual((yield* get(answer.id)).metadata.executionId, 1)
+      const at = (second: number, line: string) => line.replaceAll("17:02:51", `17:02:${second}`)
+
+      ranTurns("2026-12-25T17:02", "2026-12-25T17:03")
+      turns[0] = { ...turns[0]!, endedAt: Date.parse("2026-12-25T17:02:22.900Z") }
+      turns[1] = { ...turns[1]!, allocatedAt: Date.parse("2026-12-25T17:02:23.200Z") }
+      file.text =
+        at(20, asked(0, "Hello") + step(1, "PLANNER_RESPONSE", "Hello.")) +
+        at(23, asked(2, "And now?") + step(3, "PLANNER_RESPONSE", "Now too."))
+
+      const said = (yield* list()).messages.filter(({ role }) => role !== "system")
+      assert.deepStrictEqual(
+        said.map(({ metadata }) => metadata.executionId),
+        [1, 1, 2, 2],
+      )
+      assert.deepStrictEqual(yield* Effect.forEach(said, ({ id }) => get(id)), said)
     }).pipe(Effect.ensuring(Effect.sync(() => ranTurns())), Effect.provide(transcriptOf(agy))),
   )
 })
