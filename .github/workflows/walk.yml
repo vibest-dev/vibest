@@ -23,7 +23,7 @@ jobs:
         include: >-
           ${{ fromJSON(github.ref_name == 'walk/mac-phone'
           && '[{"part":"phone","app":"iphone-simulator","who":"pi"}]'
-          || '[{"part":"client","app":"Vibest.app","who":"claude pi opencode grok agy"}]') }}
+          || '[{"part":"first","app":"Vibest.app","who":"grok"}]') }}
     env:
       WHO: ${{ matrix.who }}
       ACTS: read form empty
@@ -37,6 +37,10 @@ jobs:
           run=$(cat mac-files-run)
           gh run download "$run" -n vibest-darwin-arm64 -D files
           gh run download "$run" -n "${{ matrix.app }}" -D files
+          if [ "${{ matrix.part }}" = first ]; then
+            gh run download "$run" -n iphone-simulator -D files
+            gh release download v0.0.7 -p vibest-darwin-arm64.tar.gz -D released
+          fi
           ls -l files
       - run: bash trial/programs.sh
       - if: matrix.part == 'phone'
@@ -45,19 +49,20 @@ jobs:
           ref: trial/pictures
           path: .kit
           persist-credentials: false
-      - if: matrix.part == 'client'
+      - if: matrix.part != 'phone'
         id: rune
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/rune-cli
           key: walk-rune-cli-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.toml') }}
-      - if: matrix.part == 'client' && steps.rune.outputs.cache-hit != 'true'
+      - if: matrix.part != 'phone' && steps.rune.outputs.cache-hit != 'true'
         run: |
           rustup toolchain install
           rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
           cargo install --locked --quiet --debug --root ~/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
         working-directory: packages/desktop
-      - run: bash walk-mac.sh ${{ matrix.part }}
+      - run: |
+          if [ "${{ matrix.part }}" = first ]; then bash walk-first.sh; else bash walk-mac.sh ${{ matrix.part }}; fi
       - if: always()
         run: find "$HOME/.vibest" -maxdepth 1 -name '*.log' -exec cp {} walk-out/ \;
       - if: always()
