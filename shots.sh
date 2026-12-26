@@ -17,6 +17,14 @@ if [ ${#files[@]} -eq 0 ]; then
   while read -r file; do files+=("$file"); done < <(find "$flows" -maxdepth 1 -name '*.yaml' | sort)
 fi
 
+every=("${files[@]}")
+pick() {
+  files=("${every[@]}")
+  local own
+  own=$(jq -r --arg device "$1" '.only[$device] // [] | .[]' "$REQUEST")
+  [ -z "$own" ] || { files=(); for page in $own; do files+=("$flows/$page.yaml"); done; }
+}
+
 failed=0
 shoot() {
   local id=$1 where=$2-$3
@@ -27,6 +35,7 @@ shoot() {
 
 if [ "$1" = iphone ]; then
   for device in $(list devices | grep '^ip'); do
+    pick "$device"
     id=$(xcrun simctl list devices -j | jq -r --arg name "$device" '[.devices[][] | select(.name == $name)][0].udid')
     xcrun simctl bootstatus "$id" -b
     xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
@@ -43,6 +52,7 @@ else
   adb install -r app/vibest.apk
   adb shell settings put global sysui_demo_allowed 1
   for device in $(list devices | grep '^android'); do
+    pick "$device"
     case "$device" in
       android-small) adb shell wm size 720x1280; adb shell wm density 320 ;;
       android-tablet) adb shell wm size 1200x1920; adb shell wm density 240 ;;
