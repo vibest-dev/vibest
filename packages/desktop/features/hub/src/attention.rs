@@ -2,8 +2,8 @@
 //! Rune's elements, what is read and sent are jobs that a tick takes the answers of, and two columns without a card, with
 //! the answer over the end of the text.
 //!
-//! The Attention page: the open items by project on the left, and on the right the selected one, with its issue, the
-//! session that asks and its text, over whose end the answer floats.
+//! The Attention page: on the left the open items and the agents that wait in their terminals, by project, and on the
+//! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats.
 
 use std::collections::HashMap;
 
@@ -16,10 +16,14 @@ use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_state::agents::pane_of;
+use vibest_state::asked::{Asked, asked};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
-use vibest_state::focus::{self, OpenAsk};
-use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
+use vibest_state::focus::{self, OpenAsk, Waiting};
+use vibest_state::model::{
+    AgentStatus, HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time, shown_status,
+};
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, pill, status_pill};
@@ -64,7 +68,7 @@ pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Attention {
-    /// The item last shown, picked or not.
+    /// The item or the session last shown, picked or not.
     selected: Option<AskKey>,
     /// It as it was when it was last open, and the key of its project.
     last: Option<(String, AttentionInfo)>,
@@ -142,18 +146,23 @@ impl Attention {
         if self.is_told {
             return;
         }
-        let open = store.open_asks();
+        let open = store.waiting();
         // Opened from a project, the page begins with an item of that one.
         if let Some(from) = self.from.take() {
-            let own: Vec<OpenAsk> = open.iter().filter(|ask| ask.group.key == from).copied().collect();
-            let own = chosen(&own, self.selected.as_ref()).map(key_of);
+            let own: Vec<Waiting> = open.iter().filter(|each| each.group().key == from).copied().collect();
+            let own = chosen(&own, self.selected.as_ref()).map(waiting_key);
             self.selected = own.or(self.selected.take());
         }
-        self.forms.retain(|key, _| open.iter().any(|ask| key_of(ask) == *key));
-        let Some(ask) = chosen(&open, self.selected.as_ref()) else {
+        self.forms
+            .retain(|key, _| open.iter().any(|each| waiting_key(each) == *key));
+        let Some(shown) = chosen(&open, self.selected.as_ref()) else {
             return;
         };
-        let key = key_of(ask);
+        let key = waiting_key(shown);
+        let Waiting::Item(ask) = shown else {
+            self.selected = Some(key);
+            return;
+        };
         if ask.ask.info.ui.is_some() && answering(store, ask).is_some() && !self.forms.contains_key(&key) {
             let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
             self.forms.insert(key.clone(), form);
@@ -188,10 +197,18 @@ fn key_of(ask: &OpenAsk) -> AskKey {
     ask_key(ask.ask.environment_id, ask.ask.info)
 }
 
-/// The selected item, else the first of the list.
-fn chosen<'o, 'g, 's>(open: &'o [OpenAsk<'g, 's>], selected: Option<&AskKey>) -> Option<&'o OpenAsk<'g, 's>> {
-    let selected = open.iter().find(|ask| Some(&key_of(ask)) == selected);
-    selected.or_else(|| ask_sections(open).first()?.asks.first().copied())
+/// An agent goes by its session, whose id is never that of an item.
+fn waiting_key(waiting: &Waiting) -> AskKey {
+    match waiting {
+        Waiting::Item(ask) => key_of(ask),
+        Waiting::Agent { session, .. } => (session.environment_id().into(), session.id().into()),
+    }
+}
+
+/// The selected one, else the first of the list.
+fn chosen<'o, 'g, 's>(open: &'o [Waiting<'g, 's>], selected: Option<&AskKey>) -> Option<&'o Waiting<'g, 's>> {
+    let selected = open.iter().find(|each| Some(&waiting_key(each)) == selected);
+    selected.or(open.first())
 }
 
 fn answer_key(id: &str) -> String {
@@ -260,6 +277,9 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&ATTENTION] = page;
         has_changed = true;
     }
+    if *app[&STORE].page() == Page::Attention && app[&STORE].has_unread_asked() {
+        app[&STORE].read_asked();
+    }
     has_changed
 }
 
@@ -268,8 +288,8 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let open = store.open_asks();
-    let kept = app[&ATTENTION].kept(store);
+    let open = store.waiting();
+    let kept = app[&ATTENTION].kept(store).map(Waiting::Item);
     let shown = kept.as_ref();
     let shown = shown.or_else(|| chosen(&open, app[&ATTENTION].selected.as_ref()));
     let bar = match store.sidebar_open() {
@@ -322,11 +342,14 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .shrink()
         .min_h(0.0)
         .child(list)
-        .children(shown.map(|shown| detail(app, cx, shown, kept.is_some(), &k)))
+        .children(shown.map(|shown| match shown {
+            Waiting::Item(ask) => detail(app, cx, ask, kept.is_some(), &k),
+            Waiting::Agent { session, .. } => agent_detail(app, cx, session, &k),
+        }))
 }
 
 /// The items of one project under its name.
-fn section_of(app: &App, section: &AskSection, shown: &OpenAsk, k: &Kit) -> El {
+fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let head = text(section.group.label.as_str())
         .font(SECTION)
@@ -343,23 +366,32 @@ fn section_of(app: &App, section: &AskSection, shown: &OpenAsk, k: &Kit) -> El {
         .children(rows)
 }
 
-fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
+fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let state = &app[&STORE].snapshot().state;
-    let (info, on) = (ask.ask.info, ask.ask.environment_id);
-    let key = key_of(ask);
+    let key = waiting_key(waiting);
+    let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let tone = if is_away { p.dim } else { p.foreground };
-    let summary = one_line(&info.summary);
     let fact = |words: &str| text(words).font(META).color(p.dim);
-    let asker = asker(ask.group, info, on);
+    let (summary, asker, project_id) = match waiting {
+        Waiting::Item(OpenAsk { ask, group }) => {
+            let info = ask.info;
+            (
+                one_line(&info.summary),
+                asker(group, info, on),
+                Some(info.project_id.to_string()),
+            )
+        }
+        Waiting::Agent { session, .. } => (one_line(&asked_by_agent(app, session).line), Some(*session), None),
+    };
     let facts = row()
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
         .children(asker.map(|session| tile(row_of(&session.session.harness), CHROME_ICON, None, k)))
         .children(asker.map(|session| fact(&session.session.title).truncate().shrink().min_w(0.0)))
-        .child(fact(&relative_time(Some(millis(&info.updated_at) as i64), now())))
+        .child(fact(&relative_time(Some(waiting.at() as i64), now())))
         .children(environment_place(state, on).label.map(|machine| fact(&machine)))
         .children(is_away.then(|| fact("disconnected")));
     let words = col()
@@ -369,13 +401,15 @@ fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
         .gap(HEAD_PAD)
         .child(text(summary.as_str()).font(BODY).color(tone).max_lines(2).w_full())
         .child(facts);
-    let resolves = !is_away && !sending(app, &key);
-    let button = resolves.then(|| {
-        let (key, project_id) = (key.clone(), info.project_id.to_string());
+    // An agent waits until it is answered in its terminal: only an item can be resolved.
+    let resolves = project_id.filter(|_| !is_away && !sending(app, &key));
+    let button = resolves.map(|project_id| {
+        let key = key.clone();
+        let name = format!("resolve-{}", key.1);
         icon_button(&icons::CHECK, "Resolve", false)
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
-            .key(format!("resolve-{}", info.attention_id.as_str()))
+            .key(name)
             .focus_group_item(false)
             .group_opacity(if is_on { 1.0 } else { 0.0 }, 1.0)
     });
@@ -426,7 +460,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
                 .wrap()
                 .w_full(),
         )
-        .child(asked_by(app, ask, asker, k));
+        .child(asked_by(app, asker, on, millis(&info.updated_at), k));
     let has_form = is_kept || app[&ATTENTION].has_form(store, ask);
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
@@ -440,7 +474,48 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         Some((words, answer)) => (Some(words), answer, to_session(ask)),
         None => (None, Some(without_form(app, ask, k)), None),
     };
+    let words = [Some(head), task, words].into_iter().flatten().collect();
+    let open = open.map(|open| open.build(k).key(format!("attention-open-{id}")));
+    column(cx, id, words, answer, open, k)
+}
 
+/// What an agent asks in its terminal.
+fn asked_by_agent(app: &App, session: &Session) -> Asked {
+    asked(session, app[&STORE].asked(&pane_of(session)))
+}
+
+/// The chosen agent: what it asks, and the way to it.
+fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let id = session.id();
+    let Asked { line, more } = asked_by_agent(app, session);
+    let head = col()
+        .w_full()
+        .gap(TEXT_GAP)
+        .child(text(line).font(QUESTION).color(p.foreground).wrap().w_full())
+        .child(asked_by(
+            app,
+            Some(session),
+            session.environment_id(),
+            session.active_at(),
+            k,
+        ));
+    let more = more.map(|more| written(format!("attention-asked-{id}"), &more, &reading_look(k)));
+    let words = match shown_status(session) {
+        AgentStatus::Blocked => "Answer in the session.",
+        _ => "Go on in the session.",
+    };
+    let words = text(words).font(BODY).color(p.muted).wrap().w_full();
+    let words = words.px(CONTROL_INSET_X).py(CONTROL_INSET_X);
+    let open = open_button(session).control_size(ControlSize::Regular).build(k);
+    let open = open.key(format!("attention-answer-open-{id}"));
+    let answer = floating(Some(words), vec![open], false, k);
+    let words = [Some(head), more].into_iter().flatten().collect();
+    column(cx, id, words, Some(answer), None, k)
+}
+
+/// The column of the chosen one: its text, the answer over the end of that, and a button in the first bar.
+fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Option<El>, k: &Kit) -> El {
     let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
     let room = cx.layout_size(&answer_key);
@@ -456,8 +531,6 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         .w_full()
         .max_w(TEXT_WIDTH)
         .gap(PART_GAP + HEAD_PAD)
-        .child(head)
-        .children(task)
         .children(words);
     let words = col()
         .key(format!("attention-detail-{id}"))
@@ -471,7 +544,6 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         .scroll_margin(room)
         .child(words)
         .scroll(ScrollSpec::default());
-    let open = open.map(|open| open.build(k).key(format!("attention-open-{id}")));
     col()
         .key("attention-detail-column")
         .h_full()
@@ -507,10 +579,10 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
 }
 
 /// The session that asks, when, and on which machine.
-fn asked_by(app: &App, ask: &OpenAsk, asker: Option<&Session>, k: &Kit) -> El {
+fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let fact = |words: String| text(words).font(BODY).color(p.muted);
-    let place = environment_place(&app[&STORE].snapshot().state, ask.ask.environment_id);
+    let place = environment_place(&app[&STORE].snapshot().state, on);
     let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
     let title = |session: &Session| {
         let title = text(session.session.title.as_str()).font(BODY_MEDIUM);
@@ -523,7 +595,7 @@ fn asked_by(app: &App, ask: &OpenAsk, asker: Option<&Session>, k: &Kit) -> El {
         .center_y()
         .children(asker.map(|session| tile(row_of(&session.session.harness), TILE, None, k)))
         .children(asker.map(title))
-        .child(fact(ago(millis(&ask.ask.info.updated_at) as i64, now())))
+        .child(fact(ago(at as i64, now())))
         .child(fact(format!("on {machine}")))
 }
 
@@ -533,9 +605,13 @@ fn to_session(ask: &OpenAsk) -> Option<Button> {
     let session_id = info.session_id.as_ref().map(|id| id.as_str());
     let on = ask.ask.environment_id;
     let target = attention_target(ask.group, on, info.project_id.as_str(), session_id).session?;
-    let (on, session) = (target.environment_id().to_owned(), target.id().to_owned());
+    Some(open_button(target))
+}
+
+fn open_button(session: &Session) -> Button {
+    let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
     let open = move |app: &mut App| app[&STORE].open_session(&on, &session);
-    Some(pill("Open session", false).on_press(open))
+    pill("Open session", false).on_press(open)
 }
 
 /// What to do with an item that has no form to answer.
