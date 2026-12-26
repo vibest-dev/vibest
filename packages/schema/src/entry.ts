@@ -28,7 +28,7 @@ export const LaunchInput = Schema.Struct({
   runtime: Schema.optional(Schema.String),
   title: Schema.optional(Schema.String).annotate({
     description:
-      "The name of a new session; without it vibest names it after its folder. A reopened one keeps its name",
+      "The name of a new session; without it vibest takes the first words of the prompt, or its folder. A reopened one keeps its name",
   }),
   prompt: Schema.optional(Schema.String).annotate({
     description:

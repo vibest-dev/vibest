@@ -48784,7 +48784,7 @@
                 "type": "null"
               }
             ],
-            "description": "The name of a new session; without it vibest names it after its folder. A reopened one keeps its name"
+            "description": "The name of a new session; without it vibest takes the first words of the prompt, or its folder. A reopened one keeps its name"
           },
           "prompt": {
             "anyOf": [

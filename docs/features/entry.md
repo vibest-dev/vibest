@@ -31,10 +31,11 @@ since agents start work with `vibest run` and message a session with `vibest sen
 working when `vibest --harness pi --detach -- <prompt>` opens a root session that answers the prompt with nothing
 typed into its pane.
 
-`session.launch` also takes `title`, the name of the new session (without it `Vibest/<folder>`), and `files` from the
-person, in the form and size of [S95](sessions.md#s95-files-with-a-message-and-taking-a-message-back): the first prompt
-names them, or is only them when no prompt is given. When they cannot be written, no session starts. A reopened session
-keeps its name and gets the files with the message.
+`session.launch` also takes `title`, the name of the new session (without it the first words of `prompt`, and without
+both `Vibest/<folder>`), and `files` from the person, in the form and size of
+[S95](sessions.md#s95-files-with-a-message-and-taking-a-message-back): the first prompt names them, or is only them when
+no prompt is given. When they cannot be written, no session starts. A reopened session keeps its name and gets the files
+with the message.
 
 ## S84. Reopening a session: `vibest --continue` and `vibest --resume <id>`
 
