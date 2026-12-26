@@ -2,15 +2,18 @@ import { Redirect } from "expo-router"
 import { NativeTabs } from "expo-router/native-tabs"
 
 import { useComputers } from "../../src/computers.ts"
+import { waitingIn } from "../../src/home.ts"
 import { IOS } from "../../src/platform.ts"
 import { CONNECT } from "../../src/routes.ts"
+import { StartScreen } from "../../src/screens/start.tsx"
 import { useTheme } from "../../src/theme.ts"
 import { useHome } from "../../src/use-home.ts"
+import { useWide } from "../../src/wide.ts"
 
 function Tabs() {
   const theme = useTheme()
   const { home } = useHome()
-  const waiting = home.asks.length + home.waiting.length
+  const waiting = waitingIn(home)
 
   return (
     <NativeTabs
@@ -47,6 +50,9 @@ function Tabs() {
 
 export default function TabsLayout() {
   const { list } = useComputers()
+  const wide = useWide() !== null
 
-  return list.length === 0 ? <Redirect href={CONNECT} /> : <Tabs />
+  if (list.length === 0) return <Redirect href={CONNECT} />
+
+  return wide ? <StartScreen /> : <Tabs />
 }

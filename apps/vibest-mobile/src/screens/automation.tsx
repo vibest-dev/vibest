@@ -18,12 +18,12 @@ import {
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
-import { useRouter } from "expo-router"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { Markdown } from "../chat/markdown.tsx"
 import { ICONS } from "../icon.tsx"
+import { useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
@@ -43,15 +43,15 @@ const toneOf = (automation: HubAutomation, now: number): ToneName => {
 }
 
 function AutomationRow({ item, project, now }: { item: HubAutomation; project: string; now: number }) {
-  const router = useRouter()
+  const link = useRowLink(automationHref(item.environmentId, item.automationId))
   const away = useDisconnected(item.environmentId)
 
   return (
     <ListRow
+      {...link}
       chevron
       label={item.name}
       leading={<ProjectMark name={project} />}
-      onPress={() => router.push(automationHref(item.environmentId, item.automationId))}
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}

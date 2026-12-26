@@ -39,6 +39,8 @@ export interface Home {
   readonly away: readonly AwayComputer[]
 }
 
+export const waitingIn = ({ asks, waiting }: Home): number => asks.length + waiting.length
+
 const MARKS = /[*`]|^#+\s|^[-*]\s/g
 
 export const firstLine = (text: string | null | undefined): string =>

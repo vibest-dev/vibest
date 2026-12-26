@@ -1,11 +1,17 @@
 import { useNavigation } from "expo-router"
 import { useEffect, useState } from "react"
 
+import { useListPlace } from "./list-place.ts"
+
 export const useSearch = (placeholder: string): string => {
   const navigation = useNavigation()
+  const place = useListPlace()
+  const beside = place !== null
   const [query, setQuery] = useState("")
 
   useEffect(() => {
+    if (beside) return
+
     navigation.setOptions({
       headerSearchBarOptions: {
         placeholder,
@@ -13,7 +19,7 @@ export const useSearch = (placeholder: string): string => {
         onChangeText: (event: { nativeEvent: { text: string } }) => setQuery(event.nativeEvent.text),
       },
     })
-  }, [navigation, placeholder])
+  }, [beside, navigation, placeholder])
 
-  return query.trim()
+  return (place?.query ?? query).trim()
 }

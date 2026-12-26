@@ -2,13 +2,14 @@ import { useGroups } from "@vibest/app-api/project-data"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
 import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
-import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
 import type { Home } from "../home.ts"
 import { ICONS } from "../icon.tsx"
+import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
+import { ProjectAgents } from "../project-agents.tsx"
 import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
 import { useSearch } from "../search.ts"
@@ -41,9 +42,38 @@ const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => 
   return inbox === "needs-you" ? count + asks.length : count
 }
 
+function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly number[] }) {
+  const { state } = useHome()
+  const { environmentId, project } = group.members[0]!
+  const link = useRowLink(projectHref(environmentId, project.project.projectId))
+  const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
+  const pill = PILLS.find((_, i) => counts[i]! > 0)
+
+  return (
+    <ListRow
+      {...link}
+      chevron
+      label={group.label}
+      leading={<ProjectMark name={group.label} />}
+      subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
+      testID={`project-${group.label}`}
+      title={group.label}
+      trailing={
+        pill === undefined ? null : (
+          <View style={styles.pills}>
+            <StatusPill tone={INBOX_TONE[pill.inbox]}>{pill.text(counts[PILLS.indexOf(pill)]!)}</StatusPill>
+          </View>
+        )
+      }
+    />
+  )
+}
+
+const FEW = 5
+
 export function ProjectsScreen() {
-  const router = useRouter()
   const { state, home } = useHome()
+  const beside = useListPlace() !== null
   const groups = useGroups()
   const refresh = useRefresh("lists", "attention")
   const query = useSearch("Search projects")
@@ -68,33 +98,19 @@ export function ProjectsScreen() {
       {groups.length > 0 && shown.length === 0 ? (
         <EmptyState icon={ICONS.projects} title={`No project named “${query}”`} />
       ) : null}
-      <Section inset={MARK_ROW_INSET}>
-        {shown.map(({ group, counts }) => {
-          const { environmentId, project } = group.members[0]!
-          const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
-          const pill = PILLS.find((_, i) => counts[i]! > 0)
-
-          return (
-            <ListRow
-              chevron
-              key={group.key}
-              label={group.label}
-              leading={<ProjectMark name={group.label} />}
-              onPress={() => router.push(projectHref(environmentId, project.project.projectId))}
-              subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
-              testID={`project-${group.label}`}
-              title={group.label}
-              trailing={
-                pill === undefined ? null : (
-                  <View style={styles.pills}>
-                    <StatusPill tone={INBOX_TONE[pill.inbox]}>{pill.text(counts[PILLS.indexOf(pill)]!)}</StatusPill>
-                  </View>
-                )
-              }
-            />
-          )
-        })}
-      </Section>
+      {beside ? (
+        shown.map(({ group, counts }) => (
+          <ProjectAgents few={FEW} group={group} key={group.key}>
+            <ProjectRow counts={counts} group={group} />
+          </ProjectAgents>
+        ))
+      ) : (
+        <Section inset={MARK_ROW_INSET}>
+          {shown.map(({ group, counts }) => (
+            <ProjectRow counts={counts} group={group} key={group.key} />
+          ))}
+        </Section>
+      )}
     </Screen>
   )
 }

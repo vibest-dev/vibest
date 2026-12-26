@@ -1,10 +1,10 @@
 import type { OpenAsk } from "@vibest/state/project-focus"
 import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
-import { useRouter } from "expo-router"
 
 import { AgentRow, LineRow } from "../agent-row.tsx"
 import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
+import { useRowLink } from "../list-place.ts"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -23,12 +23,13 @@ const computerOf = ({ ask, group }: OpenAsk): string | null =>
 export const placeOf = (item: OpenAsk): string => [item.group.label, computerOf(item)].filter(Boolean).join(" · ")
 
 export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number; old?: boolean }) {
-  const router = useRouter()
   const { ask, group } = item
+  const link = useRowLink(askHref(ask.environmentId, ask.projectId, ask.attentionId))
   const asker = askerOf(item)
 
   return (
     <LineRow
+      {...link}
       at={ask.updatedAt}
       facts={asker === undefined ? (computerOf(item) ?? "") : placeOf(item)}
       icon={
@@ -40,7 +41,6 @@ export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number;
       }
       label={ask.summary}
       now={now}
-      onPress={() => router.push(askHref(ask.environmentId, ask.projectId, ask.attentionId))}
       state={old ? undefined : statusLabel("blocked")}
       testID={`ask-${ask.attentionId}`}
       text={ask.summary}

@@ -399,6 +399,7 @@ export function RowPress({
   label,
   says,
   checked,
+  chosen,
   disabled,
   testID,
 }: {
@@ -407,6 +408,7 @@ export function RowPress({
   label: string
   says?: readonly (string | undefined)[]
   checked?: boolean
+  chosen?: boolean
   disabled?: boolean
   testID?: string
 }) {
@@ -416,13 +418,15 @@ export function RowPress({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled === true, selected: checked === true }}
+      accessibilityState={{ disabled: disabled === true }}
       android_ripple={{ color: theme.pressed }}
+      aria-selected={checked === true || chosen === true}
       aria-valuetext={says?.filter(Boolean).join(", ")}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
+        chosen ? { backgroundColor: theme.tintFill } : null,
         disabled ? styles.disabled : null,
         pressed && IOS ? { backgroundColor: theme.pressed } : null,
       ]}
@@ -448,6 +452,7 @@ export function ListRow({
   tone,
   chevron,
   checked,
+  chosen,
   disabled,
   trailing,
   lines = 2,
@@ -463,6 +468,7 @@ export function ListRow({
   tone?: ToneName
   chevron?: boolean
   checked?: boolean
+  chosen?: boolean
   disabled?: boolean
   trailing?: ReactNode
   lines?: number
@@ -518,6 +524,7 @@ export function ListRow({
   return (
     <RowPress
       checked={checked}
+      chosen={chosen}
       disabled={disabled}
       label={label ?? title}
       onPress={onPress}

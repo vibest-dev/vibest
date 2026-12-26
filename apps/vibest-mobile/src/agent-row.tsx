@@ -1,13 +1,13 @@
 import { useUnsentText } from "@vibest/app-api/draft"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
-import { useRouter } from "expo-router"
 import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { DRAFTS } from "./chat/drafts.ts"
 import { type AgentLine, firstLine } from "./home.ts"
 import { Icon, ICONS } from "./icon.tsx"
+import { useRowLink } from "./list-place.ts"
 import { HarnessIcon, harnessName, toneOf } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { space, type ToneName, useTheme } from "./theme.ts"
@@ -34,6 +34,7 @@ export function LineRow({
   tone,
   facts,
   label = title,
+  chosen,
   onPress,
   testID,
 }: {
@@ -48,6 +49,7 @@ export function LineRow({
   tone: ToneName | null
   facts: string
   label?: string
+  chosen: boolean
   onPress: () => void
   testID: string
 }) {
@@ -55,6 +57,7 @@ export function LineRow({
 
   return (
     <RowPress
+      chosen={chosen}
       label={label}
       onPress={onPress}
       says={[state, facts, draft ? `Draft: ${text}` : label === text ? title : text]}
@@ -109,9 +112,9 @@ export function AgentRow({
   place?: boolean
 }) {
   const theme = useTheme()
-  const router = useRouter()
   const { session, text, helpers } = line
   const { title, environmentId, projectId, sessionId, harness, activeAt } = session.session
+  const link = useRowLink(agentHref(environmentId, projectId, sessionId))
   const status = shownStatus(session)
   const tone = old ? "idle" : toneOf(status)
   const waits = !old && agentInbox(session) === "needs-you"
@@ -125,6 +128,7 @@ export function AgentRow({
 
   return (
     <LineRow
+      {...link}
       at={activeAt}
       before={
         depth === 0 ? null : (
@@ -137,7 +141,6 @@ export function AgentRow({
       facts={facts}
       icon={<HarnessIcon harness={harness} size={depth === 0 ? 36 : 30} tone={tone} />}
       now={now}
-      onPress={() => router.push(agentHref(environmentId, projectId, sessionId))}
       state={old ? undefined : statusLabel(status)}
       testID={`agent-${title}`}
       text={draft ? unsent : text}

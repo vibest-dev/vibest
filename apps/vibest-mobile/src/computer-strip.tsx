@@ -1,20 +1,37 @@
 import { useLive } from "@vibest/app-api/context"
-import { useRouter } from "expo-router"
+import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import { ScrollView, StyleSheet } from "react-native"
 
 import { computerIcon, computerLook } from "./computer-state.ts"
 import { Icon } from "./icon.tsx"
+import { useListPlace, useRowLink } from "./list-place.ts"
 import { StatusDot } from "./marks.tsx"
 import { computerHref } from "./routes.ts"
 import { space, useTheme } from "./theme.ts"
 import { Chip } from "./ui.tsx"
 
-export function ComputerStrip() {
+function ComputerChip({ computer: { environmentId, name, kind, status } }: { computer: VibestEnvironment }) {
   const theme = useTheme()
-  const router = useRouter()
-  const environments = useLive((state) => state.environments)
+  const { chosen, onPress } = useRowLink(computerHref(environmentId))
 
-  if (environments.length < 2) return null
+  return (
+    <Chip
+      label={`${name}, ${computerLook(status).text}`}
+      leading={<Icon color={theme.mutedForeground} name={computerIcon(kind)} size={16} />}
+      onPress={onPress}
+      selected={chosen}
+      trailing={<StatusDot tone={computerLook(status).tone} />}
+    >
+      {name}
+    </Chip>
+  )
+}
+
+export function ComputerStrip() {
+  const environments = useLive((state) => state.environments)
+  const beside = useListPlace() !== null
+
+  if (environments.length < (beside ? 1 : 2)) return null
 
   return (
     <ScrollView
@@ -23,16 +40,8 @@ export function ComputerStrip() {
       showsHorizontalScrollIndicator={false}
       style={styles.bleed}
     >
-      {environments.map(({ environmentId, name, kind, status }) => (
-        <Chip
-          key={environmentId}
-          label={`${name}, ${computerLook(status).text}`}
-          leading={<Icon color={theme.mutedForeground} name={computerIcon(kind)} size={16} />}
-          onPress={() => router.push(computerHref(environmentId))}
-          trailing={<StatusDot tone={computerLook(status).tone} />}
-        >
-          {name}
-        </Chip>
+      {environments.map((computer) => (
+        <ComputerChip computer={computer} key={computer.environmentId} />
       ))}
     </ScrollView>
   )

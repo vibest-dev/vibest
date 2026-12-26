@@ -1,6 +1,6 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from "expo-router"
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState } from "expo-router"
 import { StatusBar } from "expo-status-bar"
-import { LogBox, StyleSheet } from "react-native"
+import { LogBox, StyleSheet, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context"
@@ -8,10 +8,16 @@ import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-c
 import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
+import { waitingIn } from "../src/home.ts"
+import { ICONS } from "../src/icon.tsx"
+import { ListPane } from "../src/list-pane.tsx"
 import { applyAppearance } from "../src/preferences.ts"
 import { chatStack, detailStack, sheetStack } from "../src/stack-options.ts"
 import { ThemeProvider, useTheme } from "../src/theme.ts"
 import { ToastProvider } from "../src/toast.tsx"
+import { IconButton } from "../src/ui.tsx"
+import { useHome } from "../src/use-home.ts"
+import { useWide, WideProvider } from "../src/wide.ts"
 
 export const unstable_settings = { anchor: "(tabs)" }
 
@@ -19,15 +25,39 @@ LogBox.ignoreLogs(["Require cycle"])
 
 applyAppearance()
 
-function Navigation() {
+const WAY_BACK = new Set(["new", "connect"])
+
+function Pages() {
   const theme = useTheme()
+  const wide = useWide()
+  const { home } = useHome()
+  const [start, first] = useRootNavigationState().routes[0]?.state?.routes ?? []
+
+  const besideTheList = {
+    animation: "none" as const,
+    headerBackVisible: false,
+    headerLeft:
+      wide?.shown === false
+        ? () => <IconButton label="Show the list" name={ICONS.showList} onPress={wide.toggle} />
+        : undefined,
+  }
 
   return (
-    <NavigationTheme value={theme.dark ? DarkTheme : DefaultTheme}>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
-      <Connection store={deviceStore}>
-        <Stack screenOptions={detailStack(theme)}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    <View style={styles.pages}>
+      <ListPane />
+      <View style={styles.root}>
+        <Stack
+          screenOptions={({ route: { key, name } }) => ({
+            ...detailStack(theme),
+            ...(wide !== null && (key === start?.key || key === first?.key) && !WAY_BACK.has(name)
+              ? besideTheList
+              : null),
+          })}
+        >
+          <Stack.Screen
+            name="(tabs)"
+            options={wide === null ? { headerShown: false } : { title: waitingIn(home) === 0 ? "" : "Attention" }}
+          />
           <Stack.Screen name="project/[environmentId]/[projectId]" options={{ title: "" }} />
           <Stack.Screen
             name="agent/[environmentId]/[projectId]/[sessionId]"
@@ -44,6 +74,21 @@ function Navigation() {
           <Stack.Screen name="demo" options={{ headerShown: false }} />
         </Stack>
         <Banner />
+      </View>
+    </View>
+  )
+}
+
+function Navigation() {
+  const theme = useTheme()
+
+  return (
+    <NavigationTheme value={theme.dark ? DarkTheme : DefaultTheme}>
+      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <Connection store={deviceStore}>
+        <WideProvider>
+          <Pages />
+        </WideProvider>
       </Connection>
     </NavigationTheme>
   )
@@ -65,4 +110,4 @@ export default function RootLayout() {
   )
 }
 
-const styles = StyleSheet.create({ root: { flex: 1 } })
+const styles = StyleSheet.create({ root: { flex: 1 }, pages: { flex: 1, flexDirection: "row" } })

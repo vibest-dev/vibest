@@ -34,6 +34,7 @@ import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { useToast } from "../toast.tsx"
 import { Button, EmptyState, IconButton, Loading, press, Screen, Txt, useAfter } from "../ui.tsx"
+import { useWide } from "../wide.ts"
 
 const BOTTOM_GAP = 10
 
@@ -47,7 +48,8 @@ const SLIDES_IN = 1000
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
-  const { width } = useWindowDimensions()
+  const window = useWindowDimensions()
+  const width = useWide()?.page ?? window.width
   const status = shownStatus(agent)
 
   return (

@@ -2,10 +2,14 @@ import { Stack } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import type { HeaderActionsProps } from "./header-actions-props.ts"
+import { useListPlace } from "./list-place.ts"
 import { IconButton } from "./ui.tsx"
 
 export function HeaderActions({ left, right }: HeaderActionsProps) {
+  const beside = useListPlace() !== null
   const actions = [left, right].filter((each) => each !== undefined)
+
+  if (beside) return null
 
   return (
     <Stack.Screen

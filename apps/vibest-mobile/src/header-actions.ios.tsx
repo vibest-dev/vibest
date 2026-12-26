@@ -1,6 +1,7 @@
 import { Stack } from "expo-router"
 
 import type { HeaderAction, HeaderActionsProps } from "./header-actions-props.ts"
+import { useListPlace } from "./list-place.ts"
 
 function Placed({ action, placement }: { action: HeaderAction | undefined; placement: "left" | "right" }) {
   if (action === undefined) return null
@@ -13,6 +14,8 @@ function Placed({ action, placement }: { action: HeaderAction | undefined; place
 }
 
 export function HeaderActions({ left, right }: HeaderActionsProps) {
+  if (useListPlace() !== null) return null
+
   return (
     <>
       <Placed action={left} placement="left" />

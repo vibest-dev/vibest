@@ -1,17 +1,10 @@
 import { useLive } from "@vibest/app-api/context"
 import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
 import { isClosedIssue, ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
-import { agentTree, type ProjectGroup } from "@vibest/state/project-groups"
-import { agentInbox, inboxRank } from "@vibest/state/project-status"
-import {
-  environmentPlace,
-  relativeTime,
-  sessionKey,
-  type VibestSession,
-  type VibestState,
-} from "@vibest/state/vibest-model"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { relativeTime, sessionKey } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
@@ -22,6 +15,7 @@ import { ProjectMark, StatusDot } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
+import { ProjectAgents, whereOf } from "../project-agents.tsx"
 import { useRefresh } from "../refresh.ts"
 import { issueHref, newAgentHref } from "../routes.ts"
 import { space, type ToneName, useTheme } from "../theme.ts"
@@ -39,7 +33,6 @@ import {
   Txt,
   useSome,
 } from "../ui.tsx"
-import { useLineText } from "../use-home.ts"
 import { computersOf } from "./projects.tsx"
 
 export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>> = {
@@ -52,39 +45,20 @@ export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>
   canceled: "idle",
 }
 
-const byUrgency = (a: VibestSession, b: VibestSession): number =>
-  inboxRank(agentInbox(a)) - inboxRank(agentInbox(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
-
 const FEW = 20
 
 const FEW_EARLIER = 5
-
-const treeOf = ({ sessions, tops }: ProjectGroup) => {
-  const sorted = [...sessions].sort(byUrgency)
-
-  return [...tops]
-    .sort(byUrgency)
-    .flatMap((session) => [{ session, depth: 0 }, ...agentTree(sorted, session.session, 1)])
-}
-
-const whereOf = (state: VibestState, { session }: VibestSession): string | null =>
-  environmentPlace(state, session.environmentId).label
 
 const computersIn = ({ members }: ProjectGroup): readonly string[] => members.map(({ environmentId }) => environmentId)
 
 function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
   const state = useLive((each) => each)
-  const textOf = useLineText()
   const now = useNow()
   const { group } = place
-  const rows = useMemo(() => treeOf(group), [group])
-  const [some, more] = useSome(rows, FEW)
-
   const ended = useEnded([group])
   const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
-  const several = group.members.length > 1
 
-  if (rows.length + ended.lines.length === 0) {
+  if (group.sessions.length + ended.lines.length === 0) {
     return (
       <Nothing
         computers={computersIn(group)}
@@ -104,21 +78,7 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
 
   return (
     <>
-      {rows.length === 0 ? null : (
-        <Section inset={MARK_ROW_INSET}>
-          {some.map(({ session, depth }) => {
-            const line = {
-              session,
-              text: textOf(session),
-              place: whereOf(state, session) ?? group.label,
-              helpers: 0,
-            }
-
-            return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
-          })}
-          {more}
-        </Section>
-      )}
+      {group.sessions.length === 0 ? null : <ProjectAgents few={FEW} group={group} />}
       {ended.lines.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (
@@ -126,7 +86,7 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
               key={sessionKey(line.session.session)}
               line={{ ...line, place: whereOf(state, line.session) ?? group.label }}
               now={now}
-              place={several}
+              place={group.members.length > 1}
             />
           ))}
           {moreEarlier}
