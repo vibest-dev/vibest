@@ -110,6 +110,6 @@ mod tests {
             summary(&serde_json::from_value(json!({ "messageId": 9, "text": text, "sender": sender })).unwrap())
         };
         assert_eq!(says(json!({ "type": "vibest" })), "Ask the warehouse is blocked");
-        assert!(says(json!(null)).starts_with("ses_"));
+        assert!(says(json!({ "type": "user" })).starts_with("ses_"));
     }
 }
