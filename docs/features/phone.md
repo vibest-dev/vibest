@@ -43,8 +43,9 @@ so. The conversation of the agent shows its open requests above the message fiel
 ## New agent
 
 A task, photos and files, the agent program, a role and the project. The photos and files go with the first task, and one
-alone is a task too. Only computers that are connected and programs that can run there are offered. The program and the
-project of the last start are chosen at the next one. The conversation of the new agent opens.
+alone is a task too. Only computers that are connected and programs that are installed there are offered; a single
+program is named without a list. The program and the project of the last start are chosen at the next one. The
+conversation of the new agent opens.
 
 ## Projects, issues and automations
 

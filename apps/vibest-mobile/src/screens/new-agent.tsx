@@ -43,6 +43,7 @@ import {
   Section,
   StaleBanner,
   tap,
+  Txt,
 } from "../ui.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
 
@@ -67,6 +68,35 @@ const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
     ? `The terminal service isn't running on ${host}. Run \`vibest\` there, then try again.`
     : `Your task is still here. Try again, or look at ${host} in Settings.`
+
+function Program({ id, onPress }: { id: string; onPress: (() => void) | null }) {
+  const name = harnessName(id)
+  const label = `Coding agent: ${name}`
+  const glyph = <HarnessGlyph harness={id} size={16} />
+
+  if (onPress === null) {
+    return (
+      <View accessibilityLabel={label} accessible style={styles.program}>
+        {glyph}
+        <Txt kind="subhead" numberOfLines={1}>
+          {name}
+        </Txt>
+      </View>
+    )
+  }
+
+  return (
+    <Chip
+      label={label}
+      leading={glyph}
+      onPress={onPress}
+      testID="program"
+      trailing={<Icon name={ICONS.dropdown} size={16} />}
+    >
+      {name}
+    </Chip>
+  )
+}
 
 const titleOf = (file: Attachment): string => (isPicture(file) ? "Photo" : file.name)
 
@@ -119,7 +149,8 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   const environmentId = place?.member.environmentId ?? ""
   const online = !isDisconnected(state, environmentId)
-  const view = harnessView(state, state.harnesses, environmentId)
+  const { harnesses } = harnessView(state, state.harnesses, environmentId)
+  const programs = harnesses.filter(({ availability }) => availability !== "missing")
 
   const roles = useQuery({
     queryKey: ["roles", environmentId],
@@ -128,7 +159,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
   })
 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
-  const harness = chosenHarness(view.harnesses, harnessId)
+  const harness = chosenHarness(programs, harnessId)
 
   const { models, missing } = useModels(
     { harness: harness?.id ?? "", provider: null, environmentId },
@@ -259,15 +290,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
               {computer === null ? place.group.label : `${place.group.label} · ${computer}`}
             </Chip>
             {harness === null ? null : (
-              <Chip
-                label={`Coding agent: ${harnessName(harness.id)}`}
-                leading={<HarnessGlyph harness={harness.id} size={16} />}
-                onPress={() => setOpen("program")}
-                testID="program"
-                trailing={<Icon name={ICONS.dropdown} size={16} />}
-              >
-                {harnessName(harness.id)}
-              </Chip>
+              <Program id={harness.id} onPress={programs.length === 1 ? null : () => setOpen("program")} />
             )}
           </ScrollView>
           <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
@@ -313,7 +336,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
         </View>
         <Sheet onClose={close} open={open === "program"} title="Coding agent">
           <Section inset={ICON_ROW_INSET}>
-            {view.harnesses.map((each) => (
+            {programs.map((each) => (
               <ListRow
                 checked={each.id === harness?.id}
                 disabled={!usable(each)}
@@ -411,5 +434,6 @@ const styles = StyleSheet.create({
   form: { gap: space.md },
   bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
   chips: { gap: space.sm, paddingHorizontal: space.lg },
+  program: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.sm },
   files: { paddingHorizontal: space.lg, paddingVertical: space.sm },
 })

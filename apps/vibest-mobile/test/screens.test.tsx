@@ -2,7 +2,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api, LaunchRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
-import { demoAsks } from "@vibest/app-api/demo-data"
+import { demoAsks, demoHarnesses } from "@vibest/app-api/demo-data"
 import type { LastSeen } from "@vibest/app-api/fleet"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -335,6 +335,27 @@ describe("phone app", () => {
     await user.click(await button("Pi"))
     await user.click(await button("Start agent"))
     await waitFor(() => expect(programs).toEqual(["opencode", "pi"]))
+  })
+
+  it("leaves programs out that are not installed, and names the only one without a list", async () => {
+    const app = open()
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.click(await screen.findByTestId("program"))
+    expect(await button("Pi")).toBeTruthy()
+    expect(screen.queryByText("Antigravity")).toBeNull()
+
+    act(() => {
+      for (const harness of demoHarnesses(DEMO_MACHINE))
+        if (harness.harnessId !== "pi")
+          app.push(DEMO_MACHINE, {
+            type: "harness.updated",
+            data: { harness: { ...harness, status: { type: "missing", message: "It is not installed" } } },
+          })
+    })
+    expect(await screen.findByLabelText("Coding agent: Pi")).toBeTruthy()
+    expect(screen.queryByTestId("program")).toBeNull()
   })
 
   it("starts with the chosen model, and forgets it with another program", async () => {
