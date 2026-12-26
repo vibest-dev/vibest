@@ -244,6 +244,9 @@ if (has(nodes(), /^chat-models$/)) {
 }
 
 console.log("\n===== an agent without a task, and its first message in the chat")
+// Without the panel the tabs of a small window fit.
+await input({ menu: "panel.toggle" })
+await sleep(1000)
 await tap("new-session")
 await tap("harness-claude")
 await sleep(12000)
