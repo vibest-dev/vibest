@@ -71,5 +71,9 @@ while the field is empty. A message for an agent that works waits above the fiel
 sent now into the running turn. Below the text stand the model with its effort, which open a sheet to change them, and a
 ring that shows how full the context is, with the number from 70 %.
 
+While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
+helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the
+agent itself takes its place.
+
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
 and has a light and a dark look. The demo shows each of these states without a computer.

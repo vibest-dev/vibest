@@ -264,6 +264,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
                 chat={chat}
                 connected={connected}
                 conversation={conversation}
+                onDetails={() => setAbout(true)}
                 onSent={toEnd}
                 onStop={stop}
               >
@@ -278,6 +279,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         onClose={() => setAbout(false)}
         open={about}
         task={detail?.session.task ?? session.task}
+        todo={conversation.todo}
       />
       <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
         {shown?.body}

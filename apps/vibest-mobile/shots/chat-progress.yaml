@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000005DemoDemoDemoDe
+- extendedWaitUntil:
+    visible:
+      id: progress
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-progress
+- tapOn:
+    id: progress
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-progress-details

@@ -192,15 +192,20 @@ function Body({ body, lines }: { body: StepBody; lines?: number }) {
   }
 }
 
-export function PartBody({ partRef, version, title }: { partRef: string; version: string; title: string }) {
-  const theme = useTheme()
+export const usePart = (partRef: string, version: string) => {
   const { api } = useApp()
-  const { environmentId, sessionId, show } = useChatPlace()
+  const { environmentId, sessionId } = useChatPlace()
 
-  const read = useQuery({
+  return useQuery({
     queryKey: ["transcript-part", environmentId, sessionId, partRef, version],
     queryFn: () => api.part(sessionId, environmentId, partRef),
   })
+}
+
+export function PartBody({ partRef, version, title }: { partRef: string; version: string; title: string }) {
+  const theme = useTheme()
+  const { show } = useChatPlace()
+  const read = usePart(partRef, version)
 
   if (read.isPending) return <Spinner style={styles.wait} />
   const body = read.data === undefined ? null : bodyOf(read.data)

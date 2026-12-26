@@ -77,6 +77,22 @@ describe("the conversation of an agent", () => {
     expect(screen.getByText(/The test measured real time/)).toBeTruthy()
   })
 
+  it("says over the field how far a main agent is, and opens its to-dos and helpers", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.release)
+    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 2 of 5"))
+    expect(await screen.findByText("Write the notes")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Live state" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Reviewer" })).toBeTruthy()
+  })
+
+  it("has no such line for a helper", async () => {
+    open(DEMO.runner)
+    await screen.findByText("Ran the web and phone tests")
+    expect(screen.queryByTestId("progress")).toBeNull()
+  })
+
   it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
     const user = userEvent.setup()
 

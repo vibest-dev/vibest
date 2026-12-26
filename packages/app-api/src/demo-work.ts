@@ -45,6 +45,17 @@ export const demoWork = (tell: Storyteller, now: number): readonly Story[] => {
     [
       tell.launch("Live state", DEMO.runner, VIBEST.environmentId),
       tell.launch("Reviewer", DEMO.reviewer, VIBEST.environmentId),
+      tell.use(
+        "TodoWrite",
+        "To-dos · Read each change before it goes in · 2 of 5",
+        [
+          "✓ Collect the changes of 1.4",
+          "✓ Start the helpers",
+          "→ Read each change before it goes in",
+          "○ Write the notes",
+          "○ Publish the release",
+        ].join("\n"),
+      ),
       tell.say(
         "Two agents work on it: Live state repairs the reconnect, Reviewer reads each change before it goes in.",
       ),

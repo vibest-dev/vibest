@@ -4,6 +4,7 @@ import { BUSY } from "@vibest/state/vibest-model"
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { SessionRequest } from "./api.ts"
+import { openTodo } from "./progress.ts"
 import { useRequests } from "./requests.ts"
 import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
 import { notRecorded, saidNow, unsupportedOf, useTranscript, waitingOf, writingRows } from "./transcript.ts"
@@ -111,6 +112,7 @@ export const useConversation = (
   )
 
   const last = transcript?.messages.at(-1)
+  const todo = useMemo(() => openTodo(turns), [turns])
 
   return {
     ...reading,
@@ -121,6 +123,7 @@ export const useConversation = (
     waiting,
     unsupported: transcript === null ? null : unsupportedOf(transcript),
     doing,
+    todo,
     busy: BUSY[status],
     newest: last === undefined ? "" : `${last.id}/${last.parts.length}/${writing.length}`,
   }
