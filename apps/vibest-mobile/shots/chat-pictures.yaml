@@ -12,9 +12,8 @@ appId: dev.vibest.mobile
     timeout: 3000
 - takeScreenshot: chat-pictures-answer
 - scrollUntilVisible:
-    element: "Show all 20 pictures"
+    element: "Repair that, then look at all ten phones.*"
     direction: UP
-    centerElement: true
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000
