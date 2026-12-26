@@ -61,8 +61,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
         let empty = rows.is_empty().then(|| {
-            let empty = text("No agents under this conversation.").font(BODY).color(p.muted);
-            empty.wrap().w_full()
+            let message = if store.session().is_some() {
+                "No agents under this conversation."
+            } else {
+                "Open a conversation to see its helpers."
+            };
+            text(message).font(BODY).color(p.muted).wrap().w_full()
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * INDENT;

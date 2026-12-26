@@ -2,9 +2,9 @@ import { KeyboardAwareLegendList, useKeyboardScrollToEnd } from "@legendapp/list
 import type { LegendListRef } from "@legendapp/list/react-native"
 import type { Row } from "@vibest/app-api/rows"
 import { type ReactElement, type RefObject, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
-import { KeyboardEvents } from "react-native-keyboard-controller"
+import { KeyboardController, KeyboardEvents, useKeyboardHandler } from "react-native-keyboard-controller"
 import type { SharedValue } from "react-native-reanimated"
-import { useReducedMotion } from "react-native-reanimated"
+import { useDerivedValue, useReducedMotion, useSharedValue } from "react-native-reanimated"
 
 import { IOS } from "../platform.ts"
 import { RowView } from "./line.tsx"
@@ -17,8 +17,11 @@ const NEAR = 0.1
 
 const COMES_TO_REST = 60
 
+const DOCK_SETTLES_WITHIN = 100
+
 export interface ConversationListRef {
   readonly toEnd: () => void
+  readonly dockChanges: () => void
 }
 
 const kindOf = ({ line }: Row) => (line.type === "item" ? line.item.type : line.type)
@@ -54,16 +57,38 @@ export function ConversationList({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   const dragged = useRef(false)
+  const dock = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stays = useRef(false)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef: list })
+  const openBefore = useSharedValue(Math.max(0, KeyboardController.state().height - underKeyboard))
+  const covered = useDerivedValue(() => dockHeight.value + openBefore.value)
+
+  const countedByTheList = () => {
+    "worklet"
+    openBefore.value = 0
+  }
+
+  useKeyboardHandler({ onStart: countedByTheList, onEnd: countedByTheList }, [])
 
   useImperativeHandle(ref, () => ({
     toEnd: () => {
       dragged.current = false
       setSettled(open)
       void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+    },
+    dockChanges: () => {
+      const state = list.current?.getState()
+      stays.current ||= state !== undefined && (state.isAtEnd || state.isFollowingEnd)
+      clearTimeout(dock.current)
+      dock.current = setTimeout(() => {
+        if (stays.current && list.current?.getState().isAtEnd === false)
+          void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+
+        stays.current = false
+      }, DOCK_SETTLES_WITHIN)
     },
   }))
 
@@ -146,7 +171,7 @@ export function ConversationList({
     <KeyboardAwareLegendList
       applyWorkaroundForContentInsetHitTestBug
       contentInsetAdjustmentBehavior="never"
-      contentInsetEndAdjustment={dockHeight}
+      contentInsetEndAdjustment={covered}
       data={rows}
       dataKey={sessionId}
       estimatedItemSize={64}
