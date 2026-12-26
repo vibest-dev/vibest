@@ -10,7 +10,10 @@
 use std::{env, fs, path::Path};
 
 /// Schemas typify 0.11 cannot generate, by typify's type name, and the hand-written type used instead.
-const HAND_WRITTEN: &[(&str, &str)] = &[("FormWhen", "crate::manual::FormWhen")];
+const HAND_WRITTEN: &[(&str, &str)] = &[
+    ("FormWhen", "crate::manual::FormWhen"),
+    ("FormValue", "crate::manual::FormValue"),
+];
 
 /// typify 0.11 names the inline schemas inside the members of an anyOf/oneOf after the union, not the member, and
 /// reuses the first type of a name it has seen: every event's `data` would be server.connected's. Moving each inline
@@ -31,6 +34,30 @@ fn hoist_union_members(defs: &mut serde_json::Map<String, serde_json::Value>) {
             defs.insert(member.clone(), body);
             work.push(member);
         }
+    }
+}
+
+/// Effect writes the description of a union or of a reference beside it, in an `allOf` of its own, and says twice that an
+/// optional one can be null: typify would make a type of each.
+fn plain(schema: &mut serde_json::Value) {
+    match schema {
+        serde_json::Value::Array(items) => items.iter_mut().for_each(plain),
+        serde_json::Value::Object(object) => {
+            object.values_mut().for_each(plain);
+            if let Some(members) = object.get_mut("anyOf").and_then(|m| m.as_array_mut()) {
+                members.dedup();
+            }
+            let Some(all) = object.get_mut("allOf").and_then(|m| m.as_array_mut()) else {
+                return;
+            };
+            all.retain(|each| each.as_object().is_none_or(|each| each.keys().ne(["description"])));
+            match all.as_mut_slice() {
+                [] => drop(object.remove("allOf")),
+                [only] => *schema = only.take(),
+                _ => {}
+            }
+        }
+        _ => {}
     }
 }
 
@@ -123,16 +150,12 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
-    // A vibestd that does not say what waits is not one where nothing does.
-    let waiting = defs["SessionTranscript"]["properties"]["waiting"].take();
-    defs["SessionTranscript"]["properties"]["waiting"] = serde_json::json!({ "anyOf": [waiting, { "type": "null" }] });
-
+    defs.values_mut().for_each(plain);
     // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
     defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
-    defs["SessionInfo"]["properties"]["remoteParent"] = serde_json::json!({ "$ref": "#/$defs/SessionRef" });
 
     let event_kinds = kinds(&defs["Event"]);
-    let part_kinds = kinds(&defs["SessionTranscriptPart"]);
+    let part_kinds = kinds(&defs["SessionMessagePart"]);
     hoist_union_members(&mut defs);
 
     let root = serde_json::json!({ "$schema": "http://json-schema.org/draft-07/schema#", "$defs": defs });

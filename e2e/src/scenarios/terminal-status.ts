@@ -1,36 +1,64 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import type { Request } from "@vibest/schema/request"
+import type { Permission } from "@vibest/schema/permission"
 import type { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
+import { heldReplies, paced, sseHeaders } from "../fake-model.ts"
+import { followingText } from "../live-text.ts"
 import { binary, checkout, expect, needs, row, rows, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
+import { inboxRows } from "./delivery.ts"
 
-type Reply = string | { tool: string; input: Schema.JsonObject } | { error: string }
+type Reply =
+  | string
+  | { thinking: ReadonlyArray<string>; text: ReadonlyArray<string> }
+  | ReadableStream<Uint8Array>
+  | { tool: string; input: Schema.JsonObject }
+  | { error: string }
 
 const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
+  const requests: Array<string> = []
   const stages: Array<{ at: number; event: string }> = []
   let sequence = 0
 
   const answer = (reply: Reply, openAI = false) => {
-    if (!Predicate.isString(reply) && "error" in reply)
+    if (reply instanceof ReadableStream) return new Response(reply, { headers: sseHeaders })
+
+    if (Predicate.hasProperty(reply, "error"))
       return Response.json(
         { type: "error", error: { type: "authentication_error", message: reply.error } },
         { status: 401 },
       )
-    const text = Predicate.isString(reply)
+    const call = Predicate.hasProperty(reply, "tool") ? reply : undefined
+    const thinking = Predicate.hasProperty(reply, "thinking") ? reply.thinking : []
+    const texts = Predicate.isString(reply) ? [reply] : Predicate.hasProperty(reply, "text") ? reply.text : []
 
-    const block = text
-      ? { type: "text", text: "" }
-      : { type: "tool_use", id: "toolu_status_" + ++sequence, name: reply.tool, input: {} }
+    const streamed = (frames: ReadonlyArray<string>) =>
+      new Response(texts.length > 1 ? paced(frames) : frames.join(""), { headers: sseHeaders })
 
-    const delta = text
-      ? { type: "text_delta", text: reply }
-      : { type: "input_json_delta", partial_json: JSON.stringify(reply.input) }
+    const blocks: ReadonlyArray<{ block: object; deltas: ReadonlyArray<object> }> =
+      call === undefined
+        ? [
+            {
+              block: { type: "thinking", thinking: "", signature: "" },
+              deltas: [
+                ...thinking.map((thought) => ({ type: "thinking_delta", thinking: thought })),
+                { type: "signature_delta", signature: "c2lnbmVk" },
+              ],
+            },
+            { block: { type: "text", text: "" }, deltas: texts.map((text) => ({ type: "text_delta", text })) },
+          ].slice(thinking.length === 0 ? 1 : 0)
+        : [
+            {
+              block: { type: "tool_use", id: "toolu_status_" + ++sequence, name: call.tool, input: {} },
+              deltas: [{ type: "input_json_delta", partial_json: JSON.stringify(call.input) }],
+            },
+          ]
 
     if (openAI) {
       const chunk = (delta: Schema.JsonObject, finish: string | null = null) =>
@@ -45,23 +73,30 @@ const fakeModel = () => {
         }) +
         "\n\n"
 
-      const delta = Predicate.isString(reply)
-        ? { role: "assistant", content: reply }
-        : {
-            role: "assistant",
-            tool_calls: [
+      const deltas: ReadonlyArray<Schema.JsonObject> =
+        call === undefined
+          ? [
+              ...thinking.map((thought) => ({ role: "assistant", reasoning_content: thought })),
+              ...texts.map((content) => ({ role: "assistant", content })),
+            ]
+          : [
               {
-                index: 0,
-                id: "call_" + sequence,
-                type: "function",
-                function: { name: reply.tool, arguments: JSON.stringify(reply.input) },
+                role: "assistant",
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_" + sequence,
+                    type: "function",
+                    function: { name: call.tool, arguments: JSON.stringify(call.input) },
+                  },
+                ],
               },
-            ],
-          }
+            ]
 
-      return new Response(chunk(delta) + chunk({}, text ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      })
+      return streamed([
+        ...deltas.map((delta) => chunk(delta)),
+        chunk({}, call === undefined ? "stop" : "tool_calls") + "data: [DONE]\n\n",
+      ])
     }
 
     const message = {
@@ -76,21 +111,23 @@ const fakeModel = () => {
 
     const events = [
       ["message_start", { message }],
-      ["content_block_start", { index: 0, content_block: block }],
-      ["content_block_delta", { index: 0, delta }],
-      ["content_block_stop", { index: 0 }],
+      ...blocks.flatMap(({ block, deltas }, index) => [
+        ["content_block_start", { index, content_block: block }] as const,
+        ...deltas.map((delta) => ["content_block_delta", { index, delta }] as const),
+        ["content_block_stop", { index }] as const,
+      ]),
       [
         "message_delta",
-        { delta: { stop_reason: text ? "end_turn" : "tool_use", stop_sequence: null }, usage: { output_tokens: 1 } },
+        {
+          delta: { stop_reason: call === undefined ? "end_turn" : "tool_use", stop_sequence: null },
+          usage: { output_tokens: 1 },
+        },
       ],
       ["message_stop", {}],
     ] as const
 
-    return new Response(
-      events
-        .map(([event, data]) => "event: " + event + "\ndata: " + JSON.stringify({ type: event, ...data }) + "\n\n")
-        .join(""),
-      { headers: { "content-type": "text/event-stream" } },
+    return streamed(
+      events.map(([event, data]) => "event: " + event + "\ndata: " + JSON.stringify({ type: event, ...data }) + "\n\n"),
     )
   }
 
@@ -126,6 +163,7 @@ const fakeModel = () => {
 
       if (JSON.stringify(body.messages?.at(-1)).includes("[SUGGESTION MODE:")) return answer("", openAI)
       stages.push({ at: Date.now(), event: "model waiting " + body.model })
+      requests.push(JSON.stringify(body))
 
       return answer(await new Promise<Reply>((resolve) => waiting.push(resolve)), openAI)
     },
@@ -134,6 +172,7 @@ const fakeModel = () => {
   return {
     url: "http://127.0.0.1:" + server.port,
     waiting,
+    requests,
     stages,
     next: async (reply: Reply) => {
       await until("next model request", () => waiting.length > 0, 30_000)
@@ -144,18 +183,22 @@ const fakeModel = () => {
   }
 }
 
-const statusCore = async (
+export type StatusHarness = "claude" | "pi" | "opencode"
+
+export interface StatusCore {
+  readonly env: Record<string, string | undefined>
+  readonly model: ReturnType<typeof fakeModel>
+  readonly hc: (...args: Array<string>) => Promise<string>
+  readonly terminal: () => string
+  readonly worker: (harness: string, flags?: Array<string>) => Promise<string>
+}
+
+export const statusCore = async (
   w: World,
   evidence: string,
   id: string,
-  harness: "claude" | "pi",
-  body: (t: {
-    readonly env: Record<string, string | undefined>
-    readonly model: ReturnType<typeof fakeModel>
-    readonly hc: (...args: Array<string>) => Promise<string>
-    readonly terminal: () => string
-    readonly worker: (harness: string, flags?: Array<string>) => Promise<string>
-  }) => Promise<void>,
+  harness: StatusHarness,
+  body: (core: StatusCore) => Promise<void>,
 ) => {
   needs("hc", harness, "python3")
   const model = fakeModel()
@@ -173,12 +216,13 @@ const statusCore = async (
     ZDOTDIR: path.join(w.root, "zdot"),
     CLAUDE_CONFIG_DIR: w.config.claude,
     PI_CODING_AGENT_DIR: path.join(w.root, "pi-status"),
+    OPENCODE_CONFIG: path.join(w.root, "opencode.json"),
     ANTHROPIC_BASE_URL: model.url,
     ANTHROPIC_API_KEY: "sk-ant-e2e-fake-0123456789abcdefghijklmnop",
     ANTHROPIC_AUTH_TOKEN: undefined,
     CLAUDE_CODE_OAUTH_TOKEN: undefined,
     CLAUDE_CODE_DISABLE_TERMINAL_TITLE: undefined,
-    SHELL: "/bin/sh",
+    SHELL: "/bin/bash",
     PI_PROGRAM_STATUS: undefined,
     PATH: path.join(w.root, "bin") + ":" + w.env().PATH,
     PI_PACKAGE_DIR: await fs.realpath(path.join(w.home, ".pix/current")).catch(() => undefined),
@@ -212,6 +256,26 @@ const statusCore = async (
     JSON.stringify({
       disableAutoMode: "disable",
       permissions: { defaultMode: "default", disableAutoMode: "disable", ask: ["Bash"] },
+    }),
+  )
+
+  const offered = {
+    capabilities: { input: ["text", "image"], reasoning: { supported: true, effort: ["low", "high"] } },
+    limit: { context: 100_000, output: 1_000 },
+  }
+
+  await fs.writeFile(
+    env.OPENCODE_CONFIG,
+    JSON.stringify({
+      providers: {
+        fake: {
+          name: "Fake",
+          package: "@opencode/ai/providers/openai-compatible",
+          settings: { baseURL: model.url + "/v1", apiKey: "fake" },
+          models: { m: { name: "M", ...offered }, m2: { name: "M2", ...offered } },
+        },
+      },
+      model: "fake/m",
     }),
   )
   await fs.copyFile(path.join(checkout, "e2e/src/fixtures/status-pty.py"), path.join(w.root, "status-pty.py"))
@@ -290,6 +354,9 @@ const statusCore = async (
         {
           claude: (await w.run(w.root, ["claude", "--version"], { env })).stdout,
           pi: (await w.run(w.root, ["pi", "--version"], { env })).stdout,
+          ...(harness === "opencode" && {
+            opencode: (await w.run(w.root, ["opencode", "--version"], { env })).stdout,
+          }),
           hc: await hc("--version"),
           vibest: (await w.run(w.root, [binary, "--version"], { env })).stdout,
         },
@@ -307,6 +374,16 @@ const statusCore = async (
   }
 }
 
+const piWorker = async (
+  w: World,
+  model: ReturnType<typeof fakeModel>,
+  worker: (harness: string, flags: Array<string>) => Promise<string>,
+) => {
+  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", { fake: { baseUrl: model.url + "/v1" } })
+
+  return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
+}
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "G7",
@@ -314,19 +391,7 @@ const checks: ReadonlyArray<Check> = [
       "a built-in plugin adds a runtime (over an isolated herdr-core) and routes a Pi subagent to it: the subagent starts in that runtime's terminal and its result arrives",
     run: (w, evidence) =>
       statusCore(w, evidence, "G7", "pi", async ({ env, model, hc, terminal, worker }) => {
-        const piConfig = await piShadow(path.join(w.root, "pi-status"), "first-run", {
-          fake: { baseUrl: model.url + "/v1" },
-        })
-
-        const pi = await worker("pi", [
-          "--provider",
-          "fake",
-          "--model",
-          "m",
-          "--env",
-          "PI_CODING_AGENT_DIR=" + piConfig,
-        ])
-
+        const pi = await piWorker(w, model, worker)
         await model.next("pi-status-completed")
         await until(
           "the Pi subagent's result",
@@ -444,15 +509,15 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S96",
     title:
-      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list",
+      "a real Claude (fake model) asks for permission in its terminal and the request is listed at once: an answer through the api runs the command, and a request answered in the terminal leaves the list; the request to write a file again shows which lines change",
     run: (w, evidence) =>
       statusCore(w, evidence, "S96", "claude", async ({ env, model, hc, terminal, worker }) => {
         const claude = await worker("claude")
 
         const open = async () =>
           (
-            await w.json<{ data: ReadonlyArray<Request.Info> }>(
-              ["api", "experimental.session.requestList", "--session-id", claude],
+            await w.json<{ data: ReadonlyArray<Permission.Info> }>(
+              ["api", "experimental.session.permission.list", "--session-id", claude],
               { env },
             )
           ).data
@@ -462,31 +527,29 @@ const checks: ReadonlyArray<Check> = [
         const asks = async (name: string) => {
           const made = path.join(w.root, name)
           await model.next({ tool: "Bash", input: { command: `touch ${made}`, description: name } })
-          await until(
-            `${name} listed`,
-            async () => (await open()).some(({ asked }) => asked.type === "permission" && asked.detail.includes(made)),
-            60_000,
-          )
+          await until(`${name} listed`, async () => (await open()).some(({ detail }) => detail.includes(made)), 60_000)
           await until(`${name} asked in the terminal`, questionShown, 30_000)
 
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
         }
 
+        const allow = (request: Permission.Info) =>
+          w.ok(
+            [
+              "api",
+              "experimental.session.permission.reply",
+              "--session-id",
+              claude,
+              "--request-id",
+              request.id,
+              "--decision",
+              "once",
+            ],
+            { env },
+          )
+
         const inChat = await asks("answered-in-chat")
-        const [request] = await open()
-        await w.ok(
-          [
-            "api",
-            "experimental.session.requestReply",
-            "--session-id",
-            claude,
-            "--request-id",
-            request!.requestId,
-            "--data",
-            JSON.stringify({ type: "option", optionId: "allow" }),
-          ],
-          { env },
-        )
+        await allow((await open())[0]!)
         await inChat.ran()
 
         const inTerminal = await asks("answered-in-terminal")
@@ -503,7 +566,102 @@ const checks: ReadonlyArray<Check> = [
         )
         await inTerminal.ran()
         await until("no request left", async () => (await open()).length === 0, 30_000)
+
+        const { session } = await w.json<{ session: { directory: string } }>(
+          ["api", "session.get", "--session-id", claude],
+          { env },
+        )
+
+        const kept = path.join(session.directory, "kept.txt")
+        await fs.writeFile(kept, "one\ntwo\nthree\n")
+        await model.next({ tool: "Read", input: { file_path: kept } })
+        await model.next({ tool: "Write", input: { file_path: kept, content: "one\n2\nthree\n" } })
+        await until("the write listed", async () => (await open()).length === 1, 60_000)
+        const [write] = await open()
+        await w.writeEvidence(path.join(evidence, "S96-write.json"), JSON.stringify(write, null, 2))
+        expect(write!.detail.endsWith("\n one\n-two\n+2\n three"), "the request shows the line that changes")
+        await allow(write!)
+        await until("kept.txt written", async () => (await fs.readFile(kept, "utf8")) === "one\n2\nthree\n", 30_000)
         await model.next("done")
+      }),
+  },
+  {
+    id: "S97",
+    title:
+      "a client that follows a real Claude (fake model) sees that it thinks, the answer grow while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
+        const folder = path.join(w.root, "home/.claude")
+        await fs.cp(w.config.claude, folder, { recursive: true })
+        const claude = await worker("claude", ["--env", "CLAUDE_CONFIG_DIR=" + folder])
+
+        await followingText(
+          w,
+          claude,
+          { cwd: w.repository, env },
+          path.join(evidence, "S97-live.txt"),
+          async (live) => {
+            await Bun.sleep(2_000)
+            await model.next({ tool: "Bash", input: { command: "VIBEST_SESSION_ID=other vibest ls" } })
+            await model.next({ thinking: ["Look", " first"], text: ["LIVE", "-AN", "SWER"] })
+            await live.only("LIVE-ANSWER")
+            await live.only("")
+            await live.grew("()", "LIVE", "LIVE-AN", "LIVE-ANSWER", "")
+            const read = ["api", "experimental.session.message.list", "--session-id", claude]
+            const page = await w.json<typeof Transcript.MessagePage.Encoded>(read, { env })
+            const parts = page.data.flatMap((message) => message.parts)
+            expect(
+              parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
+              `the transcript has the answer; Claude wrote to ${await fs.readdir(path.join(folder, "projects"))}`,
+            )
+            expect(
+              model.requests.some((request) => request.includes("own VIBEST_SESSION_ID")),
+              "the guard refused the command",
+            )
+          },
+        )
+      }),
+  },
+  {
+    id: "S97-pi",
+    covers: ["S97"],
+    title:
+      "a client that follows a real Pi (fake model) sees the answer grow while it is written; a steer in the middle of an answer is read after it in the same turn, and the live text starts anew with the second",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S97-pi", "pi", async ({ env, model, worker }) => {
+        const pi = await piWorker(w, model, worker)
+        const at = { cwd: w.repository, env }
+
+        const executions = () =>
+          rows<{ outcome: string | null }>(w, "SELECT outcome FROM execution WHERE session_id = ?", pi)
+            .map((execution) => execution.outcome ?? "open")
+            .join()
+
+        const held = heldReplies()
+
+        await followingText(w, pi, at, path.join(evidence, "S97-pi-live.txt"), async (live) => {
+          await Bun.sleep(2_000)
+          await model.next(held.write("WRITTEN-one"))
+          await live.only("WRITTEN-one")
+
+          await w.ok(["send", "--steer", pi, "--", "SEND-NOW"], { ...at, timeoutMs: 60_000 })
+          await until(
+            "the steer handed to Pi",
+            () => inboxRows(w, "recipient_session_id = ? AND delivery = 'steer' AND status != 'pending'", pi) === 1,
+            30_000,
+          )
+
+          held.finish()
+          await until("the model asked again", () => model.waiting.length > 0, 30_000)
+          await live.recorded("WRITTEN-one")
+
+          await model.next({ thinking: ["Look", " first"], text: ["WRITTEN", "-t", "wo"] })
+          await live.only("WRITTEN-two")
+          await live.recorded("WRITTEN-one", "WRITTEN-two")
+          await live.grew("WRITTEN-one", "", "()", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
+          await until("the turn ended", () => executions() !== "open", 30_000)
+          expect(executions() === "completed", `the executions: ${executions()}`)
+        })
       }),
   },
 ]

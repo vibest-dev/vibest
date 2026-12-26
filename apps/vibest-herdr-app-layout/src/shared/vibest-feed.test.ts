@@ -363,7 +363,7 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const request = row({ type: "session.request.changed", data: { sessionId: "s1" } })
+  const request = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
   more(new TextEncoder().encode(`data: ${request}\n\n`))
   await expect.poll(() => stored.get(REQUESTS_CHANGED)).toBe("evt_2")
   expect(written).toEqual(new Set([REQUESTS_CHANGED]))

@@ -3,6 +3,7 @@
 
 use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
+use std::path::{Component, Path, PathBuf};
 
 /// What a link may mean.
 #[derive(Debug, PartialEq, Eq)]
@@ -38,6 +39,25 @@ pub fn meanings(link: &str) -> Vec<Meaning> {
     meanings
 }
 
+/// The file in this folder that an address in Markdown leads to; None for one elsewhere, and for a page on the web.
+pub fn path_in(folder: &str, address: &str) -> Option<String> {
+    let path = address.strip_prefix("file://").unwrap_or(address);
+    if path.contains("://") {
+        return None;
+    }
+    let mut file = PathBuf::new();
+    for part in Path::new(folder).join(decoded(path)).components() {
+        match part {
+            Component::ParentDir => {
+                file.pop();
+            }
+            part => file.push(part),
+        }
+    }
+    let is_inside = file.starts_with(folder) && file != Path::new(folder);
+    is_inside.then(|| file.to_string_lossy().into_owned())
+}
+
 /// The path, and the lines that are written after it.
 fn split_lines(text: &str) -> (&str, Option<RangeInclusive<usize>>) {
     if let Some((path, anchor)) = text.rsplit_once("#L")
@@ -66,7 +86,7 @@ fn lines_of(text: &str) -> Option<RangeInclusive<usize>> {
     Some(first..=last.max(first))
 }
 
-/// The path of a `file:` address: `%20` is a space.
+/// The path of an address: `%20` is a space.
 fn decoded(path: &str) -> String {
     let mut bytes = Vec::with_capacity(path.len());
     let mut rest = path.as_bytes();

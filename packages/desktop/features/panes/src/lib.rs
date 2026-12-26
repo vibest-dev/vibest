@@ -30,7 +30,6 @@ use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
-use start::Start;
 use tab_menu::Stopping;
 
 /// The control "Terminal | Chat".
@@ -40,7 +39,8 @@ const SWITCH_HEIGHT: f32 = 20.0;
 /// without them.
 #[derive(Clone, Copy)]
 pub struct Terminals {
-    /// What a pane shows in a place of this size: its terminal, or the last screen and what helps.
+    /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while the
+    /// pane shows a conversation; its terminal is only attached then.
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
@@ -58,6 +58,10 @@ pub struct Chats {
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to its field, as soon as that is drawn.
     pub choose: fn(&str, &mut Tx),
+    /// The same field for the task of an agent that is still to start, by the key of the start page.
+    pub task: fn(&App, &mut Cx<App>, &str) -> El,
+    /// Takes the files that are dropped on a page into its field.
+    pub drops: fn(El, &str) -> El,
 }
 
 /// What the open menu is of.
@@ -81,6 +85,7 @@ pub(crate) enum MenuOf {
     Agent(String, f32, f32),
     /// The start page's choices.
     Harness,
+    Role,
     Machine,
 }
 
@@ -90,7 +95,8 @@ pub(crate) struct Panes {
     menu_of: Option<MenuOf>,
     /// The project and the tab that were last brought into view.
     shown: Option<(String, String)>,
-    start: Start,
+    /// The project whose start page is on screen.
+    start: Option<String>,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
     chats: Option<Chats>,
@@ -202,8 +208,10 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
-    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
-        tx.focus_when_shown(start::TASK, false);
+    } else if let Some(start) = app[&STORE].start_key().filter(|_| app[&PANES].peek.is_none()) {
+        if let Some(chats) = app[&PANES].chats {
+            (chats.choose)(&start, tx);
+        }
     } else if let Some(pane) = typed_into(app) {
         match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
             Some(chats) => (chats.choose)(&pane, tx),
@@ -228,10 +236,6 @@ fn contents(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
     let Panes { terminals, chats, .. } = &app[&PANES];
     let chats = chats.filter(|_| app[&STORE].is_chat(pane));
     let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
-    let terminal = terminal.map(|terminal| match chats {
-        Some(_) => terminal.opacity(0.0).inert().a11y_hidden(),
-        None => terminal,
-    });
     let chat = chats.map(|chats| (chats.view)(app, cx, pane, size).absolute(0.0, 0.0));
     el().size(size.0, size.1).children(terminal).children(chat)
 }
@@ -258,7 +262,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     store.has_chat(pane).then(|| control.build(&k))
 }
 
-/// Has the store follow the conversations on screen, and no others.
+/// Has the store follow the conversations on screen, and no others: none while nobody sees the window.
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
     let layout = store.shown_layout();
@@ -268,7 +272,7 @@ fn follow_chats(app: &mut App) -> bool {
         .map(|(pane, _)| pane.to_string());
     let mut shown: Vec<String> = panes
         .chain(peek::pane(app))
-        .filter(|pane| store.is_chat(pane))
+        .filter(|pane| store.visible() && store.is_chat(pane))
         .collect();
     shown.sort();
     shown.dedup();
@@ -340,6 +344,7 @@ fn menu(of: &MenuOf) -> Menu {
         }),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => Menu::new("start-harness-menu"),
+        MenuOf::Role => Menu::new("start-role-menu"),
         MenuOf::Machine => Menu::new("start-place-menu"),
     }
 }
@@ -370,6 +375,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),
+        MenuOf::Role => start::roles(app),
         MenuOf::Machine => start::machines(app),
     };
     let menu = entries.into_iter().fold(menu(of), |menu, entry| match entry {

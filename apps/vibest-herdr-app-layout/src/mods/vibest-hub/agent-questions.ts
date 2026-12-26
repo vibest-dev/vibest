@@ -34,7 +34,7 @@ export class AgentQuestions {
       live.add(key)
       const known = this.requests.get(key)
 
-      if (known || checking() || !window()?.visible || state.note) return known?.request?.asked
+      if (known || checking() || !window()?.visible || state.note) return known?.request
       const pending: QuestionRead = {}
       this.requests.set(key, pending)
       cx.spawn(async (task) => {

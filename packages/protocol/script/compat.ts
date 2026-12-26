@@ -146,7 +146,7 @@ const widenedOutput = (walk: Walk, where: string, change: string) =>
 
 const skipsUnknown = (walk: Walk, schema: Schema, where: string) =>
   (walk.endpoint === "event.subscribe" && where === "output.data") ||
-  schema.$ref?.endsWith("/SessionTranscriptPart") === true
+  schema.$ref?.endsWith("/SessionMessagePart") === true
 
 const resolve = (schema: Schema, doc: Contract): Schema =>
   schema.$ref === undefined
@@ -589,7 +589,7 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
     const now = after.get(endpoint)
 
     if (now === undefined) {
-      note(walk, route, REMOVED, "a caller of it is refused")
+      note(walk, route, REMOVED, endpoint.startsWith("experimental.") ? "" : "a caller of it is refused")
       continue
     }
 

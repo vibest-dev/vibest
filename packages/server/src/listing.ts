@@ -12,7 +12,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { type SessionSelection, SessionStore } from "@vibest/core/session/store"
 import { Automation } from "@vibest/schema/automation"
-import type { EventStream } from "@vibest/schema/event-stream"
+import { EventStream } from "@vibest/schema/event-stream"
 import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import type { Session as SessionSchema } from "@vibest/schema/session"
@@ -179,6 +179,7 @@ const make = Effect.gen(function* () {
       const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
       const gitIds = new Set<SessionSchema.Id>()
+      const reportedIds = new Set<SessionSchema.Id>()
       const harnessIds = new Set<string>()
       const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
       const attention = new Map<string, { readonly projectId: string; readonly attentionId: string }>()
@@ -197,13 +198,13 @@ const make = Effect.gen(function* () {
         else if (event.type === "automation.changed") automations.set(event.data.automationId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "session.git.changed") gitIds.add(event.data.sessionId)
+        else if (event.type === "session.reported") reportedIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
-        else if (event.type === "session.transcript.changed")
-          passed.push(change({ type: event.type, data: event.data }))
-        else if (event.type === "session.request.changed") {
-          sessionIds.add(event.data.sessionId)
-          passed.push(change({ type: event.type, data: event.data }))
+        else if (EventStream.isConversation(event)) {
+          if (event.type.startsWith("permission.") || event.type.startsWith("form."))
+            sessionIds.add(event.data.sessionId)
+          passed.push(event)
         } else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))
@@ -227,9 +228,9 @@ const make = Effect.gen(function* () {
 
       const askGit = (id: SessionSchema.Id) => slow.set(id, { types: ["session.status"], read: readGit(id) })
 
-      for (const row of rows)
-        if (row.type === "session.updated") askGit(row.data.session.sessionId)
-        else if (row.type === "session.transcript.changed") askGit(row.data.sessionId)
+      for (const row of rows) if (row.type === "session.updated") askGit(row.data.session.sessionId)
+
+      for (const id of reportedIds) askGit(id)
 
       for (const id of projectIds)
         slow.set(id, { types: ["project.updated", "project.removed"], read: watchProject(id) })

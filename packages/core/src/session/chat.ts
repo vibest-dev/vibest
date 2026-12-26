@@ -1,0 +1,150 @@
+import type { HarnessState } from "@vibest/schema/harness-state"
+import { ProcessEvent } from "@vibest/schema/process-event"
+import type { Session } from "@vibest/schema/session"
+import { SessionModel } from "@vibest/schema/session-model"
+import { KeyedMutex } from "@vibest/util/keyed-mutex"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Clock, Context, Deferred, Effect, Layer, Option } from "effect"
+
+import { Bus } from "../bus.ts"
+import { exitedAt, harnessIdOf, type SessionRow } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { Harness } from "../harness.ts"
+import { Harnesses } from "../harness/registry.ts"
+import { identifierSequence } from "../identifier.ts"
+import { Inbox } from "../inbox.ts"
+import * as Reactor from "../reactor.ts"
+import { HarnessStates } from "./harness-state.ts"
+import { requireSession, SessionStore } from "./store.ts"
+
+export * as SessionChat from "./chat.ts"
+
+const SWITCH_WAIT = "30 seconds"
+
+const STOPPED = "The agent stopped before it was done"
+
+const make = Effect.gen(function* () {
+  const sessionStore = yield* SessionStore.Service
+  const harnesses = yield* Harnesses.Service
+  const harness = yield* Harness.Service
+  const inbox = yield* Inbox.Service
+  const states = yield* HarnessStates.Service
+  const reactor = yield* Reactor.make
+  const nextId = yield* identifierSequence("ascending")
+  const locks = yield* KeyedMutex.make<string>()
+
+  const switching = new Map<
+    string,
+    { readonly switchId: string; readonly process: number; readonly failure: Deferred.Deferred<string | null> }
+  >()
+
+  const listedAs = Effect.fn("SessionChat.listedAs")(function* (session: SessionRow, model: SessionModel.InUse) {
+    if (model.providerId !== null) return model
+
+    const same = (yield* harness.known(harnessIdOf(session))).filter(({ model: id, resolved }) =>
+      [id, resolved].includes(model.id),
+    )
+
+    const listed =
+      same.find(({ model: id }) => id === model.id) ??
+      same.find(({ model: id }) => id === session.process?.model) ??
+      same[0]
+
+    return listed === undefined ? model : { ...model, id: listed.model }
+  })
+
+  const report = Effect.fn("SessionChat.report")(function* (
+    id: Session.Id,
+    process: number | undefined,
+    harnessId: string,
+    { model, variants, switched, ...facts }: HarnessState.Report,
+  ) {
+    if (process === undefined) return false
+    const session = yield* sessionStore.getSession(id, process)
+
+    if (session === undefined || harnessIdOf(session) !== harnessId || exitedAt(session) !== null) return false
+
+    if (variants !== undefined) yield* harness.setVariants(harnessId, variants)
+    yield* states.merge(
+      id,
+      process,
+      { ...facts, ...(model !== undefined && { model: yield* listedAs(session, model) }) },
+      process === (yield* sessionStore.currentProcessId(id)),
+    )
+    const waiting = switching.get(id)
+
+    if (switched !== undefined && switched.switchId === waiting?.switchId)
+      yield* Deferred.succeed(waiting.failure, switched.failure)
+
+    return true
+  })
+
+  yield* reactor.on([ProcessEvent.Ended], ({ data }) => {
+    const waiting = switching.get(data.sessionId)
+
+    return waiting?.process === data.processId ? Deferred.succeed(waiting.failure, STOPPED) : Effect.void
+  })
+
+  const factsOf = (id: Session.Id) => Effect.as(requireSession(sessionStore, id), states.of(id))
+
+  const usage = Effect.fn("SessionChat.usage")((id: Session.Id) => Effect.map(factsOf(id), (facts) => facts.usage))
+
+  const commands = Effect.fn("SessionChat.commands")((id: Session.Id) =>
+    Effect.map(factsOf(id), (facts) => facts.commands),
+  )
+
+  const switchModel = Effect.fn("SessionChat.switchModel")(
+    function* (id: Session.Id, { model: choice }: SessionModel.SwitchInput) {
+      const session = yield* requireSession(sessionStore, id)
+      const refused = (message: string) => new SessionModel.ModelNotSwitched({ sessionId: id, message })
+      const inUse = states.of(id).model
+      const process = yield* sessionStore.currentProcessId(id)
+
+      if (harnesses.find(harnessIdOf(session))?.switchModel === undefined)
+        return yield* refused(`The model of ${harnessIdOf(session)} can only be changed in its terminal`)
+
+      if (inUse === undefined || process === undefined)
+        return yield* refused("The agent does not run, or has not said yet which model it uses")
+      const stays = inUse.id === choice.id && inUse.providerId === choice.providerId
+      const variant = choice.variant ?? null
+
+      if (stays && (variant === null || variant === inUse.variant)) return
+      const switchId = `swm_${yield* nextId(yield* Clock.currentTimeMillis)}`
+      const failure = yield* Deferred.make<string | null>()
+      switching.set(id, { switchId, process, failure })
+      const model = stays ? null : { providerId: choice.providerId, id: choice.id }
+
+      const why = yield* inbox.hand(id, process, { switchId, model, variant }).pipe(
+        Effect.flatMap((taken) => (taken ? Deferred.await(failure) : Effect.succeed("The agent did not take it"))),
+        Effect.timeoutOption(SWITCH_WAIT),
+        Effect.map(Option.getOrElse(() => "The agent did not answer")),
+        Effect.ensuring(Effect.sync(() => switching.delete(id))),
+      )
+
+      if (why !== null) return yield* refused(why)
+    },
+    (effect, id) => locks.withLock(id)(effect),
+  )
+
+  return { report, usage, commands, switchModel }
+})
+
+export type Interface = Effect.Success<typeof make>
+
+export class Service extends Context.Service<Service, Interface>()("@vibest/SessionChat") {}
+
+export const layer = Layer.effect(Service, make)
+
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    Harnesses.node,
+    Harness.node,
+    HarnessStates.node,
+    Inbox.node,
+    PlatformNode.secureRandom,
+  ],
+})

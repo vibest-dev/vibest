@@ -25,6 +25,7 @@ import type {
   AgentNotFound,
   AmbiguousSession,
   ExecutionAllocationFailed,
+  FilesTooLarge,
   RequestConflict,
   HarnessUnavailable,
   NoCallingSession,
@@ -142,12 +143,13 @@ export interface Link {
     | RuntimeUnreachable
     | NoRuntime
     | EnvironmentNotFound
+    | FilesTooLarge
   >
   readonly outbox: Stream.Stream<OutboxItem, Refused>
   readonly ack: (itemIds: ReadonlyArray<string>) => Effect.Effect<void, Refused>
   readonly report: Effect.Effect<Environment.Report, Refused>
   readonly events: (
-    types: ReadonlyArray<EventStream.Item["type"]> | undefined,
+    types: ReadonlyArray<string> | undefined,
   ) => Stream.Stream<EventStream.Item, Refused | EventDeliveryFailed>
   readonly forward: (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer, Lost>
 }

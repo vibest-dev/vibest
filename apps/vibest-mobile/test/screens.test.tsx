@@ -154,7 +154,7 @@ describe("phone app", () => {
     expect(screen.getByText("Requests agents send you, in any project, show up here.")).toBeTruthy()
   })
 
-  it("shows the conversation, pages older messages, expands a tool and gets the reply live", async () => {
+  it("shows the conversation, pages older messages and gets the reply live", async () => {
     const app = open()
     const user = userEvent.setup()
 
@@ -166,8 +166,7 @@ describe("phone app", () => {
     await user.click(screen.getByRole("button", { name: "Older messages" }))
     await screen.findByText("Make the live state survive a reconnect, then run the tests.")
 
-    await user.click(screen.getByRole("button", { name: "bash pnpm check · done" }))
-    expect(await screen.findByText(/Tasks: 214 successful/)).toBeTruthy()
+    expect(screen.getByText("bash pnpm check · done")).toBeTruthy()
 
     await user.type(screen.getByLabelText("Message Live state"), "Open the PR")
     await user.click(screen.getByRole("button", { name: "Send" }))

@@ -1,3 +1,4 @@
+import { HarnessState } from "@vibest/schema/harness-state"
 import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -45,6 +46,37 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .middleware(CallerMiddleware)
     .middleware(ProtocolMiddleware)
     .pipe(described("Check harness tool call guard", "session", { here: "process", raw: false })),
+  HttpApiEndpoint.post("hook.state", "/api/hook/:harness/state", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: HarnessState.Report,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(AgentMiddleware)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(
+      described("Report what changed in the state of the running harness", "session", {
+        here: "process",
+        raw: false,
+      }),
+    ),
+  HttpApiEndpoint.post("hook.live", "/api/hook/:harness/live", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: Hook.LiveInput,
+    success: Hook.LiveAnswer,
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(AgentMiddleware)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(
+      described(
+        "Report the text the agent writes now; the answer says whether a client shows it. Without parts it comes when a client does",
+        "session",
+        { here: "process", raw: false },
+      ),
+    ),
   HttpApiEndpoint.post("hook.request", "/api/hook/:harness/request", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.Report.pipe(HttpApiSchema.asText()),
@@ -69,6 +101,6 @@ export const HookGroup = endpoints.annotateMerge(
   OpenApi.annotations({
     title: "hook",
     description:
-      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, requests to the person",
+      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, the text being written, requests to the person",
   }),
 )

@@ -1,8 +1,14 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
-import { HARNESS_HEADER } from "@vibest/schema/headers"
+import { messageOf } from "@vibest/schema/error"
+import { changedFacts, type Facts } from "@vibest/schema/harness-state"
+import { liveText } from "@vibest/schema/live-text"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
-import type { EngineInterface, On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
+import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
+
+import { errorOf, type Json, member, parse } from "./json.ts"
+import { type Host, nativeHost } from "./native-host.ts"
+import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
 
@@ -19,61 +25,20 @@ export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
 const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
 
-const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
-
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
-
-export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
-
-type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
-type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
-
-function nativeHost($: EngineInterface) {
-  return {
-    env: (name: Env) => {
-      switch (name) {
-        case "VIBEST_SESSION_ID":
-          return $.env.get("VIBEST_SESSION_ID")
-        case "VIBEST_HOME":
-          return $.env.get("VIBEST_HOME")
-        case "VIBEST_PROCESS_ID":
-          return $.env.get("VIBEST_PROCESS_ID")
-        case "HOME":
-          return $.env.get("HOME")
-      }
-    },
-    conversation: () => $.session.id(),
-    cwd: () => $.session.cwd(),
-    plugin: () => $.plugin.name,
-    fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
-      $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
-    submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
-    promptBox: async () => (await $.prompt.read()).text,
-    rateLimits: async () => (await $.session.usage()).rateLimits,
-    abort: (turnId: string) => $.turn.abort({ turnId }),
-    redraw: () => $.ui.invalidate("ui.render"),
-    after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
-    status: (text: string | undefined) => $.ui.status(text),
-    askClients: async (request: string) => {
-      let answer = ""
-
-      for await (const { stream, text } of $.process.spawn({ argv: ["sh", "-c", ASK_CLIENTS], input: request }))
-        if (stream === "stdout") answer += text
-
-      return answer
-    },
-    claudeCodePid: async () => {
-      const pid = Number((await $.process.run(["sh", "-c", 'echo "$PPID"'])).stdout.trim())
-
-      return Number.isInteger(pid) && pid > 1 ? pid : undefined
-    },
-  }
+interface Change {
+  readonly kind: string
+  readonly to: string
+  readonly heard: () => void
+  running: boolean
+  made: boolean
+  text: string | undefined
 }
 
-type Host = ReturnType<typeof nativeHost>
+const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
 
 const TOOL_CALL_RESERVED_KEYS = new Set(["tool", "tool_use_id", "consent", "agentId"])
 
@@ -95,32 +60,10 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-const parse = (text: string): Json | undefined => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
-const isFields = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-  value instanceof Object && !Array.isArray(value)
-
-const member = (body: Json | undefined, name: string) => (isFields(body) ? body[name] : undefined)
-
 const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
   const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
 
   return `refusal: ${why || "the model refused to answer"}`
-}
-
-const errorOf = (body: Json | undefined) => {
-  const message = member(body, "message")
-
-  if (Predicate.isString(message)) return message
-  const error = member(body, "error")
-
-  return Predicate.isString(error) ? error : undefined
 }
 
 const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
@@ -158,6 +101,16 @@ export function register(on: On) {
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, Asked>()
   const subagentCalls = new Map<string, SubagentCall>()
+  let live: ReturnType<typeof liveText> | undefined
+  let effort: string | null = null
+  let wanted: Json | undefined
+  let switching = false
+  let changing: Change | undefined
+  let commandBegan = () => {}
+  let told: Facts = {}
+  let states: Promise<void> = Promise.resolve()
+  let printed: string | undefined
+  let notCompacted: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -193,6 +146,8 @@ export function register(on: On) {
     running = undefined
     initialPending = undefined
 
+    const failure = commandRan ? notCompacted : LAUNCH_NOT_SENT
+
     void inOrder(() => {
       bound = undefined
       begun = undefined
@@ -200,7 +155,7 @@ export function register(on: On) {
       return report(host, hookRoute("claude", "execution-end"), {
         type: "execution.end",
         reply: "",
-        ...(!commandRan && { failure: LAUNCH_NOT_SENT }),
+        ...(failure !== undefined && { failure }),
         executionId,
       })
     })
@@ -285,7 +240,7 @@ export function register(on: On) {
         const r = await post(host, path, body, REPORT_TRY_MS)
         retry = r.status >= 500
 
-        if (r.status === 200) answered?.(r.body)
+        if (r.status < 300) answered?.(r.body)
       } catch {}
 
       const pause = REPORT_BACKOFF_MS[n]
@@ -298,6 +253,99 @@ export function register(on: On) {
     }
 
     await attempt(0)
+  }
+
+  const tellState = async (host: Host, switched?: { readonly switchId: Json; readonly failure: string | null }) => {
+    if (!(await identity(host).catch(() => undefined))) return
+    const now = await host.facts(effort).catch((): Facts => ({}))
+    const changed = changedFacts(told, now)
+
+    if (switched !== undefined || Object.keys(changed).length > 0)
+      await report(
+        host,
+        hookRoute("claude", "state"),
+        { ...changed, ...(switched !== undefined && { switched }) },
+        () => (told = { ...told, ...now }),
+      )
+  }
+
+  const reportState = (host: Host, switched?: Parameters<typeof tellState>[1]) => {
+    const sent = states.then(() => tellState(host, switched))
+    states = sent.catch(() => undefined)
+
+    return sent
+  }
+
+  const change = async (host: Host, kind: "model" | "effort", to: string) => {
+    const before = effort
+    let heard = () => {}
+
+    const row = new Promise<void>((resolve) => (heard = resolve))
+
+    const mine: Change = { kind, to, heard, running: true, made: false, text: undefined }
+    changing = mine
+
+    const answer = await host.run(kind, to).finally(() => (mine.running = false))
+
+    if (answer === undefined) await timeout(row, PRINTED_MS, host.after).catch(() => undefined)
+    const text = answer ?? mine.text
+
+    if (kind === "effort") effort = effortAfter(text, before)
+
+    if (!mine.made && !(kind === "effort" ? EFFORT_SET : MODEL_SET).test(text ?? ""))
+      throw new Error(text ?? "Claude did not change it")
+  }
+
+  const switchModel = async (host: Host) => {
+    if (switching || wanted === undefined) return
+    switching = true
+    const order = wanted
+    wanted = undefined
+    const model = member(member(order, "model"), "id")
+    const variant = member(order, "variant")
+
+    const failure = await (async () => {
+      if (Predicate.isString(model)) await change(host, "model", model)
+
+      if (Predicate.isString(variant)) await change(host, "effort", variant)
+
+      return null
+    })().catch(messageOf)
+
+    switching = false
+    await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
+  }
+
+  const runCommand = async (host: Host, taken: Taken, { name, text }: NonNullable<Taken["command"]>) => {
+    draining = true
+    await reportTaken(host, taken)
+    const began = new Promise<undefined>((resolve) => (commandBegan = () => resolve(undefined)))
+
+    notCompacted = undefined
+
+    const ran = host.run(name, text).then(
+      (reply = "") => (reply === notCompacted ? { reply: "", failure: reply } : { reply }),
+      (cause: unknown) => ({ reply: "", failure: messageOf(cause) }),
+    )
+
+    const ended = await Promise.race([began, ran])
+    draining = false
+
+    if (ended !== undefined)
+      await inOrder(() => {
+        const executionId = bound
+        bound = undefined
+        begun = undefined
+
+        return report(host, hookRoute("claude", "execution-end"), {
+          type: "execution.end",
+          own: true,
+          ...ended,
+          ...(executionId !== undefined && { executionId }),
+        })
+      })
+
+    if (queue.length > 0) host.redraw()
   }
 
   const inOrder = (send: () => Promise<void>) => {
@@ -321,6 +369,12 @@ export function register(on: On) {
     if (r.status !== 200 && r.status !== 204) throw new Error(errorOf(r.body) ?? `${what} answered ${r.status}`)
 
     if (failures >= POLL_FAILURES_SHOWN) host.status(undefined)
+
+    if (failures > 0) {
+      told = {}
+      void reportState(host)
+    }
+
     failures = 0
   }
 
@@ -335,6 +389,15 @@ export function register(on: On) {
     if (Predicate.isNumber(interrupt)) {
       interruptFor = interrupt
       await abortInterrupted(host)
+
+      return true
+    }
+
+    const switchTo = member(waited.body, "switchModel")
+
+    if (switchTo !== undefined) {
+      wanted = switchTo
+      host.redraw()
 
       return true
     }
@@ -465,6 +528,81 @@ export function register(on: On) {
     })
   }
 
+  const liveFrom = (host: Host) =>
+    liveText(
+      async (written) => {
+        const { body } = await post(host, hookRoute("claude", "live"), written, WAIT_TRY_MS)
+
+        return { watched: member(body, "watched") === true }
+      },
+      (ms, wake) => void host.after(ms, wake),
+    )
+
+  const follow = () => {
+    try {
+      on("turn.step", async function* ($, event, next) {
+        if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
+        const host = nativeHost($)
+
+        const written =
+          event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
+
+        written?.clear()
+        const stream = next(event)
+
+        for await (const chunk of stream) {
+          if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
+          else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index)
+
+          yield chunk
+        }
+
+        return await stream.result
+      })
+      on("session.measure", ($, e, next) => {
+        if (e.changed.includes("context")) void reportState(nativeHost($))
+
+        return next(e)
+      })
+      on("classic.PostModelSwitch", ($, e, next) => {
+        effort = null
+
+        if (changing?.kind === "model" && e.requested_model === changing.to) changing.made = true
+        void reportState(nativeHost($))
+
+        return next(e)
+      })
+      on("classic.PreModelSwitch", async (_$, e, next) => {
+        const answer = await next(e)
+        const ours = changing?.running === true && changing.kind === "model" && e.requested_model === changing.to
+
+        return ours && answer.block === undefined && answer.permissionDecision === undefined
+          ? { ...answer, permissionDecision: "allow" }
+          : answer
+      })
+      on("session.append", { door: ["command", "notice"] }, ($, e, next) => {
+        const row = e.message.content.map((block) => (block.type === "text" ? block.text : "")).join("")
+        const text = plain(PRINTED.exec(row)?.[1])
+
+        if (text !== undefined && e.agentId === undefined) {
+          printed = text
+
+          if (changing !== undefined && !byPerson(e.origin.kind) && text.toLowerCase().includes(changing.kind)) {
+            changing.text ??= text
+            changing.heard()
+          }
+
+          if (EFFORT_SET.test(text)) {
+            effort = effortAfter(text, effort)
+            void reportState(nativeHost($))
+          }
+        }
+
+        return next(e)
+      })
+    } catch {}
+  }
+
   const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
     const input = JSON.stringify(request.tool_input)
 
@@ -494,12 +632,16 @@ export function register(on: On) {
   }
 
   on("session.start", async ($, e, next) => {
+    follow()
     const host = nativeHost($)
     const ready = announce(host)
     launched ??= ready
     await ready
 
-    if (await identity(host).catch(() => undefined)) void ask(host)
+    if (await identity(host).catch(() => undefined)) {
+      void ask(host)
+      void reportState(host)
+    }
 
     return next(e)
   })
@@ -507,7 +649,13 @@ export function register(on: On) {
   on("command.run", async ($, e, next) => {
     if (e.origin.kind === "composer") commandRan = true
 
-    return next(e)
+    if (e.command !== "effort") return next(e)
+    printed = undefined
+    const result = await next(e)
+    effort = effortAfter(plain(result.text) ?? printed, effort)
+    void reportState(nativeHost($))
+
+    return result
   })
 
   on("session.compact", async ($, e, next) => {
@@ -523,6 +671,9 @@ export function register(on: On) {
 
     try {
       return await next(e)
+    } catch (cause) {
+      notCompacted = messageOf(cause)
+      throw cause
     } finally {
       say(false)
     }
@@ -557,15 +708,19 @@ export function register(on: On) {
   })
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    void switchModel(nativeHost($))
     const batch = queue[0]
     const steer = batch !== undefined && steers.has(batch)
 
-    if (batch !== undefined && !draining && (steer || idle())) {
+    if (batch?.command !== undefined && !draining && idle()) {
+      queue.shift()
+      void runCommand(nativeHost($), batch, batch.command)
+    } else if (batch !== undefined && !draining && (steer || idle())) {
       const host = nativeHost($)
       draining = true
       queue.shift()
       submitted = batch
-      await host.submit(shown(batch.detail), steer ? false : undefined).then(
+      await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
         async (r) => {
           draining = false
 
@@ -602,6 +757,7 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+      live?.clear()
 
       if (interruptFor === bound) interruptFor = undefined
       queued.splice(0, queued.length, ...queued.filter((q) => q.over === event.turnId))
@@ -636,6 +792,7 @@ export function register(on: On) {
 
         if (queue.length > 0) host.redraw()
         void ask(host)
+        void reportState(host)
       }
     }
 
@@ -649,7 +806,11 @@ export function register(on: On) {
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
       const taken = own ? submitted : undefined
 
-      if (own && taken === undefined) return next(event)
+      if (own && taken === undefined) {
+        if (event.command !== undefined) commandBegan()
+
+        return next(event)
+      }
 
       if (taken !== undefined) {
         submitted = undefined
@@ -773,6 +934,8 @@ export function register(on: On) {
 
     if (!(await host.env("VIBEST_SESSION_ID"))) return next(event)
     const body = { tool_name: event.tool, tool_input: toolInput(event), cwd: await host.cwd() }
+
+    if (event.agentId === undefined) live?.clear()
 
     for (let n = 0; ; n++) {
       try {

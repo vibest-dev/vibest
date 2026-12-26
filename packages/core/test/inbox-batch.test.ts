@@ -83,4 +83,13 @@ describe("nextBatch", () => {
 
     assert.deepStrictEqual(nextBatch(pending, 3), { rows: [pending[0]], remaining: 2 })
   })
+
+  it("takes a command alone, and what the person wrote before it first", () => {
+    const first = row(1, { type: "user" })
+    const command = { ...row(2, { type: "user" }), command: { name: "review", text: "" } }
+    const last = row(3, { type: "user" })
+
+    assert.deepStrictEqual(nextBatch([first, command, last], 3), { rows: [first], remaining: 0 })
+    assert.deepStrictEqual(nextBatch([command, last], 3), { rows: [command], remaining: 0 })
+  })
 })

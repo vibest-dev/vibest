@@ -11,8 +11,10 @@ import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
+import { SessionChat } from "@vibest/core/session/chat"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionRequests } from "@vibest/core/session/requests"
+import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -25,6 +27,9 @@ import {
   AmbiguousSession,
   type Delivery,
   type EdgeSpec,
+  FilesTooLarge,
+  SEND_FILES_LIMIT,
+  type SendInput,
   SessionLaunchFailed,
   NoCallingSession,
   NoRuntime,
@@ -37,6 +42,7 @@ import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
+import { byId, PERSONS_CHAT, PersonSession } from "./person-session.ts"
 import { Routing } from "./remote.ts"
 
 const LOOKED = {
@@ -47,6 +53,16 @@ const LOOKED = {
 const PERSONS_ANSWER = {
   why: "shows and answers what the harness asks the person, so only the user may call it",
   actionBy: "user",
+} as const
+
+const PERSONS_MESSAGES = {
+  why: "shows and changes what waits for the person's agent, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const PERSONS_FILES = {
+  why: "takes files only from the person: name the paths in the text",
+  actionBy: "caller",
 } as const
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
@@ -78,6 +94,18 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 ),
           )
 
+    const checkFiles = (
+      method: "session.launch" | "session.send" | "experimental.session.command",
+      files: SendInput["files"],
+    ) =>
+      Effect.gen(function* () {
+        if (files === undefined) return
+        yield* userOnly(method, PERSONS_FILES)
+        const size = files.reduce((sum, { content }) => sum + content.length, 0)
+
+        if (size > SEND_FILES_LIMIT) return yield* new FilesTooLarge({ size, limit: SEND_FILES_LIMIT })
+      })
+
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
@@ -93,14 +121,18 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
     const requests = yield* SessionRequests.Service
+    const sends = yield* Sends.Service
+    const chat = yield* SessionChat.Service
 
-    const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
-      userOnly(method, why).pipe(
-        Effect.andThen(sessionStore.resolveSession(input)),
-        Effect.catchTag("AmbiguousSession", (e) =>
-          Effect.fail(new SessionNotFound({ sessionId: input, message: e.message })),
-        ),
-      )
+    const { find: personSession } = yield* PersonSession.Service
+
+    const unsteerable = Effect.fnUntraced(function* (id: SessionId) {
+      const session = yield* sessionStore.getSession(id)
+
+      return session === undefined || pulls(harnesses.find(harnessIdOf(session)))
+        ? undefined
+        : yield* sessionStore.openExecution(id)
+    })
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -130,9 +162,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         return matches.length === 1 ? SessionId.make(matches[0]!) : yield* missing
       })
-
-    const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
-      scope === undefined || scope.session !== undefined ? scope : { remote: scope.remote, project: "" }
 
     const managed = (method: MethodOf<"owner">, input: string) =>
       Effect.gen(function* () {
@@ -255,6 +284,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
           const prompt = yield* userPrompt("session.launch", input.prompt)
+          yield* checkFiles("session.launch", input.files)
           const caller = yield* Caller
           const project = yield* scope("session.launch")
 
@@ -279,7 +309,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: input.agent,
+            title: input.title,
             prompt,
+            files: input.files,
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -377,8 +409,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const remoteId = headers[ENVIRONMENT_ID_HEADER]
 
+        const checked = checkFiles("session.send", p.files)
+
         if (remoteId !== undefined)
           return Effect.gen(function* () {
+            yield* checked
             const caller = yield* Caller
 
             if (!Predicate.isTagged(caller, "Session"))
@@ -450,7 +485,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const queued = yield* sessions.send(target, p.text, yield* actorOf(caller, p.actor), p.requestId, delivery)
+            const sender = yield* actorOf(caller, p.actor)
+            const queued = yield* sessions.send(target, p.text, sender, p.requestId, delivery, undefined, p.files)
 
             return { sessionId: target, queued }
           })
@@ -459,11 +495,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           p.delivery === "steer"
             ? Effect.gen(function* () {
                 const target = yield* sessionStore.resolveSession(id).pipe(Effect.option)
-                const session = Option.isSome(target) ? yield* sessionStore.getSession(target.value) : undefined
-                const running = session === undefined ? undefined : yield* sessionStore.openExecution(session.id)
+                const running = Option.isSome(target) ? yield* unsteerable(target.value) : undefined
 
-                if (session === undefined || running === undefined || pulls(harnesses.find(harnessIdOf(session))))
-                  return yield* deliver(id, "steer")
+                if (running === undefined) return yield* deliver(id, "steer")
                 const steered = yield* managed("session.interrupt", id)
                 const queued = yield* deliver(steered, "steer")
 
@@ -477,7 +511,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             : deliver(id, "queue")
 
-        return sent.pipe(
+        return checked.pipe(
+          Effect.andThen(sent),
           Effect.map((sent) => ({
             environmentId: "environmentId" in sent ? sent.environmentId : self.id,
             sessionId: sent.sessionId,
@@ -553,25 +588,83 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("experimental.session.requestList", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.requestList", id, PERSONS_ANSWER).pipe(
-          Effect.flatMap(requests.list),
-          Effect.map((data) => ({ data, cursor: {} })),
+      .handle("experimental.session.message.list", ({ params: { sessionId: id }, query: { limit, cursor } }) =>
+        personSession("experimental.session.message.list", id).pipe(
+          Effect.flatMap((resolved) => transcript.list(resolved, { limit: limit ?? DEFAULT_LIMIT, cursor })),
         ),
       )
-      .handle("experimental.session.requestReply", ({ params: { sessionId: id, requestId }, payload }) =>
-        personSession("experimental.session.requestReply", id, PERSONS_ANSWER).pipe(
-          Effect.flatMap((resolved) => requests.reply(resolved, requestId, payload)),
+      .handle("experimental.session.message.get", ({ params: { sessionId: id, messageId }, query: { part } }) =>
+        personSession("experimental.session.message.get", id).pipe(
+          Effect.flatMap((resolved) => transcript.get(resolved, messageId, part)),
+          Effect.map((data) => ({ data })),
         ),
       )
-      .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
+      .handle("experimental.session.inbox.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.inbox.list", id, PERSONS_MESSAGES).pipe(
+          Effect.flatMap(sends.waiting),
+          Effect.map((data) => pageReply({ data })),
+        ),
+      )
+      .handle("experimental.session.inbox.update", ({ params: { sessionId: id, inboxId }, payload: { delivery } }) =>
         Effect.gen(function* () {
-          const resolved = yield* personSession("experimental.session.transcript", id)
+          const resolved = yield* personSession("experimental.session.inbox.update", id, PERSONS_MESSAGES)
+          yield* sends.update(resolved, inboxId, delivery)
+          const running = delivery === "steer" ? yield* unsteerable(resolved) : undefined
 
-          return query.part === undefined
-            ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
-            : yield* transcript.part(resolved, query.part)
+          if (running !== undefined)
+            yield* sessions.interrupt(resolved, running, yield* actor).pipe(Effect.ignore({ log: true }))
         }),
+      )
+      .handle("experimental.session.inbox.cancel", ({ params: { sessionId: id, inboxId } }) =>
+        personSession("experimental.session.inbox.cancel", id, PERSONS_MESSAGES).pipe(
+          Effect.flatMap((resolved) => sends.cancel(resolved, inboxId)),
+          Effect.map((data) => ({ data })),
+        ),
+      )
+      .handle("experimental.session.permission.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.permission.list", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.permissions),
+          Effect.map((data) => pageReply({ data })),
+        ),
+      )
+      .handle("experimental.session.permission.reply", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.permission.reply", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.decide(resolved, requestId, payload)),
+        ),
+      )
+      .handle("experimental.session.form.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.form.list", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.forms),
+          Effect.map((data) => pageReply({ data })),
+        ),
+      )
+      .handle("experimental.session.form.reply", ({ params: { sessionId: id, formId }, payload: { answer } }) =>
+        personSession("experimental.session.form.reply", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.fill(resolved, formId, answer)),
+        ),
+      )
+      .handle("experimental.session.form.cancel", ({ params: { sessionId: id, formId }, query: { message } }) =>
+        personSession("experimental.session.form.cancel", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.cancel(resolved, formId, message)),
+        ),
+      )
+      .handle("experimental.session.switchModel", ({ params: { sessionId: id }, payload }) =>
+        personSession("experimental.session.switchModel", id, PERSONS_CHAT).pipe(
+          Effect.flatMap((resolved) => chat.switchModel(resolved, payload)),
+        ),
+      )
+      .handle("experimental.session.command", ({ params: { sessionId: id }, payload }) =>
+        Effect.gen(function* () {
+          const resolved = yield* personSession("experimental.session.command", id, PERSONS_CHAT)
+          yield* checkFiles("experimental.session.command", payload.files)
+          yield* sends.command(resolved, { ...payload, text: secrets.redact(payload.text) })
+        }),
+      )
+      .handle("experimental.session.contextUsage", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.contextUsage", id, PERSONS_CHAT).pipe(
+          Effect.flatMap(chat.usage),
+          Effect.map((data) => ({ data })),
+        ),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {

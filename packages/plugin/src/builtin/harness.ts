@@ -1,4 +1,6 @@
-import type { Request } from "@vibest/schema/request"
+import type { Form } from "@vibest/schema/form"
+import type { Permission } from "@vibest/schema/permission"
+import type { SwitchModel } from "@vibest/schema/session"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Predicate, type Schema, type Types } from "effect"
@@ -30,6 +32,8 @@ export interface RawModel {
   readonly name?: string | undefined
   readonly description?: string | undefined
   readonly default: boolean
+  readonly resolved?: string | undefined
+  readonly efforts?: ReadonlyArray<string> | undefined
 }
 
 export interface ModelLister {
@@ -45,7 +49,7 @@ export interface SubscriptionRead {
   readonly error?: string
 }
 
-type HarnessEvent = Schema.JsonObject
+export type HarnessEvent = Schema.JsonObject
 
 export interface SetupContext {
   readonly userHome: string
@@ -77,16 +81,46 @@ export interface TranscriptSource {
   readonly harnessSessionId: string
 }
 
+export interface TranscriptStretch {
+  readonly from: number
+  readonly ended: boolean
+  readonly background?: ReadonlyArray<string>
+  readonly messages: ReadonlyArray<Transcript.Read>
+  readonly earlier: (floor: number) => Effect.Effect<TranscriptStretch>
+  readonly later: Effect.Effect<TranscriptStretch>
+}
+
 export interface TranscriptReader {
   readonly configDirEnv?: string
-  readonly path: (source: TranscriptSource) => string
-  readonly skipped?: ReadonlyArray<string>
-  readonly decode: (lines: ReadonlyArray<Transcript.Line>, shown?: string) => ReadonlyArray<Transcript.Read>
+  readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly version: (file: string, conversation: string) => Effect.Effect<string | number | undefined>
+  readonly open: (
+    file: string,
+    conversation: string,
+    at?: number,
+    isWhole?: boolean,
+  ) => Effect.Effect<TranscriptStretch>
+  readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
+
+export type HarnessAsks =
+  | {
+      readonly type: "permission"
+      readonly toolName: string
+      readonly subject: string
+      readonly permission: Omit<Permission.Info, "id">
+      readonly answer: (reply: Permission.Reply) => Schema.Json
+    }
+  | {
+      readonly type: "form"
+      readonly form: Omit<Form.Info, "id">
+      readonly answer: (answer: Form.Answer) => Schema.Json
+      readonly cancelled: (message: string | undefined) => Schema.Json | undefined
+    }
 
 export interface HarnessRequest {
   readonly call: string
-  readonly asks?: Omit<Request.Info, "requestId"> & { readonly answer: (answer: Request.Answer) => Schema.Json }
+  readonly asks?: HarnessAsks
 }
 
 export interface HarnessDefinition {
@@ -98,8 +132,10 @@ export interface HarnessDefinition {
   readonly interrupt:
     | "integration"
     | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
+  readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean
+  readonly unreported?: ReadonlyArray<string>
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
@@ -135,9 +171,10 @@ export interface HarnessDefinition {
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
-  readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
+  readonly request?: (event: HarnessEvent) => Effect.Effect<HarnessRequest | undefined>
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
+  readonly switchModel?: SwitchModel
 }
 
 export interface HarnessEditor {

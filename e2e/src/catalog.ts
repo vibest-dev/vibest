@@ -3,6 +3,7 @@ import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
+import chat from "./scenarios/chat.ts"
 import codemode from "./scenarios/codemode.ts"
 import gaps from "./scenarios/coverage.ts"
 import delivery from "./scenarios/delivery.ts"
@@ -25,6 +26,7 @@ import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
+import questions from "./scenarios/questions.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -61,12 +63,13 @@ export const areas = {
   hc: area(hc, hcTerminals, hcPi),
   rex: area(rex),
   opencode: area(opencode),
+  questions: area(questions),
   sessions: area(sessions),
   delivery: area(delivery, steer, links, gaps("delivery")),
   routing: area(routing),
   entry: area(entrySession),
   machines: area(machines, machinesSessions, machinesRepositories, machinesStates, machinesHerdr, gaps("machines")),
-  "terminal-status": area(terminalStatus),
+  "terminal-status": area(terminalStatus, chat),
   auth: area(auth),
   secrets: area(secrets),
   codemode: area(codemode, gaps("codemode")),

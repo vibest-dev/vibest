@@ -10,6 +10,9 @@ export { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatfor
 
 const TASK = "\n\n# Task\n\n"
 
+export const ROOT_FIRST_INPUT =
+  "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
+
 export const withTask = (system: string, task: string) => `${system}${TASK}${task}`
 
 export const handoffOf = (text: string) => {

@@ -29,7 +29,7 @@ import {
   sessionUpdated,
   statuses,
   text,
-  transcriptPage,
+  messagePage,
   withPeer,
 } from "./fixtures.ts"
 import { type Call, mount, type MountOptions, NO_CONTENT } from "./harness.tsx"
@@ -505,8 +505,8 @@ describe("Issue detail", () => {
 
 const replied = (answers: Map<string, object>, sessionId: string, reply: string) =>
   answers.set(
-    `GET /api/experimental/session/${sessionId}/transcript`,
-    transcriptPage([say("m1", "assistant", text(reply))], {}),
+    `GET /api/experimental/session/${sessionId}/message`,
+    messagePage([say("m1", "assistant", text(reply))], {}),
   )
 
 describe("Agent page", () => {

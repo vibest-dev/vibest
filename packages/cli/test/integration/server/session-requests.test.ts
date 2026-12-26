@@ -10,35 +10,26 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { SessionId } from "@vibest/schema/id"
-import type { Request } from "@vibest/schema/request"
+import type { Permission } from "@vibest/schema/permission"
 import { Effect, Fiber, Stream } from "effect"
-
-const OPTIONS: ReadonlyArray<Request.Option> = [
-  { optionId: "allow", label: "Yes", effect: "allow" },
-  { optionId: "deny", label: "No", effect: "deny" },
-]
 
 const asking: HarnessDefinition = {
   ...PI,
   request: ({ type, command }) => {
     const call = String(command)
 
-    if (type !== "ask") return { call }
+    if (type !== "ask") return Effect.succeed({ call })
 
-    const asked = {
-      type: "permission",
-      toolName: "bash",
-      kind: "command",
-      title: call,
-      detail: call,
-      facts: [],
-      options: OPTIONS,
-    } as const
-
-    return {
+    return Effect.succeed({
       call,
-      asks: { asked, answer: (answer) => (answer.type === "option" ? { [answer.optionId]: answer.text ?? "" } : null) },
-    }
+      asks: {
+        type: "permission",
+        toolName: "bash",
+        subject: call,
+        permission: { action: "command", title: call, detail: call, facts: [], always: null },
+        answer: ({ decision, message = "" }) => ({ [decision]: message }),
+      },
+    })
   },
 }
 
@@ -64,7 +55,7 @@ test(
 
     const report = reporting(api, id, running)
 
-    const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
+    const listed = user["experimental.session.permission.list"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
     )
 
@@ -74,26 +65,25 @@ test(
     yield* until(listed, (open) => open.length === 1)
     const second = yield* Effect.forkScoped(report("ask", "npm run build"))
     const open = yield* until(listed, (all) => all.length === 2)
-    assert.deepStrictEqual(open[0]!.asked, {
-      type: "permission",
-      toolName: "bash",
-      kind: "command",
+    assert.deepStrictEqual(open[0], {
+      id: open[0]!.id,
+      action: "command",
       title: "npm test",
       detail: "npm test",
       facts: [],
-      options: OPTIONS,
+      always: null,
     })
 
-    const answer = (optionId: string) =>
-      user["experimental.session.requestReply"]({
-        params: { sessionId: id, requestId: open[0]!.requestId },
-        payload: { type: "option", optionId, text: "Use bun" },
+    const answer = (decision: Permission.Decision) =>
+      user["experimental.session.permission.reply"]({
+        params: { sessionId: id, requestId: open[0]!.id },
+        payload: { decision, message: "Use bun" },
       })
 
-    assert.strictEqual(failureTag(yield* Effect.exit(answer("always"))), "RequestNotOpen")
-    yield* answer("deny")
-    assert.deepStrictEqual(yield* Fiber.join(first), { deny: "Use bun" })
-    assert.strictEqual(failureTag(yield* Effect.exit(answer("deny"))), "RequestNotOpen")
+    assert.strictEqual(failureTag(yield* Effect.exit(answer("always"))), "PermissionNotFound")
+    yield* answer("reject")
+    assert.deepStrictEqual(yield* Fiber.join(first), { reject: "Use bun" })
+    assert.strictEqual(failureTag(yield* Effect.exit(answer("reject"))), "PermissionNotFound")
 
     yield* report("settled", "npm run build")
     assert.isUndefined(yield* Fiber.join(second))
@@ -102,7 +92,7 @@ test(
 
     const agent = (yield* asSession(api, id))["server.session"]
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.requestList"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.permission.list"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),
@@ -175,7 +165,7 @@ test(
     assert.deepStrictEqual(yield* sqlNotices(id), [])
     const asked = yield* Effect.forkScoped(report("ask", "mkdir made-by-d\nls"))
     yield* until(
-      user["experimental.session.requestList"]({ params: { sessionId: id } }),
+      user["experimental.session.permission.list"]({ params: { sessionId: id } }),
       ({ data }) => data.length === 1,
     )
     const [told] = yield* notices(1)

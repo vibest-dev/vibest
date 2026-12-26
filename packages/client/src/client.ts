@@ -1,10 +1,11 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { changedFacts, type Facts, type Report } from "@vibest/schema/harness-state"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Cause, Config, Data, Duration, Effect, Exit, Option, Path, Predicate, Schema } from "effect"
+import { Cause, Config, Data, Duration, Effect, Exit, Option, Path, Predicate, Ref, Schema, Semaphore } from "effect"
 import { HttpApiClient } from "effect/http-api"
 
 import { SocketConnector } from "./socket-connector.ts"
@@ -145,6 +146,33 @@ export const hookReport = (...call: Parameters<typeof hookCall>) =>
     })
 
     if (unanswered(yield* hookCall(...call))) yield* Effect.forkScoped(again)
+  })
+
+export const stateReports = (socket: string, harness: string) =>
+  Effect.gen(function* () {
+    const told = yield* Ref.make<Facts>({})
+    const inTurn = yield* Semaphore.make(1)
+
+    const report = <E, R, E2, R2>(
+      facts: Effect.Effect<Facts, E, R>,
+      headers: Effect.Effect<Readonly<Record<string, string>>, E2, R2>,
+      switched?: Report["switched"],
+    ) =>
+      Effect.gen(function* () {
+        const now = yield* facts
+        const changed = changedFacts(yield* Ref.get(told), now)
+
+        if (switched === undefined && Object.keys(changed).length === 0) return
+        const payload = { ...changed, ...(switched !== undefined && { switched }) }
+
+        const sent = yield* hookCall(socket, yield* headers, (client) =>
+          client["server.hook"]["hook.state"]({ params: { harness }, payload }),
+        )
+
+        if (Exit.isSuccess(sent)) yield* Ref.update(told, (before) => ({ ...before, ...now }))
+      }).pipe(Effect.ignore, inTurn.withPermit)
+
+    return { report, renew: inTurn.withPermit(Ref.set(told, {})) }
   })
 
 const pinged = (socket: string) =>

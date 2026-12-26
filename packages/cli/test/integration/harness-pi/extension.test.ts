@@ -1,6 +1,7 @@
 import net from "node:net"
 
 import { assert, describe, it } from "@effect/vitest"
+import { asCli, client } from "@vibest/cli/fakes/rpc-helpers"
 import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
 import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
@@ -15,7 +16,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
-import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -305,6 +306,76 @@ describe("pi-vibest", () => {
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     30_000,
+  )
+
+  test(
+    "a dialog of an extension is answered by a client or in the terminal, whichever is first, and closes in the other place",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_fafafafafafa0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const shown: Array<string> = []
+      let inTerminal: (answer: string | undefined) => void = () => {}
+
+      const dialog = (title: string, opts?: { readonly signal?: AbortSignal }) =>
+        new Promise<string | undefined>((resolve) => {
+          shown.push(title)
+          inTerminal = resolve
+          opts?.signal?.addEventListener("abort", () => {
+            shown.push("closed")
+            resolve(undefined)
+          })
+        })
+
+      const ui = {
+        notify: () => {},
+        select: (title: string, _options: Array<string>, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts),
+        confirm: (title: string, _message: string, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts).then((answer) => answer === "Yes"),
+        input: (title: string, _placeholder?: string, opts?: { readonly signal?: AbortSignal }) => dialog(title, opts),
+      }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      yield* s.emit("session_start", { reason: "startup" }, { ...tuiStart, ui })
+
+      const listed = user["experimental.session.form.list"]({ params: { sessionId: id } }).pipe(
+        Effect.map(({ data }) => data),
+      )
+
+      const answered = <A>(asked: Promise<A>, choice: string) =>
+        Effect.gen(function* () {
+          const [form] = yield* until(listed, (open) => open.length === 1)
+          yield* user["experimental.session.form.reply"]({
+            params: { sessionId: id, formId: form!.id },
+            payload: { answer: { q0: choice } },
+          })
+
+          return yield* Effect.promise(() => asked)
+        })
+
+      assert.strictEqual(yield* answered(ui.select("Which color?", ["Red", "Blue"]), "Blue"), "Blue")
+      assert.isTrue(yield* answered(ui.confirm("Delete?", "The file goes."), "Yes"))
+      assert.strictEqual(yield* answered(ui.input("Which name?"), "Ada"), "Ada")
+      assert.deepStrictEqual(shown, ["Which color?", "closed", "Delete?", "closed", "Which name?", "closed"])
+
+      const declined = ui.select("Which color?", ["Red", "Blue"])
+      const [form] = yield* until(listed, (open) => open.length === 1)
+      yield* user["experimental.session.form.cancel"]({ params: { sessionId: id, formId: form!.id }, query: {} })
+      assert.isUndefined(yield* Effect.promise(() => declined))
+
+      const last = ui.select("Which color?", ["Red", "Blue"])
+      yield* until(listed, (open) => open.length === 1)
+      inTerminal("Red")
+      assert.strictEqual(yield* Effect.promise(() => last), "Red")
+      yield* until(listed, (open) => open.length === 0)
+    }),
   )
 
   test(
@@ -721,6 +792,52 @@ describe("pi-vibest", () => {
         }>`SELECT outcome FROM execution WHERE session_id = ${id2} AND id = ${initial}`)[0]?.outcome,
         "lost",
       )
+    }),
+  )
+
+  test(
+    "the text Pi writes is live until its turn ends, also when a message sent meanwhile keeps Pi going; its thinking is live without the words",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_ffffffffffff0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.event"]
+      const seen: Array<string> = []
+      const events = yield* user["event.subscribe"]({ query: { sessionId: id } })
+      yield* events.pipe(
+        Stream.filter(({ type }) => /^(server\.connected$|session\.(text|reasoning)\.)/.test(type)),
+        Stream.runForEach((event) =>
+          Effect.sync(() => seen.push(event.type === "session.text.delta" ? event.data.delta : event.type)),
+        ),
+        Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => seen.length),
+        (n) => n === 1,
+      )
+      const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
+      const count = Effect.sync(() => seen.length)
+      const text = { type: "text", text: "the first answer" } as const
+
+      const message = (thinking: string, ...content: ReadonlyArray<typeof text>) => ({
+        message: { role: "assistant", content: [{ type: "thinking", thinking }, ...content] },
+      })
+
+      yield* s.emit("message_update", message("Look"), tuiStart)
+      yield* until(count, (n) => n === 2)
+      yield* s.emit("message_update", message("Look first"), tuiStart)
+      yield* s.emit("message_update", message("Look first", text), tuiStart)
+      yield* until(count, (n) => n === 5)
+      yield* s.emit("turn_end", { ...message("Look first", text), toolResults: [] }, tuiStart)
+      yield* until(count, (n) => n === 6)
+      assert.deepStrictEqual(seen, [
+        "server.connected",
+        "session.reasoning.started",
+        "session.reasoning.ended",
+        "session.text.started",
+        "the first answer",
+        "session.text.ended",
+      ])
     }),
   )
 

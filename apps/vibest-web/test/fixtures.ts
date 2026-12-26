@@ -177,12 +177,12 @@ export const connected = (n: number, environmentId = LOCAL) =>
     data: { stream: `s${n}` },
   })
 
-export const transcriptChanged = (n: number, sessionId: string) =>
+export const messageUpdated = (n: number, sessionId: string) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
     createdAt: n,
     environmentId: LOCAL,
-    type: "session.transcript.changed",
+    type: "session.message.updated",
     data: { sessionId },
   })
 
@@ -199,29 +199,29 @@ export const say = (id: string, role: Message["role"], ...parts: Part[]): Messag
 
 export const text = (value: string): Part => ({ type: "text", text: value })
 
-export const tool = (ref: string, toolName: string, title: string, output: string | null = null): Part => ({
+export const tool = (ref: string, toolName: string, title: string): Part => ({
   type: "dynamic-tool",
   toolName,
   toolCallId: ref,
-  input: { path: title },
+  input: null,
   state: "output-available",
-  output,
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  output: null,
+  callProviderMetadata: { vibest: { ref, size: 0, title } },
 })
 
 export const runningTool = (ref: string, toolName: string, title: string): Part => ({
   type: "dynamic-tool",
   toolName,
   toolCallId: ref,
-  input: { path: title },
+  input: null,
   state: "input-available",
-  callProviderMetadata: { vibest: { ref, size: 10, title } },
+  callProviderMetadata: { vibest: { ref, size: 0, title } },
 })
 
 export const thought = (ref: string): Part => ({
   type: "reasoning",
   text: "",
-  providerMetadata: { vibest: { ref, size: 10 } },
+  providerMetadata: { vibest: { ref, size: 0 } },
 })
 
 export const edited = (path: string, added: number, removed: number): Part => ({
@@ -234,15 +234,10 @@ export const notice = (value: string): Part => ({
   data: { kind: "compacted", text: value },
 })
 
-export const transcriptPage = (
+export const messagePage = (
   messages: readonly Message[],
-  cursor: { before?: string; after?: string },
-  replaced = false,
-): typeof Transcript.Page.Encoded => ({
-  messages,
-  cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
-  replaced,
-})
+  cursor: { next?: string; previous?: string },
+): typeof Transcript.MessagePage.Encoded => ({ data: [...messages].reverse(), cursor })
 
 export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
   decode({
@@ -298,18 +293,18 @@ export const sessionUpdated = (n: number, next: (typeof sessions)[number]) =>
     data: { session: next },
   })
 
-export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded => ({
-  messages: [
-    {
-      id: "unsupported",
-      role: "assistant",
-      metadata: { harness },
-      parts: [Transcript.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
-    },
-  ],
-  cursor: { before: null, after: null },
-  replaced: false,
-})
+export const unsupportedPage = (harness: string) =>
+  messagePage(
+    [
+      {
+        id: "unsupported",
+        role: "assistant",
+        metadata: { harness },
+        parts: [Transcript.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      },
+    ],
+    {},
+  )
 
 export const turnEnded = (n: number, sessionId: string, reply: string) =>
   decode({

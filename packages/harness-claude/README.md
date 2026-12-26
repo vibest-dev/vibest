@@ -11,7 +11,8 @@ the clients for the person's answer, and the module runs the same command for a 
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID. When no turn
   has started 60 s after `ready`, it reports that execution as failed, forgets its ID and takes waiting messages again:
   Claude can leave the launch prompt in its input box. A command such as `/compact` starts no turn either and brings no
-  `prompt.submit`, but `command.run` when Claude runs it: that execution is reported as completed.
+  `prompt.submit`, but `command.run` when Claude runs it: that execution is reported as completed, or as
+  failed with the reason of a compaction that failed.
 - `session.compact` reports a main-loop compaction's start and end as `{ type: "compaction", running }` to
   `/api/hook/claude/prompt`: a message waiting for it to end is not late.
 - A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
@@ -113,7 +114,10 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 `--resume` once Claude has taken an input in that conversation; before that it starts with `--session-id`.
 
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
-no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from.
+no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
+chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
+`session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
+it. There it costs only the live text.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

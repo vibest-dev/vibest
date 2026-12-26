@@ -1,0 +1,10 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-pictures",
+  "events": [],
+  "expect": [
+    "[.elements[] | select((.path | test(\"/chat-small-[^/]+/#0$\")) and .rect[2] > 0)] | length == 12",
+    "any(.elements[]; .text == \"+12\")",
+    "any(.. | objects; .role? == \"button\" and .name? == \"Show all 20 pictures\")"
+  ]
+}

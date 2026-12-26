@@ -1,0 +1,337 @@
+import fs from "node:fs"
+
+import { assert, describe, it } from "@effect/vitest"
+import { fileInfo } from "@vibest/core/fakes/files"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { Effect, FileSystem, Layer, type Schema, Stream } from "effect"
+import { SqlClient } from "effect/sql"
+
+import { agyReader } from "../src/agy-transcript.ts"
+import { claudeLine } from "../src/claude-transcript.ts"
+import { grokReader } from "../src/grok-transcript.ts"
+import { opencodeReader } from "../src/opencode-transcript.ts"
+import { linesOf } from "../src/transcript-file.ts"
+import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
+
+const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
+
+const linesIn = (name: string) => linesOf(new Uint8Array(recording(name)), "key")
+
+const opened = (sql: SqlClient.SqlClient) => () => Layer.succeed(SqlClient.SqlClient, sql)
+
+const shown = (part: T.Part) => {
+  switch (part.type) {
+    case "text":
+      return part.text.replace(/\s+/g, " ").slice(0, 70)
+    case "reasoning":
+      return "reasoning"
+    case "file":
+      return `${part.filename} ${part.mediaType}`
+    case "dynamic-tool": {
+      const { kind, title, exitCode } = part.callProviderMetadata.vibest
+
+      return `${kind} ${title} ${part.state === "output-error" ? "failed" : "ended"} ${exitCode ?? ""}`.trim()
+    }
+
+    case "data-vibest-edit":
+      return `${part.data.path} ${countsOf(part.data)}`.trim()
+    case "data-vibest-session":
+      return `session ${part.data.title}`
+    case "data-vibest-notice":
+      return part.data.text
+    case "data-vibest-idle":
+      return part.data.outcome
+  }
+}
+
+const outline = (messages: ReadonlyArray<T.Message>) =>
+  messages.map(({ role, parts }) => [
+    role,
+    ...parts.map((part) => shown(part).replaceAll(/\/home\/runner\/Projects\/\w+\/shop\//g, "")),
+  ])
+
+describe("conversations recorded from the real programs", () => {
+  it("Pi 1.10.0", () => {
+    assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
+      ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
+      [
+        "assistant",
+        "reasoning",
+        "I'll read the cart first.",
+        "read src/cart.js ended",
+        "command npm test ended",
+        "command npm run lint failed 1",
+        "edit src/cart.js ended",
+        "src/cart.js +2-5",
+        "edit docs/cart.md ended",
+        "docs/cart.md",
+        "The cart now asks for the stock of all plants at once: - ten plants ta",
+      ],
+      ["user", "Message from User Wait until the warehouse answers."],
+      ["assistant", "I'll wait for it.", "command sleep 15 && echo ready ended"],
+      ["user", "Message from User And tell me how long it took."],
+      ["assistant", "It took 15 seconds."],
+      ["user", "Message from User Then thank the warehouse."],
+      ["assistant", "Thank you, warehouse."],
+      ["user", "Message from User Ask a helper to check the prices."],
+      [
+        "assistant",
+        "command vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.' ended",
+        "session Check the prices",
+        "A helper compares the prices. I will tell you what it finds.",
+      ],
+      ["user", "Message from @General · Check the prices (ses_d51d88e60ffeXTJjFZgU1iGx"],
+      ["assistant", "The helper found no wrong price."],
+      ["user", "Message from User Look at the logo."],
+      ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
+      ["user", "Message from User Watch the server."],
+      ["assistant", "command sleep 120 failed"],
+      ["user", "!git status --short", "command git status --short ended"],
+      ["user", "Message from User What do we sell?"],
+      [
+        "assistant",
+        "Four plants: Boston fern, Snake plant, Peace lily and String of pearls",
+        "The conversation was compacted",
+      ],
+      ["user", "Message from User What do we sell in our shop?"],
+      ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
+    ])
+  })
+
+  it("a list keeps less of each line and says the same", () => {
+    const summaries = (messages: ReadonlyArray<T.Message>) =>
+      messages.map((message) => ({ ...message, parts: message.parts.map(T.summary) }))
+
+    const recorded = [
+      [claudeMessages, "claude-session.jsonl"],
+      [claudeMessages, "claude-transcript.jsonl"],
+      [piMessages, "pi-session.jsonl"],
+      [agyMessages, "agy-session.jsonl"],
+    ] as const
+
+    for (const [messagesIn, name] of recorded) {
+      const lines = linesIn(name)
+      assert.deepStrictEqual(summaries(messagesIn(lines, false)), summaries(messagesIn(lines)), name)
+    }
+
+    const line = (n: number, type: string, block: Schema.JsonObject) => ({
+      ref: `key:${n}`,
+      text: JSON.stringify({
+        uuid: `u${n}`,
+        parentUuid: n === 0 ? null : `u${n - 1}`,
+        type,
+        message: { content: [block] },
+      }),
+    })
+
+    const runs = (id: string, command: string) => ({ type: "tool_use", id, name: "Bash", input: { command } })
+    const printed = "a line of the output\n".repeat(1000)
+
+    const long = [
+      line(0, "assistant", runs("t1", "pnpm test")),
+      line(1, "user", { type: "tool_result", tool_use_id: "t1", content: `Exit code 1\n${printed}`, is_error: true }),
+      line(2, "assistant", runs("t2", "vibest run -- go")),
+      line(3, "user", {
+        type: "tool_result",
+        tool_use_id: "t2",
+        content: `${printed}{"sessionId":"ses_2","environmentId":null}`,
+      }),
+    ]
+
+    const [listed] = summaries(claudeMessages(long, false))
+    assert.deepStrictEqual([listed], summaries(claudeMessages(long)))
+    assert.strictEqual(listed?.parts.at(-1)?.type, "data-vibest-session")
+    assert.isBelow(JSON.stringify(long.map((each) => claudeLine(each, false))).length, 12_000)
+  })
+
+  it.effect("Antigravity 1.6.4", () =>
+    Effect.gen(function* () {
+      const reader = agyReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("agy-session.jsonl"))),
+          stat: () => Effect.succeed(fileInfo(0)),
+        }),
+      )
+
+      assert.deepStrictEqual(outline(yield* readFrom(reader, "", "key", 0)), [
+        ["user", "<vibest> You are running inside vibest, which runs coding agents in te"],
+        [
+          "assistant",
+          "reasoning",
+          "I'll read the cart first.",
+          "read src/cart.js ended",
+          "command Run the tests ended",
+          "command Check the style failed 1",
+          "edit src/cart.js ended",
+          "src/cart.js +2-5",
+          "edit docs/cart.md ended",
+          "docs/cart.md",
+          "other To-dos · Measure the checkout · 2 of 3 ended",
+          "The cart now asks for the stock of all plants at once: - ten plants ta",
+        ],
+        ["user", "Wait until the warehouse answers."],
+        ["assistant", "I'll wait for it.", "command Wait for the warehouse failed"],
+        ["user", "And tell me how long it took."],
+        ["assistant", "It took 15 seconds."],
+        ["user", "Then thank the warehouse."],
+        ["assistant", "Thank you, warehouse."],
+        ["user", "Ask a helper to check the prices."],
+        [
+          "assistant",
+          "command Start a helper ended",
+          "session Check the prices",
+          "A helper compares the prices. I will tell you what it finds.",
+        ],
+        ["user", "<vibest-agent-message> <session-id>ses_d51d7c444ffeMB2ClVGrMy7QGv</ses"],
+        ["assistant", "The helper found no wrong price."],
+        ["user", "Look at the logo."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
+        ["user", "Watch the server."],
+        ["assistant", "command Watch the server failed"],
+        ["user", "!git status --short"],
+        ["assistant", "Nothing happened."],
+        ["user", "What do we sell?"],
+        [
+          "assistant",
+          "Four plants: Boston fern, Snake plant, Peace lily and String of pearls",
+          "The conversation was compacted",
+        ],
+        ["user", "What do we sell in our shop?"],
+        ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
+      ])
+    }),
+  )
+
+  it.effect("OpenCode 2.5.1", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const recorded = recording("opencode-session.json").toString()
+      yield* sql`CREATE TABLE session_message AS
+        SELECT value ->> 'id' AS id, value ->> 'session_id' AS session_id, value ->> 'type' AS type,
+          value ->> 'seq' AS seq, value ->> 'time_created' AS time_created, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.session_message')`
+      yield* sql`CREATE TABLE session_part AS
+        SELECT value ->> 'message_id' AS message_id, value ->> 'session_id' AS session_id,
+          value ->> 'ordinal' AS ordinal, value ->> 'type' AS type, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.session_part')`
+      yield* sql`CREATE TABLE session_v2 (id TEXT, revert TEXT)`
+
+      const messages = yield* readFrom(opencodeReader(opened(sql)), "", "d51d8e929ffeHLTMxa9wY1X5S9", 0)
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
+        [
+          "assistant",
+          "reasoning",
+          "I'll read the cart first.",
+          "read src/cart.js ended",
+          "command npm test ended",
+          "command npm run lint failed 1",
+          "edit src/cart.js ended",
+          "src/cart.js +2-5",
+          "edit docs/cart.md ended",
+          "docs/cart.md +3-0",
+          "search inStock ended",
+          "The cart now asks for the stock of all plants at once: - ten plants ta",
+        ],
+        ["user", "Message from User Wait until the warehouse answers."],
+        ["assistant", "I'll wait for it.", "command sleep 15 && echo ready ended"],
+        ["user", "Message from User Steer: arrived while you worked. And tell me how lon"],
+        ["assistant", "It took 15 seconds."],
+        ["user", "Message from User Then thank the warehouse."],
+        ["assistant", "Thank you, warehouse."],
+        ["user", "Message from User Ask a helper to check the prices."],
+        [
+          "assistant",
+          "command vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.' ended",
+          "session Check the prices",
+          "A helper compares the prices. I will tell you what it finds.",
+        ],
+        ["user", "Message from @General · Check the prices (ses_d51d86dbfffeAeqVTlNgpkSQ"],
+        ["assistant", "The helper found no wrong price."],
+        ["user", "Message from User Look at the logo."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
+        ["user", "Message from User Watch the server."],
+        ["assistant", "command sleep 120 failed"],
+        ["user", "!git status --short"],
+        ["assistant", "Nothing happened."],
+        ["user", "Message from User What do we sell?"],
+        [
+          "assistant",
+          "Four plants: Boston fern, Snake plant, Peace lily and String of pearls",
+          "The conversation was compacted",
+        ],
+        ["user", "Message from User What do we sell in our shop?"],
+        ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
+      ])
+
+      const [, prompt, steer] = messages.filter(({ role }) => role === "user")
+      assert.deepStrictEqual(
+        [prompt, steer].map((message) => [message?.messageIds, message?.given]),
+        [
+          [[2], "Message from User\n\nWait until the warehouse answers."],
+          [[3], "Message from User\n\nSteer: arrived while you worked.\n\nAnd tell me how long it took."],
+        ],
+      )
+    }).pipe(Effect.provide(memorySqlOnly)),
+  )
+
+  it.effect("Grok Build 2.0.25", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const recorded = recording("grok-session.json").toString()
+      yield* sql`CREATE TABLE ItemTable AS
+        SELECT value ->> 'key' AS key, value ->> 'value' AS value FROM json_each(${recorded}, '$.ItemTable')`
+      yield* sql`CREATE TABLE cursorDiskKV AS
+        SELECT value ->> 'key' AS key, unhex(value ->> 'value') AS value FROM json_each(${recorded}, '$.cursorDiskKV')`
+
+      const messages = yield* readFrom(grokReader(opened(sql)), "", "a7f5d2e9-5871-4c7d-8daf-8cc70452495b", 0)
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
+        [
+          "assistant",
+          "reasoning",
+          "I'll read the cart first.",
+          "read src/cart.js ended",
+          "command Run the tests ended",
+          "command Check the style failed 1",
+          "edit src/cart.js ended",
+          "src/cart.js +2-5",
+          "edit docs/cart.md ended",
+          "docs/cart.md +3-0",
+          "search inStock ended",
+          "other To-dos · Measure the checkout · 2 of 3 ended",
+          "The cart now asks for the stock of all plants at once: - ten plants ta",
+        ],
+        ["user", "Wait until the warehouse answers."],
+        ["assistant", "I'll wait for it.", "command sleep 15 && echo ready failed"],
+        ["user", "And tell me how long it took."],
+        ["assistant", "It took 15 seconds."],
+        ["user", "Then thank the warehouse."],
+        ["assistant", "Thank you, warehouse."],
+        ["user", "Ask a helper to check the prices."],
+        [
+          "assistant",
+          "command Start a helper ended",
+          "session Check the prices",
+          "A helper compares the prices. I will tell you what it finds.",
+        ],
+        ["user", "<vibest-agent-message> <session-id>ses_d51d86308ffeMeOgq2fY9IOLcv</ses"],
+        ["assistant", "The helper found no wrong price."],
+        ["user", "Look at the logo."],
+        ["assistant", "read logo.png ended", "logo.png image/png", "The logo is a green leaf."],
+        ["user", "Watch the server."],
+        ["assistant", "command sleep 120 failed"],
+        ["user", "!git status --short", "command git status --short ended"],
+        ["user", "What do we sell?"],
+        [
+          "assistant",
+          "Four plants: Boston fern, Snake plant, Peace lily and String of pearls",
+          "The conversation was compacted",
+        ],
+        ["user", "What do we sell in our shop?"],
+        ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
+      ])
+    }).pipe(Effect.provide(memorySqlOnly)),
+  )
+})

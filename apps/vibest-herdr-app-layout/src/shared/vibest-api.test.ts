@@ -41,7 +41,8 @@ it("edits only the chosen issue field as the person in the displayed project and
 it("routes what the panes do to a session on its owner", () => {
   const params = { sessionId: "ses_1" }
 
-  expect(target("experimental.session.requestList", { params })).toBe("/api/experimental/session/ses_1/request")
+  for (const kind of ["permission", "form"] as const)
+    expect(target(`experimental.session.${kind}.list`, { params })).toBe(`/api/experimental/session/ses_1/${kind}`)
 
   for (const id of ["session.send", "session.handoff", "session.archive"] as const) {
     expect(target(id, { params })).toBe(`/api/session/ses_1/${id.slice("session.".length)}`)

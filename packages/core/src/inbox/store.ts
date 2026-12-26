@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
+import { type Delivery, type InboxRow, type InboxStatus, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -12,6 +12,7 @@ import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
+import { commandIn, HarnessStates } from "../session/harness-state.ts"
 import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
   type Answered,
@@ -27,8 +28,11 @@ import {
   pendingBefore,
   queuedFrom,
   queueSend,
+  type Said,
   type Sent,
   tellSenders,
+  textOf,
+  undelivered,
   undeliveredTo,
   unhandedRequestWhere,
   unhandedTaskWhere,
@@ -44,13 +48,14 @@ export const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom
   const local = yield* pinnedOwner(sql)
   const bus = yield* Bus.Service
+  const harnessStates = yield* HarnessStates.Service
   const { publish, transaction: tx } = bus
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
     (
       recipient: string,
-      text: string,
+      text: Said,
       sender: Actor = { type: "user" },
       request?: string,
       delivery?: Delivery,
@@ -63,19 +68,27 @@ export const make = Effect.gen(function* () {
           if (before !== undefined) return { row: (yield* inboxIn(sql, before.session, [before.id]))[0], queued: false }
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
+          const said = yield* textOf(sql, recipient, text)
 
           return {
-            row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery, answers),
+            row: yield* queueSend(sql, publish, recipient, sender, said, request, delivery, answers),
             queued: true,
           }
         }),
       ).pipe(Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })),
   )
 
+  const waitingFor = (sessionId: string) =>
+    Effect.map(findSend(sql, sessionId, "pending"), (rows) => {
+      const facts = harnessStates.of(sessionId)
+
+      return rows.map((row) => ({ ...row, command: commandIn(facts, row) }))
+    })
+
   const steerable = (sessionId: string, execution: number | undefined) =>
     Effect.gen(function* () {
       if (execution === undefined || !(yield* wasTaken(sql, sessionId, execution))) return undefined
-      const steers = (yield* findSend(sql, sessionId, "pending")).filter((r) => r.delivery === "steer")
+      const steers = (yield* waitingFor(sessionId)).filter((r) => r.delivery === "steer" && r.command === undefined)
 
       return steers.length === 0 ? undefined : steers
     })
@@ -92,7 +105,7 @@ export const make = Effect.gen(function* () {
         if (execution !== undefined || (yield* claimedIds(sql, sessionId)).length > 0) return undefined
       }
 
-      const pending = yield* findSend(sql, sessionId, "pending")
+      const pending = (yield* waitingFor(sessionId)).filter((r) => mode !== "wake" || r.command === undefined)
 
       return pending.length === 0 ? undefined : pending
     })
@@ -170,14 +183,40 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    nextPending: Effect.fn("InboxStore.nextPending")(function* (sessionId: string) {
+    nextPending: Effect.fn("InboxStore.nextPending")(function* (
+      sessionId: string,
+      only: (row: InboxRow) => boolean = () => true,
+    ) {
       const { maxMessagesPerTurn } = yield* config.current
+      const pending = yield* findSend(sql, sessionId, "pending").pipe(Effect.orDie)
 
-      return nextBatch(yield* findSend(sql, sessionId, "pending").pipe(Effect.orDie), maxMessagesPerTurn)
+      return nextBatch(pending.filter(only), maxMessagesPerTurn)
     }),
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
+    ),
+
+    undelivered: Effect.fn("InboxStore.undelivered")((sessionId: string, id: number) =>
+      undelivered(sql, sessionId).pipe(
+        Effect.map((rows) => rows.find((row) => row.id === id)),
+        Effect.orDie,
+      ),
+    ),
+
+    changeDelivery: Effect.fn("InboxStore.changeDelivery")((sessionId: string, messageId: number, delivery: Delivery) =>
+      tx(
+        Effect.gen(function* () {
+          const row = (yield* findSend(sql, sessionId, "pending")).find(({ id }) => id === messageId)
+
+          if (row === undefined) return false
+
+          if (row.delivery !== delivery)
+            yield* publish(SessionEvent.InboxDeliveryChanged, { sessionId, messageId, delivery }, { at: yield* now })
+
+          return true
+        }),
+      ).pipe(Effect.orDie),
     ),
 
     pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>
@@ -348,5 +387,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Config.node, Bus.node, Projectors.node, PlatformNode.secureRandom],
+  deps: [Database.node, Config.node, Bus.node, HarnessStates.node, Projectors.node, PlatformNode.secureRandom],
 })

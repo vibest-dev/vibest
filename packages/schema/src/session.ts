@@ -6,6 +6,7 @@ import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
 import { ProjectId, RequestId } from "./id.ts"
 import { Routing } from "./plugin.ts"
 import { Id, Ref, Selector } from "./session-id.ts"
+import { ContextUsage, InUse, Switch } from "./session-model.ts"
 import { Terminal } from "./terminal.ts"
 import { Text } from "./text.ts"
 
@@ -49,6 +50,9 @@ export const Info = Schema.Struct({
   harness: Schema.String,
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
+  variant: Schema.optional(Schema.NullOr(Schema.String)).annotateKey({
+    description: "The effort in use; null when the harness does not say",
+  }),
   runtime: Schema.String,
   routing: Schema.optional(Routing),
   directory: Schema.String,
@@ -109,12 +113,28 @@ export const Result = Schema.Struct({
 
 export type Result = typeof Result.Type
 
+const written = {
+  sessionId: Id,
+  ordinal: Schema.Int.annotate({
+    description: "Numbers the texts and the reasoning of a turn, from 0 for the first that a client followed",
+  }),
+}
+
 export const Event = {
   Updated: ephemeral({ type: "session.updated", schema: { session: Info } }),
   Removed: ephemeral({ type: "session.removed", schema: { sessionId: Id, projectId: ProjectId } }),
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
-  TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
-  RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
+  MessageUpdated: ephemeral({ type: "session.message.updated", schema: { sessionId: Id } }),
+  TextStarted: ephemeral({ type: "session.text.started", schema: written }),
+  TextDelta: ephemeral({ type: "session.text.delta", schema: { ...written, delta: Schema.String } }),
+  TextEnded: ephemeral({ type: "session.text.ended", schema: written }),
+  ReasoningStarted: ephemeral({ type: "session.reasoning.started", schema: written }),
+  ReasoningEnded: ephemeral({ type: "session.reasoning.ended", schema: written }),
+  ModelSelected: ephemeral({ type: "session.model.selected", schema: { sessionId: Id, model: InUse } }),
+  UsageUpdated: ephemeral({
+    type: "session.usage.updated",
+    schema: { sessionId: Id, usage: Schema.NullOr(ContextUsage) },
+  }),
 }
 
 export const ExecutionState = Schema.Literals([
@@ -233,6 +253,9 @@ export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
+  command: Schema.optionalKey(Schema.Struct({ name: Schema.String, text: Schema.String })).annotateKey({
+    description: "The message is this command of the harness: run it in place of a prompt",
+  }),
 })
 
 export type Taken = typeof Taken.Type
@@ -240,7 +263,10 @@ export type Taken = typeof Taken.Type
 export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
-  Schema.Struct({ type: Schema.tag("wake") }),
+  Schema.Struct({
+    type: Schema.tag("wake"),
+    switchModel: Schema.optionalKey(Switch).annotateKey({ description: "To do before the next take" }),
+  }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
@@ -259,6 +285,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
+  switchModel: Schema.optionalKey(Switch),
 })
 
 export type HarnessId = string
@@ -476,6 +503,9 @@ export const HarnessModel = Schema.Struct({
   name: Schema.String,
   default: Schema.Boolean,
   provider: Schema.optionalKey(Schema.String),
+  variants: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: Schema.String }).annotate({ identifier: "Harness.Variant" })),
+  ).annotate({ description: "The efforts it can run with, for experimental.session.switchModel" }),
 }).annotate({ identifier: "Harness.Model" })
 
 export type HarnessModel = typeof HarnessModel.Type
@@ -574,6 +604,10 @@ export const HarnessUpgradePlan = Schema.Union([
 
 export type HarnessUpgradePlan = typeof HarnessUpgradePlan.Type
 
+export const SwitchModel = Schema.Literals(["session", "default"]).annotate({ identifier: "Harness.SwitchModel" })
+
+export type SwitchModel = typeof SwitchModel.Type
+
 export const HarnessInfo = Schema.Struct({
   harnessId: Schema.String,
   binary: Schema.String,
@@ -583,6 +617,10 @@ export const HarnessInfo = Schema.Struct({
   listing: HarnessListing,
   upgrade: Schema.optionalKey(HarnessUpgradePlan).annotate({
     description: "How vibest harness upgrade upgrades it; absent when the harness is missing",
+  }),
+  switchModel: Schema.optionalKey(Schema.NullOr(SwitchModel)).annotate({
+    description:
+      "What experimental.session.switchModel changes: the session, or also the harness's default for new sessions; null when only its terminal can switch",
   }),
 }).annotate({ identifier: "Harness.Info" })
 
@@ -651,9 +689,17 @@ export const InvalidAgent = Schema.Struct({
 
 export type InvalidAgent = typeof InvalidAgent.Type
 
-export const Attachments = Schema.optional(
-  Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
-)
+const Attachment = Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })
+
+export const Attachments = Schema.optional(Schema.Array(Attachment))
+
+export const SEND_FILES_LIMIT_MIB = 25
+
+export const SEND_FILES_LIMIT = SEND_FILES_LIMIT_MIB * 1024 * 1024
+
+export const PersonsFiles = Attachments.annotate({
+  description: `Files and pictures of the person, their content whole as base64, ${SEND_FILES_LIMIT_MIB} MiB together: vibest puts them into the session's files folder and names their paths after the text`,
+})
 
 export const RunInput = Schema.Struct({
   environmentId: Schema.optional(Environment.Id),
@@ -686,9 +732,21 @@ export const SendInput = Schema.Struct({
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),
+  files: PersonsFiles,
 }).annotate({ identifier: "SessionSendInput" })
 
 export type SendInput = typeof SendInput.Type
+
+export class FilesTooLarge extends GuidedError<FilesTooLarge>()(
+  "FilesTooLarge",
+  { size: Schema.Int, limit: Schema.Int },
+  413,
+  (e) => ({
+    message: `the files are ${(e.size / 1024 / 1024).toFixed(1)} MiB together; a message takes ${SEND_FILES_LIMIT_MIB} MiB`,
+    action: "Send fewer or smaller files; nothing was sent.",
+    actionBy: "user",
+  }),
+) {}
 
 export const HandoffInput = Schema.Struct({
   harness: Schema.optional(

@@ -1,16 +1,31 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { Claim, claimHeaders, hookCall, hookReport, HttpConnector, withVibest } from "@vibest/client/client"
+import {
+  Claim,
+  claimHeaders,
+  connect,
+  hookCall,
+  hookReport,
+  HttpConnector,
+  stateReports,
+  withHeaders,
+  withVibest,
+} from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import { messageOf } from "@vibest/schema/error"
+import type { Facts, Report as StateReport } from "@vibest/schema/harness-state"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Accepted, formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import {
   Cause,
   Config,
   Deferred,
   Effect,
   Exit,
+  FiberMap,
   FiberSet,
   Layer,
   Option,
@@ -23,7 +38,20 @@ import {
   Stream,
 } from "effect"
 
-import type { Context, ExecutionEvent, Message, ModelRef, PromptEvent, Shown, ToolEvent } from "./opencode.ts"
+import { compacts, type Conversation, factsOf, runCommand, switchModel } from "./chat.ts"
+import type {
+  CompactionEvent,
+  Context,
+  ExecutionEvent,
+  FormEvent,
+  Message,
+  ModelEvent,
+  ModelRef,
+  PromptEvent,
+  Shown,
+  ToolEvent,
+  WritingEvent,
+} from "./opencode.ts"
 import { SCREEN, sessionShown } from "./screen.ts"
 import { appendSystem } from "./system.ts"
 import { VERSION } from "./version.ts"
@@ -32,6 +60,10 @@ const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
+const WRITING = ["session.text.delta", "session.reasoning.started", "session.step.ended"]
+const FORMS = ["form.created", "form.replied", "form.cancelled"]
+const COMPACTIONS = ["session.compaction.ended", "session.compaction.failed"]
+
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.String }))
@@ -39,6 +71,13 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
+
+const decodeAnswer = Schema.decodeUnknownOption(
+  Schema.Union([
+    Schema.Struct({ answer: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])) }),
+    Schema.Struct({ cancelled: Schema.Struct({ message: Schema.optionalKey(Schema.String) }) }),
+  ]),
+)
 
 type Report =
   | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
@@ -60,6 +99,16 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
 
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
+
+type HostEvent = ExecutionEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent
+
+const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
+
+const isForm = (event: HostEvent): event is FormEvent => FORMS.includes(event.type)
+
+const isCompaction = (event: HostEvent): event is CompactionEvent => COMPACTIONS.includes(event.type)
+
+const isModel = (event: HostEvent): event is ModelEvent => event.type === "session.model.selected"
 
 const failureOf = (event: ExecutionEvent) =>
   event.data.error === undefined ? "error" : `${event.data.error.type}: ${event.data.error.message}`
@@ -113,9 +162,13 @@ const integration = (ctx: Context, sessionId: string) =>
       )
 
       const busy = yield* Ref.make(false)
+      const commanding = yield* Ref.make(false)
+      const uncompacted = yield* Ref.make<string | undefined>(undefined)
+      const state = yield* stateReports(layout.socket, HARNESS)
       const asked = yield* Ref.make<number | undefined>(undefined)
       const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
+      const forms = yield* FiberMap.make<string>()
 
       const claim = Effect.gen(function* () {
         const session = yield* Ref.get(current)
@@ -173,16 +226,33 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (!(yield* topLevel(session))) return false
           yield* Ref.set(current, session)
+          live.clear()
+          yield* FiberMap.clear(forms)
           yield* ready({ harnessSessionId: conversationOf(session) })
 
           return true
+        })
+
+      const onScreen = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        return (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+      })
+
+      const conversationAt = (open: string) =>
+        Effect.gen(function* () {
+          const session = yield* Ref.get(current)
+
+          return session === undefined || open === session || (yield* topLevel(open)) ? open : session
         })
 
       const openShown = (shown: Shown) =>
         Effect.gen(function* () {
           const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
 
-          return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
+          if (shown.session === undefined) yield* Ref.set(screen, { session: open })
+
+          return yield* conversationAt(open)
         })
 
       const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
@@ -205,7 +275,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
-          const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+          const shown = yield* onScreen
 
           if (shown === undefined || (yield* Ref.get(initial)) !== undefined) return
           const turn = yield* Ref.get(busy)
@@ -219,7 +289,10 @@ const integration = (ctx: Context, sessionId: string) =>
           if (turn && session !== undefined) return yield* hand(session, taken, "steer")
           yield* Ref.set(busy, true)
           yield* openShown(shown).pipe(
-            Effect.flatMap((open) => hand(open, taken, "queue")),
+            Effect.tap(follow),
+            Effect.flatMap((open) =>
+              taken.command === undefined ? hand(open, taken, "queue") : command(open, taken.messageIds, taken.command),
+            ),
             Effect.tapError(() => Ref.set(busy, false)),
           )
         }).pipe(Effect.ignore),
@@ -279,7 +352,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (Option.isSome(delivered)) return yield* acknowledge(delivered.value.ids)
 
-          if (!(yield* follow(event.sessionID))) return
+          if (!(yield* follow(event.sessionID)) || (yield* Ref.getAndSet(commanding, false))) return
 
           if (event.prompt.text.trim() === "") return
           yield* launchDecided
@@ -301,39 +374,187 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
-      const ended = (event: ExecutionEvent) =>
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(yield* claim)
+
+              return yield* withHeaders(
+                Effect.flatMap(connect(layout.socket), (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: HARNESS }, payload: written }),
+                ),
+                headers,
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      const writes = (event: WritingEvent) =>
+        Effect.map(Ref.get(current), (session) => {
+          if (event.data.sessionID !== session) return
+
+          if (event.type === "session.step.ended") live.clear()
+          else if (event.type === "session.text.delta") live.add("text", event.data.ordinal, event.data.delta)
+          else live.add("reasoning", event.data.ordinal)
+        })
+
+      const addressed = Effect.gen(function* () {
+        const shown = yield* onScreen
+
+        return shown?.session === undefined ? shown : { session: yield* conversationAt(shown.session) }
+      })
+
+      const reportState = (switched?: StateReport["switched"], read?: Conversation) =>
+        state.report(
+          Effect.flatMap(addressed, (shown) =>
+            shown === undefined ? Effect.succeed({}) : Effect.tryPromise(() => factsOf(ctx, shown, read)),
+          ).pipe(Effect.orElseSucceed((): Facts => ({}))),
+          Effect.gen(function* () {
+            return yield* claimHeaders(yield* claim)
+          }),
+          switched,
+        )
+
+      const switched = ({ switchId, ...choice }: SessionModel.Switch) =>
         Effect.gen(function* () {
-          if (event.data.sessionID !== (yield* Ref.get(current))) return
+          const shown = yield* onScreen
 
-          if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
+          if (shown === undefined) return yield* Effect.fail("OpenCode shows no conversation yet")
+          const open = yield* openShown(shown)
 
-          const messages = yield* Effect.tryPromise(() =>
-            ctx.session.context({ sessionID: event.data.sessionID }),
-          ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
+          if (!(yield* Ref.get(busy))) yield* follow(open)
+          yield* Effect.tryPromise({ try: () => switchModel(ctx, open, choice), catch: messageOf })
+        }).pipe(
+          taking.withPermit,
+          Effect.match({ onSuccess: () => null, onFailure: messageOf }),
+          Effect.flatMap((failure) => reportState({ switchId, failure })),
+        )
 
+      const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
+        Effect.gen(function* () {
+          if (sessionID !== (yield* Ref.get(current))) return
+
+          if (reason === "manual") yield* Ref.set(uncompacted, error?.message)
+          yield* reportState()
+        })
+
+      const command = (session: string, messageIds: ReadonlyArray<number>, order: NonNullable<Taken["command"]>) =>
+        Effect.gen(function* () {
+          yield* acknowledge(messageIds)
+          yield* Ref.set(commanding, !compacts(order))
+
+          const failure = yield* Effect.tryPromise({
+            try: () => runCommand(ctx, session, order),
+            catch: messageOf,
+          }).pipe(Effect.match({ onSuccess: () => undefined, onFailure: (text) => text }))
+
+          if ((yield* Ref.getAndSet(commanding, false)) || failure !== undefined)
+            yield* Effect.forkIn(closed({ reply: "", own: true, ...(failure !== undefined && { failure }) }), scope)
+        })
+
+      const closed = (end: Schema.JsonObject, read?: Conversation): Effect.Effect<void, unknown, Services> =>
+        Effect.gen(function* () {
           if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const executionId = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
           const headers = yield* claimHeaders(yield* claim)
 
-          const end = encodeJson({
+          const payload = encodeJson({
             type: "execution.end",
-            reply: lastReply(messages),
-            ...(event.type === "session.execution.failed" && { failure: failureOf(event) }),
-            ...(event.type === "session.execution.interrupted" && { interrupted: true }),
+            ...end,
             ...(executionId !== undefined && { executionId }),
           })
 
           yield* hookReport(layout.socket, headers, (client) =>
-            client["server.hook"]["hook.executionEnd"]({ params: { harness: HARNESS }, payload: end }),
+            client["server.hook"]["hook.executionEnd"]({ params: { harness: HARNESS }, payload }),
           )
           yield* Ref.set(busy, false)
           yield* takeNext
+          yield* reportState(undefined, read)
+        }).pipe(Effect.provideService(Scope.Scope, scope))
+
+      const ended = (event: ExecutionEvent) =>
+        Effect.gen(function* () {
+          const session = event.data.sessionID
+
+          if (session !== (yield* Ref.get(current))) return
+
+          if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
+
+          live.clear()
+
+          const read = yield* Effect.tryPromise(() => ctx.session.context({ sessionID: session })).pipe(
+            Effect.map((messages): Conversation => ({ session, messages })),
+            Effect.orElseSucceed(() => undefined),
+          )
+
+          const uncompactedFor = yield* Ref.getAndSet(uncompacted, undefined)
+          const failure = event.type === "session.execution.failed" ? failureOf(event) : uncompactedFor
+
+          yield* closed(
+            {
+              reply: lastReply(read?.messages ?? []),
+              ...(failure !== undefined && { failure }),
+              ...(event.type === "session.execution.interrupted" && { interrupted: true }),
+            },
+            read,
+          )
+        })
+
+      const askedBy = (session: string) =>
+        Effect.gen(function* () {
+          const conversation = yield* Ref.get(current)
+
+          if (session === conversation) return {}
+          const { parentID, agent } = yield* Effect.tryPromise(() => ctx.session.get({ sessionID: session }))
+
+          return parentID !== undefined && parentID === conversation ? { subagent: agent ?? "subagent" } : undefined
+        })
+
+      const questioned = (event: FormEvent) =>
+        Effect.gen(function* () {
+          if (event.type !== "form.created") return yield* FiberMap.remove(forms, event.data.id)
+          const { id, sessionID, title, fields } = event.data.form
+          const by = yield* askedBy(sessionID)
+
+          if (by === undefined) return
+          const payload = encodeJson({ id, title, fields, ...by })
+
+          const answered = withVibest(yield* claim, (client) =>
+            client["server.hook"]["hook.request"]({ params: { harness: HARNESS }, payload }),
+          ).pipe(
+            Effect.map(decodeAnswer),
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.void,
+                onSome: (given) =>
+                  Effect.tryPromise(() =>
+                    "answer" in given
+                      ? ctx.session.form.reply({ sessionID, formID: id, answer: given.answer })
+                      : ctx.session.form.cancel({ sessionID, formID: id, ...given.cancelled }),
+                  ),
+              }),
+            ),
+            Effect.retry({
+              while: (e) =>
+                ["ServerUnavailable", "ServerStopping", "HttpClientError", "UnknownError"].some((tag) =>
+                  Predicate.isTagged(e, tag),
+                ),
+              schedule: Schedule.spaced("1 second"),
+            }),
+            Effect.ignore,
+          )
+
+          yield* FiberMap.run(forms, id, answered)
         })
 
       const guarded = (event: ToolEvent) =>
         Effect.gen(function* () {
           const headers = yield* claimHeaders(yield* claim)
+
+          if (event.sessionID === (yield* Ref.get(current))) live.clear()
 
           const input = encodeJson({
             tool_name: event.tool,
@@ -361,7 +582,7 @@ const integration = (ctx: Context, sessionId: string) =>
         ctx.rpc.register(SCREEN, {
           shown: async (shown) => {
             await run(Ref.set(screen, shown))
-            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext)))
+            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext), Effect.andThen(reportState())))
 
             return {}
           },
@@ -379,24 +600,54 @@ const integration = (ctx: Context, sessionId: string) =>
       const aborted = new AbortController()
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
-        ctx.event.subscribe({ types: ["session.execution.started", ...EXECUTION_ENDS], signal: aborted.signal }),
+        ctx.event.subscribe({
+          types: [
+            "session.execution.started",
+            "session.model.selected",
+            ...EXECUTION_ENDS,
+            ...WRITING,
+            ...FORMS,
+            ...COMPACTIONS,
+          ],
+          signal: aborted.signal,
+        }),
         (cause) => cause,
       ).pipe(
-        Stream.runForEach((event) => ended(event).pipe(Effect.ignore)),
+        Stream.runForEach((event) => {
+          if (isWriting(event)) return writes(event)
+
+          if (isForm(event)) return questioned(event).pipe(Effect.ignore)
+
+          if (isCompaction(event)) return compacted(event)
+
+          if (isModel(event))
+            return Effect.flatMap(addressed, (shown) =>
+              event.data.sessionID === shown?.session ? reportState() : Effect.void,
+            )
+
+          return ended(event).pipe(Effect.ignore)
+        }),
         Effect.ignore,
         Effect.forkIn(scope),
       )
 
       const subscription = withVibest(yield* claim, (client) =>
-        client["server.inbox"]
-          ["inbox.subscribe"]()
-          .pipe(
-            Effect.flatMap((stream) =>
-              Stream.runForEach(stream, (signal) =>
-                signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
-              ),
-            ),
+        client["server.inbox"]["inbox.subscribe"]().pipe(
+          Effect.tap(() => Effect.andThen(state.renew, reportState())),
+          Effect.flatMap((stream) =>
+            Stream.runForEach(stream, (signal) => {
+              switch (signal.type) {
+                case "interrupt":
+                  return Effect.andThen(Ref.set(asked, signal.executionId), settle)
+                case "wake":
+                  return Effect.andThen(
+                    signal.switchModel === undefined ? Effect.void : switched(signal.switchModel),
+                    takeNext,
+                  )
+              }
+            }),
           ),
+        ),
       ).pipe(
         Effect.retry({
           while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),

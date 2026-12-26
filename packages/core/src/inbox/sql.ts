@@ -4,7 +4,7 @@ import { type Actor, type ExecutionOutcome } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Clock, Effect, Match, Schema } from "effect"
+import { Clock, Effect, Match, Predicate, Schema } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
@@ -39,13 +39,21 @@ export const inboxWhere = (
   where: Statement.Fragment,
   order: Statement.Fragment = sql`m.id`,
 ) =>
-  sql<InboxColumns & { readonly handoff: number }>`SELECT m.id, m.recipient_session_id AS session_id,
+  sql<
+    InboxColumns & { readonly handoff: number; readonly enqueuedAt: number }
+  >`SELECT m.id, m.recipient_session_id AS session_id,
       m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.source_environment_id,m.sender_environment_name, m.sender_plugin, m.text,
-      m.status, m.delivery, ${handoffNotice(sql)} AS handoff
+      m.status, m.delivery, m.enqueued_at, ${handoffNotice(sql)} AS handoff
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(
     Effect.flatMap((rows) =>
       decodeInbox(rows.map(toInbox)).pipe(
-        Effect.map((decoded) => decoded.map((row, index) => ({ ...row, handoff: rows[index]?.handoff === 1 }))),
+        Effect.map((decoded) =>
+          decoded.map((row, index) => ({
+            ...row,
+            handoff: rows[index]?.handoff === 1,
+            enqueuedAt: rows[index]!.enqueuedAt,
+          })),
+        ),
       ),
     ),
   )
@@ -71,6 +79,14 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
       AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
   )
 
+export const TAKEN_BACK = "taken back"
+
+export const undelivered = (sql: SqlClient.SqlClient, sessionId: string) =>
+  Effect.map(
+    Effect.forEach(["pending", "failed"] as const, (status) => findSend(sql, sessionId, status)),
+    (rows) => rows.flat(),
+  )
+
 export const undeliveredTo = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -79,17 +95,24 @@ export const undeliveredTo = Effect.fnUntraced(function* (
   const lastDelivered = sql`coalesce((SELECT max(id) FROM inbox
     WHERE recipient_session_id = ${sessionId} AND status = 'delivered'), 0)`
 
+  const own = (yield* undelivered(sql, sessionId)).filter(({ sender }) => sender.type === "user").map(({ id }) => id)
+
   const rows = yield* inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND (m.status IN ('pending', 'delivering')
-      OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
+    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending' OR ${sql.in("m.id", own)}
+      OR (m.status = 'delivering' AND (m.recipient_execution_id IS NULL OR m.sender_type = 'user'))
+      OR (m.status IN ('delivering', 'failed', 'dropped') AND m.id > ${lastDelivered})
       OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND owner = 1))`,
   )
 
   const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
   const failed = new Map(failures.map(({ data }) => [data.messageId, data.reason]))
 
-  return rows.map((row) => ({ ...row, failed: failed.get(row.id) ?? null }))
+  return rows.flatMap((row) => {
+    const reason = failed.get(row.id) ?? null
+
+    return reason === TAKEN_BACK ? [] : [{ ...row, failed: reason }]
+  })
 })
 
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
@@ -168,9 +191,14 @@ export const moveInbox = (
     }),
   )
 
-const nextMessageId = (sql: SqlClient.SqlClient, sessionId: string) =>
+export const nextMessageId = (sql: SqlClient.SqlClient, sessionId: string) =>
   sql<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id FROM inbox
     WHERE recipient_session_id = ${sessionId}`.pipe(Effect.map((rows) => rows[0]?.id ?? 1))
+
+export type Said = string | ((messageId: number) => Effect.Effect<string>)
+
+export const textOf = (sql: SqlClient.SqlClient, recipient: string, said: Said) =>
+  Predicate.isString(said) ? Effect.succeed(said) : Effect.flatMap(nextMessageId(sql, recipient), said)
 
 export const queueInbox = (
   sql: SqlClient.SqlClient,

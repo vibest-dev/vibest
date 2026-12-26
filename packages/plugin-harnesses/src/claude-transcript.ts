@@ -1,9 +1,10 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { type Dialect, readOnce, type Step, transcriptBuilder } from "./transcript.ts"
+import { countsOf, type FileChange, type Hunk, replacing } from "./patch.ts"
+import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
+import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -15,6 +16,8 @@ const Block = Schema.Struct({
   tool_use_id: Schema.optional(Schema.String),
   content: Schema.optional(Schema.Json),
   is_error: Schema.optional(Schema.Boolean),
+  title: Schema.optional(Schema.Json),
+  source: Schema.optional(Schema.Json),
 })
 
 type Block = typeof Block.Type
@@ -48,7 +51,16 @@ const ClaudeRecord = Schema.Struct({
       content: Schema.optional(Schema.Json),
     }),
   ),
-  toolUseResult: Schema.optional(Schema.Json),
+  toolUseResult: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        type: Schema.optionalKey(Schema.Json),
+        structuredPatch: Schema.optionalKey(Schema.Json),
+        old_source: Schema.optionalKey(Schema.Json),
+      }),
+      Schema.Json,
+    ]),
+  ),
 })
 
 type ClaudeRecord = typeof ClaudeRecord.Type
@@ -56,17 +68,6 @@ type ClaudeRecord = typeof ClaudeRecord.Type
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeRecord))
 
 const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
-
-interface Read {
-  readonly link: Link | undefined
-  readonly record: ClaudeRecord | undefined
-}
-
-const recordIn = readOnce((text): Read => {
-  const record = Option.getOrUndefined(decodeRecord(text))
-
-  return { link: record ?? Option.getOrUndefined(decodeLink(text)), record }
-})
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
@@ -86,24 +87,9 @@ const KINDS = {
   Task: "agent",
 } as const
 
-const TITLE_KEYS = [
-  "description",
-  "command",
-  "file_path",
-  "notebook_path",
-  "path",
-  "pattern",
-  "url",
-  "query",
-  "subject",
-  "prompt",
-  "skill",
-]
-
 const Patch = Schema.Struct({
   type: Schema.optional(Schema.String),
-  content: Schema.optional(Schema.String),
-  structuredPatch: Schema.Array(Hunk),
+  structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
 })
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
@@ -116,47 +102,41 @@ const editsIn = (input: Schema.Json) =>
 
 const EDITS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 
-const claudeEdit = ({ toolName, input, detail }: Step): FileChange | undefined => {
-  const path = T.field(input, ["file_path", "notebook_path"])
-
-  if (path === undefined || !EDITS.has(toolName)) return undefined
-  const patch = Option.getOrUndefined(decodePatch(detail))
-
-  if (patch?.type === "create") return { path, hunks: [replacing("", patch.content ?? "")], created: true }
-
-  if (patch !== undefined) return { path, hunks: patch.structuredPatch }
-
+const hunksIn = ({ toolName, input, detail }: Step): ReadonlyArray<Hunk> => {
   switch (toolName) {
     case "Write":
-      return { path, hunks: [replacing("", T.field(input, ["content"]) ?? "")] }
+      return [replacing("", T.field(input, ["content"]) ?? "")]
     case "NotebookEdit":
-      return {
-        path,
-        hunks: [replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")],
-      }
+      return [replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")]
     case "MultiEdit":
-      return { path, hunks: editsIn(input).map((edit) => strings(edit, "old_string", "new_string")) }
+      return editsIn(input).map((edit) => strings(edit, "old_string", "new_string"))
     default:
-      return { path, hunks: [strings(input, "old_string", "new_string")] }
+      return [strings(input, "old_string", "new_string")]
   }
 }
 
-export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit }
+const editedIn = ({ toolName, input }: Step) =>
+  EDITS.has(toolName) ? T.field(input, ["file_path", "notebook_path"]) : undefined
 
-const activeBranch = (links: ReadonlyArray<Link | undefined>, shown: string | undefined) => {
-  const known = links.flatMap((link) => (link?.uuid === undefined ? [] : [{ ...link, uuid: link.uuid }]))
+export const claudeChange = (step: Step): FileChange | undefined => {
+  const path = editedIn(step)
 
-  const parents = new Map(
-    known.map((link) => [link.uuid, link.parentUuid ?? link.logicalParentUuid ?? undefined] as const),
-  )
-
-  const active = new Set<string>()
-
-  for (const leaf of [known.at(-1)?.uuid, shown])
-    for (let id = leaf; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
-
-  return active
+  return path === undefined ? undefined : { path, hunks: hunksIn(step) }
 }
+
+const claudeEdits = (step: Step): ReadonlyArray<T.FileCounts> => {
+  const path = editedIn(step)
+
+  if (path === undefined) return []
+  const patch = Option.getOrUndefined(decodePatch(step.detail))
+
+  if (patch === undefined && step.toolName === "Write") return [{ path }]
+  const isCreated = patch?.type === "create"
+
+  return [{ path, ...countsOf(isCreated ? hunksIn(step) : (patch?.structuredPatch ?? hunksIn(step))) }]
+}
+
+export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: claudeEdits }
 
 const answersCall = (content: typeof Content.Type | undefined) =>
   Array.isArray(content) && content.some((block) => block.type === "tool_result")
@@ -168,18 +148,78 @@ const outputOf = (content: Schema.Json | undefined): string =>
       ? content.flatMap((block) => (Predicate.isString(block) ? block : (T.field(block, ["text"]) ?? []))).join("\n")
       : ""
 
-const activeRecords = (
-  links: ReadonlyArray<Link | undefined>,
-  records: ReadonlyArray<ClaudeRecord | undefined>,
-  shown: string | undefined,
-) => {
-  const active = activeBranch(links, shown)
+const decodeAttached = Schema.decodeUnknownOption(
+  Schema.Struct({
+    type: Schema.Literals(["image", "document"]),
+    title: Schema.optional(Schema.NullOr(Schema.String)),
+    source: Schema.Struct({ media_type: Schema.String, data: Schema.String, size: Schema.optional(Schema.Int) }),
+  }),
+)
 
-  const messages = new Set(
-    records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
+const attachedOf = (block: Block | Schema.Json): T.Attached | undefined =>
+  Option.getOrUndefined(
+    Option.map(decodeAttached(block), ({ title, source: { media_type, data, size } }) => ({
+      mediaType: media_type,
+      url: `data:${media_type};base64,${data}`,
+      filename: title ?? undefined,
+      size,
+    })),
   )
 
-  for (const record of records) {
+const filesOf = (content: Schema.Json | undefined) =>
+  Array.isArray(content) ? content.flatMap((block) => attachedOf(block) ?? []) : []
+
+const withoutData = (block: Block | Schema.Json) =>
+  Option.map(decodeAttached(block), ({ type, title = null, source: { media_type, data } }) => ({
+    type,
+    title,
+    source: { media_type, data: "", size: T.bytesIn(data) },
+  }))
+
+const withEdges = (content: Schema.Json): Schema.Json => {
+  if (Predicate.isString(content)) return edgesOf(content)
+
+  if (Array.isArray(content)) return content.map(withEdges)
+  const text = T.field(content, ["text"])
+
+  return text === undefined ? Option.getOrElse(withoutData(content), () => content) : { text: edgesOf(text) }
+}
+
+const lightened = (block: Block): Block => {
+  if (block.thinking) return { ...block, thinking: "…" }
+
+  if (block.type === "tool_result") return { ...block, content: withEdges(block.content ?? "") }
+
+  return Option.getOrElse(withoutData(block), () => block)
+}
+
+export const claudeLine = ({ ref, text }: T.Line, isWhole: boolean) => {
+  const record = Option.getOrUndefined(decodeRecord(text))
+
+  if (record === undefined) return { ref, link: Option.getOrUndefined(decodeLink(text)) }
+  const content = record.message?.content
+
+  if (isWhole || !Array.isArray(content)) return { ref, record }
+
+  return { ref, record: { ...record, message: { ...record.message, content: content.map(lightened) } } }
+}
+
+type Line = ReturnType<typeof claudeLine>
+
+const activeRecords = (lines: ReadonlyArray<Line>, shown: string | undefined) => {
+  const links = lines.flatMap(({ ref, record, link = record }) =>
+    link?.uuid === undefined
+      ? []
+      : [{ ref, id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
+  )
+
+  const active = activeBranch(links, links.find(({ ref }) => ref === shown)?.id)
+
+  const messages = new Set(
+    lines.flatMap(({ record }) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
+  )
+
+  for (const { record } of lines) {
     if (record?.uuid === undefined || !active.has(record.parentUuid ?? "")) continue
     const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
 
@@ -204,21 +244,18 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, shownRef) => {
+const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
+
+export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
-  const shown = lines.filter((line) => line.text.trim() !== "")
-  const read = shown.map(recordIn)
-  const links = read.map(({ link }) => link)
-  const records = read.map(({ record }) => record)
-  const active = activeRecords(links, records, links[shown.findIndex(({ ref }) => ref === shownRef)]?.uuid)
+  const active = activeRecords(lines, shown)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
       return block.text ? transcript.add(ref, at, { type: "text", text: block.text }) : undefined
 
-    if (block.type === "thinking")
-      return block.thinking ? transcript.add(ref, at, T.reasoning(ref, block.thinking)) : undefined
+    if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(ref)) : undefined
 
     if (block.type === "redacted_thinking") return
 
@@ -241,6 +278,7 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
         return
       case "command-name":
       case "command-message": {
+        if (SHOWN_ELSEWHERE.has(within(text, "command-name"))) return
         const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
 
         return transcript.user(ref, at, [{ type: "text", text: command }])
@@ -254,13 +292,12 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
         }
 
         if (!text.includes("<bash-stdout>")) return
-        const printed = [within(text, "bash-stdout"), within(text, "bash-stderr")].filter((out) => out !== "")
 
-        return transcript.resolve(shell, { output: printed.join("\n") }, { at })
+        return transcript.resolve(shell, { at, output: () => within(text, "bash-stdout") })
       }
 
       case "task-notification":
-        return transcript.reported(ref, at, within(text, "summary"), within(text, "result"))
+        return transcript.reported(ref, at, within(text, "summary"))
     }
 
     if (INTERRUPTED.test(text)) return
@@ -278,13 +315,16 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
 
     for (const { tool_use_id, is_error, content } of results) {
       if (tool_use_id === undefined) continue
-      const output = outputOf(content)
-      const exit = is_error === true ? EXIT_CODE.exec(output) : null
+      const failed = is_error === true
+      const exit = failed ? EXIT_CODE.exec(outputOf(content)) : null
 
-      transcript.resolve(tool_use_id, is_error === true ? { error: output } : { output }, {
+      transcript.resolve(tool_use_id, {
         at,
+        failed,
+        output: () => outputOf(content),
         detail: own,
         exitCode: exit === null ? undefined : Number(exit[1]),
+        files: filesOf(content),
       })
     }
 
@@ -294,7 +334,11 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
 
     if (blocks.length === 1 && only?.type === "text") return said(ref, at, only.text ?? "")
 
-    const parts = blocks.flatMap((block): Array<T.Part> => {
+    const parts = blocks.flatMap((block, n): Array<T.Part> => {
+      const attached = attachedOf(block)
+
+      if (attached !== undefined) return [T.file(`${ref}.${n}`, attached)]
+
       if (block.type !== "text") return [T.notice("unsupported", `a Claude ${block.type} block`)]
 
       return block.text ? [{ type: "text", text: block.text }] : []
@@ -303,14 +347,10 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
     if (parts.length > 0) transcript.user(ref, at, parts)
   }
 
-  shown.forEach((line, i) => {
-    const record = records[i]
-
+  lines.forEach(({ ref, link, record }) => {
     if (record === undefined) {
-      const link = links[i]
-
       if (link === undefined || (MESSAGE_TYPES.has(String(link.type)) && active.has(link.uuid ?? "")))
-        transcript.add(line.ref, undefined, T.notice("unsupported", "a Claude transcript line vibest cannot read"))
+        transcript.add(ref, undefined, T.notice("unsupported", "a Claude transcript line Vibest cannot read"))
 
       return
     }
@@ -324,7 +364,7 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
       return transcript.given(outputOf(record.attachment.content))
 
     if (record.type === "system" && record.subtype === "compact_boundary")
-      return transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
+      return transcript.add(ref, at, T.notice("compacted", "The conversation was compacted"))
 
     if (
       (record.type === "user" || steered !== undefined) &&
@@ -332,19 +372,17 @@ export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, show
       record.isMeta !== true &&
       record.isCompactSummary !== true
     ) {
-      if (Predicate.isString(content)) return said(line.ref, at, content)
+      if (Predicate.isString(content)) return said(ref, at, content)
 
-      return userBlocks(line.ref, at, content, record.toolUseResult)
+      return userBlocks(ref, at, content, record.toolUseResult)
     }
 
     if (record.type === "assistant" && Array.isArray(content))
-      content.forEach((block, n) => assistantBlock(n === 0 ? line.ref : `${line.ref}.${n}`, at, block))
+      content.forEach((block, n) => assistantBlock(n === 0 ? ref : `${ref}.${n}`, at, block))
   })
 
   return transcript.messages
 }
-
-export const CLAUDE_SKIPPED = ['{"type":"file-history-snapshot"']
 
 export const claudeTranscriptPath = (source: {
   readonly userHome: string
@@ -353,3 +391,17 @@ export const claudeTranscriptPath = (source: {
   readonly harnessSessionId: string
 }) =>
   `${source.configDir ?? `${source.userHome}/.claude`}/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
+
+const SKIPPED = ['{"type":"file-history-snapshot"']
+
+export const claudeReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
+  configDirEnv: "CLAUDE_CONFIG_DIR",
+  file: (source) => Effect.succeed(claudeTranscriptPath(source)),
+  version: sizeOf(fs),
+  open: openLines(
+    fs,
+    claudeLine,
+    (lines, shown) => Effect.sync(() => ({ messages: claudeTranscript(lines, shown) })),
+    SKIPPED,
+  ),
+})

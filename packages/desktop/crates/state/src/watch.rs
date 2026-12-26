@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionGit, SessionInfo, SessionState,
-    SessionStatus,
+    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionContextUsage, SessionGit,
+    SessionInfo, SessionState, SessionStatus,
 };
 
 use crate::harness::{harness_changed, without_harness_list};
@@ -327,6 +327,16 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
             }
         }
         Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
+        Event::SessionModelSelected(e) => {
+            let mut sessions = state.sessions.iter_mut();
+            let Some(session) = sessions.find(|s| s.is(&e.environment_id, &e.data.session_id)) else {
+                return false;
+            };
+            let (session, model) = (&mut session.session, &e.data.model);
+            session.model = Some(model.id.clone());
+            session.provider = model.provider_id.clone().or(session.provider.take());
+            session.variant.clone_from(&model.variant);
+        }
         Event::SessionRemoved(e) => {
             remove_session(state, &e.environment_id, &e.data.session_id);
         }
@@ -426,8 +436,20 @@ pub fn environment_of(event: &Event) -> &str {
         SessionUpdated,
         SessionRemoved,
         SessionStatus,
-        SessionTranscriptChanged,
-        SessionRequestChanged,
+        SessionMessageUpdated,
+        SessionTextStarted,
+        SessionTextDelta,
+        SessionTextEnded,
+        SessionReasoningStarted,
+        SessionReasoningEnded,
+        SessionModelSelected,
+        SessionUsageUpdated,
+        PermissionAsked,
+        PermissionReplied,
+        FormCreated,
+        FormReplied,
+        FormCancelled,
+        CommandUpdated,
         EnvironmentUpdated,
         RuntimeStatus,
         HarnessUpdated,
@@ -453,6 +475,7 @@ pub fn environment_of(event: &Event) -> &str {
         SessionExecutionInterrupted,
         SessionExecutionUnresolved,
         SessionInboxEnqueued,
+        SessionInboxDeliveryChanged,
         SessionInboxDelivered,
         SessionInboxFailed,
         SessionInboxDropped,
@@ -462,36 +485,56 @@ pub fn environment_of(event: &Event) -> &str {
 }
 
 /// What is to be read again of the conversations.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum News {
-    /// What was said in the session with this pane, or waits for it.
-    Said(String),
+    /// What waits for the session with this pane.
+    Waits(String),
+    /// The same: a message waits that was sent with this request, and has this number.
+    Queued(String, String, i64),
+    /// The same, if something waits: a message went to its agent, or a turn of it ended.
+    Taken(String),
     /// What the agent in this pane asks.
     Asked(String),
+    /// How full its context is, as the event has it.
+    Context(String, Option<SessionContextUsage>),
+    /// The commands of its program.
+    Commands(String),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
 }
 
-/// What an event says of the conversations.
+/// What an event says of the conversations. That one has more messages is told on the stream of its session only.
 pub fn news_of(event: &Event) -> Option<News> {
-    let session_id = match event {
+    let pane = |session_id: &str| session_tab_key(environment_of(event), session_id);
+    let (news, session_id): (fn(String) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
-        Event::SessionRequestChanged(e) => {
-            return Some(News::Asked(session_tab_key(&e.environment_id, &e.data.session_id)));
+        Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
+        Event::PermissionReplied(e) => (News::Asked, &e.data.session_id),
+        Event::FormCreated(e) => (News::Asked, &e.data.session_id),
+        Event::FormReplied(e) => (News::Asked, &e.data.session_id),
+        Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
+        Event::SessionUsageUpdated(e) => {
+            return Some(News::Context(pane(&e.data.session_id), e.data.usage));
         }
-        Event::SessionTranscriptChanged(e) => e.data.session_id.as_str(),
-        Event::SessionInboxEnqueued(e) => &e.data.session_id,
-        Event::SessionInboxDelivered(e) => &e.data.session_id,
-        Event::SessionInboxFailed(e) => &e.data.session_id,
-        Event::SessionInboxDropped(e) => &e.data.session_id,
-        Event::SessionExecutionStarted(e) => &e.data.session_id,
-        Event::SessionExecutionCompleted(e) => &e.data.session_id,
-        Event::SessionExecutionFailed(e) => &e.data.session_id,
-        Event::SessionExecutionInterrupted(e) => &e.data.session_id,
-        Event::SessionExecutionUnresolved(e) => &e.data.session_id,
+        Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
+        Event::SessionInboxEnqueued(e) => {
+            let Some(request) = &e.data.request_id else {
+                return Some(News::Waits(pane(&e.data.session_id)));
+            };
+            let number = e.data.message_id.get() as i64;
+            return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
+        }
+        Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
+        Event::SessionInboxDelivered(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
+        Event::SessionExecutionUnresolved(e) => (News::Taken, &e.data.session_id),
         _ => return None,
     };
-    Some(News::Said(session_tab_key(environment_of(event), session_id)))
+    Some(news(pane(session_id)))
 }
 
 /// Whether an event changes this list.
@@ -502,6 +545,7 @@ fn changes(event: &Event, list: &List) -> bool {
             event,
             Event::SessionUpdated(_)
                 | Event::SessionStatus(_)
+                | Event::SessionModelSelected(_)
                 | Event::SessionRemoved(_)
                 | Event::ProjectRemoved(_)
                 | Event::SessionExecutionFailed(_)
@@ -588,6 +632,20 @@ mod tests {
             "environmentId": "00000000-0000-4000-8000-000000000001", "data": data,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_message_that_waits_is_told_by_its_request_and_its_number() {
+        let queued = json!({
+            "type": "session.inbox.enqueued", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "durable": { "aggregateId": "ses_1", "seq": 1, "version": 4 },
+            "data": { "sessionId": "ses_1", "messageId": 10, "requestId": "desktop-9-1", "sender": { "type": "user" },
+                "text": "Go on", "delivery": "queue", "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001" },
+        });
+        let pane = "session:00000000-0000-4000-8000-000000000001:ses_1".to_string();
+        let news = news_of(&serde_json::from_value(queued).unwrap());
+        assert_eq!(news, Some(News::Queued(pane, "desktop-9-1".into(), 10)));
     }
 
     #[test]

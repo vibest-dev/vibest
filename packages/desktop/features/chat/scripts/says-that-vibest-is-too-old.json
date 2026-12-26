@@ -1,0 +1,42 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    },
+    "GET /api/experimental/command": {
+      "_tag": "EndpointNotFound",
+      "message": "No such call"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | startswith(\"Chat needs a newer Vibest on this \"))",
+    "any(.elements[]; .key == \"chat-to-terminal-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")",
+    "all(.elements[]; .label != \"Message\")"
+  ]
+}

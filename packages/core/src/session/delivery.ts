@@ -14,6 +14,7 @@ import {
   executionStateOf,
   archived,
 } from "../database/rows.ts"
+import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
@@ -40,6 +41,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
+  const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
@@ -83,10 +85,12 @@ export const make = Effect.gen(function* () {
     if (archived(session))
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
+    const blocked = session.status === "blocked"
+
     if (
       ((yield* sessionStore.isRoot(id)) && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
-      session.status === "blocked" ||
+      (blocked && harnesses.find(harnessIdOf(session))?.planWaits === undefined) ||
       session.process === null ||
       session.process.placedAt === null ||
       exitedAt(session) !== null
@@ -97,7 +101,9 @@ export const make = Effect.gen(function* () {
     const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
-    if (state !== undefined && busy(state)) return
+    if (blocked && state === "blocked" && terminal !== undefined) return yield* typed.answerPlan(h, session, terminal)
+
+    if (blocked || (state !== undefined && busy(state))) return
 
     if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal))))
       return yield* exits.settle(h, id, session.process.id)
@@ -246,6 +252,7 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Exits.node,
+    Harnesses.node,
     Inbox.node,
     Launcher.node,
     Runtimes.node,

@@ -14,7 +14,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
-import type { Delivery, Session } from "@vibest/schema/session"
+import { type Delivery, Session } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -46,7 +46,7 @@ export class VibestClient extends Context.Service<VibestClient, Client>()("@vibe
 
 export class LiveEvents extends Context.Service<
   LiveEvents,
-  { readonly subscribe: Stream.Stream<EventStream.Item, unknown> }
+  { readonly subscribe: (sessionId?: string) => Stream.Stream<EventStream.Item, unknown> }
 >()("@vibest/app-api/LiveEvents") {}
 
 export class SignedOut extends Context.Service<SignedOut, { readonly expired: () => void }>()(
@@ -107,7 +107,17 @@ export const clientLayer = Layer.effect(
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
-    subscribe: knownEvents(Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} }))),
+    subscribe: (sessionId?: string) =>
+      knownEvents(
+        Stream.unwrap(
+          client["server.event"]["event.subscribe"]({
+            query:
+              sessionId === undefined
+                ? {}
+                : { sessionId: Session.Id.make(sessionId), types: [Session.Event.MessageUpdated.type] },
+          }),
+        ),
+      ),
   })),
 )
 
@@ -127,6 +137,8 @@ export const remoteLayer = (
 ) => fetchLayer(signedOut, remote)
 
 const LIMIT = 500
+
+const CURSOR_IS_GONE = 400
 
 interface Page<T> {
   readonly data: readonly T[]
@@ -186,8 +198,6 @@ export interface AutomationRequest {
 export type IssueDetail = typeof Issue.Result.Encoded
 
 export type SessionDetail = typeof Session.Result.Encoded
-
-export type TranscriptQuery = { readonly before: string } | { readonly after: string } | Record<string, never>
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -350,36 +360,34 @@ export const promiseApi = (
           }),
         ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
       ),
-    transcript: (sessionId: string, environmentId: string, query: TranscriptQuery = {}): Promise<Transcript.Page> =>
+    messages: (sessionId: string, environmentId: string, cursor?: string): Promise<Transcript.MessagePage | null> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript"]({
+          client["server.session"]["experimental.session.message.list"]({
             params: { sessionId },
-            query,
+            query: { cursor },
             responseMode: "response-only",
           }),
         ).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
-          on(target(environmentId)),
-        ),
-      ),
-    part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>
-      run(
-        Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript"]({ params: { sessionId }, query: { part: ref } }),
-        ).pipe(
-          Effect.flatMap((answer) =>
-            "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
+          Effect.flatMap((response) =>
+            cursor !== undefined && response.status === CURSOR_IS_GONE
+              ? Effect.succeed(null)
+              : HttpClientResponse.filterStatusOk(response).pipe(
+                  Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
+                ),
           ),
           on(target(environmentId)),
         ),
       ),
-    follow: (each: (item: EventStream.Item) => void, signal: AbortSignal): Promise<void> =>
+    follow: (
+      each: (item: EventStream.Item) => void,
+      signal: AbortSignal,
+      session?: { readonly sessionId: string; readonly environmentId: string },
+    ): Promise<void> =>
       runtime.runPromise(
         Effect.flatMap(LiveEvents, (live) =>
-          Stream.runForEach(live.subscribe, (item) => Effect.sync(() => each(item))),
-        ),
+          Stream.runForEach(live.subscribe(session?.sessionId), (item) => Effect.sync(() => each(item))),
+        ).pipe(on(session === undefined ? {} : target(session.environmentId))),
         { signal },
       ),
   }

@@ -1,9 +1,11 @@
-import { Bus } from "@vibest/core/bus"
+import { Bus, SessionReported } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
+import { SessionChat } from "@vibest/core/session/chat"
 import { guardInputOf, requestOf } from "@vibest/core/session/replies"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { AgentCaller } from "@vibest/protocol/middleware"
@@ -20,9 +22,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const harnesses = yield* Harnesses.Service
     const integration = yield* Integration.Service
     const requests = yield* SessionRequests.Service
+    const writing = yield* SessionWriting.Service
+    const chat = yield* SessionChat.Service
     const bus = yield* Bus.Service
-
-    const transcriptChanged = (sessionId: Session.Id) => bus.publish(Session.Event.TranscriptChanged, { sessionId })
 
     const checkedHarness = (method: string, harness: string) =>
       Effect.gen(function* () {
@@ -56,7 +58,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
         yield* noteOpen(sessionStore, read, id)
         const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
         const answer = yield* report({ id, harness, process: processOf(read) }, body)
-        yield* transcriptChanged(id)
+        yield* bus.publish(SessionReported, { sessionId: id })
 
         return answer === undefined ? HttpServerResponse.empty({ status: 204 }) : HttpServerResponse.jsonUnsafe(answer)
       })
@@ -76,11 +78,8 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             })
 
           if (harnessSessionId !== undefined) {
-            if (row.parentSessionId === null && harness === row.harness) {
+            if (row.parentSessionId === null && harness === row.harness)
               yield* integration.conversation(caller.sessionId, harnessSessionId, processOf(read))
-
-              if (harnessSessionId !== row.harnessSessionId) yield* transcriptChanged(row.id)
-            }
 
             return {}
           }
@@ -95,7 +94,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       .handleRaw("hook.guard", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
           const { row, adapter } = yield* checkedHarness("hook.guard", harness)
-          yield* transcriptChanged(row.id)
+          yield* bus.publish(SessionReported, { sessionId: row.id })
           const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
 
           const formatGuard = (reason: string | undefined) =>
@@ -119,6 +118,22 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           return HttpServerResponse.jsonUnsafe(answer)
         }),
       )
+      .handle("hook.state", ({ params: { harness }, payload }) =>
+        Effect.gen(function* () {
+          if (harnesses.find(harness) === undefined) return yield* unprovided(harness, harnesses.all)
+          const { sessionId } = yield* AgentCaller
+          const process = processOf(reader((yield* HttpServerRequest.HttpServerRequest).headers))
+
+          if (!(yield* chat.report(sessionId, process, harness, payload)))
+            return yield* new Forbidden({
+              method: "hook.state",
+              message: `process ${process ?? "(none named)"} of ${sessionId} does not run ${harness}`,
+            })
+        }),
+      )
+      .handle("hook.live", ({ params: { harness }, payload }) =>
+        Effect.flatMap(checkedHarness("hook.live", harness), ({ row }) => writing.write(row.id, payload)),
+      )
       .handleRaw("hook.request", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
           const { row, adapter } = yield* checkedHarness("hook.request", harness)
@@ -130,8 +145,8 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
               message: `process ${process ?? "(none named)"} is not the one ${row.id} runs in now`,
             })
 
-          yield* transcriptChanged(row.id)
-          const asked = requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
+          yield* bus.publish(SessionReported, { sessionId: row.id })
+          const asked = yield* requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
           const answer = asked && (yield* requests.report(row.id, asked))
 
           return answer === undefined

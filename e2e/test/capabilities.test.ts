@@ -70,7 +70,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H9", "agent tier"],
   [
     "S89",
-    "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+    "packages/core/test/transcript.test.ts and transcript-turns.test.ts, packages/plugin-harnesses/test/transcript.test.ts and transcript-paging.test.ts, the cases of a session's messages in environment-routing.test.ts and event-stream.test.ts",
   ],
   [
     "S94",

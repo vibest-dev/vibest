@@ -1,17 +1,20 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, replacing } from "./patch.ts"
-import { type Step as Done, readOnce, transcriptBuilder } from "./transcript.ts"
+import { countsOf, type Hunk, replacing } from "./patch.ts"
+import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
+import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
+  step_index: Schema.optional(Schema.Int),
   type: Schema.String,
   status: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
   exit_code: Schema.optional(Schema.Int),
+  media: Schema.optional(Schema.Array(Schema.Struct({ mime_type: Schema.String, uri: Schema.String }))),
   tool_calls: Schema.optional(
     Schema.Array(
       Schema.Struct({ name: Schema.String, args: Schema.optional(Schema.Record(Schema.String, Schema.Json)) }),
@@ -21,7 +24,15 @@ const Step = Schema.Struct({
 
 const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
 
-const stepIn = readOnce((text) => ({ step: Option.getOrUndefined(decodeStep(text)) }))
+const RESULTS = new Set(["GENERIC", "SYSTEM_MESSAGE"])
+
+export const agyLine = ({ ref, text }: T.Line, isWhole: boolean) => {
+  const step = Option.getOrUndefined(decodeStep(text))
+
+  if (isWhole || step === undefined || !RESULTS.has(step.type)) return { ref, step }
+
+  return { ref, step: { ...step, content: edgesOf(step.content ?? "") } }
+}
 
 const KINDS = {
   run_command: "command",
@@ -54,7 +65,7 @@ const TITLE_KEYS = [
   "Message",
 ]
 
-const PATH_KEYS = ["TargetFile", "Path", "AbsolutePath", "File"]
+const EDIT_LISTS = ["ReplacementChunks", "Edits"]
 
 const replaced = (input: Schema.Json) =>
   replacing(
@@ -63,62 +74,99 @@ const replaced = (input: Schema.Json) =>
   )
 
 const chunksIn = (input: Schema.Json) =>
-  Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
-    ? input.ReplacementChunks
+  Predicate.isObject(input)
+    ? Object.entries(input).flatMap(([name, value]) => (EDIT_LISTS.includes(name) && Array.isArray(value) ? value : []))
     : []
 
-const agyEdit = ({ toolName, input }: Done): FileChange | undefined => {
-  const path = T.field(input, PATH_KEYS)
-
-  if (path === undefined) return undefined
-
+const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => {
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return { path, hunks: [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")] }
+      return [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
-      return { path, hunks: [replaced(input)] }
-    case "multi_replace_file_content":
-      return { path, hunks: chunksIn(input).map(replaced) }
+    case "multi_replace_file_content": {
+      const chunks = chunksIn(input)
+
+      return (chunks.length === 0 ? [input] : chunks).map(replaced)
+    }
   }
 
   return undefined
 }
 
-const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
+const WRITES = new Set(["write_file", "write_to_file"])
 
-const inputOf = (args: Schema.JsonObject): Schema.Json => {
-  const command = T.field(args, ["CommandLine"])
+const isNew = (input: Schema.Json) => Predicate.isObject(input) && "Overwrite" in input && input.Overwrite === false
 
-  return command === undefined ? args : { command, ...args }
+const agyEdits = (step: Done): ReadonlyArray<T.FileCounts> => {
+  const path = T.pathIn(step.input)
+
+  if (path !== undefined && WRITES.has(step.toolName) && !isNew(step.input)) return [{ path }]
+  const hunks = hunksIn(step)
+
+  return path === undefined || hunks === undefined ? [] : [{ path, ...countsOf(hunks) }]
 }
 
-const SKIPPED = new Set(["SYSTEM_MESSAGE"])
+const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
 
-export const agyTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: agyEdit })
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+const decoded = (args: Schema.JsonObject): Schema.JsonObject =>
+  Object.fromEntries(
+    Object.entries(args).map(([name, value]) => [name, Option.getOrElse(decodeJson(value), () => value)]),
+  )
+
+const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
+  const input = isFull ? args : decoded(args)
+
+  const command = T.field(input, ["CommandLine"])
+
+  return command === undefined ? input : { command, ...input }
+}
+
+const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
+
+const FINISHED =
+  /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
+
+const endOfSecond = (at = "") => Date.parse(at) + 999
+
+export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, isFull = false) => {
+  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
+  const background = new Map<number, string>()
+  let latest: number | undefined
+
+  const timeOf = ({ created_at }: typeof Step.Type) => {
+    const time = endOfSecond(created_at)
+
+    if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time)
+
+    return latest
+  }
 
   for (const line of lines) {
-    if (line.text.trim() === "") continue
-    const { step } = stepIn(line)
-    const at = step?.created_at
+    const { step } = line
 
     if (step === undefined) {
-      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line vibest cannot read"))
+      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
       continue
     }
 
+    const at = timeOf(step)
+
     switch (step.type) {
-      case "USER_INPUT":
+      case "USER_INPUT": {
         pending.length = 0
-        transcript.user(line.ref, at, [
-          { type: "text", text: REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? "" },
-        ])
+        const text = REQUEST.exec(step.content ?? "")?.[1] ?? step.content ?? ""
+
+        if (text !== "/compact") transcript.user(line.ref, at, [{ type: "text", text }])
         break
+      }
+
       case "PLANNER_RESPONSE":
-        if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`, step.thinking))
+        if (step.thinking) transcript.add(line.ref, at, T.reasoning(`${line.ref}.thinking`))
 
         if (step.content) transcript.add(line.ref, at, { type: "text", text: step.content })
         ;(step.tool_calls ?? []).forEach((call, n) => {
@@ -128,33 +176,80 @@ export const agyTranscript: T.Decode = (lines) => {
             ref: toolCallId,
             toolCallId,
             toolName: call.name,
-            input: inputOf(call.args ?? {}),
+            input: inputOf(call.args ?? {}, isFull),
           })
         })
         break
       case "GENERIC": {
         const toolCallId = pending.shift()
 
-        if (toolCallId !== undefined && step.status !== "RUNNING")
-          transcript.resolve(
-            toolCallId,
-            step.status === "ERROR" ? { error: step.error ?? step.content ?? "" } : { output: step.content ?? "" },
-            { at, exitCode: step.exit_code },
-          )
+        if (toolCallId === undefined) break
+
+        if (step.status === "RUNNING") background.set(step.step_index ?? -1, toolCallId)
+        else
+          transcript.resolve(toolCallId, {
+            at,
+            failed: step.status === "ERROR" || step.status === "CANCELED",
+            output: () => (step.content ?? "").replace(HEADER, ""),
+            exitCode: step.exit_code,
+            files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
+          })
 
         break
       }
 
+      case "SYSTEM_MESSAGE": {
+        const { content = "" } = step
+        const [, ended, task, exit] = FINISHED.exec(content) ?? []
+        const toolCallId = background.get(Number(task))
+
+        if (toolCallId === undefined) break
+        background.delete(Number(task))
+        transcript.resolve(toolCallId, { at: endOfSecond(ended), output: () => content, exitCode: Number(exit ?? 0) })
+        break
+      }
+
+      case "CHECKPOINT":
+        transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
+        break
+
       case "ERROR_MESSAGE":
-        transcript.add(line.ref, at, { type: "text", text: step.error ?? step.content ?? "" })
         break
       default:
-        if (!SKIPPED.has(step.type)) transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
+        transcript.add(line.ref, at, T.notice("unsupported", `an agy ${step.type} step`))
     }
   }
 
-  return transcript.messages
+  return { messages: transcript.messages, background: [...background.values()] }
 }
 
-export const agyTranscriptPath = (source: { readonly userHome: string; readonly harnessSessionId: string }) =>
-  `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs/transcript.jsonl`
+const FULL = "transcript_full.jsonl"
+
+const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
+  Effect.forEach(message.parts, (part) =>
+    part.type === "file"
+      ? fs.stat(part.url).pipe(
+          Effect.map(({ size }) => [T.file(part.providerMetadata.vibest.ref, { ...part, size: Number(size) })]),
+          Effect.orElseSucceed((): Array<T.Part> => []),
+        )
+      : Effect.succeed([part]),
+  ).pipe(Effect.map((parts) => ({ ...message, parts: parts.flat() })))
+
+export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
+  file: (source) => {
+    const logs = `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs`
+
+    return fs.exists(`${logs}/${FULL}`).pipe(
+      Effect.orElseSucceed(() => false),
+      Effect.map((isFull) => `${logs}/${isFull ? FULL : "transcript.jsonl"}`),
+    )
+  },
+  version: sizeOf(fs),
+  open: (file, ...at) =>
+    openLines(fs, agyLine, (lines) => {
+      const { messages, background } = agyTranscript(lines, file.endsWith(FULL))
+
+      return Effect.map(Effect.forEach(messages, withPictures(fs)), (shown) => ({ messages: shown, background }))
+    })(file, ...at),
+  attachment: (_file, url) => fs.readFile(url).pipe(Effect.orElseSucceed(() => undefined)),
+})

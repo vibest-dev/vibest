@@ -34,23 +34,20 @@ describe("remote client", () => {
     expect(seen).toEqual([{ url: "http://192.168.1.5:4096/api/environment", auth: "Bearer secret" }])
   })
 
-  it("skips a transcript part and an event it does not know", async () => {
+  it("skips a message part and an event it does not know", async () => {
     const environmentId = "00000000-0000-4000-8000-000000000001"
     const text = { type: "text", text: "hello" }
 
     const page = {
-      messages: [
-        { id: "m1", role: "assistant", metadata: { harness: "pi" }, parts: [{ type: "invented", x: 1 }, text] },
-      ],
-      cursor: { before: null, after: null },
-      replaced: false,
+      data: [{ id: "m1", role: "assistant", metadata: { harness: "pi" }, parts: [{ type: "invented", x: 1 }, text] }],
+      cursor: {},
     }
 
     const event = (type: string, data: Readonly<Record<string, string>>) =>
       `data: ${JSON.stringify({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1, environmentId, type, data })}\n\n`
 
     const fetch: typeof globalThis.fetch = async (input) =>
-      String(input).endsWith("/api/event")
+      /\/api\/event(\?types=session.message.updated&sessionId=ses_000000000001TestTestTestTe)?$/.test(String(input))
         ? new Response(event("project.invented", {}) + event("server.connected", { stream: "s1" }), {
             headers: { "content-type": "text/event-stream" },
           })
@@ -62,15 +59,18 @@ describe("remote client", () => {
       ),
     )
 
-    const read = await promiseApi(runtime).transcript("ses_000000000001TestTestTestTe", environmentId)
+    const read = await promiseApi(runtime).messages("ses_000000000001TestTestTestTe", environmentId)
 
-    const events = await runtime.runPromise(
-      Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe.pipe(Stream.take(1)))),
-    )
+    const heard = (sessionId?: string) =>
+      runtime.runPromise(
+        Effect.flatMap(LiveEvents, (live) => Stream.runCollect(live.subscribe(sessionId).pipe(Stream.take(1)))),
+      )
+
+    const events = [...(await heard()), ...(await heard("ses_000000000001TestTestTestTe"))]
 
     await runtime.dispose()
 
-    expect(read.messages[0]?.parts).toEqual([text])
-    expect(Array.from(events, (item) => item.type)).toEqual(["server.connected"])
+    expect(read?.data[0]?.parts).toEqual([text])
+    expect(events.map((item) => item.type)).toEqual(["server.connected", "server.connected"])
   })
 })
