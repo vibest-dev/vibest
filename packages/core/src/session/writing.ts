@@ -1,7 +1,7 @@
 import type { EventStream } from "@vibest/schema/event-stream"
+import type { Hook } from "@vibest/schema/hook"
 import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Queue, Schedule, Stream } from "effect"
 
@@ -17,13 +17,13 @@ export type Change = Extract<
 >
 
 export interface Interface {
-  readonly write: (id: Session.Id, live: T.Live) => Effect.Effect<{ readonly watched: boolean }>
+  readonly write: (id: Session.Id, live: Hook.LiveInput) => Effect.Effect<{ readonly watched: boolean }>
   readonly watch: (id: Session.Id) => Stream.Stream<Change>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SessionWriting") {}
 
-interface Writing extends T.Live {
+interface Writing extends Hook.LiveInput {
   readonly before: number
   cursor?: string
 }
@@ -34,7 +34,7 @@ interface Watcher {
 }
 
 interface Block {
-  readonly type: T.Live["parts"][number]["type"]
+  readonly type: Hook.LiveInput["parts"][number]["type"]
   readonly text: string
   readonly ordinal: number
 }

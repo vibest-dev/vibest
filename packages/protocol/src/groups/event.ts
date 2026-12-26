@@ -7,19 +7,11 @@ import { described } from "../endpoint.ts"
 import { EventDeliveryFailed, Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
-const ERRORS = [
-  Forbidden,
-  EventDeliveryFailed,
-  EnvironmentNotFound,
-  EnvironmentUnavailable,
-  EnvironmentIncompatible,
-] as const
-
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: EventStream.SubscribeQuery,
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
-    error: ERRORS,
+    error: [Forbidden, EventDeliveryFailed, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(
     described("Subscribe to events", "agent", {
       description:
@@ -45,7 +37,7 @@ export const EventReaderGroup = HttpApiGroup.make("server.event")
     HttpApiEndpoint.get("event.subscribe", "/api/event", {
       query: EventStream.SubscribeQuery,
       success: HttpApiSchema.StreamSse({ data: EventStream.Unread, error: EventDeliveryFailed }),
-      error: ERRORS,
+      error: [Forbidden, EventDeliveryFailed],
     }),
   )
   .middleware(CallerMiddleware)
