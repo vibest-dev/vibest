@@ -173,6 +173,7 @@ pub fn panel_child(active: &PanelItem) -> PanelTab {
         PanelItem::Tab(tab @ (PanelTab::Files | PanelTab::Changes | PanelTab::Prs)) => *tab,
         PanelItem::Tab(_) => PanelTab::Agents,
         PanelItem::File(file) if file.pull.is_some() => PanelTab::Prs,
+        PanelItem::File(file) if file.issue.is_some() => PanelTab::Issues,
         PanelItem::File(_) => PanelTab::Files,
     }
 }
@@ -250,10 +251,9 @@ impl PanelState {
             && let Some(file) = item.file()
             && let Some(row) = self.layout.places.get_mut(&id)
         {
-            let origin = match (&file.pull, &file.project) {
-                (Some(_), _) => PanelTab::Prs,
-                (_, Some(_)) => PanelTab::Library,
-                _ => PanelTab::Files,
+            let origin = match (panel_child(item), &file.project) {
+                (PanelTab::Files, Some(_)) => PanelTab::Library,
+                (page, _) => page,
             };
             if !row.tabs.iter().any(|tab| tab.file().is_some())
                 && let Some(at) = row.position(&PanelItem::Tab(origin))

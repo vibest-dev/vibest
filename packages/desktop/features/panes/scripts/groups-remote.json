@@ -1,0 +1,32 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "terminals": {
+    "t4": "$ pwd\r\n/Volumes/SSD/vibest\r\n$ "
+  },
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 74
+    },
+    {
+      "t": 0.95,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.65,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\")",
+    "[.elements[] | select(.text==\"mac-mini\")] | length >= 2"
+  ]
+}

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::session_key;
-use crate::places::{Places, Row, Tab};
+use crate::places::{Places, Row, Tab, TabDrop};
 use crate::split_layout::{Side, SplitLayout, environment_of, terminal_of};
 
 pub const PROJECT_TABS_MAX: usize = 12;
@@ -273,11 +273,33 @@ impl ProjectTabList {
             self.layout.focused_mut().choose(key);
         }
     }
-    fn select(&mut self, key: String) {
+    /// A drop chooses its panel. A click keeps a visible conversation in place and puts a hidden one in the current panel.
+    pub fn select(&mut self, key: String, target: Option<&str>) {
+        let Some(from) = self.place(&key) else { return };
+        let row = &self.layout.places[from];
+        let visible = row.current().is_some_and(|tab| tab.key() == key);
+        let target = target.unwrap_or(if visible { from } else { self.layout.tree.focused() });
+        if from != target
+            && let Some(tab) = self.entry(&key).cloned()
+        {
+            let target = target.to_owned();
+            let at = self.layout.places[&target].tabs.len();
+            self.layout.move_tab(&tab, &target, TabDrop::Row(at));
+        }
         self.reveal(&key);
         self.mru.retain(|used| *used != key);
         self.mru.insert(0, key);
     }
+    /// Closing a panel changes only the layout. Even its hidden tabs must survive going back to the old client.
+    pub fn close_panel(&mut self, id: &str) {
+        if self.layout.tree.is_split()
+            && let Some(row) = self.layout.places.remove(id)
+        {
+            self.layout.tree.close(id);
+            self.layout.focused_mut().tabs.extend(row.tabs);
+        }
+    }
+
     fn cap(&mut self, max: usize) {
         while self.entries().count() > max.max(1) {
             let oldest = self
@@ -600,7 +622,7 @@ impl ProjectTabs {
         } else {
             list.layout.focused_mut().tabs.push(entry);
         }
-        list.select(key);
+        list.select(key, None);
         list.layout.focused_mut().tops_first();
         list.cap(max);
     }
@@ -610,20 +632,6 @@ impl ProjectTabs {
             && let Some(tab) = list.entries_mut().find(|tab| tab.key() == key)
         {
             *tab.names().1 = to;
-        }
-    }
-
-    pub fn place(&mut self, project: &str, key: &str, to: usize) {
-        let Some(list) = self.by_project.get_mut(project) else {
-            return;
-        };
-        let row = list.layout.focused_mut();
-        if let Some(from) = row.tabs.iter().position(|tab| tab.key() == key) {
-            let selected = row.active().key();
-            let tab = row.tabs.remove(from);
-            row.tabs.insert(to.min(row.tabs.len()), tab);
-            row.options.arranged = true;
-            row.choose(&selected);
         }
     }
 
@@ -671,7 +679,7 @@ impl ProjectTabs {
             .current()
             .filter(|tab| shown && tab.key() != key)?
             .clone();
-        list.select(next.key());
+        list.select(next.key(), None);
         Some(next)
     }
 

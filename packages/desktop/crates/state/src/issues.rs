@@ -1,123 +1,237 @@
-//! issues.ts: the groups, rows, links and search matches of the Issues page.
+//! What Issues shows: the groups and their order, what a card says of an issue, the columns of the board that fit and what
+//! a search finds. And all that an issue links to, for the page of its own.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use vibest_api::types::{IssueInfo, IssueStatus, SessionState};
 
-use crate::focus::{ISSUE_ORDER, is_closed_issue};
-use crate::model::{Session, loudest, session_key, shown_status, status_label};
+use crate::focus::{ISSUE_ORDER, is_closed_issue, rank_of, waits_for_you};
+use crate::model::{AgentStatus, Session, millis, session_key, shown_status};
 use crate::panel_data::artifact_rel_path;
 use crate::panel_state::IssuesView;
 use crate::panel_tabs::file_name;
-use crate::pulls::github_pull;
+use crate::pulls::{PullRow, PullState, github_pull};
 
-/// A place the search found: bytes of the text, and its number among all the matches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct IssueMatch {
-    pub start: usize,
-    pub end: usize,
-    pub index: usize,
-}
+/// So many agents a card names.
+const NAMED: usize = 3;
+/// So many issues that are over show at first, and with each "Show more".
+const SOME: usize = 20;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// A text and where the search found its words in it, in bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IssueText {
     pub value: String,
-    pub matches: Vec<IssueMatch>,
+    pub matches: Vec<Range<usize>>,
 }
 
-/// What a click opens.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum IssueTarget<'a> {
-    /// The path below the folder of artifacts.
-    File(&'a str),
-    Pull(&'a str),
-    Url(&'a str),
-    /// None when the session is over.
-    Session(Option<&'a Session>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct IssueChip<'a> {
-    pub name: String,
-    pub label: IssueText,
-    pub target: IssueTarget<'a>,
-    /// Why the session cannot be opened.
-    pub note: Option<&'static str>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct IssueRow<'a> {
-    pub issue: &'a IssueInfo,
-    pub title: IssueText,
-    pub subtitle: &'static str,
-    pub chips: Vec<IssueChip<'a>>,
-    pub target: Option<IssueTarget<'a>>,
-}
-
-impl<'a> IssueRow<'a> {
-    /// What a click on the card opens: an issue without a file, a pull request or a session leads to its first link.
-    pub fn opens(&self) -> Option<IssueTarget<'a>> {
-        let mut targets = self.chips.iter().map(|chip| chip.target);
-        self.target
-            .or_else(|| targets.find(|target| matches!(target, IssueTarget::Url(_))))
+impl IssueText {
+    fn plain(value: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            matches: vec![],
+        }
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct IssueGroup<'a> {
-    pub status: IssueStatus,
-    pub key: String,
-    pub folded: bool,
-    pub count: usize,
-    pub rows: Vec<IssueRow<'a>>,
-}
-
-/// A session that is over.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// A session that is over and that no list has, as an archived one.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PastSession {
     pub title: String,
+    pub harness: String,
     pub state: SessionState,
+    /// In milliseconds.
+    pub active_at: i64,
 }
 
 /// What the links of the issues point at.
 #[derive(Clone, Copy, Debug)]
 pub struct IssueLinks<'a> {
+    /// The ones that run.
     pub sessions: &'a [Session],
-    /// By session key.
+    /// The ones that stopped, by session key.
+    pub earlier: &'a HashMap<String, Arc<Session>>,
+    /// By session key. Read for the page of an issue, as the headings are.
     pub past: &'a HashMap<String, PastSession>,
-    /// The first heading of each artifact that was read, by its path.
+    /// The first heading of each artifact, by [`heading_key`].
     pub headings: &'a HashMap<String, String>,
+    /// The pull requests of the project that GitHub told of.
+    pub pulls: &'a [PullRow],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IssueFilter {
-    pub query: String,
-    /// Empty shows every status.
-    pub statuses: HashSet<IssueStatus>,
-    pub view: IssuesView,
-    /// The keys of the groups a click opened or folded.
-    pub flipped: HashSet<String>,
+pub fn heading_key(project_id: &str, path: &str) -> String {
+    format!("{project_id}/{path}")
 }
 
-impl IssueFilter {
-    /// The key of a status's group, and whether the group is folded: one that is over is, except in a search, and an
-    /// empty one is.
-    pub fn fold(&self, status: IssueStatus, empty: bool) -> (String, bool) {
-        let key = match self.view {
-            IssuesView::Board => format!("column-{status}"),
-            IssuesView::List => status.to_string(),
-        };
-        let folded = empty || (self.query.trim().is_empty() && is_closed_issue(status));
-        let folded = folded != self.flipped.contains(&key);
-        (key, folded)
+/// Whether an issue leads to a pull request, whose title and state GitHub knows.
+pub fn has_pull(issue: &IssueInfo) -> bool {
+    issue.artifacts.iter().any(|reference| github_pull(reference).is_some())
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssueFile<'a> {
+    /// Below the folder of artifacts.
+    pub path: &'a str,
+    /// Its first heading, else its name.
+    pub title: &'a str,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssuePull<'a> {
+    pub url: &'a str,
+    pub number: u64,
+    /// None for one that GitHub did not tell of.
+    pub known: Option<&'a PullRow>,
+}
+
+impl IssuePull<'_> {
+    pub fn state(&self) -> Option<PullState> {
+        Some(self.known?.state)
+    }
+
+    fn is_open(&self) -> bool {
+        matches!(self.state(), Some(PullState::Open | PullState::Draft))
     }
 }
 
-struct Search<'a> {
-    needle: String,
-    /// The issue of each match.
-    hits: Vec<&'a IssueInfo>,
+/// An agent that is over. Its title and the rest are there once they are read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EndedAgent<'a> {
+    pub environment_id: &'a str,
+    pub session_id: &'a str,
+    pub title: &'a str,
+    pub harness: &'a str,
+    pub active_at: Option<i64>,
+    pub is_archived: bool,
+    /// Its conversation can be opened.
+    pub is_listed: bool,
+}
+
+impl EndedAgent<'_> {
+    /// None until it is read.
+    pub fn word(&self) -> Option<&'static str> {
+        self.active_at?;
+        Some(if self.is_archived { "Archived" } else { "Stopped" })
+    }
+}
+
+/// All that an issue links to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IssueParts<'a> {
+    /// The agents that run: what needs the person first, then what is done, then what works, each by its last activity.
+    pub agents: Vec<&'a Session>,
+    pub ended: Vec<EndedAgent<'a>>,
+    pub files: Vec<IssueFile<'a>>,
+    pub pulls: Vec<IssuePull<'a>>,
+    pub links: Vec<&'a str>,
+}
+
+pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssueParts<'a> {
+    let mut parts = IssueParts::default();
+    for reference in &issue.artifacts {
+        let reference = reference.as_str();
+        if let Some(path) = artifact_rel_path(reference) {
+            let heading = links.headings.get(&heading_key(issue.project_id.as_str(), path));
+            let heading = heading.filter(|heading| !heading.is_empty());
+            let title = heading.map_or(file_name(path), String::as_str);
+            parts.files.push(IssueFile { path, title });
+        } else if let Some(pull) = github_pull(reference) {
+            let is_it =
+                |row: &&PullRow| row.number == pull.number && row.repository.eq_ignore_ascii_case(&pull.repository);
+            parts.pulls.push(IssuePull {
+                url: reference,
+                number: pull.number,
+                known: links.pulls.iter().find(is_it),
+            });
+        } else {
+            parts.links.push(reference);
+        }
+    }
+    for reference in &issue.sessions {
+        let (environment_id, session_id) = (reference.environment_id.as_str(), reference.session_id.as_str());
+        if let Some(live) = links.sessions.iter().find(|s| s.is(environment_id, session_id)) {
+            parts.agents.push(live);
+            continue;
+        }
+        let key = session_key(environment_id, session_id);
+        let unread = EndedAgent {
+            environment_id,
+            session_id,
+            title: "",
+            harness: "",
+            active_at: None,
+            is_archived: false,
+            is_listed: false,
+        };
+        parts.ended.push(match (links.earlier.get(&key), links.past.get(&key)) {
+            (Some(s), _) => EndedAgent {
+                title: &s.session.title,
+                harness: &s.session.harness,
+                active_at: Some(s.active_at() as i64),
+                is_listed: true,
+                ..unread
+            },
+            (None, Some(past)) => EndedAgent {
+                title: &past.title,
+                harness: &past.harness,
+                active_at: Some(past.active_at),
+                is_archived: past.state == SessionState::Archived,
+                ..unread
+            },
+            (None, None) => unread,
+        });
+    }
+    parts
+        .agents
+        .sort_by_key(|s| (rank_of(shown_status(s)), Reverse(s.active_at() as i64)));
+    parts.ended.sort_by_key(|agent| Reverse(agent.active_at));
+    parts
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoundIn {
+    File,
+    Pull,
+    Agent,
+}
+
+/// Where the search found an issue that has the words neither in its number nor in its title.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssueFound {
+    pub place: FoundIn,
+    pub text: IssueText,
+    /// In so many other places too.
+    pub more: usize,
+}
+
+/// What a card or a row says of an issue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IssueRow<'a> {
+    pub issue: &'a IssueInfo,
+    pub number: IssueText,
+    pub title: IssueText,
+    /// The agents that need the person or work, three at most.
+    pub agents: Vec<&'a Session>,
+    pub more_agents: usize,
+    pub files: usize,
+    pub links: usize,
+    /// One that is open, else the newest.
+    pub pull: Option<IssuePull<'a>>,
+    pub more_pulls: usize,
+    pub found: Option<IssueFound>,
+    /// It is open and nobody ever worked on it.
+    pub wants_agent: bool,
+}
+
+/// The best place first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    Number,
+    NumberStart,
+    Title,
+    Elsewhere,
 }
 
 /// The text in lowercase, and for each byte of it where its character starts in `text`.
@@ -132,190 +246,222 @@ fn lowered(text: &str) -> (String, Vec<usize>) {
     (lower, starts)
 }
 
-impl<'a> Search<'a> {
-    fn mark(&mut self, issue: &'a IssueInfo, value: &str) -> IssueText {
-        let mut matches = vec![];
-        if !self.needle.is_empty() {
-            let (lower, starts) = lowered(value);
-            for (at, _) in lower.match_indices(&self.needle) {
-                matches.push(IssueMatch {
-                    start: starts[at],
-                    end: starts[at + self.needle.len()],
-                    index: self.hits.len(),
-                });
-                self.hits.push(issue);
-            }
-        }
-        IssueText {
-            value: value.into(),
-            matches,
-        }
-    }
+/// None where the text does not have the words.
+fn marked(value: &str, needle: &str) -> Option<IssueText> {
+    let (lower, starts) = lowered(value);
+    let found = lower.match_indices(needle);
+    let matches: Vec<_> = found.map(|(at, _)| starts[at]..starts[at + needle.len()]).collect();
+    (!matches.is_empty()).then(|| IssueText {
+        value: value.into(),
+        matches,
+    })
 }
 
-const ARCHIVED: &str = "This session is archived.";
-const STOPPED: &str = "This session is stopped. Send it a message with vibest send to resume it.";
+struct Found {
+    rank: Rank,
+    number: IssueText,
+    title: IssueText,
+    place: Option<IssueFound>,
+}
 
-fn issue_row<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>, search: &mut Search<'a>) -> IssueRow<'a> {
-    let title = search.mark(issue, &issue.title);
-    let mut chips = vec![];
-    for reference in &issue.artifacts {
-        let reference = reference.as_str();
-        chips.push(if let Some(path) = artifact_rel_path(reference) {
-            let heading = links.headings.get(path).filter(|heading| !heading.is_empty());
-            IssueChip {
-                name: format!("Open artifact {path}"),
-                label: search.mark(issue, heading.map_or(file_name(path), String::as_str)),
-                target: IssueTarget::File(path),
-                note: None,
-            }
-        } else if let Some(pull) = github_pull(reference) {
-            let label = format!("#{}", pull.number);
-            IssueChip {
-                name: format!("Open pull request {label}"),
-                label: search.mark(issue, &label),
-                target: IssueTarget::Pull(reference),
-                note: None,
-            }
-        } else {
-            IssueChip {
-                name: format!("Open link {reference}"),
-                label: search.mark(issue, reference),
-                target: IssueTarget::Url(reference),
-                note: None,
-            }
-        });
-    }
-    let mut statuses = vec![];
-    let mut subtitle = if issue.status == IssueStatus::Todo {
-        "Not started"
-    } else {
-        ""
+/// Looks for the words in the number, else in the title, else in the paths of the files, the numbers of the pull requests
+/// and the names of the agents. What is read only for the page of an issue does not count: the answer is the same whatever
+/// was opened before.
+fn find(issue: &IssueInfo, parts: &IssueParts, needle: &str) -> Option<Found> {
+    let digits = issue.number.to_string();
+    let mut found = Found {
+        rank: Rank::Number,
+        number: IssueText::plain(format!("I-{digits}")),
+        title: IssueText::plain(&*issue.title),
+        place: None,
     };
-    for reference in &issue.sessions {
-        let live = links
-            .sessions
-            .iter()
-            .find(|s| s.is(&reference.environment_id, &reference.session_id));
-        let past = links
-            .past
-            .get(&session_key(&reference.environment_id, &reference.session_id));
-        let (state, note) = match (live, past) {
-            (Some(live), _) => {
-                statuses.push(shown_status(live));
-                (status_label(shown_status(live)), None)
-            }
-            (None, None) => ("Stopped", None),
-            (None, Some(past)) => {
-                let over = match past.state {
-                    SessionState::Archived => ("Archived", Some(ARCHIVED)),
-                    _ => ("Stopped", Some(STOPPED)),
-                };
-                subtitle = over.0;
-                over
-            }
-        };
-        let name = [live.map(|s| &s.session.title), past.map(|past| &past.title)]
-            .into_iter()
-            .flatten()
-            .find(|title| !title.is_empty());
-        let subject = name.filter(|name| **name != *reference.session_id);
-        let label = name.map_or("Session".into(), |name| format!("{state} · {name}"));
-        chips.push(IssueChip {
-            name: format!(
-                "{} {}",
-                if note.is_some() {
-                    "Session details"
-                } else {
-                    "Open session"
-                },
-                subject.map_or("Untitled session", String::as_str)
-            ),
-            label: search.mark(issue, &label),
-            target: IssueTarget::Session(live),
-            note,
-        });
+    let number = needle.strip_prefix("i-").unwrap_or(needle);
+    if needle.is_empty() || digits == number {
+        let end = found.number.value.len();
+        found
+            .number
+            .matches
+            .extend((!needle.is_empty()).then(|| end - number.len()..end));
+        return Some(found);
     }
-    if !statuses.is_empty() {
-        subtitle = status_label(loudest(statuses));
+    if !number.is_empty() && digits.starts_with(number) {
+        let start = found.number.value.len() - digits.len();
+        found.number.matches.push(start..start + number.len());
+        found.rank = Rank::NumberStart;
+        return Some(found);
     }
-    let find = |opens: fn(&IssueTarget) -> bool| chips.iter().map(|chip| chip.target).find(opens);
-    let target = find(|target| matches!(target, IssueTarget::File(_)))
-        .or_else(|| find(|target| matches!(target, IssueTarget::Pull(_))))
-        .or_else(|| find(|target| matches!(target, IssueTarget::Session(Some(s)) if s.address.is_some())));
-    IssueRow {
+    if let Some(title) = marked(&issue.title, needle) {
+        found.title = title;
+        found.rank = Rank::Title;
+        return Some(found);
+    }
+    let files = parts.files.iter().map(|file| format!("artifacts/{}", file.path));
+    let pulls = parts.pulls.iter().map(|pull| format!("#{}", pull.number));
+    let running = parts.agents.iter().map(|s| s.session.title.to_string());
+    let stopped = parts.ended.iter().filter(|agent| agent.is_listed);
+    let agents = running.chain(stopped.map(|agent| agent.title.to_string()));
+    let places = files.map(|path| (FoundIn::File, path));
+    let places = places.chain(pulls.map(|number| (FoundIn::Pull, number)));
+    let places = places.chain(agents.map(|name| (FoundIn::Agent, name)));
+    let mut places = places.filter_map(|(place, words)| Some((place, marked(&words, needle)?)));
+    let (place, text) = places.next()?;
+    found.place = Some(IssueFound {
+        place,
+        text,
+        more: places.count(),
+    });
+    found.rank = Rank::Elsewhere;
+    Some(found)
+}
+
+/// The place of an issue in its group: what needs the person or failed, then how well it was found, then the last change.
+type Order = (bool, Rank, Reverse<i64>);
+
+/// None when the search does not find the issue.
+fn issue_row<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>, needle: &str) -> Option<(Order, IssueRow<'a>)> {
+    let parts = issue_parts(issue, links);
+    let found = find(issue, &parts, needle)?;
+    let is_calm = !parts.agents.iter().any(|s| waits_for_you(shown_status(s)));
+    let stands = |s: &&Session| {
+        let status = shown_status(s);
+        waits_for_you(status) || status == AgentStatus::Working
+    };
+    let mut agents: Vec<&Session> = parts.agents.iter().copied().filter(stands).collect();
+    let more_agents = agents.len().saturating_sub(NAMED);
+    agents.truncate(NAMED);
+    let more_pulls = parts.pulls.len().saturating_sub(1);
+    let newest = |pull: &IssuePull| (pull.is_open(), pull.number);
+    let row = IssueRow {
         issue,
-        title,
-        subtitle,
-        chips,
-        target,
+        number: found.number,
+        title: found.title,
+        agents,
+        more_agents,
+        files: parts.files.len(),
+        links: parts.links.len(),
+        pull: parts.pulls.into_iter().max_by_key(newest),
+        more_pulls,
+        found: found.place,
+        wants_agent: issue.sessions.is_empty() && !is_closed_issue(issue.status),
+    };
+    let changed = Reverse(millis(&issue.updated_at) as i64);
+    Some(((is_calm, found.rank, changed), row))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IssueFilter {
+    pub query: String,
+    /// Empty shows every status.
+    pub statuses: HashSet<IssueStatus>,
+    pub view: IssuesView,
+    /// The keys of the groups a click opened or folded.
+    pub flipped: HashSet<String>,
+    /// How many times more of a group was asked for.
+    pub more: HashMap<IssueStatus, usize>,
+}
+
+impl IssueFilter {
+    /// The key of a status's group.
+    pub fn key(&self, status: IssueStatus) -> String {
+        match self.view {
+            IssuesView::Board => format!("column-{status}"),
+            IssuesView::List => status.to_string(),
+        }
+    }
+
+    /// Whether a status's group is folded: one that is over is, except in a search, and a click turns it round.
+    fn folds(&self, status: IssueStatus) -> bool {
+        (self.query.is_empty() && is_closed_issue(status)) != self.flipped.contains(&self.key(status))
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct IssueGroup<'a> {
+    pub status: IssueStatus,
+    pub key: String,
+    pub folded: bool,
+    pub count: usize,
+    /// None of a folded group.
+    pub rows: Vec<IssueRow<'a>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct IssueResults<'a> {
     pub groups: Vec<IssueGroup<'a>>,
-    /// The issue of each match, in the order they are shown.
+    /// The issues a search found, in the order they are shown.
     pub hits: Vec<&'a IssueInfo>,
 }
 
-/// The issues from what waits for the person to what is over, each group by number. What is over is folded, except in
-/// a search; the board keeps an empty column, folded.
+impl<'a> IssueResults<'a> {
+    /// The place of a status among the groups that are open.
+    pub fn open_at(&self, status: IssueStatus) -> Option<usize> {
+        let mut open = self.groups.iter().filter(|group| !group.folded);
+        open.position(|group| group.status == status)
+    }
+
+    /// The columns of the board in sight, of which so many fit from the `first` on, and the groups out of sight.
+    pub fn columns(&self, first: usize, fit: usize) -> (Vec<&IssueGroup<'a>>, Vec<&IssueGroup<'a>>) {
+        let open = self.groups.iter().filter(|group| !group.folded).count();
+        let first = first.min(open.saturating_sub(fit));
+        let mut at = 0;
+        self.groups.iter().partition(|group| {
+            let in_sight = !group.folded && (first..first + fit).contains(&at);
+            at += usize::from(!group.folded);
+            in_sight
+        })
+    }
+}
+
+/// How many columns of at least this width fit whole.
+pub fn whole_columns(room: f32, least: f32, gap: f32) -> usize {
+    (((room + gap) / (least + gap)) as usize).max(1)
+}
+
+/// The issues from what waits for the person to what is over. A group that has none is left out.
 pub fn issue_results<'a>(
     issues: impl IntoIterator<Item = &'a IssueInfo>,
     links: &IssueLinks<'a>,
     filter: &IssueFilter,
 ) -> IssueResults<'a> {
-    let issues: Vec<&IssueInfo> = issues.into_iter().collect();
-    let mut search = Search {
-        needle: filter.query.trim().to_lowercase(),
-        hits: vec![],
-    };
-    let searching = !search.needle.is_empty();
-    let mut groups = vec![];
+    let needle = filter.query.to_lowercase();
+    let mut by_status: HashMap<IssueStatus, Vec<&IssueInfo>> = HashMap::new();
+    for issue in issues {
+        by_status.entry(issue.status).or_default().push(issue);
+    }
+    let mut results = IssueResults::default();
     for status in ISSUE_ORDER {
-        if !filter.statuses.is_empty() && !filter.statuses.contains(&status) {
+        let is_chosen = filter.statuses.is_empty() || filter.statuses.contains(&status);
+        let Some(own) = by_status.remove(&status).filter(|_| is_chosen) else {
+            continue;
+        };
+        let folded = filter.folds(status);
+        let (mut count, mut rows) = (own.len(), vec![]);
+        if !folded || !needle.is_empty() {
+            let mut found: Vec<_> = own
+                .into_iter()
+                .filter_map(|issue| issue_row(issue, links, &needle))
+                .collect();
+            found.sort_by_key(|(order, _)| *order);
+            count = found.len();
+            rows.extend(found.into_iter().map(|(_, row)| row));
+        }
+        if count == 0 {
             continue;
         }
-        let mut own: Vec<&IssueInfo> = issues.iter().copied().filter(|issue| issue.status == status).collect();
-        own.sort_by_key(|issue| issue.number);
-        let (key, folded) = filter.fold(status, own.is_empty());
-        if folded && !searching && !own.is_empty() {
-            groups.push(IssueGroup {
-                status,
-                key,
-                folded,
-                count: own.len(),
-                rows: vec![],
-            });
-            continue;
-        }
-        let first_hit = search.hits.len();
-        let mut rows = vec![];
-        for issue in own {
-            let before = search.hits.len();
-            let row = issue_row(issue, links, &mut search);
-            if !searching || search.hits.len() > before {
-                rows.push(row);
-            }
-        }
-        if rows.is_empty() && filter.view == IssuesView::List {
-            continue;
-        }
-        let (key, folded) = filter.fold(status, rows.is_empty());
         if folded {
-            search.hits.truncate(first_hit);
+            rows.clear();
+        } else if !needle.is_empty() {
+            results.hits.extend(rows.iter().map(|row| row.issue));
+        } else if is_closed_issue(status) {
+            rows.truncate(SOME * (1 + filter.more.get(&status).copied().unwrap_or_default()));
         }
-        groups.push(IssueGroup {
+        results.groups.push(IssueGroup {
             status,
-            key,
+            key: filter.key(status),
             folded,
-            count: rows.len(),
+            count,
             rows,
         });
     }
-    IssueResults {
-        groups,
-        hits: search.hits,
-    }
+    results
 }

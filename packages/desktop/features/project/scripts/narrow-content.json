@@ -13,7 +13,7 @@
     "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
     "first(.elements[] | select(.key == \"panel-tab-room\") | .rect[2]) as $room | any(.elements[]; .key == \"tab-issues\" and .rect[2] >= 80 and .rect[2] <= $room)",
     "any(.elements[]; .key == \"tab-agents\" and .rect[2] >= 70 and .rect[2] <= 110)",
-    "first(.elements[] | select(.key == \"issues-board\") | .rect[2]) as $room | any(.elements[]; (.key // \"\" | startswith(\"issues-open-\")) and .rect[2] <= $room)",
+    "first(.elements[] | select(.key == \"issues-list\") | .rect[2]) as $room | any(.elements[]; (.key // \"\" | startswith(\"issue-iss_\")) and .rect[2] <= $room)",
     "first(.elements[] | select(.key == \"issues-search\") | .rect) as $s | any(.elements[]; .key == \"issues-filter-button\" and .rect[0] - $s[0] - $s[2] <= 6)"
   ]
 }

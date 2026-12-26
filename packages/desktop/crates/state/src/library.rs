@@ -110,8 +110,17 @@ pub fn library_rows<'a>(
 
 /// `Feb 3`, in the time zone of this computer.
 pub fn modified_date(millis: i64) -> String {
+    local_date(millis, "%b %-d")
+}
+
+/// `3 February 2027`, in the time zone of this computer.
+pub fn full_date(millis: i64) -> String {
+    local_date(millis, "%-d %B %Y")
+}
+
+fn local_date(millis: i64, form: &str) -> String {
     Timestamp::from_millisecond(millis)
-        .map(|at| at.to_zoned_datetime(TimeZone::system()).strftime("%b %-d").to_string())
+        .map(|at| at.to_zoned_datetime(TimeZone::system()).strftime(form).to_string())
         .unwrap_or_default()
 }
 

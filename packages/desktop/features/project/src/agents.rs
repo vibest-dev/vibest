@@ -17,6 +17,7 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
 use vibest_state::panel_data::project_offline_environments;
+use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::parts::{card, chevron, hover_fill, pill, status_icon, tone, working_mark};
 use vibest_ui::style::{
     CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XS, ROW_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -28,7 +29,7 @@ use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X,
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
-const AGENT_TILE: f32 = 20.0;
+pub(crate) const AGENT_TILE: f32 = 20.0;
 const TAG_ICON: f32 = 12.0;
 /// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
@@ -170,7 +171,10 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     });
     let why = failure(s).map(|why| text(why).font(TEXT_XS).color(p.muted_foreground).truncate());
     let mut second = folded_words(row_of, p);
-    second.extend(item.issues.iter().map(|issue| issue_tag(issue, &key, p)));
+    let on = store
+        .project()
+        .map_or("", |data| data.member.place.environment_id.as_str());
+    second.extend(item.issues.iter().map(|issue| issue_tag(on, issue, &key, p)));
     second.extend((!branch.is_empty()).then(|| attribute(&branch, p)));
     second.extend(machine);
     let card = card(p)
@@ -188,25 +192,36 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
     });
-    let is_there = s.address.is_some();
-    if s.is_live() && !is_there && !store.has_place(&pane_of(s)) {
+    if !can_open(store, s) {
         return card.label(s.session.title.as_str());
     }
+    let selected = store.session().is_some_and(|here| here.is(s.environment_id(), s.id()));
+    let card = if selected {
+        card.fill(p.selected)
+    } else {
+        card.hover(p.accent)
+    };
     let session = s.clone();
-    card.hover(p.accent)
-        .focusable(true)
+    card.focusable(true)
+        .focus_selected(selected)
+        .a11y_selected(selected)
         .on_press(move |app: &mut App| app[&STORE].open_session(session.environment_id(), session.id()))
+}
+
+/// Whether a click has a conversation to show: one that is starting has no terminal yet.
+pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
+    !s.is_live() || s.address.is_some() || store.has_place(&pane_of(s))
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
     text(words).font(TEXT_XS).color(p.dim).truncate()
 }
 
-/// An issue the agent works on; a click shows it in Issues.
-fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
-    let issue_id = issue.issue_id.to_string();
+/// An issue the agent works on; a click opens its page.
+fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, p: &Palette) -> El {
+    let at = IssueRef::of(on, issue);
     row()
-        .key(format!("agent-issue-{agent}-{issue_id}"))
+        .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .h(TAG_HEIGHT)
         .px(TAG_INSET_X)
         .gap(INLINE_GAP_TIGHT)
@@ -221,7 +236,7 @@ fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
                 .color(p.muted_foreground),
         )
         .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&issue_id))
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 /// Folds and unfolds the agents under one.

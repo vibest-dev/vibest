@@ -4,12 +4,12 @@
 
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
-use vibest_state::places::{Moved, TabDrop};
+use vibest_state::places::Moved;
 use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, TerminalLayout};
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, Page, PanelMode, Store, session_of};
+use super::{Beside, Event, Page, PanelMode, Store, pane_of, session_of};
 
 impl Store {
     pub fn terminal_layout(&self, project: &str) -> Option<&TerminalLayout> {
@@ -30,6 +30,41 @@ impl Store {
             .into_iter()
             .flat_map(|list| list.entries())
     }
+    /// The project's sidebar is independent of how its panels happen to be split.
+    pub fn group_rows(&self, project: &str) -> Vec<&TabEntry> {
+        let order = self
+            .kept::<Vec<String>>(&format!("groupOrder-{project}"))
+            .unwrap_or_default();
+        let mut rows: Vec<_> = self
+            .all_tabs(project)
+            .filter(|tab| !matches!(tab, TabEntry::Session { top_level: false, .. }))
+            .collect();
+        rows.sort_by_cached_key(|tab| {
+            let key = tab.key();
+            (
+                matches!(tab, TabEntry::Terminal { .. }),
+                order.iter().position(|used| used == &key).unwrap_or(usize::MAX),
+            )
+        });
+        rows
+    }
+
+    /// A helper is represented by the row of the conversation that started it.
+    pub fn group_row_key(&self, pane: String) -> String {
+        self.session_at(&pane)
+            .and_then(|session| self.snapshot().state.root_of(session))
+            .map_or(pane, pane_of)
+    }
+
+    pub fn place_group_row(&mut self, project: &str, key: &str, target: &str, after: bool) {
+        let mut order: Vec<_> = self.group_rows(project).into_iter().map(TabEntry::key).collect();
+        order.retain(|entry| entry != key);
+        if let Some(at) = order.iter().position(|entry| entry == target) {
+            order.insert(at + usize::from(after), key.to_owned());
+            self.keep(&format!("groupOrder-{project}"), order);
+        }
+    }
+
     pub fn row_of(&self, project: &str, key: &str) -> Option<&str> {
         self.tabs.by_project.get(project)?.place(key)
     }
@@ -161,16 +196,24 @@ impl Store {
             self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
         }
     }
-    pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
-        if let Some(list) = self.tabs.by_project.get_mut(project) {
-            list.layout.drop_on(moved, target, side);
-            list.layout.focused_mut().options.arranged = true;
+    pub fn close_terminal_panel(&mut self, project: &str, id: &str) {
+        if let Some(list) = self.tabs.by_project.get_mut(project)
+            && list.layout.tree.is_split()
+        {
+            list.close_panel(id);
             self.open(Page::Project(project.into()));
+        } else {
+            self.take_out_project(project);
         }
     }
-    pub fn put_tab(&mut self, project: &str, tab: &TabEntry, target: &str, at: usize) {
+
+    pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
-            list.layout.move_tab(tab, target, TabDrop::Row(at));
+            if let (Moved::Tab(tab), None) = (moved, side) {
+                list.select(tab.key(), Some(target));
+            } else {
+                list.layout.drop_on(moved, target, side);
+            }
             list.layout.focused_mut().options.arranged = true;
             self.open(Page::Project(project.into()));
         }
@@ -197,20 +240,22 @@ impl Store {
         }
     }
 
-    /// Moves a tab to this place in the row, from 0.
-    pub fn place_tab(&mut self, project: &str, key: &str, to: usize) {
-        self.tabs.place(project, key, to);
-    }
-
-    /// Moves the tab on screen by `by` places in the row, and on at its other end.
-    pub fn move_tab(&mut self, by: isize) {
-        let Some((project, key)) = self.group().zip(self.tab()).map(|(g, tab)| (g.key.clone(), tab.key())) else {
+    /// Move within the sessions or within the terminals, just like dragging a sidebar row.
+    pub fn move_group_row(&mut self, by: isize) {
+        let Some((group, tab)) = self.group().zip(self.tab()) else {
             return;
         };
-        let tabs = self.tabs(&project);
-        if let Some(at) = tabs.iter().position(|tab| tab.key() == key) {
-            let to = (at as isize + by).rem_euclid(tabs.len() as isize) as usize;
-            self.place_tab(&project, &key, to);
+        let project = group.key.clone();
+        let key = self.group_row_key(tab.key());
+        let keys: Vec<_> = self
+            .group_rows(&project)
+            .into_iter()
+            .filter(|other| std::mem::discriminant(*other) == std::mem::discriminant(tab))
+            .map(TabEntry::key)
+            .collect();
+        if let Some(at) = keys.iter().position(|k| k == &key) {
+            let to = (at as isize + by).rem_euclid(keys.len() as isize) as usize;
+            self.place_group_row(&project, &key, &keys[to], to > at);
         }
     }
 
@@ -226,13 +271,13 @@ impl Store {
         }
     }
 
-    /// Shows the tab that is `by` places further in the row, and goes on at its other end.
-    pub fn step_tab(&mut self, by: isize) {
+    /// Cycle through the rows in sidebar order, including rows shown in other panels.
+    pub fn step_group_row(&mut self, by: isize) {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        let keys: Vec<String> = self.tabs(&project).iter().map(TabEntry::key).collect();
-        let shown = self.tab().map(TabEntry::key);
+        let keys: Vec<_> = self.group_rows(&project).into_iter().map(TabEntry::key).collect();
+        let shown = self.tab().map(|tab| self.group_row_key(tab.key()));
         let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
             Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
             None => 0,

@@ -1,6 +1,6 @@
 use serde_json::json;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, PanelState, Panels, TabDrop, project_panel};
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_state::split_layout::Side;
 
 const AGENTS: PanelItem = PanelItem::Tab(PanelTab::Agents);
@@ -48,6 +48,32 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES]);
     restored.close_item(&AGENTS);
     assert!(!restored.layout.tree.is_split());
+}
+
+#[test]
+fn the_page_of_an_issue_is_a_tab_that_leads_back_to_issues() {
+    let issue = |number| {
+        let at = IssueRef {
+            environment_id: "mini".into(),
+            project_id: "prj_1".into(),
+            issue_id: format!("iss_{number}"),
+            number,
+        };
+        PanelItem::File(PanelFile {
+            path: at.issue_id.clone(),
+            issue: Some(at.into()),
+            ..PanelFile::default()
+        })
+    };
+    let mut panel = PanelState::default();
+    panel.open_item(issue(1), false);
+    panel.open_item(issue(2), false);
+    assert_eq!(panel.layout.place_of(&issue(1)), None);
+    assert_eq!(issue(2).page(), PanelTab::Issues);
+    let saved: PanelState = serde_json::from_value(json!(panel)).unwrap();
+    assert_eq!(saved.focused().active(), &issue(2));
+    panel.close_item(&issue(2));
+    assert_eq!(panel.focused().active(), &ISSUES);
 }
 
 #[test]

@@ -246,6 +246,67 @@ fn a_row_joins_another_or_stands_beside_it_and_disappears_with_its_last_tab() {
 }
 
 #[test]
+fn dropping_a_hidden_choice_on_the_left_keeps_the_conversation_on_the_right() {
+    let mut tabs = ProjectTabs::default();
+    follow(&mut tabs, live(&["t1", "t2"]));
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let right = list.entry(&terminal_tab_key("e1", "t2")).unwrap().clone();
+    list.layout.move_tab(&right, "0", TabDrop::Edge(Side::Right));
+    assert_eq!(list.layout.tree.focused(), "1");
+    assert_eq!(list.layout.places["0"].active().key(), SESSION);
+    let hidden = terminal_tab_key("e1", "t1");
+    list.select(hidden.clone(), Some("0"));
+    assert_eq!(list.layout.tree.focused(), "0");
+    assert_eq!(list.layout.places["0"].active().key(), hidden);
+    assert_eq!(list.layout.places["1"].active(), &right);
+}
+
+#[test]
+fn a_sidebar_choice_uses_the_current_panel_unless_another_one_already_shows_it() {
+    let mut tabs = ProjectTabs::default();
+    follow(&mut tabs, live(&["t1", "t2"]));
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    let [main, hidden, second] = [
+        SESSION.into(),
+        terminal_tab_key("e1", "t1"),
+        terminal_tab_key("e1", "t2"),
+    ]
+    .map(|key| list.entry(&key).unwrap().clone());
+    list.layout.move_tab(&second, "0", TabDrop::Edge(Side::Right));
+    tabs.activate("shop", hidden.clone(), 12);
+    assert_eq!(tabs.by_project["shop"].layout.focused().active(), &hidden);
+    assert_eq!(tabs.by_project["shop"].layout.tree.focused(), "1");
+    tabs.activate("shop", main.clone(), 12);
+    let list = tabs.by_project.get_mut("shop").unwrap();
+    assert_eq!(list.layout.tree.focused(), "0");
+    assert_eq!(list.layout.places["1"].active(), &hidden);
+    list.layout.tree.toggle_zoom("1");
+    list.close_panel("1");
+    assert_eq!(list.layout.tree.zoomed(), None);
+    assert_eq!(list.layout.focused().active(), &main);
+    assert_eq!(list.entries().count(), 3);
+}
+
+#[test]
+fn an_installed_clients_panel_shows_its_selection_and_keeps_the_other_rows() {
+    let old = r#"{"byProject":{"shop":{"layout":{
+        "tree":{"root":{"pane":"0"},"used":["0"],"zoomed":false},
+        "places":{"0":{"selected":1,"tabs":[
+            {"kind":"terminal","environmentId":"e1","terminalId":"t1","title":"server"},
+            {"kind":"session","environmentId":"e1","sessionId":"s1","title":"main","topLevel":true,"running":true}
+        ]}}
+    },"mru":["session:e1:s1"]}}}"#;
+    let tabs = ProjectTabs::parse(old);
+    let list = &tabs.by_project["shop"];
+    assert_eq!(list.layout.visible().map(TabEntry::key).collect::<Vec<_>>(), [SESSION]);
+    assert_eq!(
+        list.entries().map(TabEntry::label).collect::<Vec<_>>(),
+        ["server", "main"]
+    );
+    assert_eq!(ProjectTabs::parse(&tabs.serialize()), tabs);
+}
+
+#[test]
 fn an_old_split_becomes_rows_in_place_with_the_other_tabs_in_the_first() {
     let mut tabs = ProjectTabs::default();
     follow(&mut tabs, live(&["t1"]));

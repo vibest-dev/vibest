@@ -139,7 +139,16 @@ fn panels(
             );
         }
         if top && projects.is_split() {
-            ends.extend(buttons(group, projects, &k));
+            ends.push(project_zoom(group, projects, &k));
+        }
+        if tree.is_split() || projects.is_split() {
+            let (project, place) = (group.key.clone(), id.to_owned());
+            ends.push(
+                icon_button(&icons::X, "Close this panel", false)
+                    .on_press(move |app: &mut App| app[&STORE].close_terminal_panel(&project, &place))
+                    .build(&k)
+                    .key(format!("pane-close-{}-{id}", group.key)),
+            );
         }
         if at_end && area.y == 0. && area.x + area.width > 0.999 {
             line = line.pr(EDGE + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT);
@@ -156,7 +165,7 @@ fn panels(
         } else {
             empty_state(
                 "No conversation is running",
-                "The plus button above opens an agent or a terminal.",
+                "Choose New session in the sidebar to open an agent or a terminal.",
                 &p,
             )
         };
@@ -211,22 +220,16 @@ fn panels(
     el().children(parts)
 }
 
-/// What can be done with a project beside others.
-fn buttons(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> [El; 2] {
+fn project_zoom(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {
     let (glyph, label) = match layout.zoomed() {
         Some(_) => (&icons::MINIMIZE, "Restore the whole project"),
         None => (&icons::MAXIMIZE, "Maximize the whole project"),
     };
-    let (filled, left) = (group.key.clone(), group.key.clone());
-    let fills = icon_button(glyph, label, false).on_press(move |app: &mut App| {
-        app[&STORE].arrange_projects(|layout| layout.toggle_zoom(&filled));
-    });
-    let leaves = icon_button(&icons::X, "Take out of this view", false)
-        .on_press(move |app: &mut App| app[&STORE].take_out_project(&left));
-    [
-        fills.build(k).key(format!("project-zoom-{}", group.key)),
-        leaves.build(k).key(format!("project-out-{}", group.key)),
-    ]
+    let filled = group.key.clone();
+    icon_button(glyph, label, false)
+        .on_press(move |app: &mut App| app[&STORE].arrange_projects(|layout| layout.toggle_zoom(&filled)))
+        .build(k)
+        .key(format!("project-zoom-{}", group.key))
 }
 
 /// What a drop of a project does on this side of another one, or in its middle.

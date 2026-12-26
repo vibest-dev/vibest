@@ -19,8 +19,10 @@ use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::pulls_page::{Patch, PullsPage};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
+use vibest_state::pulls::PullRow;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
@@ -65,9 +67,27 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &
     said
 }
 
+/// What GitHub said last of the pull requests of the project on screen, while a page shows it.
+pub fn known(app: &App) -> &[PullRow] {
+    let list = app[&PULLS].id(&PanelItem::Tab(PanelTab::Prs));
+    let list = list.and_then(|id| app[&PULLS][id].page.list()?.list.value.as_ref());
+    list.map_or(&[], |list| &list.rows)
+}
+
+/// Issues shows the titles and the states of the pull requests it leads to, which the list has.
+fn shows_pulls(store: &Store, item: &PanelItem) -> bool {
+    if item.page() != PanelTab::Issues {
+        return false;
+    }
+    match item.file().and_then(|file| file.issue.as_ref()) {
+        Some(at) => store.issue(at).is_some_and(has_pull),
+        None => store.project().is_some_and(|data| data.issues.iter().any(has_pull)),
+    }
+}
+
 fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     let mut changed = false;
-    for id in Pages::sync(app, &PULLS, PanelTab::Prs) {
+    for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_pulls) {
         let item = app[&PULLS].shown(id);
         if app[&PULLS][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();

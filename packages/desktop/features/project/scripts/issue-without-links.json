@@ -47,8 +47,8 @@
     }
   ],
   "expect": [
-    "[.accessibility | recurse(.children[]?) | select(.key == \"issue-iss_000000000001FixtureFixture\") | .actions[]?] | index(\"click\") == null",
-    "[.elements[] | select(.key == \"issue-iss_000000000001FixtureFixture\" or .key == \"issue-iss_000000000002FixtureFixture\") | .fill] | length == 2 and .[0] == .[1]",
-    "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\")"
+    "any(.elements[]; .key == \"page-iss_000000000001FixtureFixture\")",
+    "any(.elements[]; .text == \"Issue 1\")",
+    "any(.elements[]; .text == \"No agent, file or pull request yet.\")"
   ]
 }
