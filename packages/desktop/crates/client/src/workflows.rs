@@ -105,11 +105,13 @@ pub struct Workflows {
 }
 
 /// The open tabs that have a run, shown or not, and the conversation in use: what is read is kept for these alone.
-fn kept(store: &Store) -> (HashSet<Key>, Option<Key>) {
-    let places = store.group().map(|_| store.panel().layout.places.values());
-    let tabs = places.into_iter().flatten().flat_map(|place| &place.tabs);
-    let runs = tabs.filter_map(|item| item.file()?.workflow.as_deref());
-    let runs = runs.map(|at| (at.environment_id.clone(), at.run_id.clone())).collect();
+/// None for the runs while no project is in use: its tabs are not known.
+fn kept(store: &Store) -> (Option<HashSet<Key>>, Option<Key>) {
+    let runs = store.group().map(|_| {
+        let tabs = store.panel().layout.places.values().flat_map(|place| &place.tabs);
+        let runs = tabs.filter_map(|item| item.file()?.workflow.as_deref());
+        runs.map(|at| (at.environment_id.clone(), at.run_id.clone())).collect()
+    });
     let session = store.session();
     let list = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
     (runs, list)
@@ -270,9 +272,10 @@ impl Workflows {
     }
 
     /// Whether something is kept that nothing shows any more.
-    fn holds_more(&self, (runs, list): &(HashSet<Key>, Option<Key>)) -> bool {
+    fn holds_more(&self, (runs, list): &(Option<HashSet<Key>>, Option<Key>)) -> bool {
         let other = |key: &Key| list.as_ref().is_some_and(|list| list != key);
-        self.lists.keys().any(other) || self.runs.keys().any(|key| !runs.contains(key) && !self.is_listed(key))
+        let left = |runs: &HashSet<Key>| self.runs.keys().any(|key| !runs.contains(key) && !self.is_listed(key));
+        self.lists.keys().any(other) || runs.as_ref().is_some_and(left)
     }
 
     fn is_listed(&self, (environment_id, run_id): &Key) -> bool {
@@ -282,10 +285,11 @@ impl Workflows {
     }
 
     /// Drops what nothing shows any more, and ends what is still read of it.
-    fn drop_left(&mut self, (runs, list): &(HashSet<Key>, Option<Key>)) {
+    fn drop_left(&mut self, (runs, list): &(Option<HashSet<Key>>, Option<Key>)) {
         if let Some(list) = list {
             self.lists.retain(|key, _| key == list);
         }
+        let Some(runs) = runs else { return };
         let mut read = std::mem::take(&mut self.runs);
         read.retain(|key, _| runs.contains(key) || self.is_listed(key));
         self.runs = read;
