@@ -166,6 +166,15 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     ),
   ),
 
+  sessionDirectories: Effect.fn("SessionStore.sessionDirectories")((ids: ReadonlyArray<string>) =>
+    ids.length === 0
+      ? Effect.succeed(new Map<string, string>())
+      : sql<{ id: string; directory: string }>`SELECT id, directory FROM session WHERE ${sql.in("id", ids)}`.pipe(
+          Effect.map((rows) => new Map(rows.map((row): [string, string] => [row.id, row.directory]))),
+          Effect.orDie,
+        ),
+  ),
+
   worktreeSessions: Effect.fn("SessionStore.worktreeSessions")(() =>
     sql<{
       id: string

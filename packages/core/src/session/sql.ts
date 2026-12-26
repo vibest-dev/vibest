@@ -327,31 +327,64 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
+  const selectColumns = sql`s.id, s.project_id, s.agent, s.title,
+    s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
+    s.origin_environment_id, s.origin_session_id,
+    EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
+    s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
+    p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
+    p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
+    p.ended_at AS p_ended, p.end_reason AS p_end_reason,
+    o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
+    l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
+    l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind`
+
   const selectRaw = (
     where: ReadonlyArray<Statement.Fragment>,
     filter?: Statement.Fragment,
     process?: number,
     page?: PageRequest,
-  ) =>
-    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
-        s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
-        s.origin_environment_id, s.origin_session_id,
-        EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
-        s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
-        p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
-        p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
-        p.ended_at AS p_ended, p.end_reason AS p_end_reason,
-        o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
-        l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
-        l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind
-      FROM session s LEFT JOIN process p ON p.session_id = s.id
-          AND p.id = ${process === undefined ? sql`s.process_id` : process}
+  ) => {
+    const processRef = process === undefined ? sql`s.process_id` : sql`${process}`
+    const whereClause = where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`
+
+    if (filter === undefined && page === undefined) {
+      return sql<SessionColumns>`SELECT ${selectColumns}
+        FROM session s
+          LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
+          LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
+          LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
+            WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
+        ${whereClause}
+        ORDER BY s.created_at, s.id`
+    }
+
+    const pageCte =
+      filter === undefined
+        ? sql`SELECT s.id FROM session s
+            ${whereClause}
+            ORDER BY s.created_at, s.id
+            ${pageLimit(sql, page)}`
+        : sql`SELECT id FROM (
+              SELECT s.id, s.created_at, s.ended_at, p.id AS p_id, p.ended_at AS p_ended
+              FROM session s
+              LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
+              ${whereClause}
+            )
+            WHERE ${filter}
+            ORDER BY created_at, id
+            ${pageLimit(sql, page)}`
+
+    return sql<SessionColumns>`WITH page AS (${pageCte})
+      SELECT ${selectColumns}
+      FROM page
+        JOIN session s ON s.id = page.id
+        LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
           WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
-      ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
-    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id
-    ${pageLimit(sql, page)}`
+      ORDER BY s.created_at, s.id`
+  }
 
   const briefs = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
