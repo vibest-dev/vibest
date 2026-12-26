@@ -29141,7 +29141,7 @@
                   "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 }
               ],
-              "description": "Only send events of this session, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has"
+              "description": "Only send events of this session, on the environment asked, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has. After session.text.ended the conversation has the text"
             },
             "required": false
           },
@@ -33350,11 +33350,14 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | EndpointNotFound",
+            "description": "EnvironmentNotFound | SessionNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
                     },
@@ -33367,11 +33370,18 @@
             }
           },
           "409": {
-            "description": "ProtocolRejected",
+            "description": "EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -33397,11 +33407,18 @@
             }
           },
           "503": {
-            "description": "EventDeliveryFailed",
+            "description": "EventDeliveryFailed | EnvironmentUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EventDeliveryFailedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventDeliveryFailedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -37704,6 +37721,155 @@
         },
         "additionalProperties": false
       },
+      "EnvironmentIncompatibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentIncompatible"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "EnvironmentNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "known": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            }
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "environmentId",
+          "known"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EnvironmentUnavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "connected",
+              "needs_login",
+              "needs_upgrade",
+              "unreachable"
+            ]
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ssh",
+                  "iroh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "EventDeliveryFailedEncoded": {
         "type": "object",
         "properties": {
@@ -37736,10 +37902,6 @@
           "reason"
         ],
         "additionalProperties": false
-      },
-      "EnvironmentId": {
-        "type": "string",
-        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
       },
       "RequestId": {
         "type": "string",
@@ -40963,42 +41125,6 @@
         ],
         "additionalProperties": false
       },
-      "EnvironmentNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "$ref": "#/components/schemas/EnvironmentId"
-          },
-          "known": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EnvironmentId"
-            }
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "environmentId",
-          "known"
-        ],
-        "additionalProperties": false
-      },
       "EnvironmentRemoved": {
         "type": "object",
         "properties": {
@@ -41062,115 +41188,6 @@
         },
         "required": [
           "restartAgents"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentIncompatibleEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentIncompatible"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "targetType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ssh",
-                  "iroh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "_tag",
-          "message"
-        ],
-        "additionalProperties": false
-      },
-      "EnvironmentUnavailableEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EnvironmentUnavailable"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "environmentId": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EnvironmentId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "connecting",
-              "connected",
-              "needs_login",
-              "needs_upgrade",
-              "unreachable"
-            ]
-          },
-          "targetType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ssh",
-                  "iroh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "status"
         ],
         "additionalProperties": false
       },

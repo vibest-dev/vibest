@@ -110,7 +110,7 @@ export const SubscribeQuery = Schema.Struct({
   }),
   sessionId: Schema.optional(Session.Id).annotate({
     description:
-      "Only send events of this session, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has",
+      "Only send events of this session, on the environment asked, plus the first server.connected, and with them the text it is writing: session.text.* and session.reasoning.*, which no other stream has. After session.text.ended the conversation has the text",
   }),
 }).annotate({ identifier: "EventSubscribeQuery" })
 

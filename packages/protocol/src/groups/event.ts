@@ -1,3 +1,4 @@
+import { EnvironmentIncompatible, EnvironmentNotFound, EnvironmentUnavailable } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { Option, Schema, Stream } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -10,7 +11,7 @@ const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: EventStream.SubscribeQuery,
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
-    error: [Forbidden, EventDeliveryFailed],
+    error: [Forbidden, EventDeliveryFailed, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
   }).pipe(
     described("Subscribe to events", "agent", {
       description:
