@@ -33,7 +33,7 @@ fn place_in((width, height): (f32, f32), area: Area) -> (f32, f32, f32, f32) {
     place(area, (width + GAP, height + GAP))
 }
 
-/// How large the room for the panes of the tab on screen is, in the project in use.
+/// How much room the panels of the project in use have, including the outer half gaps.
 pub fn room(app: &App) -> Option<(f32, f32)> {
     let layout = app[&STORE].shown_projects()?;
     let (_, area) = layout
@@ -174,7 +174,7 @@ fn panels(
             start::view(app, cx, group, at)
         } else if let Some(key) = &key {
             let active = projects.focused() == group.key && tree.focused() == id;
-            split::terminal(app, cx, key, size, active)
+            split::terminal(app, cx, key, size, active).padding(EDGE)
         } else {
             empty_state(
                 "No conversation is running",
@@ -300,8 +300,8 @@ fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, in_words: bool, k
 /// What can be done with a project beside others.
 fn buttons(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> [El; 2] {
     let (glyph, label) = match layout.zoomed() {
-        Some(_) => (&icons::UNZOOM, "Restore"),
-        None => (&icons::ZOOM, "Maximize"),
+        Some(_) => (&icons::MINIMIZE, "Restore the whole project"),
+        None => (&icons::MAXIMIZE, "Maximize the whole project"),
     };
     let (filled, left) = (group.key.clone(), group.key.clone());
     let fills = icon_button(glyph, label, false).on_press(move |app: &mut App| {

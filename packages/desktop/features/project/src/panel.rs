@@ -481,9 +481,9 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
             let line = row().grow(1.0).shrink().min_w(0.0).h(HIT_BOX).center_y();
             let count = (label.count > 0).then(|| text(label.count.to_string()).font(META).color(p.dim));
             let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
-            let (count, end) = match size.width {
-                ..ROOMY if count.is_some() || close.is_some() => (None, Some(close_slot(count, close))),
-                _ => (count, close),
+            let (count, end) = match close {
+                Some(button) if size.width < ROOMY => (None, Some(close_slot(count, button))),
+                other => (count, other),
             };
             let words = if let Some(count) = count {
                 line.gap(TAB_GAP).child(title.shrink().min_w(0.0)).child(count)
@@ -510,14 +510,13 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
 }
 
 /// The number of a short tab, which gives way to the button that closes it, so that the name stays whole.
-fn close_slot(count: Option<El>, close: Option<El>) -> El {
-    let hovered = if close.is_some() { 0.0 } else { 1.0 };
+fn close_slot(count: Option<El>, close: El) -> El {
     row()
         .min_w(CLOSE_SLOT)
         .h(HIT_BOX)
         .center_y()
-        .children(count.map(|count| count.group_opacity(1.0, hovered)))
-        .children(close.map(|close| close.absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)))
+        .children(count.map(|count| count.group_opacity(1.0, 0.0)))
+        .child(close.absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0))
 }
 
 fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {

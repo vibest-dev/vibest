@@ -9,6 +9,7 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::takes;
+use vibest_ui::style::EDGE;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
@@ -62,7 +63,7 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
     let p = k.ext::<Palette>();
     let fade = app[&FILES].settings().pane_fade as f32;
     let faded = (fade > 0. && !active).then(|| {
-        el().absolute(0., 0.)
+        el().absolute(EDGE, EDGE)
             .size(size.0, size.1)
             .fill(p.background.alpha(fade))
             .a11y_hidden()
@@ -70,8 +71,7 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32), activ
     });
     let body = (peek::pane(app).as_deref() != Some(pane)).then(|| contents(app, cx, pane, size));
     let selected = pane.to_string();
-    el().size(size.0, size.1)
-        .key(format!("of-tab-{pane}"))
+    el().key(format!("of-tab-{pane}"))
         .children(body)
         .children(faded)
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
