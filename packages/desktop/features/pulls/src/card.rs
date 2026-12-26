@@ -9,13 +9,12 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
-use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, TEXT_XS};
+use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, SIZE_POPOVER, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use crate::PULLS;
 use crate::page::{cut, file, section_key};
 
-const WIDTH: f32 = 360.0;
 const HEIGHT: f32 = 320.0;
 
 pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
@@ -35,7 +34,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let title = text("Changed Files").font(TEXT_XS).color(p.muted_foreground);
+    let title = text("Changed Files").font(TEXT_XS_MEDIUM).color(p.muted_foreground);
     let files = col()
         .key("pull-files-card")
         .w_full()
@@ -51,7 +50,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     HoverCard::new("pull-changed-files")
         .anchor_key(anchor.to_owned())
         .placement(Placement::BottomStart)
-        .width(WIDTH)
+        .width(SIZE_POPOVER)
         .open(true)
         .on_hover_tx(hover::content)
         .child(body)

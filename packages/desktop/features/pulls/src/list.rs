@@ -20,18 +20,15 @@ use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS,
+    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, ROW, filter, note, page};
+use crate::{PULLS, PageId, filter, note, page};
 
-/// How high a pull request is.
-const PULL: f32 = 58.0;
 /// The room of the age, so that the counts stand in one line.
 const AGE: f32 = 36.0;
-const SEARCH_MAX: f32 = 320.0;
 
 enum Row {
     Group {
@@ -131,20 +128,17 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
-        .child(toolbar(app, id, pulls, k, p))
+        .child(toolbar(app, id, pulls, k))
         .children((!notice.is_empty()).then(|| small(notice, p.muted_foreground).key("prs-notice")))
         .child(shown)
-        .children(searched.map(|searched| small(&searched, p.dim)))
+        .children(searched.map(|searched| small(&searched, p.muted_foreground)))
 }
 
-fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
+fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit) -> El {
     let search = TextInput::new(&app[&PULLS][id].search)
         .placeholder("Search pull requests")
         .label("Search pull requests")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(SIZE_ICON_SM)
-        .text_style(TEXT_SM)
-        .height(ROW)
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&PULLS][id].search)
         .on_change(move |app: &mut App, _: &mut Tx| {
@@ -154,11 +148,12 @@ fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit, p: &Palette) ->
     let search = search.build(k).key("prs-search");
     row()
         .w_full()
+        .h(SIZE_TOOLBAR)
         .center_y()
         .justify_between()
         .gap(INLINE_GAP_TIGHT)
-        .child(search.grow(1.0).shrink().min_w(0.0).max_w(SEARCH_MAX))
-        .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k, p))
+        .child(search.grow(1.0).shrink().min_w(0.0).max_w(SIZE_LIST))
+        .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k))
 }
 
 fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
@@ -174,13 +169,13 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            PULL,
+            LIST_ROW_TWO_LINES,
             move |_: &App, at| keys[at].key().into(),
             move |_: &App, at| draw(id, &rows[at], many, &k.ext::<Palette>()),
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
-            Row::Group { .. } => ROW,
-            Row::Pull(_) => PULL,
+            Row::Group { .. } => LIST_ROW_HEIGHT,
+            Row::Pull(_) => LIST_ROW_TWO_LINES,
         });
     let list = col()
         .w_full()
@@ -202,20 +197,19 @@ fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
 fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette) -> El {
     row()
         .w_full()
-        .h(ROW)
-        .px(CONTROL_INSET_X)
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
-        .fill(p.accent)
-        .hover_fill(p.selected)
+        .radius(LIST_ROW_ROUNDED)
+        .hover_fill(p.accent)
         .label(state.label())
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
         .child(chevron(!folded, p))
         .child(pull_icon(state, p))
-        .child(text(state.label()).font(TEXT_SM_MEDIUM).color(p.foreground))
+        .child(text(state.label()).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(text(count).font(TEXT_XS).color(p.muted_foreground))
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
@@ -227,9 +221,12 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         false => format!("#{}", pull.number),
     };
     let about: Vec<String> = std::iter::once(number).chain(pull.agent.clone()).collect();
-    let blockers = pull.blockers.iter().map(|blocker| (blocker.label(), p.ansi[1]));
+    let blockers = pull
+        .blockers
+        .iter()
+        .map(|blocker| (blocker.label(), p.destructive_foreground));
     let progress = pull.progress.iter().map(|at| {
-        let tone = if at.is_done() { p.ansi[2] } else { p.ansi[3] };
+        let tone = if at.is_done() { p.done } else { p.blocked };
         (at.label(), tone)
     });
     let states = blockers.chain(progress);
@@ -239,7 +236,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         true => title.color(p.muted_foreground).strike(0, pull.title.len(), None),
         false => title.color(p.foreground),
     };
-    let about = text(about.join(" · ")).font(TEXT_XS).color(p.dim);
+    let about = text(about.join(" · ")).font(TEXT_XS).color(p.muted_foreground);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(
         row()
             .w_full()
@@ -248,7 +245,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
             .child(about.truncate().shrink().min_w(0.0))
             .child(
                 row()
-                    .h(16.)
+                    .h(TEXT_XS.line_height)
                     .max_w_full()
                     .gap(INLINE_GAP)
                     .flex_wrap()
@@ -258,19 +255,19 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
     );
     let age = text(relative_time(Some(pull.updated_at), now()))
         .font(TEXT_SM)
-        .color(p.dim);
+        .color(p.muted_foreground);
     let opens = |keep: bool| {
         let pull = pull.clone();
         move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
     };
     row()
         .w_full()
-        .h(PULL)
-        .px(CONTROL_INSET_X)
+        .h(LIST_ROW_TWO_LINES)
+        .px(LIST_ROW_PADDING)
         .py(CARD_INSET_Y)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(LIST_ROW_ROUNDED)
         .hover_fill(p.accent)
         .label(pull.title.as_str())
         .focusable(true)
