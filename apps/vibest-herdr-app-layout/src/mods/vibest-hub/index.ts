@@ -36,6 +36,7 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
+import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import { followView, hubPage, openSessionOrStart, type HubItem, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
@@ -526,7 +527,24 @@ export default class Hub extends View {
           ),
       )
       .when(issueLine !== null, (el) =>
-        el.child(this.part(t, "Issue", div().text_size(BODY).text_color(t.foreground).child(issueLine!))),
+        el.child(
+          this.part(
+            t,
+            "Issue",
+            group === null || disconnected
+              ? div().text_size(BODY).text_color(t.muted).child(issueLine!)
+              : button("attention-issue-" + item.issueId, "Open", issueLine!)
+                  .text_size(BODY)
+                  .text_color(t.foreground)
+                  .cursor_pointer()
+                  .hover((row) => row.text_color(t.accent))
+                  .on_click((_, cx) => {
+                    openSessionOrStart(group, attentionTarget(group, item), cx)
+                    showPanelIssue(item.issueId!)
+                  })
+                  .child(issueLine!),
+          ),
+        ),
       )
       .when(asker !== null, (el) => el.child(asker!))
       .child(this.part(t, "Your answer", answer))

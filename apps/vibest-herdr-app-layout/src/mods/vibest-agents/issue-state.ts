@@ -1,5 +1,6 @@
 import { artifactHeading, IssueDetails, type IssueFilter } from "@vibest/state/issues"
-import type { ProjectBundle } from "@vibest/state/panel-data"
+import { type ProjectBundle, revealIssue } from "@vibest/state/panel-data"
+import type { PanelState } from "@vibest/state/panel-state"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -9,14 +10,15 @@ import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
 
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { panelShownAt } from "../../shared/panel-tabs.ts"
-import { linkedSession, updateIssue } from "../../shared/vibest-source.ts"
+import { panelShownAt, takePanelIssue, updatePanel } from "../../shared/panel-tabs.ts"
+import { createIssue, linkedSession, updateIssue } from "../../shared/vibest-source.ts"
 
 export class IssueState {
   readonly search = InputState.new({ placeholder: "Search issues" })
   readonly statusSearch = InputState.new({ placeholder: "Set status" })
   readonly filterSearch = InputState.new({ placeholder: "Filter statuses" })
   readonly rename = InputState.new()
+  readonly title = InputState.new({ placeholder: "Title" })
   readonly statuses = new Set<VibestIssueStatus>()
   readonly scroll = ScrollHandle.new()
   readonly columns = new Map(ISSUE_ORDER.map((status) => [status, ScrollHandle.new()]))
@@ -26,7 +28,11 @@ export class IssueState {
   match = 0
   count = 0
   reveal = false
+  projectId = ""
   environmentId = ""
+  machine: string | null | undefined
+  pending: string | null = null
+  marked: string | null = null
   memberKey = ""
   details = new IssueDetails()
   readonly searchFolds = new Set<string>()
@@ -45,7 +51,9 @@ export class IssueState {
       })
     }
 
+    this.title.on("submit", () => this.create())
     this.search.on("change", (_, changed) => {
+      this.marked = null
       this.searchFolds.clear()
       this.match = 0
       this.reveal = true
@@ -75,6 +83,7 @@ export class IssueState {
     this.statusSearch.release()
     this.filterSearch.release()
     this.rename.release()
+    this.title.release()
     this.scroll.release()
 
     for (const scroll of this.columns.values()) scroll.release()
@@ -95,6 +104,39 @@ export class IssueState {
     this.rename.focus()
   }
 
+  create(): void {
+    const title = this.title.value().trim()
+
+    if (!title) return
+    window.close_dialog()
+    const { projectId, environmentId } = this
+    this.cx.spawn(async (task) => {
+      const issue = await createIssue(projectId, environmentId, title).catch(() => null)
+
+      if (!issue) notify({ title: "Couldn't create the issue", level: "error" })
+      else this.pending = issue.issueId
+      task.notify()
+    })
+  }
+
+  follow(bundle: ProjectBundle, panel: PanelState): readonly string[] {
+    this.pending = takePanelIssue() ?? this.pending
+
+    if (!this.pending) return panel.flipped
+    const found = bundle.issues.find((issue) => issue.issueId === this.pending)
+
+    if (!found) return panel.flipped
+    const flipped = revealIssue(panel, found.status)
+    updatePanel({ flipped }, bundle.memberKey)
+    this.search.set_value("")
+    this.statuses.clear()
+    this.marked = this.pending
+    this.pending = null
+    this.reveal = true
+
+    return flipped
+  }
+
   save(issue: VibestIssue, payload: { title: string } | { status: VibestIssueStatus }): void {
     const environmentId = this.environmentId
     this.cx.spawn(async () => {
@@ -112,6 +154,9 @@ export class IssueState {
     filter: IssueFilter,
     focused: boolean,
   ): void {
+    this.machine = member.machine
+    this.projectId = member.project.project.projectId
+
     if (this.memberKey !== bundle.memberKey) {
       this.memberKey = bundle.memberKey
       this.environmentId = bundle.environmentId

@@ -190,8 +190,13 @@ export default class Agents extends View {
 
     if (bundle !== null) this.bundles.set(nextKey, bundle)
 
+    const showing = this.tab === "issues" && panelShows("agents")
+
+    const folds = !checking() && showing && bundle ? this.issues.follow(bundle, panel) : panel.flipped
+
+    if (!showing) this.issues.marked = null
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
-    const flipped = query ? this.issues.searchFolds : new Set(panel.flipped)
+    const flipped = query ? this.issues.searchFolds : new Set(folds)
     const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
     const pinned = new Set<string>(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : [])))
 
@@ -204,7 +209,6 @@ export default class Agents extends View {
 
     if (!checking()) {
       const focused = this.handle.is_focused() || this.issues.inputFocused
-      const showing = this.tab === "issues" && panelShows("agents")
 
       if (showing && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused)

@@ -15,9 +15,11 @@ import {
   overviewUnknown,
   type ProjectBundle,
   projectOfflineEnvironments,
+  revealIssue,
   steadyAgents,
   withFeedIssues,
 } from "../src/panel-data.ts"
+import { projectPanel } from "../src/panel-state.ts"
 import { agentCards, focusOf, type VibestIssue } from "../src/project-focus.ts"
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "../src/project-groups.ts"
 import {
@@ -297,6 +299,13 @@ describe("a remote project's open panel", () => {
     })
     expect(artifactFile(bundle.info!, "note.md", null, group.label).on).toBeNull()
   })
+})
+
+it("reveals a linked issue in either view without unfolding unrelated groups", () => {
+  const panel = { ...projectPanel({}, "app"), flipped: ["column-todo", "blocked"] }
+
+  expect(revealIssue(panel, "todo")).toEqual(["blocked"])
+  expect(revealIssue({ ...panel, issuesView: "list" }, "done")).toEqual(["column-todo", "blocked", "done"])
 })
 
 describe("steadyAgents", () => {

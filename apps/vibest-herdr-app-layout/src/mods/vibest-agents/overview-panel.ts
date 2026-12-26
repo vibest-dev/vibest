@@ -20,7 +20,7 @@ import { controlName, sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { showPanelTab } from "../../shared/panel-tabs.ts"
+import { showPanelIssue, showPanelTab } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected, showAttention } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -45,7 +45,7 @@ const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnecte
     item.kind === "session" && item.session && session && failureLine(item.session) === null
       ? harnessTitle(session.title, harnessVisual(session.harness, []))
       : item.title
-  const target = focusCardTarget(item)
+  const target = item.kind === "issue" ? "issues" : focusCardTarget(item)
   const unanswerable = disconnected && item.kind === "attention"
   const detail = [unanswerable ? "disconnected" : "", item.detail].filter((part) => part !== "").join(" · ")
 
@@ -55,7 +55,7 @@ const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnecte
       : target === null
         ? null
         : () => {
-            if (target === "issues") showPanelTab(target)
+            if (target === "issues") showPanelIssue(item.id)
             else peekSession(target)
           }
 

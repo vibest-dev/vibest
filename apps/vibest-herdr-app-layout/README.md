@@ -186,7 +186,7 @@ The Agents panel reads the shown project's issues, project info (`issue.list`, `
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
-open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues.
+open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use **New issue** to create one from a title. Issue links in Attention, Overview and Agents reveal the card, and a pull request on an issue opens in the panel.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.

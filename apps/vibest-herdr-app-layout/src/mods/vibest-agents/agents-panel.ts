@@ -20,7 +20,7 @@ import { sessionName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { iconButton } from "../../shared/icon-button.ts"
-import { showPanelTab } from "../../shared/panel-tabs.ts"
+import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { isLight, type Theme } from "../../shared/theme-colors.ts"
@@ -65,7 +65,7 @@ const issueTag = (t: Theme, issue: VibestIssue, agent: string): Element =>
     .hover((el) => el.bg(hoverFill(t)))
     .on_click((_e, cx) => {
       cx.stop_propagation()
-      showPanelTab("issues")
+      showPanelIssue(issue.issueId)
     })
     .child(statusIcon(t, issue.status, TAG_ICON))
     .child(`I-${issue.number}`)
