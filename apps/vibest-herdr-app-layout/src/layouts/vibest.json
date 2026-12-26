@@ -155,7 +155,6 @@
                     }
                   ],
                   "resizable": false,
-                  "min": 320,
                   "border": {
                     "width": 1,
                     "color": "border"
@@ -169,7 +168,6 @@
                   "size": {
                     "weight": 1.4
                   },
-                  "min": 364,
                   "background": "background",
                   "children": [
                     {
