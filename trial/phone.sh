@@ -33,7 +33,7 @@ acts_of() {
     # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
     opencode) echo read everything stop queue steer photo model commands edit question ;;
     # These two tell vibest neither their models nor their commands: the chat has no list of either.
-    agy) echo read everything stop queue steer photo edit question ;;
+    agy) echo read everything stop photo edit question ;;
     grok) echo read everything stop queue steer photo question ;;
   esac
 }
