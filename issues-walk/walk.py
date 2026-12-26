@@ -223,7 +223,7 @@ def status():
     if say("the page has the same menu", to is not None): tap(to, 2); say("the page moves it back", issue(REFUND)["status"] == "in_progress")
     tap("issue-page-rename"); events({"type": "type", "text": "Refunds: the customer sees every step"}); events({"type": "key", "name": "Enter"}, wait=2)
     say("the page changes the title", issue(REFUND)["title"].endswith("every step"), issue(REFUND)["title"]); shot("page-renamed", "panel")
-    had = {s["sessionId"] for s in got(REFUND)["sessions"]}; tabs = keys("tab-session:")
+    had = {s["sessionId"] for s in got(REFUND)["sessions"]}
     tap("issue-page-start", 2); shot("page-start-agent"); print("start page:", {k: v.get("name") for k, v in page().items() if k.startswith("start-")}, flush=True)
     say("the page starts an agent with the task written down", "Work on I-%d" % REFUND in words())
     tap("start-send", 2); began = []
@@ -233,8 +233,7 @@ def status():
         time.sleep(1)
     say("the agent that starts belongs to the issue, for vibest too", len(began) == 1, began)
     time.sleep(8); shot("page-agent-started")
-    new = [k for k in keys("tab-session:") if k not in tabs]
-    say("its conversation is in the middle", len(new) == 1 and selected(new[0]), new)
+    say("its conversation is in the middle", bool(began) and any(selected(k) and began[0]["sessionId"] in k for k in keys("tab-session:")), keys("tab-session:"))
     say("and the page of the issue lists it", bool(began) and any(began[0]["sessionId"] in k for k in keys("page-agent-")), keys("page-agent-"))
     tap("issue-back"); say("back goes to the list", "issues-list" in page())
     events({"type": "secondary-click", "key": card(REFUND)}); shot("card-menu", "panel"); events({"type": "key", "name": "Escape"})
@@ -245,6 +244,8 @@ def dark():
     start(NEW, "dark", "1400x760", 380); shot("3-list-380-dark", "panel")
     say("380 points: a list", "issues-list" in page())
     tap(card(CART), 2); shot("page-380-dark", "panel")
+    start(NEW, "dark", "1400x790", 610); shot("2-list-610-dark", "panel"); tap(card(CART), 2); shot("6-issue-page-610-dark", "panel")
+    start(NEW, "light", "1400x760", 380); shot("3-list-380-light", "panel")
 def wide():
     global own, iss, items, to
     for name, theme in [("4-board-1100-light", "light"), ("5-board-1100-dark", "dark")]:
